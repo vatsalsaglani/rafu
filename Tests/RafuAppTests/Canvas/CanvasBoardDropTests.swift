@@ -180,6 +180,32 @@ struct CanvasBoardDragPayloadTests {
         #expect(CanvasBoardDragPayload.decode(badID) == nil)
     }
 
+    @Test("A roster agent-start payload holds the agent id only and round-trips")
+    func rosterAgentStartPayload() throws {
+        let payload = CanvasBoardDragPayload.rosterAgentStart(cli: .antigravity)
+        let data = try payload.encodedData()
+        #expect(
+            String(decoding: data, as: UTF8.self)
+                == #"{"rosterAgentStart":{"cli":"antigravity"}}"#)
+        #expect(CanvasBoardDragPayload.decode(data) == payload)
+        #expect(payload.rosterAgentStart == .antigravity)
+        #expect(payload.agentStart == nil)
+        #expect(payload.sessionKey == nil)
+        #expect(payload.terminalGroupID == nil)
+        for cli in ConductorCLIID.allCases {
+            let each = CanvasBoardDragPayload.rosterAgentStart(cli: cli)
+            #expect(CanvasBoardDragPayload.decode(try each.encodedData()) == each)
+        }
+    }
+
+    @Test("A roster agent-start payload with an unknown agent is refused")
+    func rosterAgentStartRefusals() {
+        let unknown = Data(#"{"rosterAgentStart":{"cli":"grok"}}"#.utf8)
+        #expect(CanvasBoardDragPayload.decode(unknown) == nil)
+        let missing = Data(#"{"rosterAgentStart":{}}"#.utf8)
+        #expect(CanvasBoardDragPayload.decode(missing) == nil)
+    }
+
     @Test("A terminal-group payload round-trips and names no Agent History session")
     func terminalGroupPayloadRoundTrip() async throws {
         let groupID = TerminalGroupID()

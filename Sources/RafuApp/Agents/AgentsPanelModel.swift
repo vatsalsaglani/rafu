@@ -204,8 +204,8 @@ nonisolated enum AgentsPanelModel {
         }
     }
 
-    /// The reason Start on Ensemble cannot run now, or `nil`. Only Claude
-    /// Code and Codex start on an Ensemble from the pane.
+    /// The reason Start on Ensemble cannot run now, or `nil`. Every
+    /// launchable agent of the roster starts on an Ensemble from the pane.
     static func ensembleDisabledReason(row: AgentRow, hasEnsemble: Bool) -> String? {
         guard row.launcher.isLaunchable else { return row.launcher.statusText }
         return hasEnsemble ? nil : noEnsembleReason
@@ -217,14 +217,11 @@ nonisolated enum AgentsPanelModel {
         case terminal
     }
 
-    /// The Start button follows the place: on an Ensemble when a board is
-    /// the selected tab and the agent can start there (Claude Code, Codex),
-    /// else in a new terminal. `nil`: neither can start now.
+    /// The Start button follows the place, for every agent: on an Ensemble
+    /// when a board is the selected tab and the agent can start, else in a
+    /// new terminal. `nil`: neither can start now.
     static func primaryStart(row: AgentRow, hasFolder: Bool, hasEnsemble: Bool) -> StartTarget? {
-        if row.profileKind != nil, ensembleDisabledReason(row: row, hasEnsemble: hasEnsemble) == nil
-        {
-            return .ensemble
-        }
+        if ensembleDisabledReason(row: row, hasEnsemble: hasEnsemble) == nil { return .ensemble }
         return startDisabledReason(row: row, hasFolder: hasFolder) == nil ? .terminal : nil
     }
 

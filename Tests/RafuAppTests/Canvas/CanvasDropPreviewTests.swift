@@ -149,6 +149,23 @@ struct CanvasDropActionResolveTests {
         #expect(full.tone == .warn)
     }
 
+    @Test("An agent row with no accounts previews starting it in a new terminal card")
+    func rosterAgentStart() throws {
+        let preview = try #require(
+            CanvasDropAction.resolve(
+                content: .rosterAgentStart(.antigravity), at: centre, surface: surface,
+                viewport: viewport, context: context()))
+        #expect(preview.label == "Start Antigravity in a new terminal")
+        #expect(preview.name == "Antigravity")
+        #expect(preview.tone == .accept)
+        #expect(preview.glyph == "terminal")
+        let full = try #require(
+            CanvasDropAction.resolve(
+                content: .rosterAgentStart(.openCode), at: centre, surface: surface,
+                viewport: viewport, context: context(boardFull: true)))
+        #expect(full.label == "This Ensemble is full")
+    }
+
     @Test("An Agent History row on a full board previews the full-board warning")
     func agentSessionBoardFull() throws {
         let preview = try #require(

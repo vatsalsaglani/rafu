@@ -36,6 +36,12 @@ nonisolated enum CanvasBoardDragPayload: Codable, Equatable, Sendable {
     /// only: no name, folder or email. An unknown kind or a malformed id
     /// fails to decode.
     case agentStart(kind: AgentProfileKind, profile: UUID?)
+    /// An Agents-pane row of an agent with no accounts (Antigravity,
+    /// OpenCode, Cline and the others): start that agent in a new terminal
+    /// node. JSON `{"rosterAgentStart":{"cli":"antigravity"}}`. A new case,
+    /// so the `agentStart` JSON stays as it was; an unknown agent fails to
+    /// decode, and an older build drops nothing.
+    case rosterAgentStart(cli: ConductorCLIID)
 
     /// A drag item is tiny. Anything larger is not from Rafu.
     static let maximumEncodedBytes = 16 * 1_024
@@ -51,7 +57,7 @@ nonisolated enum CanvasBoardDragPayload: Codable, Equatable, Sendable {
         switch self {
         case .agentSession(let provider, let sessionID):
             AgentHistorySessionKey(provider: provider, sessionID: sessionID)
-        case .terminalGroup, .agentStart:
+        case .terminalGroup, .agentStart, .rosterAgentStart:
             nil
         }
     }
@@ -61,7 +67,7 @@ nonisolated enum CanvasBoardDragPayload: Codable, Equatable, Sendable {
     var terminalGroupID: TerminalGroupID? {
         switch self {
         case .terminalGroup(let id): id
-        case .agentSession, .agentStart: nil
+        case .agentSession, .agentStart, .rosterAgentStart: nil
         }
     }
 
@@ -69,6 +75,12 @@ nonisolated enum CanvasBoardDragPayload: Codable, Equatable, Sendable {
     var agentStart: (kind: AgentProfileKind, profile: UUID?)? {
         guard case .agentStart(let kind, let profile) = self else { return nil }
         return (kind, profile)
+    }
+
+    /// The roster agent this payload starts, or `nil`.
+    var rosterAgentStart: ConductorCLIID? {
+        guard case .rosterAgentStart(let cli) = self else { return nil }
+        return cli
     }
 
     init(key: AgentHistorySessionKey) {
@@ -128,6 +140,7 @@ nonisolated enum EnsembleDragHint: Sendable {
     case agentSession
     case terminalGroup
     case agentStart(kind: AgentProfileKind, profile: UUID?)
+    case rosterAgentStart(cli: ConductorCLIID)
 }
 
 /// Pure geometry for a drop on the board.
@@ -296,6 +309,8 @@ nonisolated enum CanvasBoardDropContent: Equatable, Sendable {
     case terminalGroup(TerminalGroupID)
     /// An Agents-pane row: an agent kind and a profile id (`nil`: Default).
     case agentStart(kind: AgentProfileKind, profile: UUID?)
+    /// An Agents-pane row of an agent with no accounts.
+    case rosterAgentStart(ConductorCLIID)
 }
 
 /// What a tab dropped on a board becomes.

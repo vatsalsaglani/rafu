@@ -234,4 +234,88 @@ struct CanvasAgentAddNodeTests {
         #expect(fixture.board.notice?.message == CanvasAgentProfiles.fullBoardNotice)
         #expect(fixture.board.creationCenter == nil)
     }
+
+    @Test("An agent with no accounts gets a node, its line and no account choice")
+    func rosterAgentNode() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        let before = fixture.board.cards.count
+        let card = try #require(
+            world.model.addAgentNode(
+                cli: .antigravity, board: fixture.board, session: fixture.session))
+        #expect(fixture.board.cards.count == before + 1)
+        let content = try #require(fixture.board.cards.first { $0.id == card }?.content)
+        guard case .terminal = content else {
+            Issue.record("The new node is not a terminal node")
+            return
+        }
+        let lines = try #require(fixture.board.pendingTerminalLines[card])
+        #expect(lines.map(\.text) == ["agy"])
+        // The pane start is the launch record for the `agy` folder-trust watch.
+        #expect(lines.first?.startsAntigravity == true)
+        for kind in AgentProfileKind.allCases {
+            #expect(
+                world.model.assignments.nodeChoice(board: fixture.board.id, card: card, kind: kind)
+                    == nil)
+        }
+    }
+
+    @Test("Cline starts with --tui and does not arm the agy watch")
+    func clineNode() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        let card = try #require(
+            world.model.addAgentNode(cli: .cline, board: fixture.board, session: fixture.session))
+        let lines = try #require(fixture.board.pendingTerminalLines[card])
+        #expect(lines.map(\.text) == ["cline --tui"])
+        #expect(lines.first?.startsAntigravity == false)
+    }
+
+    @Test("Claude Code by roster id is the Default account start")
+    func claudeByRoster() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        let card = try #require(
+            world.model.addAgentNode(
+                cli: .claudeCode, board: fixture.board, session: fixture.session))
+        #expect(fixture.board.pendingTerminalLines[card]?.map(\.text) == ["claude"])
+        #expect(
+            world.model.assignments.nodeChoice(board: fixture.board.id, card: card, kind: .claude)
+                == .default)
+    }
+
+    @Test("An agent with no accounts on a full board shows the notice and adds nothing")
+    func rosterAgentFullBoard() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        while fixture.board.cards.count < CanvasLimits.cards {
+            try fixture.board.add(title: "Note", content: .note(snapshot: ""), animated: false)
+        }
+        let before = fixture.board.cards.count
+        let card = world.model.addAgentNode(
+            cli: .openCode, board: fixture.board, session: fixture.session,
+            center: CGPoint(x: 10, y: 10))
+        #expect(card == nil)
+        #expect(fixture.board.cards.count == before)
+        #expect(fixture.board.notice?.message == CanvasAgentProfiles.fullBoardNotice)
+        #expect(fixture.board.creationCenter == nil)
+    }
+
+    @Test("A dropped agent with no accounts lands on the nearest free spot with the ring")
+    func rosterAgentDropLandsFree() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        let lead = fixture.lead.rect
+        let point = CGPoint(x: lead.x + lead.width / 2, y: lead.y + lead.height / 2)
+        let card = try #require(
+            world.model.addAgentNode(
+                cli: .antigravity, board: fixture.board, session: fixture.session, dropAt: point))
+        let rect = try #require(fixture.board.cards.first { $0.id == card }?.rect)
+        let expected = CanvasBoardDropGeometry.freeRect(
+            for: .terminal(groupID: TerminalGroupID()), centeredAt: point,
+            avoiding: CanvasBoardDropGeometry.obstacles(in: [fixture.lead]))
+        #expect(rect == expected)
+        #expect(fixture.board.landing?.ids == [card])
+        #expect(fixture.board.pendingTerminalLines[card]?.map(\.text) == ["agy"])
+    }
 }

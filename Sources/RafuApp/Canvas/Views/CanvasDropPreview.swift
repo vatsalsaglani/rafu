@@ -117,6 +117,10 @@ nonisolated enum CanvasDropAction {
             return cardOrFullPreview(
                 label: "Start \(kind.displayName) in a new terminal", name: kind.displayName,
                 at: boardPoint, context: context)
+        case .rosterAgentStart(let cli):
+            return cardOrFullPreview(
+                label: "Start \(cli.displayName) in a new terminal", name: cli.displayName,
+                at: boardPoint, context: context)
         case .tab:
             return tabPreview(
                 at: location, surface: surface, boardPoint: boardPoint, context: context)

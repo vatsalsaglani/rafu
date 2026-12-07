@@ -928,13 +928,15 @@ enum CanvasAgentActions {
     }
 
     /// The shell line a `terminal_create` call types, or nil when it starts no
-    /// process. Throws the reason when the prompt or command is refused.
+    /// process. Throws the reason when the prompt or command is refused. An
+    /// `agent` start uses the same line source as the user's starts
+    /// (`CanvasAgentStartLine`), so Cline gets `--tui` on every path.
     private static func launchLine(for call: CanvasAgentToolCall) throws -> String? {
         guard call.startsProcess else { return nil }
         let argv =
             call.command
             ?? call.agent.flatMap {
-                CanvasAgentLaunch.argv(
+                CanvasAgentStartLine.argv(
                     agent: $0, prompt: call.prompt, model: call.model, effort: call.effort,
                     fullAccess: call.grantsFullAccess)
             }

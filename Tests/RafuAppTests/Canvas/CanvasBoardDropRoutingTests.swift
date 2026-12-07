@@ -144,6 +144,34 @@ struct CanvasScrollBridgeDropTests {
         host.concludeDragOperation(info)
         #expect(performed == [.agentStart(kind: .claude, profile: profileID)])
     }
+
+    @Test("The AppKit bridge routes an agent with no accounts to its own drop content")
+    func bridgePerformsRosterAgentStart() throws {
+        _ = NSApplication.shared
+        var performed: [CanvasBoardDropContent] = []
+        let host = CanvasScrollBridge.Host(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        host.drop = CanvasBoardDropTarget(
+            accepts: { _ in true },
+            preview: { _, _, _ in nil },
+            update: { _ in },
+            perform: { content, _, _ in
+                performed.append(content)
+                return true
+            })
+        let window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 400, height: 300),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        defer { host.detach() }
+        let payload = CanvasBoardDragPayload.rosterAgentStart(cli: .antigravity)
+        let info = BoardDraggingInfo(
+            window: window, pasteboard: try BoardDropFixture.pasteboard(payload),
+            location: NSPoint(x: 200, y: 150))
+        #expect(host.draggingEntered(info) == .copy)
+        #expect(host.performDragOperation(info))
+        host.concludeDragOperation(info)
+        #expect(performed == [.rosterAgentStart(.antigravity)])
+    }
 }
 
 @MainActor

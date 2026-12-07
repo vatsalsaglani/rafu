@@ -338,25 +338,26 @@ struct AgentsPanelView: View {
                     && expanded.contains(AgentsPanelModel.agentExpansionID(row.id))),
             actions: rosterActions(row)
         )
-        // Claude Code and Codex rows drag onto a board: the Default account.
+        // Each launchable agent row drags onto a board: Claude Code and Codex
+        // with the Default account, the others with no account.
         .modifier(
             AgentStartDrag(
-                session: session, kind: row.profileKind ?? .claude, profile: nil,
-                isEnabled: row.profileKind != nil
-                    && AgentsPanelModel.ensembleDisabledReason(row: row, hasEnsemble: true) == nil))
+                session: session,
+                start: row.profileKind.map { .account(kind: $0, profile: nil) } ?? .agent(row.id),
+                isEnabled: AgentsPanelModel.ensembleDisabledReason(row: row, hasEnsemble: true)
+                    == nil))
     }
 
     /// The agent row's Start button and Return: on the selected Ensemble
-    /// with the Default account, else in a new terminal. False when neither
-    /// can start now.
+    /// (Claude Code and Codex with the Default account), else in a new
+    /// terminal. False when neither can start now.
     private func startPrimary(_ row: AgentsPanelModel.AgentRow) -> Bool {
         switch AgentsPanelModel.primaryStart(
             row: row, hasFolder: session.rootURL != nil,
             hasEnsemble: session.selectedCanvas != nil)
         {
         case .ensemble:
-            guard let kind = row.profileKind else { return false }
-            startOnEnsemble(AgentProfilesModel.Row(target: .default(kind)))
+            startOnEnsemble(agent: row)
             return true
         case .terminal:
             startInTerminal(row.id)
@@ -445,7 +446,8 @@ struct AgentsPanelView: View {
         }
         .modifier(
             AgentStartDrag(
-                session: session, kind: profileRow.kind, profile: profileRow.profile,
+                session: session,
+                start: .account(kind: profileRow.kind, profile: profileRow.profile),
                 isEnabled: AgentsPanelModel.profileEnsembleReason(
                     agent: agent, hasEnsemble: true, status: state.status?.state) == nil)
         )
@@ -553,9 +555,7 @@ struct AgentsPanelView: View {
         AgentRosterListRow.Actions(
             startPrimary: { _ = startPrimary(row) },
             startInTerminal: { startInTerminal(row.id) },
-            startOnEnsemble: row.profileKind.map { kind in
-                { startOnEnsemble(AgentProfilesModel.Row(target: .default(kind))) }
-            },
+            startOnEnsemble: { startOnEnsemble(agent: row) },
             startWithOptions: { session.presentAgentTerminalSheet(agent: row.id) },
             signIn: row.profileKind.map { kind in
                 {
@@ -586,6 +586,18 @@ struct AgentsPanelView: View {
         guard let board = session.selectedCanvas else { return }
         CanvasAgentProfiles.shared.addAgentNode(
             kind: row.kind, profile: row.profile, board: board, session: session)
+    }
+
+    /// One new terminal node on the selected Ensemble for an agent row:
+    /// Claude Code and Codex with the Default account, every other agent
+    /// with no account.
+    private func startOnEnsemble(agent row: AgentsPanelModel.AgentRow) {
+        if let kind = row.profileKind {
+            startOnEnsemble(AgentProfilesModel.Row(target: .default(kind)))
+            return
+        }
+        guard let board = session.selectedCanvas else { return }
+        CanvasAgentProfiles.shared.addAgentNode(cli: row.id, board: board, session: session)
     }
 
     private func profileEnsembleReason(
@@ -694,8 +706,7 @@ private struct AgentRosterListRow: View {
         /// a new terminal (`AgentsPanelModel.primaryStart`).
         let startPrimary: () -> Void
         let startInTerminal: () -> Void
-        /// Claude Code and Codex only.
-        let startOnEnsemble: (() -> Void)?
+        let startOnEnsemble: () -> Void
         let startWithOptions: () -> Void
         /// Claude Code and Codex only: the Default account's sign-in sheet.
         let signIn: (() -> Void)?
@@ -757,8 +768,8 @@ private struct AgentRosterListRow: View {
             if startReason == nil {
                 Button("Start in Terminal", action: actions.startInTerminal)
             }
-            if let startOnEnsemble = actions.startOnEnsemble, ensembleReason == nil {
-                Button("Start on Ensemble", action: startOnEnsemble)
+            if ensembleReason == nil {
+                Button("Start on Ensemble", action: actions.startOnEnsemble)
             }
             if isSignedOut, let signIn = actions.signIn {
                 Button("Sign In", action: signIn)
@@ -801,11 +812,9 @@ private struct AgentRosterListRow: View {
         Button("Start in Terminal", action: actions.startInTerminal)
             .disabled(startReason != nil)
             .help(startReason ?? "")
-        if let startOnEnsemble = actions.startOnEnsemble {
-            Button("Start on Ensemble", action: startOnEnsemble)
-                .disabled(ensembleReason != nil)
-                .help(ensembleReason ?? "")
-        }
+        Button("Start on Ensemble", action: actions.startOnEnsemble)
+            .disabled(ensembleReason != nil)
+            .help(ensembleReason ?? "")
         Button("Start with Options…", action: actions.startWithOptions)
             .disabled(startReason != nil)
     }
@@ -846,13 +855,50 @@ private struct AgentProfileListRow<Content: View>: View {
 }
 
 /// Drags an agent or profile row onto an Ensemble board, where it starts
-/// that agent with that account in a new terminal node at the drop point.
-/// The payload holds the agent kind and the profile id only. Rows that
-/// cannot start (agent not ready, signed out) do not drag.
+/// that agent (with that account, for Claude Code and Codex) in a new
+/// terminal node at the drop point. The payload holds the agent and the
+/// profile id only. Rows that cannot start (agent not ready, signed out) do
+/// not drag.
 private struct AgentStartDrag: ViewModifier {
+    /// What the drag starts.
+    enum Start {
+        /// Claude Code or Codex with an account (`nil`: the Default account).
+        case account(kind: AgentProfileKind, profile: AgentProfile?)
+        /// Any other roster agent; it has no accounts.
+        case agent(ConductorCLIID)
+
+        var cli: ConductorCLIID {
+            switch self {
+            case .account(let kind, _): kind.cli
+            case .agent(let cli): cli
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .account(let kind, let profile):
+                "\(kind.displayName) · \(profile?.name ?? "Default")"
+            case .agent(let cli): cli.displayName
+            }
+        }
+
+        var hint: EnsembleDragHint {
+            switch self {
+            case .account(let kind, let profile): .agentStart(kind: kind, profile: profile?.id)
+            case .agent(let cli): .rosterAgentStart(cli: cli)
+            }
+        }
+
+        var payload: CanvasBoardDragPayload {
+            switch self {
+            case .account(let kind, let profile): .agentStart(kind: kind, profile: profile?.id)
+            case .agent(let cli): .rosterAgentStart(cli: cli)
+            }
+        }
+    }
+
     let session: WorkspaceSession
-    let kind: AgentProfileKind
-    let profile: AgentProfile?
+    let start: Start
     let isEnabled: Bool
 
     @State private var dragToken = RafuDragSourceToken()
@@ -864,15 +910,12 @@ private struct AgentStartDrag: ViewModifier {
                 .onDrag(
                     {
                         session.beginDragSourceTracking(dragToken)
-                        session.activeEnsembleDragHint = .agentStart(
-                            kind: kind, profile: profile?.id)
-                        return CanvasBoardDragPayload.agentStart(kind: kind, profile: profile?.id)
-                            .makeItemProvider()
+                        session.activeEnsembleDragHint = start.hint
+                        return start.payload.makeItemProvider()
                     },
                     preview: {
                         RafuDragPreviewLabel(
-                            icon: AgentIconView(cli: kind.cli, size: 13),
-                            title: "\(kind.displayName) · \(profile?.name ?? "Default")")
+                            icon: AgentIconView(cli: start.cli, size: 13), title: start.title)
                     }
                 )
         } else {
