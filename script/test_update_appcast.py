@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of script/update_appcast.py: the order of the feed.
+"""Tests of script/update_appcast.py: the order of the feed and the notes.
 
 Run: python3 -I -m unittest discover -s script -p 'test_*.py'
 """
@@ -28,6 +28,12 @@ class Fixture:
             handle.write(b"archive")
         self.feed = os.path.join(self.dir.name, "appcast.xml")
         self.output = os.path.join(self.dir.name, "out.xml")
+        self.notes = os.path.join(self.dir.name, "changes.md")
+        self.write_notes("### Added\n\n- A change.\n")
+
+    def write_notes(self, text):
+        with open(self.notes, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
 
     def run(self, version, build, existing=True):
         command = [
@@ -35,6 +41,7 @@ class Fixture:
             "--version", version, "--build-number", str(build),
             "--archive", self.archive, "--url", "https://example.com/Rafu.zip",
             "--notes-url", "https://example.com/notes",
+            "--notes-file", self.notes,
             "--sign-output", SIGN % os.path.getsize(self.archive),
         ]
         if existing:
@@ -154,6 +161,76 @@ class FeedOrderTests(unittest.TestCase):
         result = fixture.run("0.1.30", 10)
         self.assertEqual(result.returncode, 1)
         self.assertIn("build number", result.stderr)
+
+
+class ReleaseNotesTests(unittest.TestCase):
+    NOTES = (
+        "### Added\n\n"
+        "- A <script>alert(1)</script> line & &amp; an entity.\n"
+        "- A ]]> end marker, \"double\" and 'single' quotes.\n"
+        "- \u0ab0\u0aab\u0ac2 \u2014 non-ASCII text.\n\n"
+        "### Fixed\n\n"
+        "- `code` and **bold**."
+    )
+
+    def item(self, path, version):
+        root = ET.parse(path).getroot()
+        for item in root.find("channel").findall("item"):
+            if item.findtext("{%s}shortVersionString" % appcast.SPARKLE_NS) == version:
+                return item
+        self.fail("no item %s" % version)
+
+    def test_the_item_has_the_notes_as_markdown(self):
+        fixture = Fixture(self)
+        fixture.write_notes(self.NOTES + "\n")
+        result = fixture.run("0.1.31-beta", 11, existing=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        item = self.item(fixture.output, "0.1.31-beta")
+        description = item.find("description")
+        self.assertIsNotNone(description)
+        self.assertEqual(description.get("{%s}format" % appcast.SPARKLE_NS), "markdown")
+        self.assertEqual(description.text, self.NOTES)
+        with open(fixture.output, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn('sparkle:format="markdown"', text)
+        self.assertNotIn("<script>", text)
+
+    def test_the_item_has_a_full_notes_link_and_no_notes_link(self):
+        fixture = Fixture(self)
+        result = fixture.run("0.1.31", 11, existing=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        item = self.item(fixture.output, "0.1.31")
+        self.assertIsNone(item.find("{%s}releaseNotesLink" % appcast.SPARKLE_NS))
+        self.assertEqual(
+            item.findtext("{%s}fullReleaseNotesLink" % appcast.SPARKLE_NS),
+            "https://example.com/notes",
+        )
+
+    def test_the_notes_of_an_older_item_survive_a_second_publish(self):
+        fixture = Fixture(self)
+        fixture.write_notes(self.NOTES)
+        fixture.publish("0.1.31", 11)
+        fixture.write_notes("- The next change.\n")
+        fixture.publish("0.1.32", 12)
+        self.assertEqual(self.item(fixture.feed, "0.1.31").findtext("description"), self.NOTES)
+        self.assertEqual(
+            self.item(fixture.feed, "0.1.32").findtext("description"), "- The next change."
+        )
+
+    def test_notes_with_a_control_character_are_refused(self):
+        fixture = Fixture(self)
+        fixture.write_notes("- A bell \x07 here.\n")
+        result = fixture.run("0.1.31", 11, existing=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("control character", result.stderr)
+        self.assertFalse(os.path.exists(fixture.output))
+
+    def test_empty_notes_are_refused(self):
+        fixture = Fixture(self)
+        fixture.write_notes(" \n\n")
+        result = fixture.run("0.1.31", 11, existing=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(os.path.exists(fixture.output))
 
 
 if __name__ == "__main__":

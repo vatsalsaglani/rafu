@@ -2,13 +2,22 @@
 """Adds one release to the Sparkle appcast and keeps the older items.
 
 usage: script/update_appcast.py --output FILE [--existing FILE] --version V
-         --build-number N --archive ZIP --url URL --notes-url URL --sign-output TEXT
+         --build-number N --archive ZIP --url URL --notes-url URL
+         --notes-file FILE --sign-output TEXT
          [--minimum-system-version 15.0] [--pub-date RFC2822]
 
 --build-number is CFBundleVersion of that build (the workflow run number).
 Sparkle compares it with the app's CFBundleVersion, so it must rise with each
 release. It becomes <sparkle:version>; the SemVer string becomes
 <sparkle:shortVersionString>.
+--notes-file is the CHANGELOG.md section of the version (script/changelog.py
+writes it). It goes into the item as <description sparkle:format="markdown">,
+so Sparkle's update window shows only the changes (Sparkle 2.10 renders
+Markdown in a text view, no web view). The item has no
+<sparkle:releaseNotesLink>: Sparkle would show that link instead of the
+description. --notes-url (the GitHub release page) becomes
+<sparkle:fullReleaseNotesLink>. ElementTree escapes the text, and Sparkle
+reads it back unchanged with its newlines, so no CDATA is needed.
 --sign-output is the line that Sparkle's `sign_update` prints:
     sparkle:edSignature="..." length="..."
 The script checks that `length` matches the archive. A version with a
@@ -38,6 +47,8 @@ ET.register_namespace("sparkle", SPARKLE_NS)
 ET.register_namespace("dc", DC_NS)
 
 VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$")
+# Control characters other than tab and newline make the feed invalid XML.
+NOTES_CONTROL_PATTERN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 
 class FeedOrderError(Exception):
@@ -108,6 +119,21 @@ def sparkle(tag):
     return "{%s}%s" % (SPARKLE_NS, tag)
 
 
+def read_notes(path):
+    """The release notes text. Refuses empty text and control characters."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            notes = handle.read()
+    except (OSError, UnicodeDecodeError) as error:
+        raise SystemExit("Cannot read the notes file: %s" % error)
+    notes = notes.replace("\r\n", "\n").strip()
+    if not notes:
+        raise SystemExit("The notes file is empty.")
+    if NOTES_CONTROL_PATTERN.search(notes):
+        raise SystemExit("The notes file has a control character.")
+    return notes
+
+
 def parse_sign_output(text):
     signature = re.search(r'sparkle:edSignature="([A-Za-z0-9+/]+=*)"', text)
     length = re.search(r'length="([0-9]+)"', text)
@@ -135,7 +161,7 @@ def load_feed(path):
     return new_feed()
 
 
-def build_item(args, signature, length):
+def build_item(args, signature, length, notes):
     item = ET.Element("item")
     ET.SubElement(item, "title").text = "Rafu %s" % args.version
     ET.SubElement(item, "pubDate").text = args.pub_date or email.utils.formatdate(usegmt=True)
@@ -144,7 +170,9 @@ def build_item(args, signature, length):
     ET.SubElement(item, sparkle("minimumSystemVersion")).text = args.minimum_system_version
     if "-" in args.version:
         ET.SubElement(item, sparkle("channel")).text = "beta"
-    ET.SubElement(item, sparkle("releaseNotesLink")).text = args.notes_url
+    description = ET.SubElement(item, "description", {sparkle("format"): "markdown"})
+    description.text = notes
+    ET.SubElement(item, sparkle("fullReleaseNotesLink")).text = args.notes_url
     ET.SubElement(
         item,
         "enclosure",
@@ -167,6 +195,7 @@ def main():
     parser.add_argument("--archive", required=True)
     parser.add_argument("--url", required=True)
     parser.add_argument("--notes-url", required=True)
+    parser.add_argument("--notes-file", required=True)
     parser.add_argument("--sign-output", required=True)
     parser.add_argument("--minimum-system-version", default="15.0")
     parser.add_argument("--pub-date")
@@ -178,6 +207,7 @@ def main():
         raise SystemExit("The build number must be a whole number.")
     if not args.url.startswith("https://"):
         raise SystemExit("The archive URL must use https.")
+    notes = read_notes(args.notes_file)
     signature, length = parse_sign_output(args.sign_output)
     archive_size = os.path.getsize(args.archive)
     if length != archive_size:
@@ -197,7 +227,7 @@ def main():
             channel.remove(old)
     items = channel.findall("item")
     position = list(channel).index(items[0]) if items else len(list(channel))
-    channel.insert(position, build_item(args, signature, length))
+    channel.insert(position, build_item(args, signature, length, notes))
 
     ET.indent(tree, space="  ")
     tree.write(args.output, encoding="utf-8", xml_declaration=True)

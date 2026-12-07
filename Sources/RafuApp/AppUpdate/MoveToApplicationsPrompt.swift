@@ -140,6 +140,12 @@ final class MoveToApplicationsPrompt {
                     source: source, to: destination, replaceExisting: replace,
                     trash: { url in _ = try await NSWorkspace.shared.recycle([url]) })
                 markOfferAnswered()
+                // The terminal link and the Antigravity tool entry now point
+                // at a path that is gone. Repair them before the restart, so
+                // they are correct also when the quit is cancelled. A failed
+                // repair does not stop the restart.
+                await AppBundlePathRepair.run(
+                    bundledCLI: destination.appending(path: "Contents/SharedSupport/bin/rafu"))
                 try AppRelauncher.scheduleRelaunch(of: destination)
                 NSApp.terminate(nil)
                 // The call returns only when the quit was cancelled (for

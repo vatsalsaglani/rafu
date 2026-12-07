@@ -9,6 +9,7 @@ remote-agent/target/
 *.xcscmblueprint
 *.trace
 *.log
+__pycache__/
 
 # Landing/docs site (site/) build artifacts — the Pages workflow installs
 # and builds fresh. `dist/` above already covers site/dist.

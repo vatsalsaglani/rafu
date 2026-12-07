@@ -12,6 +12,14 @@ struct AppUpdateSettingsSection: View {
 
     var body: some View {
         Section {
+            if let version = store.pendingUpdateVersion {
+                LabeledContent("Rafu \(version) is available") {
+                    Button("Show Update…") {
+                        store.checkForUpdates()
+                    }
+                    .disabled(!store.canCheckForUpdates)
+                }
+            }
             Toggle("Check for updates automatically", isOn: $store.automaticallyChecksForUpdates)
                 .disabled(!store.isRunning)
                 .help("Rafu looks for a new version one time each day")

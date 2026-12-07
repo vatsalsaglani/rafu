@@ -8,10 +8,12 @@ import os
 /// change; only `apply`, after the person confirms the sheet, writes. All
 /// file work runs off the main actor.
 ///
-/// The one thing that runs without a review is the helper refresh
-/// (`refreshHelperAtLaunch`, and the end of `refresh()`). It replaces a
-/// stale installed helper with the bundled one, only when a provider file
-/// already refers to it. It never writes a provider file.
+/// Two things run without a review. The helper refresh
+/// (`refreshHelperAtLaunch`, and the end of `refresh()`) replaces a stale
+/// installed helper with the bundled one, only when a provider file already
+/// refers to it; it never writes a provider file. The bundle path repair
+/// (`AppBundlePathRepair`) re-points the command of Rafu's own Antigravity
+/// tool entry, only when it names a Rafu bundle that is gone or temporary.
 @MainActor
 @Observable
 final class AgentHookSetupModel {

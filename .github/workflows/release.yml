@@ -66,6 +66,17 @@ jobs:
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
           echo "Version: $VERSION (prerelease: $PRERELEASE)"
 
+      # The notes of the GitHub release and of the update window come from
+      # the CHANGELOG.md section of this version. A version with no section
+      # stops the release here, before the build. The text goes between
+      # steps as a file only; it is never expanded in a shell command.
+      - name: Read the changes of this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 -I script/changelog.py --check --file CHANGELOG.md
+          python3 -I script/changelog.py --file CHANGELOG.md --version "$VERSION" --output "$RUNNER_TEMP/changes.md"
+
       # This is the one step that reads the signing secrets only to test that
       # they exist. It prints names, never a value. A half-set group is a
       # configuration mistake: it fails the release instead of shipping a
@@ -293,10 +304,13 @@ jobs:
           NOTARIZED: ${{ steps.notarize.outputs.notarized }}
         run: |
           CHECKSUM="$(cut -d' ' -f1 checksum.txt)"
+          # The title, then the changes of this version as they are (cat, no
+          # shell expansion of the text), then the install steps.
+          printf '## Rafu v%s\n\n' "$VERSION" > release-notes.md
+          cat "$RUNNER_TEMP/changes.md" >> release-notes.md
+          printf '\n' >> release-notes.md
           if [[ "$NOTARIZED" == "true" ]]; then
-          cat > release-notes.md <<NOTES
-          ## Rafu v${VERSION}
-
+          cat >> release-notes.md <<NOTES
           Native macOS repository companion. Apple Silicon build.
 
           ### Install
@@ -310,9 +324,7 @@ jobs:
           Built from \`${GITHUB_REF_NAME}\` @ ${GITHUB_SHA}.
           NOTES
           else
-          cat > release-notes.md <<NOTES
-          ## Rafu v${VERSION}
-
+          cat >> release-notes.md <<NOTES
           Native macOS repository companion. Apple Silicon build.
 
           ### Install
@@ -398,6 +410,7 @@ jobs:
             --archive "$ZIP" \
             --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${ZIP}" \
             --notes-url "https://github.com/${GITHUB_REPOSITORY}/releases/tag/v${VERSION}" \
+            --notes-file "$RUNNER_TEMP/changes.md" \
             --minimum-system-version 15.0 \
             --sign-output "$SIGN_OUTPUT"
           xmllint --noout appcast.xml
