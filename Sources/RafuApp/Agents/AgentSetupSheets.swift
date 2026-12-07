@@ -48,6 +48,16 @@ struct AgentSetupReviewSheet: View {
                             summary: AntigravityToolServerReviewSheet.summary(tools),
                             detail: AntigravityToolServerReviewSheet.detail(tools))
                     }
+                    if let tools = change.grokTools {
+                        AgentSetupReviewPart(
+                            title: "Rafu tools",
+                            file: tools.destination.path,
+                            lead: tools.removing
+                                ? "Rafu removes only this block:" : "Rafu adds this block:",
+                            preview: tools.preview,
+                            summary: GrokToolServerCopy.summary(tools),
+                            detail: GrokToolServerCopy.detail(tools))
+                    }
                     if !change.skills.isEmpty {
                         AgentSetupSkillsPart(skills: change.skills, removing: change.removing)
                     }
@@ -85,6 +95,7 @@ nonisolated enum AgentSetupReviewText {
     static func subtitle(_ change: AgentSetupChange) -> String {
         let files =
             (change.hooks == nil ? 0 : 1) + (change.tools == nil ? 0 : 1)
+            + (change.grokTools == nil ? 0 : 1)
             + (change.legacyCursor == nil ? 0 : 1)
         var parts: [String] = []
         if files > 0 {

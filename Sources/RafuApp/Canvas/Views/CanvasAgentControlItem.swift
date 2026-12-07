@@ -136,9 +136,11 @@ private struct CanvasAgentControlPanel: View {
     }
 }
 
-/// The per-Ensemble switch "Tell an idle Antigravity agent when a message
-/// waits" (default off). With it on, Rafu may type one fixed line at an idle
-/// Antigravity prompt of this Ensemble (`AntigravityMessageNudge`).
+/// The per-Ensemble switch "Tell an idle agent when a message waits
+/// (Antigravity, Grok Build)" (default off; stored as
+/// `CanvasAgentControl.tellsIdleAntigravity`). With it on, Rafu may type one
+/// fixed line at an idle Antigravity prompt of this Ensemble
+/// (`AntigravityMessageNudge`). Grok Build gets Deliver only, for now.
 private struct CanvasIdleAntigravityRow: View {
     @Environment(\.rafuTheme) private var theme
     let board: CanvasBoardState
@@ -166,14 +168,14 @@ private struct CanvasIdleAntigravityRow: View {
         }
     }
 
-    static let title = "Tell an idle Antigravity agent when a message waits"
+    static let title = "Tell an idle agent when a message waits (Antigravity, Grok Build)"
 
     static func explanation(_ mode: CanvasAgentControlMode) -> String {
         if mode == .off {
             return "Off while Agent control is Off. The node still shows Deliver."
         }
         return
-            "Rafu types one fixed line at an empty Antigravity prompt, at most once for each batch of messages. It never types message text, and never while you type or a menu or question is open."
+            "Rafu types one fixed line at an empty Antigravity prompt, at most once for each batch of messages. It never types message text, and never while you type or a menu or question is open. For Grok Build, Rafu does not type on its own yet: select Deliver on the node or in Up next."
     }
 }
 

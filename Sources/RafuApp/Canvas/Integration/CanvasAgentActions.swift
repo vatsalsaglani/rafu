@@ -8,7 +8,8 @@ import RafuCore
 /// the default, Ask.
 nonisolated struct CanvasAgentControl: Codable, Equatable, Sendable {
     var mode: CanvasAgentControlMode
-    /// "Tell an idle Antigravity agent when a message waits": Rafu may type
+    /// "Tell an idle agent when a message waits (Antigravity, Grok Build)";
+    /// the stored name stays for older boards. Rafu may type
     /// one fixed line at an idle `agy` prompt of this Ensemble
     /// (`AntigravityMessageNudge`). Absent (older boards) means off.
     var tellsIdleAntigravity: Bool?
@@ -897,6 +898,11 @@ enum CanvasAgentActions {
         {
             message += " " + warning
         }
+        if call.agent == CanvasAgentLaunch.grokExecutable,
+            let warning = grokToolsWarning(await currentGrokToolsStatus())
+        {
+            message += " " + warning
+        }
         return linked(
             message, state: report.running ? "running" : "stopped", card: card, call: call,
             caller: caller)
@@ -923,6 +929,26 @@ enum CanvasAgentActions {
         -> AntigravityToolServerSetupModel.Status
     {
         let tools = AgentIntegrationStatusStore.shared.tools
+        if tools.status == .unknown { await tools.refresh() }
+        return tools.status
+    }
+
+    /// The sentence `terminal_create` adds when it starts Grok Build while
+    /// Rafu's tool entry is not connected (or names another copy of Rafu).
+    static func grokToolsWarning(_ status: AntigravityToolServerSetupModel.Status) -> String? {
+        switch status {
+        case .notConnected, .stale: grokToolsWarningText
+        case .connected, .unknown: nil
+        }
+    }
+
+    static let grokToolsWarningText =
+        "Grok Build starts without Rafu's tools: the user did not connect them. It cannot answer through send_message. Tell the user to select Connect in Rafu's Agents pane."
+
+    /// The cached Grok Build tool entry state; one read of the file when it
+    /// was never read in this run. Writes nothing.
+    private static func currentGrokToolsStatus() async -> AntigravityToolServerSetupModel.Status {
+        let tools = AgentIntegrationStatusStore.shared.grokTools
         if tools.status == .unknown { await tools.refresh() }
         return tools.status
     }
@@ -1253,7 +1279,7 @@ enum CanvasAgentActions {
         let state = CanvasLiveBridge.shared.linkState(of: edge, in: board)
         var message = "The link is \(state.word.lowercased())."
         if call.state == "live", state.kind != .live {
-            message += " It turns Live when both terminals run claude, codex or agy."
+            message += " It turns Live when both terminals run claude, codex, agy or grok."
         }
         return ok(message, edge: edge.id)
     }

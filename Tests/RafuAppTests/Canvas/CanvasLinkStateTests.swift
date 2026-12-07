@@ -31,7 +31,7 @@ struct CanvasLinkStateTests {
                 == .disconnected(.agentNotRunning))
         #expect(
             CanvasLinkDisconnectReason.agentNotRunning.message
-                == "Run claude, codex or agy in both terminals to use this link.")
+                == "Run claude, codex, agy or grok in both terminals to use this link.")
     }
 
     @Test("A changed conversation or lost transport is a disconnect with its own reason")

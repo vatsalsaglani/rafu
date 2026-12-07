@@ -993,18 +993,21 @@ final class WorkspaceTerminalController: Identifiable {
     /// OSC 9/777) or a detected finish (output burst, then silence). Lets the
     /// notch word "needs you" and "reply ready" differently.
     private(set) var lastAttentionCause: TerminalAttentionCause?
-    /// Antigravity's newest terminal status (OSC 7501), accepted only while
-    /// `agy` is the terminal's agent. `nil` before the first report, and
-    /// after the process ends, `restart()`, or `shutdown()`. A small value:
+    /// The newest agent terminal status (OSC 7501) of Antigravity or Grok
+    /// Build, accepted only while the program that the report names is the
+    /// terminal's agent (`status.app`). `nil` before the first report, and
+    /// after `state=clear`, the process end, `restart()`, or `shutdown()`. A
+    /// small value:
     /// the message is at most `CanvasAgentRequest.Limits.noticeBytes` and is
     /// never logged. `AgentActivityStore.trackedSession(for:)` overlays it on
     /// the hook session.
     private(set) var antigravityStatus: AntigravityStatusSnapshot?
-    /// An OSC 7501 report that came before Rafu knew `agy` runs here. A
-    /// typed `agy` reports `idle` once at start, before the foreground
-    /// sample names it, and then nothing until its first turn. Applied when
-    /// the sample names `agy` within `pendingStatusLimit`; dropped when the
-    /// shell is in front again or the process ends.
+    /// An OSC 7501 report that came before Rafu knew `agy` or `grok` runs
+    /// here. A typed `agy` (or `grok`) reports `idle` once at start, before
+    /// the foreground sample names it, and then nothing until its first turn.
+    /// Applied when the sample names the report's program within
+    /// `pendingStatusLimit`; dropped when the shell is in front again or the
+    /// process ends.
     @ObservationIgnored
     private var pendingAntigravityStatus: (status: AntigravityTerminalStatus, receivedAt: Date)?
     /// How long an early OSC 7501 report waits for the foreground sample.
@@ -1301,13 +1304,14 @@ final class WorkspaceTerminalController: Identifiable {
         lastUserKeyDate = date
     }
 
-    /// Types the fixed Antigravity message line (`AntigravityMessageNote
-    /// .typedLine`) and Return. The only caller is `AntigravityMessageNudge`,
-    /// after its checks in the same main-actor turn. Refuses when `agy` is
-    /// not the terminal's agent or a typed line still owes its Return.
+    /// Types a fixed Ensemble message line (`AntigravityMessageNote
+    /// .typedLine` or `GrokMessageNote.typedLine`) and Return. The only
+    /// caller is `AntigravityMessageNudge`, after its checks in the same
+    /// main-actor turn. Refuses when `agent` is not the terminal's agent or a
+    /// typed line still owes its Return.
     @discardableResult
-    func sendAntigravityMessageLine(_ line: String) -> Bool {
-        guard observedAgentProvider == .antigravity, !replyWriter.owesReturn else {
+    func sendAgentMessageLine(_ line: String, expecting agent: ConductorCLIID) -> Bool {
+        guard observedAgentProvider == agent, !replyWriter.owesReturn else {
             return false
         }
         return sendReply(line)
@@ -1388,6 +1392,9 @@ final class WorkspaceTerminalController: Identifiable {
         }
         view.onAgentStatus = { [weak self] status in
             self?.acceptAntigravityStatus(status)
+        }
+        view.onAgentStatusClear = { [weak self] in
+            self?.acceptAgentStatusClear()
         }
         view.onUserKey = { [weak self] in
             self?.noteUserKey()
@@ -1505,13 +1512,22 @@ final class WorkspaceTerminalController: Identifiable {
             ]
     }
 
-    /// Takes one OSC 7501 report. Accepted only while `agy` is this
+    /// The agent whose OSC 7501 reports name `app`.
+    nonisolated static func agent(reporting app: AntigravityTerminalStatus.App) -> ConductorCLIID {
+        switch app {
+        case .antigravity: .antigravity
+        case .grok: .grokBuild
+        }
+    }
+
+    /// Takes one OSC 7501 report. Accepted only while the program the report
+    /// names (`agy` for `app=antigravity`, `grok` for `app=grok`) is this
     /// terminal's agent: any program can print the sequence. A change into a
     /// question (`blocked`, not the sign-in check) raises attention as OSC 9
     /// does; a change into `done` raises a finished turn. Internal for tests.
     func acceptAntigravityStatus(_ status: AntigravityTerminalStatus, at date: Date = Date()) {
         guard hasLiveProcess else { return }
-        guard observedAgentProvider == .antigravity else {
+        guard observedAgentProvider == Self.agent(reporting: status.app) else {
             // Keep the newest early report and ask for a sample now.
             pendingAntigravityStatus = (status, date)
             scheduleForegroundSample(after: .zero)
@@ -1527,6 +1543,14 @@ final class WorkspaceTerminalController: Identifiable {
             onBell?(id)
         }
         onAntigravityStatus?(id)
+    }
+
+    /// `state=clear` (OSC 7501): the program ended its status (Grok Build at
+    /// exit). Drops the status and any early report. A clear can only take
+    /// a status away, so it needs no agent check. Internal for tests.
+    func acceptAgentStatusClear() {
+        guard hasLiveProcess else { return }
+        clearAntigravityStatus()
     }
 
     /// Drops the status on a process end, `restart()` or `shutdown()`, and
@@ -1746,7 +1770,7 @@ final class WorkspaceTerminalController: Identifiable {
             pendingAntigravityStatus = nil
             return
         }
-        guard observedAgentProvider == .antigravity else { return }
+        guard observedAgentProvider == Self.agent(reporting: pending.status.app) else { return }
         acceptAntigravityStatus(pending.status, at: pending.receivedAt)
     }
 

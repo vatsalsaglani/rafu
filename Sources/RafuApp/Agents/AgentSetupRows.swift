@@ -158,7 +158,11 @@ nonisolated enum AgentSetupPresentation {
     static func helpText(_ target: AgentSetupTarget?) -> String {
         var parts: [String] = []
         if target?.hookProvider != nil { parts.append(activityHelp) }
-        if target?.hasToolEntry == true { parts.append(EnsembleAntigravityToolsCopy.footer) }
+        if target?.hasToolEntry == true {
+            parts.append(
+                target?.cli == .grokBuild
+                    ? GrokToolServerCopy.footer : EnsembleAntigravityToolsCopy.footer)
+        }
         if let target, target.cli == .claudeCode || target.cli == .codex {
             parts.append(ensembleToolsHelp)
         }
@@ -208,10 +212,13 @@ struct AgentSetupRow<Trailing: View>: View {
                 trailing()
             }
             if let message {
+                // Selectable: a message can hold a command to copy (the Grok
+                // Build tool entry by hand).
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(theme.palette.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
         }
         .font(.callout)

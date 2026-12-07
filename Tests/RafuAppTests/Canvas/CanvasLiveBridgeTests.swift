@@ -542,7 +542,7 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(bind).error == nil)
         #expect(
             fixture.bridge.status(for: fixture.controllers[0].id)
-                == "Run claude, codex or agy to connect")
+                == "Run claude, codex, agy or grok to connect")
         #expect(
             await fixture.bridge.handle(
                 fixture.request(0, "list", client: supervisorClient, provider: "codex")
@@ -1044,7 +1044,7 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(fixture.release(route: first)).error == nil)
         #expect(
             fixture.bridge.status(for: fixture.controllers[0].id)
-                == "Run claude, codex or agy to connect")
+                == "Run claude, codex, agy or grok to connect")
 
         let secondThread = UUID().uuidString
         #expect(
@@ -1790,7 +1790,7 @@ struct CanvasAntigravityPeerTests {
         fixture.clock.date.addTimeInterval(16)
         #expect(
             fixture.bridge.status(for: fixture.controllers[1].id)
-                == "Run claude, codex or agy to connect")
+                == "Run claude, codex, agy or grok to connect")
     }
 
     @Test("A message held while agy starts is sent when it registers")
@@ -1947,6 +1947,28 @@ struct CanvasAntigravityMessageNoteTests {
         let sent = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "x"))
         #expect(sent.toolResult?.message?.contains("at the end of its turn") == true)
+    }
+
+    @Test("A grok peer gets the same marker, count and receive path")
+    func grokPeer() async throws {
+        let (fixture, probe) = try await fixture(peer: "grok")
+        let target = fixture.controllers[1].id
+        let token = fixture.tokens[1]
+        let sent = await fixture.bridge.handle(
+            fixture.request(0, "send", destination: 1, text: "one"))
+        #expect(sent.toolResult?.delivered == true)
+        #expect(sent.toolResult?.message?.contains("A Grok Build peer is told") == true)
+        #expect(probe.all == ["arm \(token)"])
+        #expect(fixture.bridge.antigravityWaitingCount(for: target) == 1)
+        // The heartbeat never takes a message.
+        _ = await fixture.bridge.handle(fixture.request(1, "heartbeat", provider: "grok"))
+        #expect(fixture.bridge.antigravityWaitingCount(for: target) == 1)
+        let received = await fixture.bridge.handle(
+            fixture.request(1, "receive", provider: "grok"))
+        #expect(received.messages.map(\.text) == ["one"])
+        #expect(fixture.bridge.antigravityWaitingCount(for: target) == 0)
+        #expect(probe.all.last == "clear \(token)")
+        #expect(fixture.bridge.status(for: target) == "Grok Build connected")
     }
 
     @Test("Removing the agy terminal clears its marker")

@@ -137,6 +137,10 @@ final class RafuTerminalView: LocalProcessTerminalView {
     /// decoded.
     var onAgentStatus: ((AntigravityTerminalStatus) -> Void)?
 
+    /// `state=clear` (OSC 7501): the program that reported its status ended
+    /// (Grok Build sends it at exit).
+    var onAgentStatusClear: (() -> Void)?
+
     /// Byte-level output activity, for the zero-config quiescence detector
     /// (`TerminalQuiescencePolicy`): called with each pty read's byte count.
     /// Content is never passed — timing and volume only.
@@ -173,8 +177,16 @@ final class RafuTerminalView: LocalProcessTerminalView {
             self?.onNotification?(message)
         }
         terminal.parser.oscHandlers[7501] = { [weak self] data in
-            guard let status = AntigravityTerminalStatus.parse(data) else { return }
-            self?.onAgentStatus?(status)
+            // Grok Build asks first (`7501;?`) and reports only after the
+            // answer. The program is not known yet when it asks (about 0.2 s
+            // after start), so every terminal answers. The answer holds no
+            // data, and the query itself is no status.
+            switch TerminalAgentStatusOSC.action(for: data) {
+            case .answer(let bytes): self?.send(bytes)
+            case .clear: self?.onAgentStatusClear?()
+            case .status(let status): self?.onAgentStatus?(status)
+            case .ignore: break
+            }
         }
     }
 
@@ -311,5 +323,24 @@ final class TerminalMarginFillView: NSView {
         guard !rect.isEmpty else { return }
         color.setFill()
         rect.fill()
+    }
+}
+
+/// What the terminal does with one OSC 7501 payload. Pure, so the answer to
+/// the support query is tested without a pty.
+nonisolated enum TerminalAgentStatusOSC: Equatable {
+    /// Write these bytes to the program: the answer to the support query.
+    case answer([UInt8])
+    /// The program ended its status (`state=clear`).
+    case clear
+    case status(AntigravityTerminalStatus)
+    case ignore
+
+    static func action(for payload: some Collection<UInt8>) -> TerminalAgentStatusOSC {
+        if AntigravityTerminalStatus.isSupportQuery(payload) {
+            return .answer(AntigravityTerminalStatus.supportAnswer)
+        }
+        if AntigravityTerminalStatus.isClear(payload) { return .clear }
+        return AntigravityTerminalStatus.parse(payload).map { .status($0) } ?? .ignore
     }
 }

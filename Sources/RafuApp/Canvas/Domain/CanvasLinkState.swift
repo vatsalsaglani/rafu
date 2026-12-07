@@ -12,8 +12,8 @@ nonisolated enum CanvasLinkDisconnectReason: Equatable, Sendable {
     case connectionLost
     /// The terminal runs, but no agent is connected in it.
     case agentNotRunning
-    /// Antigravity runs in the terminal, but Rafu's tool entry in its tool
-    /// file is not connected, so it has no Rafu tools.
+    /// Antigravity or Grok Build runs in the terminal, but Rafu's tool entry
+    /// in its tool file is not connected, so it has no Rafu tools.
     case toolsNotConnected
 
     var message: String {
@@ -21,9 +21,9 @@ nonisolated enum CanvasLinkDisconnectReason: Equatable, Sendable {
         case .sessionEnded: "This session ended. Start the terminal again to reconnect."
         case .conversationChanged: "The conversation changed. Start a new terminal to link it."
         case .connectionLost: "The connection was lost. Start a new terminal to link it."
-        case .agentNotRunning: "Run claude, codex or agy in both terminals to use this link."
+        case .agentNotRunning: "Run claude, codex, agy or grok in both terminals to use this link."
         case .toolsNotConnected:
-            "Antigravity runs here without Rafu's tools. Connect them in Agents, then start agy again."
+            "The agent here (Antigravity or Grok Build) runs without Rafu's tools. Connect them in Agents, then start the agent again."
         }
     }
 
@@ -101,8 +101,9 @@ nonisolated enum CanvasLinkEndpointStatus: Equatable, Sendable {
     case missing
     /// A capability exists, but no agent is registered (or its heartbeat is stale).
     case notConnected
-    /// Like `notConnected`, and the terminal runs Antigravity while Rafu's
-    /// tool entry is not connected (or names another copy of Rafu).
+    /// Like `notConnected`, and the terminal runs Antigravity or Grok Build
+    /// while Rafu's tool entry for it is not connected (or names another copy
+    /// of Rafu).
     case toolsNotConnected
     case connected
     case suspended(CanvasLinkDisconnectReason)
@@ -117,8 +118,19 @@ extension CanvasLinkEndpointStatus {
         _ status: CanvasLinkEndpointStatus, runsAntigravity: Bool,
         antigravityTools: AntigravityToolServerSetupModel.Status
     ) -> CanvasLinkEndpointStatus {
-        guard status == .notConnected, runsAntigravity else { return status }
-        switch antigravityTools {
+        withToolsCheck(status, toolEntry: runsAntigravity ? antigravityTools : nil)
+    }
+
+    /// The same check for any agent with a tool entry (Antigravity, Grok
+    /// Build): `toolEntry` is the cached state of the entry of the agent that
+    /// runs in the terminal, `nil` when that agent has no tool entry.
+    @MainActor
+    static func withToolsCheck(
+        _ status: CanvasLinkEndpointStatus,
+        toolEntry: AntigravityToolServerSetupModel.Status?
+    ) -> CanvasLinkEndpointStatus {
+        guard status == .notConnected, let toolEntry else { return status }
+        switch toolEntry {
         case .notConnected, .stale: return .toolsNotConnected
         case .unknown, .connected: return status
         }

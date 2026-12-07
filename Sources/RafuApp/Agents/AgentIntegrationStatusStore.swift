@@ -34,14 +34,15 @@ nonisolated struct AgentSetupTarget: Equatable, Sendable {
     let hookProvider: AgentHookProvider?
     /// Rafu's skills in the agent's own skills folder.
     let skillDestination: ConductorSkillDestination?
-    /// Rafu's tool entry in `~/.gemini/config/mcp_config.json` (Antigravity).
+    /// Rafu's tool entry in `~/.gemini/config/mcp_config.json` (Antigravity)
+    /// or in `~/.grok/config.toml` (Grok Build).
     let hasToolEntry: Bool
 
     /// `nil` for an agent with nothing to connect. Claude Code and Codex get
     /// Rafu's tools at each Ensemble start, so they have no tool entry.
     /// Grok Build reads Rafu's skills from the Claude Code skills folder, so
     /// Rafu writes no second copy (two copies give "the name belongs to more
-    /// than one skill"). Its tool entry comes with Ensemble message delivery.
+    /// than one skill").
     static func target(for cli: ConductorCLIID) -> AgentSetupTarget? {
         switch cli {
         case .claudeCode:
@@ -53,7 +54,7 @@ nonisolated struct AgentSetupTarget: Equatable, Sendable {
                 cli: cli, hookProvider: .codex, skillDestination: .codex, hasToolEntry: false)
         case .grokBuild:
             AgentSetupTarget(
-                cli: cli, hookProvider: .grok, skillDestination: nil, hasToolEntry: false)
+                cli: cli, hookProvider: .grok, skillDestination: nil, hasToolEntry: true)
         case .antigravity:
             AgentSetupTarget(
                 cli: cli, hookProvider: .agy, skillDestination: .antigravity, hasToolEntry: true)
@@ -154,6 +155,8 @@ nonisolated struct AgentSetupChange: Identifiable, Sendable {
     let hooks: AgentHookChange?
     /// The Antigravity tool entry change, when it is not a no-op.
     let tools: AntigravityToolServerConfiguration.Change?
+    /// The Grok Build tool entry change, when it is not a no-op.
+    var grokTools: GrokToolServerConfiguration.Change? = nil
     /// Connect: the skills Rafu writes. Disconnect: the skills that stay.
     let skills: [ConductorSkillInstallPlan]
     /// Grok Build Connect only: the removal of Rafu's old Cursor CLI entries
@@ -161,6 +164,9 @@ nonisolated struct AgentSetupChange: Identifiable, Sendable {
     var legacyCursor: LegacyCursorHookCleanup.Change? = nil
 
     var displayName: String { cli.displayName }
+
+    /// The change writes a tool entry (Antigravity or Grok Build).
+    var hasToolChange: Bool { tools != nil || grokTools != nil }
 }
 
 /// One app-wide owner of agent setup: activity hooks, the Antigravity tool
@@ -183,7 +189,20 @@ final class AgentIntegrationStatusStore {
     static let defaultMaximumAge: TimeInterval = 600
 
     let hooks: AgentHookSetupModel
+    /// The Antigravity tool entry.
     let tools: AntigravityToolServerSetupModel
+    /// The Grok Build tool entry.
+    let grokTools: GrokToolServerSetupModel
+
+    /// The cached state of the tool entry of `cli`, `nil` for an agent with
+    /// no tool entry (or no agent).
+    func toolStatus(for cli: ConductorCLIID?) -> AntigravityToolServerSetupModel.Status? {
+        switch cli {
+        case .antigravity: tools.status
+        case .grokBuild: grokTools.status
+        default: nil
+        }
+    }
 
     private(set) var skills: [ConductorCLIID: AgentSkillReadState] = [:]
     /// The combined change waiting for review.
@@ -250,6 +269,8 @@ final class AgentIntegrationStatusStore {
             store: activityStore, home: home, environment: environment,
             bundledHelper: bundledHelper, identity: identity)
         tools = AntigravityToolServerSetupModel(home: home, cliURL: cliURL, identity: identity)
+        grokTools = GrokToolServerSetupModel(
+            home: home, environment: environment, cliURL: cliURL, identity: identity)
     }
 
     /// One change at a time, also across windows.
@@ -269,8 +290,8 @@ final class AgentIntegrationStatusStore {
                 return hooks.isActivityOutdated(provider) ? .outdated : .inPlace
             }
         case .tools:
-            guard target.hasToolEntry else { return nil }
-            switch tools.status {
+            guard target.hasToolEntry, let status = toolStatus(for: cli) else { return nil }
+            switch status {
             case .unknown: return .checking
             case .notConnected: return .missing
             case .connected: return .inPlace
@@ -333,6 +354,7 @@ final class AgentIntegrationStatusStore {
         defer { isRefreshing = false }
         await hooks.refresh()
         await tools.refresh()
+        await grokTools.refresh()
         for cli in ConductorCLIID.allCases {
             await refreshSkills(for: cli)
         }
@@ -377,11 +399,20 @@ final class AgentIntegrationStatusStore {
                     }
             }
         }
-        if includeTools, target.hasToolEntry {
+        if includeTools, target.hasToolEntry, cli == .antigravity {
             let status = await AntigravityToolServerSetupIO.statusIfKnown(
                 destination: tools.destination, cliPath: cliPath, entryName: tools.entryName)
             if let status {
                 tools.noteStatus(status)
+                result[.tools] = pieceState(.tools, for: cli)
+            }
+        }
+        if includeTools, target.hasToolEntry, cli == .grokBuild {
+            let status = await GrokToolServerSetupIO.statusIfKnown(
+                destination: grokTools.destination, cliPath: cliPath,
+                entryName: grokTools.entryName)
+            if let status {
+                grokTools.noteStatus(status)
                 result[.tools] = pieceState(.tools, for: cli)
             }
         }
@@ -462,7 +493,7 @@ final class AgentIntegrationStatusStore {
             }
         }
         var toolsChange: AntigravityToolServerConfiguration.Change?
-        if target.hasToolEntry {
+        if target.hasToolEntry, cli == .antigravity {
             let result = await AntigravityToolServerSetupIO.prepare(
                 destination: tools.destination, cliPath: cliPath,
                 entryName: tools.entryName, removing: removing)
@@ -470,6 +501,18 @@ final class AgentIntegrationStatusStore {
             case .success(let change): toolsChange = change.isNoOp ? nil : change
             case .failure(let error):
                 messages[cli] = AntigravityToolServerSetupModel.explanation(error)
+                return
+            }
+        }
+        var grokToolsChange: GrokToolServerConfiguration.Change?
+        if target.hasToolEntry, cli == .grokBuild {
+            let result = await GrokToolServerSetupIO.prepare(
+                destination: grokTools.destination, cliPath: cliPath,
+                entryName: grokTools.entryName, removing: removing)
+            switch result {
+            case .success(let change): grokToolsChange = change.isNoOp ? nil : change
+            case .failure(let error):
+                messages[cli] = grokTools.explanation(error)
                 return
             }
         }
@@ -495,7 +538,7 @@ final class AgentIntegrationStatusStore {
                 destination: LegacyCursorHookCleanup.destination(home: home),
                 helper: paths.helper)
         }
-        if hooksChange == nil, toolsChange == nil, legacyCursor == nil,
+        if hooksChange == nil, toolsChange == nil, grokToolsChange == nil, legacyCursor == nil,
             removing || skillPlans.isEmpty
         {
             messages[cli] =
@@ -506,7 +549,7 @@ final class AgentIntegrationStatusStore {
         }
         pending = AgentSetupChange(
             cli: cli, removing: removing, hooks: hooksChange, tools: toolsChange,
-            skills: skillPlans, legacyCursor: legacyCursor)
+            grokTools: grokToolsChange, skills: skillPlans, legacyCursor: legacyCursor)
         pendingOwner = owner
 
     }
@@ -604,6 +647,14 @@ final class AgentIntegrationStatusStore {
                 return
             }
         }
+        if let grokToolsChange = change.grokTools {
+            switch await GrokToolServerSetupIO.apply(grokToolsChange) {
+            case .success: grokTools.record(grokToolsChange)
+            case .failure(let error):
+                messages[cli] = grokTools.explanation(error)
+                return
+            }
+        }
         if !change.removing, !change.skills.isEmpty,
             let destination = AgentSetupTarget.target(for: cli)?.skillDestination
         {
@@ -660,7 +711,7 @@ final class AgentIntegrationStatusStore {
         if change.removing {
             var parts: [String] = []
             if change.hooks != nil { parts.append("\(name) no longer reports activity to Rafu.") }
-            if change.tools != nil { parts.append("Rafu's tools are removed from \(name).") }
+            if change.hasToolChange { parts.append("Rafu's tools are removed from \(name).") }
             if !change.skills.isEmpty {
                 parts.append(
                     "Rafu's skill files stay. Delete them in Finder if you do not want them.")
@@ -672,7 +723,7 @@ final class AgentIntegrationStatusStore {
         if change.legacyCursor != nil {
             parts.append("Rafu's old Cursor CLI entries are removed.")
         }
-        if change.tools != nil {
+        if change.hasToolChange {
             parts.append("Start \(name) again in an Ensemble terminal to use Rafu's tools.")
         }
         if !change.skills.isEmpty { parts.append("Rafu's skills are installed.") }

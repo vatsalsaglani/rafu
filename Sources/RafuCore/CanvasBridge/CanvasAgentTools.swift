@@ -763,16 +763,20 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
                 }
             }
             if model != nil || effort != nil {
-                guard let agent, let known = CanvasAgentConfigureAgent(agent: agent) else {
+                guard let agent, CanvasAgentLaunch.takesModelAndEffort(agent),
+                    let efforts = CanvasAgentLaunch.launchEfforts(agent)
+                else {
                     throw .invalidArgumentReason(
                         key: model != nil ? "model" : "effort",
-                        reason: "model and effort need agent claude, codex or agy")
+                        reason: "model and effort need agent claude, codex, agy or grok")
                 }
-                if let effort, !known.efforts.contains(effort) || effort == "auto" {
+                if let effort, !efforts.contains(effort) {
+                    let name =
+                        CanvasAgentConfigureAgent(agent: agent)?.displayName ?? "Grok Build"
                     throw .invalidArgumentReason(
                         key: "effort",
-                        reason: "\(known.displayName) starts with effort "
-                            + known.efforts.filter { $0 != "auto" }.joined(separator: ", "))
+                        reason: "\(name) starts with effort "
+                            + efforts.joined(separator: ", "))
                 }
             }
             // The prompt becomes one argument of the typed launch line. Refuse here,
@@ -1144,19 +1148,42 @@ public nonisolated enum CanvasAgentLaunch {
     /// Claude Code and Codex accept an initial task as one positional argument
     /// and stay interactive. Antigravity (`agy`) accepts it only as `-i <task>`
     /// (agy 1.5.20 refuses a positional prompt) and also stays interactive.
+    /// Grok Build (`grok`) takes it as one positional argument (`grok
+    /// [PROMPT]`) and stays interactive.
     public static func acceptsPrompt(_ agent: String) -> Bool {
-        agent == "claude" || agent == "codex" || executable(for: agent) == antigravityExecutable
+        agent == "claude" || agent == "codex" || agent == grokExecutable
+            || executable(for: agent) == antigravityExecutable
     }
 
     /// The Antigravity CLI executable. Its first task goes after `-i`.
     public static let antigravityExecutable = "agy"
 
+    /// The Grok Build executable.
+    public static let grokExecutable = "grok"
+
+    /// The efforts `grok --effort` takes at a start (Grok's guide).
+    public static let grokEfforts = ["low", "medium", "high", "xhigh"]
+
     /// True for an agent that joins Ensemble message links through Rafu's
-    /// wrapper: Claude Code, Codex, and Antigravity (`agy` or `antigravity`).
-    /// Antigravity gets Rafu's tools only after the reviewed Connect in
-    /// Settings (`AntigravityToolServerConfiguration`).
+    /// wrapper: Claude Code, Codex, Antigravity (`agy` or `antigravity`) and
+    /// Grok Build (`grok`). Antigravity and Grok Build get Rafu's tools only
+    /// after the reviewed Connect in the Agents pane
+    /// (`AntigravityToolServerConfiguration`, `GrokToolServerConfiguration`).
     public static func attachesToBridge(_ agent: String) -> Bool {
-        agent == "claude" || agent == "codex" || executable(for: agent) == antigravityExecutable
+        agent == "claude" || agent == "codex" || agent == grokExecutable
+            || executable(for: agent) == antigravityExecutable
+    }
+
+    /// `true` when a `terminal_create` call with this agent may name a model
+    /// or an effort at the start.
+    public static func takesModelAndEffort(_ agent: String) -> Bool {
+        agent == grokExecutable || CanvasAgentConfigureAgent(agent: agent) != nil
+    }
+
+    /// The efforts this agent starts with, for the refusal text.
+    public static func launchEfforts(_ agent: String) -> [String]? {
+        if agent == grokExecutable { return grokEfforts }
+        return CanvasAgentConfigureAgent(agent: agent)?.efforts.filter { $0 != "auto" }
     }
 
     /// True when the line Rafu types for this `terminal_create` or
@@ -1192,7 +1219,17 @@ public nonisolated enum CanvasAgentLaunch {
             guard agent == CanvasAgentConfigureAgent.codex.rawValue else { return nil }
             head.append(CanvasAgentFullAccess.codexBypassFlag)
         }
-        if model != nil || effort != nil {
+        if model != nil || effort != nil, agent == grokExecutable {
+            // Grok Build: `-m <id>` and `--effort <level>`.
+            if let model {
+                guard CanvasAgentConfigurePlan.isValidModel(model) else { return nil }
+                head += ["-m", model]
+            }
+            if let effort {
+                guard grokEfforts.contains(effort) else { return nil }
+                head += ["--effort", effort]
+            }
+        } else if model != nil || effort != nil {
             guard let known = CanvasAgentConfigureAgent(agent: agent) else { return nil }
             if let model, !CanvasAgentConfigurePlan.isValidModel(model) { return nil }
             if let effort, !known.efforts.contains(effort) || effort == "auto" { return nil }
@@ -1550,7 +1587,7 @@ public nonisolated enum CanvasAgentToolCatalog {
             )
         case .terminalCreate:
             return (
-                "Add a terminal node. With agent (claude, codex, opencode, gemini, grok, kimi, cline, agy) or command (an argument array, never a shell string) Rafu starts the shell in the visible node and types that command. prompt gives claude, codex or agy its first task. A prompt or command is typed as one line (see the limits on those arguments), so a long brief goes in a file or a note and the prompt names it. link true also adds a message link from your node to the new one: use it for every claude, codex or agy peer, even one meant for the user (pause the link for quiet, do not skip it). Starting can move the user's view to the node. The reply has state: running means the shell is up and Rafu is typing the line; stopped means the node exists and the line is queued, not typed. Read state, then ensemble_describe and list_connections, before you tell the user an agent runs. The agent needs a few seconds to connect: wait until list_connections shows it connected, then send_message. Starting asks the user unless Agent control is Allow. "
+                "Add a terminal node. With agent (claude, codex, opencode, gemini, grok, kimi, cline, agy) or command (an argument array, never a shell string) Rafu starts the shell in the visible node and types that command. prompt gives claude, codex, agy or grok its first task. A prompt or command is typed as one line (see the limits on those arguments), so a long brief goes in a file or a note and the prompt names it. link true also adds a message link from your node to the new one: use it for every claude, codex, agy or grok peer, even one meant for the user (pause the link for quiet, do not skip it). Starting can move the user's view to the node. The reply has state: running means the shell is up and Rafu is typing the line; stopped means the node exists and the line is queued, not typed. Read state, then ensemble_describe and list_connections, before you tell the user an agent runs. The agent needs a few seconds to connect: wait until list_connections shows it connected, then send_message. Starting asks the user unless Agent control is Allow. "
                     + CanvasAgentToolCall.profileRule,
                 schema(
                     [
@@ -1571,19 +1608,19 @@ public nonisolated enum CanvasAgentToolCatalog {
                             ]),
                         "prompt": property(
                             "string",
-                            "First task for claude, codex or agy, typed as one argument of the launch line: at most \(CanvasAgentToolCall.maximumCommandArgumentBytes) bytes, newlines become spaces. For a longer brief write a file or a note and pass a one-line prompt that names the path or note title and what to do with it. Do not tell the agent to wait or poll for messages; a message starts its next turn. If you will send more tasks to a linked peer, say so here, for example: Also do the tasks that <your @mention or node ID> sends you through the Ensemble channel, and reply to it with send_message. A Claude peer does channel tasks only when this prompt permits them.",
+                            "First task for claude, codex, agy or grok, typed as one argument of the launch line: at most \(CanvasAgentToolCall.maximumCommandArgumentBytes) bytes, newlines become spaces. For a longer brief write a file or a note and pass a one-line prompt that names the path or note title and what to do with it. Do not tell the agent to wait or poll for messages; a message starts its next turn. If you will send more tasks to a linked peer, say so here, for example: Also do the tasks that <your @mention or node ID> sends you through the Ensemble channel, and reply to it with send_message. A Claude peer does channel tasks only when this prompt permits them.",
                             ["maxLength": CanvasAgentToolCall.maximumCommandArgumentBytes]),
                         "model": property(
                             "string",
-                            "Optional model for claude (--model), codex (-m) or agy (--model), for example sonnet, gpt-5 or gemini-4-neon-high. Lowercase letters, digits, '.', '-', '_'."
+                            "Optional model for claude (--model), codex (-m), agy (--model) or grok (-m), for example sonnet, gpt-5 or gemini-4-neon-high. Lowercase letters, digits, '.', '-', '_'."
                         ),
                         "effort": property(
                             "string",
-                            "Optional effort for claude (--effort: low, medium, high, xhigh, max), codex (model_reasoning_effort: low, medium, high) or agy (--effort: low, medium, high, xhigh, max).",
+                            "Optional effort for claude (--effort: low, medium, high, xhigh, max), codex (model_reasoning_effort: low, medium, high), agy (--effort: low, medium, high, xhigh, max) or grok (--effort: low, medium, high, xhigh).",
                             ["enum": ["low", "medium", "high", "xhigh", "max"]]),
                         "link": property(
                             "boolean",
-                            "Also add a message link from your node to the new terminal, Paused until you call link_set_state live. Do this for a claude, codex or agy peer; the link turns Live when both run an agent."
+                            "Also add a message link from your node to the new terminal, Paused until you call link_set_state live. Do this for a claude, codex, agy or grok peer; the link turns Live when both run an agent."
                         ),
                         "access": property(
                             "string",
