@@ -1,4 +1,4 @@
-# ADR 0061: Grok Build receives Rafu's tools and Ensemble messages
+# ADR 0060: Grok Build receives Rafu's tools and Ensemble messages
 
 - **Status:** Proposed (2026-12-07). Built on branch `grok-wp4-ensemble`.
 - **Date:** 2026-12-07
