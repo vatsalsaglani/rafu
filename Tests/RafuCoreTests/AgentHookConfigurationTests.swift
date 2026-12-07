@@ -692,16 +692,17 @@ struct AgentHookAnswerEntryTests {
         #expect(commands == ["my-hook", change.command])
     }
 
-    @Test("Codex and Grok Build have no answer entry")
+    /// Grok Build's answer entry: `GrokAnswerHookTests`.
+    @Test("Codex has no answer entry")
     func otherProviders() throws {
-        for provider in [AgentHookProvider.codex, .grok] {
-            let change = try AgentHookConfiguration.plan(
-                provider: provider, destination: URL(fileURLWithPath: "/tmp/hooks.json"),
-                existing: nil, helper: paths.helper, spool: paths.spool, removing: false,
-                scope: .answers)
-            #expect(change.isNoOp)
-            #expect(AgentHookConfiguration.eventNames(provider: provider, scope: .answers).isEmpty)
-        }
+        let change = try AgentHookConfiguration.plan(
+            provider: .codex, destination: URL(fileURLWithPath: "/tmp/hooks.json"),
+            existing: nil, helper: paths.helper, spool: paths.spool, removing: false,
+            scope: .answers)
+        #expect(change.isNoOp)
+        #expect(AgentHookConfiguration.eventNames(provider: .codex, scope: .answers).isEmpty)
+        #expect(
+            AgentHookConfiguration.eventNames(provider: .grok, scope: .answers) == ["PreToolUse"])
     }
 
     @Test("Rafu entries for some events but not all read as outdated; Connect adds the rest")

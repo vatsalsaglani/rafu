@@ -2,8 +2,9 @@ import Foundation
 import RafuCore
 
 // The hook helper: `rafu-agent-events <claude|codex|agy|grok> [spoolDirectory]`
-// and, for Claude Code's `PermissionRequest` and Antigravity's `PreToolUse`,
-// `rafu-agent-events <claude|agy> <spoolDirectory> --answer`, and for the
+// and, for Claude Code's `PermissionRequest` and the `PreToolUse` of
+// Antigravity and Grok Build,
+// `rafu-agent-events <claude|agy|grok> <spoolDirectory> --answer`, and for the
 // `Stop` of Antigravity and Grok Build,
 // `rafu-agent-events <agy|grok> <spoolDirectory> --message-note`.
 //

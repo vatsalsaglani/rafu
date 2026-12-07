@@ -61,6 +61,42 @@ public enum AgentHookGrokInput {
         return result
     }
 
+    /// The one event of the opt-in answer entry.
+    public static let answerEventName = "PreToolUse"
+
+    /// The request summary of an answer-mode `PreToolUse` payload: the tool
+    /// input (`tool_input`, else `toolInput`) and Grok's cut flag
+    /// (`toolInputTruncated`, else `tool_input_truncated`). Only the answer
+    /// mode of the helper reads it; the text never reaches a log.
+    static func requestSummary(_ raw: [String: Any], toolName: String?)
+        -> AgentPermissionRequestSummary
+    {
+        // Absent is not cut; any value other than `false` is.
+        let flag = raw["toolInputTruncated"] ?? raw["tool_input_truncated"]
+        let truncated = flag.map { ($0 as? Bool) != false } ?? false
+        return AgentPermissionRequestSummary.classifyGrok(
+            toolName: toolName, toolInput: raw["tool_input"] ?? raw["toolInput"],
+            truncated: truncated)
+    }
+
+    /// The event that the helper's Grok Build answer mode writes for
+    /// `payload`, or `nil`: write nothing. `nil` when the hidden usage run
+    /// set the ignore key, when Rafu does not hold the Grok Build watch lock
+    /// (`watched`; then no command or question reaches the spool), or for
+    /// any payload that is not a `PreToolUse` of the main session. The helper
+    /// prints nothing in every case: for Grok no output is "no opinion".
+    public static func answerEvent(
+        payload: Data?, watched: Bool, environment: [String: String]
+    ) -> AgentHookEvent? {
+        guard !AgentHookHelperPolicy.ignoresEvents(environment: environment), watched,
+            let payload,
+            let event = try? AgentHookEvent(
+                provider: .grok, payload: payload, includesRequestSummary: true),
+            event.hookEventName == answerEventName, event.requestSummary != nil
+        else { return nil }
+        return event
+    }
+
     /// Whether `environment` belongs to a hook process that Grok started.
     public static func isGrokHookRun(environment: [String: String]) -> Bool {
         environment[hookEventEnvironmentKey] != nil

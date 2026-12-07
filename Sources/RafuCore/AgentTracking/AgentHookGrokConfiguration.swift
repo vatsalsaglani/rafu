@@ -15,6 +15,11 @@ import Foundation
 /// first `args` value is `grok`. With `args` Grok starts the program with no
 /// shell (Grok's hook guide, `args`), so a path with spaces or quotes needs
 /// no quoting, and the user's login shell plays no part.
+///
+/// The opt-in answer entry (`scope: .answers`) is one more `PreToolUse`
+/// handler in the same file, whose last argument is `--answer`. The activity
+/// Connect never counts or replaces it; the activity Disconnect removes it
+/// too, because without the activity hooks Rafu does not drain the spool.
 public enum AgentHookGrokConfiguration {
     /// The helper's first argument for Grok Build.
     static let providerArgument = AgentHookProvider.grok.rawValue
@@ -49,26 +54,49 @@ public enum AgentHookGrokConfiguration {
     }
 
     /// The `args` of `event`'s handler: `["grok", <spool>]`, and the message
-    /// note flag for `Stop`.
-    static func arguments(spool: URL, event: String) -> [String] {
+    /// note flag for the activity `Stop`, or the answer flag for the answer
+    /// entry.
+    static func arguments(spool: URL, event: String, scope: AgentHookScope = .activity)
+        -> [String]
+    {
         var arguments = [providerArgument, spool.path]
-        if AgentHookConfiguration.usesMessageNote(provider: .grok, event: event) {
+        if scope == .answers {
+            arguments.append(AgentHookConfiguration.answerFlag)
+        } else if AgentHookConfiguration.usesMessageNote(provider: .grok, event: event) {
             arguments.append(AgentHookConfiguration.messageNoteFlag)
         }
         return arguments
     }
 
-    static func timeout(event: String) -> Int {
-        AgentHookConfiguration.usesMessageNote(provider: .grok, event: event)
+    static func timeout(event: String, scope: AgentHookScope = .activity) -> Int {
+        scope == .activity && AgentHookConfiguration.usesMessageNote(provider: .grok, event: event)
             ? stopTimeoutSeconds : activityTimeoutSeconds
     }
 
     /// One handler, exactly as Connect writes it.
-    static func handler(helper: URL, spool: URL, event: String) -> [String: Any] {
+    static func handler(
+        helper: URL, spool: URL, event: String, scope: AgentHookScope = .activity
+    ) -> [String: Any] {
         [
             "type": "command", "command": helper.path,
-            "args": arguments(spool: spool, event: event), "timeout": timeout(event: event),
+            "args": arguments(spool: spool, event: event, scope: scope),
+            "timeout": timeout(event: event, scope: scope),
         ]
+    }
+
+    /// Whether `handler` is Rafu's answer handler at `helper`, in any form.
+    static func isAnswerHandler(_ handler: [String: Any], helper: URL) -> Bool {
+        isRafuHandler(handler, helper: helper)
+            && (handler["args"] as? [String])?.last == AgentHookConfiguration.answerFlag
+    }
+
+    /// Whether `handler` is a Rafu handler of `scope`.
+    static func belongs(_ handler: [String: Any], to scope: AgentHookScope, helper: URL) -> Bool {
+        switch scope {
+        case .activity:
+            isRafuHandler(handler, helper: helper) && !isAnswerHandler(handler, helper: helper)
+        case .answers: isAnswerHandler(handler, helper: helper)
+        }
     }
 
     /// Whether `handler` is a handler of Rafu's helper at `helper`, in any
@@ -85,7 +113,7 @@ public enum AgentHookGrokConfiguration {
     /// Whether `handler` has the form this Rafu writes for `event`. The spool
     /// path is not compared: `plan` replaces an older spool path.
     static func isCurrentHandler(_ handler: [String: Any], helper: URL, event: String) -> Bool {
-        guard isRafuHandler(handler, helper: helper),
+        guard belongs(handler, to: .activity, helper: helper),
             let arguments = handler["args"] as? [String],
             (handler["timeout"] as? NSNumber)?.intValue == timeout(event: event)
         else { return false }
@@ -94,8 +122,8 @@ public enum AgentHookGrokConfiguration {
             && (!wantsNote || arguments.last == AgentHookConfiguration.messageNoteFlag)
     }
 
-    /// Plans Connect (or, with `removing`, Disconnect) of the activity
-    /// hooks. Grok Build has no answer hook yet: an answers plan is a no-op.
+    /// Plans Connect (or, with `removing`, Disconnect) of the activity hooks
+    /// or of the answer entry (`scope`).
     static func plan(
         destination: URL,
         existing: Data?,
@@ -117,7 +145,7 @@ public enum AgentHookGrokConfiguration {
             if let value = hooks[event], !(value is [[String: Any]]) {
                 throw AgentHookConfigurationError.unexpectedStructure
             }
-            let wanted = handler(helper: helper, spool: spool, event: event)
+            let wanted = handler(helper: helper, spool: spool, event: event, scope: scope)
             var entries = hooks[event] as? [[String: Any]] ?? []
             let alreadyExact =
                 !removing
@@ -127,9 +155,16 @@ public enum AgentHookGrokConfiguration {
                     }
                 }
             var removed: [[String: Any]] = []
+            // Disconnect drops every Rafu handler of the scope (the activity
+            // Disconnect also drops the answer entry); Connect drops only
+            // stale ones of its own scope and keeps an exact one where it is.
             entries = entries.compactMap { entry in
                 let result = without(entry) { candidate in
-                    isRafuHandler(candidate, helper: helper)
+                    let owned =
+                        removing && scope == .activity
+                        ? isRafuHandler(candidate, helper: helper)
+                        : belongs(candidate, to: scope, helper: helper)
+                    return owned
                         && (removing || !NSDictionary(dictionary: candidate).isEqual(to: wanted))
                 }
                 removed += result.removed
@@ -170,7 +205,10 @@ public enum AgentHookGrokConfiguration {
             scope: scope,
             destination: destination,
             removing: removing,
-            command: AgentHookConfiguration.command(helper: helper, provider: .grok, spool: spool),
+            command: scope == .answers
+                ? AgentHookConfiguration.answerCommand(
+                    helper: helper, provider: .grok, spool: spool)
+                : AgentHookConfiguration.command(helper: helper, provider: .grok, spool: spool),
             preview: String(decoding: preview, as: UTF8.self),
             changedEvents: changed,
             before: existing,
@@ -181,7 +219,21 @@ public enum AgentHookGrokConfiguration {
     /// with `requireAll: false` for at least one event.
     static func hasRafuEntries(existing: Data?, helper: URL, requireAll: Bool = true) -> Bool {
         hasEntries(existing: existing, requireAll: requireAll) { handler, _ in
-            isRafuHandler(handler, helper: helper)
+            belongs(handler, to: .activity, helper: helper)
+        }
+    }
+
+    /// Whether `existing` has Rafu's answer entry (`PreToolUse`, any spool).
+    static func hasAnswerEntry(existing: Data?, helper: URL) -> Bool {
+        guard let existing, let document = try? AgentHookConfiguration.parse(existing),
+            let hooks = document["hooks"] as? [String: Any]
+        else { return false }
+        return AgentHookConfiguration.eventNames(provider: .grok, scope: .answers).allSatisfy {
+            event in
+            guard let entries = hooks[event] as? [[String: Any]] else { return false }
+            return entries.contains { entry in
+                handlers(in: entry).contains { isAnswerHandler($0, helper: helper) }
+            }
         }
     }
 
