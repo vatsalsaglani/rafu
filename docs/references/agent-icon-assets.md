@@ -30,8 +30,21 @@ source file came from
 | `cline` | `cline` | `agent-cline.svg` | `c5773fd2d3f5302c0237df15e1c38a7cd7dcddbbe0b1550eed964356686743e6` |
 | `kimi` | `kimi` | `agent-kimi.svg` | `ec134c64f7e70b931128c85ccc05afee1bd2cd0549b2fad2c97cc6ae24c8db70` |
 | `geminiCLI` | `gemini` | `agent-gemini.svg` | `7bcfe61adbb20478548f27949a4294f006cd97b1a23e207ae62793ecc38b5d80` |
-| `cursor` | `cursor` | `agent-cursor.svg` | `6fa750417439491bb76ef6a781f479e17d513311bf2c1f6f5d9e0d091f3ca18a` |
+| `grokBuild` (replaced `cursor` on 2026-12-07) | `grok` | `agent-grok.svg` | `b2a1586218284760dacb7eb961bb84de830ebdab127146092a5475ce07498c58` |
 | `antigravity` | `antigravity` | `agent-antigravity.svg` | `664230644f855f8767d06d2a4f7aa33e69a53795ce1e6399ddeb9200f81d3198` |
+
+### Grok Build replaces the Cursor mark (2026-12-07)
+
+The roster entry "Cursor CLI" became "Grok Build" (the decision record about the agent CLI roster, ADR 0018,
+amendment of 2026-12-07). `agent-grok.svg` comes from the `grok` slug of the same pinned 1.94.0 catalog and got the
+same normalization. The SHA-256 above is the value of the committed file as the coordinator's handoff gives it; the
+source file's SHA-256 is not in the handoff (the brief names `9175fc90c22655160231976c849f25a03b888d7cc0e04c5f1b987b659bb07c95`
+for the `grok` slug, checked live on 2026-12-07 before the work). The Cursor **editor** usage card still shows the
+Cursor mark through `ConductorCLIIcons.cursorEditor`, which keeps the file `agent-cursor.svg`. That file is no
+longer a roster mark. Its last recorded SHA-256 is `6fa750417439491bb76ef6a781f479e17d513311bf2c1f6f5d9e0d091f3ca18a`
+(the row that this change removed from the table; the handoff does not say that the file was re-checked). The refresh
+loop below still lists `cursor agent-cursor` for the editor card; add `grok agent-grok` to the loop when you refresh.
+Other facts about Grok Build: [`grok-build-cli.md`](grok-build-cli.md).
 
 ### Antigravity uses the official mark (2026-11-29)
 

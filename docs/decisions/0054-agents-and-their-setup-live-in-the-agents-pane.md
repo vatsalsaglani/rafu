@@ -99,6 +99,26 @@ A request to apply a profile to hooks and Up next; a new agent with its own setu
    no sentence that limited Start on Ensemble to two agents, so this changes no earlier text; it is recorded because
    the Agents pane is the place of the decision. See [`agents-pane-and-connect.md`](../references/agents-pane-and-connect.md).
 
+## Amendment 2026-12-07: Grok Build replaces the Cursor CLI row
+
+On the user's direction. Decision 4 says "Cursor gets no skills" and that Antigravity is the only agent with a tool
+entry. Both lines change for the roster: the row "Cursor CLI" is now "Grok Build" (see the amendment of the same date
+in [`0018`](0018-conductor-external-agent-orchestration.md)). The combined Connect of Grok Build has these parts, in
+one review sheet:
+
+1. **Activity.** Rafu's own hook file `~/.grok/hooks/rafu.json` (`rafu-lightning.json` for Rafu Lightning;
+   `GROK_HOME` is honoured). Rafu owns the whole file.
+2. **Answers from Up next.** An opt-in answer hook entry with its own review, Connect and Disconnect (see the
+   Grok Build amendment in [`0042`](0042-answer-agent-requests-from-up-next.md)).
+3. **Rafu tools.** One reviewed `[mcp_servers.rafu]` table in `~/.grok/config.toml`, so Antigravity is no longer the
+   only agent with a tool entry (see [`0060`](0060-grok-build-receives-ensemble-messages.md)).
+4. **Removal of the old Cursor entries.** Rafu's old entries in `~/.cursor/hooks.json` are removed only inside this
+   reviewed Connect, as a second section. The removal makes a backup, checks the bytes again before the write and
+   refuses a symbolic link. Each app copy removes only the entries of its own helper.
+
+Stored state with the old Cursor id moves once to the Grok Build id (guard `rosterMigration.grokBuild.done`).
+Grok Build is not a hand-off target in Agent History. Details: [`grok-build-cli.md`](../references/grok-build-cli.md).
+
 ## Related paths
 
 `Sources/RafuApp/Agents/`, `Sources/RafuApp/AgentProfiles/`, `Sources/RafuApp/AgentTracking/`,

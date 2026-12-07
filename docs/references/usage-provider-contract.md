@@ -216,6 +216,30 @@
       about three times faster. No measurement is in the
       handoff.
 
+15. **Grok Build usage is a hidden CLI run, with Connect as the consent
+    (2026-12-07; `grok` 2.0.13, macOS 27.2).** Decision record: the hidden
+    Grok usage run (ADR 0059). The first strategy runs `grok usage --json`
+    (fixed arguments, standard input `/dev/null`, a private empty folder,
+    environment `PATH`, `HOME`, `USER`, `LOGNAME` and
+    `RAFU_AGENT_EVENTS_IGNORE=1`, 15 s, 4 KB, one start in 15 minutes, group
+    kill). Rules for code that touches it:
+    - **Only `grok`, never `cursor-agent`.** The two names are one program on
+      the checked install, but an older Cursor program could read the words
+      `usage --json` as a prompt. Rule 13 still holds for the Cursor editor
+      card.
+    - **The locator keeps the link path.** `grok` reads its own `argv[0]`;
+      the resolved file is named `agent-host-<version>-<platform>`, so
+      Rafu starts the folder entry, not the resolved file.
+    - **Each run starts Grok's own service for about 3 s** and leaves one
+      empty lock file in `~/.grok/agent-host/`; this is why the floor is
+      15 minutes (Antigravity has 5).
+    - **Consent moved to Connect** (`usageProviderNetworkConsent.grokBuild`).
+      A user who turned the old card on before this version must press
+      Connect again. The cookie import is no longer offered for Grok Build.
+    - A run that started and failed does not fall back to the token or
+      cookie strategies. The output holds no name and no email, and Rafu
+      decodes only the documented keys.
+
 ## Why it matters
 
 These are the seams every downstream usage-provider phase (W1–W8) writes

@@ -1,8 +1,8 @@
 # ADR 0059: A hidden `grok usage --json` run for the Grok Build usage card
 
 - **Status:** Accepted (2026-12-07) on the user's direction (opt-in card, at most one hidden run in 15 minutes, and
-  Grok's own short-lived background service accepted). Built on branch `grok-wp2-usage`. Open hand tests are listed in
-  "Open".
+  Grok's own short-lived background service accepted). Built on branch `grok-wp2-usage` and combined on branch
+  `grok-integration` (2026-12-07). Open hand tests are listed in "Open".
 - **Date:** 2026-12-07
 - **Related:** the visible-terminal rule in [`AGENTS.md`](../../AGENTS.md), the decision about a hidden Antigravity usage
   run ([`0051-hidden-antigravity-usage-run.md`](0051-hidden-antigravity-usage-run.md), the model for this record),

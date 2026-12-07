@@ -1,0 +1,105 @@
+# Grok Build (`grok`) as a Rafu agent
+
+- Applies to: the Grok Build roster entry (`ConductorCLIID.grokBuild`, which replaced the Cursor CLI row), its
+  identity rules, activity hooks, Agent History, the Ensemble tool entry and the message status channel. The hidden
+  usage run has its own decision record (ADR 0059); the answers from Up next are in
+  [`grok-build-permission-answers.md`](grok-build-permission-answers.md).
+- Last verified: `grok` 2.0.13, Swift 6.4.2, macOS 27.2.x, 2026-12-07. Both test modes passed on the combined branch
+  `grok-integration` at `04711342` (serial and parallel: RafuApp 5318 tests, RafuCore 1554; the serial run before the
+  last review fix had 5317 and 1553). Hand checks in Rafu Lightning are open.
+
+## Rule or observed behavior
+
+**Identity and roster**
+
+1. **Grok Build replaces the Cursor CLI row, with no legacy row** (user decision 2026-12-07). xAI says that Grok Build
+   combines the Grok CLI and the Cursor CLI. On the checked install `cursor-agent`, `agent` and `grok` are one
+   program. Roster id `grokBuild`. The Cursor **editor** usage card is another thing and stays; it keeps the icon
+   `agent-cursor.svg` through `ConductorCLIIcons.cursorEditor`.
+2. **Probe and sign-in.** Installed means `grok --version` whose first line starts with `grok `. Sign-in is
+   `grok whoami --format json`, and Rafu reads only `isAuthenticated`: the output holds a name and an email.
+3. **Identity words** `grok`, `gork` and `cursor-agent`. The title rule: a title that is `grok` or ends with ` - grok`.
+   The icon is `agent-grok.svg` (SHA-256 in [`agent-icon-assets.md`](agent-icon-assets.md)).
+4. **The kernel process name is `agent-host-<version>-<platform>`**, not `grok`; only `argv[0]` is `grok`. The
+   foreground probe matches through `argv[0]`. The hook helper has an `agent-host-` prefix rule, because the version is
+   in the name and an exact name would break at each update.
+5. **Stored state moves once.** A one-time `UserDefaults` migration, guarded by `rosterMigration.grokBuild.done`,
+   moves the keys that carried the Cursor id. Grok Build is not a hand-off target in Agent History
+   (`AgentHistoryProvider.handoffTargets`).
+
+**Why a running `grok` showed as "Claude Code"**
+
+6. `grok` also runs the hooks of `~/.claude/settings.json` (its Claude compatibility) and sets `GROK_HOOK_EVENT` for
+   them. Rafu's Claude Code entries therefore ran inside `grok` and the helper wrote `claude` events, which beat the
+   foreground probe. Fix: the helper drops a `claude` event when `GROK_HOOK_EVENT` is set (always, also when Rafu's own
+   Grok hooks are not connected).
+7. **`grok` does not pass `GROK_HOOK_EVENT` to commands that its shell tool runs** (checked with `printenv`,
+   2026-12-07). So a `claude` started inside `grok` keeps its own activity.
+
+**Hooks**
+
+8. Rafu writes its own file `~/.grok/hooks/rafu.json` (`rafu-lightning.json` for Rafu Lightning); `GROK_HOME` is
+   honoured. Old Rafu entries in `~/.cursor/hooks.json` are removed only inside the reviewed Grok Build Connect
+   (backup, byte-for-byte check before the write, symbolic link refused).
+9. `tool_use_id` contains a line break; the event cleaner removes control characters.
+10. A `Stop` with reason `shutdown` comes **after** `SessionEnd`; the helper drops a `Stop` whose reason is not a turn
+    end, or the session would come back after it ended.
+
+**Usage (ADR 0059, facts only)**
+
+11. `grok usage --json` starts Grok's own service for about 3 s per run. Rafu runs only `grok`, never `cursor-agent`,
+    and its locator keeps the link path because `grok` reads `argv[0]`. Consent moved to Connect
+    (`usageProviderNetworkConsent.grokBuild`), so a user who had the old card on presses Connect again.
+
+**Agent History**
+
+12. Sessions: `~/.grok/agent-host/sessions/<id>/meta.json`. Rafu never opens `session.sqlite`. Transcripts:
+    `projects/*/agent-transcripts/<id>/<id>.jsonl`. The `~/.grok/sessions/<encoded-cwd>/` folder that the bundled
+    guide describes does not exist on a daemon install. A session may have no transcript file; the transcript view then
+    shows a notice (`AgentTranscript.notice`). Resume is `grok --resume <id>`. Settings switch `agentHistory.showGrokBuild`.
+
+**Ensemble tools and messages (ADR 0060, facts only)**
+
+13. The tool entry is a reviewed `[mcp_servers.rafu]` table in `~/.grok/config.toml`. Values are references of the
+    form `${NAME:-}` and hold no secret, and they include `RAFU_CANVAS_BRIDGE_CLI`. **`grok mcp add` rewrites the whole
+    file and drops its comments**, so the status read accepts the form that `grok` writes. The wrapper adds
+    `--allow 'MCPTool(<entry>__<tool>)'` for Rafu's tools so no permission dialog shows for them.
+14. `grok` sends the OSC 7501 query `?` about 0.2 s after start and reports its state only after an answer. Reports
+    use `app=grok`; the states used are `clear` and `kind=question`. **Each terminal answers the query at most once each
+    second** (`TerminalStatusQueryGate`): the answer is the same bytes as the query, and an echo would loop.
+15. Deliver for a Grok Build node uses `GrokPromptScreen`. The automatic typed line is held for Grok Build. One switch,
+    "Tell an idle agent when a message waits (Antigravity, Grok Build)", covers both agents and keeps the old stored key.
+
+**Swift nuance found in this work**
+
+16. **`"\r\n"` is one `Character` in Swift.** A line splitter that compares a `Character` with `"\n"` or `"\r"` never
+    splits a CRLF pair. This was a real bug in the line splitter of this work and was fixed. Split on the UTF-8 bytes or
+    on unicode scalars when a CRLF may occur, and add a test with a CRLF input.
+
+## Why it matters
+
+A wrong identity makes Up next and the notch show the wrong agent (the "Claude Code" symptom). A wrong process-name
+rule breaks at each `grok` update (2.0.9 to 2.0.13 took about a week). The config file edit touches a file that the
+user and `grok` also write.
+
+## Reproduction or evidence
+
+Process name: `proc_name` and `ps -o ucomm` of a running `grok`. Environment: `printenv` in a command that `grok`'s
+shell tool ran. The Claude Code hook symptom: the spool held `provider: claude` events whose parent chain contained the
+`grok` process. Captures and probe scripts: `.rafu/plans/spikes/grok-captures/` (outside the repository; local to the
+coordinator's Mac). Spike: `.rafu/plans/spikes/grok-build-spike.md`.
+
+## Verification
+
+`swift test` and `swift test --no-parallel` on the combined branch; hand checks (Rafu Lightning only): type `grok` with
+Claude Code connected and Grok Build not connected, then connect Grok Build; `grok inspect --json` lists Rafu's hooks
+with the source `~/.grok/hooks`.
+
+## Related code, ADRs, and phases
+
+- Decision records: the agent CLI roster (ADR 0018, amendment 2026-12-07), agents and their setup in the Agents pane
+  (ADR 0054, amendment 2026-12-07), the hidden Grok usage run (ADR 0059), Grok Build receiving Ensemble messages (ADR 0060).
+- Code: `Sources/RafuApp/Conductor/Adapters/GrokBuildAdapter.swift`, `Sources/RafuApp/Support/AgentIdentity.swift`,
+  `Sources/RafuAgentEventHelper/`, `Sources/RafuCore/AgentTracking/`, `Sources/RafuCore/AgentHistory/`,
+  `Sources/RafuCore/CanvasBridge/GrokToolServerConfiguration.swift`, `Sources/RafuApp/Services/GrokBuildRosterMigration.swift`.
+- Phase: [`ensemble-canvas.md`](../plans/phases/ensemble-canvas.md), status 2026-12-07 (Grok Build).

@@ -1,6 +1,7 @@
 # ADR 0060: Grok Build receives Rafu's tools and Ensemble messages
 
-- **Status:** Proposed (2026-12-07). Built on branch `grok-wp4-ensemble`.
+- **Status:** Accepted (2026-12-07). Built on branch `grok-wp4-ensemble` and combined on branch `grok-integration`.
+  Hand checks are open (see "Open").
 - **Date:** 2026-12-07
 - **Related:** the decision record about Antigravity receiving Ensemble messages
   ([`0055-antigravity-receives-ensemble-messages.md`](0055-antigravity-receives-ensemble-messages.md)),
@@ -58,7 +59,9 @@ sends `state=clear` with no app.
 9. **Query answer.** Rafu answers the OSC 7501 query in each terminal. The answer has no data. Rafu
    accepts a status report only when its app name is the agent that the terminal runs; a report
    that comes before the foreground sample waits for a short time, as for Antigravity. A
-   `state=clear` report drops the status.
+   `state=clear` report drops the status. Each terminal answers the query at most once each second
+   (`TerminalStatusQueryGate`): the answer is the same bytes as the query, so a program or a terminal
+   that echoes the answer back would start a loop.
 10. **Message text** reaches Grok only as the result of `receive_messages`, one framed message for
     each call.
 
