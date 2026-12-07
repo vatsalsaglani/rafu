@@ -4,7 +4,8 @@ import Foundation
 /// Claude Code honours `CLAUDE_CONFIG_DIR`, Codex honours `CODEX_HOME`.
 /// Antigravity has no such variable: it is always
 /// `~/.gemini/antigravity-cli`. The Gemini CLI also uses `~/.gemini`, so only
-/// that sub-folder is read.
+/// that sub-folder is read. Grok Build honours `GROK_HOME` (an absolute
+/// path), else `~/.grok`; Rafu reads only its `agent-host` sub-folder.
 ///
 /// A GUI app opened from Finder or the Dock usually does not inherit the
 /// variables a login shell sets, so Settings shows the resolved folders.
@@ -17,6 +18,19 @@ public struct AgentHistoryLocations: Equatable, Sendable {
     /// (the default for a hand-built value, so a test never reads the real
     /// home folder).
     public let antigravityDirectory: URL?
+    /// `<grok home>/agent-host`, or `nil` when Grok Build is not read (the
+    /// default for a hand-built value, as for Antigravity).
+    public let grokDirectory: URL?
+
+    /// `sessions/<id>/meta.json`, one folder per Grok Build session.
+    public var grokSessionsDirectory: URL? {
+        grokDirectory?.appendingPathComponent("sessions", isDirectory: true)
+    }
+
+    /// `projects/<folder>/agent-transcripts/<id>/<id>.jsonl`.
+    public var grokProjectsDirectory: URL? {
+        grokDirectory?.appendingPathComponent("projects", isDirectory: true)
+    }
 
     /// The read-only SQLite index of Antigravity conversations.
     public var antigravitySummariesDatabase: URL? {
@@ -40,11 +54,13 @@ public struct AgentHistoryLocations: Equatable, Sendable {
     }
 
     public init(
-        claudeProjectsDirectory: URL, codexHomeDirectory: URL, antigravityDirectory: URL? = nil
+        claudeProjectsDirectory: URL, codexHomeDirectory: URL, antigravityDirectory: URL? = nil,
+        grokDirectory: URL? = nil
     ) {
         self.claudeProjectsDirectory = claudeProjectsDirectory
         self.codexHomeDirectory = codexHomeDirectory
         self.antigravityDirectory = antigravityDirectory
+        self.grokDirectory = grokDirectory
     }
 
     public static func resolve(
@@ -62,7 +78,10 @@ public struct AgentHistoryLocations: Equatable, Sendable {
                 "projects", isDirectory: true),
             codexHomeDirectory: codexHome,
             antigravityDirectory: homeDirectory.appendingPathComponent(
-                ".gemini/antigravity-cli", isDirectory: true))
+                ".gemini/antigravity-cli", isDirectory: true),
+            grokDirectory: AgentHookGrokConfiguration.grokHome(
+                home: homeDirectory, environment: environment
+            ).appendingPathComponent("agent-host", isDirectory: true))
     }
 
     /// Accepts an absolute path or `~/…`. Anything else (empty, relative,

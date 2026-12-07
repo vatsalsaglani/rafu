@@ -65,8 +65,9 @@ private struct AgentSessionTranscriptView: View {
             if model.visibleItems.isEmpty {
                 RafuPanelEmptyState(
                     icon: "bubble.left.and.text.bubble.right",
-                    title: "No Messages",
-                    message: "This session has no prompts or replies to show."
+                    title: model.transcript?.notice == nil ? "No Messages" : "No Transcript",
+                    message: model.transcript?.notice
+                        ?? "This session has no prompts or replies to show."
                 )
             } else {
                 AgentTranscriptList(model: model)
