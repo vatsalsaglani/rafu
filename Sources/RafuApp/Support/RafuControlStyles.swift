@@ -328,18 +328,24 @@ struct RafuSegmentedPicker<Item: Hashable>: View {
     var fillsWidth: Bool = false
     let title: (Item) -> String
     let symbol: ((Item) -> String)?
+    /// A fixed image for an item (an agent mark), shown always in place of
+    /// its word; the word stays the tooltip and accessibility label. `nil`
+    /// for an item keeps its word (for example "All").
+    let image: ((Item) -> AnyView?)?
 
     init(
         items: [Item],
         selection: Binding<Item>,
         fillsWidth: Bool = false,
         symbol: ((Item) -> String)? = nil,
+        image: ((Item) -> AnyView?)? = nil,
         title: @escaping (Item) -> String
     ) {
         self.items = items
         self._selection = selection
         self.fillsWidth = fillsWidth
         self.symbol = symbol
+        self.image = image
         self.title = title
     }
 
@@ -381,7 +387,9 @@ struct RafuSegmentedPicker<Item: Hashable>: View {
             withAnimation(RafuMotion.selection) { selection = item }
         } label: {
             Group {
-                if usesIcons, let symbol {
+                if let fixed = image?(item) {
+                    fixed.opacity(isSelected ? 1 : 0.7)
+                } else if usesIcons, let symbol {
                     Image(systemName: symbol(item))
                         .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
                 } else {
@@ -414,7 +422,7 @@ struct RafuSegmentedPicker<Item: Hashable>: View {
             .contentShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
         }
         .buttonStyle(.plain)
-        .help(symbol == nil ? "" : label)
+        .help(symbol == nil && image?(item) == nil ? "" : label)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

@@ -417,10 +417,10 @@ struct AgentHistorySessionMenuItems: View {
     }
 }
 
-/// The navigator's agent filter. Four segments (All and three agents) do not
-/// fit a narrow sidebar, so the control shows the segments while their words
-/// fit and a menu picker with the same "Agent" label when they do not. Both
-/// are keyboard reachable.
+/// The navigator's agent filter: "All" and one agent mark for each agent
+/// (the name is the tooltip and the accessibility label), so every agent fits
+/// a narrow sidebar. A menu picker with the same "Agent" label is the
+/// fallback when even the marks do not fit. Both are keyboard reachable.
 private struct AgentHistoryProviderFilterControl: View {
     @Binding var selection: AgentHistoryProviderFilter
 
@@ -428,7 +428,10 @@ private struct AgentHistoryProviderFilterControl: View {
         ViewThatFits(in: .horizontal) {
             RafuSegmentedPicker(
                 items: AgentHistoryProviderFilter.allCases, selection: $selection,
-                fillsWidth: true
+                fillsWidth: true,
+                image: { filter in
+                    filter.provider.map { AnyView(AgentIconView(cli: $0.cli, size: 15)) }
+                }
             ) { $0.title }
             .accessibilityLabel("Agent")
             Picker("Agent", selection: $selection) {
@@ -440,6 +443,19 @@ private struct AgentHistoryProviderFilterControl: View {
             .labelsHidden()
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel("Agent")
+        }
+    }
+}
+
+extension AgentHistoryProviderFilter {
+    /// The one agent of a filter; `nil` for All.
+    fileprivate var provider: AgentHistoryProvider? {
+        switch self {
+        case .all: nil
+        case .claudeCode: .claudeCode
+        case .codex: .codex
+        case .antigravity: .antigravity
+        case .grokBuild: .grokBuild
         }
     }
 }
