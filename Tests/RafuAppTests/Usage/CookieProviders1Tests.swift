@@ -192,9 +192,9 @@ struct CookieProviders1Tests {
         } else {
             Issue.record("Antigravity must use local-session piggyback auth")
         }
-        if case .cookieImport = GrokBuildProvider.descriptor.authPattern {
+        if case .localSessionPiggyback = GrokBuildProvider.descriptor.authPattern {
         } else {
-            Issue.record("Grok Build must use cookie-import auth")
+            Issue.record("Grok Build must use local-session (Connect) auth")
         }
         if case .apiKey = KiloCodeProvider.descriptor.authPattern {
         } else {
@@ -211,9 +211,9 @@ struct CookieProviders1Tests {
         #expect(AntigravityProvider.descriptor.makeStrategies(populated).count == 2)
         #expect(
             GrokBuildProvider.descriptor.makeStrategies(empty).map(\.id) == [
-                "grok-build.local-bearer", "grok-build.cached-cookie",
+                "grok-build.cli-usage", "grok-build.local-bearer", "grok-build.cached-cookie",
             ])
-        #expect(GrokBuildProvider.descriptor.makeStrategies(populated).count == 2)
+        #expect(GrokBuildProvider.descriptor.makeStrategies(populated).count == 3)
         #expect(
             KiloCodeProvider.descriptor.makeStrategies(empty).map(\.id) == [
                 "kilo-code.cli-token", "kilo-code.api-key",
@@ -226,6 +226,7 @@ struct CookieProviders1Tests {
             !AntigravityProvider.descriptor.disclosure.lowercased().contains("codexbar"))
         #expect(GrokBuildProvider.descriptor.disclosure.contains("sso and sso-rw"))
         #expect(GrokBuildProvider.descriptor.disclosure.contains("GetGrokCreditsConfig"))
+        #expect(GrokBuildProvider.descriptor.disclosure.contains("grok usage --json"))
         #expect(KiloCodeProvider.descriptor.disclosure.contains("~/.local/share/kilo/auth.json"))
         #expect(KiloCodeProvider.descriptor.disclosure.contains("KILO_API_KEY"))
     }
