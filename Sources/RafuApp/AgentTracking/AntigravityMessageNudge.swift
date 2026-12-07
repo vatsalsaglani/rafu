@@ -18,8 +18,8 @@ import RafuCore
 ///   at the moment of the write:
 ///   1. the Ensemble switch is on and Agent control is not Off;
 ///   2. messages wait on a live link (`CanvasLiveBridge.antigravityWaiting`);
-///   3. the OSC 7501 status of that agent is `idle` (Grok Build: `idle` or
-///      `done`) and has been so for 5 s;
+///   3. the OSC 7501 status of that agent is `idle` or `done` and has been
+///      so for 5 s;
 ///   4. the agent runs in the terminal (a live process, and it is the
 ///      terminal's agent);
 ///   5. the screen shows the idle prompt with an empty input row
@@ -211,10 +211,11 @@ final class AntigravityMessageNudge {
             WorkspaceTerminalController.agent(reporting: status.app) == agent
         else { return nil }
         switch status.state {
-        case .idle: return agent
-        // Grok Build reports `done` at a turn end and then nothing until the
-        // next turn; its prompt is idle then.
-        case .done: return agent == .grokBuild ? agent : nil
+        // Both agents report `done` at a turn end and then nothing until the
+        // next turn; the prompt is idle then. (`agy` 1.5.25, checked
+        // 2026-12-07: `working`, `done`, and no `idle` after it, for a typed
+        // prompt and for `agy -i`.) The screen rule is the second check.
+        case .idle, .done: return agent
         case .working, .blocked: return nil
         }
     }

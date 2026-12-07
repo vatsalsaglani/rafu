@@ -106,7 +106,6 @@ struct AntigravityMessageNudgeTests {
             ("no board", { $0.setting = nil }),
             ("no message", { $0.waiting = 0 }),
             ("working", { $0.state = .working }),
-            ("done", { $0.state = .done }),
             ("blocked", { $0.state = .blocked }),
             ("no status", { $0.state = nil }),
             ("agy not running", { $0.agent = nil }),
@@ -122,6 +121,18 @@ struct AntigravityMessageNudgeTests {
             world.nudge.waitingChanged(world.id)
             #expect(world.typed.isEmpty, "\(name)")
         }
+    }
+
+    @Test("agy: done counts as idle, because agy sends no idle after a turn")
+    func agyDoneCountsAsIdle() {
+        let world = NudgeWorld()
+        world.state = .done
+        world.nudge.waitingChanged(world.id)
+        #expect(world.typed.count == 1)
+        let busy = NudgeWorld()
+        busy.state = .done
+        busy.screen = busyScreen
+        #expect(!busy.nudge.deliver(busy.id))
     }
 
     @Test("The idle spell and the key spell wait; a state change cancels the wait")

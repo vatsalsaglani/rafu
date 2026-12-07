@@ -57,6 +57,7 @@ Labels: CHECKED = seen on this Mac. DOC = in the vendor documentation, not run. 
 
 - Format: `ESC ] 7501 ; state=<state>[:kind=<kind>]:app=antigravity[:msg=<base64>] BEL`.
 - Seen: `state=blocked:kind=auth:...:msg=<base64 "Sign in required">` once at start (sign-in check); `state=working`; `state=idle`; during a shell-command question `state=blocked:kind=permission:app=antigravity:msg=<base64 "Approve Bash: date > b.txt">`; after the answer `state=working`, then `state=done:...:msg=<base64 final answer text>`, then `state=idle`.
+- CHECKED 2026-12-07, `agy` 1.5.25 (hidden pty, `AGY_CLI_OSC7501=on`, in this repository): for a plain turn, typed or from `agy -i`, `agy` sends `state=working`, then `state=done:...:msg=<base64>`, and then **no** `state=idle` for at least 60 s. The idle prompt is on the screen while the status is `done`. So the Ensemble message nudge (`AntigravityMessageNudge.idleAgent`) counts `done` as idle for `agy`, as it does for Grok Build; the screen rule (`? for shortcuts` on the bottom row) stays the second check. Before this fix, Deliver and the automatic line failed ("Open terminal") after the first turn of every `agy`. Test: "agy: done counts as idle, because agy sends no idle after a turn" in `AntigravityMessageNudgeTests`.
 - `AGY_CLI_OSC7501_MESSAGES=brief` removes details such as the pending command (DOC). A `msg` can hold the agent's answer text, so a handler must not log or keep it.
 - In auto mode a file edit needed no approval, so the approval form was first seen with `--mode accept-edits`.
 

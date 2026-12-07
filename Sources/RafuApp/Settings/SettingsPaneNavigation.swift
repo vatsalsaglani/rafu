@@ -56,7 +56,10 @@ nonisolated enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
 /// Pure layout constants for the Settings window. Every pane shares one
 /// width so switching toolbar panes never jumps horizontally.
 nonisolated enum SettingsPresentationLayout {
-    static let windowWidth: CGFloat = 680
+    /// Wide enough for all ten toolbar panes. At 680 the tenth pane
+    /// (Meetings) went into the toolbar's overflow menu, where a Settings
+    /// pane item is shown but cannot be chosen.
+    static let windowWidth: CGFloat = 780
     static let minimumPaneHeight: CGFloat = 460
     static let idealPaneHeight: CGFloat = 560
     static let maximumPaneHeight: CGFloat = 760

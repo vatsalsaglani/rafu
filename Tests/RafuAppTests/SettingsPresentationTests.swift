@@ -22,9 +22,9 @@ struct SettingsPresentationTests {
         #expect(Set(SettingsPane.allCases.map(\.systemImage)).count == SettingsPane.allCases.count)
     }
 
-    @Test("The Settings window is 680 points wide and popups never shrink below 140")
+    @Test("The Settings window is 780 points wide and popups never shrink below 140")
     func windowMeasure() {
-        #expect(SettingsPresentationLayout.windowWidth == 680)
+        #expect(SettingsPresentationLayout.windowWidth == 780)
         #expect(SettingsPresentationLayout.minimumPopupWidth == 140)
         #expect(
             SettingsPresentationLayout.minimumPaneHeight
