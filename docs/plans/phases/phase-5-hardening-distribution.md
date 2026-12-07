@@ -20,6 +20,23 @@ Signing, notarization, and direct self-updates were pulled forward from this pha
   - Generating the Sparkle EdDSA keypair (`generate_keys`) and adding `SPARKLE_ED_PRIVATE_KEY` (secret) and `SPARKLE_PUBLIC_ED_KEY` (repository variable).
   - Running the first signed and notarized test release to verify `spctl`, MediaRemote Now Playing under Hardened Runtime, the WidgetKit App Group, Keychain access, and one live Sparkle update from the previous beta.
 
+## Update polish status (2026-12-07)
+
+Built on `main` (commit `a7d41dd0`, merge `b5fb5d63`); amendment of the decision record about app updates (ADR 0058).
+Toolchain: Swift 6.4.2, macOS 27.2.x, Sparkle 2.10.1. Both test modes on `main` passed (RafuCore 1437 and RafuApp 5243
+tests, parallel and `--no-parallel`); script tests 35 OK; `changelog.py --check` valid.
+
+- **Done:** "Update available" status bar item and Settings row (pending version in `appUpdate.pendingVersion`; Sparkle's
+  own alert unchanged); release notes from `CHANGELOG.md` (the release fails early when the version has no section;
+  inline Markdown in the appcast item plus `sparkle:fullReleaseNotesLink`; no `sparkle:releaseNotesLink`); re-point of a
+  stale `~/.local/bin/rafu` link and of Rafu's own Antigravity tool entry at launch and after "Move and Restart".
+  Live check: a dangling `rafu-lightning` link was re-pointed; an `agy` entry that named an existing other copy was left.
+- **Not verified:** the look of the status bar item, VoiceOver, and Markdown in Sparkle's window with a real feed. The
+  first possible test is the update from `0.1.31-beta` to `0.1.32-beta`.
+- **Before each release:** rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] - YYYY-MM-DD`.
+- **Added to the first-signed-release checklist:** check the appcast item format after the release (see the note
+  [`app-self-update-and-release-pipeline.md`](../../references/app-self-update-and-release-pipeline.md)).
+
 ## Goal
 
 Make Rafu reliable, secure, accessible, measurable, signed, and notarized enough for daily use and external direct distribution.

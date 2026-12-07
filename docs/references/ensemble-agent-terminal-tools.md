@@ -383,6 +383,33 @@ counts toward the tab bounds and fails at 20 groups. `CanvasLimits.cards`
 `agentCreatesTerminalsPastTheOldBounds`; `EnsembleTerminalCapacityTests`.
 Run `swift test --filter EnsembleTerminalCapacityTests`.
 
+### 12. One typed line for each roster agent: `CanvasAgentStartLine` (2026-12-07)
+
+Applies to: `Sources/RafuApp/Canvas/Integration/CanvasAgentStartLine.swift`, `CanvasAgentProfileActions.swift`,
+`CanvasAgentActions.swift` (`terminal_create`), `Sources/RafuApp/Terminal/AgentTerminalLaunchService.swift`
+(`AgentTerminalLaunchShape.forCLI`). Verified on Swift 6.4.2, macOS 27.2.x; unit tests only (`CanvasAgentStartLineTests`).
+
+- **One source.** A start from the Agents pane, a drag of its row, the Add palette, the menu bar, the command palette,
+  and `terminal_create` all take the line from `CanvasAgentStartLine`: the **bare command name** from
+  `CanvasAgentLaunch.executables` plus the roster's interactive arguments. Lines: `claude`, `codex`, `opencode`,
+  `cline --tui`, `kimi`, `gemini`, `cursor-agent`, `agy`. `agentName(_:)` is an exhaustive `switch`, so a new roster
+  agent fails to compile until it has a name.
+- **Why a bare name and not the roster's absolute path.** Each Ensemble terminal has a private wrapper folder at the
+  front of `PATH` with wrappers for `claude`, `codex` and `agy` (`CanvasBridgeLaunch.wrapperProviders`). The wrapper
+  gives the agent Rafu's tools and the node's account. An absolute path goes around the wrapper, so `agy` would start
+  with no Ensemble connection.
+- **Cline.** `AgentTerminalLaunchShape.forCLI(.cline)` is the only roster shape with interactive arguments
+  (`--tui`). Before this change the pane typed `cline --tui` and `terminal_create` typed `cline`; now both use
+  `cline --tui`.
+- **Known limit.** If the command is not on the `PATH` of the node's login shell, the visible node shows "command not
+  found". Nothing runs hidden.
+- **Antigravity state.** A line that Rafu types is the same case as a hand-typed `agy` for the status: the plain shell
+  environment sets the OSC 7501 variable, and the foreground sample finds the agent (the fix of the first idle report
+  of a typed `agy` covers it). Only the `agy` line arms the folder-trust watch (`CanvasAgentStartLine.startsAntigravity`;
+  test "Only the agy line arms the folder-trust watch").
+- **Who types the queued line from the pane.** `addAgentNode` queues the line and starts the node; the mounted card
+  types it (as for Claude Code and Codex). Tests assert the queued line directly, with no real shell.
+
 ## Verification
 
 ```bash
@@ -391,6 +418,7 @@ Run `swift test --filter EnsembleTerminalCapacityTests`.
 ./script/test.sh
 ./script/test.sh --no-parallel
 ./script/build_and_run.sh --verify
+swift test --filter CanvasAgentStartLineTests
 ```
 
 ## Related code, ADRs, and phases

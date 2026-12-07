@@ -1,7 +1,7 @@
 # Agents pane, combined Connect, first-run notice, and the one start list
 
-- Applies to: `Sources/RafuApp/Agents/` (the pane, its model, the integration status store, the availability store, the connect notice, the usage marks on rows), `Sources/RafuApp/AgentProfiles/` (rows, sign-in sheet), `Sources/RafuApp/Canvas/Integration/CanvasAgentStartCatalog.swift` and `CanvasAgentProfileActions.swift`, `Sources/RafuApp/Canvas/Domain/CanvasLinkState.swift` (link reason), and the Settings sections that were reduced (`ConductorSettingsTab.swift`, `AgentProfilesSettingsSection.swift`, `AgentTrackingSettingsSection.swift`).
-- Last verified: macOS 26 / Swift 6.2 (the coordinator's stated baseline), 2026-11-30. Facts are from the source on `main` and the coordinator's handoff. The handoff gives **no test counts and no test-mode results** for these packages; none are recorded here.
+- Applies to: `Sources/RafuApp/Agents/` (the pane, its model, the integration status store, the availability store, the connect notice, the usage marks on rows), `Sources/RafuApp/AgentProfiles/` (rows, sign-in sheet), `Sources/RafuApp/Canvas/Integration/CanvasAgentStartCatalog.swift`, `CanvasAgentStartLine.swift` and `CanvasAgentProfileActions.swift`, `Sources/RafuApp/Canvas/Domain/CanvasLinkState.swift` (link reason), and the Settings sections that were reduced (`ConductorSettingsTab.swift`, `AgentProfilesSettingsSection.swift`, `AgentTrackingSettingsSection.swift`).
+- Last verified: macOS 26 / Swift 6.2 (the coordinator's stated baseline), 2026-11-30. Facts are from the source on `main` and the coordinator's handoff. The handoff gives **no test counts and no test-mode results** for these packages; none are recorded here. The section "One start list for the Ensemble" was extended 2026-12-07 (Swift 6.4.2, macOS 27.2.x): on `main` after that change both test modes passed, parallel and `--no-parallel`, with RafuCore 1437 and RafuApp 5243 tests. The handoff reports no hand check for this change; the brief's manual checks (each agent's command on the login shell `PATH`, VoiceOver for "Start on Ensemble", the drag to a second window) are open.
 - Decision: [`0054`](../decisions/0054-agents-and-their-setup-live-in-the-agents-pane.md), the decision that agents and their setup live in the Agents pane; amended by [`0056`](../decisions/0056-agent-setup-check-and-notice-after-app-update.md), the decision to check agent connections once after an app update.
 
 ## Rule or observed behavior
@@ -51,19 +51,31 @@ See [`agent-terminals.md`](agent-terminals.md), "Starting a profile in an Agent 
 
 ### One start list for the Ensemble
 
-`CanvasAgentStartCatalog` is the one list of agents a person can start on an Ensemble with a chosen account. It serves the board's Add palette (Agents section), the menu bar Ensemble ▸ Add to Ensemble ▸ Agent, the command palette and the Agents pane.
+`CanvasAgentStartCatalog` is the one list of agents a person can start on an Ensemble. It serves the board's Add palette (Agents section), the menu bar Ensemble ▸ Add to Ensemble ▸ Agent, the command palette and the Agents pane. Since 2026-12-07 it lists every ready roster agent, not only the two with accounts.
 
 - For each ready kind (Claude Code, Codex) in kind order: Default, then its profiles in store order. Entry id `agent.<kind>.default` or `agent.<kind>.<profile uuid>`; title "Claude Code · <profile>".
+- **Agents with no accounts (2026-12-07).** After the account entries, one entry for each ready agent that has no profile kind (Antigravity, OpenCode, Cursor CLI, Gemini CLI, Kimi CLI, Cline, and each later roster entry). Its title is the display name alone (for example "Ensemble: Add Antigravity" in the command palette); the Add palette row has no profile icon or profile name.
+- **"Start on Ensemble" in the pane is for every launchable agent.** The Start menu, the context menu, the accessibility actions and the row drag all have it. Claude Code and Codex keep their account choice; the others have none. A process still starts only in a visible terminal node, and the pane makes no message link.
+- **The main Start button and Return follow the place for every agent.** With an Ensemble tab selected, the main Start button and Return start the agent on that Ensemble (before this change that held for Claude Code and Codex only). With no Ensemble selected they start a terminal, and "Start on Ensemble" is disabled with "Open an Ensemble first".
+- **The typed line has one source,** `CanvasAgentStartLine` (see [`ensemble-agent-terminal-tools.md`](ensemble-agent-terminal-tools.md), section 12). `CanvasAgentProfiles.addAgentNode(cli:board:session:center:dropAt:)` calls the account path for Claude Code and Codex, and a path with no account choice for the others.
+- **Folder trust.** An `agy` started from the pane or by a drag arms the folder-trust answer watch (user decision 2026-12-07; see [`antigravity-folder-trust-answer.md`](antigravity-folder-trust-answer.md)).
+- **Known limit.** The typed line is a bare command name. If that command is not on the login shell `PATH`, the node shows "command not found" in the visible terminal. Rafu does not type an absolute path (see section 12 of the note above for why).
+- **Steps to add a new agent CLI** so that it starts on an Ensemble: a `ConductorCLIID` case and display name; a case in the exhaustive `CanvasAgentStartLine.agentName` switch (a missing case fails to compile); an entry in `CanvasAgentLaunch.executables`; a case in `AgentTerminalLaunchShape.forCLI`; and a word in `AgentIdentityMatcher` so the node gets its icon and state.
 - A profile whose last check said signed out or expired is disabled with the status word. An unknown status (not checked yet, or the check failed) allows a start.
 - `CanvasAgentProfiles.addAgentNode(kind:profile:board:session:center:dropAt:)` is the one entry point. The node gets the choice as its own, so a board default never changes it. A full board shows a notice and starts nothing.
 - **`center:` is an exact point; `dropAt:` is a drop.** `center` (board units) puts the node there. `dropAt` puts the node on the nearest free spot around the point, with the set-down ring (the free-spot rule). With neither, the node appears at the middle of the visible board.
 - **Drag payload** `CanvasBoardDragPayload.agentStart(kind:profile:)` carries ids only (the kind and an optional profile UUID), never a name or path. A drop whose profile id is not in the list now shows "That profile is not in the list any more. Nothing started." and never falls back to the Default account.
+- **Second drag payload (2026-12-07)** `CanvasBoardDragPayload.rosterAgentStart(cli:)` for an agent with no accounts; JSON `{"rosterAgentStart":{"cli":"antigravity"}}`. An unknown `cli` does not decode. The old case is unchanged; see [`drag-and-drop-custom-uttype.md`](drag-and-drop-custom-uttype.md).
 
 ### Usage rings on Agents rows
 
 - A row shows two concentric rings: 5-hour outside, weekly inside, from the usage pipeline's last read (`AgentRowUsage`). No data means no ring, and no 5-hour or weekly percent (an organisation or Console sign-in, or a Claude Code profile with token totals only) means no ring. It never shows a made-up 0%.
 - A collapsed Claude Code or Codex agent row shows its Default account's rings; once expanded, the Default child shows them instead (`agentRowShowsRings`).
 - Antigravity has no account children, so its row always shows rings. The `agy -p /usage` report has a 5-hour and a weekly window for each model group; the row shows the **most used group** (highest used percent in either window; a tie goes to the higher 5-hour percent, then to the group listed first). The group's name is in the tooltip and the VoiceOver value. The desktop-app read has one window for each group and shows no ring.
+
+### Testing nuance: a MainActor SwiftUI view in a nonisolated test (2026-12-07)
+
+A nonisolated Swift Testing test that called a static function of a MainActor SwiftUI view compiled with no warning and then crashed at run time with signal 5. Mark such a test `@MainActor`. Observed while testing the Agents pane start rules (Swift 6.4.2, macOS 27.2.x).
 
 ## Why it matters
 

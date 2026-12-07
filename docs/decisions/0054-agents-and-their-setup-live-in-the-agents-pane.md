@@ -5,6 +5,8 @@
   The handoff gives no acceptance date; the work merged between 2026-11-29 and 2026-11-30.
 - **Date:** 2026-11-30 (written)
 - **Amended by:** the decision record about checking agent connections after an app update ([`0056-agent-setup-check-and-notice-after-app-update.md`](0056-agent-setup-check-and-notice-after-app-update.md), 2026-12-05): adds one launch read per agent after an app version change (off the main actor, no writes) with one popup sheet and an Agents-pane card, and makes partial hook entries read `.outdated` for every agent.
+- **Amended 2026-12-07:** one no-review exception (Rafu re-points its own Antigravity tool entry when it names a Rafu
+  app that is gone or temporary), and Start on Ensemble for every launchable agent (see the end of this record).
 - **Amends in words:**
   - the decision about agent profiles ([`0053-agent-profiles.md`](0053-agent-profiles.md)): profile lifecycle, status
     and sign-in move from Settings to the Agents pane, and decision 22 changes (a profile now applies to an Agent
@@ -80,6 +82,22 @@ The source diff of this change shows those Settings sections shrinking and a new
 ## Revisit trigger
 
 A request to apply a profile to hooks and Up next; a new agent with its own setup pieces; a second kind of notice.
+
+## Amendment 2026-12-07: one exception to the reviewed setup change, and Start on Ensemble for every agent
+
+1. **Exception to decision 4 ("one review sheet").** Rafu re-points its own Antigravity tool entry with no review
+   sheet, at launch and after "Move and Restart", only when the entry names a Rafu app that is gone or temporary (see
+   the amendment of the same date in [`0050`](0050-antigravity-as-a-supported-agent.md) for the exact conditions, and
+   the decision record about app updates ([`0058`](0058-app-updates-with-sparkle-and-signed-releases.md)) for the shared
+   rule). After a re-point the integration status refreshes (`AgentIntegrationStatusStore.refresh(.antigravity,
+   includeTools: true)`), so the Agents pane does not keep "Needs update" for an entry that is correct again. Connect
+   and Disconnect still always show a review.
+2. **Decision 6 (starting an agent in the pane) now covers each launchable agent.** "Start on Ensemble", the drag of
+   the row onto a board, and the main Start button with an Ensemble selected work for each installed, launchable agent
+   of the roster, not only Claude Code and Codex. Claude Code and Codex keep their account choice (Default or a
+   profile); the other agents have no account. A process still starts only in a visible terminal node. This record had
+   no sentence that limited Start on Ensemble to two agents, so this changes no earlier text; it is recorded because
+   the Agents pane is the place of the decision. See [`agents-pane-and-connect.md`](../references/agents-pane-and-connect.md).
 
 ## Related paths
 

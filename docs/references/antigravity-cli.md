@@ -43,7 +43,7 @@ Labels: CHECKED = seen on this Mac. DOC = in the vendor documentation, not run. 
 - A folder with `.agents/mcp_config.json` given by `--add-dir` FAILS (live test, interactive): the server does not start and `/mcp` shows "No MCP servers configured". In print mode the server starts and lists tools, but the agent has no tool to call it. The earlier spike claim only covered the server start.
 - A global entry written by `agy mcp add <name> -- <command> <args>` to `~/.gemini/config/mcp_config.json` WORKS in the interactive screen; `/mcp` and a tool call work. `agy mcp add` has no project or session scope.
 - The MCP server process inherits the environment of `agy` (CHECKED), so a global entry needs no `env` block.
-- The user's decision: one global entry that Rafu writes after a reviewed Connect, which gives no tools outside a Rafu terminal (the bridge needs the `RAFU_CANVAS_*` variables). Built 2026-11-29; see [`antigravity-activity-and-bridge.md`](antigravity-activity-and-bridge.md).
+- The user's decision: one global entry that Rafu writes after a reviewed Connect, which gives no tools outside a Rafu terminal (the bridge needs the `RAFU_CANVAS_*` variables). Built 2026-11-29; see [`antigravity-activity-and-bridge.md`](antigravity-activity-and-bridge.md). Since 2026-12-07 Rafu re-points the `command` of its own entry (only the exact two-key entry, only when it names a Rafu app that is gone or temporary) with no review; see [`app-self-update-and-release-pipeline.md`](app-self-update-and-release-pipeline.md), "Which user files hold a path into the app bundle".
 
 ### Hooks
 

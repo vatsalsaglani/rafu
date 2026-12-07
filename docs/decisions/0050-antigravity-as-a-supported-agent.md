@@ -12,6 +12,8 @@
   receiving Ensemble messages (0055): messages no longer only wait; see the amendment at the end. Antigravity as a
   meeting agent is **not** part of this record; it stays a draft.
 - **Date:** 2026-11-29
+- **Amended 2026-12-07:** Rafu re-points its own tool entry with no review sheet when it names a Rafu app that is gone
+  or temporary; Start on Ensemble and a drag of the row arm the folder-trust watch (see the end of this record).
 - **Amends in words:** the roster of the decision about external agent CLIs in the Ensemble
   ([`0018-conductor-external-agent-orchestration.md`](0018-conductor-external-agent-orchestration.md)) gets an eighth
   CLI; and the rule "Rafu never answers folder trust" of the decision about live session links
@@ -188,6 +190,32 @@ The decision record about Antigravity receiving Ensemble messages through a turn
 2. Decision 5 ("the helper prints `{}` on every path") has one exception: the `Stop` entry runs the helper with
    `--message-note`. It reads the event first and prints `{}` or the fixed continue object; its alarm prints `{}`. An
    older `Stop` entry reads as outdated and the Agents pane offers a reviewed Update.
+
+## Amendment 2026-12-07: Rafu re-points its own tool entry; Start on Ensemble arms the folder-trust watch
+
+Two changes, both on the user's direction of 2026-12-07 and built on `main`.
+
+1. **Exception to "no write in an agent's configuration folder without a reviewed change" (Context, and decision 2).**
+   Rafu re-points the `command` of its own tool-server entry with no review sheet, at launch and after "Move and
+   Restart", when the entry names a Rafu app that is gone or temporary. All of these must hold:
+   - the entry is `mcpServers.rafu` (or `rafu-lightning` for Rafu Lightning, each app only its own name) in
+     `~/.gemini/config/mcp_config.json`;
+   - the entry is exactly Rafu's: `args` is `["_canvas-mcp","agy"]` and the only keys are `args` and `command`
+     (an entry that the user edited stays for the reviewed "Update…");
+   - `command` names a Rafu bundle that no longer exists, or one in Downloads, on the Desktop or in AppTranslocation,
+     while the running bundle is in none of these places. An entry that names another installed copy that exists is
+     left alone.
+
+   Rafu never creates the entry and writes no other part of the file or any other agent file. The write goes through
+   the same plan and apply code as Connect (other servers kept, backup, no symbolic link, refusal when the file changed
+   after it was read). The record about updates ([`0058`](0058-app-updates-with-sparkle-and-signed-releases.md),
+   amendment of the same date) holds the shared rule and the inventory.
+2. **A new launch record for decision 9.** An `agy` that the user starts from the Agents pane ("Start on Ensemble" or
+   the main Start button with an Ensemble selected) or by dragging its row onto a board now arms the same folder-trust
+   watch, as an `agy` line typed by an Ensemble tool does. The advisor's first recommendation was to leave the trust
+   question to the user for these starts (the same as Resume in Ensemble); the user decided on 2026-12-07 to arm the
+   watch. The switch and the board Allow gate of decision 9 are unchanged by this amendment. A hand-typed `agy` is
+   still never answered.
 
 ## Related paths
 

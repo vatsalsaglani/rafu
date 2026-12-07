@@ -4,6 +4,8 @@
   (merge commits `5b8ce7e4`, `3630c96c`, `9c6b398b`, `84c9012f`, `e1b0008e`, and `4dedd6a0`). Signing, notarization,
   and appcast publication wait on the user's Apple Developer Program membership and GitHub secrets.
 - **Date:** 2026-12-05
+- **Amended 2026-12-07:** an "Update available" status bar item, release notes from `CHANGELOG.md` (a release fails
+  without a section for its version), and a repair of stale app-bundle paths. See "Amendment 2026-12-07" at the end.
 - **Related:** [`app-self-update-and-release-pipeline.md`](../references/app-self-update-and-release-pipeline.md),
   [`build-and-run.md`](../references/build-and-run.md),
   [`phase-5-hardening-distribution.md`](../plans/phases/phase-5-hardening-distribution.md),
@@ -110,6 +112,53 @@ and signed update feeds as soon as the secrets are added, while continuing to pr
 
 Mac App Store distribution (which replaces Sparkle), a Sparkle 3 release, or a Hardened Runtime failure in
 `MediaRemoteAdapter.framework` on the first signed release.
+
+## Amendment 2026-12-07: update indicator, release notes from a changelog, repair of stale bundle paths
+
+Made on the user's direction of 2026-12-07 (the decisions are listed in the brief
+`.rafu/plans/briefs/updates-polish-brief.md`). Built on `main` (commit `a7d41dd0`, merge `b5fb5d63`). Decisions 1 to 9
+above are unchanged, including the guards of decision 4 and the rule that Rafu never installs without a click.
+
+1. **"Update available" item.** When Sparkle found a new version and the user did not install it, each workspace
+   window shows an item in the status bar and Settings ▸ General ▸ Updates shows one row. A click runs the same check
+   as the menu item "Check for Updates…", so Sparkle shows its update window again.
+   - The state comes only from `SPUUpdaterDelegate` events (`updater(_:didFindValidUpdate:)`,
+     `updaterDidNotFindUpdate(_:error:)`, `updater(_:userDidMake:forUpdate:state:)`,
+     `updater(_:didFinishUpdateCycleFor:error:)`). The pure state is `AppUpdatePendingState` in `RafuCore`.
+   - The item goes away after Install, after Skip, and when a check finds no update. It stays after "Remind Me Later"
+     and after a restart.
+   - The pending version is kept in `UserDefaults` under `appUpdate.pendingVersion`, because Sparkle checks once a day
+     and not at each launch. A stored version shows only when it is higher than the running version. A build that the
+     guards of decision 4 block (Rafu Lightning, `-dev`, no feed) never reads or writes the key.
+   - Sparkle's own alert for a scheduled check is unchanged. Rafu adds no gentle-reminder delegate; the item is an
+     addition.
+2. **Release notes come from `CHANGELOG.md`, and a release fails without a section.** The release workflow reads the
+   section of the released version. It goes to the top of the GitHub release notes and into the appcast item as
+   `<description sparkle:format="markdown">`, with `sparkle:fullReleaseNotesLink` set to the GitHub release page. The
+   item has no `sparkle:releaseNotesLink`, because Sparkle ignores an inline description when that link exists. If
+   `CHANGELOG.md` has no section for the version, the release stops early, before the build. There is no fallback.
+   Before each release the section `## [Unreleased]` is renamed to `## [x.y.z] - YYYY-MM-DD`.
+3. **Stale bundle paths are re-pointed with no click, in two places only.** At launch, and after a successful "Move
+   and Restart", Rafu re-points:
+   - the terminal link `~/.local/bin/rafu` or `rafu-lightning`, and
+   - Rafu's own Antigravity tool-server entry in `~/.gemini/config/mcp_config.json` (see the exception recorded in
+     [`0050`](0050-antigravity-as-a-supported-agent.md) and [`0054`](0054-agents-and-their-setup-live-in-the-agents-pane.md)).
+
+   Both use one rule (`BundledCLIPathRepairPolicy`). Rafu re-points only when the recorded path is a Rafu bundle path
+   that no longer exists, or is in Downloads, on the Desktop or in AppTranslocation, and the running bundle is in none
+   of these places. A link or entry that names another installed copy that exists is left alone: the copy the user
+   linked wins, and only "Install Command Line Tool" or the reviewed "Update…" changes it. Rafu never creates the link
+   or the entry. It never touches a regular file, a directory, or an item that is not Rafu's own. Each app copy acts
+   only on its own names (`rafu` for Rafu, `rafu-lightning` for Rafu Lightning).
+
+   Alternatives not chosen: waiting for a click on "Update…" for the Antigravity entry (this left "Needs update" in the
+   Agents pane after a move), and repairing other places (the inventory in
+   [`app-self-update-and-release-pipeline.md`](../references/app-self-update-and-release-pipeline.md) found no other
+   user file that holds a bundle path).
+
+Revisit trigger for this amendment: a new user-file entry that holds a path into the app bundle (add it to the
+inventory and decide whether it needs the same repair), or a Sparkle version that changes how an inline description is
+used.
 
 ## Related paths
 

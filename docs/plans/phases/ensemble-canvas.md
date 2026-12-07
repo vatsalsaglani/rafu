@@ -1098,6 +1098,16 @@ Toolchain baseline given by the coordinator: macOS 26 / Swift 6.2. Work merged o
 - **Still not built.** Antigravity answers from Up next by a key press (its captures are unblocked: `{"decision":"allow"}` is the pass-through; what `agy` does on a hook timeout is not yet checked).
 - **Open checks (hand).** Profile hand tests H2, H3, H6, H9 to H12 (decision record about agent profiles); Antigravity T-A1 to T-A4; the Agents pane in a second window with keyboard and VoiceOver; the usage rings in Indigo and Khadi.
 
+## Status (2026-12-07, Start on Ensemble for every launchable agent)
+
+Commits `5638ca68` and `28bf4eef` on `main`. Toolchain: Swift 6.4.2, macOS 27.2.x. Both test modes on `main` passed (RafuCore 1437 and RafuApp 5243 tests, parallel and `--no-parallel`). The brief is `.rafu/plans/briefs/ensemble-start-every-agent-brief.md`.
+
+- **Delivered.** "Start on Ensemble" and the row drag in the Agents pane for every installed, launchable roster agent (Antigravity, OpenCode, Cursor CLI, Gemini CLI, Kimi CLI, Cline and later entries), as for Claude Code and Codex. The main Start button and Return follow the place for every agent (an Ensemble tab selected starts on the Ensemble). One line source, `CanvasAgentStartLine`; Cline now gets `cline --tui` on every path. A new drag payload case `rosterAgentStart(cli:)`; the old case is unchanged. The start catalogue lists one entry for each ready agent with no accounts in the Add palette, the menu bar and the command palette ("Ensemble: Add Antigravity").
+- **User decision (2026-12-07).** An `agy` started from the pane or a drag arms the folder-trust answer watch (decision record about Antigravity as a supported agent, ADR 0050, amendment).
+- **Nuances recorded.** [`agents-pane-and-connect.md`](../../references/agents-pane-and-connect.md) (start list, steps to add an agent CLI, `@MainActor` test nuance), [`ensemble-agent-terminal-tools.md`](../../references/ensemble-agent-terminal-tools.md) (section 12), [`drag-and-drop-custom-uttype.md`](../../references/drag-and-drop-custom-uttype.md), [`antigravity-folder-trust-answer.md`](../../references/antigravity-folder-trust-answer.md).
+- **Known limit.** A command that is not on the login shell `PATH` shows "command not found" in the visible node.
+- **Open checks (hand, Rafu Lightning).** The brief's manual checks: the pane for Antigravity and one more installed agent, no Ensemble selected, the drag to a second window, keyboard and VoiceOver. The handoff reports none as done.
+
 ## Status (2026-11-30, Antigravity receives Ensemble messages)
 
 User request: an Antigravity (`agy`) agent must read Ensemble messages without the user typing "check messages" in its terminal. Plan: `.rafu/plans/agy-message-delivery.md` (section 11 holds the verified hand checks). Toolchain: macOS 27.2.1, Swift 6.4.2, `agy` 1.5.20.

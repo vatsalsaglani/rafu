@@ -693,6 +693,8 @@ profile, for each ready kind). `addAgentNode(center:)` puts the node at an exact
 board point; `dropAt:` is a drop and lands on the nearest free spot with the
 set-down ring. A dragged Agents row carries `agentStart(kind:profile:)` with ids
 only. See [`agents-pane-and-connect.md`](agents-pane-and-connect.md).
+Since 2026-12-07 the list also holds one entry for each ready agent with no
+accounts, and such a row drags as `rosterAgentStart(cli:)`.
 
 ### Notes: Read and Edit modes
 

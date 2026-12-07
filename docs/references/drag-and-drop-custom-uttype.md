@@ -357,6 +357,24 @@ LaunchServices caches type declarations: after changing a `UTType` identifier,
 stale declarations from an older bundle can still be resolved, so a
 mis-registering build may appear to survive the fix.
 
+## A new board payload case: add a case, never change an old one (2026-12-07)
+
+Last verified: Swift 6.4.2, macOS 27.2.x; both test modes on `main` passed (RafuCore 1437, RafuApp 5243 tests).
+
+The board drag payload (`CanvasBoardDragPayload`, with `EnsembleDragHint` and `CanvasBoardDropContent`) is
+JSON-encoded in the item provider and lives for one drag only. To let every launchable roster agent be dragged from the
+Agents pane, a NEW case `rosterAgentStart(cli:)` was added (JSON `{"rosterAgentStart":{"cli":"antigravity"}}`). The old
+`agentStart(kind:profile:)` case (Claude Code and Codex with an account) is byte-for-byte unchanged.
+
+- **Rule: add a case, never change an old one.** The old JSON, its tests (for example the refusal of
+  `{"agentStart":{"kind":"gemini"}}`) and a drag between two app versions stay valid. An older build that gets the new
+  case fails to decode and drops nothing, which is safe.
+- A new case needs the compiler's help in each `switch` over the payload (`sessionKey`, `terminalGroupID`, the drop
+  delegate, `CanvasScrollBridge`, `CanvasDropPreview`). An unknown `cli` raw value does not decode.
+- Tests: `CanvasBoardDropTests` (`rosterAgentStartPayload`, `rosterAgentStartRefusals`),
+  `CanvasBoardDropRoutingTests` and `CanvasDropPreviewTests` ("Start Antigravity in a new terminal"). A real mouse
+  drag is not automated.
+
 ## Board drop routing and the failed History drag (2026-11-15)
 
 Last verified: Xcode with the macOS 27.2 SDK (26B118), Swift 6 language mode,
