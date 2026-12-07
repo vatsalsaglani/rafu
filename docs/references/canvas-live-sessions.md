@@ -1289,3 +1289,19 @@ macOS 27, Swift 6.4.
   shows one `rafu-canvas-shell-` folder.
 - Open: Codex took the same path by the code (`CanvasCodexSession` spawn) and is
   covered by the same fix, but the report only named `claude`.
+
+## Codex bind: the resolved executable can be `codex.js` (npm install)
+
+Applies to `CanvasLiveBridge.validCodexRoute` and the `bind`/`register` route checks.
+Verified 7 Dec 2026 (`npm view @openai/codex bin` → `{ codex: 'bin/codex.js' }`).
+The launcher (`CanvasBridgeLaunch.resolve`) follows symlinks, so an npm install sends
+`…/node_modules/@openai/codex/bin/codex.js` as the executable. The bind check accepted
+only a file named `codex`, so every `codex` started in an Ensemble terminal on an npm
+install failed with "Ensemble could not bind the Codex session. This terminal cannot bind
+that Codex session." The check now accepts exactly `codex` and `codex.js`
+(`CanvasLiveBridge.codexExecutableNames`); test
+`CanvasLiveBridgeRequestTests.bindAcceptsTheNpmCodexScript`. Message delivery
+(`CanvasCodexSession.send`) compares resolved paths with links in `~/.local/bin`,
+`/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`, so an npm install under a node
+version manager (nvm, fnm, volta: `~/.nvm/versions/node/<v>/bin/codex`) binds but is not
+an approved delivery path. That is not changed yet.

@@ -1400,9 +1400,14 @@ final class CanvasLiveBridge {
         }
     }
 
+    static let codexExecutableNames: Set<String> = ["codex", "codex.js"]
+
     private static func validCodexRoute(endpoint: String?, executable: String?) -> Bool {
+        // The supervisor sends the resolved path (symlinks followed). The npm
+        // package installs `codex` as a link to `@openai/codex/bin/codex.js`, so
+        // that name must bind too; a Homebrew or standalone install ends in `codex`.
         guard let endpoint, let executable, executable.hasPrefix("/"),
-            URL(fileURLWithPath: executable).lastPathComponent == "codex",
+            Self.codexExecutableNames.contains(URL(fileURLWithPath: executable).lastPathComponent),
             endpoint.hasPrefix("unix:///tmp/rafu-cdx-"), endpoint.hasSuffix("/socket")
         else { return false }
         let suffix = endpoint.dropFirst("unix:///tmp/rafu-cdx-".count).dropLast("/socket".count)

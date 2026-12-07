@@ -472,3 +472,14 @@ call" when one `var body: some Commands` block has 11 items; the local toolchain
 (Swift 6.4.2 on macOS 27.2) builds the same code. A local build that passes is
 therefore not proof. Keep each block at 10 items or fewer; wrap related items in
 `Group { … }` (each `Group` counts as one item).
+
+## "unable to spawn process … MetalToolchain-…/metal": a stale build plan
+
+Verified 7 Dec 2026 on macOS 27.2. macOS mounts the Metal toolchain under
+`/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-<version>.<random>/`,
+and the random part can change (after a restart or an asset update). SwiftPM keeps the old
+path in its cached build plans, so SwiftTerm's `Shaders.metal` step fails with
+"unable to spawn process … (No such file or directory)". `touch Package.swift` does not fix
+it. Check the current path with `xcrun --find metal`, then, with the build lock free,
+delete only the generated plans: `rm -rf .build/out/Intermediates.noindex/XCBuildData`.
+The next build makes new plans and keeps the compiled objects.

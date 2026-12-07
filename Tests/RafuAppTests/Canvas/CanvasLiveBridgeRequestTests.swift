@@ -217,4 +217,23 @@ struct CanvasLiveBridgeRequestTests {
         #expect(await fixture.bridge.handle(rebind).error == nil)
         #expect(fixture.store.current(for: fixture.controller.id) == nil)
     }
+
+    /// An npm install resolves `codex` to `…/@openai/codex/bin/codex.js`. The bind
+    /// for that path was refused ("This terminal cannot bind that Codex session.").
+    @Test("A bind accepts the npm codex.js path and still refuses other names")
+    func bindAcceptsTheNpmCodexScript() async throws {
+        let fixture = try AgentRequestBridgeFixture()
+        var npm = fixture.supervisor("bind")
+        npm.executable = "/usr/local/lib/node_modules/@openai/codex/bin/codex.js"
+        #expect(await fixture.bridge.handle(npm).error == nil)
+
+        let other = try AgentRequestBridgeFixture()
+        for name in ["node", "codex.sh", "codex-helper", "notcodex.js"] {
+            var bind = other.supervisor("bind")
+            bind.executable = "/usr/local/bin/\(name)"
+            #expect(
+                await other.bridge.handle(bind).error
+                    == "This terminal cannot bind that Codex session.")
+        }
+    }
 }
