@@ -7,11 +7,19 @@ nonisolated enum GrokBuildProvider {
     static let descriptor = UsageProviderDescriptor(
         id: .grokBuild,
         displayName: "Grok Build",
-        authPattern: .cookieImport,
+        authPattern: .localSessionPiggyback,
         disclosure:
-            "Reads a local bearer token from ~/.grok/auth.json first, then may send the cached grok.com sso and sso-rw cookies you explicitly imported to grok.com/grok_api_v2.GrokBuildBilling/GetGrokCreditsConfig to fetch credit usage.",
+            "Runs `grok usage --json` in the background to read your plan usage, at most once in 15 minutes. Grok Build starts its background service for about 3 seconds for each read. Rafu sends no prompt and no file, and reads no Grok token for this run. Without the `grok` program, Rafu reads a local bearer token from ~/.grok/auth.json first, then may send the cached grok.com sso and sso-rw cookies you imported earlier to grok.com/grok_api_v2.GrokBuildBilling/GetGrokCreditsConfig to fetch credit usage.",
         defaultEnabled: false,
-        makeStrategies: { _ in [GrokBuildLocalBearerStrategy(), GrokBuildCachedCookieStrategy()] }
+        // The hidden `grok usage --json` run is first, and only after the
+        // user pressed Connect. The token and cookie strategies stay as the
+        // fallback for a Mac without the `grok` program.
+        makeStrategies: { _ in
+            [
+                GrokBuildCLIUsageStrategy(), GrokBuildLocalBearerStrategy(),
+                GrokBuildCachedCookieStrategy(),
+            ]
+        }
     )
 }
 

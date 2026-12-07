@@ -33,6 +33,8 @@ nonisolated enum AgentRowUsage {
         case agent(AgentProfileKind, profileID: UUID?)
         /// The opt-in Antigravity usage card.
         case antigravity
+        /// The opt-in Grok Build usage card.
+        case grokBuild
     }
 
     /// The account of an agent row (the default account of Claude Code or
@@ -42,19 +44,21 @@ nonisolated enum AgentRowUsage {
         case .claudeCode: .agent(.claude, profileID: nil)
         case .codex: .agent(.codex, profileID: nil)
         case .antigravity: .antigravity
-        case .openCode, .cline, .kimi, .geminiCLI, .grokBuild: nil
+        case .grokBuild: .grokBuild
+        case .openCode, .cline, .kimi, .geminiCLI: nil
         }
     }
 
     /// The rings show on an agent row, or on the Default child instead: a
     /// Claude Code or Codex row shows them only while it is collapsed (open,
     /// its Default child shows the same account). Antigravity has no
-    /// children for an account, so its row always shows them.
+    /// children for an account, so its row always shows them; the same holds
+    /// for Grok Build.
     static func agentRowShowsRings(account: Account?, isExpanded: Bool) -> Bool {
         guard let account else { return false }
         switch account {
         case .agent: return !isExpanded
-        case .antigravity: return true
+        case .antigravity, .grokBuild: return true
         }
     }
 
@@ -70,6 +74,8 @@ nonisolated enum AgentRowUsage {
                 accountSnapshots: accountSnapshots)
         case .antigravity:
             providerSnapshots.first { $0.providerID == .antigravity && $0.accountID == nil }
+        case .grokBuild:
+            providerSnapshots.first { $0.providerID == .grokBuild && $0.accountID == nil }
         }
     }
 
@@ -139,6 +145,10 @@ nonisolated enum AgentRowUsage {
         switch account {
         case .agent: return value(snapshot: found)
         case .antigravity: return antigravityValue(snapshot: found)
+        // One weekly window (label "weekly", 7 days): the inside ring. The
+        // 5-hour ring is absent, as for any window that the report lacks. A
+        // monthly or daily period has no ring.
+        case .grokBuild: return value(snapshot: found)
         }
     }
 

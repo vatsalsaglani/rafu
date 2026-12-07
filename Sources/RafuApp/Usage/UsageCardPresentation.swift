@@ -90,6 +90,7 @@ nonisolated enum UsageCardPresentation {
             switch snapshot.providerID {
             case .codex: "From the newest local Codex session"
             case .antigravity: "From the agy usage report"
+            case .grokBuild: "From the grok usage report"
             default: "From local files"
             }
         case .unspecified:

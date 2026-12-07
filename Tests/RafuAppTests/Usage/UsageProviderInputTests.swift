@@ -125,7 +125,7 @@ func usageSettingsAuthPatternRoster() {
     }
 
     #expect(apiKeyIDs == [.cline, .kiloCode, .amp, .openRouter, .warp, .qwen])
-    #expect(cookieImportIDs == [.grokBuild, .factoryDroid, .qoder])
+    #expect(cookieImportIDs == [.factoryDroid, .qoder])
 }
 
 @Test("Cookie import catalog stays provider-scoped and region-aware")
@@ -246,15 +246,15 @@ func cookieImportSurfacesFullDiskAccessGuidance() async {
     defer { TestDefaultsSuite.remove(suite) }
     let fixture = UsageInputFixture(cookieImportResult: .needsFullDiskAccess)
     let model = UsageSettingsModel(
-        descriptors: [GrokBuildProvider.descriptor],
+        descriptors: [FactoryDroidProvider.descriptor],
         enableStore: UsageEnableStore(suiteName: suite),
         inputClient: inputClient(fixture))
 
     await model.loadInputStatuses()
-    await model.importCookies(for: .grokBuild, from: .safari)
+    await model.importCookies(for: .factoryDroid, from: .safari)
 
-    #expect(model.cookieState(for: .grokBuild) == .failed(.needsFullDiskAccess))
-    #expect(!model.hasImportedCookie(for: .grokBuild))
+    #expect(model.cookieState(for: .factoryDroid) == .failed(.needsFullDiskAccess))
+    #expect(!model.hasImportedCookie(for: .factoryDroid))
     #expect(await fixture.cookieImportCallCount() == 1)
 }
 
