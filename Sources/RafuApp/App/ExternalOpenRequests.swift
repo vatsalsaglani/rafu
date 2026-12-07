@@ -122,6 +122,11 @@ final class RafuAppDelegate: NSObject, NSApplicationDelegate {
         // Replaces a stale installed hook helper after an app update, only
         // when a provider is connected. Never installs or changes hooks.
         AgentHookSetupModel.refreshHelperAtLaunch()
+        // Re-points a broken or temporary Rafu path only: the terminal link
+        // (~/.local/bin/rafu or rafu-lightning) and the Antigravity tool
+        // entry. It never creates one. It runs in both app copies, each for
+        // its own names, off the main actor.
+        AppBundlePathRepair.runAtLaunch()
         // The "agent is not connected" notice in terminals. Reads nothing
         // now; only an agent start can read that agent's files.
         AgentConnectNoticeStore.shared.activate()

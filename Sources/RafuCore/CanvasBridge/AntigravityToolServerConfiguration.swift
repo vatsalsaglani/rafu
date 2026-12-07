@@ -116,6 +116,36 @@ public nonisolated enum AntigravityToolServerConfiguration {
         return status(existing: existing, cliPath: cliPath, entryName: entryName)
     }
 
+    // MARK: Entry command (read only)
+
+    /// The `command` of Rafu's entry, only when the entry is exactly the
+    /// one that Connect writes: Rafu's arguments, the two keys `args` and
+    /// `command`, and a string command. Otherwise nil. Writes nothing. The
+    /// repair of a stale bundle path uses it, so an entry that the user
+    /// edited is never repaired without a review.
+    public static func rafuEntryCommand(existing: Data?, entryName: String) -> String? {
+        guard let existing, let document = try? parse(existing),
+            let servers = document["mcpServers"] as? [String: Any],
+            let entry = servers[entryName] as? [String: Any],
+            isRafuEntry(entry), entry.count == 2,
+            let command = entry["command"] as? String
+        else { return nil }
+        return command
+    }
+
+    /// Reads the file at `destination` with the same refusals as the
+    /// status read (a symbolic link, a file over the size bound), and
+    /// returns its bytes and the command of Rafu's exact entry. Nil when
+    /// the file is missing, cannot be read, or has no exact entry.
+    public static func readRafuEntryCommand(destination: URL, entryName: String)
+        -> (existing: Data, command: String)?
+    {
+        guard let data = try? AgentHookInstaller.readConfiguration(at: destination),
+            let command = rafuEntryCommand(existing: data, entryName: entryName)
+        else { return nil }
+        return (data, command)
+    }
+
     // MARK: Plan, prepare, apply
 
     /// Builds the change. Writes nothing.

@@ -60,6 +60,8 @@ struct WorkspaceStatusBar: View {
 
             GitHubAccountStatusView(session: session)
 
+            AppUpdateStatusItem()
+
             if showsProcessMemory, let sample = memory.sample {
                 // Round B (R1): the settled median, a trend arrow only for a
                 // sustained change, and live/peak/settled in the tooltip.

@@ -18,6 +18,9 @@ protocol AppUpdater: AnyObject {
     /// Called each time the engine can or cannot start a check (false while
     /// a check or an install is in progress).
     var onCanCheckForUpdatesChange: ((Bool) -> Void)? { get set }
+    /// Called when a check found an update or found none, when the user
+    /// made a choice in the update alert, and when a session ended.
+    var onUpdateEvent: ((AppUpdateEvent) -> Void)? { get set }
 }
 
 /// The Sparkle engine: the standard updater controller with Sparkle's own
@@ -27,6 +30,7 @@ final class SparkleAppUpdater: AppUpdater {
     static let automaticChecksDefaultsKey = "SUEnableAutomaticChecks"
 
     var onCanCheckForUpdatesChange: ((Bool) -> Void)?
+    var onUpdateEvent: ((AppUpdateEvent) -> Void)?
 
     private var controller: SPUStandardUpdaterController?
     private var delegate: SparkleUpdaterDelegate?
@@ -40,6 +44,9 @@ final class SparkleAppUpdater: AppUpdater {
     func start(allowedChannels: Set<String>) throws {
         guard controller == nil else { return }
         let delegate = SparkleUpdaterDelegate(allowedChannels: allowedChannels)
+        delegate.onEvent = { [weak self] event in
+            self?.onUpdateEvent?(event)
+        }
         let controller = SPUStandardUpdaterController(
             startingUpdater: false, updaterDelegate: delegate, userDriverDelegate: nil)
         let updater = controller.updater
@@ -76,8 +83,15 @@ final class SparkleAppUpdater: AppUpdater {
 }
 
 /// Sparkle calls its delegate on the main thread.
-private final class SparkleUpdaterDelegate: NSObject, SPUUpdaterDelegate {
+///
+/// The event methods are optional Objective-C requirements: a method with a
+/// wrong Swift name compiles and is never called. The names below match
+/// Sparkle 2.10.1 (`SPUUpdaterDelegate.h`). No `SUAppcastItem` leaves this
+/// type; only its display version does. Internal (not private) only so a
+/// test can check the selectors.
+final class SparkleUpdaterDelegate: NSObject, SPUUpdaterDelegate {
     private let allowedChannels: Set<String>
+    var onEvent: ((AppUpdateEvent) -> Void)?
 
     init(allowedChannels: Set<String>) {
         self.allowedChannels = allowedChannels
@@ -93,5 +107,34 @@ private final class SparkleUpdaterDelegate: NSObject, SPUUpdaterDelegate {
 
     func allowedSystemProfileKeys(for updater: SPUUpdater) -> [String]? {
         []
+    }
+
+    // MARK: Update events
+
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        onEvent?(.found(version: item.displayVersionString))
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: any Error) {
+        onEvent?(.notFound)
+    }
+
+    func updater(
+        _ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice,
+        forUpdate updateItem: SUAppcastItem, state: SPUUserUpdateState
+    ) {
+        switch choice {
+        case .skip: onEvent?(.userChose(.skip))
+        case .install: onEvent?(.userChose(.install))
+        case .dismiss: onEvent?(.userChose(.remindLater))
+        @unknown default: break
+        }
+    }
+
+    func updater(
+        _ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck,
+        error: (any Error)?
+    ) {
+        onEvent?(.cycleFinished)
     }
 }

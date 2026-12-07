@@ -23,6 +23,10 @@ final class AppUpdateStore {
     /// False while a check or an install is in progress, and always false
     /// when the engine did not start. Drives "Check for Updates…".
     private(set) var canCheckForUpdates = false
+    /// The version of a found update that is not installed. Drives the
+    /// "Update available" status bar item and the Settings row. Always nil
+    /// when the engine did not start.
+    private(set) var pendingUpdateVersion: String?
     /// The "Check for updates automatically" switch.
     var automaticallyChecksForUpdates: Bool {
         didSet {
@@ -35,17 +39,21 @@ final class AppUpdateStore {
 
     @ObservationIgnored private let updater: any AppUpdater
     @ObservationIgnored private let resolveAvailability: () -> AppUpdateAvailability
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var pending: AppUpdatePendingState?
     @ObservationIgnored private let logger = Logger(
         subsystem: "dev.vatsalsaglani.rafu", category: "AppUpdate")
 
     init(
         updater: any AppUpdater,
         availability: @escaping () -> AppUpdateAvailability,
-        version: String
+        version: String,
+        defaults: UserDefaults = .standard
     ) {
         self.updater = updater
         self.resolveAvailability = availability
         self.version = version
+        self.defaults = defaults
         self.automaticallyChecksForUpdates = updater.automaticallyChecksForUpdates
     }
 
@@ -63,18 +71,68 @@ final class AppUpdateStore {
         updater.onCanCheckForUpdatesChange = { [weak self] canCheck in
             self?.canCheckForUpdates = canCheck
         }
+        // Sparkle checks one time each 24 hours, not at each launch, so a
+        // found update is kept over a restart. Only a copy that may update
+        // reads or writes the key.
+        pending = AppUpdatePendingState(
+            storedVersion: defaults.string(forKey: AppUpdatePendingState.defaultsKey),
+            runningVersion: version)
+        updater.onUpdateEvent = { [weak self] event in
+            self?.handle(event)
+        }
         do {
             try updater.start(allowedChannels: AppUpdatePolicy.allowedChannels(for: version))
             isRunning = true
             canCheckForUpdates = true
             automaticallyChecksForUpdates = updater.automaticallyChecksForUpdates
+            publishPending()
         } catch {
             updater.onCanCheckForUpdatesChange = nil
+            updater.onUpdateEvent = nil
+            pending = nil
+            pendingUpdateVersion = nil
             logger.error("Updater did not start: \(error.localizedDescription, privacy: .public)")
         }
     }
 
-    /// The menu item and the Settings button.
+    /// Applies one engine event, then shows and stores the result.
+    private func handle(_ event: AppUpdateEvent) {
+        guard var state = pending else { return }
+        state.apply(event)
+        pending = state
+        logger.info("Update event: \(Self.kind(of: event), privacy: .public)")
+        publishPending()
+    }
+
+    /// Shows the visible version, and writes the pending version to the
+    /// defaults only when it changed (a stale key is removed).
+    private func publishPending() {
+        guard let pending else { return }
+        if pendingUpdateVersion != pending.visibleVersion {
+            pendingUpdateVersion = pending.visibleVersion
+        }
+        let key = AppUpdatePendingState.defaultsKey
+        let stored = defaults.string(forKey: key)
+        guard stored != pending.pendingVersion else { return }
+        if let version = pending.pendingVersion {
+            defaults.set(version, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    private static func kind(of event: AppUpdateEvent) -> String {
+        switch event {
+        case .found(let version): "found \(version)"
+        case .notFound: "not found"
+        case .userChose(.install): "install"
+        case .userChose(.skip): "skip"
+        case .userChose(.remindLater): "remind later"
+        case .cycleFinished: "cycle finished"
+        }
+    }
+
+    /// The menu item, the Settings button and the status bar item.
     func checkForUpdates() {
         guard isRunning, canCheckForUpdates else { return }
         updater.checkForUpdates()

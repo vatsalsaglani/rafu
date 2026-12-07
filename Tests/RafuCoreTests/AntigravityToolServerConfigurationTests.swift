@@ -145,6 +145,31 @@ struct AntigravityToolServerConfigurationTests {
         #expect(entry.status(existing: connected, cliPath: cli, entryName: "rafu") == .notConnected)
     }
 
+    // MARK: Entry command
+
+    @Test func theEntryCommandIsReadOnlyFromRafusExactEntry() throws {
+        let entry = AntigravityToolServerConfiguration.self
+        let connected = try plan(#"{"mcpServers": {"github": {"command": "gh"}}}"#).after
+        #expect(entry.rafuEntryCommand(existing: connected, entryName: "rafu") == cli)
+        // The other app copy's name does not see this entry.
+        #expect(entry.rafuEntryCommand(existing: connected, entryName: "rafu-lightning") == nil)
+        #expect(entry.rafuEntryCommand(existing: nil, entryName: "rafu") == nil)
+        let refused = [
+            "not json",
+            #"{"mcpServers": []}"#,
+            #"{"mcpServers": {"rafu": "text"}}"#,
+            // An extra key: the user edited the entry.
+            #"{"mcpServers": {"rafu": {"args": ["_canvas-mcp", "agy"], "command": "/x", "env": {}}}}"#,
+            // Other arguments: not Rafu's entry.
+            #"{"mcpServers": {"rafu": {"args": ["serve"], "command": "/x"}}}"#,
+            // A command that is not a string.
+            #"{"mcpServers": {"rafu": {"args": ["_canvas-mcp", "agy"], "command": 7}}}"#,
+        ]
+        for text in refused {
+            #expect(entry.rafuEntryCommand(existing: Data(text.utf8), entryName: "rafu") == nil)
+        }
+    }
+
     // MARK: Files
 
     private struct Folder {
