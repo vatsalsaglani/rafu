@@ -30,9 +30,10 @@ import RafuCore
 ///   8. fewer than 6 lines were typed into this terminal in the last 10
 ///      minutes.
 ///
-///   Grok Build gets no automatic line yet (`automaticLineAgents`): its idle
-///   screen rule has seen too few screens (plan mode, scrollback focus, the
-///   tasks pane, folder trust and narrow windows were not captured).
+///   Both agents get the automatic line (`automaticLineAgents`). Grok Build
+///   got it on 2026-12-07, after its idle screen rule was checked on captures
+///   of plan mode, scrollback focus, the panes, the dashboard, folder trust
+///   and widths from 40 to 100 columns.
 /// - **Deliver** (always offered, also with the switch off): the person's
 ///   click runs checks 2 to 5 (with no 5 s wait) and types the same line.
 ///   When a check fails, the action turns into "Open terminal".
@@ -49,9 +50,8 @@ final class AntigravityMessageNudge {
     /// The agents that receive Ensemble messages by a typed line.
     static let agents: Set<ConductorCLIID> = [.antigravity, .grokBuild]
 
-    /// The agents that may get the automatic line. Grok Build only gets
-    /// Deliver until more of its idle screens are captured.
-    static let automaticLineAgents: Set<ConductorCLIID> = [.antigravity]
+    /// The agents that may get the automatic line.
+    static let automaticLineAgents: Set<ConductorCLIID> = [.antigravity, .grokBuild]
 
     /// One live terminal, reduced to what the nudge needs.
     struct Terminal {

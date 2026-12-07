@@ -251,11 +251,23 @@ struct AntigravityMessageNudgeTests {
         return world
     }
 
-    @Test("Grok Build: no automatic line yet, the notice shows, Deliver types Grok's line")
-    func grokDeliverOnly() {
+    @Test("Grok Build: all checks pass, one automatic Grok line, no notice")
+    func grokAutomaticLine() {
         let world = grokWorld()
         world.nudge.waitingChanged(world.id)
-        // The switch is on, yet Rafu types nothing for Grok Build on its own.
+        #expect(world.typed == [GrokMessageNote.typedLine(entryName: "rafu")])
+        #expect(world.notice == nil)
+        // One line for each batch: a second look types nothing more.
+        world.nudge.evaluate(world.id)
+        #expect(world.typed.count == 1)
+        #expect(world.notice != nil)
+    }
+
+    @Test("Grok Build: switch off, the notice shows, Deliver types Grok's line")
+    func grokDeliver() {
+        let world = grokWorld()
+        world.setting = .init(tellsIdleAgent: false, mode: .ask)
+        world.nudge.waitingChanged(world.id)
         #expect(world.typed.isEmpty)
         #expect(world.notice != nil)
         #expect(world.nudge.agentName(for: world.id) == "Grok Build")
@@ -265,6 +277,26 @@ struct AntigravityMessageNudgeTests {
         #expect(world.nudge.deliver(world.id))
         #expect(world.typed == [GrokMessageNote.typedLine(entryName: "rafu")])
         #expect(world.notice == nil)
+    }
+
+    @Test("Grok Build: each failed check alone stops the automatic line")
+    func grokAutomaticChecks() {
+        let cases: [(String, (NudgeWorld) -> Void)] = [
+            ("switch off", { $0.setting = .init(tellsIdleAgent: false, mode: .allow) }),
+            ("Agent control Off", { $0.setting = .init(tellsIdleAgent: true, mode: .off) }),
+            ("working", { $0.state = .working }),
+            ("blocked", { $0.state = .blocked }),
+            ("an Antigravity report", { $0.app = .antigravity }),
+            ("typed text", { $0.screen = GrokIdleScreen.typed }),
+            ("Antigravity's screen", { $0.screen = idleScreen }),
+            ("a key just now", { $0.lastKey = $0.date }),
+        ]
+        for (name, change) in cases {
+            let world = grokWorld()
+            change(world)
+            world.nudge.waitingChanged(world.id)
+            #expect(world.typed.isEmpty, "\(name)")
+        }
     }
 
     @Test("Grok Build: done counts as idle; the eight checks still refuse")
@@ -293,17 +325,18 @@ struct AntigravityMessageNudgeTests {
         }
     }
 
-    @Test("Grok Build: the idle and key spells hold the notice back")
+    @Test("Grok Build: the idle and key spells hold the line back")
     func grokWaits() {
         let world = grokWorld()
         world.statusAt = world.date.addingTimeInterval(-1)
         world.nudge.waitingChanged(world.id)
         #expect(world.notice == nil)
+        #expect(world.typed.isEmpty)
         #expect(world.scheduled.last?.delay == 4)
         world.date.addTimeInterval(4)
         world.runLastWait()
-        #expect(world.notice != nil)
-        #expect(world.typed.isEmpty)
+        #expect(world.typed == [GrokMessageNote.typedLine(entryName: "rafu")])
+        #expect(world.notice == nil)
     }
 }
 
