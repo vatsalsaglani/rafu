@@ -108,8 +108,9 @@ private struct AgentHistoryPanelContent: View {
                 icon: WorkspaceNavigatorMode.history.glyph,
                 title: "No Agent History",
                 message: store.showsClaudeCode || store.showsCodex || store.showsAntigravity
-                    ? "Claude Code, Codex and Antigravity sessions on this Mac appear here."
-                    : "Turn on Claude Code, Codex or Antigravity history in Settings > Agents.",
+                    || store.showsGrokBuild
+                    ? "Claude Code, Codex, Antigravity and Grok Build sessions on this Mac appear here."
+                    : "Turn on Claude Code, Codex, Antigravity or Grok Build history in Settings > Agents.",
                 compact: true
             )
         }

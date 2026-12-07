@@ -143,6 +143,28 @@ struct AgentHistoryResumeLaunchTests {
                 folder: FileManager.default.temporaryDirectory, workspaceRoot: root) == nil)
     }
 
+    @Test("Grok Build resumes with --resume <id> in the session folder only")
+    func grokResume() throws {
+        let key = AgentHistorySessionKey(provider: .grokBuild, sessionID: "bbbb-2222")
+        let folder = URL(fileURLWithPath: "/Users/me/project", isDirectory: true)
+        let spec = try #require(
+            AgentHistoryResumeLaunch.specification(
+                for: key, executableURL: URL(fileURLWithPath: "/opt/grok/bin/grok"),
+                folder: folder))
+        #expect(spec.arguments == ["--resume", "bbbb-2222"])
+        #expect(spec.currentDirectoryPath == "/Users/me/project")
+        #expect(spec.agentProvider == .grokBuild)
+        #expect(spec.roleBadge == "Grok Build")
+        #expect(
+            AgentHistoryResumeLaunch.missingCLIMessage(for: key, folderName: "project")
+                .hasSuffix("run: grok --resume bbbb-2222"))
+        let unsafe = AgentHistorySessionKey(provider: .grokBuild, sessionID: "a;b")
+        #expect(
+            AgentHistoryResumeLaunch.specification(
+                for: unsafe, executableURL: URL(fileURLWithPath: "/opt/grok/bin/grok"),
+                folder: folder) == nil)
+    }
+
     @Test("A long session title becomes a valid node and terminal name")
     func nodeTitleIsBounded() {
         let long = String(repeating: "word ", count: 40)

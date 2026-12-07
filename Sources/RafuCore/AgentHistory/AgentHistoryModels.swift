@@ -11,8 +11,9 @@ public enum AgentHistoryProvider: String, CaseIterable, Codable, Hashable, Senda
     /// The Antigravity CLI (`agy`). Its list comes from a read-only SQLite
     /// index, not from one file per session.
     case antigravity
-    /// Grok Build (`grok`). Rafu does not read its sessions yet: the
-    /// scanner and the transcript reader have "nothing yet" arms for it.
+    /// Grok Build (`grok`). Its list comes from `meta.json` files in
+    /// `<grok home>/agent-host/sessions`, and a session may have no
+    /// transcript file yet.
     case grokBuild
 
     public var displayName: String {
