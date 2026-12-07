@@ -172,4 +172,47 @@ struct AntigravityProcessEndTests {
         controller.acceptAntigravityStatus(approve)
         #expect(controller.antigravityStatus == nil)
     }
+
+    /// A typed `agy` reports `idle` once at start, before the foreground
+    /// sample names it. That report must not be lost: without it the idle
+    /// line and Deliver never work until `agy` runs a turn.
+    @Test("An early idle report applies when the sample names agy")
+    func earlyReportAppliesAfterSample() throws {
+        let controller = WorkspaceTerminalController(
+            index: 1, startingDirectory: "/tmp",
+            shell: TerminalShell(path: "/bin/zsh", name: "zsh", isDefault: true))
+        controller.markRunningForTesting()
+        let start = Date()
+        controller.acceptAntigravityStatus(AntigravityTerminalStatus(state: .idle), at: start)
+        #expect(controller.antigravityStatus == nil)
+
+        controller.noteForeground(.agent(.antigravity))
+        let snapshot = try #require(controller.antigravityStatus)
+        #expect(snapshot.status.state == .idle)
+        #expect(snapshot.receivedAt == start)
+    }
+
+    @Test("An early report is dropped when the shell is in front")
+    func earlyReportDroppedAtShell() {
+        let controller = WorkspaceTerminalController(
+            index: 1, startingDirectory: "/tmp",
+            shell: TerminalShell(path: "/bin/zsh", name: "zsh", isDefault: true))
+        controller.markRunningForTesting()
+        controller.acceptAntigravityStatus(AntigravityTerminalStatus(state: .idle))
+        controller.noteForeground(.shell)
+        controller.noteForeground(.agent(.antigravity))
+        #expect(controller.antigravityStatus == nil)
+    }
+
+    @Test("An early report older than the limit is dropped")
+    func earlyReportExpires() {
+        let controller = WorkspaceTerminalController(
+            index: 1, startingDirectory: "/tmp",
+            shell: TerminalShell(path: "/bin/zsh", name: "zsh", isDefault: true))
+        controller.markRunningForTesting()
+        let old = Date().addingTimeInterval(-WorkspaceTerminalController.pendingStatusLimit - 1)
+        controller.acceptAntigravityStatus(AntigravityTerminalStatus(state: .idle), at: old)
+        controller.noteForeground(.agent(.antigravity))
+        #expect(controller.antigravityStatus == nil)
+    }
 }

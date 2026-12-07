@@ -1000,6 +1000,15 @@ final class WorkspaceTerminalController: Identifiable {
     /// never logged. `AgentActivityStore.trackedSession(for:)` overlays it on
     /// the hook session.
     private(set) var antigravityStatus: AntigravityStatusSnapshot?
+    /// An OSC 7501 report that came before Rafu knew `agy` runs here. A
+    /// typed `agy` reports `idle` once at start, before the foreground
+    /// sample names it, and then nothing until its first turn. Applied when
+    /// the sample names `agy` within `pendingStatusLimit`; dropped when the
+    /// shell is in front again or the process ends.
+    @ObservationIgnored
+    private var pendingAntigravityStatus: (status: AntigravityTerminalStatus, receivedAt: Date)?
+    /// How long an early OSC 7501 report waits for the foreground sample.
+    static let pendingStatusLimit: TimeInterval = 10
     /// Called with this terminal's id after each accepted OSC 7501 report.
     @ObservationIgnored
     var onAntigravityStatus: (@MainActor (UUID) -> Void)?
@@ -1501,7 +1510,14 @@ final class WorkspaceTerminalController: Identifiable {
     /// question (`blocked`, not the sign-in check) raises attention as OSC 9
     /// does; a change into `done` raises a finished turn. Internal for tests.
     func acceptAntigravityStatus(_ status: AntigravityTerminalStatus, at date: Date = Date()) {
-        guard hasLiveProcess, observedAgentProvider == .antigravity else { return }
+        guard hasLiveProcess else { return }
+        guard observedAgentProvider == .antigravity else {
+            // Keep the newest early report and ask for a sample now.
+            pendingAntigravityStatus = (status, date)
+            scheduleForegroundSample(after: .zero)
+            return
+        }
+        pendingAntigravityStatus = nil
         let previous = antigravityStatus?.status
         let sequence = (antigravityStatus?.sequence ?? 0) &+ 1
         antigravityStatus = AntigravityStatusSnapshot(
@@ -1516,6 +1532,7 @@ final class WorkspaceTerminalController: Identifiable {
     /// Drops the status on a process end, `restart()` or `shutdown()`, and
     /// tells the store, so an open Antigravity request closes at once.
     private func clearAntigravityStatus() {
+        pendingAntigravityStatus = nil
         guard antigravityStatus != nil else { return }
         antigravityStatus = nil
         onAntigravityStatus?(id)
@@ -1715,6 +1732,22 @@ final class WorkspaceTerminalController: Identifiable {
         identity.noteForeground(state)
         if identity != agentIdentity { agentIdentity = identity }
         reportAgentChangeIfNeeded()
+        applyPendingAntigravityStatus(foreground: state)
+    }
+
+    /// Applies an early OSC 7501 report once the sample names `agy`, with
+    /// its own receive time (the idle wait counts from the report). The
+    /// shell in front drops it: that report did not come from this `agy`.
+    private func applyPendingAntigravityStatus(foreground state: TerminalForegroundState) {
+        guard let pending = pendingAntigravityStatus else { return }
+        if state == .shell
+            || Date().timeIntervalSince(pending.receivedAt) > Self.pendingStatusLimit
+        {
+            pendingAntigravityStatus = nil
+            return
+        }
+        guard observedAgentProvider == .antigravity else { return }
+        acceptAntigravityStatus(pending.status, at: pending.receivedAt)
     }
 
     /// The agent for the connect notice: the Rafu-started provider, else
