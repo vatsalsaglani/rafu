@@ -120,5 +120,89 @@ struct GrokPromptScreenTests {
         var noFrame = base
         noFrame.remove(at: input + 1)
         #expect(!GrokPromptScreen.showsIdlePrompt(noFrame))
+        var spinner = base
+        spinner[input - 3] = "   ⠴ Waiting for respon…   1.0s [stop]"
+        #expect(!GrokPromptScreen.showsIdlePrompt(spinner))
+        var extraHint = base
+        extraHint[hint] = "  Shift+Tab:mode  │  Ctrl+x:shortcuts  │  Ctrl+o:other   [unified]"
+        #expect(!GrokPromptScreen.showsIdlePrompt(extraHint))
+    }
+
+    @Test("Idle screens of the second capture round read idle")
+    func capturedIdle() {
+        typealias C = GrokIdleScreenCaptures
+        let cases: [(String, [String])] = [
+            ("default mode after a turn", C.defaultTurn100),
+            ("auto mode after a turn", C.autoTurn100),
+            ("plan mode welcome", C.planWelcome100),
+            ("plan mode idle", C.planIdle100),
+            ("plan mode after a turn", C.planTurn100),
+            ("shortcuts menu closed", C.shortcutsClosed100),
+            ("slash menu closed", C.slashCleared100),
+            ("typed text removed", C.typedCleared100),
+            ("welcome at 70 columns", C.welcome70),
+            ("after a turn at 70 columns", C.turn70),
+            ("prompt again at 70 columns", C.promptAgain70),
+            ("after a turn at 79 columns", C.turn79),
+            ("after a turn at 60 columns", C.turn60),
+            ("prompt again at 60 columns", C.promptAgain60),
+            ("after a turn at 50 columns", C.turn50),
+        ]
+        for (name, screen) in cases {
+            #expect(GrokPromptScreen.showsIdlePrompt(screen), "\(name)")
+        }
+    }
+
+    @Test("Other screens of the second capture round do not read idle")
+    func capturedNotIdle() {
+        typealias C = GrokIdleScreenCaptures
+        let cases: [(String, [String])] = [
+            ("Escape on the welcome screen", C.welcomeEscape100),
+            ("shortcuts menu", C.shortcuts100),
+            ("scrollback focus", C.scrollback100),
+            ("slash menu", C.slash100),
+            ("typed text", C.typed100),
+            ("todo pane", C.todoPane100),
+            ("todo pane closed, scrollback focus", C.todoClosed100),
+            ("dashboard", C.dashboard100),
+            ("folder trust", C.trust100),
+            ("folder trust at 70 columns", C.trust70),
+            ("scrollback focus at 70 columns", C.scrollback70),
+            ("slash menu at 70 columns", C.slash70),
+            ("typed text at 70 columns", C.typed70),
+            ("working at 70 columns", C.working70),
+            ("working at 79 columns", C.working79),
+            ("scrollback focus at 60 columns", C.scrollback60),
+            ("slash menu at 60 columns", C.slash60),
+            ("working at 60 columns", C.working60),
+            ("working at 50 columns", C.working50),
+            ("working at 40 columns", C.working40),
+            ("idle at 40 columns, hint cut", C.idle40),
+        ]
+        for (name, screen) in cases {
+            #expect(!GrokPromptScreen.showsIdlePrompt(screen), "\(name)")
+        }
+    }
+
+    @Test("The live idle screen: hint row and bracket tag on one row")
+    func liveIdleRow() {
+        let frame = String(repeating: "─", count: 60)
+        let screen = [
+            "     ok", "", "  ╭" + frame + "╮", "  │ ❯" + String(repeating: " ", count: 57) + "│",
+            "  ╰" + String(repeating: "─", count: 38) + " Auto · auto-review ─╯", "",
+            "  Shift+Tab:mode  │  Ctrl+x:shortcuts            [unified]", "",
+        ]
+        #expect(GrokPromptScreen.showsIdlePrompt(screen))
+        var noTag = screen
+        noTag[6] = "  Shift+Tab:mode  │  Ctrl+x:shortcuts"
+        #expect(GrokPromptScreen.showsIdlePrompt(noTag))
+        var twoTags = screen
+        twoTags[6] = "  Shift+Tab:mode  │  Ctrl+x:shortcuts [a] [b]"
+        #expect(!GrokPromptScreen.showsIdlePrompt(twoTags))
+        var version = screen
+        version[6] = "  Grok Build  2.0.13 [unified]"
+        #expect(GrokPromptScreen.showsIdlePrompt(version))
+        version[6] = "  Grok Build  beta [unified]"
+        #expect(!GrokPromptScreen.showsIdlePrompt(version))
     }
 }

@@ -49,10 +49,15 @@ sends `state=clear` with no app.
    is fixed and holds no message text. The bridge writes and clears the marker for a `grok` peer as
    it does for an `agy` peer.
 7. **Typed line.** When a message waits and Grok is idle, the Deliver action types one fixed line on
-   a user click. Rafu does **not** type it on its own for Grok Build yet: the automatic line stays
-   held until more idle screens are captured (see Open). Deliver needs: status idle or done from a
-   Grok report, the empty-prompt screen rule, no key in the quiet time, and `grok` still in the
-   foreground.
+   a user click. Deliver needs: status idle or done from a Grok report, the empty-prompt screen rule,
+   no key in the quiet time, and `grok` still in the foreground. **Amended 2026-12-07:** the
+   automatic line (the Ensemble switch, the same eight checks as for Antigravity) is now on for Grok
+   Build too. It was held until the idle screen rule was checked on more screens. A second capture
+   round with `grok` 2.0.13 (plan mode, keyboard focus in the scrollback, the todo pane, the Agent
+   Dashboard, the folder-trust dialog, the shortcuts and `/` menus, typed text, widths from 40 to 100
+   columns) made the rule stricter: the hint row must be exactly `Shift+Tab:mode │ Ctrl+x:shortcuts`
+   (and a bracket tag), and a `[stop]` spinner row rules out the idle prompt. Details in
+   [`grok-build-cli.md`](../references/grok-build-cli.md).
 8. **One switch for both agents.** The Ensemble switch "Tell an idle agent when a message waits
    (Antigravity, Grok Build)" covers both agents. The stored key (`tellsIdleAntigravity`) does not
    change, so a saved board keeps its value.
@@ -97,9 +102,9 @@ sends `state=clear` with no app.
 
 ## Open
 
-- Screens not captured for the idle rule: plan mode, keyboard focus in the scrollback, the tasks
-  pane, the dashboard, folder trust, a narrow window, vim keys. The automatic line is offered for
-  Grok Build only after these captures.
+- Screens still not captured for the idle rule: the tasks pane with a task in it, the prompt queue,
+  vim keys (only a setting in `~/.grok/config.toml` turns them on, and Rafu's captures do not edit
+  that file). The rule reads an unknown screen as not idle, so these screens give "Open terminal".
 - How Grok shows a server that lists no tool. UNVERIFIED; record it at the first hand check.
 - Whether each `msg` value is base64 for every state. The captures say yes; a value that does not
   decode gives no message.

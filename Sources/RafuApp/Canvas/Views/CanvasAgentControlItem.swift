@@ -175,7 +175,7 @@ private struct CanvasIdleAntigravityRow: View {
             return "Off while Agent control is Off. The node still shows Deliver."
         }
         return
-            "Rafu types one fixed line at an empty Antigravity prompt, at most once for each batch of messages. It never types message text, and never while you type or a menu or question is open. For Grok Build, Rafu does not type on its own yet: select Deliver on the node or in Up next."
+            "Rafu types one fixed line at an empty Antigravity or Grok Build prompt, at most once for each batch of messages. It never types message text, and never while you type or a menu, pane or question is open. When Rafu cannot type, select Deliver on the node or in Up next."
     }
 }
 

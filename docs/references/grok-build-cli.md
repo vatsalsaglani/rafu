@@ -6,7 +6,8 @@
   [`grok-build-permission-answers.md`](grok-build-permission-answers.md).
 - Last verified: `grok` 2.0.13, Swift 6.4.2, macOS 27.2.x, 2026-12-07. Both test modes passed on the combined branch
   `grok-integration` at `04711342` (serial and parallel: RafuApp 5318 tests, RafuCore 1554; the serial run before the
-  last review fix had 5317 and 1553). Hand checks in Rafu Lightning are open.
+  last review fix had 5317 and 1553). Hand checks in Rafu Lightning are open. The idle screen rule (items 17 to 20)
+  was checked again on 2026-12-07 with `grok` 2.0.13 on branch `grok-auto-line`.
 
 ## Rule or observed behavior
 
@@ -67,8 +68,36 @@
 14. `grok` sends the OSC 7501 query `?` about 0.2 s after start and reports its state only after an answer. Reports
     use `app=grok`; the states used are `clear` and `kind=question`. **Each terminal answers the query at most once each
     second** (`TerminalStatusQueryGate`): the answer is the same bytes as the query, and an echo would loop.
-15. Deliver for a Grok Build node uses `GrokPromptScreen`. The automatic typed line is held for Grok Build. One switch,
+15. Deliver and the automatic line for a Grok Build node use `GrokPromptScreen` (see "Idle screen rule" below). The
+    automatic typed line is on for Grok Build since 2026-12-07 (it was held until the second capture round). One switch,
     "Tell an idle agent when a message waits (Antigravity, Grok Build)", covers both agents and keeps the old stored key.
+
+**Idle screen rule (second capture round, `grok` 2.0.13, 2026-12-07)**
+
+17. **Captured screens and the verdict of the rule.** Hidden pty, 40 to 100 columns, OSC 7501 query answered. Fixtures:
+    `Tests/RafuCoreTests/Fixtures/Grok/GrokIdleScreenCaptures.swift` (local paths replaced).
+    - Idle: the end of a turn in the default, auto (`Auto · auto-review`, the same screen as a live Rafu terminal) and
+      plan modes; plan mode before a turn; the shortcuts menu, the `/` menu and typed text after they close; Space from
+      the scrollback back to the prompt; widths 50, 60, 70, 79 and 100; the welcome screen at 100 (`[unified]` alone)
+      and at 70 columns (`Grok Build  2.0.13 [unified]` under the frame).
+    - Not idle: a running turn at 40 to 100 columns; typed text; the `/` menu; the shortcuts menu (Ctrl+x); keyboard
+      focus in the scrollback (Tab; placeholder `Build anything`, hint row `Ctrl+e:expand thinking │ Space:prompt …`);
+      the todo pane (Ctrl+t) and the scrollback focus that stays after it closes; the Agent Dashboard (Ctrl+\\;
+      placeholder `Dispatch a new agent`); the folder-trust dialog (no input frame; status `blocked`, kind
+      `permission`, "Trust this folder?"); Escape on the welcome screen (placeholder `Type a message…`); idle at 40
+      columns (see 18).
+18. **Narrow windows cut the hint row from the right.** At 40 columns a running turn shows `Shift+Tab:mode  [unified]`,
+    the same row as the idle prompt at 40 columns (which lost `Ctrl+x:shortcuts`). The old rule ("starts with
+    `Shift+Tab:mode` and has no busy hint") read that running turn as idle. The rule now asks for exactly
+    `Shift+Tab:mode │ Ctrl+x:shortcuts` (and an optional bracket tag at the end), and any row that ends with `[stop]`
+    (the spinner row of a running turn) rules out the idle prompt. Under 50 columns the idle prompt therefore reads
+    "not idle": Rafu offers "Open terminal".
+19. **The Agent Dashboard reports `state=idle`** when it opens, and closing it with Escape leaves the keyboard focus in
+    the scrollback with no new report. The status alone never shows where the keys go; the screen rule does.
+20. **Ctrl+g (tasks pane) with no task changes nothing on the screen.** The tasks pane with a task, the prompt queue
+    (Ctrl+; needs a key protocol the driver did not send) and vim keys were not captured. Vim keys are a setting in
+    `~/.grok/config.toml` (`[keys] vim`; `/vim-mode` writes that file), with no flag or variable, so the capture did
+    not turn them on. An unknown screen reads "not idle".
 
 **Swift nuance found in this work**
 
@@ -84,7 +113,10 @@ user and `grok` also write.
 
 ## Reproduction or evidence
 
-Process name: `proc_name` and `ps -o ucomm` of a running `grok`. Environment: `printenv` in a command that `grok`'s
+Idle screen rule: the second capture round used the pty driver of the spike with a resize step (`TIOCSWINSZ` and
+`SIGWINCH`, so one turn gives screens at several widths), in the trusted repository folder and, for the folder-trust
+dialog, in a new empty folder that was left with Ctrl+C and not trusted. Six short turns ("Reply with the word ok. Do
+not use tools."). Process name: `proc_name` and `ps -o ucomm` of a running `grok`. Environment: `printenv` in a command that `grok`'s
 shell tool ran. The Claude Code hook symptom: the spool held `provider: claude` events whose parent chain contained the
 `grok` process. Captures and probe scripts: `.rafu/plans/spikes/grok-captures/` (outside the repository; local to the
 coordinator's Mac). Spike: `.rafu/plans/spikes/grok-build-spike.md`.
