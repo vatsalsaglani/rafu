@@ -241,3 +241,17 @@ The roster in the Decision section lists seven CLIs. Antigravity (`agy`) is now 
 `ConductorCLIID`. The delegated-auth, no-embedded-agent and no-Rafu-held-credential rules are unchanged. The agent
 facts and the lasting entries are in the decision about Antigravity as a supported agent
 ([`0050-antigravity-as-a-supported-agent.md`](0050-antigravity-as-a-supported-agent.md)).
+
+## Amendment (2026-12-07): Grok Build replaces the Cursor CLI
+
+On the user's direction (2026-12-07). The roster entry "Cursor CLI" (`ConductorCLIID.cursor`) is now "Grok Build"
+(`ConductorCLIID.grokBuild`, the program `grok`) in the same place of the case list. The roster still has eight CLIs.
+There is no legacy "Cursor CLI" row. Reason: xAI says that Grok Build combines the Grok CLI and the Cursor CLI, and
+on the checked install (`grok` 2.0.13) `cursor-agent`, `agent` and `grok` are one program, so two rows would start
+the same program. The delegated-auth, no-embedded-agent and no-Rafu-held-credential rules are unchanged: Rafu reads
+only the Boolean `isAuthenticated` of `grok whoami --format json`. The Cursor editor usage card (it reads the Cursor
+editor app, not the command line program) stays. The one-time migration of stored state (guarded by
+`rosterMigration.grokBuild.done`) and the facts about `grok` are in
+[`grok-build-cli.md`](../references/grok-build-cli.md). Related decision records: the hidden Grok usage run
+([`0059`](0059-hidden-grok-usage-run.md)) and Grok Build receiving Ensemble messages
+([`0060`](0060-grok-build-receives-ensemble-messages.md)).

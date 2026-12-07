@@ -275,6 +275,12 @@ and NO "set up usage" call-to-action in the panel.
 | U-E | Codex OAuth freshness (auth.json → wham/usage); cookie-import infrastructure (browser picker, Rafu-Keychain cookie cache, access-gate backoff, Safari/FDA disclosure) as a shared strategy kind | M |
 | U-F | Roster wave 2 (one descriptor each, CodexBar-adapted): Copilot, Gemini CLI, Antigravity, Grok Build, Kilo, Windsurf, Amp, Factory Droid, OpenRouter, Kimi/Moonshot, Warp, Qwen (Alibaba plans), Qoder — landed in small batches, each with fixture tests; "show in strip" ordering + wrapping usage grid past 2-3 tiles | L (batched) |
 
+Status (2026-12-07, Grok Build): the Grok Build provider now has a first strategy, the opt-in hidden `grok usage --json`
+run (the decision record about the hidden Grok usage run, ADR 0059; contract rule 15 in
+[`usage-provider-contract.md`](../../references/usage-provider-contract.md)). The token and cookie strategies stay as the
+fallback for a Mac without `grok`; cookie import is no longer offered. Built on branch `grok-integration`; hand checks
+are open.
+
 Gates per stage: the standard six (build 0 warnings, both test modes,
 format lint, staged-app launch, screenshot pass for UI stages) plus, for
 every network strategy: a fixture-driven parser test, a no-credential →

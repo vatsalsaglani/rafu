@@ -1,6 +1,8 @@
 # ADR 0042: Answer agent requests from the Up next row
 
-- **Status:** Amended 2026-11-30 (the Antigravity key-press answers are built; see "Built form" in that amendment).
+- **Status:** Amended 2026-12-07 (Grok Build answers by a checked key press: the second exception to decision 2; built on
+  branch `grok-integration`, hand checks open; see the last amendment).
+  Amended 2026-11-30 (the Antigravity key-press answers are built; see "Built form" in that amendment).
   Amended 2026-11-29 (Antigravity answers by a checked key press, and answers by voice; both accepted; voice is
   built, the key press was built on 2026-11-30; see the last two amendments). Amended 2026-11-22 (every prompt shows; question sets answer in Rafu; lasting grants pending the
   user's decision, see the last amendment). Accepted (2026-11-20) on the user's direction (answer an agent's approval request from the Up next row
@@ -516,6 +518,61 @@ path of this record with no change.
 
 Consequences: voice is a third answer surface (row, peek, voice) with a stricter rule than the peek (a card for each
 answer). The request text still never leaves the Mac.
+
+## Amendment: Grok Build requests answer from Up next and the peek by a checked key press (2026-12-07)
+
+Built on branch `grok-integration` (work package 5 of the Grok Build work). It follows the Antigravity key-press
+amendment (2026-11-29, built 2026-11-30) and is the **second exception to decision 2** ("never as keystrokes").
+Reason, as for Antigravity: a Grok Build hook cannot approve. Its documentation says that an `allow` only means "not
+blocked". There is no other answer channel. Claude Code and Codex do not change. The agent facts and the captures
+are in [`grok-build-permission-answers.md`](../references/grok-build-permission-answers.md) and
+[`grok-build-cli.md`](../references/grok-build-cli.md). The decision record about Grok Build receiving Ensemble
+messages (ADR 0060) holds the status channel that this amendment uses.
+
+1. **Three sources, and all three must agree** (as for Antigravity): the OSC 7501 status (`blocked`, with
+   `kind=permission` or `kind=question`, while `grok` is the terminal's agent), the newest answer-mode `PreToolUse`
+   hook event of the session in that terminal, and a fresh read of the whole screen in the same main-actor turn.
+   If one source is missing or differs, the row is a notice with "Open terminal".
+2. **The digit is read from the screen at the moment of the answer.** The digit of an option is not the same in
+   each Grok Build dialog. A live check showed "allow once" as 3 in one command dialog and as 2 in the next; the
+   digit 1 was "Always allow". A fixed digit would write a lasting rule. Rafu classes an option only by its exact
+   text, takes the digit from that row now, and never presses Return (the row with the mark `(●)` is not always
+   "allow once"). An option text that Rafu does not know makes the whole dialog a notice.
+3. **Never a lasting choice.** Rafu never presses a "save a rule" option (always allow, never allow, allow edits for
+   the session, always-approve mode). This follows item 7 of the amendment of 2026-11-22 and item 6 of the
+   Antigravity amendment: lasting grants stay off for all agents until the user decides.
+4. **One refusal: "Deny and stop".** The only reject option of Grok Build is "No, reject", and it ends the turn
+   ("Turn cancelled because a permission was denied"). So the row offers "Deny and stop" and no plain "Deny". The new
+   field `CanvasAgentRequest.offersDecline` (default on, so stored and older values do not change) is off for a Grok
+   Build request.
+5. **What is answered.** A shell command, a whole-file write, and a card with one single-choice question (at most 6
+   choices). Every other prompt (a tool server tool, other edit tools, several questions, multi-select, plan,
+   forms, folder trust, sign-in) is a read-only notice with "Open terminal".
+6. **Timing.** Rafu sends a key only after a quiet gap of 1.1 s in that terminal (the Grok Build guide says that a
+   digit that arrives less than one second after other text is dropped). Rafu sends one key. If the status is the
+   same 2 s later, the row says "Could not answer. Open the terminal." There is no second key.
+7. **The answer hook.** An opt-in `PreToolUse` entry (`grok <spool> --answer`, timeout 1 s) with its own reviewed
+   Connect and Disconnect. The helper prints nothing (for Grok, no output means "no opinion"; it never prints a
+   decision). It writes the event only while Rafu holds the Grok answer watch lock (folder `answers-grok`), and
+   never in the hidden usage run.
+8. **Residual risk: a write matches by path only.** The screen of a whole-file write shows the file path and no
+   content. Rafu matches the dialog to the hook event by the path. If the hook event of the asking write was lost
+   and an earlier write to the same path was not asked about (so its event is still in the book), Up next can show
+   the older content for the new request: the content that the person reads may not be the content that Grok will
+   write. The advisor review rated this low and recorded it as a known residual risk; the screen holds no content to
+   compare. UNVERIFIED how often a hook event is lost; the hand checks must try it.
+9. **Also accepted from the Antigravity amendment** (same risk class): the key press can reach a different dialog if
+   Grok replaces the dialog between Rafu's check and the moment Grok reads the byte, and any program can print the
+   status sequence (Rafu accepts it only while `grok` is the terminal's agent).
+
+Alternative considered: one fixed digit per action (rejected: the live check above); press Return on the marked row
+(rejected: the mark is not always "allow once"); offer the lasting rows in a menu (rejected: item 3).
+
+Hand checks open: the list of work package 5 of the brief (Run once leaves no new rule in Grok's session
+permission file; Deny and stop ends the turn; a whole-file write; a two-option question; notices; the 1.1 s case;
+a width change while the dialog is open). Test evidence: both modes passed on the combined branch at `04711342`
+(serial and parallel: 5318 tests in RafuApp and 1554 in RafuCore; serial counts before the last review fix: 5317 and
+1553).
 
 ## GUI checks pending
 
