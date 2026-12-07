@@ -67,7 +67,7 @@ extension CanvasAgentProfiles {
 
     /// The one entry point for a user action (the Agents pane, the Add
     /// palette, the menu bar, the command palette) that adds a terminal node
-    /// to `board` and starts `kind` with `profile` (`nil`: the default
+    /// to `board` and starts Claude Code or Codex (`kind`) with `profile` (`nil`: the default
     /// account). The node gets that choice as its own, so a board default
     /// never changes it. With `center` (board units) the node appears there;
     /// otherwise at the middle of the visible board. A full board shows a
@@ -92,6 +92,36 @@ extension CanvasAgentProfiles {
         return card
     }
 
+    /// The entry point for a user action that starts a roster agent with no
+    /// account choice (Antigravity, OpenCode, Cline and the others) on
+    /// `board`: the same steps as `addAgentNode(kind:profile:...)` without a
+    /// node account, and the line from `CanvasAgentStartLine`. Claude Code
+    /// and Codex go to `addAgentNode(kind:profile: nil, ...)`, so they keep
+    /// one rule. An `agy` line arms the `agy` folder-trust watch when it is
+    /// typed, the same as an Agent Terminal start. Returns the new node.
+    @discardableResult
+    func addAgentNode(
+        cli: ConductorCLIID, board: CanvasBoardState, session: WorkspaceSession,
+        center: CGPoint? = nil, dropAt: CGPoint? = nil
+    ) -> CanvasCardID? {
+        if let kind = AgentsPanelModel.profileKind(for: cli) {
+            return addAgentNode(
+                kind: kind, profile: nil, board: board, session: session, center: center,
+                dropAt: dropAt)
+        }
+        guard let line = CanvasAgentStartLine.line(cli) else { return nil }
+        board.creationCenter = center
+        guard let card = session.addCanvasStoppedTerminal(board.id, center: dropAt) else {
+            board.creationCenter = nil
+            board.showNotice(Self.fullBoardNotice)
+            return nil
+        }
+        _ = board.queueTerminalLine(
+            line, for: card, startsAntigravity: CanvasAgentStartLine.startsAntigravity(cli))
+        session.startCanvasTerminalCard(card, on: board.id)
+        return card
+    }
+
     /// Starts one catalogue entry; a disabled entry starts nothing.
     @discardableResult
     func addAgentNode(
@@ -99,9 +129,11 @@ extension CanvasAgentProfiles {
         session: WorkspaceSession, center: CGPoint? = nil
     ) -> CanvasCardID? {
         guard entry.isEnabled else { return nil }
+        guard let kind = entry.kind else {
+            return addAgentNode(cli: entry.cli, board: board, session: session, center: center)
+        }
         return addAgentNode(
-            kind: entry.kind, profile: entry.profile, board: board, session: session,
-            center: center)
+            kind: kind, profile: entry.profile, board: board, session: session, center: center)
     }
 
     static let removedProfileNotice =
@@ -138,6 +170,19 @@ extension WorkspaceSession {
         CanvasAgentProfiles.current.dropAgentStart(
             kind: kind, profileID: profile, board: board, session: self,
             at: CanvasBoardDropGeometry.boardPoint(point, viewport: board.viewport))
+        return true
+    }
+
+    /// An Agents-pane row of an agent with no accounts dropped on a board at
+    /// `point` (board view space).
+    func dropAgentStartOnCanvas(cli: ConductorCLIID, boardID: CanvasID, at point: CGPoint)
+        -> Bool
+    {
+        guard let board = canvas.boards[boardID] else { return false }
+        board.clearDropPreview()
+        CanvasAgentProfiles.current.addAgentNode(
+            cli: cli, board: board, session: self,
+            dropAt: CanvasBoardDropGeometry.boardPoint(point, viewport: board.viewport))
         return true
     }
 }

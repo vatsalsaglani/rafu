@@ -1310,7 +1310,8 @@ struct CommandPaletteView: View {
         }
         if let board = session.selectedCanvas {
             // One row per ready agent and account: "Ensemble: Add Claude Code
-            // · personal-test". A signed-out account shows, disabled.
+            // · personal-test", "Ensemble: Add Antigravity". A signed-out
+            // account shows, disabled.
             for entry in CanvasAgentStartCatalog.live() {
                 commands.append(
                     .init(
@@ -1318,9 +1319,9 @@ struct CommandPaletteView: View {
                         title: "Ensemble: Add \(entry.title)",
                         detail: entry.disabledReason,
                         symbolName: "terminal",
-                        keywords: ["agent", "profile", "card", entry.kind.displayName],
+                        keywords: ["agent", "profile", "card", entry.agentName],
                         isEnabled: entry.isEnabled,
-                        agent: entry.kind.cli
+                        agent: entry.cli
                     ) {
                         guard entry.isEnabled else { return }
                         dismiss()

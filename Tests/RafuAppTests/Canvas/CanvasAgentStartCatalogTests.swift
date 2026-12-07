@@ -83,6 +83,38 @@ struct CanvasAgentStartCatalogTests {
         #expect(CanvasAgentStartCatalog.matches("zzz", in: entries).isEmpty)
     }
 
+    @Test("Each ready agent with no accounts follows the accounts, by name and in order")
+    @MainActor
+    func readyAgents() {
+        let entries = CanvasAgentStartCatalog.entries(
+            readyKinds: [.claude], profiles: [Self.personal], statuses: [:],
+            readyAgents: [.antigravity, .openCode, .claudeCode])
+        #expect(
+            entries.map(\.title) == [
+                "Claude Code · Default", "Claude Code · personal-test", "Antigravity", "OpenCode",
+            ])
+        #expect(entries[0].id == "agent.claude.default")
+        #expect(entries[2].id == "agent.antigravity")
+        #expect(entries[3].id == "agent.openCode")
+        #expect(entries[2].cli == .antigravity)
+        #expect(entries[2].kind == nil)
+        #expect(entries[2].profile == nil)
+        #expect(entries[2].isEnabled)
+        #expect(!entries[2].hasAccounts)
+        #expect(entries[0].cli == .claudeCode)
+        #expect(entries[0].hasAccounts)
+        #expect(
+            CanvasAgentStartCatalog.matches("anti", in: entries).map(\.id) == ["agent.antigravity"])
+        // "Default" names an account, never an agent with no accounts.
+        #expect(CanvasAgentStartCatalog.matches("default", in: entries).count == 1)
+        #expect(
+            CanvasAddPaletteAgentRow.helpText(entries[2]) == "Add Antigravity and start it")
+        #expect(CanvasAddPaletteAgentRow.accessibilityLabel(entries[2]) == "Add Antigravity")
+        #expect(
+            CanvasAddPaletteAgentRow.accessibilityLabel(entries[1])
+                == "Add Claude Code, personal-test")
+    }
+
     @Test("The Add palette puts agent rows between the tiles and the shell chips")
     @MainActor
     func paletteEntries() {
@@ -233,5 +265,103 @@ struct CanvasAgentAddNodeTests {
         #expect(card == nil)
         #expect(fixture.board.notice?.message == CanvasAgentProfiles.fullBoardNotice)
         #expect(fixture.board.creationCenter == nil)
+    }
+
+    @Test("An agent with no accounts gets a node, its line and no account choice")
+    func rosterAgentNode() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        let before = fixture.board.cards.count
+        let card = try #require(
+            world.model.addAgentNode(
+                cli: .antigravity, board: fixture.board, session: fixture.session))
+        #expect(fixture.board.cards.count == before + 1)
+        let content = try #require(fixture.board.cards.first { $0.id == card }?.content)
+        guard case .terminal = content else {
+            Issue.record("The new node is not a terminal node")
+            return
+        }
+        let lines = try #require(fixture.board.pendingTerminalLines[card])
+        #expect(lines.map(\.text) == ["agy"])
+        // The pane start is the launch record for the `agy` folder-trust watch.
+        #expect(lines.first?.startsAntigravity == true)
+        for kind in AgentProfileKind.allCases {
+            #expect(
+                world.model.assignments.nodeChoice(board: fixture.board.id, card: card, kind: kind)
+                    == nil)
+        }
+    }
+
+    @Test("Cline starts with --tui and does not arm the agy watch")
+    func clineNode() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        let card = try #require(
+            world.model.addAgentNode(cli: .cline, board: fixture.board, session: fixture.session))
+        let lines = try #require(fixture.board.pendingTerminalLines[card])
+        #expect(lines.map(\.text) == ["cline --tui"])
+        #expect(lines.first?.startsAntigravity == false)
+    }
+
+    @Test("Claude Code by roster id is the Default account start")
+    func claudeByRoster() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        let card = try #require(
+            world.model.addAgentNode(
+                cli: .claudeCode, board: fixture.board, session: fixture.session))
+        #expect(fixture.board.pendingTerminalLines[card]?.map(\.text) == ["claude"])
+        #expect(
+            world.model.assignments.nodeChoice(board: fixture.board.id, card: card, kind: .claude)
+                == .default)
+    }
+
+    @Test("An agent with no accounts on a full board shows the notice and adds nothing")
+    func rosterAgentFullBoard() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        while fixture.board.cards.count < CanvasLimits.cards {
+            try fixture.board.add(title: "Note", content: .note(snapshot: ""), animated: false)
+        }
+        let before = fixture.board.cards.count
+        let card = world.model.addAgentNode(
+            cli: .openCode, board: fixture.board, session: fixture.session,
+            center: CGPoint(x: 10, y: 10))
+        #expect(card == nil)
+        #expect(fixture.board.cards.count == before)
+        #expect(fixture.board.notice?.message == CanvasAgentProfiles.fullBoardNotice)
+        #expect(fixture.board.creationCenter == nil)
+    }
+
+    @Test("A catalogue entry of an agent with no accounts queues the agent's line")
+    func rosterEntryStart() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        let card = try #require(
+            world.model.addAgentNode(
+                CanvasAgentStartCatalog.Entry(cli: .geminiCLI), board: fixture.board,
+                session: fixture.session, center: CGPoint(x: 900, y: 700)))
+        #expect(fixture.board.pendingTerminalLines[card]?.map(\.text) == ["gemini"])
+        let rect = try #require(fixture.board.cards.first { $0.id == card }?.rect)
+        #expect(abs(rect.x + rect.width / 2 - 900) < 1)
+        #expect(fixture.board.creationCenter == nil)
+    }
+
+    @Test("A dropped agent with no accounts lands on the nearest free spot with the ring")
+    func rosterAgentDropLandsFree() async throws {
+        let world = CanvasAgentProfileWorld()
+        let fixture = try await CanvasAgentProfileBoard()
+        let lead = fixture.lead.rect
+        let point = CGPoint(x: lead.x + lead.width / 2, y: lead.y + lead.height / 2)
+        let card = try #require(
+            world.model.addAgentNode(
+                cli: .antigravity, board: fixture.board, session: fixture.session, dropAt: point))
+        let rect = try #require(fixture.board.cards.first { $0.id == card }?.rect)
+        let expected = CanvasBoardDropGeometry.freeRect(
+            for: .terminal(groupID: TerminalGroupID()), centeredAt: point,
+            avoiding: CanvasBoardDropGeometry.obstacles(in: [fixture.lead]))
+        #expect(rect == expected)
+        #expect(fixture.board.landing?.ids == [card])
+        #expect(fixture.board.pendingTerminalLines[card]?.map(\.text) == ["agy"])
     }
 }

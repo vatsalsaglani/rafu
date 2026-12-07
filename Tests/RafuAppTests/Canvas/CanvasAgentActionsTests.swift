@@ -845,6 +845,28 @@ struct CanvasTerminalStartTests {
         #expect(fixture.board.terminalStartRequest == nil)
     }
 
+    @Test("terminal_create types cline --tui, the same line as the Agents pane")
+    func createTypesTheRosterLine() async throws {
+        let fixture = try await CanvasAgentFixture(presented: false)
+        fixture.board.setAgentControlMode(.allow)
+        let typed = TypedLines()
+        let seams = CanvasTerminalStarter.DrainSeams(
+            isReady: { _ in true },
+            send: { _, line in
+                typed.lines.append(line)
+                return true
+            })
+        let response = try await CanvasTerminalStarter.$drainSeams.withValue(seams) {
+            let response = try await fixture.call("terminal_create", ["agent": "cline"])
+            // The drain runs in its own task after the reply. Wall-clock bound.
+            _ = await waitUntil { typed.lines.isEmpty == false }
+            return response
+        }
+        #expect(response.error == nil)
+        #expect(typed.lines == [CanvasAgentStartLine.line(.cline)])
+        #expect(typed.lines == ["cline --tui"])
+    }
+
     @Test("terminal_start on a stopped node starts it while the window is hidden")
     func startWorksWhileTheWindowIsHidden() async throws {
         let fixture = try await CanvasAgentFixture()

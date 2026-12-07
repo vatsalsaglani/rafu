@@ -101,6 +101,10 @@ struct CanvasFileDropDelegate: DropDelegate {
                     CanvasFileDrop.perform(
                         .agentStart(kind: kind, profile: profile), at: location,
                         surface: surface, boardID: boardID, session: session)
+                case .rosterAgentStart(let cli):
+                    CanvasFileDrop.perform(
+                        .rosterAgentStart(cli), at: location, surface: surface,
+                        boardID: boardID, session: session)
                 }
             }
             _ = provider.loadDataRepresentation(for: .rafuEnsembleDrag) { data, _ in
@@ -224,6 +228,9 @@ struct CanvasFileDropDelegate: DropDelegate {
             if case .agentStart(let kind, let profile) = session.activeEnsembleDragHint {
                 return .agentStart(kind: kind, profile: profile)
             }
+            if case .rosterAgentStart(let cli) = session.activeEnsembleDragHint {
+                return .rosterAgentStart(cli)
+            }
             return .agentSession(AgentHistorySessionKey(provider: .claudeCode, sessionID: ""))
         case .editor:
             if case .tab(let id)? = session.activeEditorDrag { return .tab(id) }
@@ -320,7 +327,7 @@ enum CanvasFileDrop {
             acceptsTab(boardID: boardID, session: session)
         case .terminalGroup:
             acceptsTerminalGroupDrag(boardID: boardID, session: session)
-        case .agentStart:
+        case .agentStart, .rosterAgentStart:
             acceptsEnsembleDragPayload(boardID: boardID, session: session)
         }
     }
@@ -356,6 +363,8 @@ enum CanvasFileDrop {
         case .agentStart(let kind, let profile):
             result = session.dropAgentStartOnCanvas(
                 kind: kind, profile: profile, boardID: boardID, at: location)
+        case .rosterAgentStart(let cli):
+            result = session.dropAgentStartOnCanvas(cli: cli, boardID: boardID, at: location)
         }
         // One set-down haptic when the drop landed a card (S1); a refusal
         // notice or a tab forwarded to the editor group plays none.

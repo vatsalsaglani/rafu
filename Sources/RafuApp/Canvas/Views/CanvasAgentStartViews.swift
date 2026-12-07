@@ -1,9 +1,10 @@
 import RafuCore
 import SwiftUI
 
-/// Ensemble ▸ Add to Ensemble ▸ Agent: for each ready agent a section with
-/// Default and each profile. Plain buttons, no check marks (this is an add
-/// list, not a choice) and no vendor marks (a menu draws an image at 1 pt).
+/// Ensemble ▸ Add to Ensemble ▸ Agent: for each ready agent with accounts a
+/// section with Default and each profile, then one section with each other
+/// ready agent by name. Plain buttons, no check marks (this is an add list,
+/// not a choice) and no vendor marks (a menu draws an image at 1 pt).
 struct CanvasAgentAddMenuItems: View {
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -30,6 +31,17 @@ struct CanvasAgentAddMenuItems: View {
                 }
             }
         }
+        let agents = entries.filter { !$0.hasAccounts }
+        if !agents.isEmpty {
+            Section {
+                ForEach(agents) { entry in
+                    Button(entry.agentName) {
+                        CanvasAgentProfiles.current.addAgentNode(
+                            entry, board: board, session: session)
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -43,8 +55,9 @@ struct CanvasAgentAddMenuItems: View {
 }
 
 /// One agent row of the Add palette: the agent mark and name, the profile
-/// icon and the profile name as text, and for a row that cannot start its
-/// reason word, dimmed. 26 pt high, like a shell chip.
+/// icon and the profile name as text (Claude Code and Codex only), and for a
+/// row that cannot start its reason word, dimmed. 26 pt high, like a shell
+/// chip.
 struct CanvasAddPaletteAgentRow: View {
     @Environment(\.rafuTheme) private var theme
     let entry: CanvasAgentStartCatalog.Entry
@@ -58,20 +71,29 @@ struct CanvasAddPaletteAgentRow: View {
     var body: some View {
         Button(action: choose) {
             HStack(spacing: 6) {
-                AgentIconView(cli: entry.kind.cli, size: 14)
+                AgentIconView(cli: entry.cli, size: 14)
                     .accessibilityHidden(true)
-                Text(entry.kind.displayName)
-                    .font(.system(size: 12))
-                    .foregroundStyle(theme.palette.textSecondary)
-                    .lineLimit(1)
-                    .fixedSize()
-                AgentProfileIconView(entry.profile?.icon ?? .fallback, size: 14)
-                Text(entry.profileName)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(theme.palette.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(1)
+                if entry.hasAccounts {
+                    Text(entry.agentName)
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.palette.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                    AgentProfileIconView(entry.profile?.icon ?? .fallback, size: 14)
+                    Text(entry.profileName)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(theme.palette.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
+                } else {
+                    Text(entry.agentName)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(theme.palette.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
+                }
                 Spacer(minLength: 4)
                 if let reason = entry.disabledReason {
                     Text(reason)
@@ -107,17 +129,21 @@ struct CanvasAddPaletteAgentRow: View {
         return isHovered && entry.isEnabled ? theme.palette.hover : Color.clear
     }
 
-    /// "Add Claude Code with personal-test", or the reason it cannot start.
+    /// "Add Claude Code with personal-test", "Add Antigravity", or the
+    /// reason it cannot start.
     static func helpText(_ entry: CanvasAgentStartCatalog.Entry) -> String {
         if let reason = entry.disabledReason {
             return "\(entry.profileName): \(reason). Sign in from the Agents pane first."
         }
-        return "Add \(entry.kind.displayName) with \(entry.profileName) and start it"
+        guard entry.hasAccounts else { return "Add \(entry.agentName) and start it" }
+        return "Add \(entry.agentName) with \(entry.profileName) and start it"
     }
 
-    /// "Add Claude Code, personal-test" plus ", Signed out" when disabled.
+    /// "Add Claude Code, personal-test" plus ", Signed out" when disabled;
+    /// "Add Antigravity" for an agent with no accounts.
     static func accessibilityLabel(_ entry: CanvasAgentStartCatalog.Entry) -> String {
-        ["Add \(entry.kind.displayName), \(entry.profileName)", entry.disabledReason]
+        guard entry.hasAccounts else { return "Add \(entry.agentName)" }
+        return ["Add \(entry.agentName), \(entry.profileName)", entry.disabledReason]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }

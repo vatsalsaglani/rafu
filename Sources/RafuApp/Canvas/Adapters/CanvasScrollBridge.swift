@@ -195,6 +195,8 @@ struct CanvasScrollBridge: NSViewRepresentable {
                     content = .terminalGroup(groupID)
                 } else if let start = payload?.agentStart {
                     content = .agentStart(kind: start.kind, profile: start.profile)
+                } else if let cli = payload?.rosterAgentStart {
+                    content = .rosterAgentStart(cli)
                 }
             } else {
                 switch EditorDragKind.classify(typeIdentifiers: types) {

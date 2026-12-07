@@ -105,8 +105,8 @@ struct AgentsPanelModelTests {
         #expect(Model.primaryStart(row: claude, hasFolder: false, hasEnsemble: true) == .ensemble)
         #expect(Model.primaryStart(row: claude, hasFolder: true, hasEnsemble: false) == .terminal)
         #expect(Model.primaryStart(row: claude, hasFolder: false, hasEnsemble: false) == nil)
-        // An agent with no profiles never starts on the Ensemble from the pane.
-        #expect(Model.primaryStart(row: kimi, hasFolder: true, hasEnsemble: true) == .terminal)
+        // An agent with no profiles starts on the Ensemble the same way.
+        #expect(Model.primaryStart(row: kimi, hasFolder: true, hasEnsemble: true) == .ensemble)
         #expect(Model.primaryStart(row: codex, hasFolder: true, hasEnsemble: true) == nil)
         #expect(
             Model.startHelp(row: claude, hasFolder: true, hasEnsemble: true)
@@ -117,6 +117,34 @@ struct AgentsPanelModelTests {
         #expect(
             Model.startHelp(row: claude, hasFolder: false, hasEnsemble: false)
                 == "Start: Open a folder first")
+    }
+
+    @Test("Every launchable agent with no accounts starts on the Ensemble like Claude Code")
+    func rosterAgentEnsembleStart() {
+        let rows = AgentsPanelModel.agentRows(
+            options: [
+                Self.option(.antigravity, Self.ready),
+                Self.option(.openCode, .notInstalled),
+            ],
+            profileCounts: [:], setupStates: [:])
+        let agy = rows.first { $0.id == .antigravity }!
+        let openCode = rows.first { $0.id == .openCode }!
+        typealias Model = AgentsPanelModel
+        #expect(agy.profileKind == nil)
+        #expect(Model.primaryStart(row: agy, hasFolder: true, hasEnsemble: true) == .ensemble)
+        #expect(Model.primaryStart(row: agy, hasFolder: false, hasEnsemble: true) == .ensemble)
+        #expect(Model.primaryStart(row: agy, hasFolder: true, hasEnsemble: false) == .terminal)
+        #expect(Model.ensembleDisabledReason(row: agy, hasEnsemble: true) == nil)
+        #expect(
+            Model.ensembleDisabledReason(row: agy, hasEnsemble: false) == "Open an Ensemble first")
+        #expect(
+            Model.startHelp(row: agy, hasFolder: true, hasEnsemble: true)
+                == "Start Antigravity on this Ensemble. Use the arrow for other ways to start.")
+        // An agent that cannot start gives its status text as the reason.
+        #expect(
+            Model.ensembleDisabledReason(row: openCode, hasEnsemble: true)
+                == openCode.launcher.statusText)
+        #expect(Model.primaryStart(row: openCode, hasFolder: true, hasEnsemble: true) == nil)
     }
 
     @Test("A profile starts on the Ensemble unless no board, the agent, or a sign-in stops it")
