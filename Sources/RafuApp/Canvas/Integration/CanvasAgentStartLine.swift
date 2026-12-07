@@ -8,8 +8,8 @@ import RafuCore
 ///
 /// The line types the BARE command name (`CanvasAgentLaunch.executables`),
 /// never the roster's absolute `executableURL`: each Ensemble terminal puts a
-/// private wrapper folder at the front of `PATH` (for `claude`, `codex` and
-/// `agy`), and an absolute path would go around it, so the agent would start
+/// private wrapper folder at the front of `PATH` (for `claude`, `codex`,
+/// `agy` and `grok`), and an absolute path would go around it, so the agent would start
 /// without Rafu's tools. After the command name come the roster's own
 /// interactive arguments (`AgentTerminalLaunchShape.interactiveArguments`,
 /// for example Cline's `--tui`).

@@ -44,7 +44,7 @@ public nonisolated enum CanvasBridgeLaunch {
     public static let launchPIDKey = "RAFU_CANVAS_LAUNCH_PID"
 
     /// The commands that get a Rafu wrapper in each Ensemble terminal's private folder.
-    public static let wrapperProviders = ["claude", "codex", "agy"]
+    public static let wrapperProviders = ["claude", "codex", "agy", "grok"]
 
     /// The exact text of a provider wrapper in a terminal's private folder.
     /// The terminal bootstrap writes it and `resolve` recognizes it: one source of truth.
@@ -95,6 +95,10 @@ public nonisolated enum CanvasBridgeLaunch {
             return try antigravityPlan(
                 launch, arguments: arguments, environment: environment, identity: identity,
                 sendsPermissionRules: sendsPermissionRules)
+        }
+        if provider == "grok" {
+            return try grokPlan(
+                launch, arguments: arguments, environment: environment, identity: identity)
         }
         guard shouldAttach(provider: provider, arguments: arguments) else { return launch }
         guard let token = environment["RAFU_CANVAS_TOKEN"], !token.isEmpty,
@@ -176,6 +180,52 @@ public nonisolated enum CanvasBridgeLaunch {
                     "--settings",
                     AntigravityToolServerConfiguration.settingsArgument(entryName: entryName),
                 ] + arguments
+        }
+        return launch
+    }
+
+    /// The options of `grok` that hold an allow rule. When the user gives one,
+    /// Rafu adds no rule of its own: the user's rules win.
+    static let grokAllowOptions = ["--allow", "--allowedTools", "--allowed-tools"]
+
+    /// The Grok Build launch. `grok` has no per-launch tool server, so Rafu's
+    /// tools come from the one global entry (`GrokToolServerConfiguration`).
+    /// The launcher sets the marker that makes that entry's server active,
+    /// only for an interactive start while the entry is connected, and adds
+    /// one `--allow MCPTool(<entry>__<tool>)` for each Rafu tool unless the
+    /// user gave an allow rule. It never adds a mode flag. A read error
+    /// counts as not connected and never stops the launch.
+    private static func grokPlan(
+        _ plain: CanvasBridgeAgentLaunch, arguments: [String], environment: [String: String],
+        identity: RafuAppIdentity?
+    ) throws -> CanvasBridgeAgentLaunch {
+        var launch = plain
+        // A marker inherited from an outer grok (a command that grok runs) must
+        // not make a nested grok take over the terminal's route.
+        launch.environment.removeValue(forKey: GrokToolServerConfiguration.attachKey)
+        guard shouldAttach(provider: "grok", arguments: arguments) else { return launch }
+        guard let token = environment["RAFU_CANVAS_TOKEN"], !token.isEmpty,
+            let cli = environment["RAFU_CANVAS_BRIDGE_CLI"], cli.hasPrefix("/"),
+            let socket = environment["RAFU_CANVAS_SOCKET"], socket.hasPrefix("/")
+        else { throw LaunchError.missingBridgeEnvironment }
+        let home =
+            environment["HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? NSHomeDirectory()
+        let entryName = GrokToolServerConfiguration.entryName(for: identity ?? .current)
+        let destination = GrokToolServerConfiguration.destination(
+            home: URL(fileURLWithPath: home, isDirectory: true), environment: environment)
+        guard
+            GrokToolServerConfiguration.readStatus(
+                destination: destination, cliPath: cli, entryName: entryName) == .connected
+        else { return launch }
+        launch.environment[GrokToolServerConfiguration.attachKey] = "1"
+        let userRules = arguments.contains { argument in
+            grokAllowOptions.contains { argument == $0 || argument.hasPrefix($0 + "=") }
+        }
+        if !userRules {
+            launch.arguments =
+                GrokToolServerConfiguration.allowRules(entryName: entryName).flatMap {
+                    ["--allow", $0]
+                } + arguments
         }
         return launch
     }
@@ -395,6 +445,7 @@ public nonisolated enum CanvasBridgeLaunch {
         {
             return false
         }
+        if provider == "grok" { return grokShouldAttach(arguments) }
         if provider == "claude" || provider == "agy" {
             if arguments.contains(where: {
                 $0 == "-p" || $0 == "--print" || $0.hasPrefix("--print=")
@@ -420,6 +471,70 @@ public nonisolated enum CanvasBridgeLaunch {
             "resume", "fork", "agents",
         ]
         return !subcommands.contains(firstPositionalArgument(arguments, provider: provider) ?? "")
+    }
+
+    /// The subcommands of `grok` 2.0.13 (`grok help`, 2026-12-07) and their
+    /// aliases. A first word that is not one of them is a prompt
+    /// (`grok [PROMPT]`), and the start is interactive.
+    static let grokSubcommands: Set<String> = [
+        "about", "agent", "agent-host", "ah", "automations", "bedrock", "clone", "cloud",
+        "completions", "dashboard", "doctor", "du", "disk-usage", "env", "export",
+        "generate-rule", "rule", "help", "inspect", "leader", "login", "logout", "mcp", "memory",
+        "models", "persist", "plugin", "sessions", "setup", "team", "trace", "update", "usage",
+        "version", "v", "whoami", "worker", "worktree", "wrap",
+    ]
+
+    /// The options of `grok` 2.0.13 that always take the next argument.
+    static let grokValuedOptions: Set<String> = [
+        "--add-dir", "--agent", "--agents", "--allow", "--allowedTools", "--allowed-tools",
+        "--cwd", "--debug-file", "--deny", "--disallowedTools", "--disallowed-tools",
+        "--json-schema", "--leader-socket", "-m", "--model", "--max-turns", "--output-format",
+        "--permission-mode", "--prompt-file", "--prompt-json", "--reasoning-effort", "--effort",
+        "--rules", "-s", "--session-id", "--sandbox", "--system-prompt", "--system-prompt-file",
+        "--system-prompt-override", "--tools", "--worktree-ref", "--ref",
+    ]
+
+    /// The options of `grok` 2.0.13 whose value is optional: the next word is
+    /// their value unless it starts with `-`.
+    static let grokOptionalValueOptions: Set<String> = ["-r", "--resume", "-w", "--worktree"]
+
+    /// The options that make `grok` run one headless turn or print and exit.
+    static let grokHeadlessOptions: Set<String> = [
+        "-p", "--single", "--prompt-file", "--prompt-json", "-v", "--version",
+    ]
+
+    /// `false` for a headless start, a version or help request, and a
+    /// subcommand; `true` for the interactive screen, with or without a
+    /// prompt.
+    static func grokShouldAttach(_ arguments: [String]) -> Bool {
+        if arguments.contains(where: { argument in
+            grokHeadlessOptions.contains(argument)
+                || grokHeadlessOptions.contains {
+                    argument.hasPrefix($0 + "=") && $0.hasPrefix("--")
+                }
+        }) {
+            return false
+        }
+        var index = arguments.startIndex
+        while index < arguments.endIndex {
+            let argument = arguments[index]
+            if argument == "--" { return true }
+            if grokValuedOptions.contains(argument) {
+                index += 2
+                continue
+            }
+            if grokOptionalValueOptions.contains(argument) {
+                let next = index + 1
+                index += next < arguments.endIndex && !arguments[next].hasPrefix("-") ? 2 : 1
+                continue
+            }
+            if argument.hasPrefix("-") {
+                index += 1
+                continue
+            }
+            return !grokSubcommands.contains(argument)
+        }
+        return true
     }
 
     /// Options that take the next argument as their value. `agy` has its own
@@ -473,12 +588,17 @@ public nonisolated enum CanvasBridgeLaunch {
             guard directory != wrapper,
                 !directory.lastPathComponent.hasPrefix(wrapperDirectoryPrefix)
             else { continue }
-            let candidate = directory.appendingPathComponent(provider).resolvingSymlinksInPath()
+            let link = directory.appendingPathComponent(provider)
+            let candidate = link.resolvingSymlinksInPath()
             guard candidate.deletingLastPathComponent() != wrapper,
                 FileManager.default.isExecutableFile(atPath: candidate.path),
                 !isRafuWrapper(candidate)
             else { continue }
-            return candidate.path
+            // `grok` is a link to a file named after its version
+            // (`agent-host-2.0.13-macos-aarch64`). Rafu tells Grok Build by
+            // `argv[0]`, so the start keeps the link's path, as a typed
+            // `grok` does.
+            return provider == "grok" ? link.path : candidate.path
         }
         throw LaunchError.executableNotFound
     }

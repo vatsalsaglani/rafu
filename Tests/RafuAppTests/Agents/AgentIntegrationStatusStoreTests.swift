@@ -61,7 +61,7 @@ struct AgentIntegrationStatusStoreTests {
     func targets() {
         #expect(AgentSetupTarget.target(for: .claudeCode)?.pieceNames == ["Activity", "Skills"])
         #expect(AgentSetupTarget.target(for: .codex)?.pieceNames == ["Activity", "Skills"])
-        #expect(AgentSetupTarget.target(for: .grokBuild)?.pieceNames == ["Activity"])
+        #expect(AgentSetupTarget.target(for: .grokBuild)?.pieceNames == ["Activity", "Rafu tools"])
         #expect(
             AgentSetupTarget.target(for: .antigravity)?.pieceNames
                 == ["Activity", "Rafu tools", "Skills"])
@@ -208,7 +208,7 @@ struct AgentIntegrationStatusStoreTests {
         #expect(change.hooks?.destination.path.hasSuffix("/.grok/hooks/rafu.json") == true)
         let legacy = try #require(change.legacyCursor)
         #expect(legacy.changedEvents == ["sessionStart", "stop"])
-        #expect(AgentSetupReviewText.subtitle(change).hasPrefix("Rafu changes 2 files."))
+        #expect(AgentSetupReviewText.subtitle(change).hasPrefix("Rafu changes 3 files."))
         // Nothing is written before the review is confirmed.
         #expect(try Data(contentsOf: cursorFile) == before)
 

@@ -83,8 +83,8 @@ struct CanvasCardCommands {
         return session.terminal.terminalController(for: pane.id)?.id
     }
 
-    /// The number of Ensemble messages that wait for the Antigravity agent of
-    /// this node on a live link; `0` for every other node.
+    /// The number of Ensemble messages that wait for the Antigravity or Grok
+    /// Build agent of this node on a live link; `0` for every other node.
     var antigravityWaitingCount: Int {
         guard let id = terminalControllerID else { return 0 }
         return CanvasLiveBridge.shared.antigravityWaitingCount(for: id)
@@ -456,7 +456,8 @@ struct CanvasReturnToBoardButton: View {
     }
 }
 
-/// "1 message waits · Deliver" on a terminal node whose Antigravity agent has
+/// "1 message waits · Deliver" on a terminal node whose Antigravity or Grok
+/// Build agent has
 /// Ensemble messages that wait on a live link. Words, not colour alone. The
 /// button reads "Open terminal" after a Deliver that failed a check.
 struct CanvasAntigravityMessagesBadge: View {
@@ -467,6 +468,9 @@ struct CanvasAntigravityMessagesBadge: View {
         let fails =
             commands.terminalControllerID.map(AntigravityMessageNudge.shared.deliverFails) ?? false
         if count > 0, let action = commands.deliverMessages {
+            let agent =
+                commands.terminalControllerID.map(AntigravityMessageNudge.shared.agentName)
+                ?? "Antigravity"
             HStack(spacing: 4) {
                 CanvasHeaderBadge(
                     text: AntigravityMessageNudge.badgeText(count: count), symbol: "tray"
@@ -480,12 +484,12 @@ struct CanvasAntigravityMessagesBadge: View {
                 )
                 .buttonStyle(RafuSecondaryButtonStyle(compact: true))
                 .help(
-                    "Type one line in this terminal that tells Antigravity to read its Ensemble messages. Rafu types it only when Antigravity waits at an empty prompt."
+                    "Type one line in this terminal that tells \(agent) to read its Ensemble messages. Rafu types it only when \(agent) waits at an empty prompt."
                 )
                 .accessibilityLabel(
                     fails
-                        ? "Open the Antigravity terminal"
-                        : AntigravityMessageNudge.deliverAccessibilityLabel
+                        ? "Open the \(agent) terminal"
+                        : AntigravityMessageNudge.deliverAccessibilityLabel(agentName: agent)
                 )
                 .accessibilityValue(AntigravityMessageNudge.badgeText(count: count))
             }

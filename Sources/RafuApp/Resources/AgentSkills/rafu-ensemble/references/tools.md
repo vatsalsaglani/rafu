@@ -12,7 +12,7 @@ Off blocks edit and sensitive tools.
 |---|---|---|
 | `list_connections` | read | — |
 | `send_message` | Live link | `destination` (@mention or node ID), `text` (≤ 16 KiB) |
-| `receive_messages` | read | — (Claude Code and Antigravity only; Antigravity gets one message for each call and must call it to read, and Rafu tells it at the end of a turn that one waits; Codex has no inbox: its messages arrive as new turns) |
+| `receive_messages` | read | — (Claude Code, Antigravity and Grok Build only; Antigravity and Grok Build get one message for each call and must call it to read, and Rafu tells them at the end of a turn that one waits; Codex has no inbox: its messages arrive as new turns) |
 | `ensemble_describe` | read | — |
 | `note_read` | read | `node_id`, `offset`?, `length`? (≤ 4000 scalars) |
 | `note_write` | edit | `node_id`, `text` (≤ 16 KiB), `mode` (append, prepend, replace, insert_after_heading), `heading`? |
@@ -20,7 +20,7 @@ Off blocks edit and sensitive tools.
 | `node_create` | edit | `kind` (note, terminal, file, image, web, mermaid, shape, text, service_icon, frame) and per kind: `text`, `path`, `url`, `shape`, `pack_id`+`icon_id`+`label`, `member_ids`; `title`?, `width`?, `height`?, `near`?, `x`?, `y`? |
 | `node_update` | edit | `node_id`, `title`?, `x`?, `y`?, `width`? (96–2000), `height`? (64–2000) |
 | `node_remove` | sensitive | `node_id` (not your own node) |
-| `terminal_create` | edit; sensitive with `agent` or `command` | `title`?, `cwd`? (workspace-relative folder), `agent`?, `command`? (argument array, ≤ 32 items, ≤ 1,024 bytes each), `prompt`? (claude, codex or agy, ≤ 1,024 bytes; claude, codex and agy join message links; agy only after the user connects Antigravity Tools in Settings), `model`? and `effort`? (claude, codex or agy), `access`? (codex only: `default` or `full`), `profile`? (claude or codex: the name of one of the user's account profiles, not Codex's `--profile`; without it a new agent of your kind uses your own profile; a different profile always asks the user, also in Allow; `ensemble_describe` lists the names), `link`? (true adds a message link, returns `edge_id` and `mention`), `near`?, `x`?, `y`? |
+| `terminal_create` | edit; sensitive with `agent` or `command` | `title`?, `cwd`? (workspace-relative folder), `agent`?, `command`? (argument array, ≤ 32 items, ≤ 1,024 bytes each), `prompt`? (claude, codex, agy or grok, ≤ 1,024 bytes; claude, codex, agy and grok join message links; agy and grok only after the user connects them in the Agents pane), `model`? and `effort`? (claude, codex, agy or grok), `access`? (codex only: `default` or `full`), `profile`? (claude or codex: the name of one of the user's account profiles, not Codex's `--profile`; without it a new agent of your kind uses your own profile; a different profile always asks the user, also in Allow; `ensemble_describe` lists the names), `link`? (true adds a message link, returns `edge_id` and `mention`), `near`?, `x`?, `y`? |
 | `agent_configure` | sensitive; a resume always asks | `node_id` (a terminal you created), and `model`?, `effort`?, `mode`?; `strategy`? (`in_place` for Claude Code and for an agy effort, `resume`), `queue`? |
 | `terminal_start` | sensitive | `node_id` |
 | `terminal_send` | Live link, else sensitive | `node_id`, and `text` (≤ 4 KiB) or `command` (argument array) |
@@ -129,7 +129,7 @@ agent in a terminal you created, also in the middle of its conversation.
   not retry.
 - To start an agent with a model, use `terminal_create` with `model` and
   `effort` (claude `--model`/`--effort`; codex `-m` and
-  `model_reasoning_effort`; agy `--model`/`--effort`).
+  `model_reasoning_effort`; agy `--model`/`--effort`; grok `-m`/`--effort`, effort low, medium, high or xhigh).
 
 ## Full access (Codex only)
 

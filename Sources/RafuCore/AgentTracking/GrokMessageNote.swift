@@ -14,8 +14,9 @@ import Foundation
 /// a new message writes a new marker. Grok also stops a forced loop after 8
 /// continues of one turn.
 ///
-/// Nothing in Rafu writes a marker for a Grok terminal yet, so this note is
-/// inert until Ensemble message delivery for Grok Build lands.
+/// Rafu's bridge writes the marker when a message waits for the `grok` agent
+/// of an Ensemble terminal on a live link (`CanvasLiveBridge`), as it does for
+/// `agy`.
 public nonisolated struct GrokMessageNote: Equatable, Sendable {
     /// The marker store shared with Antigravity.
     public let markers: AntigravityMessageNote
@@ -33,6 +34,12 @@ public nonisolated struct GrokMessageNote: Equatable, Sendable {
     /// no token. Grok names a tool server tool `<server>__<tool>`.
     public static func noteText(entryName: String) -> String {
         "Rafu Ensemble messages wait for you. Call the \(entryName)__receive_messages tool now, one message for each call until none waits, and do what the messages ask."
+    }
+
+    /// The one line Rafu types at an idle `grok` prompt (the "Deliver"
+    /// action). One line, no control characters, no peer text.
+    public static func typedLine(entryName: String) -> String {
+        "Rafu: Ensemble messages wait. Call the \(entryName)__receive_messages tool, one message for each call until none waits."
     }
 
     /// `{"decision":"block","reason":"<note>"}` and a newline.

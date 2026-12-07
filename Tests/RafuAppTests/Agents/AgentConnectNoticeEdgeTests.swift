@@ -73,7 +73,7 @@ struct AgentConnectNoticeEdgeTests {
         #expect(state.reasonCode == "tools_not_connected")
         #expect(
             state.reason
-                == "Antigravity runs here without Rafu's tools. Connect them in Agents, then start agy again."
+                == "The agent here (Antigravity or Grok Build) runs without Rafu's tools. Connect them in Agents, then start the agent again."
         )
         // A session that ended still wins: it is the more basic cause.
         #expect(

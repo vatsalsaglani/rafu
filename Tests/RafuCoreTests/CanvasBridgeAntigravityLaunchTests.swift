@@ -63,7 +63,7 @@ struct CanvasBridgeAntigravityLaunchTests {
     @Test func theAgyWrapperIsRecognised() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        #expect(CanvasBridgeLaunch.wrapperProviders == ["claude", "codex", "agy"])
+        #expect(CanvasBridgeLaunch.wrapperProviders == ["claude", "codex", "agy", "grok"])
         #expect(CanvasBridgeLaunch.isRafuWrapper(fixture.wrapper.appendingPathComponent("agy")))
         // The launcher skips its own wrapper and finds the real agy.
         let launch = try fixture.plan([])

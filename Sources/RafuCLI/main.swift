@@ -73,6 +73,17 @@ if commandArguments.first == "_canvas-mcp", commandArguments.count == 2 {
         CanvasBridgeMCPServer.runInert()
         exit(0)
     }
+    // The Grok Build entry is global too. Grok passes the Ensemble values to
+    // the server only through the entry's `env` references; without Rafu's
+    // own `grok` start in an Ensemble terminal of this app it is inert.
+    if commandArguments[1] == "grok",
+        !GrokToolServerConfiguration.isActive(
+            environment: environment,
+            executablePath: AntigravityToolServerConfiguration.currentExecutablePath())
+    {
+        CanvasBridgeMCPServer.runInert()
+        exit(0)
+    }
     guard let token = environment["RAFU_CANVAS_TOKEN"], let path = environment["RAFU_CANVAS_SOCKET"]
     else { exit(EX_USAGE) }
     let client = LauncherIPCClient(

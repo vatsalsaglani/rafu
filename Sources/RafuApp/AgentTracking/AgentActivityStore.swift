@@ -392,17 +392,20 @@ final class AgentActivityStore {
 
     /// The live session that runs in `controller`, if any.
     ///
-    /// An Antigravity session reads with the terminal's newest OSC 7501
-    /// status laid over it (`AntigravityStatusOverlay`), while `agy` is the
-    /// terminal's agent, so every surface (notch, Up next, node header,
+    /// An Antigravity or Grok Build session reads with the terminal's newest
+    /// OSC 7501 status laid over it (`AntigravityStatusOverlay`), while the
+    /// program that sent it is the terminal's agent, so every surface (notch,
+    /// Up next, node header,
     /// `agent_configure`) shows one state.
     func trackedSession(for controller: WorkspaceTerminalController) -> TrackedAgentSession? {
         guard !sessions.isEmpty, controller.hasLiveProcess,
             let session = AgentTerminalMatcher.session(
                 for: Self.candidate(controller), in: sessions)
         else { return nil }
-        guard session.provider == .agy, let snapshot = controller.antigravityStatus,
-            controller.observedAgentProvider == .antigravity
+        guard let snapshot = controller.antigravityStatus,
+            session.provider == AntigravityStatusOverlay.provider(of: snapshot.status.app),
+            controller.observedAgentProvider
+                == WorkspaceTerminalController.agent(reporting: snapshot.status.app)
         else { return session }
         return AntigravityStatusOverlay.apply(snapshot.status, to: session)
     }

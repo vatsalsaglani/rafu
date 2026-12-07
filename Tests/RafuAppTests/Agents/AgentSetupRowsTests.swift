@@ -74,7 +74,7 @@ struct AgentSetupRowsTests {
         let agy = try #require(AgentSetupTarget.target(for: .antigravity))
         #expect(AgentSetupPresentation.connectLabel(agy) == "Activity, Rafu tools and Skills")
         let grok = try #require(AgentSetupTarget.target(for: .grokBuild))
-        #expect(AgentSetupPresentation.connectLabel(grok) == "Activity")
+        #expect(AgentSetupPresentation.connectLabel(grok) == "Activity and Rafu tools")
     }
 
     @Test("The help keeps the former Settings texts and never names the internal names")

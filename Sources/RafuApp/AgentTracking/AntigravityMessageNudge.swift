@@ -2,46 +2,63 @@ import Foundation
 import Observation
 import RafuCore
 
-/// Tells an idle Antigravity (`agy`) agent that Ensemble messages wait, by
-/// one fixed typed line, and offers the "Deliver" action on the node badge,
-/// the node's context menu and the Up next row.
+/// Tells an idle Antigravity (`agy`) or Grok Build (`grok`) agent that
+/// Ensemble messages wait, by one fixed typed line, and offers the "Deliver"
+/// action on the node badge, the node's context menu and the Up next row.
+/// The type keeps its first name.
 ///
-/// `agy` has no channel push. A busy `agy` learns at the end of its turn
-/// that messages wait (the `Stop` hook and `AntigravityMessageNote`). An
-/// idle one gets nothing from a hook, so:
+/// Neither agent has a channel push. A busy agent learns at the end of its
+/// turn that messages wait (the `Stop` hook: `AntigravityMessageNote`,
+/// `GrokMessageNote`). An idle one gets nothing from a hook, so:
 ///
-/// - **Automatic line** (opt-in for each Ensemble, default off: "Tell an
-///   idle Antigravity agent when a message waits"). Rafu types
-///   `AntigravityMessageNote.typedLine` and Return only when all hold, in one
-///   main-actor turn with no suspension, at the moment of the write:
+/// - **Automatic line** (opt-in for each Ensemble, default off: "Tell an idle
+///   agent when a message waits"). Rafu types the agent's fixed line
+///   (`AntigravityMessageNote.typedLine`, `GrokMessageNote.typedLine`) and
+///   Return only when all hold, in one main-actor turn with no suspension,
+///   at the moment of the write:
 ///   1. the Ensemble switch is on and Agent control is not Off;
 ///   2. messages wait on a live link (`CanvasLiveBridge.antigravityWaiting`);
-///   3. the OSC 7501 status is `idle` and has been `idle` for 5 s;
-///   4. `agy` runs in the terminal (a live process, and `agy` is its agent);
+///   3. the OSC 7501 status of that agent is `idle` (Grok Build: `idle` or
+///      `done`) and has been so for 5 s;
+///   4. the agent runs in the terminal (a live process, and it is the
+///      terminal's agent);
 ///   5. the screen shows the idle prompt with an empty input row
-///      (`AntigravityPromptScreen`);
+///      (`AntigravityPromptScreen`, `GrokPromptScreen`);
 ///   6. the person pressed no key in that terminal in the last 5 s;
 ///   7. no line was typed for this batch (a batch starts when messages
 ///      begin to wait and ends when none waits);
 ///   8. fewer than 6 lines were typed into this terminal in the last 10
 ///      minutes.
+///
+///   Grok Build gets no automatic line yet (`automaticLineAgents`): its idle
+///   screen rule has seen too few screens (plan mode, scrollback focus, the
+///   tasks pane, folder trust and narrow windows were not captured).
 /// - **Deliver** (always offered, also with the switch off): the person's
 ///   click runs checks 2 to 5 (with no 5 s wait) and types the same line.
 ///   When a check fails, the action turns into "Open terminal".
 ///
 /// Up next shows a read-only notice row with "Deliver" when messages wait,
-/// `agy` has been idle for 5 s and Rafu did not type the line. The row
-/// closes when the messages are read, or `agy` works or asks a question.
+/// the agent has been idle for 5 s and Rafu did not type the line. The row
+/// closes when the messages are read, or the agent works or asks a question.
 /// Neither the line nor any surface holds message text.
 @Observable
 @MainActor
 final class AntigravityMessageNudge {
     static let shared = AntigravityMessageNudge()
 
+    /// The agents that receive Ensemble messages by a typed line.
+    static let agents: Set<ConductorCLIID> = [.antigravity, .grokBuild]
+
+    /// The agents that may get the automatic line. Grok Build only gets
+    /// Deliver until more of its idle screens are captured.
+    static let automaticLineAgents: Set<ConductorCLIID> = [.antigravity]
+
     /// One live terminal, reduced to what the nudge needs.
     struct Terminal {
-        /// A live process, and `agy` is the terminal's agent.
-        let runsAntigravity: Bool
+        /// `.antigravity` or `.grokBuild` while that agent runs in the
+        /// terminal (a live process, and it is the terminal's agent); `nil`
+        /// otherwise.
+        let agent: ConductorCLIID?
         let status: AntigravityStatusSnapshot?
         /// When the person last pressed a key in the terminal.
         let lastUserKey: Date?
@@ -82,8 +99,21 @@ final class AntigravityMessageNudge {
         count == 1 ? "1 message waits" : "\(count) messages wait"
     }
 
-    /// The accessibility label of the Deliver action.
-    static let deliverAccessibilityLabel = "Deliver Ensemble messages to Antigravity"
+    /// The accessibility label of the Deliver action, with the agent's name.
+    static func deliverAccessibilityLabel(agentName: String) -> String {
+        "Deliver Ensemble messages to \(agentName)"
+    }
+
+    /// The accessibility label of the Deliver action of a terminal: names the
+    /// agent that runs there ("Antigravity" when none is known).
+    func deliverAccessibilityLabel(for id: UUID) -> String {
+        Self.deliverAccessibilityLabel(agentName: agentName(for: id))
+    }
+
+    /// The name of the agent that runs in a terminal, for labels.
+    func agentName(for id: UUID) -> String {
+        (lookup(id)?.agent ?? .antigravity).displayName
+    }
 
     /// The terminals whose last Deliver failed a check: their action reads
     /// "Open terminal" until the state changes.
@@ -128,8 +158,12 @@ final class AntigravityMessageNudge {
         self.entryName = entryName
     }
 
-    /// The fixed line this app types.
-    var line: String { AntigravityMessageNote.typedLine(entryName: entryName) }
+    /// The fixed line this app types for `agent`.
+    func line(for agent: ConductorCLIID) -> String {
+        agent == .grokBuild
+            ? GrokMessageNote.typedLine(entryName: entryName)
+            : AntigravityMessageNote.typedLine(entryName: entryName)
+    }
 
     /// At app launch: connects the shared nudge to the shared bridge and
     /// gives the bridge its marker writer for this app's spool. Idempotent
@@ -168,6 +202,30 @@ final class AntigravityMessageNudge {
 
     // MARK: Deciding
 
+    /// The agent of `terminal` when it runs one of `agents` and its newest
+    /// status comes from that agent and reads idle (check 3 without the
+    /// wait, and check 4). `nil` otherwise.
+    static func idleAgent(_ terminal: Terminal) -> ConductorCLIID? {
+        guard let agent = terminal.agent, agents.contains(agent),
+            let status = terminal.status?.status,
+            WorkspaceTerminalController.agent(reporting: status.app) == agent
+        else { return nil }
+        switch status.state {
+        case .idle: return agent
+        // Grok Build reports `done` at a turn end and then nothing until the
+        // next turn; its prompt is idle then.
+        case .done: return agent == .grokBuild ? agent : nil
+        case .working, .blocked: return nil
+        }
+    }
+
+    /// Check 5: the agent's own idle screen rule.
+    static func showsIdlePrompt(_ screen: [String], agent: ConductorCLIID) -> Bool {
+        agent == .grokBuild
+            ? GrokPromptScreen.showsIdlePrompt(screen)
+            : AntigravityPromptScreen.showsIdlePrompt(screen)
+    }
+
     /// Looks at one terminal: closes everything when no message waits,
     /// waits for the idle and key spells, types the automatic line when
     /// allowed, else shows the Up next notice.
@@ -180,8 +238,8 @@ final class AntigravityMessageNudge {
             closeNotice(id)
             return
         }
-        guard let terminal = lookup(id), terminal.runsAntigravity,
-            let snapshot = terminal.status, snapshot.status.state == .idle
+        guard let terminal = lookup(id), let agent = Self.idleAgent(terminal),
+            let snapshot = terminal.status
         else {
             // Working: the turn-end note tells it. A question or another
             // state: the person's own row, or the node badge.
@@ -197,7 +255,7 @@ final class AntigravityMessageNudge {
             waits[id] = schedule(remaining) { [weak self] in self?.evaluate(id) }
             return
         }
-        if automaticLineAllowed(id), typeChecked(id, terminal: terminal) {
+        if automaticLineAllowed(id, agent: agent), typeChecked(id, terminal: terminal) {
             typedInBatch.insert(id)
             closeNotice(id)
             return
@@ -205,9 +263,10 @@ final class AntigravityMessageNudge {
         openNotice(id, count: count)
     }
 
-    /// Checks 1, 7 and 8 of the automatic line.
-    private func automaticLineAllowed(_ id: UUID) -> Bool {
-        guard let setting = setting(id), setting.tellsIdleAgent, setting.mode != .off,
+    /// Checks 1, 7 and 8 of the automatic line, and the agent may get it.
+    private func automaticLineAllowed(_ id: UUID, agent: ConductorCLIID) -> Bool {
+        guard Self.automaticLineAgents.contains(agent),
+            let setting = setting(id), setting.tellsIdleAgent, setting.mode != .off,
             !typedInBatch.contains(id)
         else { return false }
         let since = now().addingTimeInterval(-Self.rateWindow)
@@ -219,10 +278,9 @@ final class AntigravityMessageNudge {
     /// Checks 2 to 5 again on a fresh read, then types. One main-actor
     /// turn, no suspension.
     private func typeChecked(_ id: UUID, terminal: Terminal) -> Bool {
-        guard waiting(id) > 0, terminal.runsAntigravity,
-            terminal.status?.status.state == .idle,
-            let screen = terminal.readScreen(), AntigravityPromptScreen.showsIdlePrompt(screen),
-            terminal.typeLine(line)
+        guard waiting(id) > 0, let agent = Self.idleAgent(terminal),
+            let screen = terminal.readScreen(), Self.showsIdlePrompt(screen, agent: agent),
+            terminal.typeLine(line(for: agent))
         else { return false }
         typedTimes[id, default: []].append(now())
         return true
@@ -284,16 +342,18 @@ final class AntigravityMessageNudge {
             .lazy.compactMap { $0.terminal.terminalController(sessionID: id) }
             .first
         guard let controller else { return nil }
+        let observed = controller.hasLiveProcess ? controller.observedAgentProvider : nil
+        let agent = observed.flatMap { agents.contains($0) ? $0 : nil }
         return Terminal(
-            runsAntigravity: controller.hasLiveProcess
-                && controller.observedAgentProvider == .antigravity,
+            agent: agent,
             status: controller.antigravityStatus,
             lastUserKey: controller.lastUserKeyDate,
             readScreen: { [weak controller] in
                 controller?.recentOutputLines(maxLines: 1_000, fullViewport: true)
             },
             typeLine: { [weak controller] line in
-                controller?.sendAntigravityMessageLine(line) ?? false
+                guard let agent else { return false }
+                return controller?.sendAgentMessageLine(line, expecting: agent) ?? false
             })
     }
 

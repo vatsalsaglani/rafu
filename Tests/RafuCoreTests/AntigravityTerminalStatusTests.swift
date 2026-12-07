@@ -52,8 +52,8 @@ struct AntigravityTerminalStatusTests {
     @Test("Another blocked kind needs the person; no kind reads as other")
     func otherKind() throws {
         let question = try #require(
-            osc("state=blocked:kind=question:app=antigravity:msg=\(base64("Pick one"))"))
-        #expect(question.kind == .other("question"))
+            osc("state=blocked:kind=choice:app=antigravity:msg=\(base64("Pick one"))"))
+        #expect(question.kind == .other("choice"))
         #expect(question.needsPerson)
         #expect(question.message == "Pick one")
         let bare = try #require(osc("state=blocked:app=antigravity"))
