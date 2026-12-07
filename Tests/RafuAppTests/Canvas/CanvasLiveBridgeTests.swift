@@ -619,6 +619,29 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(bind).error == nil)
     }
 
+    @Test("Binding and registering accept npm-resolved codex.js executables")
+    func codexRouteAcceptsNpmCodexJS() async throws {
+        let fixture = try CanvasLiveBridgeFixture()
+        let endpoint = "unix:///tmp/rafu-cdx-\(UUID().uuidString)/socket"
+        let executable = "/local/lib/node_modules/@openai/codex/bin/codex.js"
+        var bind = fixture.request(0, "bind", client: UUID().uuidString, provider: "codex")
+        bind.threadID = UUID().uuidString
+        bind.endpoint = endpoint
+        bind.executable = "/local/lib/node_modules/@openai/codex/bin/other.js"
+        #expect(await fixture.bridge.handle(bind).error != nil)
+
+        bind.executable = executable
+        #expect(await fixture.bridge.handle(bind).error == nil)
+
+        var registration = fixture.request(0, "register", provider: "codex")
+        registration.endpoint = endpoint
+        registration.executable = "/local/lib/node_modules/@openai/codex/bin/other.js"
+        #expect(await fixture.bridge.handle(registration).error != nil)
+        registration.executable = executable
+        #expect(await fixture.bridge.handle(registration).error == nil)
+        #expect(fixture.bridge.status(for: fixture.controllers[0].id) == "Codex connected")
+    }
+
     @Test("A supervisor cannot bind a Codex thread over an active Claude client")
     func codexBindCannotReplaceClaude() async throws {
         let fixture = try CanvasLiveBridgeFixture()

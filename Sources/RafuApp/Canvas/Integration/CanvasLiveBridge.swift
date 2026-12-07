@@ -1402,7 +1402,7 @@ final class CanvasLiveBridge {
 
     private static func validCodexRoute(endpoint: String?, executable: String?) -> Bool {
         guard let endpoint, let executable, executable.hasPrefix("/"),
-            URL(fileURLWithPath: executable).lastPathComponent == "codex",
+            ["codex", "codex.js"].contains(URL(fileURLWithPath: executable).lastPathComponent),
             endpoint.hasPrefix("unix:///tmp/rafu-cdx-"), endpoint.hasSuffix("/socket")
         else { return false }
         let suffix = endpoint.dropFirst("unix:///tmp/rafu-cdx-".count).dropLast("/socket".count)
