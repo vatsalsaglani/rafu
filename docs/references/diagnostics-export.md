@@ -1,0 +1,136 @@
+# Export Diagnostics and the Ensemble drop log
+
+- Applies to: Help ▸ Export Diagnostics… (`Sources/RafuApp/Support/RafuDiagnosticsExport.swift`),
+  the `ensemble-drop` log category (`Sources/RafuApp/Support/EnsembleDropLog.swift`),
+  and every `Logger` call in Rafu, because the export writes what they log
+- Last verified: Swift 6.2, macOS 27.2.1 (26B8132), Mac17,13, 2026-12-07
+
+## Rule or observed behavior
+
+### Export Diagnostics…
+
+- Help ▸ Export Diagnostics… reads Rafu's own log for the current run with
+  `OSLogStore(scope: .currentProcessIdentifier)`, off the main actor
+  (`@concurrent`), and writes one plain text file through a save panel.
+  Nothing is sent. The person shares the file by hand.
+- Subsystems read: the bundle id (`Bundle.main.bundleIdentifier`) and the
+  fixed `dev.vatsalsaglani.rafu`. Many Rafu loggers hard-code the release id,
+  also in Rafu Lightning, so Lightning reads both.
+- The file keeps the newest 5,000 entries (`RafuDiagnosticsLog.maximumEntries`)
+  and says how many it left out. The read checks for cancellation every 512
+  entries. One export runs at a time.
+- The header: app name, version, build, bundle id, macOS version and build,
+  hardware model (`hw.model`), and the export date (ISO 8601, UTC). It reuses
+  `MeetingDiagnosticsHeader.current()`.
+- Default file name: `Rafu Diagnostics yyyy-MM-dd HH.mm.ss.txt` (no colon).
+- Help ▸ Export Meeting Diagnostics… is a different export (a zip of the
+  meeting diagnostics files) and stays as it is.
+
+### What `OSLogStore` gives back (privacy)
+
+Measured with a small command-line probe on the machine above, unsigned, no
+logging profile installed:
+
+| Logged as | Read back as `composedMessage` |
+|---|---|
+| `\(s, privacy: .private)` | `<private>` |
+| `\(s)` (a string with no privacy mark) | `<private>` |
+| `\(s, privacy: .public)` | the value |
+| `\(42)` (an integer with no mark) | `42` |
+| `\(7, privacy: .private)` | `<private>` |
+
+- So the file holds only what Rafu marks `.public`, and integers. A string
+  with no mark stays redacted. If the person has installed a configuration
+  profile that turns on private data logging, `<private>` values can show;
+  that is the person's own choice on their Mac.
+- `debug` entries are NOT returned for the current process; `info`,
+  `notice`, `error` and `fault` are. Log diagnostics with `.notice` (or
+  `.info`) so the export sees them.
+- `NSCompoundPredicate(orPredicateWithSubpredicates:)` of
+  `subsystem == %@` predicates works with `getEntries(at:matching:)`.
+
+### `.public` values that can carry user content (audit, 2026-12-07)
+
+Not changed in this work; listed for a later decision:
+
+- `Sources/RafuApp/Canvas/RemoteImages/RemoteImageLoader.swift`: the host of a
+  remote image URL, and the error message.
+- `Sources/RafuApp/AppUpdate/MoveToApplicationsPrompt.swift` and
+  `Sources/RafuApp/AppUpdate/AppUpdateStore.swift`: `error.localizedDescription`,
+  which can name a file path.
+- `Sources/RafuApp/AgentTracking/AgentHookSetupModel.swift`,
+  `Sources/RafuApp/Services/AntigravityToolServerRepairer.swift`,
+  `Sources/RafuApp/Services/GrokToolServerRepairer.swift`:
+  `String(describing: error)`, which can name a file path (home folder name).
+- `Sources/RafuApp/Canvas/GeneratedView/JSONRenderTheme+Rafu.swift`: a theme
+  name (a user theme can have any name).
+
+### The `ensemble-drop` log
+
+Logger subsystem `Bundle.main.bundleIdentifier`, category `ensemble-drop`,
+level `notice`. Every value is a fixed enum name, a boolean, a count, a type
+identifier, or an error domain and code, all `.public`. It never logs a
+session id, a path, a title or message text.
+
+| Line | When | Fields |
+|---|---|---|
+| `type` | once, at `applicationDidFinishLaunching` | `id` (the identifier), `isDeclared`, `isDynamic`, `conformsItem`, `conformsData` of `UTType.rafuEnsembleDrag`; `lookupDeclared`, `lookupConformsItem` of `UTType("dev.vatsalsaglani.rafu.ensemble-drag-v2")` (the system's own record) |
+| `drag start` | once per board drag (`CanvasBoardDragPayload.makeItemProvider`: History row, Agents-pane row, Terminals-panel row) | `payload` (case name), `encoded` (true/false), `type` |
+| `dropEntered` / `validateDrop` (SwiftUI half), `draggingEntered` / `draggingUpdated` (AppKit half) | on entry, then only when the accept result of this drag changes | `half` (`swiftUI`/`appKit`), `hasEnsembleDrag`, `hasEditorDrag`, `hasFileURL`, `valid`, `branch`, `types` (the drag pasteboard type identifiers, only when the ensemble type is missing; `-` otherwise) |
+| `performDrop` | each drop | the same booleans, `valid`, `branch`, `providers` (item provider count; pasteboard item count in the AppKit half), `providerTypes` (registered type identifiers of every provider, only when the ensemble type is missing) |
+| `load` | after the payload read | `noData`, `loadError domain=… code=…`, `decodeFailed` with `tooLarge`, `unsafeIdentifier` or `malformed`, or `decoded <case>` |
+| `outcome` | end of an ensemble drop | `added <case>`, or `refused` with `notAccepted`, `noProvider`, `unreadable` or `dropRefused <case>` |
+
+- The hover gate (`EnsembleDropLogGate`) names a drag by the drag
+  pasteboard's `changeCount`, so one drag logs once per accept change and
+  never on every hover update.
+- The SwiftUI half reads only type presence (`hasItemsConforming`) and the
+  drag pasteboard's type list while a drag hovers. It calls
+  `DropInfo.itemProviders(for:)` only in `performDrop` (see
+  [`swiftui-drop-hover-file-promise.md`](swiftui-drop-hover-file-promise.md)).
+  So a drag that SwiftUI never validates shows its types on the
+  `validateDrop` line, not as provider types.
+
+## Why it matters
+
+- Board drags work in Rafu Lightning but have never worked in the release
+  Rafu, and the cause is not known (2026-12-07). The `type` line tests the
+  theory that Launch Services gives the release type declaration to a
+  different bundle; the hover and drop lines show where the drag stops:
+  no `drag start`, no hover line, `hasEnsembleDrag=false`, `valid=false`, a
+  load error, or a refusal.
+- Now that releases are signed, a person can send the log file without any
+  tool. The file has only public values, and the person reviews it first.
+
+## How to ask a person for the file
+
+1. Ask them to reproduce the problem (for example, drag an Agent History row
+   onto an Ensemble board) and keep Rafu open.
+2. In the same run: Help ▸ Export Diagnostics…, save the file, read it, then
+   send it. A file from a new run does not have the earlier run's log.
+
+## Reproduction / evidence
+
+- Privacy probe: a command-line Swift program logs one value four ways, then
+  reads `OSLogStore(scope: .currentProcessIdentifier)`; the output is in the
+  table above.
+- Developer check of the drop log on a live app, without the export:
+  `/usr/bin/log stream --level info --predicate 'category == "ensemble-drop"'`.
+
+## Verification
+
+- `swift test --filter "EnsembleDropLogTests|RafuDiagnosticsExportTests"`
+  (gate decision, decode failure names, header, line format, limit, file
+  name, subsystems).
+- `./script/test.sh` (parallel suite).
+
+## Related
+
+- `Sources/RafuApp/Canvas/Views/CanvasFileDropDelegate.swift` (SwiftUI half),
+  `Sources/RafuApp/Canvas/Adapters/CanvasScrollBridge.swift` (AppKit half),
+  `Sources/RafuApp/Canvas/Views/CanvasBoardDragPayload.swift` (drag start)
+- [`drag-and-drop-custom-uttype.md`](drag-and-drop-custom-uttype.md)
+- `Sources/RafuApp/Meetings/Diagnostics/MeetingDiagnosticsExporter.swift`
+  (the meeting export, a different file)
+- The decision record about app updates with Sparkle and signed releases
+  (ADR 0058)

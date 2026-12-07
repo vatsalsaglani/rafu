@@ -88,6 +88,8 @@ final class RafuAppDelegate: NSObject, NSApplicationDelegate {
         // it finishes launching. Rafu has no other URL scheme, so its
         // handler owns every URL event.
         installGetURLHandler()
+        // One line: how this process sees the private board drag type.
+        EnsembleDropLog.logTypeDeclaration()
         CanvasDiagramPanels.registerPaletteItems()  // X9 diagrams
         GeneratedViewActions.install()  // wave 3: generated view cards
         MemoryPressureMonitor.shared.start()
