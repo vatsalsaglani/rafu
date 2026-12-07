@@ -155,8 +155,10 @@ final class MoveToApplicationsPrompt {
                     message: AppLocationPolicy.movedButStillOpenMessage(
                         destinationPath: destination.path(percentEncoded: false)))
             } catch {
+                let failure = error as NSError
                 logger.error(
-                    "Move to Applications failed: \(error.localizedDescription, privacy: .public)")
+                    "Move to Applications failed: domain=\(failure.domain, privacy: .public) code=\(failure.code) \(error.localizedDescription, privacy: .private)"
+                )
                 RafuPopupPresenter.presentMessage(
                     title: "Rafu could not move to ~/Applications.",
                     message: error.localizedDescription)

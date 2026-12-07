@@ -208,6 +208,8 @@ final class RafuDiagnosticsExporter {
             let url = await chooseDestination(
                 suggestedName: RafuDiagnosticsLog.suggestedFileName(appName: appName, date: date))
         else { return }
+        // A cancel while the save panel was open writes nothing.
+        guard !Task.isCancelled else { return }
         do {
             try Data(text.utf8).write(to: url, options: .atomic)
         } catch {

@@ -91,7 +91,10 @@ final class AppUpdateStore {
             updater.onUpdateEvent = nil
             pending = nil
             pendingUpdateVersion = nil
-            logger.error("Updater did not start: \(error.localizedDescription, privacy: .public)")
+            let failure = error as NSError
+            logger.error(
+                "Updater did not start: domain=\(failure.domain, privacy: .public) code=\(failure.code) \(error.localizedDescription, privacy: .private)"
+            )
         }
     }
 

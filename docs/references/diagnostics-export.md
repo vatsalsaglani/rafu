@@ -49,21 +49,30 @@ logging profile installed:
 - `NSCompoundPredicate(orPredicateWithSubpredicates:)` of
   `subsystem == %@` predicates works with `getEntries(at:matching:)`.
 
-### `.public` values that can carry user content (audit, 2026-12-07)
+### `.public` values: audit and decisions (2026-12-07)
 
-Not changed in this work; listed for a later decision:
+An advisor read every `.public` interpolation in `Sources/` (58). Decisions:
 
-- `Sources/RafuApp/Canvas/RemoteImages/RemoteImageLoader.swift`: the host of a
-  remote image URL, and the error message.
-- `Sources/RafuApp/AppUpdate/MoveToApplicationsPrompt.swift` and
-  `Sources/RafuApp/AppUpdate/AppUpdateStore.swift`: `error.localizedDescription`,
-  which can name a file path.
-- `Sources/RafuApp/AgentTracking/AgentHookSetupModel.swift`,
-  `Sources/RafuApp/Services/AntigravityToolServerRepairer.swift`,
-  `Sources/RafuApp/Services/GrokToolServerRepairer.swift`:
-  `String(describing: error)`, which can name a file path (home folder name).
-- `Sources/RafuApp/Canvas/GeneratedView/JSONRenderTheme+Rafu.swift`: a theme
-  name (a user theme can have any name).
+- Changed to private: the theme name in `JSONRenderTheme+Rafu.swift` (hashed);
+  the error text in `MoveToApplicationsPrompt.swift` and `AppUpdateStore.swift`
+  (domain and code stay public, the text is `.private`); the image host in
+  `RemoteImageLoader.swift` (hashed; these are `.debug` lines, which the export
+  does not get anyway). Each `reason` there is a fixed string and stays public.
+- Safe, no change: `AgentHookSetupModel.swift`,
+  `AntigravityToolServerRepairer.swift`, `GrokToolServerRepairer.swift` log
+  `String(describing: error)` of `AgentHookConfigurationError`, which has seven
+  cases and no associated values (typed throws), so no path.
+- Accepted by design: `Sources/RafuCore/AgentTracking/AgentRequestShape.swift`
+  logs a tool name such as `mcp__<server>__<tool>`, so the names of the
+  person's MCP servers can be in the file. No tool values.
+- Safe: `MeetingDiagnosticsLogger.swift` makes only the first 8 characters of a
+  meeting ID, numbers and case names public; device names are private.
+- Pasteboard type identifiers in the drop log show from which app a drag came
+  (for example a mail app or a browser type). A `dyn.*` identifier is a
+  reversible encoding of a tag such as a file extension, not a file name. They
+  are logged for every drag over a board (Finder and editor drags too).
+- If the person installed a logging profile that turns on private data,
+  `<private>` values can be clear text in their file. Ask them to review it.
 
 ### The `ensemble-drop` log
 

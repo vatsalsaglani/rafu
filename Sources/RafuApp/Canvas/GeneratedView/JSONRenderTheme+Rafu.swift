@@ -98,7 +98,7 @@ enum GeneratedViewThemeCache {
         let (theme, fallbacks) = JSONRenderTheme.rafuWithFallbacks(palette)
         if !fallbacks.isEmpty {
             logger.notice(
-                "View theme contrast fallback for \(rafuTheme.name, privacy: .public): \(fallbacks.joined(separator: ", "), privacy: .public)"
+                "View theme contrast fallback for \(rafuTheme.name, privacy: .private(mask: .hash)): \(fallbacks.joined(separator: ", "), privacy: .public)"
             )
         }
         if themes.count > 16 { themes.removeAll() }

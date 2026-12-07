@@ -139,17 +139,18 @@ actor RemoteImageLoader {
             resolver: resolver, authorizeRedirect: authorizeRedirect)
         let task = currentSession().dataTask(with: request)
         task.delegate = collector
-        Self.logger.debug("fetch start host=\(host, privacy: .public)")
+        Self.logger.debug("fetch start host=\(host, privacy: .private(mask: .hash))")
         let data: Data
         do {
             data = try await collector.run(task)
         } catch let error as RemoteImageLoadError {
             Self.logger.debug(
-                "fetch failed host=\(host, privacy: .public) reason=\(error.message, privacy: .public)"
+                "fetch failed host=\(host, privacy: .private(mask: .hash)) reason=\(error.message, privacy: .public)"
             )
             throw error
         }
-        Self.logger.debug("fetch done host=\(host, privacy: .public) bytes=\(data.count)")
+        Self.logger.debug(
+            "fetch done host=\(host, privacy: .private(mask: .hash)) bytes=\(data.count)")
         try Task.checkCancellation()
         return try await Self.decode(data, pixels: pixels)
     }
