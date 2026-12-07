@@ -213,8 +213,12 @@ struct AntigravityToolServerRepairerTests {
             try FileManager.default.createSymbolicLink(
                 atPath: bin.appending(path: "rafu").path, withDestinationPath: home.gone())
             let result = await AppBundlePathRepair.run(
-                bundledCLI: home.runner, binDirectory: bin, homeDirectory: root, identity: .release)
-            #expect(result == .init(link: .repoint, toolEntry: .repoint))
+                bundledCLI: home.runner, binDirectory: bin, homeDirectory: root, environment: [:],
+                identity: .release)
+            #expect(result.link == .repoint)
+            #expect(result.toolEntry == .repoint)
+            // No Grok Build entry in this home: nothing to repair there.
+            #expect(result.grokToolEntry != .repoint)
             #expect(
                 try FileManager.default.destinationOfSymbolicLink(
                     atPath: bin.appending(path: "rafu").path)

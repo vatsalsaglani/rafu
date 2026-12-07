@@ -1003,7 +1003,7 @@ struct CommandPaletteView: View {
 
         // Agent handoff: only while an Agent Session tab is on screen.
         if session.rootURL != nil, session.agentHistory.visibleSession != nil {
-            for target in AgentHistoryProvider.allCases {
+            for target in AgentHistoryProvider.handoffTargets {
                 commands.append(
                     .init(
                         id: "agent-handoff.\(target.rawValue)",

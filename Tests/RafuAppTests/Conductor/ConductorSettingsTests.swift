@@ -108,7 +108,7 @@ func enableStoreHonorsTheAdapterDefault() {
     withIsolatedSuite { suite in
         let store = ConductorEnableStore(suiteName: suite)
         #expect(store.isEnabled(.claudeCode, default: true))
-        #expect(!store.isEnabled(.cursor, default: false))
+        #expect(!store.isEnabled(.grokBuild, default: false))
         store.setEnabled(false, for: .claudeCode)
         #expect(!store.isEnabled(.claudeCode, default: true))
         #expect(ConductorEnableStore.key(for: .claudeCode) == "conductorAdapterEnabled.claudeCode")
@@ -241,7 +241,7 @@ func settingsRefreshModels() async {
         let discovered = ConductorModelChoice(
             id: "listed-1", displayName: "Listed 1", source: .discovered)
         let listing = CountingAdapter(id: .openCode, discovery: [discovered])
-        let noListing = CountingAdapter(id: .cursor, discovery: nil)
+        let noListing = CountingAdapter(id: .grokBuild, discovery: nil)
         let model = ConductorSettingsModel(
             adapters: [listing, noListing],
             enableStore: ConductorEnableStore(suiteName: suite),
@@ -256,9 +256,9 @@ func settingsRefreshModels() async {
         #expect(model.availableModels(for: .openCode).map(\.id) == ["curated-1", "listed-1"])
         #expect(model.modelRefreshState(for: .openCode) == .idle)
 
-        await model.refreshModels(for: .cursor)
-        #expect(model.modelRefreshState(for: .cursor) == .unsupported)
-        #expect(model.availableModels(for: .cursor).map(\.id) == ["curated-1"])
+        await model.refreshModels(for: .grokBuild)
+        #expect(model.modelRefreshState(for: .grokBuild) == .unsupported)
+        #expect(model.availableModels(for: .grokBuild).map(\.id) == ["curated-1"])
     }
 }
 
@@ -292,15 +292,15 @@ func settingsCancelledRefreshDoesNotClaimUnsupported() async {
         #expect(model.modelRefreshState(for: .openCode) == .idle)
         // And an honest, uncancelled "no listing command" still reports
         // itself.
-        let noListing = CountingAdapter(id: .cursor, discovery: nil)
+        let noListing = CountingAdapter(id: .grokBuild, discovery: nil)
         let second = ConductorSettingsModel(
             adapters: [noListing],
             enableStore: ConductorEnableStore(suiteName: suite),
             defaultModelStore: ConductorDefaultModelStore(suiteName: suite),
             discoveredModels: ConductorDiscoveredModelCache(
                 store: ConductorDiscoveredModelStore(suiteName: suite)))
-        await second.refreshModels(for: .cursor)
-        #expect(second.modelRefreshState(for: .cursor) == .unsupported)
+        await second.refreshModels(for: .grokBuild)
+        #expect(second.modelRefreshState(for: .grokBuild) == .unsupported)
     }
 }
 

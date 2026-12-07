@@ -30,6 +30,18 @@ import RafuCore
 /// run deleted it, else `{}` (`AntigravityMessageNote`). The alarm handler
 /// prints `{}` until then.
 ///
+/// Grok Build (`grok`) has its own hook file. Grok also runs Rafu's Claude
+/// Code entries (its Claude compatibility); the helper called as `claude` in
+/// a hook process that Grok started (`GROK_HOOK_EVENT` is set) writes nothing
+/// and prints nothing, so a `grok` terminal never shows as Claude Code. An
+/// unknown first argument (an old `cursor` entry) does the same. Grok's
+/// `Stop` entry has the message note flag too; there the helper prints the
+/// block note (`GrokMessageNote`) or nothing at all, because for Grok no
+/// output means "no opinion". Its alarm is silent. Grok's opt-in answer entry
+/// (`grok <spool> --answer`, `PreToolUse`) prints nothing and writes the
+/// event with its request summary only while Rafu holds the Grok Build watch
+/// lock; Rafu answers by one key press.
+///
 /// With `RAFU_AGENT_EVENTS_IGNORE=1` in the environment (Rafu's hidden usage
 /// run) the helper writes no event.
 enum AgentEventHelper {
@@ -52,16 +64,34 @@ enum AgentEventHelper {
             && arguments.last == messageNoteFlag
     }
 
+    /// Whether `arguments` select the Grok Build message note mode:
+    /// `grok <spool> --message-note`.
+    static func isGrokMessageNoteMode(_ arguments: [String]) -> Bool {
+        arguments.count == 4 && arguments[1] == AgentHookProvider.grok.rawValue
+            && arguments.last == messageNoteFlag
+    }
+
     static func run(arguments: [String]) {
         if isMessageNoteMode(arguments) {
             runMessageNote(spoolArgument: arguments[2])
             return
         }
+        if isGrokMessageNoteMode(arguments) {
+            runGrokMessageNote(spoolArgument: arguments[2])
+            return
+        }
         let answering = isAnswerMode(arguments)
         let arguments = answering ? Array(arguments.dropLast()) : arguments
         guard arguments.count >= 2, arguments.count <= 3,
-            let provider = AgentHookProvider(rawValue: arguments[1])
-        else { return }
+            let provider = AgentHookHelperPolicy.eventProvider(
+                argument: arguments[1], environment: ProcessInfo.processInfo.environment)
+        else {
+            // An unknown provider, or Grok running Rafu's Claude Code entry:
+            // read stdin to its end, so the agent's write never meets a
+            // closed pipe, then exit with no event and no output.
+            _ = drainStandardInput(limit: AgentHookEvent.maximumPayloadBytes)
+            return
+        }
         let spool: URL
         if arguments.count == 3 {
             spool = URL(fileURLWithPath: arguments[2], isDirectory: true)
@@ -78,6 +108,10 @@ enum AgentEventHelper {
         }
         if answering, provider == .agy {
             writeAntigravityAnswerEvent(spool: spool)
+            return
+        }
+        if answering, provider == .grok {
+            writeGrokAnswerEvent(spool: spool)
             return
         }
         guard
@@ -100,9 +134,8 @@ enum AgentEventHelper {
         }
         event.ancestorProcessIDs = ProcessAncestry.parentChain(
             limit: AgentHookEvent.maximumAncestors)
-        if provider == .agy {
-            event.agentProcessID = ProcessAncestry.nearestAncestor(
-                named: "agy", limit: AgentHookEvent.maximumAncestors)
+        if provider == .agy || provider == .grok {
+            event.agentProcessID = agentProcessID(of: provider)
         }
         do {
             try AgentHookSpool.write(event, to: spool)
@@ -150,6 +183,41 @@ enum AgentEventHelper {
         try? AgentHookSpool.write(event, to: spool)
     }
 
+    /// Grok Build's `Stop` with the message note: read the event, print the
+    /// block note or nothing, then write the activity event as the plain mode
+    /// does. The note is printed only when Rafu's bridge left a marker for
+    /// this terminal and this run deleted it (`GrokMessageNote.stopOutput`).
+    /// Nothing of the event is printed or logged.
+    private static func runGrokMessageNote(spoolArgument: String) {
+        let spool = URL(fileURLWithPath: spoolArgument, isDirectory: true)
+        let payload = drainStandardInput(limit: AgentHookEvent.maximumPayloadBytes)
+        let environment = ProcessInfo.processInfo.environment
+        guard AgentTrackingPaths.isSpoolDirectory(spool) else { return }
+        let entryName = AntigravityToolServerConfiguration.entryName(
+            for: AgentTrackingPaths.identity(forSpool: spool))
+        let output = GrokMessageNote(spool: spool).stopOutput(
+            payload: payload, environment: environment, entryName: entryName)
+        if !output.isEmpty {
+            HelperAlarm.printOnce(Array(output))
+        }
+        guard let payload,
+            !AgentHookHelperPolicy.ignoresEvents(environment: environment),
+            var event = try? AgentHookEvent(provider: .grok, payload: payload)
+        else { return }
+        event.ancestorProcessIDs = ProcessAncestry.parentChain(
+            limit: AgentHookEvent.maximumAncestors)
+        event.agentProcessID = agentProcessID(of: .grok)
+        try? AgentHookSpool.write(event, to: spool)
+    }
+
+    /// The PID of the nearest ancestor that is `provider`'s agent process
+    /// (`AgentHookHelperPolicy.isAgentProcessName`).
+    private static func agentProcessID(of provider: AgentHookProvider) -> Int32? {
+        ProcessAncestry.nearestAncestor(limit: AgentHookEvent.maximumAncestors) {
+            AgentHookHelperPolicy.isAgentProcessName($0, provider: provider)
+        }
+    }
+
     /// Antigravity's answer mode, after the pass-through was printed: writes
     /// the `PreToolUse` event with its request summary, only while Rafu holds
     /// the Antigravity watch lock (so no command reaches the spool while Rafu
@@ -175,6 +243,29 @@ enum AgentEventHelper {
             limit: AgentHookEvent.maximumAncestors)
         event.agentProcessID = ProcessAncestry.nearestAncestor(
             named: "agy", limit: AgentHookEvent.maximumAncestors)
+        try? AgentHookSpool.write(event, to: spool)
+    }
+
+    /// Grok Build's answer mode (`grok <spool> --answer`, a `PreToolUse`
+    /// entry): writes the event with its request summary, only while Rafu
+    /// holds the Grok Build watch lock, and exits. It prints nothing on every
+    /// path (for Grok no output is "no opinion"; a hook cannot approve a
+    /// call), never waits and never reads an answer: Rafu answers a `grok`
+    /// dialog by one key press in the terminal.
+    private static func writeGrokAnswerEvent(spool: URL) {
+        // Read all of stdin first, on every path, so `grok`'s write of a
+        // large `write` payload never meets a closed pipe.
+        let payload = drainStandardInput(limit: AgentHookEvent.maximumPayloadBytes)
+        let watch = AgentAnswerChannel(
+            directory: AgentTrackingPaths.grokAnswersDirectory(forSpool: spool))
+        guard
+            var event = AgentHookGrokInput.answerEvent(
+                payload: payload, watched: watch.isWatched,
+                environment: ProcessInfo.processInfo.environment)
+        else { return }
+        event.ancestorProcessIDs = ProcessAncestry.parentChain(
+            limit: AgentHookEvent.maximumAncestors)
+        event.agentProcessID = agentProcessID(of: .grok)
         try? AgentHookSpool.write(event, to: spool)
     }
 

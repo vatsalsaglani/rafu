@@ -17,6 +17,7 @@ final class AgentHistoryStore {
     nonisolated static let showsClaudeCodeKey = "agentHistory.showClaudeCode"
     nonisolated static let showsCodexKey = "agentHistory.showCodex"
     nonisolated static let showsAntigravityKey = "agentHistory.showAntigravity"
+    nonisolated static let showsGrokBuildKey = "agentHistory.showGrokBuild"
 
     enum Phase: Equatable {
         case idle
@@ -50,6 +51,9 @@ final class AgentHistoryStore {
     var showsAntigravity: Bool {
         defaults.object(forKey: Self.showsAntigravityKey) as? Bool ?? true
     }
+    var showsGrokBuild: Bool {
+        defaults.object(forKey: Self.showsGrokBuildKey) as? Bool ?? true
+    }
     var isScanning: Bool { phase == .scanning }
 
     /// The first show of a History navigator, or a re-show after a while.
@@ -64,7 +68,7 @@ final class AgentHistoryStore {
         scanTask?.cancel()
         let options = AgentHistoryScanner.Options(
             locations: locations, includesClaudeCode: showsClaudeCode, includesCodex: showsCodex,
-            includesAntigravity: showsAntigravity)
+            includesAntigravity: showsAntigravity, includesGrokBuild: showsGrokBuild)
         phase = .scanning
         let scanner = scanner
         scanTask = Task { [weak self] in

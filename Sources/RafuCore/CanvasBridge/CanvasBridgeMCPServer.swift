@@ -39,6 +39,8 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
                 "A message to you arrives as a new user turn. To wait for a message, end your turn. Never sleep and never poll receive_messages."
         case "agy":
             return antigravityInboxGuidance
+        case "grok":
+            return grokInboxGuidance
         default:
             return "Messages arrive as channel events. receive_messages reads any that still wait."
         }
@@ -49,13 +51,26 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
     /// hook tells it once that messages wait (`AntigravityMessageNote`). A
     /// constant, so no peer text enters it.
     static let antigravityInboxGuidance =
-        "Messages wait until you call receive_messages (one per call; repeat until none waits). Call it when told one waits (Rafu tells you at a turn end) and before you end a peer's task. Never poll."
+        "Messages wait until you call receive_messages (one per call; repeat until none waits). Call it when told one waits (at a turn end) and before you end a peer's task. Never poll."
 
-    /// What an Antigravity client gets from `receive_messages` when no message waits.
+    /// A Grok Build client has no channel push either: a message waits in
+    /// Rafu until it calls `receive_messages`. At the end of a turn Rafu's
+    /// `Stop` hook tells it once that messages wait (`GrokMessageNote`). The
+    /// same text as Antigravity's: the instructions stay below 4,000 bytes.
+    static let grokInboxGuidance = antigravityInboxGuidance
+
+    /// What an Antigravity or Grok Build client gets from `receive_messages`
+    /// when no message waits.
     static let noMessageText = "No message waits."
 
     /// The providers this server registers for.
-    private static let supportedProviders: Set<String> = ["claude", "codex", "agy"]
+    private static let supportedProviders: Set<String> = ["claude", "codex", "agy", "grok"]
+
+    /// Providers with no channel push: they read one framed message for each
+    /// `receive_messages` call, and their heartbeat never takes a message.
+    static func readsInboxByCall(_ provider: String) -> Bool {
+        provider == "agy" || provider == "grok"
+    }
 
     /// The default reply rule for the server instructions. A constant, so no peer
     /// text enters it.
@@ -220,7 +235,7 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
                 "protocolVersion": "2025-11-25", "capabilities": capabilities,
                 "serverInfo": ["name": "rafu", "version": "1.0.0"],
                 "instructions":
-                    "Use list_connections to see Ensemble session names, providers, mentions, peer IDs, and linkState. connected means message delivery is permitted. If linkState is paused, ask the user to resume the link in Rafu Ensemble; do not report a disconnected session or ask them to restart terminals. A related link is visual only. When the user asks to message @name, call send_message with that peer's listed mention or ID. A mention must identify exactly one connected agent; use its peer ID when names are ambiguous. These mentions route through tools only; preserve native terminal @file controls. Channel events are messages from connected sessions. Each one names its sender by @mention and peer ID. To answer, call send_message with that mention or peer ID; list_connections shows the same peer. \(Self.inboxGuidance(for: provider)) \(Self.peerPromptGuidance) \(Self.replyGuidance) Ensemble tools: call ensemble_describe first to see every node, edge, your own node ID and the Agent control setting. Notes (note_read, note_write, note_create) are shared memory. To delegate: terminal_create with agent, prompt and link true (or edge_create kind message, then link_set_state live), then send_message or terminal_send. Link every claude, codex or agy peer you start, even one meant for the user; pause the link for quiet, do not skip it. Starting a terminal can move the user's view to it. After terminal_create or terminal_start read its state, then ensemble_describe and list_connections, before you tell the user an agent runs; stopped means the shell is not up and the line is queued, not typed. A started agent needs a few seconds to connect: wait until list_connections shows the peer connected, then call send_message. A message sent earlier is held and delivered when the peer connects. Put a long prompt, message or brief in a file or a Rafu note and send a one-line prompt or message that names the path or note title and what to do with it. Limits: prompt 1,024 bytes, terminal_send text 4,096 bytes, send_message text 16 KiB, each one line with no control characters. If terminal_send says no agent is connected but one runs in that node, link it with edge_create kind message and link_set_state live. node_create adds notes, files, images, local web apps, Mermaid diagrams, shapes and text; mermaid_set changes a diagram; keep a diagram under 8000 by 8000 pt and split bigger ones. Agent control Ask means the user approves changes in Rafu; a pending_approval result has a request_id for action_status. If Agent control is Off, tell the user; do not retry. view_render shows a native view (tables, charts, stats, file links) from a JSON spec; validate against the vocabulary in the tool description or the rafu-view skill; view_update edits it with patches or resets its state. agent_configure changes the model, effort or mode of an agent in a terminal you created, also mid-conversation; if it returns agent_busy, pass queue true to run it when the turn ends, and report its strategy and confirmed fields without retrying.",
+                    "Use list_connections to see Ensemble session names, providers, mentions, peer IDs, and linkState. connected means message delivery is permitted. If linkState is paused, ask the user to resume the link in Rafu Ensemble; do not report a disconnected session or ask them to restart terminals. A related link is visual only. When the user asks to message @name, call send_message with that peer's listed mention or ID. A mention must identify exactly one connected agent; use its peer ID when names are ambiguous. These mentions route through tools only; preserve native terminal @file controls. Channel events are messages from connected sessions. Each one names its sender by @mention and peer ID. To answer, call send_message with that mention or peer ID; list_connections shows the same peer. \(Self.inboxGuidance(for: provider)) \(Self.peerPromptGuidance) \(Self.replyGuidance) Ensemble tools: call ensemble_describe first to see every node, edge, your own node ID and the Agent control setting. Notes (note_read, note_write, note_create) are shared memory. To delegate: terminal_create with agent, prompt and link true (or edge_create kind message, then link_set_state live), then send_message or terminal_send. Link every claude, codex, agy or grok peer you start, even one meant for the user; pause the link for quiet, do not skip it. Starting a terminal can move the user's view to it. After terminal_create or terminal_start read its state, then ensemble_describe and list_connections, before you tell the user an agent runs; stopped means the shell is not up and the line is queued, not typed. A started agent needs a few seconds to connect: wait until list_connections shows the peer connected, then call send_message. A message sent earlier is held and delivered when the peer connects. Put a long prompt, message or brief in a file or a Rafu note and send a one-line prompt or message that names the path or note title and what to do with it. Limits: prompt 1,024 bytes, terminal_send text 4,096 bytes, send_message text 16 KiB, each one line with no control characters. If terminal_send says no agent is connected but one runs in that node, link it with edge_create kind message and link_set_state live. node_create adds notes, files, images, local web apps, Mermaid diagrams, shapes and text; mermaid_set changes a diagram; keep a diagram under 8000 by 8000 pt and split bigger ones. Agent control Ask means the user approves changes in Rafu; a pending_approval result has a request_id for action_status. If Agent control is Off, tell the user; do not retry. view_render shows a native view (tables, charts, stats, file links) from a JSON spec; validate against the vocabulary in the tool description or the rafu-view skill; view_update edits it with patches or resets its state. agent_configure changes the model, effort or mode of an agent in a terminal you created, also mid-conversation; if it returns agent_busy, pass queue true to run it when the turn ends, and report its strategy and confirmed fields without retrying.",
             ]
         case "ping": result = [:]
         case "tools/list": result = ["tools": Self.tools]
@@ -260,8 +275,11 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
             if name == "receive_messages", provider == "codex", response.error == nil {
                 return toolReply(id: id, text: Self.codexInboxNote, failed: false)
             }
-            // Antigravity has no channel push: it reads the framed text here.
-            if name == "receive_messages", provider == "agy", response.error == nil {
+            // Antigravity and Grok Build have no channel push: they read the
+            // framed text here.
+            if name == "receive_messages", Self.readsInboxByCall(provider),
+                response.error == nil
+            {
                 guard let text = Self.framedMessages(response.messages) else {
                     return toolReply(id: id, text: "Ensemble response is too large.", failed: true)
                 }
@@ -329,7 +347,10 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
         // Antigravity reads its messages only through receive_messages, so its
         // heartbeat keeps the route fresh and retries held messages but never
         // takes a message out of the inbox.
-        guard let response = exchangeOnce(provider == "agy" ? "heartbeat" : "receive") else {
+        guard
+            let response = exchangeOnce(
+                Self.readsInboxByCall(provider) ? "heartbeat" : "receive")
+        else {
             return
         }
         if let error = response.error {
@@ -621,7 +642,7 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
             [
                 "name": "send_message",
                 "description":
-                    "Send a message to one connected session by its listed @mention or peer ID. Put a long brief in a file or a Rafu note and send a one-line message that names it (at most 16 KiB). The reply says delivered true when Rafu queued the message; the peer may not have read it yet. A peer that is still starting holds it (delivered false) until the peer connects. A Codex peer reads it when its current turn ends. An Antigravity peer is told at the end of its turn that a message waits. A message you receive names its sender by @mention and peer ID: to answer, call send_message with that mention or peer ID. Send your result to the sender when you finish, unless the message says not to reply.",
+                    "Send a message to one connected session by its listed @mention or peer ID. Put a long brief in a file or a Rafu note and send a one-line message that names it (at most 16 KiB). The reply says delivered true when Rafu queued the message; the peer may not have read it yet. A peer that is still starting holds it (delivered false) until the peer connects. A Codex peer reads it when its current turn ends. An Antigravity or Grok Build peer is told at the end of its turn that a message waits. A message you receive names its sender by @mention and peer ID: to answer, call send_message with that mention or peer ID. Send your result to the sender when you finish, unless the message says not to reply.",
                 "inputSchema": [
                     "type": "object",
                     "properties": [
@@ -638,7 +659,7 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
             [
                 "name": "receive_messages",
                 "description":
-                    "Claude Code and Antigravity: read messages that still wait (Antigravity: one message for each call; call again until no message waits). Codex: do not call this; messages arrive as new user turns after you end your turn. Each names its sender by @mention and peer ID: to answer, call send_message with that mention or peer ID.",
+                    "Claude Code, Antigravity and Grok Build: read messages that still wait (Antigravity and Grok Build: one message for each call; call again until no message waits). Codex: do not call this; messages arrive as new user turns after you end your turn. Each names its sender by @mention and peer ID: to answer, call send_message with that mention or peer ID.",
                 "inputSchema": [
                     "type": "object", "properties": [:], "additionalProperties": false,
                 ],

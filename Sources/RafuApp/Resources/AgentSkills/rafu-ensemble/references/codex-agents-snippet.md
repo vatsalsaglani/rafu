@@ -13,7 +13,7 @@ Ensemble. Call `ensemble_describe` first. Respect its `agent_control` value:
 `pending_approval` result has a `request_id` for `action_status`); `allow`
 means changes run at once. To delegate: `terminal_create` with `agent`,
 `prompt` and `link: true` (or `edge_create` kind `message`, then
-`link_set_state` live), then `send_message`. Link every claude, codex or agy peer
+`link_set_state` live), then `send_message`. Link every claude, codex, agy or grok peer
 you start, even one meant for the user; pause the link for quiet, do not skip
 it. After `terminal_create` or `terminal_start` read the result `state`, then
 `ensemble_describe` and `list_connections`, before you tell the user an agent

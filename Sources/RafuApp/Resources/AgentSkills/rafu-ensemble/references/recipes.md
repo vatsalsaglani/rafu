@@ -27,7 +27,7 @@ A received message starts with `Ensemble message from @codex-review (peer id
 returns Held, do not repeat it; `list_connections` shows `pending` and, after
 5 minutes, `lastDelivery`. A Codex receiver takes the message when its current
 turn ends; if it waits idle at its prompt and does not answer, start it with
-`terminal_send`. An Antigravity (`agy`) receiver reads the message only when it
+`terminal_send`. An Antigravity (`agy`) or Grok Build (`grok`) receiver reads the message only when it
 calls `receive_messages`; tell an idle one with `terminal_send` to read its
 Ensemble messages. When you finish the work a message asks for, send the result
 to the sender with `send_message`; do not reply only when the message says not

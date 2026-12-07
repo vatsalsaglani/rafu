@@ -231,7 +231,10 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
     #expect(
         CanvasAgentLaunch.argv(agent: "claude", prompt: "Line 1\nLine 2")
             == ["claude", "Line 1 Line 2"])
-    #expect(CanvasAgentLaunch.argv(agent: "cursor", prompt: nil) == ["cursor-agent"])
+    #expect(CanvasAgentLaunch.argv(agent: "grok", prompt: nil) == ["grok"])
+    // Grok Build took the place of the Cursor CLI: the old names are gone.
+    #expect(CanvasAgentLaunch.argv(agent: "cursor", prompt: nil) == nil)
+    #expect(CanvasAgentLaunch.argv(agent: "cursor-agent", prompt: nil) == nil)
     #expect(CanvasAgentLaunch.argv(agent: "gemini", prompt: "x") == nil)
     #expect(CanvasAgentLaunch.argv(agent: "sh", prompt: nil) == nil)
 }
@@ -285,7 +288,7 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
     #expect(withModel.effort == "high")
     #expect(
         throws: CanvasAgentToolError.invalidArgumentReason(
-            key: "model", reason: "model and effort need agent claude, codex or agy")
+            key: "model", reason: "model and effort need agent claude, codex, agy or grok")
     ) {
         try CanvasAgentToolCall.parse(
             tool: "terminal_create", arguments: ["agent": "gemini", "model": "gemini-pro"])
@@ -303,13 +306,37 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
     }
 }
 
-@Test func onlyClaudeCodexAndAntigravityAttachToTheBridge() {
-    for agent in ["claude", "codex", "agy", "antigravity"] {
+@Test func onlyClaudeCodexAntigravityAndGrokAttachToTheBridge() {
+    for agent in ["claude", "codex", "agy", "antigravity", "grok"] {
         #expect(CanvasAgentLaunch.attachesToBridge(agent))
     }
-    for agent in ["gemini", "opencode", "cursor", "kimi", "cline", "unknown"] {
+    for agent in ["gemini", "opencode", "kimi", "cline", "unknown", "cursor", "cursor-agent"] {
         #expect(!CanvasAgentLaunch.attachesToBridge(agent))
     }
+}
+
+/// `grok [PROMPT]` stays interactive; `-m <id>` and `--effort <level>` at the
+/// start. `agent_configure` stays off for Grok Build.
+@Test func grokLaunchTakesAPositionalPromptModelAndEffort() throws {
+    #expect(CanvasAgentLaunch.acceptsPrompt("grok"))
+    #expect(CanvasAgentLaunch.argv(agent: "grok", prompt: "fix it") == ["grok", "fix it"])
+    #expect(
+        CanvasAgentLaunch.argv(
+            agent: "grok", prompt: "fix it", model: "grok-4.7", effort: "xhigh")
+            == ["grok", "-m", "grok-4.7", "--effort", "xhigh", "fix it"])
+    #expect(CanvasAgentLaunch.argv(agent: "grok", prompt: nil, model: nil, effort: "max") == nil)
+    let call = try CanvasAgentToolCall.parse(
+        tool: "terminal_create",
+        arguments: ["agent": "grok", "prompt": "Fix tests", "model": "grok-4.7", "effort": "high"])
+    #expect(call.agent == "grok")
+    #expect(
+        throws: CanvasAgentToolError.invalidArgumentReason(
+            key: "effort", reason: "Grok Build starts with effort low, medium, high, xhigh")
+    ) {
+        try CanvasAgentToolCall.parse(
+            tool: "terminal_create", arguments: ["agent": "grok", "effort": "max"])
+    }
+    #expect(CanvasAgentConfigureAgent(agent: "grok") == nil)
 }
 
 @Test func typedLineIsBoundedInBytesNotScalars() throws {
@@ -592,7 +619,8 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
 @Test func agentLaunchRecognisesAKnownAgentProgram() {
     #expect(CanvasAgentLaunch.agent(forCommand: ["claude", "--resume"]) == "claude")
     #expect(CanvasAgentLaunch.agent(forCommand: ["/opt/homebrew/bin/codex"]) == "codex")
-    #expect(CanvasAgentLaunch.agent(forCommand: ["cursor-agent"]) == "cursor-agent")
+    #expect(CanvasAgentLaunch.agent(forCommand: ["grok"]) == "grok")
+    #expect(CanvasAgentLaunch.agent(forCommand: ["cursor-agent"]) == nil)
     #expect(CanvasAgentLaunch.agent(forCommand: ["swift", "test"]) == nil)
     #expect(CanvasAgentLaunch.agent(forCommand: []) == nil)
 }

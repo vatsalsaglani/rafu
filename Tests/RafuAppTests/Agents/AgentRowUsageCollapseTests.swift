@@ -34,7 +34,7 @@ struct AgentRowUsageCollapseTests {
     }
 
     @Test func anAgentWithNoUsageHasNoAccountAndNoRing() {
-        for cli in [ConductorCLIID.openCode, .cline, .kimi, .geminiCLI, .cursor] {
+        for cli in [ConductorCLIID.openCode, .cline, .kimi, .geminiCLI] {
             let account = AgentRowUsage.account(for: cli)
             #expect(account == nil)
             #expect(!AgentRowUsage.agentRowShowsRings(account: account, isExpanded: false))

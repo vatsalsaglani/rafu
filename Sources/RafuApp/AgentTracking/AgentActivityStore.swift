@@ -30,6 +30,12 @@ final class AgentActivityStore {
     /// Whether Antigravity's answer hook (`PreToolUse`) is installed, as last
     /// seen.
     static let antigravityAnswersConnectedKey = "agentTrackingAntigravityAnswersConnected"
+    /// The person's setting "Answer Grok Build permission requests from Up
+    /// next". Off by default.
+    static let grokAnswersEnabledKey = "agentTrackingGrokAnswersEnabled"
+    /// Whether Grok Build's answer hook (`PreToolUse`) is installed, as last
+    /// seen.
+    static let grokAnswersConnectedKey = "agentTrackingGrokAnswersConnected"
     /// The clock ticks this often while sessions exist, to age states.
     static let clockInterval: Duration = .seconds(30)
     /// Bounds one drain call; the next spool change or tick continues.
@@ -51,6 +57,11 @@ final class AgentActivityStore {
     private(set) var antigravityAnswersEnabled: Bool
     /// Antigravity's answer hook is in its hooks file (a separate Connect).
     private(set) var antigravityAnswersConnected: Bool
+    /// The Grok Build switch. Off by default; on its own it installs nothing.
+    private(set) var grokAnswersEnabled: Bool
+    /// Grok Build's answer hook is in Rafu's Grok hook file (a separate
+    /// Connect).
+    private(set) var grokAnswersConnected: Bool
     /// Bumped only when `markReplyRead` actually acknowledges a reply, so an
     /// Ensemble card's `.onChange` has something to key off without ticking
     /// on every no-op call (every tab-selection sync calls `markReplyRead`).
@@ -89,6 +100,10 @@ final class AgentActivityStore {
     /// key press. Holds its own watch lock only while `wantsAnswerWatch` is
     /// true for Antigravity.
     @ObservationIgnored let antigravityAnswers: AntigravityRequestCoordinator
+    /// Answers Grok Build permission questions and single-choice questions
+    /// from Up next by one checked key press. Holds its own watch lock only
+    /// while `wantsAnswerWatch` is true for Grok Build.
+    @ObservationIgnored let grokAnswers: GrokRequestCoordinator
     /// Whether a process id still names a running process. Antigravity has
     /// no session-end event, so its session ends when the `agy` process is
     /// gone. A test seam; the default is one `kill(pid, 0)`.
@@ -102,6 +117,7 @@ final class AgentActivityStore {
         agentRequests: AgentRequestStore = .shared,
         terminals: (@MainActor () -> [AgentTerminalCandidate])? = nil,
         antigravityTerminals: AntigravityRequestCoordinator.Terminals? = nil,
+        grokTerminals: GrokRequestCoordinator.Terminals? = nil,
         isProcessAlive: @escaping (Int32) -> Bool = AgentActivityStore.processExists
     ) {
         self.paths = paths
@@ -113,6 +129,8 @@ final class AgentActivityStore {
         claudeAnswersConnected = defaults.bool(forKey: Self.claudeAnswersConnectedKey)
         antigravityAnswersEnabled = defaults.bool(forKey: Self.antigravityAnswersEnabledKey)
         antigravityAnswersConnected = defaults.bool(forKey: Self.antigravityAnswersConnectedKey)
+        grokAnswersEnabled = defaults.bool(forKey: Self.grokAnswersEnabledKey)
+        grokAnswersConnected = defaults.bool(forKey: Self.grokAnswersConnectedKey)
         claudeAnswers = ClaudePermissionAnswerCoordinator(
             channel: AgentAnswerChannel(spool: paths.spool),
             requests: agentRequests,
@@ -121,6 +139,11 @@ final class AgentActivityStore {
             channel: AgentAnswerChannel(directory: paths.antigravityAnswers),
             requests: agentRequests,
             terminals: antigravityTerminals ?? Self.liveAntigravityTerminals,
+            isProcessAlive: isProcessAlive)
+        grokAnswers = GrokRequestCoordinator(
+            channel: AgentAnswerChannel(directory: paths.grokAnswers),
+            requests: agentRequests,
+            terminals: grokTerminals ?? Self.liveGrokTerminals,
             isProcessAlive: isProcessAlive)
     }
 
@@ -150,6 +173,27 @@ final class AgentActivityStore {
                 },
                 sendDigit: { [weak controller] digit in
                     controller?.sendAnswerDigit(digit) ?? false
+                })
+        }
+    }
+
+    /// Every live terminal, as the Grok Build coordinator reads it. The
+    /// screen is read and a digit is typed only through these closures; the
+    /// digit goes only to a terminal whose agent is still `grok`.
+    static func liveGrokTerminals() -> [GrokRequestCoordinator.Terminal] {
+        liveControllers().map { controller in
+            let inputs = [controller.lastUserKeyDate, controller.lastProgramInputDate]
+            return GrokRequestCoordinator.Terminal(
+                candidate: candidate(controller),
+                runsGrok: controller.hasLiveProcess
+                    && controller.observedAgentProvider == .grokBuild,
+                status: controller.antigravityStatus,
+                lastInput: inputs.compactMap { $0 }.max(),
+                readScreen: { [weak controller] in
+                    controller?.recentOutputLines(maxLines: 1_000, fullViewport: true)
+                },
+                sendDigit: { [weak controller] digit in
+                    controller?.sendAnswerDigit(digit, expecting: .grokBuild) ?? false
                 })
         }
     }
@@ -201,12 +245,14 @@ final class AgentActivityStore {
     func stopAnswering() {
         claudeAnswers.stop()
         antigravityAnswers.stop()
+        grokAnswers.stop()
     }
 
-    /// A terminal accepted an Antigravity status report or dropped its
-    /// status (`WorkspaceTerminalController.onAntigravityStatus`).
+    /// A terminal accepted an Antigravity or Grok Build status report or
+    /// dropped its status (`WorkspaceTerminalController.onAntigravityStatus`).
     func noteAntigravityStatus(controllerID: UUID) {
         antigravityAnswers.statusChanged(controllerID: controllerID)
+        grokAnswers.statusChanged(controllerID: controllerID)
     }
 
     // MARK: - Answering Claude Code requests
@@ -249,6 +295,20 @@ final class AgentActivityStore {
         updateAnswerWatch()
     }
 
+    /// The Grok Build switch.
+    func setGrokAnswersEnabled(_ enabled: Bool) {
+        grokAnswersEnabled = enabled
+        defaults.set(enabled, forKey: Self.grokAnswersEnabledKey)
+        updateAnswerWatch()
+    }
+
+    /// Records a Connect or Disconnect of Grok Build's answer hook.
+    func setGrokAnswersConnected(_ connected: Bool) {
+        grokAnswersConnected = connected
+        defaults.set(connected, forKey: Self.grokAnswersConnectedKey)
+        updateAnswerWatch()
+    }
+
     private func updateAnswerWatch() {
         let watching = isStarted && watcher != nil
         claudeAnswers.setWatching(
@@ -264,6 +324,12 @@ final class AgentActivityStore {
                 enabled: antigravityAnswersEnabled,
                 answerEntryConnected: antigravityAnswersConnected,
                 claudeConnected: connectedProviders.contains(.agy)))
+        grokAnswers.setWatching(
+            Self.wantsAnswerWatch(
+                watching: watching,
+                enabled: grokAnswersEnabled,
+                answerEntryConnected: grokAnswersConnected,
+                claudeConnected: connectedProviders.contains(.grok)))
     }
 
     /// Records a Connect or Disconnect from Settings, then starts or stops
@@ -332,6 +398,7 @@ final class AgentActivityStore {
         // spool order. Also runs on each clock tick, to expire requests.
         claudeAnswers.handle(events)
         antigravityAnswers.handle(events)
+        grokAnswers.handle(events)
         updateClock()
         if !endedTurns.isEmpty {
             lastEndedTurnSessions = endedSessions
@@ -392,17 +459,20 @@ final class AgentActivityStore {
 
     /// The live session that runs in `controller`, if any.
     ///
-    /// An Antigravity session reads with the terminal's newest OSC 7501
-    /// status laid over it (`AntigravityStatusOverlay`), while `agy` is the
-    /// terminal's agent, so every surface (notch, Up next, node header,
+    /// An Antigravity or Grok Build session reads with the terminal's newest
+    /// OSC 7501 status laid over it (`AntigravityStatusOverlay`), while the
+    /// program that sent it is the terminal's agent, so every surface (notch,
+    /// Up next, node header,
     /// `agent_configure`) shows one state.
     func trackedSession(for controller: WorkspaceTerminalController) -> TrackedAgentSession? {
         guard !sessions.isEmpty, controller.hasLiveProcess,
             let session = AgentTerminalMatcher.session(
                 for: Self.candidate(controller), in: sessions)
         else { return nil }
-        guard session.provider == .agy, let snapshot = controller.antigravityStatus,
-            controller.observedAgentProvider == .antigravity
+        guard let snapshot = controller.antigravityStatus,
+            session.provider == AntigravityStatusOverlay.provider(of: snapshot.status.app),
+            controller.observedAgentProvider
+                == WorkspaceTerminalController.agent(reporting: snapshot.status.app)
         else { return session }
         return AntigravityStatusOverlay.apply(snapshot.status, to: session)
     }

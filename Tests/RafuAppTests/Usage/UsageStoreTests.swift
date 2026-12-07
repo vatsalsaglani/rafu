@@ -405,7 +405,7 @@ func rosterConnectAffordances() {
     let expected: [UsageProviderID: UsageConnectAffordance] = [
         .claude: .externalCredential, .codex: .externalCredential,
         .cursor: .localSession, .antigravity: .localSession,
-        .geminiCLI: .localSession, .kimi: .localSession,
+        .geminiCLI: .localSession, .kimi: .localSession, .grokBuild: .localSession,
     ]
     for descriptor in UsageProviderRegistry.all {
         #expect(

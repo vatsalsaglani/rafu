@@ -162,6 +162,8 @@ private struct UsageProviderBrandIcon: View {
         Group {
             if let cli = Self.cli(for: providerID) {
                 AgentIconView(cli: cli, size: size)
+            } else if providerID == .cursor {
+                FileIconView(icon: ConductorCLIIcons.cursorEditor, size: size, isAgentMark: true)
             } else {
                 Image(systemName: "gauge.medium")
                     .font(.system(size: size * 0.8))
@@ -180,7 +182,7 @@ private struct UsageProviderBrandIcon: View {
         case .cline: .cline
         case .kimi: .kimi
         case .geminiCLI: .geminiCLI
-        case .cursor: .cursor
+        case .grokBuild: .grokBuild
         case .antigravity: .antigravity
         default: nil
         }

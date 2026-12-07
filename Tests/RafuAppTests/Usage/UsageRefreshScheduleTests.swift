@@ -231,7 +231,7 @@ struct UsageRefreshScheduleTests {
     func providerMapping() {
         #expect(UsageRefreshTrigger.usageProvider(for: .claude) == .claude)
         #expect(UsageRefreshTrigger.usageProvider(for: .codex) == .codex)
-        #expect(UsageRefreshTrigger.usageProvider(for: .cursor) == .cursor)
+        #expect(UsageRefreshTrigger.usageProvider(for: .grok) == .grokBuild)
     }
 
     @Test("Turn-end accounts collect until the next read starts, also during a read")

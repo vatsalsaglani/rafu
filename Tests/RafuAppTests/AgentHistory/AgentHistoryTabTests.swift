@@ -116,6 +116,35 @@ struct AgentHistoryTabTests {
         #expect(!message.contains("/tmp"))
     }
 
+    @Test("A Grok Build session with no transcript file shows the notice, not a failure")
+    func grokSessionWithoutTranscript() async throws {
+        let summary = AgentHistorySessionSummary(
+            key: AgentHistorySessionKey(provider: .grokBuild, sessionID: "grok-1"),
+            title: "No file yet", projectPath: "/tmp/agent-history-project", startedAt: nil,
+            updatedAt: nil, gitBranch: nil, messageCount: 0, isMessageCountEstimated: false,
+            fileURL: URL(fileURLWithPath: "/tmp/rafu-missing-\(UUID().uuidString)/meta.json"),
+            fileSize: 10, modificationDate: Date(timeIntervalSince1970: 0))
+        let model = AgentTranscriptModel(summary: summary)
+        model.load()
+        await model.loadTask?.value
+        #expect(model.phase == .loaded)
+        #expect(model.visibleItems.isEmpty)
+        #expect(
+            model.transcript?.notice
+                == "Grok Build has no transcript on disk for this session. Resume it to read it.")
+    }
+
+    @Test("Grok Build history is on by default and follows its Settings key")
+    func grokHistoryKey() throws {
+        let suite = TestDefaultsSuite.name("dev.rafu.agent-history-grok")
+        defer { TestDefaultsSuite.remove(suite) }
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let store = AgentHistoryStore(defaults: defaults)
+        #expect(store.showsGrokBuild)
+        defaults.set(false, forKey: AgentHistoryStore.showsGrokBuildKey)
+        #expect(!store.showsGrokBuild)
+    }
+
     @Test("Show Agent History selects the History mode and can request search focus")
     func showAgentHistory() async throws {
         try await withWorkspace { session in

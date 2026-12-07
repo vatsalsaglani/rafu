@@ -74,7 +74,7 @@ private struct AgentHandoffForm: View {
         Form {
             Section("Agent") {
                 RafuSegmentedPicker(
-                    items: AgentHistoryProvider.allCases, selection: $model.target,
+                    items: AgentHistoryProvider.handoffTargets, selection: $model.target,
                     fillsWidth: true
                 ) { $0.displayName }
                 .accessibilityLabel("Target agent")
@@ -385,7 +385,7 @@ struct AgentHandoffMenuItems: View {
     let summary: AgentHistorySessionSummary
 
     var body: some View {
-        ForEach(AgentHistoryProvider.allCases, id: \.self) { target in
+        ForEach(AgentHistoryProvider.handoffTargets, id: \.self) { target in
             Button("Continue in \(target.displayName)…", systemImage: "arrow.turn.up.right") {
                 session.presentAgentHandoff(summary, target: target)
             }
@@ -418,9 +418,9 @@ struct AgentHandoffCardMenuItems: View {
         }
     }
 
-    /// Every provider except the card's own, in `allCases` order.
+    /// Every hand-off target except the card's own, in menu order.
     nonisolated static func targets(for source: AgentHistoryProvider) -> [AgentHistoryProvider] {
-        AgentHistoryProvider.allCases.filter { $0 != source }
+        AgentHistoryProvider.handoffTargets.filter { $0 != source }
     }
 
     /// Known only after History loaded once; before that the click loads it.

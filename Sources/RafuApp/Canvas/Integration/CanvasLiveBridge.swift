@@ -243,7 +243,7 @@ final class CanvasLiveBridge {
                 // reaches here, so PATH order after the user's own startup files
                 // is not guaranteed the way it is for every other shell.
                 notice =
-                    "Agent links are on. If your startup files change PATH, the claude, codex and agy commands can start without Rafu."
+                    "Agent links are on. If your startup files change PATH, the claude, codex, agy and grok commands can start without Rafu."
             }
             revision &+= 1
             return launch
@@ -402,8 +402,8 @@ final class CanvasLiveBridge {
             else { continue }
             result[place.card.id] = CanvasLinkEndpointStatus.withToolsCheck(
                 Self.status(of: endpoint, at: current),
-                runsAntigravity: controller.observedAgentProvider == .antigravity,
-                antigravityTools: AgentIntegrationStatusStore.shared.tools.status)
+                toolEntry: AgentIntegrationStatusStore.shared.toolStatus(
+                    for: controller.observedAgentProvider))
         }
         return result
     }
@@ -459,7 +459,7 @@ final class CanvasLiveBridge {
             return endpoint.suspensionReason.status
         }
         guard endpoint.clientID != nil, now().timeIntervalSince(endpoint.lastSeen) < 15 else {
-            return "Run claude, codex or agy to connect"
+            return "Run claude, codex, agy or grok to connect"
         }
         if endpoint.provider == "codex", endpoint.threadID == nil {
             return "Codex: ask it to list Ensemble connections"
@@ -467,15 +467,24 @@ final class CanvasLiveBridge {
         switch endpoint.provider {
         case "claude": return "Claude connected"
         case "agy": return "Antigravity connected"
+        case "grok": return "Grok Build connected"
         default: return "Codex connected"
         }
     }
 
     /// Providers whose messages wait in the terminal's inbox: Claude Code
-    /// (channel push, plus `receive_messages`) and Antigravity (only
-    /// `receive_messages`). Codex takes each message as a new turn.
+    /// (channel push, plus `receive_messages`), Antigravity and Grok Build
+    /// (only `receive_messages`). Codex takes each message as a new turn.
     private static func usesInbox(_ provider: String?) -> Bool {
-        provider == "claude" || provider == "agy"
+        provider == "claude" || receivesTurnEndNote(provider)
+    }
+
+    /// Providers with no channel push that learn at a turn end that messages
+    /// wait (a one-shot marker for the `Stop` hook) and may get a typed line
+    /// at an idle prompt: Antigravity (`agy`) and Grok Build (`grok`). The
+    /// marker name is the token hash, so the two cannot collide.
+    static func receivesTurnEndNote(_ provider: String?) -> Bool {
+        provider == "agy" || provider == "grok"
     }
 
     private static let unregistered = CanvasBridgeResponse(
@@ -684,7 +693,7 @@ final class CanvasLiveBridge {
             return handleApproval(request, controllerID: controller.id, source: source)
         }
         if request.operation == "register" {
-            guard ["claude", "codex", "agy"].contains(request.provider) else {
+            guard ["claude", "codex", "agy", "grok"].contains(request.provider) else {
                 return .init(error: "Unsupported session provider.")
             }
             if request.provider == "codex", request.endpoint != nil || request.executable != nil {
@@ -917,7 +926,9 @@ final class CanvasLiveBridge {
             target.inbox.append(message)
             endpoints[targetToken] = target
             sentAt.append(now())
-            if target.provider == "agy", wasArmed, armedTokens.contains(targetToken) {
+            if Self.receivesTurnEndNote(target.provider), wasArmed,
+                armedTokens.contains(targetToken)
+            {
                 messageNotes?.arm(targetToken)
             }
             return .accepted
@@ -964,11 +975,12 @@ final class CanvasLiveBridge {
             // the text covers both cases.
             text +=
                 " Codex takes it as a new turn when its current turn ends. If Codex waits idle at its prompt and does not start, start it with terminal_send."
-        } else if endpoints.values.contains(where: {
-            $0.controller?.id == route.target && $0.provider == "agy"
+        } else if let peer = endpoints.values.first(where: {
+            $0.controller?.id == route.target && Self.receivesTurnEndNote($0.provider)
         }) {
+            let name = peer.provider == "grok" ? "A Grok Build" : "An Antigravity"
             text +=
-                " An Antigravity peer is told at the end of its turn that a message waits, and reads it with receive_messages. If it waits idle at its prompt, the user can deliver it from Rafu, or tell it with terminal_send to read its Ensemble messages."
+                " \(name) peer is told at the end of its turn that a message waits, and reads it with receive_messages. If it waits idle at its prompt, the user can deliver it from Rafu, or tell it with terminal_send to read its Ensemble messages."
         }
         var delivery = CanvasAgentToolResult(message: text)
         delivery.delivered = true
@@ -1466,7 +1478,8 @@ final class CanvasLiveBridge {
         var tokens: Set<String> = []
         let current = now()
         for (token, endpoint) in endpoints {
-            guard endpoint.provider == "agy", !endpoint.inbox.isEmpty, !endpoint.suspended,
+            guard Self.receivesTurnEndNote(endpoint.provider), !endpoint.inbox.isEmpty,
+                !endpoint.suspended,
                 endpoint.clientID != nil,
                 current.timeIntervalSince(endpoint.lastSeen) < Self.routeFreshness,
                 let controller = endpoint.controller,

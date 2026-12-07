@@ -51,6 +51,19 @@ public struct AgentTrackingPaths: Equatable, Sendable {
             .appending(path: "answers-antigravity", directoryHint: .isDirectory)
     }
 
+    /// `AgentTracking/answers-grok/`: holds only the watch lock of Grok
+    /// Build's answer mode, as `antigravityAnswers` does for Antigravity.
+    /// Rafu holds it while it can answer `grok` requests; the helper writes
+    /// a `PreToolUse` event (with its request summary) only while it is
+    /// held. A `grok` answer is a key press: no answer file is written.
+    public var grokAnswers: URL { Self.grokAnswersDirectory(forSpool: spool) }
+
+    /// The Grok Build watch-lock folder that belongs to `spool`.
+    public static func grokAnswersDirectory(forSpool spool: URL) -> URL {
+        spool.deletingLastPathComponent()
+            .appending(path: "answers-grok", directoryHint: .isDirectory)
+    }
+
     /// `AgentTracking/messages-antigravity/`: one empty marker file for each
     /// Ensemble terminal whose Antigravity agent has Ensemble messages that
     /// wait (0700 directory, 0600 files; `AntigravityMessageNote`). The

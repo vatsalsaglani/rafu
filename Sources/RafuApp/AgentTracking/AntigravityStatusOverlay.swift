@@ -10,10 +10,19 @@ nonisolated struct AntigravityStatusSnapshot: Equatable, Sendable {
     let receivedAt: Date
 }
 
-/// How Antigravity's terminal status changes the hook session that runs in
-/// the same terminal. `agy` has no permission-request or notification hook,
-/// so the terminal status is the only signal for "Needs you". Pure.
+/// How the terminal status of Antigravity or Grok Build changes the hook
+/// session that runs in the same terminal. `agy` has no permission-request or
+/// notification hook, so the terminal status is the only signal for "Needs
+/// you"; for `grok` it is the fastest one. Pure.
 nonisolated enum AntigravityStatusOverlay {
+    /// The hook provider whose sessions a report of `app` changes.
+    static func provider(of app: AntigravityTerminalStatus.App) -> AgentHookProvider {
+        switch app {
+        case .antigravity: .agy
+        case .grok: .grok
+        }
+    }
+
     /// What a new status raises in the terminal, or `nil`: a change into a
     /// question (`blocked`, not the sign-in check) is the program's signal
     /// ("Needs you"); a change into `done` is a finished turn. The sign-in
@@ -41,11 +50,15 @@ nonisolated enum AntigravityStatusOverlay {
     ///   finished.
     ///
     /// The sign-in check (`kind=auth`, sent once at each start) changes
-    /// nothing. A session of another provider is returned as is.
+    /// nothing. Grok Build's question card (`kind=question`) reads as needs
+    /// input. A status applies only to a session of the provider that sent
+    /// it (`agy` for `app=antigravity`, `grok` for `app=grok`); a session of
+    /// another provider is returned as is.
     static func apply(
         _ status: AntigravityTerminalStatus?, to session: TrackedAgentSession
     ) -> TrackedAgentSession {
-        guard session.provider == .agy, session.state != .ended, let status else {
+        guard let status, session.provider == provider(of: status.app), session.state != .ended
+        else {
             return session
         }
         switch status.state {
@@ -54,7 +67,7 @@ nonisolated enum AntigravityStatusOverlay {
             case .auth: return session
             case .permission:
                 return session.overlaying(state: .waitingForPermission, message: status.message)
-            case .other, nil:
+            case .question, .other, nil:
                 return session.overlaying(state: .needsInput, message: status.message)
             }
         case .working:

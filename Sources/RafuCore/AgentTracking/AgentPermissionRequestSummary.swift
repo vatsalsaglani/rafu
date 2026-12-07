@@ -401,6 +401,112 @@ public nonisolated struct AgentPermissionRequestSummary: Codable, Equatable, Sen
         return summary
     }
 
+    /// Grok Build's (`grok`) shell tool: `{command, description}`.
+    public static let grokCommandToolName = "run_terminal_command"
+    /// Grok Build's whole-file write: `{file_path, content}`.
+    public static let grokWriteToolName = "write"
+    /// Grok Build's question tool: `{title, questions: [{id, prompt,
+    /// options: [{id, label}]}]}`.
+    public static let grokQuestionToolName = "ask_user_question"
+
+    /// The summary of one Grok Build `PreToolUse`, of any class. The input
+    /// shapes are the ones checked live with `grok` 2.0.13; an input with any
+    /// other key, or one that Grok marked as cut (`toolInputTruncated`), is
+    /// incomplete, so Up next shows only "Open terminal". Every other tool is
+    /// `unclassified` with its name only.
+    ///
+    /// - `run_terminal_command`: the command and its description (Grok shows
+    ///   the description as the dialog title).
+    /// - `write`: the path and the whole content, as one overwrite.
+    /// - `ask_user_question`: each question with its id, prompt and option
+    ///   labels; single choice, no free text. The `title` is the header.
+    public static func classifyGrok(toolName: String?, toolInput: Any?, truncated: Bool)
+        -> AgentPermissionRequestSummary
+    {
+        guard let input = toolInput as? [String: Any] else { return unclassified(toolName) }
+        let keys = Set(input.keys)
+        switch toolName {
+        case grokCommandToolName:
+            guard let command = input["command"] as? String,
+                let summary = Self(
+                    command: command, description: input["description"] as? String,
+                    fileChanges: [],
+                    leavesSandbox: truncated || !keys.isSubset(of: ["command", "description"]))
+            else { return unclassified(toolName) }
+            return summary
+        case grokWriteToolName:
+            guard let path = input["file_path"] as? String,
+                let content = input["content"] as? String,
+                let summary = Self(
+                    command: nil, description: nil,
+                    fileChanges: [
+                        CanvasAgentRequest.FileChange(
+                            path: path, kind: .overwrite, body: content, isDiff: false)
+                    ],
+                    leavesSandbox: truncated || keys != ["file_path", "content"])
+            else { return unclassified(toolName) }
+            return summary
+        case grokQuestionToolName:
+            let read = readGrokQuestions(input)
+            guard !read.questions.isEmpty else { return unclassified(toolName) }
+            return Self(
+                classification: .questions, questions: read.questions,
+                complete: read.complete && !truncated)
+        default:
+            return unclassified(toolName)
+        }
+    }
+
+    /// The questions of an `ask_user_question` input. `complete` is false
+    /// for any key or form not in the checked shape. No questions when the
+    /// list is missing or two questions share an id.
+    private static func readGrokQuestions(_ input: [String: Any])
+        -> (questions: [CanvasAgentRequest.Question], complete: Bool)
+    {
+        let limits = CanvasAgentRequest.Limits.self
+        guard let raw = input["questions"] as? [Any], !raw.isEmpty else { return ([], false) }
+        let title = input["title"] as? String
+        var complete =
+            Set(input.keys).isSubset(of: ["title", "questions"]) && raw.count <= limits.questions
+            && (input["title"] == nil || title != nil)
+        var questions: [CanvasAgentRequest.Question] = []
+        for item in raw.prefix(limits.questions) {
+            guard let object = item as? [String: Any], let id = object["id"] as? String,
+                let prompt = object["prompt"] as? String
+            else {
+                complete = false
+                continue
+            }
+            let options = object["options"] as? [Any] ?? []
+            var understood =
+                Set(object.keys) == ["id", "prompt", "options"] && !options.isEmpty
+            var choices: [CanvasAgentRequest.Choice] = []
+            for option in options.prefix(limits.choices + 1) {
+                guard let option = option as? [String: Any],
+                    let label = option["label"] as? String,
+                    Set(option.keys).isSubset(of: ["id", "label"])
+                else {
+                    understood = false
+                    continue
+                }
+                choices.append(CanvasAgentRequest.Choice(label: label, detail: ""))
+            }
+            let cleanPrompt = CanvasAgentRequest.clean(
+                prompt, limit: limits.questionBytes, keepsLineBreaks: true)
+            questions.append(
+                CanvasAgentRequest.Question(
+                    id: id, header: title ?? "", text: prompt, choices: choices,
+                    terminalOnly: !understood || choices.count != options.count
+                        || cleanPrompt.altered))
+        }
+        // Two questions with one id cannot be told apart in an answer (and
+        // the summary decoder refuses them): only the tool name is kept.
+        if Set(questions.map(\.id)).count != questions.count { return ([], false) }
+        complete =
+            complete && questions.count == raw.count && !questions.contains(where: \.terminalOnly)
+        return (questions, complete)
+    }
+
     private static func read(toolName: String?, toolInput: Any?) -> Self? {
         guard let toolName else { return nil }
         switch classification(forToolName: toolName) {

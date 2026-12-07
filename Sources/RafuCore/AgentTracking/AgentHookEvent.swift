@@ -5,7 +5,12 @@ import Foundation
 public enum AgentHookProvider: String, Codable, CaseIterable, Sendable, Identifiable {
     case claude
     case codex
-    case cursor
+    /// xAI's Grok Build (`grok`). Its payload is mapped by
+    /// `AgentHookGrokInput`; Rafu writes its own hook file
+    /// (`AgentHookGrokConfiguration`). It took the place of the Cursor CLI;
+    /// an old `cursor` hook entry no longer decodes, and the helper ignores
+    /// it.
+    case grok
     /// Antigravity's command line program (`agy`). Its payload is mapped by
     /// `AgentHookAntigravityInput`; its hook file holds named hooks.
     case agy
@@ -16,7 +21,7 @@ public enum AgentHookProvider: String, Codable, CaseIterable, Sendable, Identifi
         switch self {
         case .claude: "Claude Code"
         case .codex: "Codex"
-        case .cursor: "Cursor"
+        case .grok: "Grok Build"
         case .agy: "Antigravity"
         }
     }
@@ -25,8 +30,8 @@ public enum AgentHookProvider: String, Codable, CaseIterable, Sendable, Identifi
     /// helper ignores every other event name.
     public var hookEventNames: [String] {
         switch self {
-        case .cursor:
-            return AgentHookCursorInput.eventNames
+        case .grok:
+            return AgentHookGrokInput.eventNames
         case .claude:
             return Self.commonEventNames + ["Notification", "PostToolUseFailure", "StopFailure"]
         case .codex:
@@ -92,7 +97,8 @@ public struct AgentHookEvent: Codable, Equatable, Identifiable, Sendable {
     public let turnID: String?
     /// Set for an event from a subagent (Claude `agent_id`).
     public let subagentID: String?
-    /// The provider-neutral event name (Cursor names are mapped).
+    /// The provider-neutral event name (Antigravity and Grok Build names
+    /// are mapped).
     public let hookEventName: String
     public let cwd: String
     public let toolName: String?
@@ -206,14 +212,14 @@ public struct AgentHookEvent: Codable, Equatable, Identifiable, Sendable {
         }
         let object: [String: Any]
         switch provider {
-        case .cursor: object = try AgentHookCursorInput.normalize(raw)
+        case .grok: object = try AgentHookGrokInput.normalize(raw)
         case .agy: object = try AgentHookAntigravityInput.normalize(raw)
         case .claude, .codex: object = raw
         }
         guard let event = object["hook_event_name"] as? String else {
             throw AgentHookEventError.unknownEvent
         }
-        let mapsNames = provider == .cursor || provider == .agy
+        let mapsNames = provider == .grok || provider == .agy
         guard mapsNames || provider.hookEventNames.contains(event) else {
             throw AgentHookEventError.unknownEvent
         }
@@ -238,6 +244,11 @@ public struct AgentHookEvent: Codable, Equatable, Identifiable, Sendable {
         // Antigravity's answer mode: the `PreToolUse` command, read from the
         // raw `toolCall.args` (the mapper never copies the arguments).
         let readsAntigravity = includesRequestSummary && provider == .agy && event == "PreToolUse"
+        // Grok Build's answer mode: the `PreToolUse` input, read from the raw
+        // payload (the mapper never copies `tool_input`).
+        let readsGrok =
+            includesRequestSummary && provider == .grok
+            && event == AgentHookGrokInput.answerEventName
         let summary: AgentPermissionRequestSummary? =
             if reads {
                 AgentPermissionRequestSummary.classify(
@@ -247,6 +258,8 @@ public struct AgentHookEvent: Codable, Equatable, Identifiable, Sendable {
                 AgentPermissionRequestSummary.classifyAntigravity(
                     toolName: toolName,
                     arguments: (raw["toolCall"] as? [String: Any])?["args"])
+            } else if readsGrok {
+                AgentHookGrokInput.requestSummary(raw, toolName: toolName)
             } else {
                 nil
             }
@@ -359,53 +372,6 @@ public struct AgentHookEvent: Codable, Equatable, Identifiable, Sendable {
         }
         var result = String(scalars)
         if result.count > limit { result = String(result.prefix(limit)) }
-        return result
-    }
-}
-
-/// Cursor's hook JSON uses its own event names and keys. It is mapped to the
-/// Claude/Codex shape before the shared normalization. Only the final
-/// response preview is kept; no transcript or tool body is read.
-public enum AgentHookCursorInput {
-    public static let eventNames = [
-        "sessionStart", "sessionEnd", "beforeSubmitPrompt", "preToolUse", "postToolUse",
-        "postToolUseFailure", "subagentStart", "subagentStop", "afterAgentResponse", "stop",
-    ]
-
-    static func normalize(_ input: [String: Any]) throws -> [String: Any] {
-        guard let name = input["hook_event_name"] as? String, eventNames.contains(name) else {
-            throw AgentHookEventError.unknownEvent
-        }
-        let mapped: String
-        switch name {
-        case "sessionStart": mapped = "SessionStart"
-        case "sessionEnd": mapped = "SessionEnd"
-        case "beforeSubmitPrompt": mapped = "UserPromptSubmit"
-        case "preToolUse": mapped = "PreToolUse"
-        case "postToolUse": mapped = "PostToolUse"
-        case "postToolUseFailure": mapped = "PostToolUseFailure"
-        case "subagentStart": mapped = "SubagentStart"
-        case "afterAgentResponse": mapped = "AgentResponse"
-        case "stop", "subagentStop":
-            switch input["status"] as? String {
-            case "completed": mapped = name == "stop" ? "Stop" : "SubagentStop"
-            case "aborted": mapped = "Interrupt"
-            case "error": mapped = "StopFailure"
-            default: throw AgentHookEventError.unknownEvent
-            }
-        default:
-            throw AgentHookEventError.unknownEvent
-        }
-        var result: [String: Any] = ["hook_event_name": mapped]
-        result["session_id"] = input["conversation_id"] ?? input["session_id"]
-        result["turn_id"] = input["generation_id"]
-        result["cwd"] = input["cwd"] ?? (input["workspace_roots"] as? [String])?.first
-        result["tool_name"] = input["tool_name"]
-        result["tool_use_id"] = input["tool_use_id"]
-        if name == "subagentStart" || name == "subagentStop" {
-            result["agent_id"] = input["agent_id"]
-        }
-        if name == "afterAgentResponse" { result["last_assistant_message"] = input["text"] }
         return result
     }
 }

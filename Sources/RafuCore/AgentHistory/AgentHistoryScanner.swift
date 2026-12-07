@@ -11,18 +11,23 @@ public actor AgentHistoryScanner {
         public var includesCodex: Bool
         /// Reads the Antigravity index when `locations` names its folder.
         public var includesAntigravity: Bool
-        /// The newest files (Antigravity: index rows) kept per provider.
+        /// Reads Grok Build's `meta.json` files when `locations` names its
+        /// folder.
+        public var includesGrokBuild: Bool
+        /// The newest files (Antigravity: index rows, Grok Build: session
+        /// folders) kept per provider.
         public var maximumFilesPerProvider: Int
 
         public init(
             locations: AgentHistoryLocations, includesClaudeCode: Bool = true,
             includesCodex: Bool = true, includesAntigravity: Bool = true,
-            maximumFilesPerProvider: Int = 5_000
+            includesGrokBuild: Bool = true, maximumFilesPerProvider: Int = 5_000
         ) {
             self.locations = locations
             self.includesClaudeCode = includesClaudeCode
             self.includesCodex = includesCodex
             self.includesAntigravity = includesAntigravity
+            self.includesGrokBuild = includesGrokBuild
             self.maximumFilesPerProvider = maximumFilesPerProvider
         }
     }
@@ -37,15 +42,20 @@ public actor AgentHistoryScanner {
         /// `nil` when it was read, absent, or not read at all. Diagnostics
         /// only; never shown with a path or a title.
         let antigravityFailure: AntigravityHistoryIndex.Failure?
+        /// The same for the Grok Build session folder. An absent folder is
+        /// not a failure.
+        let grokFailure: GrokHistoryIndex.Failure?
 
         init(
             index: AgentHistoryIndex, reusedFileCount: Int, parsedFileCount: Int,
-            antigravityFailure: AntigravityHistoryIndex.Failure? = nil
+            antigravityFailure: AntigravityHistoryIndex.Failure? = nil,
+            grokFailure: GrokHistoryIndex.Failure? = nil
         ) {
             self.index = index
             self.reusedFileCount = reusedFileCount
             self.parsedFileCount = parsedFileCount
             self.antigravityFailure = antigravityFailure
+            self.grokFailure = grokFailure
         }
     }
 
@@ -66,6 +76,8 @@ public actor AgentHistoryScanner {
 
     private var cache: [String: CacheEntry] = [:]
     private var codexTitles: (stamp: FileStamp, titles: [String: String])?
+    /// Grok Build line counts, by transcript path, valid for one stamp.
+    private var grokLineCounts: [String: (stamp: FileStamp, count: Int, isEstimated: Bool)] = [:]
 
     public init() {}
 
@@ -106,6 +118,14 @@ public actor AgentHistoryScanner {
             parsed += found.summaries.count
             antigravityFailure = found.failure
         }
+        var grokFailure: GrokHistoryIndex.Failure?
+        if options.includesGrokBuild {
+            let found = try grokSummaries(options)
+            summaries += found.summaries
+            reused += found.reused
+            parsed += found.parsed
+            grokFailure = found.failure
+        }
         if options.includesCodex {
             let titles = try loadCodexTitles(options.locations.codexSessionIndexFile)
             if !titles.isEmpty {
@@ -120,13 +140,14 @@ public actor AgentHistoryScanner {
         return ScanResult(
             index: AgentHistoryIndex(sessions: Self.uniqued(summaries)),
             reusedFileCount: reused, parsedFileCount: parsed,
-            antigravityFailure: antigravityFailure)
+            antigravityFailure: antigravityFailure, grokFailure: grokFailure)
     }
 
     /// Drops every cached summary (for example when a folder setting changes).
     public func reset() {
         cache = [:]
         codexTitles = nil
+        grokLineCounts = [:]
     }
 
     // MARK: Discovery
@@ -142,6 +163,9 @@ public actor AgentHistoryScanner {
             files = try Self.codexFiles(in: options.locations.codexSessionsDirectory)
         case .antigravity:
             // Read from the index in `antigravitySummaries`, not by files.
+            files = []
+        case .grokBuild:
+            // Read from `meta.json` files in `grokSummaries`, not by files.
             files = []
         }
         guard files.count > options.maximumFilesPerProvider else { return files }
@@ -236,6 +260,58 @@ public actor AgentHistoryScanner {
         return (summaries, failure)
     }
 
+    /// One folder listing for each scan, and one `meta.json` read for each
+    /// session. The line count of a transcript is read again only when the
+    /// file changed. A session with no transcript file is listed too.
+    private func grokSummaries(_ options: Options) throws -> (
+        summaries: [AgentHistorySessionSummary], reused: Int, parsed: Int,
+        failure: GrokHistoryIndex.Failure?
+    ) {
+        guard let sessions = options.locations.grokSessionsDirectory,
+            let projects = options.locations.grokProjectsDirectory
+        else { return ([], 0, 0, nil) }
+        let result = try GrokHistoryIndex.read(
+            sessionsDirectory: sessions, projectsDirectory: projects,
+            limit: options.maximumFilesPerProvider)
+        var summaries: [AgentHistorySessionSummary] = []
+        var seen: Set<String> = []
+        var reused = 0
+        var parsed = 0
+        for entry in result.entries {
+            try Task.checkCancellation()
+            var count: Int?
+            var isEstimated = false
+            if let file = entry.transcript {
+                let path = file.url.path
+                let stamp = FileStamp(modificationDate: file.modificationDate, size: file.size)
+                seen.insert(path)
+                if let cached = grokLineCounts[path], cached.stamp == stamp {
+                    count = cached.count
+                    isEstimated = cached.isEstimated
+                    reused += 1
+                } else {
+                    let counted = try? GrokHistoryParser.lineCount(
+                        fileURL: file.url, size: file.size)
+                    count = counted?.count
+                    isEstimated = counted?.isEstimated ?? false
+                    if let counted {
+                        grokLineCounts[path] = (stamp, counted.count, counted.isEstimated)
+                    }
+                    parsed += 1
+                }
+            } else {
+                parsed += 1
+            }
+            summaries.append(
+                GrokHistoryParser.summary(
+                    entry: entry, messageCount: count, isMessageCountEstimated: isEstimated))
+        }
+        grokLineCounts = grokLineCounts.filter { seen.contains($0.key) }
+        // An absent folder is not a failure: Grok Build is not installed.
+        let failure = result.failure == .missing ? nil : result.failure
+        return (summaries, reused, parsed, failure)
+    }
+
     private static func discovered(_ url: URL) -> DiscoveredFile? {
         guard let values = try? url.resourceValues(forKeys: Set(fileKeys)),
             values.isRegularFile == true, values.isSymbolicLink != true
@@ -261,7 +337,7 @@ public actor AgentHistoryScanner {
             return try? CodexHistoryParser.summary(
                 fileURL: file.url, size: file.stamp.size,
                 modificationDate: file.stamp.modificationDate)
-        case .antigravity:
+        case .antigravity, .grokBuild:
             return nil
         }
     }

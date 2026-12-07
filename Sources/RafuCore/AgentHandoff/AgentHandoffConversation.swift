@@ -114,6 +114,11 @@ public enum AgentHandoffLoader {
         fileURL: URL, provider: AgentHistoryProvider, maximumBytes: Int = maximumBytes,
         maximumItems: Int = maximumItems
     ) throws -> AgentHandoffConversation {
+        // A Grok Build session with no transcript file points at its
+        // `meta.json`, which holds no conversation.
+        if provider == .grokBuild, !GrokHistoryParser.hasTranscriptFile(fileURL) {
+            return AgentHandoffConversation(provider: provider, items: [])
+        }
         let size = try fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         let startOffset = size > maximumBytes ? UInt64(size - maximumBytes) : 0
         var collector = AgentHandoffCollector(provider: provider, maximumItems: maximumItems)
@@ -181,7 +186,7 @@ public enum AgentHandoffLoader {
                 let payload = AgentHistoryJSON.dictionary(entry["payload"])
             else { return [] }
             return AgentHandoffImageExtractor.codexImages(payload)
-        case .antigravity:
+        case .antigravity, .grokBuild:
             // The transcript records no image data that Rafu reads.
             return []
         }
@@ -251,6 +256,8 @@ struct AgentHandoffCollector {
         case .codex: addCodex(entry, lineOffset: lineOffset, lineLength: lineLength)
         case .antigravity:
             addAntigravity(entry, lineOffset: lineOffset, lineLength: lineLength)
+        case .grokBuild:
+            addGrok(entry, lineOffset: lineOffset, lineLength: lineLength)
         }
     }
 
@@ -362,6 +369,18 @@ struct AgentHandoffCollector {
         guard !builder.items.isEmpty else { return }
         append(
             builder.items, found: [], toolPaths: AntigravityHistoryParser.toolFilePaths(entry),
+            lineOffset: lineOffset, lineLength: lineLength, into: \.primary,
+            dropped: \.primaryDropped)
+    }
+
+    // MARK: Grok Build
+
+    private mutating func addGrok(_ entry: [String: Any], lineOffset: UInt64, lineLength: Int) {
+        var builder = AgentTranscriptBuilder(limits: AgentHandoffLoader.limits)
+        GrokHistoryParser.append(entry, to: &builder)
+        guard !builder.items.isEmpty else { return }
+        append(
+            builder.items, found: [], toolPaths: GrokHistoryParser.toolFilePaths(entry),
             lineOffset: lineOffset, lineLength: lineLength, into: \.primary,
             dropped: \.primaryDropped)
     }

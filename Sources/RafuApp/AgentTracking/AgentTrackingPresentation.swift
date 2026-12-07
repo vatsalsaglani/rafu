@@ -7,7 +7,7 @@ extension AgentHookProvider {
         switch self {
         case .claude: .claudeCode
         case .codex: .codex
-        case .cursor: .cursor
+        case .grok: .grokBuild
         case .agy: .antigravity
         }
     }
@@ -18,7 +18,7 @@ extension AgentHookProvider {
         switch cli {
         case .claudeCode: self = .claude
         case .codex: self = .codex
-        case .cursor: self = .cursor
+        case .grokBuild: self = .grok
         case .antigravity: self = .agy
         case .openCode, .cline, .kimi, .geminiCLI: return nil
         }

@@ -151,22 +151,11 @@ struct AgentHookConfigurationTests {
             try plan(.claude, existing: Data("{\"hooks\": {\"Stop\": \"x\"}}".utf8))
         }
         #expect(throws: AgentHookConfigurationError.unexpectedStructure) {
-            try plan(.cursor, existing: Data("{\"version\": 2}".utf8))
+            try plan(.grok, existing: Data("{\"hooks\": []}".utf8))
         }
     }
 
-    @Test("Cursor uses flat entries and version 1")
-    func cursor() throws {
-        let change = try plan(.cursor, existing: nil)
-        let document = try json(change.after)
-        #expect(document["version"] as? Int == 1)
-        let stop = try #require((document["hooks"] as? [String: Any])?["stop"] as? [[String: Any]])
-        #expect(stop.first?["command"] as? String == change.command)
-        let removed = try plan(.cursor, existing: change.after, removing: true)
-        #expect((try json(removed.after)["hooks"]) == nil)
-    }
-
-    @Test("Destinations honor CLAUDE_CONFIG_DIR and CODEX_HOME")
+    @Test("Destinations honor CLAUDE_CONFIG_DIR, CODEX_HOME and GROK_HOME")
     func destinations() {
         let home = URL(fileURLWithPath: "/Users/me")
         #expect(
@@ -181,8 +170,19 @@ struct AgentHookConfigurationTests {
                 provider: .claude, home: home, environment: ["CLAUDE_CONFIG_DIR": "relative"]
             ).path == "/Users/me/.claude/settings.json")
         #expect(
-            AgentHookConfiguration.destination(provider: .cursor, home: home, environment: [:])
-                .path == "/Users/me/.cursor/hooks.json")
+            AgentHookConfiguration.destination(
+                provider: .grok, home: home, environment: [:], identity: .release
+            ).path == "/Users/me/.grok/hooks/rafu.json")
+        #expect(
+            AgentHookConfiguration.destination(
+                provider: .grok, home: home, environment: ["GROK_HOME": "/opt/grok"],
+                identity: .lightning
+            ).path == "/opt/grok/hooks/rafu-lightning.json")
+        #expect(
+            AgentHookConfiguration.destination(
+                provider: .grok, home: home, environment: ["GROK_HOME": "relative"],
+                identity: .release
+            ).path == "/Users/me/.grok/hooks/rafu.json")
     }
 }
 
@@ -510,7 +510,7 @@ struct AgentHookInstallerTests {
 
 @Suite("Agent hook helper reference")
 struct AgentHookReferencesHelperTests {
-    @Test("An activity command, the answer command, and Cursor's flat entry all count")
+    @Test("An activity command, the answer command, and Grok Build's handler all count")
     func references() throws {
         let activity = try plan(.claude, existing: nil)
         #expect(
@@ -520,10 +520,10 @@ struct AgentHookReferencesHelperTests {
         #expect(
             AgentHookConfiguration.referencesHelper(
                 provider: .claude, existing: answers.after, helper: paths.helper))
-        let cursor = try plan(.cursor, existing: nil)
+        let grok = try plan(.grok, existing: nil)
         #expect(
             AgentHookConfiguration.referencesHelper(
-                provider: .cursor, existing: cursor.after, helper: paths.helper))
+                provider: .grok, existing: grok.after, helper: paths.helper))
     }
 
     @Test("Other commands, another helper, invalid JSON and no file do not count")
@@ -692,16 +692,17 @@ struct AgentHookAnswerEntryTests {
         #expect(commands == ["my-hook", change.command])
     }
 
-    @Test("Codex and Cursor have no answer entry")
+    /// Grok Build's answer entry: `GrokAnswerHookTests`.
+    @Test("Codex has no answer entry")
     func otherProviders() throws {
-        for provider in [AgentHookProvider.codex, .cursor] {
-            let change = try AgentHookConfiguration.plan(
-                provider: provider, destination: URL(fileURLWithPath: "/tmp/hooks.json"),
-                existing: nil, helper: paths.helper, spool: paths.spool, removing: false,
-                scope: .answers)
-            #expect(change.isNoOp)
-            #expect(AgentHookConfiguration.eventNames(provider: provider, scope: .answers).isEmpty)
-        }
+        let change = try AgentHookConfiguration.plan(
+            provider: .codex, destination: URL(fileURLWithPath: "/tmp/hooks.json"),
+            existing: nil, helper: paths.helper, spool: paths.spool, removing: false,
+            scope: .answers)
+        #expect(change.isNoOp)
+        #expect(AgentHookConfiguration.eventNames(provider: .codex, scope: .answers).isEmpty)
+        #expect(
+            AgentHookConfiguration.eventNames(provider: .grok, scope: .answers) == ["PreToolUse"])
     }
 
     @Test("Rafu entries for some events but not all read as outdated; Connect adds the rest")

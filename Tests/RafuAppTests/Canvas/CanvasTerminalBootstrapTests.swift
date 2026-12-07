@@ -238,7 +238,7 @@ struct CanvasTerminalBootstrapTests {
         let environment = Self.dictionary(launch.environment)
         #expect(environment["PATH"] == "\(launch.directory.path):/usr/bin:/bin")
         let entries = try FileManager.default.contentsOfDirectory(atPath: launch.directory.path)
-        #expect(Set(entries) == ["claude", "codex", "agy"])
+        #expect(Set(entries) == ["claude", "codex", "agy", "grok"])
     }
 
     @Test(

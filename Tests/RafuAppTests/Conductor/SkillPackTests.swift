@@ -69,7 +69,9 @@ func bundledAgentSkillTeachesCodexToWaitByEndingTheTurn() throws {
     #expect(skill.contains("Never sleep and never poll `receive_messages`"))
     #expect(skill.contains("when its current turn ends"))
     #expect(skill.contains("do not write \"wait for the next"))
-    #expect(try text(["references", "tools.md"]).contains("Claude Code and Antigravity only"))
+    #expect(
+        try text(["references", "tools.md"]).contains(
+            "Claude Code, Antigravity and Grok Build only"))
     #expect(try text(["references", "recipes.md"]).contains("channel event for Claude Code"))
     #expect(
         try text(["references", "codex-agents-snippet.md"]).contains(

@@ -56,10 +56,11 @@ logged under "Agents" in the Ensemble bar, and undoable by the user.
 1. Write the brief to a file or a note when it is longer than a few lines
    (rule 7). Then create the peer **and link it in one call**:
    `terminal_create {"agent": "codex", "title": "Codex — Tests", "prompt": "Read the note titled Tests and do what it says", "link": true, "near": "<your node id>"}`
-   (`agent` can be `claude`, `codex`, `agy`, `opencode`, `gemini`, `cursor`,
-   `kimi`, `cline`; `claude`, `codex` and `agy` take `prompt`; only `claude`,
-   `codex` and `agy` join message links, and `agy` only after the user
-   connects Settings > Ensemble > Antigravity Tools.)
+   (`agent` can be `claude`, `codex`, `agy`, `grok`, `opencode`, `gemini`,
+   `kimi`, `cline`; `claude`, `codex`, `agy` and `grok` take `prompt`; only
+   `claude`, `codex`, `agy` and `grok` join message links, and `agy` and
+   `grok` (Grok Build) only after the user connects them in Rafu's Agents
+   pane.)
    The terminal starts even when the Ensemble is not on screen. When it is on
    screen, starting can move the user's view to the new node; the result says
    so.
@@ -101,14 +102,16 @@ logged under "Agents" in the Ensemble bar, and undoable by the user.
    (`receive_messages` reads any that still wait). Codex has no inbox: it
    receives each message as a new turn. **To wait for a message, end your
    turn. Never sleep and never poll `receive_messages`.** An Antigravity
-   (`agy`) peer has no channel push: its messages wait in Rafu until it calls
-   `receive_messages` (one message for each call). Rafu tells a busy `agy`
-   peer at the end of its turn that a message waits; an idle one is told by
-   Rafu when the user turned that on, or the user clicks Deliver. If an idle
-   `agy` peer still does not read it, tell it with `terminal_send` to read
-   its Ensemble messages. If you are an `agy` agent, call `receive_messages`
-   when Rafu, your prompt or the user says a message waits, and again until
-   none waits; do not poll in a loop. A Codex peer takes a
+   (`agy`) or Grok Build (`grok`) peer has no channel push: its messages wait
+   in Rafu until it calls `receive_messages` (one message for each call).
+   Rafu tells a busy `agy` or `grok` peer at the end of its turn that a
+   message waits; an idle `agy` is told by Rafu when the user turned that on,
+   and for an idle one of either the user can click Deliver. If an idle peer
+   still does not read it, tell it with `terminal_send` to read its Ensemble
+   messages. If you are an `agy` or `grok` agent, call `receive_messages`
+   (Grok Build names it `rafu__receive_messages`, or
+   `rafu-lightning__receive_messages`) when Rafu, your prompt or the user
+   says a message waits, and again until none waits; do not poll in a loop. A Codex peer takes a
    message when its current turn ends, so do not write "wait for the next
    message" in a `terminal_create` prompt: give the peer the task and tell it
    to reply with `send_message` and then end its turn. **To answer a message**,

@@ -8,8 +8,8 @@ import RafuCore
 ///
 /// The line types the BARE command name (`CanvasAgentLaunch.executables`),
 /// never the roster's absolute `executableURL`: each Ensemble terminal puts a
-/// private wrapper folder at the front of `PATH` (for `claude`, `codex` and
-/// `agy`), and an absolute path would go around it, so the agent would start
+/// private wrapper folder at the front of `PATH` (for `claude`, `codex`,
+/// `agy` and `grok`), and an absolute path would go around it, so the agent would start
 /// without Rafu's tools. After the command name come the roster's own
 /// interactive arguments (`AgentTerminalLaunchShape.interactiveArguments`,
 /// for example Cline's `--tui`).
@@ -27,13 +27,13 @@ nonisolated enum CanvasAgentStartLine {
         case .cline: "cline"
         case .kimi: "kimi"
         case .geminiCLI: "gemini"
-        case .cursor: "cursor-agent"
+        case .grokBuild: "grok"
         case .antigravity: "agy"
         }
     }
 
     /// The roster entry whose executable is the executable of `agent` (an
-    /// agent name of `CanvasAgentLaunch`: `cursor` and `cursor-agent`, `agy`
+    /// agent name of `CanvasAgentLaunch`: `agy`
     /// and `antigravity`), or `nil`.
     static func cli(forAgent agent: String) -> ConductorCLIID? {
         guard let executable = CanvasAgentLaunch.executable(for: agent) else { return nil }

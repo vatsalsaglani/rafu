@@ -27,7 +27,7 @@ final class AgentHookSetupModel {
     }
 
     /// The providers offered, in row order.
-    static let providers: [AgentHookProvider] = [.claude, .codex, .cursor, .agy]
+    static let providers: [AgentHookProvider] = [.claude, .codex, .grok, .agy]
 
     private(set) var statuses: [AgentHookProvider: Status] = [:]
     /// Providers whose activity hooks are connected with entries of an
@@ -41,6 +41,9 @@ final class AgentHookSetupModel {
     /// Antigravity's opt-in answer hook (`PreToolUse`): `.unknown`,
     /// `.notConnected` or `.connected`.
     private(set) var antigravityAnswerStatus: Status = .unknown
+    /// Grok Build's opt-in answer hook (`PreToolUse` in Rafu's Grok hook
+    /// file): `.unknown`, `.notConnected` or `.connected`.
+    private(set) var grokAnswerStatus: Status = .unknown
     /// The change waiting for review; drives the sheet.
     var pendingChange: AgentHookChange?
     private(set) var isBusy = false
@@ -50,17 +53,21 @@ final class AgentHookSetupModel {
     @ObservationIgnored private let home: URL
     @ObservationIgnored private let environment: [String: String]
     @ObservationIgnored private let bundledHelper: URL?
+    /// Selects Grok Build's file name (`rafu.json` or `rafu-lightning.json`).
+    @ObservationIgnored private let identity: RafuAppIdentity
 
     init(
         store: AgentActivityStore = .shared,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        bundledHelper: URL? = AgentHookSetupModel.defaultBundledHelper
+        bundledHelper: URL? = AgentHookSetupModel.defaultBundledHelper,
+        identity: RafuAppIdentity = .current
     ) {
         self.store = store
         self.home = home
         self.environment = environment
         self.bundledHelper = bundledHelper
+        self.identity = identity
     }
 
     /// `Contents/Helpers/rafu-agent-events` in the running app bundle.
@@ -71,8 +78,15 @@ final class AgentHookSetupModel {
     }
 
     func destination(for provider: AgentHookProvider) -> URL {
+        destination(for: provider, identity: identity)
+    }
+
+    /// `provider`'s hook file of the app copy `identity`. Only Grok Build's
+    /// file differs between the two copies (`rafu.json`,
+    /// `rafu-lightning.json`); the update check reads the other copy's file.
+    func destination(for provider: AgentHookProvider, identity: RafuAppIdentity) -> URL {
         AgentHookConfiguration.destination(
-            provider: provider, home: home, environment: environment)
+            provider: provider, home: home, environment: environment, identity: identity)
     }
 
     /// Whether `provider`'s activity hooks are from an older Rafu.
@@ -107,22 +121,31 @@ final class AgentHookSetupModel {
         set { store.setAntigravityAnswersEnabled(newValue) }
     }
 
-    /// The answer switch of `provider` (Claude Code or Antigravity).
+    /// The answer switch of `provider` (Claude Code, Antigravity or Grok
+    /// Build).
     func answersEnabled(for provider: AgentHookProvider) -> Bool {
-        provider == .agy ? store.antigravityAnswersEnabled : store.claudeAnswersEnabled
+        switch provider {
+        case .agy: store.antigravityAnswersEnabled
+        case .grok: store.grokAnswersEnabled
+        case .claude, .codex: store.claudeAnswersEnabled
+        }
     }
 
     func setAnswersEnabled(_ enabled: Bool, for provider: AgentHookProvider) {
-        if provider == .agy {
-            store.setAntigravityAnswersEnabled(enabled)
-        } else {
-            store.setClaudeAnswersEnabled(enabled)
+        switch provider {
+        case .agy: store.setAntigravityAnswersEnabled(enabled)
+        case .grok: store.setGrokAnswersEnabled(enabled)
+        case .claude, .codex: store.setClaudeAnswersEnabled(enabled)
         }
     }
 
     /// The answer hook state of `provider`.
     func answerStatus(for provider: AgentHookProvider) -> Status {
-        provider == .agy ? antigravityAnswerStatus : answerStatus
+        switch provider {
+        case .agy: antigravityAnswerStatus
+        case .grok: grokAnswerStatus
+        case .claude, .codex: answerStatus
+        }
     }
 
     /// Whether `provider`'s answer hook can be connected now: it needs the
@@ -149,6 +172,12 @@ final class AgentHookSetupModel {
         antigravityAnswerStatus = antigravityAnswers ? .connected : .notConnected
         if store.antigravityAnswersConnected != antigravityAnswers {
             store.setAntigravityAnswersConnected(antigravityAnswers)
+        }
+        let grokAnswers = await AgentHookSetupIO.answerConnectionState(
+            destination(for: .grok), paths: paths, provider: .grok)
+        grokAnswerStatus = grokAnswers ? .connected : .notConnected
+        if store.grokAnswersConnected != grokAnswers {
+            store.setGrokAnswersConnected(grokAnswers)
         }
         // After an app update the installed helper is older than the bundled
         // one. Replace it here too, without the launch gate on
@@ -274,6 +303,13 @@ final class AgentHookSetupModel {
                 change.removing
                 ? "Rafu no longer answers \(name) permission requests."
                 : "Connected. Start a new \(name) session to answer its requests from Up next."
+        case .answers where change.provider == .grok:
+            grokAnswerStatus = change.removing ? .notConnected : .connected
+            store.setGrokAnswersConnected(!change.removing)
+            message =
+                change.removing
+                ? "Rafu no longer answers \(name) permission requests."
+                : "Connected. Start a new \(name) session to answer its requests from Up next."
         case .answers:
             answerStatus = change.removing ? .notConnected : .connected
             store.setClaudeAnswersConnected(!change.removing)
@@ -293,6 +329,10 @@ final class AgentHookSetupModel {
             if change.removing, change.provider == .agy {
                 antigravityAnswerStatus = .notConnected
                 store.setAntigravityAnswersConnected(false)
+            }
+            if change.removing, change.provider == .grok {
+                grokAnswerStatus = .notConnected
+                store.setGrokAnswersConnected(false)
             }
             message =
                 change.removing

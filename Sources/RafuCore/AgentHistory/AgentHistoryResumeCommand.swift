@@ -4,7 +4,7 @@ import Foundation
 /// argument array and turned into one shell line with POSIX single quoting,
 /// so no value from a transcript is ever interpreted by the shell.
 public enum AgentHistoryResumeCommand {
-    /// `claude --resume <id>`, `codex resume <id>`, or
+    /// `claude --resume <id>`, `codex resume <id>`, `grok --resume <id>`, or
     /// `agy --conversation=<id>` (one argument: the form `agy` prints when it
     /// exits). `nil` when the session id holds anything except letters,
     /// digits, `-`, `_`, and `.` — such an id did not come from the CLI, and
@@ -22,6 +22,8 @@ public enum AgentHistoryResumeCommand {
             return ["codex", "resume", key.sessionID]
         case .antigravity:
             return ["agy", "--conversation=\(key.sessionID)"]
+        case .grokBuild:
+            return ["grok", "--resume", key.sessionID]
         }
     }
 
@@ -32,7 +34,9 @@ public enum AgentHistoryResumeCommand {
     /// `--permission-mode`. Codex: `-c model="…"`,
     /// `-c model_reasoning_effort="…"`, `-c sandbox_mode="…"` after
     /// `resume <id>`. Antigravity: `--model`, `--effort` after
-    /// `--conversation=<id>`; it has no mode, so a mode gives `nil`.
+    /// `--conversation=<id>`; it has no mode, so a mode gives `nil`. Grok
+    /// Build offers plain Resume only: that `--model` and `--effort` apply to
+    /// a resumed session is not verified, so any option gives `nil`.
     public static func arguments(
         for key: AgentHistorySessionKey, model: String?, effort: String?, mode: String?
     ) -> [String]? {

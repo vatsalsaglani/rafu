@@ -57,8 +57,12 @@ nonisolated enum AgentIdentityMatcher {
         "opencode": .openCode,
         "gemini": .geminiCLI,
         "gemini-cli": .geminiCLI,
-        "cursor-agent": .cursor,
-        "cursor": .cursor,
+        // Grok Build. The installer makes both `grok` and `gork`; on a 2.x
+        // install `cursor-agent` is the same program. Never `agent` (too
+        // common a word) and never `cursor` (the Cursor editor).
+        "grok": .grokBuild,
+        "gork": .grokBuild,
+        "cursor-agent": .grokBuild,
         "kimi": .kimi,
         "kimi-cli": .kimi,
         "cline": .cline,
@@ -73,8 +77,6 @@ nonisolated enum AgentIdentityMatcher {
         ("openai codex", .codex),
         ("open code", .openCode),
         ("gemini cli", .geminiCLI),
-        ("cursor agent", .cursor),
-        ("cursor cli", .cursor),
         ("kimi cli", .kimi),
         ("antigravity cli", .antigravity),
     ]
@@ -92,11 +94,22 @@ nonisolated enum AgentIdentityMatcher {
         let lowered = title.lowercased()
         let trimmed = String(lowered.drop(while: { !$0.isLetter && !$0.isNumber }))
         guard !trimmed.isEmpty else { return nil }
+        if isGrokTitle(trimmed) { return .grokBuild }
         for (prefix, cli) in phrases where hasWordPrefix(trimmed, prefix) {
             return cli
         }
         guard let first = trimmed.split(whereSeparator: \.isWhitespace).first else { return nil }
         return words[normalizedWord(String(first))]
+    }
+
+    /// Grok Build's titles (`grok` 2.0.13): `grok`, `<title> - grok`, and
+    /// `⠧ - Thinking - <title> - grok`. The conversation title comes first
+    /// and can name another agent ("Fix claude - grok"), so this rule runs
+    /// before the phrase and first-word rules. `lowered` is lowercased with
+    /// its leading glyphs dropped.
+    static func isGrokTitle(_ lowered: String) -> Bool {
+        let title = lowered.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title == "grok" || title.hasSuffix(" - grok")
     }
 
     /// `true` when `text` is nothing but a name of `cli` ("claude",

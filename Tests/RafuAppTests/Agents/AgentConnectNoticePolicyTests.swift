@@ -8,21 +8,23 @@ import Testing
 @Suite("Agent connect notice policy")
 @MainActor
 struct AgentConnectNoticePolicyTests {
-    @Test("Each agent's needs: setup everywhere, tools only for Antigravity on an Ensemble")
+    @Test(
+        "Each agent's needs: setup everywhere, tools for Antigravity and Grok Build on an Ensemble")
     func candidateNeeds() {
         typealias Policy = AgentConnectNoticePolicy
-        for cli in [ConductorCLIID.claudeCode, .codex, .cursor] {
+        for cli in [ConductorCLIID.claudeCode, .codex] {
             #expect(
                 Policy.candidateNeeds(cli: cli, isEnsemble: false, hasProfile: false) == [.setup])
             #expect(
                 Policy.candidateNeeds(cli: cli, isEnsemble: true, hasProfile: false) == [.setup])
         }
-        #expect(
-            Policy.candidateNeeds(cli: .antigravity, isEnsemble: false, hasProfile: false)
-                == [.setup])
-        #expect(
-            Policy.candidateNeeds(cli: .antigravity, isEnsemble: true, hasProfile: false)
-                == [.tools, .setup])
+        for cli in [ConductorCLIID.antigravity, .grokBuild] {
+            #expect(
+                Policy.candidateNeeds(cli: cli, isEnsemble: false, hasProfile: false) == [.setup])
+            #expect(
+                Policy.candidateNeeds(cli: cli, isEnsemble: true, hasProfile: false)
+                    == [.tools, .setup])
+        }
         for cli in [ConductorCLIID.openCode, .geminiCLI, .kimi, .cline] {
             #expect(Policy.candidateNeeds(cli: cli, isEnsemble: true, hasProfile: false).isEmpty)
         }
@@ -33,7 +35,7 @@ struct AgentConnectNoticePolicyTests {
     @Test("The pieces of each need follow the agent's setup target")
     func needPieces() {
         #expect(AgentConnectNeed.setup.pieces(for: .claudeCode) == [.activity, .skills])
-        #expect(AgentConnectNeed.setup.pieces(for: .cursor) == [.activity])
+        #expect(AgentConnectNeed.setup.pieces(for: .grokBuild) == [.activity])
         #expect(AgentConnectNeed.setup.pieces(for: .antigravity) == [.activity, .skills])
         #expect(AgentConnectNeed.tools.pieces(for: .antigravity) == [.tools])
         #expect(AgentConnectNeed.tools.pieces(for: .claudeCode).isEmpty)

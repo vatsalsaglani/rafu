@@ -35,7 +35,9 @@ nonisolated enum ConductorCLIID: String, CaseIterable, Codable, Sendable {
     case cline
     case kimi
     case geminiCLI
-    case cursor
+    /// xAI's Grok Build (`grok`). It took the place of the Cursor CLI row:
+    /// on a 2.x install `cursor-agent` is the same program.
+    case grokBuild
     case antigravity
 
     /// Human-readable label for Settings rows and role pickers. Pure — no
@@ -48,7 +50,7 @@ nonisolated enum ConductorCLIID: String, CaseIterable, Codable, Sendable {
         case .cline: "Cline"
         case .kimi: "Kimi CLI"
         case .geminiCLI: "Gemini CLI"
-        case .cursor: "Cursor CLI"
+        case .grokBuild: "Grok Build"
         case .antigravity: "Antigravity"
         }
     }

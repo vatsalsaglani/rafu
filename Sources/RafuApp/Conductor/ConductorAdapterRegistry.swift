@@ -18,7 +18,7 @@ nonisolated enum ConductorAdapterRegistry {
         ClineAdapter(),
         KimiAdapter(),
         GeminiCLIAdapter(),
-        CursorAdapter(),
+        GrokBuildAdapter(),
         AntigravityAdapter(),
     ]
 

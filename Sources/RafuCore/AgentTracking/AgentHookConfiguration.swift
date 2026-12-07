@@ -22,8 +22,8 @@ public enum AgentHookScope: String, Equatable, Sendable {
     case activity
     /// The opt-in answer entry. Claude Code: one `PermissionRequest` entry
     /// whose helper waits for an answer from Up next
-    /// (`AgentAnswerChannel.hookTimeoutSeconds`). Antigravity: one
-    /// `PreToolUse` entry whose helper never waits (1 s).
+    /// (`AgentAnswerChannel.hookTimeoutSeconds`). Antigravity and Grok Build:
+    /// one `PreToolUse` entry whose helper never waits (1 s).
     case answers
 }
 
@@ -48,9 +48,10 @@ public struct AgentHookChange: Equatable, Identifiable, Sendable {
 }
 
 /// Builds hook configuration changes for Claude Code
-/// (`settings.json`), Codex (`hooks.json`), Cursor (`hooks.json`), and
-/// Antigravity (`~/.gemini/config/hooks.json`, named hooks; see
-/// `AgentHookAntigravityConfiguration`).
+/// (`settings.json`), Codex (`hooks.json`), Antigravity
+/// (`~/.gemini/config/hooks.json`, named hooks; see
+/// `AgentHookAntigravityConfiguration`), and Grok Build (Rafu's own file
+/// `~/.grok/hooks/rafu.json`; see `AgentHookGrokConfiguration`).
 ///
 /// The merge appends one Rafu entry per event and never removes, edits, or
 /// reorders another hook. Rafu's entries are the `command` hooks whose
@@ -68,18 +69,20 @@ public enum AgentHookConfiguration {
     public static let hookTimeoutSeconds = 1
     /// The last helper argument of the answer entry.
     public static let answerFlag = "--answer"
-    /// The last helper argument of Antigravity's `Stop` activity entry: the
-    /// helper reads the event first and may print the message note
-    /// (`AntigravityMessageNote`). The other three activity events keep the
-    /// plain command and its immediate `{}`.
+    /// The last helper argument of the `Stop` activity entry of Antigravity
+    /// and Grok Build: the helper reads the event first and may print the
+    /// message note (`AntigravityMessageNote`, `GrokMessageNote`). The other
+    /// activity events keep the plain command.
     public static let messageNoteFlag = "--message-note"
     /// The one event that has an answer entry.
     public static let answerEventName = "PermissionRequest"
 
-    /// The provider's user-level hook file. Honors `CLAUDE_CONFIG_DIR` and
-    /// `CODEX_HOME` as the CLIs do.
+    /// The provider's user-level hook file. Honors `CLAUDE_CONFIG_DIR`,
+    /// `CODEX_HOME` and `GROK_HOME` as the CLIs do. `identity` selects Grok
+    /// Build's file name; the other providers ignore it.
     public static func destination(
-        provider: AgentHookProvider, home: URL, environment: [String: String]
+        provider: AgentHookProvider, home: URL, environment: [String: String],
+        identity: RafuAppIdentity = .current
     ) -> URL {
         func folder(_ key: String, _ fallback: String) -> URL {
             if let value = environment[key], value.hasPrefix("/") {
@@ -90,9 +93,9 @@ public enum AgentHookConfiguration {
         switch provider {
         case .claude: return folder("CLAUDE_CONFIG_DIR", ".claude").appending(path: "settings.json")
         case .codex: return folder("CODEX_HOME", ".codex").appending(path: "hooks.json")
-        case .cursor:
-            return home.appending(path: ".cursor", directoryHint: .isDirectory)
-                .appending(path: "hooks.json")
+        case .grok:
+            return AgentHookGrokConfiguration.destination(
+                home: home, environment: environment, identity: identity)
         case .agy:
             return home.appending(path: ".gemini/config", directoryHint: .isDirectory)
                 .appending(path: "hooks.json")
@@ -133,9 +136,9 @@ public enum AgentHookConfiguration {
     }
 
     /// Whether `event`'s activity entry of `provider` runs the message note
-    /// mode: Antigravity's `Stop` only.
+    /// mode: the `Stop` of Antigravity and of Grok Build.
     public static func usesMessageNote(provider: AgentHookProvider, event: String) -> Bool {
-        provider == .agy && event == "Stop"
+        (provider == .agy || provider == .grok) && event == "Stop"
     }
 
     /// A command that runs Rafu's helper at `helper`, in either mode.
@@ -148,8 +151,8 @@ public enum AgentHookConfiguration {
         isRafuCommand(command, helper: helper) && command.hasSuffix(" " + answerFlag)
     }
 
-    /// The events that `scope` writes for `provider`. Claude Code and
-    /// Antigravity have an answer entry.
+    /// The events that `scope` writes for `provider`. Claude Code,
+    /// Antigravity and Grok Build have an answer entry.
     public static func eventNames(provider: AgentHookProvider, scope: AgentHookScope)
         -> [String]
     {
@@ -159,7 +162,8 @@ public enum AgentHookConfiguration {
             switch provider {
             case .claude: [answerEventName]
             case .agy: [AgentHookAntigravityInput.answerEventName]
-            case .codex, .cursor: []
+            case .grok: [AgentHookGrokInput.answerEventName]
+            case .codex: []
             }
         }
     }
@@ -174,6 +178,9 @@ public enum AgentHookConfiguration {
         if provider == .agy {
             return AgentHookAntigravityConfiguration.hasRafuEntries(
                 scope: .activity, existing: existing, helper: helper, identity: identity)
+        }
+        if provider == .grok {
+            return AgentHookGrokConfiguration.hasRafuEntries(existing: existing, helper: helper)
         }
         return hasRafuEntries(
             provider: provider, scope: .activity, existing: existing, helper: helper)
@@ -197,10 +204,18 @@ public enum AgentHookConfiguration {
                 provider: provider, existing: existing, helper: helper, identity: identity)
                 ? .outdated : .notConnected
         }
-        guard provider == .agy else { return .connected }
-        return AgentHookAntigravityConfiguration.hasCurrentActivityEntries(
-            existing: existing, helper: helper, identity: identity)
-            ? .connected : .outdated
+        switch provider {
+        case .agy:
+            return AgentHookAntigravityConfiguration.hasCurrentActivityEntries(
+                existing: existing, helper: helper, identity: identity)
+                ? .connected : .outdated
+        case .grok:
+            return AgentHookGrokConfiguration.hasCurrentActivityEntries(
+                existing: existing, helper: helper)
+                ? .connected : .outdated
+        case .claude, .codex:
+            return .connected
+        }
     }
 
     /// Whether `existing` has Claude Code's answer entry.
@@ -217,6 +232,9 @@ public enum AgentHookConfiguration {
             return AgentHookAntigravityConfiguration.hasRafuEntries(
                 scope: .answers, existing: existing, helper: helper, identity: identity)
         }
+        if provider == .grok {
+            return AgentHookGrokConfiguration.hasAnswerEntry(existing: existing, helper: helper)
+        }
         return hasRafuEntries(
             provider: provider, scope: .answers, existing: existing, helper: helper)
     }
@@ -231,6 +249,9 @@ public enum AgentHookConfiguration {
         if provider == .agy {
             return AgentHookAntigravityConfiguration.referencesHelper(
                 existing: existing, helper: helper)
+        }
+        if provider == .grok {
+            return AgentHookGrokConfiguration.referencesHelper(existing: existing, helper: helper)
         }
         guard let existing, let document = try? parse(existing),
             let hooks = document["hooks"] as? [String: Any]
@@ -254,6 +275,10 @@ public enum AgentHookConfiguration {
             return AgentHookAntigravityConfiguration.hasRafuEntries(
                 scope: .activity, existing: existing, helper: helper, identity: identity,
                 requireAll: false)
+        }
+        if provider == .grok {
+            return AgentHookGrokConfiguration.hasRafuEntries(
+                existing: existing, helper: helper, requireAll: false)
         }
         return hasRafuEntries(
             provider: provider, scope: .activity, existing: existing, helper: helper,
@@ -312,14 +337,14 @@ public enum AgentHookConfiguration {
                 destination: destination, existing: existing, helper: helper, spool: spool,
                 removing: removing, scope: scope, identity: identity, id: id)
         }
+        if provider == .grok {
+            return try AgentHookGrokConfiguration.plan(
+                destination: destination, existing: existing, helper: helper, spool: spool,
+                removing: removing, scope: scope, id: id)
+        }
         var document = try existing.map(parse) ?? [:]
         if let hooks = document["hooks"], !(hooks is [String: Any]) {
             throw AgentHookConfigurationError.unexpectedStructure
-        }
-        if provider == .cursor, let version = document["version"] {
-            guard (version as? Int) == 1 else {
-                throw AgentHookConfigurationError.unexpectedStructure
-            }
         }
         var hooks = document["hooks"] as? [String: Any] ?? [:]
         let hookCommand =
@@ -376,7 +401,6 @@ public enum AgentHookConfiguration {
         } else {
             document["hooks"] = hooks
         }
-        if provider == .cursor, !removing { document["version"] = 1 }
         let options: JSONSerialization.WritingOptions = [
             .prettyPrinted, .sortedKeys, .withoutEscapingSlashes,
         ]
@@ -399,8 +423,7 @@ public enum AgentHookConfiguration {
     static func preview(
         provider: AgentHookProvider, entries: [String: [[String: Any]]]
     ) throws -> String {
-        var fragment: [String: Any] = ["hooks": entries]
-        if provider == .cursor { fragment["version"] = 1 }
+        let fragment: [String: Any] = ["hooks": entries]
         let data = try JSONSerialization.data(
             withJSONObject: fragment,
             options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -421,7 +444,6 @@ public enum AgentHookConfiguration {
     private static func entry(command: String, provider: AgentHookProvider, timeout: Int)
         -> [String: Any]
     {
-        if provider == .cursor { return ["command": command, "timeout": timeout] }
         return ["hooks": [["type": "command", "command": command, "timeout": timeout]]]
     }
 
@@ -429,9 +451,6 @@ public enum AgentHookConfiguration {
     private static func commands(in entry: [String: Any], provider: AgentHookProvider)
         -> [String]
     {
-        if provider == .cursor {
-            return (entry["command"] as? String).map { [$0] } ?? []
-        }
         let children = entry["hooks"] as? [[String: Any]] ?? []
         return children.compactMap { child in
             (child["type"] as? String) == "command" ? child["command"] as? String : nil
@@ -446,12 +465,6 @@ public enum AgentHookConfiguration {
         _ entry: [String: Any], provider: AgentHookProvider,
         dropping: (String) -> Bool
     ) -> (entry: [String: Any]?, removed: [[String: Any]]) {
-        if provider == .cursor {
-            guard let command = entry["command"] as? String, dropping(command),
-                entry["type"] == nil || (entry["type"] as? String) == "command"
-            else { return (entry, []) }
-            return (nil, [entry])
-        }
         guard let children = entry["hooks"] as? [[String: Any]] else { return (entry, []) }
         var kept: [[String: Any]] = []
         var dropped: [[String: Any]] = []

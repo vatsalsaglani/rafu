@@ -92,17 +92,22 @@ public struct AgentTranscript: Equatable, Sendable {
     public let truncation: TruncationReason?
     /// Lines that were not valid JSON objects (skipped).
     public let skippedLineCount: Int
+    /// Why there is nothing to show, when the provider has no transcript
+    /// lines for the session (Grok Build). `nil` otherwise. Plain text with
+    /// no path and no session content.
+    public let notice: String?
 
     public var isTruncated: Bool { truncation != nil }
 
     public init(
         key: AgentHistorySessionKey, items: [AgentTranscriptItem],
-        truncation: TruncationReason?, skippedLineCount: Int
+        truncation: TruncationReason?, skippedLineCount: Int, notice: String? = nil
     ) {
         self.key = key
         self.items = items
         self.truncation = truncation
         self.skippedLineCount = skippedLineCount
+        self.notice = notice
     }
 
     /// Items whose text (or, for tool items, detail) contains `query`.
@@ -190,6 +195,8 @@ public enum AgentTranscriptLoader {
         case .antigravity:
             return try AntigravityHistoryParser.transcript(
                 fileURL: fileURL, key: key, limits: limits)
+        case .grokBuild:
+            return try GrokHistoryParser.transcript(fileURL: fileURL, key: key, limits: limits)
         }
     }
 }

@@ -676,7 +676,7 @@ private func canvasToolText(_ reply: Data) throws -> (text: String, failed: Bool
 
 @Test func canvasMessagingToolDescriptionsStateHowCodexReceives() throws {
     let receive = try canvasToolDescription(provider: "codex", "receive_messages")
-    #expect(receive.contains("Claude Code and Antigravity"))
+    #expect(receive.contains("Claude Code, Antigravity and Grok Build"))
     #expect(receive.contains("Codex: do not call this"))
     let send = try canvasToolDescription(provider: "codex", "send_message")
     #expect(send.contains("A Codex peer reads it when its current turn ends."))
@@ -819,8 +819,11 @@ private func canvasToolText(_ reply: Data) throws -> (text: String, failed: Bool
     let agy = try canvasInitializeInstructions(provider: "agy")
     #expect(agy.contains("Messages wait until you call receive_messages"))
     #expect(agy.contains("Never poll."))
-    #expect(agy.contains("claude, codex or agy"))
+    #expect(agy.contains("claude, codex, agy or grok"))
     #expect(agy.utf8.count < 4_000)
+    let grok = try canvasInitializeInstructions(provider: "grok")
+    #expect(grok.contains("Messages wait until you call receive_messages"))
+    #expect(grok.utf8.count < 4_000)
     let claude = try canvasInitializeInstructions(provider: "claude")
     #expect(!claude.contains("Messages wait until you call receive_messages"))
     #expect(claude.utf8.count < 4_000)

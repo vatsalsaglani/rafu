@@ -58,15 +58,15 @@ struct AgentConnectNoticeStoreTests {
         defer { fixture.tearDown() }
         fixture.states = [.activity: .missing]
         let first = UUID()
-        await fixture.store.checkNow(terminalID: first, cli: .cursor, isEnsemble: false)
+        await fixture.store.checkNow(terminalID: first, cli: .grokBuild, isEnsemble: false)
         fixture.store.markSeen(terminalID: first)
         fixture.store.dismiss(terminalID: first)
         #expect(fixture.reads.count == 1)
         // Another terminal, and the next launch: no read, no notice.
         let second = UUID()
-        await fixture.store.checkNow(terminalID: second, cli: .cursor, isEnsemble: false)
+        await fixture.store.checkNow(terminalID: second, cli: .grokBuild, isEnsemble: false)
         fixture.makeStore()
-        await fixture.store.checkNow(terminalID: second, cli: .cursor, isEnsemble: false)
+        await fixture.store.checkNow(terminalID: second, cli: .grokBuild, isEnsemble: false)
         #expect(fixture.reads.count == 1)
         #expect(fixture.store.notice(for: second) == nil)
     }
@@ -77,11 +77,11 @@ struct AgentConnectNoticeStoreTests {
         defer { fixture.tearDown() }
         fixture.states = [.activity: .missing]
         let hidden = UUID()
-        await fixture.store.checkNow(terminalID: hidden, cli: .cursor, isEnsemble: false)
+        await fixture.store.checkNow(terminalID: hidden, cli: .grokBuild, isEnsemble: false)
         // The agent ends before the strip was seen.
         fixture.store.agentEnded(terminalID: hidden)
         let next = UUID()
-        await fixture.store.checkNow(terminalID: next, cli: .cursor, isEnsemble: false)
+        await fixture.store.checkNow(terminalID: next, cli: .grokBuild, isEnsemble: false)
         #expect(fixture.store.notice(for: next) != nil)
     }
 
@@ -92,8 +92,8 @@ struct AgentConnectNoticeStoreTests {
         fixture.states = [.activity: .missing]
         let first = UUID()
         let second = UUID()
-        await fixture.store.checkNow(terminalID: first, cli: .cursor, isEnsemble: false)
-        await fixture.store.checkNow(terminalID: second, cli: .cursor, isEnsemble: false)
+        await fixture.store.checkNow(terminalID: first, cli: .grokBuild, isEnsemble: false)
+        await fixture.store.checkNow(terminalID: second, cli: .grokBuild, isEnsemble: false)
         #expect(fixture.store.notice(for: first) != nil)
         #expect(fixture.store.notice(for: second) == nil)
     }
@@ -127,16 +127,16 @@ struct AgentConnectNoticeStoreTests {
         defer { fixture.tearDown() }
         fixture.states = [.activity: .missing]
         let first = UUID()
-        await fixture.store.checkNow(terminalID: first, cli: .cursor, isEnsemble: false)
+        await fixture.store.checkNow(terminalID: first, cli: .grokBuild, isEnsemble: false)
         fixture.store.dismiss(terminalID: first)
-        #expect(fixture.store.shown == ["cursor.setup"])
+        #expect(fixture.store.shown == ["grokBuild.setup"])
         fixture.cached = [.activity: .inPlace]
         fixture.store.clearConnectedKeys()
         #expect(fixture.store.shown.isEmpty)
         // The entry is removed later.
         fixture.cached = [:]
         let next = UUID()
-        await fixture.store.checkNow(terminalID: next, cli: .cursor, isEnsemble: false)
+        await fixture.store.checkNow(terminalID: next, cli: .grokBuild, isEnsemble: false)
         #expect(fixture.store.notice(for: next) != nil)
     }
 
@@ -162,7 +162,7 @@ struct AgentConnectNoticeStoreTests {
         defer { fixture.tearDown() }
         fixture.states = [.activity: .missing]
         let terminal = UUID()
-        await fixture.store.checkNow(terminalID: terminal, cli: .cursor, isEnsemble: false)
+        await fixture.store.checkNow(terminalID: terminal, cli: .grokBuild, isEnsemble: false)
         fixture.store.dismiss(terminalID: terminal)
         #expect(fixture.store.hasShownKeys)
         fixture.store.resetShown()
@@ -182,8 +182,8 @@ struct AgentConnectNoticeStoreTests {
                 return [.activity: .missing]
             }, cache: { _, _ in nil })
         store.agentChanged(
-            terminalID: UUID(), to: .cursor, isEnsemble: false, hasProfile: false, owner: nil)
-        await store.checkNow(terminalID: UUID(), cli: .cursor, isEnsemble: false)
+            terminalID: UUID(), to: .grokBuild, isEnsemble: false, hasProfile: false, owner: nil)
+        await store.checkNow(terminalID: UUID(), cli: .grokBuild, isEnsemble: false)
         #expect(reads == 0)
     }
 

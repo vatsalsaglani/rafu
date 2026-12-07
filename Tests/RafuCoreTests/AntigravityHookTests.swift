@@ -165,7 +165,7 @@ struct AntigravityHookTests {
         #expect(decision?["decision"] as? String == "allow")
         #expect(answer.last == UInt8(ascii: "\n"))
         // Every other provider is silent in both modes.
-        for provider in [AgentHookProvider.claude, .codex, .cursor] {
+        for provider in [AgentHookProvider.claude, .codex, .grok] {
             #expect(
                 AgentHookHelperPolicy.immediateOutput(provider: provider, answering: false) == nil)
             #expect(

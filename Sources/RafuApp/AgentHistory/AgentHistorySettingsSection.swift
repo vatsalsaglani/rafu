@@ -9,6 +9,7 @@ struct AgentHistorySettingsSection: View {
     @AppStorage(AgentHistoryStore.showsClaudeCodeKey) private var showsClaudeCode = true
     @AppStorage(AgentHistoryStore.showsCodexKey) private var showsCodex = true
     @AppStorage(AgentHistoryStore.showsAntigravityKey) private var showsAntigravity = true
+    @AppStorage(AgentHistoryStore.showsGrokBuildKey) private var showsGrokBuild = true
 
     private let locations = AgentHistoryLocations.resolve()
 
@@ -23,16 +24,21 @@ struct AgentHistorySettingsSection: View {
             if let antigravity = locations.antigravityDirectory {
                 AgentHistoryFolderRow(title: "Antigravity folder", url: antigravity)
             }
+            Toggle("Show Grok Build history", isOn: $showsGrokBuild)
+            if let grok = locations.grokDirectory {
+                AgentHistoryFolderRow(title: "Grok Build folder", url: grok)
+            }
         } header: {
             Text("Agent History")
         } footer: {
             Text(
-                "Rafu reads these transcripts on this Mac only. It never changes, uploads, or logs them. Set CLAUDE_CONFIG_DIR or CODEX_HOME before you open Rafu to use other folders. Antigravity has no folder setting."
+                "Rafu reads these transcripts on this Mac only. It never changes, uploads, or logs them. Set CLAUDE_CONFIG_DIR, CODEX_HOME or GROK_HOME before you open Rafu to use other folders. Antigravity has no folder setting."
             )
         }
         .onChange(of: showsClaudeCode) { _, _ in rescanIfLoaded() }
         .onChange(of: showsCodex) { _, _ in rescanIfLoaded() }
         .onChange(of: showsAntigravity) { _, _ in rescanIfLoaded() }
+        .onChange(of: showsGrokBuild) { _, _ in rescanIfLoaded() }
     }
 
     private func rescanIfLoaded() {

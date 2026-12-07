@@ -359,7 +359,7 @@ struct VoiceRequestToolTests {
             ),
             // Antigravity is not answered by voice yet.
             ("antigravity", .antigravity, RequestHarness.command()),
-            ("cursor", .cursor, RequestHarness.command()),
+            ("grok", .grokBuild, RequestHarness.command()),
         ]
         for (label, cli, request) in requests {
             let harness = RequestHarness()

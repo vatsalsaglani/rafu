@@ -143,9 +143,27 @@ nonisolated enum AgentSetupPresentation {
     static let antigravityAnswersHelp =
         "When this is on and the answer hook is connected, Rafu can allow or deny a tool for Antigravity from Up next. Rafu then presses one number key in that terminal, only when the terminal, the hook and the screen show the same request. Antigravity has no other way to take an answer. Options that save a rule are never offered."
 
+    static let grokAnswersHelp =
+        "When this is on and the answer hook is connected, Rafu can answer a Grok Build permission request or a single-choice question from Up next. Rafu then presses one number key in that terminal, only when the terminal, the hook and the screen show the same request. A Grok Build hook cannot approve a tool, so Grok Build has no other way to take an answer. \"Deny and stop\" also ends the Grok Build turn. Options that save a rule or turn on always-approve mode are never offered. A tool server tool and every other prompt show \"Open terminal\"."
+
     /// The help text of the answers row of `provider`.
     static func answersHelp(for provider: AgentHookProvider) -> String {
-        provider == .agy ? antigravityAnswersHelp : answersHelp
+        switch provider {
+        case .agy: antigravityAnswersHelp
+        case .grok: grokAnswersHelp
+        case .claude, .codex: answersHelp
+        }
+    }
+
+    /// The hook provider whose answers row the Setup group of `cli` shows,
+    /// or `nil` for an agent without one.
+    static func answersProvider(for cli: ConductorCLIID) -> AgentHookProvider? {
+        switch cli {
+        case .claudeCode: .claude
+        case .antigravity: .agy
+        case .grokBuild: .grok
+        default: nil
+        }
     }
 
     static let skillsHelp =
@@ -158,13 +176,18 @@ nonisolated enum AgentSetupPresentation {
     static func helpText(_ target: AgentSetupTarget?) -> String {
         var parts: [String] = []
         if target?.hookProvider != nil { parts.append(activityHelp) }
-        if target?.hasToolEntry == true { parts.append(EnsembleAntigravityToolsCopy.footer) }
+        if target?.hasToolEntry == true {
+            parts.append(
+                target?.cli == .grokBuild
+                    ? GrokToolServerCopy.footer : EnsembleAntigravityToolsCopy.footer)
+        }
         if let target, target.cli == .claudeCode || target.cli == .codex {
             parts.append(ensembleToolsHelp)
         }
         if target?.skillDestination != nil { parts.append(skillsHelp) }
         if target?.cli == .claudeCode { parts.append(answersHelp) }
         if target?.cli == .antigravity { parts.append(antigravityAnswersHelp) }
+        if target?.cli == .grokBuild { parts.append(grokAnswersHelp) }
         parts.append(
             "Rafu runs the agent CLIs you already have installed, under your own subscriptions. It never stores, reads, or forwards a sign-in token — log in inside each CLI."
         )
@@ -208,10 +231,13 @@ struct AgentSetupRow<Trailing: View>: View {
                 trailing()
             }
             if let message {
+                // Selectable: a message can hold a command to copy (the Grok
+                // Build tool entry by hand).
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(theme.palette.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
         }
         .font(.callout)
@@ -245,11 +271,8 @@ struct AgentSetupRows: View {
                 help: AgentSetupPresentation.ensembleToolsHelp
             ) { EmptyView() }
         }
-        if cli == .claudeCode {
-            AgentAnswersSetupRow(integration: integration, owner: owner, provider: .claude)
-        }
-        if cli == .antigravity {
-            AgentAnswersSetupRow(integration: integration, owner: owner, provider: .agy)
+        if let provider = AgentSetupPresentation.answersProvider(for: cli) {
+            AgentAnswersSetupRow(integration: integration, owner: owner, provider: provider)
         }
         if let row = conductor.rows.first(where: { $0.id == cli }) {
             AgentSetupRow(label: "Default model") {
@@ -332,7 +355,7 @@ struct AgentSetupRows: View {
     }
 }
 
-/// Claude Code or Antigravity ▸ Setup ▸ Answers from Up next: the opt-in
+/// Claude Code, Antigravity or Grok Build ▸ Setup ▸ Answers from Up next: the opt-in
 /// switch, then the separate, reviewed Connect of the answer hook entry.
 private struct AgentAnswersSetupRow: View {
     let integration: AgentIntegrationStatusStore

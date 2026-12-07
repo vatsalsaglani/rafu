@@ -33,7 +33,7 @@ struct CanvasBridgePeerLinkReasonTests {
 
         #expect(
             AgentHookInstaller.activityConnection(
-                provider: .cursor, destination: file, paths: paths) == false)
+                provider: .grok, destination: file, paths: paths) == false)
         let tools = home.appending(path: "mcp_config.json")
         #expect(
             AntigravityToolServerConfiguration.readStatusIfKnown(
@@ -43,7 +43,7 @@ struct CanvasBridgePeerLinkReasonTests {
         try Data("not json".utf8).write(to: tools)
         #expect(
             AgentHookInstaller.activityConnection(
-                provider: .cursor, destination: file, paths: paths) == nil)
+                provider: .grok, destination: file, paths: paths) == nil)
         #expect(
             AntigravityToolServerConfiguration.readStatusIfKnown(
                 destination: tools, cliPath: "/x/rafu", entryName: "rafu") == nil)

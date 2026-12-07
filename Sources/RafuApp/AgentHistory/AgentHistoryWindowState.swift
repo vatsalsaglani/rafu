@@ -19,6 +19,7 @@ extension AgentHistoryProvider {
         case .claudeCode: .claudeCode
         case .codex: .codex
         case .antigravity: .antigravity
+        case .grokBuild: .grokBuild
         }
     }
 }

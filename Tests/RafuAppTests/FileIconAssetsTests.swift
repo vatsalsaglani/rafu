@@ -33,7 +33,7 @@ func agentCLIIconsResolveExhaustively() throws {
         .cline: "agent-cline",
         .kimi: "agent-kimi",
         .geminiCLI: "agent-gemini",
-        .cursor: "agent-cursor",
+        .grokBuild: "agent-grok",
         .antigravity: "agent-antigravity",
     ]
 
@@ -52,6 +52,17 @@ func agentCLIIconsResolveExhaustively() throws {
         #expect(!svg.contains("<title"))
         #expect(!svg.contains(" style="))
     }
+}
+
+/// The Cursor editor usage card keeps its own mark after Grok Build took
+/// the place of the Cursor CLI row.
+@MainActor
+@Test("The Cursor editor usage card has its own icon")
+func cursorEditorCardIcon() throws {
+    let icon = ConductorCLIIcons.cursorEditor
+    #expect(icon.assetName == "agent-cursor")
+    #expect(icon.assetIsTemplate)
+    #expect(FileIconAssets.image(named: "agent-cursor") != nil)
 }
 
 /// UX-03 evidence pin for the NSMenu rendering limitation. The vendored marks

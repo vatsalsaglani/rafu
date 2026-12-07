@@ -202,6 +202,8 @@ public struct AgentSessionLedger: Equatable, Sendable {
     /// Claude and Codex tools that ask the person a question.
     static let questionTools: Set<String> = [
         "AskUserQuestion", "request_user_input", "functions.request_user_input",
+        // Grok Build's question card.
+        "ask_user_question",
     ]
 
     public private(set) var sessionsByKey: [String: TrackedAgentSession] = [:]

@@ -81,7 +81,8 @@ struct CompanionRequestView: View {
             if AntigravityMessageNudge.isMessageNotice(request) {
                 HStack(spacing: RafuMetrics.space2) {
                     Button(AntigravityMessageNudge.deliverTitle, action: deliverMessages)
-                        .accessibilityLabel(AntigravityMessageNudge.deliverAccessibilityLabel)
+                        .accessibilityLabel(
+                            AntigravityMessageNudge.shared.deliverAccessibilityLabel(for: row.id))
                     Button("Open terminal", action: openTerminal)
                 }
             } else {
@@ -105,7 +106,7 @@ struct CompanionRequestView: View {
         }
     }
 
-    /// Types the fixed Antigravity message line after its checks; on a
+    /// Types the fixed Ensemble message line after its checks; on a
     /// failed check the row says so and the terminal stays one click away.
     private func deliverMessages() {
         guard allowsClick() else { return }

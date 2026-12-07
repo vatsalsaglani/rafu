@@ -18,12 +18,16 @@ nonisolated enum ConductorCLIIcons {
             agentIcon(assetName: "agent-kimi")
         case .geminiCLI:
             agentIcon(assetName: "agent-gemini")
-        case .cursor:
-            agentIcon(assetName: "agent-cursor")
+        case .grokBuild:
+            agentIcon(assetName: "agent-grok")
         case .antigravity:
             agentIcon(assetName: "agent-antigravity")
         }
     }
+
+    /// The Cursor editor app's usage card. Not a roster agent: Grok Build
+    /// took the place of the Cursor CLI row, but the editor card stays.
+    static let cursorEditor = agentIcon(assetName: "agent-cursor")
 
     private static func agentIcon(assetName: String) -> FileIconProvider.Icon {
         FileIconProvider.Icon(

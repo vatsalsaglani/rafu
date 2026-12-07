@@ -2,7 +2,7 @@ import Foundation
 
 /// Antigravity's (`agy`) hook JSON uses camelCase keys and its own event
 /// names. It is mapped to the Claude/Codex shape before the shared
-/// normalization, as Cursor's is.
+/// normalization, as Grok Build's is.
 ///
 /// Only identity and lifecycle are read. `lastUserInput` (the prompt),
 /// `transcriptPath`, `modelName`, `error`, and `toolCall.args` are never
