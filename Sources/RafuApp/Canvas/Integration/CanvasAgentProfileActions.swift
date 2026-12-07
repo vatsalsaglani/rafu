@@ -129,9 +129,11 @@ extension CanvasAgentProfiles {
         session: WorkspaceSession, center: CGPoint? = nil
     ) -> CanvasCardID? {
         guard entry.isEnabled else { return nil }
+        guard let kind = entry.kind else {
+            return addAgentNode(cli: entry.cli, board: board, session: session, center: center)
+        }
         return addAgentNode(
-            kind: entry.kind, profile: entry.profile, board: board, session: session,
-            center: center)
+            kind: kind, profile: entry.profile, board: board, session: session, center: center)
     }
 
     static let removedProfileNotice =

@@ -6,7 +6,7 @@ import Synchronization
 extension AgentProfileKind {
     /// The roster entry of this kind. The roster type lives in the app target,
     /// so the core type keeps its own two-case kind.
-    var cli: ConductorCLIID {
+    nonisolated var cli: ConductorCLIID {
         switch self {
         case .claude: .claudeCode
         case .codex: .codex
