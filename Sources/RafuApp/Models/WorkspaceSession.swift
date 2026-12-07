@@ -1650,6 +1650,10 @@ final class WorkspaceSession {
             presentTerminalGroupError("The saved terminal folder is no longer available.")
             return
         }
+        // A saved, restored or Ensemble pane may be this window's first
+        // terminal: the hooks (and the attention center's routes) must be in
+        // place before its process can bell or exit.
+        installTerminalHandlersIfNeeded()
         do {
             // The ordinary-shell transaction validates and reserves live
             // capacity atomically. TG-20 reservations are process-only.
@@ -1708,6 +1712,7 @@ final class WorkspaceSession {
             presentTerminalGroupError("The saved terminal profile is no longer available.")
             return
         }
+        installTerminalHandlersIfNeeded()
         do {
             try terminal.restartExitedPane(paneID)
             terminalGroupFocusRequest &+= 1
@@ -1736,6 +1741,7 @@ final class WorkspaceSession {
                     shell: shell, profile: profile)
             }
         }
+        installTerminalHandlersIfNeeded()
         do {
             _ = try terminal.startAllRestartablePanes(
                 in: groupID, instantiations: instantiations)

@@ -744,28 +744,39 @@ final class NotchCompanionModel: NSObject {
         return NotchWindowAgents.build(boards: boards, terminals: terminals)
     }
 
-    /// Takes the person to an agent: its window, its Ensemble, its node.
-    /// Presentation only — it starts nothing and sends no input. An agent in a
-    /// terminal outside any Ensemble goes through the attention center's
-    /// existing reveal route. Collapses the panel afterwards.
+    /// Takes the person to an agent: its window, its Ensemble, its node, and
+    /// the node's terminal takes keyboard focus. Presentation only — it starts
+    /// nothing and sends no input. Collapses the panel afterwards.
+    ///
+    /// Most rows (Up next, the approval peek) come from `allAgentRows`, which
+    /// carries no board or node, so the node is looked up here. A terminal on
+    /// no open Ensemble is revealed where it lives (its editor tab). Both
+    /// routes use the session this model holds, not
+    /// `TerminalAttentionCenter`: the center only knows a window after it
+    /// installed its terminal hooks, so its reveal can do nothing.
     func focusAgent(_ row: NotchAgentRow) {
         entries.removeAll { $0.session == nil }
         guard let windowID = row.windowID,
-            let session = entries.first(where: { $0.id == windowID })?.session
+            let session = entries.first(where: { $0.id == windowID })?.session,
+            session.terminal.sessions.contains(where: { $0.id == row.id })
         else { return }
-        if let boardRaw = row.boardID, let cardRaw = row.cardID,
-            let board = session.canvas.boards[CanvasID(rawValue: boardRaw)]
+        let place: (board: UUID, card: UUID)? =
+            if let board = row.boardID, let card = row.cardID {
+                (board, card)
+            } else {
+                Self.placements(in: session).cards[row.id].map { ($0.board, $0.card) }
+            }
+        if let place, let board = session.canvas.boards[CanvasID(rawValue: place.board)],
+            board.cards.contains(where: { $0.id.rawValue == place.card })
         {
-            let card = CanvasCardID(rawValue: cardRaw)
             session.presentCanvasBoard(board)
-            board.select([card])
-            board.revealCard(card)
-            session.terminal.terminalController(sessionID: row.id)?.clearAttention()
-            clearFeedItem(sessionID: row.id)
-            WorkspaceWindowRegistry.shared.focus(session: session)
+            session.focusCanvasCard(CanvasCardID(rawValue: place.card), in: board)
         } else {
-            revealFeedSession(row.id)
+            session.revealTerminalSession(row.id)
         }
+        session.terminal.terminalController(sessionID: row.id)?.clearAttention()
+        clearFeedItem(sessionID: row.id)
+        WorkspaceWindowRegistry.shared.focus(session: session)
         escapePressed()
     }
 
