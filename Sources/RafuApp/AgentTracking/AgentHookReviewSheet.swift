@@ -63,6 +63,10 @@ struct AgentHookReviewSheet: View {
     static let antigravityMessageNoteDetail =
         "At the end of a turn, Rafu can tell Antigravity that Ensemble messages wait. Only in a Rafu Ensemble terminal, and only once for each new message, the Stop hook asks Antigravity to continue and read its messages with Rafu's receive_messages tool. The note is a fixed text: it never holds message text."
 
+    /// What Grok Build's answer entry does, in plain words.
+    static let grokAnswersDetail =
+        "The hook runs Rafu's helper before every Grok Build tool. The helper prints nothing, so Grok Build decides as it would without the hook, and it never waits. While Rafu runs and the switch is on, the helper writes the tool name and the command, file or question for Rafu, so Up next can show the request. If you choose there, Rafu presses one number key in that terminal, only when the terminal, the hook and the screen show the same request. Rafu reads the number from the screen each time, because Grok Build numbers its options differently in each dialog. Options that save a rule or turn on always-approve mode are never offered."
+
     /// What Grok Build's activity file does, in plain words.
     static func grokActivityDetail(_ change: AgentHookChange) -> [String] {
         let file = (change.destination.path as NSString).abbreviatingWithTildeInPath
@@ -83,12 +87,14 @@ struct AgentHookReviewSheet: View {
             parts.append(
                 "The hook runs Rafu's helper before every tool, also in auto mode. The helper answers at once with \"allow\", which leaves Antigravity's own rules in charge: Antigravity still asks when it would ask without the hook. It never waits. While Rafu runs and the switch is on, the helper writes the tool name and the command for Rafu, so Up next can show the request. If you choose Allow or Deny there, Rafu presses one number key in that terminal, only when the terminal, the hook and the screen show the same request. Options that save a rule are never offered. The Antigravity desktop app and editor read the same hooks file, so the hook also runs there and answers \"allow\" there too; their normal questions still appear. If you remove Rafu without Disconnect, Antigravity may block every tool until this entry is removed from the file. Disconnect first."
             )
+        } else if !change.removing, change.scope == .answers, change.provider == .grok {
+            parts.append(Self.grokAnswersDetail)
         } else if !change.removing, change.scope == .answers {
             parts.append(
                 "For each permission request, the hook runs Rafu's helper. While Rafu runs and the switch is on, the helper shows the request in Up next and waits up to five minutes. If you answer there, Rafu tells Claude Code to allow or deny the tool. Claude Code still shows its own dialog in the terminal, and an answer there works as before. When Rafu is not running, the helper exits at once without output."
             )
         } else if change.removing, change.scope == .activity,
-            change.provider == .claude || change.provider == .agy,
+            change.provider == .claude || change.provider == .agy || change.provider == .grok,
             change.preview.contains(AgentHookConfiguration.answerFlag)
         {
             parts.append("This also removes the answer hook, which needs activity tracking.")

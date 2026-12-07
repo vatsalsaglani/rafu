@@ -1280,8 +1280,14 @@ final class WorkspaceTerminalController: Identifiable {
         guard let terminalView, terminalView.process.running else { return false }
         if case .exited = status { return false }
         terminalView.send(txt: text)
+        lastProgramInputDate = Date()
         return true
     }
+
+    /// When Rafu last wrote text to this terminal's pty (a reply line, its
+    /// Return, an answer digit). The time only, never the text. `nil`
+    /// before the first write.
+    @ObservationIgnored private(set) var lastProgramInputDate: Date?
 
     /// True between a typed line's text and its delayed Return. The Ensemble
     /// drain waits for it before the next line.
@@ -1328,15 +1334,15 @@ final class WorkspaceTerminalController: Identifiable {
     }
 
     /// Sends one digit key (`"1"`…`"9"`) and nothing else to the live pty,
-    /// with no Return. The only caller is `AntigravityRequestCoordinator`,
-    /// which answers an Antigravity permission dialog after it checked the
+    /// with no Return. The callers are `AntigravityRequestCoordinator` and
+    /// `GrokRequestCoordinator`, which answer a dialog after they checked the
     /// status, the hook and the screen in the same main-actor turn. Refuses
-    /// (returns `false`) when no process runs, when `agy` is not the
-    /// terminal's agent, or while a typed line still owes its Return (the
-    /// digit would join that line).
+    /// (returns `false`) when no process runs, when `agent` (`agy` or
+    /// `grok`) is not the terminal's agent, or while a typed line still owes
+    /// its Return (the digit would join that line).
     @discardableResult
-    func sendAnswerDigit(_ digit: Int) -> Bool {
-        guard (1...9).contains(digit), observedAgentProvider == .antigravity,
+    func sendAnswerDigit(_ digit: Int, expecting agent: ConductorCLIID = .antigravity) -> Bool {
+        guard (1...9).contains(digit), observedAgentProvider == agent,
             !replyWriter.owesReturn
         else { return false }
         return writeToLiveProcess(String(digit))

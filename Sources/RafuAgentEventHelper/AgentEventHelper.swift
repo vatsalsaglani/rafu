@@ -37,7 +37,10 @@ import RafuCore
 /// unknown first argument (an old `cursor` entry) does the same. Grok's
 /// `Stop` entry has the message note flag too; there the helper prints the
 /// block note (`GrokMessageNote`) or nothing at all, because for Grok no
-/// output means "no opinion". Its alarm is silent.
+/// output means "no opinion". Its alarm is silent. Grok's opt-in answer entry
+/// (`grok <spool> --answer`, `PreToolUse`) prints nothing and writes the
+/// event with its request summary only while Rafu holds the Grok Build watch
+/// lock; Rafu answers by one key press.
 ///
 /// With `RAFU_AGENT_EVENTS_IGNORE=1` in the environment (Rafu's hidden usage
 /// run) the helper writes no event.
@@ -105,6 +108,10 @@ enum AgentEventHelper {
         }
         if answering, provider == .agy {
             writeAntigravityAnswerEvent(spool: spool)
+            return
+        }
+        if answering, provider == .grok {
+            writeGrokAnswerEvent(spool: spool)
             return
         }
         guard
@@ -236,6 +243,29 @@ enum AgentEventHelper {
             limit: AgentHookEvent.maximumAncestors)
         event.agentProcessID = ProcessAncestry.nearestAncestor(
             named: "agy", limit: AgentHookEvent.maximumAncestors)
+        try? AgentHookSpool.write(event, to: spool)
+    }
+
+    /// Grok Build's answer mode (`grok <spool> --answer`, a `PreToolUse`
+    /// entry): writes the event with its request summary, only while Rafu
+    /// holds the Grok Build watch lock, and exits. It prints nothing on every
+    /// path (for Grok no output is "no opinion"; a hook cannot approve a
+    /// call), never waits and never reads an answer: Rafu answers a `grok`
+    /// dialog by one key press in the terminal.
+    private static func writeGrokAnswerEvent(spool: URL) {
+        // Read all of stdin first, on every path, so `grok`'s write of a
+        // large `write` payload never meets a closed pipe.
+        let payload = drainStandardInput(limit: AgentHookEvent.maximumPayloadBytes)
+        let watch = AgentAnswerChannel(
+            directory: AgentTrackingPaths.grokAnswersDirectory(forSpool: spool))
+        guard
+            var event = AgentHookGrokInput.answerEvent(
+                payload: payload, watched: watch.isWatched,
+                environment: ProcessInfo.processInfo.environment)
+        else { return }
+        event.ancestorProcessIDs = ProcessAncestry.parentChain(
+            limit: AgentHookEvent.maximumAncestors)
+        event.agentProcessID = agentProcessID(of: .grok)
         try? AgentHookSpool.write(event, to: spool)
     }
 

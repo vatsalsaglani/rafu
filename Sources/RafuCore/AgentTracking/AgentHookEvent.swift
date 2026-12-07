@@ -244,6 +244,11 @@ public struct AgentHookEvent: Codable, Equatable, Identifiable, Sendable {
         // Antigravity's answer mode: the `PreToolUse` command, read from the
         // raw `toolCall.args` (the mapper never copies the arguments).
         let readsAntigravity = includesRequestSummary && provider == .agy && event == "PreToolUse"
+        // Grok Build's answer mode: the `PreToolUse` input, read from the raw
+        // payload (the mapper never copies `tool_input`).
+        let readsGrok =
+            includesRequestSummary && provider == .grok
+            && event == AgentHookGrokInput.answerEventName
         let summary: AgentPermissionRequestSummary? =
             if reads {
                 AgentPermissionRequestSummary.classify(
@@ -253,6 +258,8 @@ public struct AgentHookEvent: Codable, Equatable, Identifiable, Sendable {
                 AgentPermissionRequestSummary.classifyAntigravity(
                     toolName: toolName,
                     arguments: (raw["toolCall"] as? [String: Any])?["args"])
+            } else if readsGrok {
+                AgentHookGrokInput.requestSummary(raw, toolName: toolName)
             } else {
                 nil
             }

@@ -22,8 +22,8 @@ public enum AgentHookScope: String, Equatable, Sendable {
     case activity
     /// The opt-in answer entry. Claude Code: one `PermissionRequest` entry
     /// whose helper waits for an answer from Up next
-    /// (`AgentAnswerChannel.hookTimeoutSeconds`). Antigravity: one
-    /// `PreToolUse` entry whose helper never waits (1 s).
+    /// (`AgentAnswerChannel.hookTimeoutSeconds`). Antigravity and Grok Build:
+    /// one `PreToolUse` entry whose helper never waits (1 s).
     case answers
 }
 
@@ -151,8 +151,8 @@ public enum AgentHookConfiguration {
         isRafuCommand(command, helper: helper) && command.hasSuffix(" " + answerFlag)
     }
 
-    /// The events that `scope` writes for `provider`. Claude Code and
-    /// Antigravity have an answer entry.
+    /// The events that `scope` writes for `provider`. Claude Code,
+    /// Antigravity and Grok Build have an answer entry.
     public static func eventNames(provider: AgentHookProvider, scope: AgentHookScope)
         -> [String]
     {
@@ -162,7 +162,8 @@ public enum AgentHookConfiguration {
             switch provider {
             case .claude: [answerEventName]
             case .agy: [AgentHookAntigravityInput.answerEventName]
-            case .codex, .grok: []
+            case .grok: [AgentHookGrokInput.answerEventName]
+            case .codex: []
             }
         }
     }
@@ -230,6 +231,9 @@ public enum AgentHookConfiguration {
         if provider == .agy {
             return AgentHookAntigravityConfiguration.hasRafuEntries(
                 scope: .answers, existing: existing, helper: helper, identity: identity)
+        }
+        if provider == .grok {
+            return AgentHookGrokConfiguration.hasAnswerEntry(existing: existing, helper: helper)
         }
         return hasRafuEntries(
             provider: provider, scope: .answers, existing: existing, helper: helper)
