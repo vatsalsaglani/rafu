@@ -11,6 +11,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - The update window shows the changes in the new version.
 - The status bar shows "Update available" when you did not install a new version. Click it to see the update.
 - Rafu is signed and notarized by Apple. You do not remove the quarantine flag by hand.
+- Every installed agent, also Antigravity, can start on an Ensemble from the Agents list, the board's Add menu, the menu bar and the command palette. You can also drag an agent to the board.
 
 ### Changed
 
