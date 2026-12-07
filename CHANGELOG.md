@@ -5,6 +5,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.31-beta] - 2026-12-07
+
 ### Added
 
 - Rafu updates itself. It looks for a new version one time each day. It installs an update only after you click Install.
@@ -12,17 +14,24 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - The status bar shows "Update available" when you did not install a new version. Click it to see the update.
 - Rafu is signed and notarized by Apple. You do not remove the quarantine flag by hand.
 - Every installed agent, also Antigravity, can start on an Ensemble from the Agents list, the board's Add menu, the menu bar and the command palette. You can also drag an agent to the board.
+- Grok Build replaces the Cursor CLI in the Agents list. Rafu shows its activity, its usage, its sessions in Agent History, and its questions in Up next and the agent peek, where you can answer them.
+- Grok Build gets Ensemble messages. When the Ensemble switch is on, Rafu tells an idle Grok Build or Antigravity agent that a message waits.
+- Help ▸ Export Diagnostics… saves Rafu's log for this run to a file. The file has no file contents or messages. Review it before you share it.
 
 ### Changed
 
 - This is the first signed version. macOS can ask for the permissions of Rafu again one time.
 - Version 0.1.30-beta cannot update itself. Download this version by hand one time.
+- The Agent History filter shows agent icons, so all agents fit.
 
 ### Fixed
 
 - Codex installed with npm connects in an Ensemble.
 - The Deliver button works for an Antigravity agent that you started with `agy` in a terminal, also before its first turn.
 - The `rafu` command in the terminal and the Antigravity tools continue to work after Rafu moves to the Applications folder.
+- Ensemble messages reach an idle Antigravity agent after its first turn. Before, Deliver changed to "Open terminal".
+- "Open terminal" on the agent peek and in Up next goes to the agent's node on the Ensemble.
+- The Meetings pane in Settings can be selected again.
 
 ## [0.1.30-beta] - 2026-12-05
 
