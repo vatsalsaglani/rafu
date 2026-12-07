@@ -105,7 +105,12 @@ public nonisolated enum GrokToolServerConfiguration {
     /// keeps `${NAME:-}` as text).
     public static func manualCommand(cliPath: String, entryName: String) -> String {
         let env = environmentNames.map { "-e '\($0)=${\($0):-}'" }.joined(separator: " ")
-        return "grok mcp add \(entryName) \(env) -- '\(cliPath)' _canvas-mcp grok"
+        return "grok mcp add \(entryName) \(env) -- \(shellQuoted(cliPath)) _canvas-mcp grok"
+    }
+
+    /// One single-quoted shell word; a `'` in the text becomes `'\''`.
+    static func shellQuoted(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     // MARK: Status

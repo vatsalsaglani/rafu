@@ -111,4 +111,16 @@ struct GrokTerminalStatusAppTests {
         #expect(!line.contains("\n"))
         #expect(!line.contains("\r"))
     }
+
+    @Test("The support query gets at most one answer each second")
+    func queryAnswerIsLimited() {
+        var gate = TerminalStatusQueryGate()
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        let first = gate.allows(at: start)
+        let soon = gate.allows(at: start.addingTimeInterval(0.5))
+        let later = gate.allows(at: start.addingTimeInterval(1))
+        #expect(first)
+        #expect(!soon)
+        #expect(later)
+    }
 }

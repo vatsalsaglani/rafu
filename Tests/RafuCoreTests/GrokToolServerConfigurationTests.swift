@@ -208,6 +208,16 @@ struct GrokToolServerConfigurationTests {
                 existing: exact, entryName: "rafu-lightning") == nil)
     }
 
+    @Test("The hand-run command quotes an app path with an apostrophe")
+    func manualCommandQuotesApostrophe() {
+        let command = GrokToolServerConfiguration.manualCommand(
+            cliPath: "/Users/o'brien/Rafu.app/Contents/SharedSupport/bin/rafu", entryName: "rafu")
+        #expect(
+            command.contains(
+                "-- '/Users/o'\\''brien/Rafu.app/Contents/SharedSupport/bin/rafu' _canvas-mcp grok")
+        )
+    }
+
     @Test("The manual command names every value by reference")
     func manualCommand() {
         let command = GrokToolServerConfiguration.manualCommand(cliPath: cli, entryName: "rafu")

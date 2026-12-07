@@ -140,6 +140,8 @@ final class RafuTerminalView: LocalProcessTerminalView {
     /// `state=clear` (OSC 7501): the program that reported its status ended
     /// (Grok Build sends it at exit).
     var onAgentStatusClear: (() -> Void)?
+    /// One answer each second to the OSC 7501 support query.
+    private var statusQueryGate = TerminalStatusQueryGate()
 
     /// Byte-level output activity, for the zero-config quiescence detector
     /// (`TerminalQuiescencePolicy`): called with each pty read's byte count.
@@ -182,7 +184,11 @@ final class RafuTerminalView: LocalProcessTerminalView {
             // after start), so every terminal answers. The answer holds no
             // data, and the query itself is no status.
             switch TerminalAgentStatusOSC.action(for: data) {
-            case .answer(let bytes): self?.send(bytes)
+            case .answer(let bytes):
+                // At most one answer each second: the answer is the same
+                // bytes as the query, so an echo of the input would loop.
+                guard let self, self.statusQueryGate.allows(at: Date()) else { return }
+                self.send(bytes)
             case .clear: self?.onAgentStatusClear?()
             case .status(let status): self?.onAgentStatus?(status)
             case .ignore: break
@@ -328,6 +334,20 @@ final class TerminalMarginFillView: NSView {
 
 /// What the terminal does with one OSC 7501 payload. Pure, so the answer to
 /// the support query is tested without a pty.
+/// Limits the answers to the OSC 7501 support query. The answer is the
+/// same bytes as the query, so a program or a line that echoes input back
+/// would make a loop at terminal speed. One answer each `interval`.
+nonisolated struct TerminalStatusQueryGate: Equatable, Sendable {
+    static let interval: TimeInterval = 1
+    private var lastAnswer: Date?
+
+    mutating func allows(at now: Date) -> Bool {
+        if let lastAnswer, now.timeIntervalSince(lastAnswer) < Self.interval { return false }
+        lastAnswer = now
+        return true
+    }
+}
+
 nonisolated enum TerminalAgentStatusOSC: Equatable {
     /// Write these bytes to the program: the answer to the support query.
     case answer([UInt8])
