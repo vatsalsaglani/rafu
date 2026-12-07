@@ -63,6 +63,15 @@ struct AgentHookReviewSheet: View {
     static let antigravityMessageNoteDetail =
         "At the end of a turn, Rafu can tell Antigravity that Ensemble messages wait. Only in a Rafu Ensemble terminal, and only once for each new message, the Stop hook asks Antigravity to continue and read its messages with Rafu's receive_messages tool. The note is a fixed text: it never holds message text."
 
+    /// What Grok Build's activity file does, in plain words.
+    static func grokActivityDetail(_ change: AgentHookChange) -> [String] {
+        let file = (change.destination.path as NSString).abbreviatingWithTildeInPath
+        return [
+            "Rafu writes its own file \(file). It reports when a Grok Build session starts, works, asks and ends. At the end of a turn it can tell Grok Build that Ensemble messages wait. It never sends a prompt, a file or a command to Rafu's servers.",
+            "Grok Build also runs the hooks of your Claude Code settings. That is a Grok Build setting ([compat.claude] hooks), not a Rafu setting.",
+        ]
+    }
+
     static func detail(_ change: AgentHookChange) -> String {
         var parts: [String] = []
         if change.before != nil, !change.isNoOp {
@@ -89,6 +98,8 @@ struct AgentHookReviewSheet: View {
                 "The hook runs Rafu's helper from Rafu's Application Support folder. It reads the event, writes one small private file for Rafu, and always exits within one second. This file is read by each Antigravity product on this Mac. Rafu ignores events that are not from the command line program. For most events the helper prints an empty JSON object, so it does not change what Antigravity does."
             )
             parts.append(Self.antigravityMessageNoteDetail)
+        } else if !change.removing, change.scope == .activity, change.provider == .grok {
+            parts.append(contentsOf: Self.grokActivityDetail(change))
         } else if !change.removing, change.scope == .activity {
             parts.append(
                 "The hook runs Rafu's helper from Rafu's Application Support folder. It reads the event, writes one small private file for Rafu, and always exits within one second without output, so it never changes what the agent does."

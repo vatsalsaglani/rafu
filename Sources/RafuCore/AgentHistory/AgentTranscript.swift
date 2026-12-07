@@ -190,6 +190,9 @@ public enum AgentTranscriptLoader {
         case .antigravity:
             return try AntigravityHistoryParser.transcript(
                 fileURL: fileURL, key: key, limits: limits)
+        case .grokBuild:
+            // Rafu does not read Grok Build transcripts yet.
+            throw CocoaError(.fileReadNoSuchFile)
         }
     }
 }

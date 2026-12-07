@@ -135,7 +135,7 @@ nonisolated enum AgentsPanelModel {
         switch cli {
         case .claudeCode: .claude
         case .codex: .codex
-        case .openCode, .cline, .kimi, .geminiCLI, .cursor, .antigravity: nil
+        case .openCode, .cline, .kimi, .geminiCLI, .grokBuild, .antigravity: nil
         }
     }
 

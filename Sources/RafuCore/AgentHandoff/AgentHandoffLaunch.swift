@@ -92,6 +92,9 @@ public enum AgentHandoffLaunch {
                     listedImagePaths: images)
             else { return nil }
             return ["agy", "-i", prompt]
+        case .grokBuild:
+            // No Grok Build hand-off target yet.
+            return nil
         }
     }
 

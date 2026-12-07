@@ -10,7 +10,7 @@ struct CanvasAgentStartLineTests {
     func lines() {
         let expected: [ConductorCLIID: String] = [
             .claudeCode: "claude", .codex: "codex", .openCode: "opencode", .cline: "cline --tui",
-            .kimi: "kimi", .geminiCLI: "gemini", .cursor: "cursor-agent", .antigravity: "agy",
+            .kimi: "kimi", .geminiCLI: "gemini", .grokBuild: "grok", .antigravity: "agy",
         ]
         #expect(Set(expected.keys) == Set(ConductorCLIID.allCases))
         for cli in ConductorCLIID.allCases {
@@ -46,7 +46,9 @@ struct CanvasAgentStartLineTests {
 
     @Test("terminal_create agent names map to the same roster entry and line")
     func terminalCreateAgents() {
-        #expect(CanvasAgentStartLine.cli(forAgent: "cursor") == .cursor)
+        #expect(CanvasAgentStartLine.cli(forAgent: "grok") == .grokBuild)
+        #expect(CanvasAgentStartLine.cli(forAgent: "cursor") == nil)
+        #expect(CanvasAgentStartLine.cli(forAgent: "cursor-agent") == nil)
         #expect(CanvasAgentStartLine.cli(forAgent: "antigravity") == .antigravity)
         #expect(CanvasAgentStartLine.cli(forAgent: "unknown") == nil)
         #expect(CanvasAgentStartLine.argv(agent: "cline", prompt: nil) == ["cline", "--tui"])

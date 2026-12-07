@@ -1010,11 +1010,11 @@ struct VoiceArgumentsAndTranscriptTests {
         #expect(cwd("/Users/me/project-two") == "/Users/me/project-two")
         #expect(cwd("/etc") == "/etc")
         #expect(cwd("src") == "src")
-        let agents = ["claude-code", "Codex CLI", "cursor agent", "Claude", "my-tool"].map {
+        let agents = ["claude-code", "Codex CLI", "grok build", "Claude", "my-tool"].map {
             VoiceToolExecutor.cleanedArguments(["agent": $0], workspaceRoot: nil)["agent"]
                 as? String
         }
-        #expect(agents == ["claude", "codex", "cursor-agent", "claude", "my-tool"])
+        #expect(agents == ["claude", "codex", "grok", "claude", "my-tool"])
         let antigravity = ["Antigravity", "antigravity cli", "agy", "Google Antigravity"].map {
             VoiceToolExecutor.cleanedArguments(["agent": $0], workspaceRoot: nil)["agent"]
                 as? String

@@ -280,7 +280,11 @@ extension AgentSetupUpdateCheck.Dependencies {
                     guard let provider = AgentSetupTarget.target(for: cli)?.hookProvider else {
                         return nil
                     }
-                    return (cli, provider, integration.hooks.destination(for: provider))
+                    // Grok Build: each copy has its own file; read the other's.
+                    return (
+                        cli, provider,
+                        integration.hooks.destination(for: provider, identity: other)
+                    )
                 }
                 return await AgentSetupUpdateIO.otherCopy(targets, helper: otherHelper)
             },
@@ -301,7 +305,7 @@ nonisolated enum AgentSetupUpdateIO {
         switch cli {
         case .claudeCode: "claude"
         case .codex: "codex"
-        case .cursor: "cursor-agent"
+        case .grokBuild: "grok"
         case .antigravity: "agy"
         case .openCode, .cline, .kimi, .geminiCLI: nil
         }

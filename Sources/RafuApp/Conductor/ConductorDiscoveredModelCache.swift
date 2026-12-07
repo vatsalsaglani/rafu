@@ -6,7 +6,7 @@ import Observation
 ///
 /// ## Why this exists
 ///
-/// Settings → Agents could run `opencode models` / `cursor-agent models` and
+/// Settings → Agents could run `opencode models` / `grok models` and
 /// show 190 choices while the New Ensemble canvas, for the same CLI, showed
 /// the three or four curated ones. Same user, same machine, same minute, two
 /// different answers to "which models can I pick?". The canvas was not wrong

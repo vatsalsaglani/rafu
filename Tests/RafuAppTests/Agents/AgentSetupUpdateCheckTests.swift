@@ -120,11 +120,11 @@ struct AgentSetupUpdateCheckTests {
         let states: [ConductorCLIID: [AgentSetupPiece: AgentSetupPieceState]] = [
             .claudeCode: [.activity: .outdated, .skills: .inPlace],
             .codex: [.activity: .missing, .skills: .inPlace],
-            .cursor: [.activity: .missing],
+            .grokBuild: [.activity: .missing],
             .antigravity: [.activity: .missing, .tools: .missing, .skills: .missing],
         ]
         let needs = AgentSetupUpdatePolicy.needs(
-            states: states, wasInPlace: ["codex.activity"], installed: [.cursor, .antigravity],
+            states: states, wasInPlace: ["codex.activity"], installed: [.grokBuild, .antigravity],
             used: [.antigravity])
         #expect(needs.map(\.cli) == [.claudeCode, .codex, .antigravity])
         #expect(needs.map(\.reason) == [.olderRafu, .removed, .notConnectedHere])
@@ -133,13 +133,14 @@ struct AgentSetupUpdateCheckTests {
         // Installed but never used, or used but not installed: no notice.
         #expect(
             AgentSetupUpdatePolicy.needs(
-                states: [.cursor: [.activity: .missing]], wasInPlace: [], installed: [.cursor],
+                states: [.grokBuild: [.activity: .missing]], wasInPlace: [],
+                installed: [.grokBuild],
                 used: []
             ).isEmpty)
         #expect(
             AgentSetupUpdatePolicy.needs(
-                states: [.cursor: [.activity: .missing]], wasInPlace: [], installed: [],
-                used: [.cursor]
+                states: [.grokBuild: [.activity: .missing]], wasInPlace: [], installed: [],
+                used: [.grokBuild]
             ).isEmpty)
     }
 
@@ -205,9 +206,9 @@ struct AgentSetupUpdateCheckTests {
         #expect(fixture.memory.wasInPlace == ["antigravity.activity", "claudeCode.activity"])
         fixture.memory.forget(.claudeCode)
         #expect(fixture.memory.wasInPlace == ["antigravity.activity"])
-        fixture.memory.noteUsed(.cursor)
-        fixture.memory.noteUsed(.cursor)
-        #expect(fixture.memory.used == [.cursor])
+        fixture.memory.noteUsed(.grokBuild)
+        fixture.memory.noteUsed(.grokBuild)
+        #expect(fixture.memory.used == [.grokBuild])
     }
 
     @Test("A Connect adds the pieces to the list; a reviewed Disconnect removes them")
@@ -279,10 +280,10 @@ struct AgentSetupUpdateCheckTests {
     func removedConnection() async throws {
         let fixture = try Fixture()
         defer { fixture.tearDown() }
-        fixture.memory.noteInPlace(["cursor.activity"])
+        fixture.memory.noteInPlace(["grokBuild.activity"])
         await fixture.makeCheck().checkNow(version: "2")
         let needs = try #require(fixture.presented.first?.1)
-        #expect(needs.map(\.cli) == [.cursor])
+        #expect(needs.map(\.cli) == [.grokBuild])
         #expect(needs.first?.reason == .removed)
     }
 
@@ -340,7 +341,7 @@ struct AgentSetupUpdateCheckTests {
             cli: .codex, reason: .notConnectedHere, pieces: [.activity])
         let older = AgentSetupUpdateNeed(cli: .claudeCode, reason: .olderRafu, pieces: [.activity])
         let other = AgentSetupUpdateNeed(
-            cli: .cursor, reason: .notConnectedHere, pieces: [.activity])
+            cli: .grokBuild, reason: .notConnectedHere, pieces: [.activity])
         let needs = [notConnected, older, other]
         #expect(
             AgentSetupUpdatePolicy.alertNeeds(needs, disconnected: [.codex, .claudeCode])
@@ -385,8 +386,8 @@ struct AgentSetupUpdateCheckTests {
         #expect(check.takeReviewAllRequest(owner: other) == nil)
         #expect(check.takeReviewAllRequest(owner: fixture.owner) == [.codex])
         #expect(check.takeReviewAllRequest(owner: fixture.owner) == nil)
-        check.reviewAllRequest = AgentReviewAllRequest(owner: nil, clis: [.cursor])
-        #expect(check.takeReviewAllRequest(owner: other) == [.cursor])
+        check.reviewAllRequest = AgentReviewAllRequest(owner: nil, clis: [.grokBuild])
+        #expect(check.takeReviewAllRequest(owner: other) == [.grokBuild])
     }
 
     // MARK: - Review All
@@ -401,12 +402,12 @@ struct AgentSetupUpdateCheckTests {
         await store.prepareNow(.codex, removing: false, owner: fixture.owner)
         await store.applyNow()
 
-        await store.reviewAllNow([.codex, .cursor, .claudeCode], owner: fixture.owner)
-        #expect(store.pending?.cli == .cursor)
+        await store.reviewAllNow([.codex, .grokBuild, .claudeCode], owner: fixture.owner)
+        #expect(store.pending?.cli == .grokBuild)
         #expect(store.reviewQueue == [.claudeCode])
         #expect(store.isReviewingAll)
         await store.applyNow()
-        #expect(store.state(for: .cursor) == .connected)
+        #expect(store.state(for: .grokBuild) == .connected)
         #expect(store.pending?.cli == .claudeCode)
         #expect(store.pendingOwner == fixture.owner)
         await store.applyNow()
@@ -422,14 +423,14 @@ struct AgentSetupUpdateCheckTests {
         defer { fixture.tearDown() }
         let store = fixture.store
         await store.refresh()
-        await store.reviewAllNow([.cursor, .codex], owner: fixture.owner)
-        #expect(store.pending?.cli == .cursor)
+        await store.reviewAllNow([.grokBuild, .codex], owner: fixture.owner)
+        #expect(store.pending?.cli == .grokBuild)
         store.cancelReview()
         #expect(store.pending == nil)
         #expect(store.reviewQueue.isEmpty)
         #expect(!store.isReviewingAll)
         #expect(!store.isBusy)
-        #expect(store.state(for: .cursor) == .notConnected)
+        #expect(store.state(for: .grokBuild) == .notConnected)
         #expect(store.state(for: .codex) == .notConnected)
     }
 
@@ -454,12 +455,12 @@ struct AgentSetupUpdateCheckTests {
     func installedLooksAtFiles() async throws {
         let fixture = try Fixture()
         defer { fixture.tearDown() }
-        try fixture.install("cursor-agent")
+        try fixture.install("grok")
         // Not executable: not installed.
         try Data().write(to: fixture.bin.appending(path: "claude"))
         let found = await AgentSetupUpdateIO.installed(
-            [.claudeCode, .cursor, .kimi], home: fixture.home,
+            [.claudeCode, .grokBuild, .kimi], home: fixture.home,
             searchPath: fixture.bin.path + ":relative/bin")
-        #expect(found == [.cursor])
+        #expect(found == [.grokBuild])
     }
 }

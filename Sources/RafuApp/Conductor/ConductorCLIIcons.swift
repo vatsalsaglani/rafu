@@ -18,8 +18,8 @@ nonisolated enum ConductorCLIIcons {
             agentIcon(assetName: "agent-kimi")
         case .geminiCLI:
             agentIcon(assetName: "agent-gemini")
-        case .cursor:
-            agentIcon(assetName: "agent-cursor")
+        case .grokBuild:
+            agentIcon(assetName: "agent-grok")
         case .antigravity:
             agentIcon(assetName: "agent-antigravity")
         }

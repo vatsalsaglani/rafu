@@ -26,12 +26,19 @@ enum ProcessAncestry {
     /// The nearest ancestor whose process name is `name`, within `limit`
     /// steps; `nil` when none is.
     static func nearestAncestor(named name: String, limit: Int) -> Int32? {
+        nearestAncestor(limit: limit) { $0 == name }
+    }
+
+    /// The nearest ancestor whose process name `matches` accepts, within
+    /// `limit` steps; `nil` when none is. `grok`'s kernel name carries its
+    /// version (`agent-host-2.0.13-macos-aarch64`), so its rule is a prefix.
+    static func nearestAncestor(limit: Int, matching matches: (String) -> Bool) -> Int32? {
         var pid = getppid()
         var steps = 0
         var visited = Set<pid_t>()
         while steps < limit, pid > 1, visited.insert(pid).inserted {
             guard let info = info(of: pid) else { return nil }
-            if info.name == name { return Int32(pid) }
+            if matches(info.name) { return Int32(pid) }
             pid = info.parent
             steps += 1
         }

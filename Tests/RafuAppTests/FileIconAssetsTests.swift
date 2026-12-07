@@ -33,7 +33,7 @@ func agentCLIIconsResolveExhaustively() throws {
         .cline: "agent-cline",
         .kimi: "agent-kimi",
         .geminiCLI: "agent-gemini",
-        .cursor: "agent-cursor",
+        .grokBuild: "agent-grok",
         .antigravity: "agent-antigravity",
     ]
 

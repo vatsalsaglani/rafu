@@ -61,7 +61,7 @@ struct AgentIntegrationStatusStoreTests {
     func targets() {
         #expect(AgentSetupTarget.target(for: .claudeCode)?.pieceNames == ["Activity", "Skills"])
         #expect(AgentSetupTarget.target(for: .codex)?.pieceNames == ["Activity", "Skills"])
-        #expect(AgentSetupTarget.target(for: .cursor)?.pieceNames == ["Activity"])
+        #expect(AgentSetupTarget.target(for: .grokBuild)?.pieceNames == ["Activity"])
         #expect(
             AgentSetupTarget.target(for: .antigravity)?.pieceNames
                 == ["Activity", "Rafu tools", "Skills"])
@@ -82,7 +82,8 @@ struct AgentIntegrationStatusStoreTests {
         #expect(store.state(for: .kimi) == nil)
         #expect(store.openPieces(for: .antigravity) == [.activity, .tools, .skills])
         #expect(
-            store.openNeeds(installed: [.claudeCode, .kimi, .cursor]) == [.claudeCode, .cursor])
+            store.openNeeds(installed: [.claudeCode, .kimi, .grokBuild])
+                == [.claudeCode, .grokBuild])
     }
 
     @Test("One Connect writes the hooks and the skills after one review")
@@ -180,18 +181,65 @@ struct AgentIntegrationStatusStoreTests {
         #expect(store.message(for: .codex)?.contains("skill files stay") == true)
     }
 
+    @Test("Grok Build Connect writes its own file and removes the old Cursor CLI entries")
+    func grokConnectRemovesLegacyCursorEntries() async throws {
+        let fixture = try Fixture()
+        defer { fixture.tearDown() }
+        let store = fixture.store
+        let helper = fixture.activity.paths.helper
+        let cursorFile = fixture.home.appending(path: ".cursor/hooks.json")
+        try FileManager.default.createDirectory(
+            at: cursorFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let old: [String: Any] = [
+            "command": AgentHookConfiguration.shellQuoted(helper.path) + " cursor "
+                + AgentHookConfiguration.shellQuoted(fixture.activity.paths.spool.path),
+            "timeout": 1,
+        ]
+        let before = try JSONSerialization.data(
+            withJSONObject: [
+                "version": 1,
+                "hooks": ["stop": [old, ["command": "my-hook"]], "sessionStart": [old]],
+            ])
+        try before.write(to: cursorFile)
+
+        await store.prepareNow(.grokBuild, removing: false, owner: fixture.owner)
+        let change = try #require(store.pending)
+        #expect(change.hooks?.provider == .grok)
+        #expect(change.hooks?.destination.path.hasSuffix("/.grok/hooks/rafu.json") == true)
+        let legacy = try #require(change.legacyCursor)
+        #expect(legacy.changedEvents == ["sessionStart", "stop"])
+        #expect(AgentSetupReviewText.subtitle(change).hasPrefix("Rafu changes 2 files."))
+        // Nothing is written before the review is confirmed.
+        #expect(try Data(contentsOf: cursorFile) == before)
+
+        await store.applyNow()
+        #expect(store.state(for: .grokBuild) == .connected)
+        #expect(store.message(for: .grokBuild)?.contains("old Cursor CLI entries") == true)
+        let after = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: cursorFile))
+                as? [String: Any])
+        #expect(after["version"] as? Int == 1)
+        let hooks = try #require(after["hooks"] as? [String: Any])
+        #expect(hooks["sessionStart"] == nil)
+        #expect((hooks["stop"] as? [[String: Any]])?.count == 1)
+
+        // Connect again: nothing to write, no review.
+        await store.prepareNow(.grokBuild, removing: false, owner: fixture.owner)
+        #expect(store.pending == nil)
+    }
+
     @Test("Cancel drops the review and writes nothing")
     func cancel() async throws {
         let fixture = try Fixture()
         defer { fixture.tearDown() }
         let store = fixture.store
-        await store.prepareNow(.cursor, removing: false, owner: fixture.owner)
+        await store.prepareNow(.grokBuild, removing: false, owner: fixture.owner)
         #expect(store.pending?.skills.isEmpty == true)
         store.cancelReview()
         #expect(store.pending == nil)
         #expect(store.pendingOwner == nil)
         #expect(
-            !FileManager.default.fileExists(atPath: fixture.home.appending(path: ".cursor").path))
+            !FileManager.default.fileExists(atPath: fixture.home.appending(path: ".grok").path))
     }
 
     @Test("Unreadable bundled skills give words and block only Connect")

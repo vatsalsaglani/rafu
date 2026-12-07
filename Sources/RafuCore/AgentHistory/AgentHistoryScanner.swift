@@ -143,6 +143,9 @@ public actor AgentHistoryScanner {
         case .antigravity:
             // Read from the index in `antigravitySummaries`, not by files.
             files = []
+        case .grokBuild:
+            // Rafu does not read Grok Build sessions yet.
+            files = []
         }
         guard files.count > options.maximumFilesPerProvider else { return files }
         return Array(
@@ -261,7 +264,7 @@ public actor AgentHistoryScanner {
             return try? CodexHistoryParser.summary(
                 fileURL: file.url, size: file.stamp.size,
                 modificationDate: file.stamp.modificationDate)
-        case .antigravity:
+        case .antigravity, .grokBuild:
             return nil
         }
     }

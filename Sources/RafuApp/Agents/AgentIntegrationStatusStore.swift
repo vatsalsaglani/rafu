@@ -2,6 +2,30 @@ import Foundation
 import Observation
 import RafuCore
 
+/// The blocking work of the old Cursor CLI entry removal, off the main
+/// actor.
+nonisolated enum AgentSetupLegacyCursorIO {
+    @concurrent
+    static func prepare(destination: URL, helper: URL) async -> LegacyCursorHookCleanup.Change? {
+        LegacyCursorHookCleanup.prepare(destination: destination, helper: helper)
+    }
+
+    /// `nil` on success, else the failure.
+    @concurrent
+    static func apply(_ change: LegacyCursorHookCleanup.Change) async
+        -> AgentHookConfigurationError?
+    {
+        do {
+            try LegacyCursorHookCleanup.apply(change)
+            return nil
+        } catch let error as AgentHookConfigurationError {
+            return error
+        } catch {
+            return .fileSystemFailure
+        }
+    }
+}
+
 /// The setup pieces of one agent that Rafu can connect. Connect does all of
 /// them in one reviewed change; the status word covers all of them.
 nonisolated struct AgentSetupTarget: Equatable, Sendable {
@@ -15,8 +39,9 @@ nonisolated struct AgentSetupTarget: Equatable, Sendable {
 
     /// `nil` for an agent with nothing to connect. Claude Code and Codex get
     /// Rafu's tools at each Ensemble start, so they have no tool entry.
-    /// Cursor CLI has no skills folder that Rafu knows, so Rafu writes no
-    /// skills for it (it never guesses a vendor folder).
+    /// Grok Build reads Rafu's skills from the Claude Code skills folder, so
+    /// Rafu writes no second copy (two copies give "the name belongs to more
+    /// than one skill"). Its tool entry comes with Ensemble message delivery.
     static func target(for cli: ConductorCLIID) -> AgentSetupTarget? {
         switch cli {
         case .claudeCode:
@@ -26,9 +51,9 @@ nonisolated struct AgentSetupTarget: Equatable, Sendable {
         case .codex:
             AgentSetupTarget(
                 cli: cli, hookProvider: .codex, skillDestination: .codex, hasToolEntry: false)
-        case .cursor:
+        case .grokBuild:
             AgentSetupTarget(
-                cli: cli, hookProvider: .cursor, skillDestination: nil, hasToolEntry: false)
+                cli: cli, hookProvider: .grok, skillDestination: nil, hasToolEntry: false)
         case .antigravity:
             AgentSetupTarget(
                 cli: cli, hookProvider: .agy, skillDestination: .antigravity, hasToolEntry: true)
@@ -131,6 +156,9 @@ nonisolated struct AgentSetupChange: Identifiable, Sendable {
     let tools: AntigravityToolServerConfiguration.Change?
     /// Connect: the skills Rafu writes. Disconnect: the skills that stay.
     let skills: [ConductorSkillInstallPlan]
+    /// Grok Build Connect only: the removal of Rafu's old Cursor CLI entries
+    /// from `~/.cursor/hooks.json`, when there are any.
+    var legacyCursor: LegacyCursorHookCleanup.Change? = nil
 
     var displayName: String { cli.displayName }
 }
@@ -220,7 +248,7 @@ final class AgentIntegrationStatusStore {
         self.maximumAge = maximumAge
         hooks = AgentHookSetupModel(
             store: activityStore, home: home, environment: environment,
-            bundledHelper: bundledHelper)
+            bundledHelper: bundledHelper, identity: identity)
         tools = AntigravityToolServerSetupModel(home: home, cliURL: cliURL, identity: identity)
     }
 
@@ -459,7 +487,17 @@ final class AgentIntegrationStatusStore {
                 }
             }
         }
-        if hooksChange == nil, toolsChange == nil, removing || skillPlans.isEmpty {
+        // Grok Build took the place of the Cursor CLI: its Connect also
+        // removes Rafu's old Cursor CLI entries, in the same review.
+        var legacyCursor: LegacyCursorHookCleanup.Change?
+        if cli == .grokBuild, !removing {
+            legacyCursor = await AgentSetupLegacyCursorIO.prepare(
+                destination: LegacyCursorHookCleanup.destination(home: home),
+                helper: paths.helper)
+        }
+        if hooksChange == nil, toolsChange == nil, legacyCursor == nil,
+            removing || skillPlans.isEmpty
+        {
             messages[cli] =
                 removing
                 ? "Rafu's entries are not in \(cli.displayName)'s files. Nothing was changed."
@@ -468,7 +506,7 @@ final class AgentIntegrationStatusStore {
         }
         pending = AgentSetupChange(
             cli: cli, removing: removing, hooks: hooksChange, tools: toolsChange,
-            skills: skillPlans)
+            skills: skillPlans, legacyCursor: legacyCursor)
         pendingOwner = owner
 
     }
@@ -552,6 +590,12 @@ final class AgentIntegrationStatusStore {
                 return
             }
         }
+        if let legacyCursor = change.legacyCursor {
+            if let error = await AgentSetupLegacyCursorIO.apply(legacyCursor) {
+                messages[cli] = Self.legacyCursorFailure(error)
+                return
+            }
+        }
         if let toolsChange = change.tools {
             switch await AntigravityToolServerSetupIO.apply(toolsChange) {
             case .success: tools.record(toolsChange)
@@ -625,11 +669,25 @@ final class AgentIntegrationStatusStore {
         }
         var parts = ["Connected."]
         if change.hooks != nil { parts.append("Start a new \(name) session to see activity.") }
+        if change.legacyCursor != nil {
+            parts.append("Rafu's old Cursor CLI entries are removed.")
+        }
         if change.tools != nil {
             parts.append("Start \(name) again in an Ensemble terminal to use Rafu's tools.")
         }
         if !change.skills.isEmpty { parts.append("Rafu's skills are installed.") }
         return parts.joined(separator: " ")
+    }
+
+    /// The words when the removal of the old Cursor CLI entries fails. They
+    /// name no file content.
+    static func legacyCursorFailure(_ error: AgentHookConfigurationError) -> String {
+        switch error {
+        case .changedSinceReview:
+            "The Cursor hooks file changed after the review. Review the change again; Rafu stopped before it."
+        default:
+            "Rafu could not remove its old Cursor CLI entries. The file is unchanged; check its permissions and try again."
+        }
     }
 
     // MARK: - Answers from Up next (Claude Code, Antigravity)

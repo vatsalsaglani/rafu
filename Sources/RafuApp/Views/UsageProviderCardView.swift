@@ -180,7 +180,7 @@ private struct UsageProviderBrandIcon: View {
         case .cline: .cline
         case .kimi: .kimi
         case .geminiCLI: .geminiCLI
-        case .cursor: .cursor
+        case .grokBuild: .grokBuild
         case .antigravity: .antigravity
         default: nil
         }

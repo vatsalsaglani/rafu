@@ -1128,8 +1128,7 @@ public nonisolated enum CanvasAgentLaunch {
     /// ordinary terminal programs.
     public static let executables: [String: String] = [
         "claude": "claude", "codex": "codex", "opencode": "opencode", "gemini": "gemini",
-        "cursor": "cursor-agent", "cursor-agent": "cursor-agent", "kimi": "kimi", "cline": "cline",
-        "agy": "agy", "antigravity": "agy",
+        "grok": "grok", "kimi": "kimi", "cline": "cline", "agy": "agy", "antigravity": "agy",
     ]
 
     public static func executable(for agent: String) -> String? { executables[agent] }
@@ -1551,7 +1550,7 @@ public nonisolated enum CanvasAgentToolCatalog {
             )
         case .terminalCreate:
             return (
-                "Add a terminal node. With agent (claude, codex, opencode, gemini, cursor, kimi, cline, agy) or command (an argument array, never a shell string) Rafu starts the shell in the visible node and types that command. prompt gives claude, codex or agy its first task. A prompt or command is typed as one line (see the limits on those arguments), so a long brief goes in a file or a note and the prompt names it. link true also adds a message link from your node to the new one: use it for every claude, codex or agy peer, even one meant for the user (pause the link for quiet, do not skip it). Starting can move the user's view to the node. The reply has state: running means the shell is up and Rafu is typing the line; stopped means the node exists and the line is queued, not typed. Read state, then ensemble_describe and list_connections, before you tell the user an agent runs. The agent needs a few seconds to connect: wait until list_connections shows it connected, then send_message. Starting asks the user unless Agent control is Allow. "
+                "Add a terminal node. With agent (claude, codex, opencode, gemini, grok, kimi, cline, agy) or command (an argument array, never a shell string) Rafu starts the shell in the visible node and types that command. prompt gives claude, codex or agy its first task. A prompt or command is typed as one line (see the limits on those arguments), so a long brief goes in a file or a note and the prompt names it. link true also adds a message link from your node to the new one: use it for every claude, codex or agy peer, even one meant for the user (pause the link for quiet, do not skip it). Starting can move the user's view to the node. The reply has state: running means the shell is up and Rafu is typing the line; stopped means the node exists and the line is queued, not typed. Read state, then ensemble_describe and list_connections, before you tell the user an agent runs. The agent needs a few seconds to connect: wait until list_connections shows it connected, then send_message. Starting asks the user unless Agent control is Allow. "
                     + CanvasAgentToolCall.profileRule,
                 schema(
                     [

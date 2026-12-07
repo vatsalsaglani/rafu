@@ -231,7 +231,10 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
     #expect(
         CanvasAgentLaunch.argv(agent: "claude", prompt: "Line 1\nLine 2")
             == ["claude", "Line 1 Line 2"])
-    #expect(CanvasAgentLaunch.argv(agent: "cursor", prompt: nil) == ["cursor-agent"])
+    #expect(CanvasAgentLaunch.argv(agent: "grok", prompt: nil) == ["grok"])
+    // Grok Build took the place of the Cursor CLI: the old names are gone.
+    #expect(CanvasAgentLaunch.argv(agent: "cursor", prompt: nil) == nil)
+    #expect(CanvasAgentLaunch.argv(agent: "cursor-agent", prompt: nil) == nil)
     #expect(CanvasAgentLaunch.argv(agent: "gemini", prompt: "x") == nil)
     #expect(CanvasAgentLaunch.argv(agent: "sh", prompt: nil) == nil)
 }
@@ -307,7 +310,7 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
     for agent in ["claude", "codex", "agy", "antigravity"] {
         #expect(CanvasAgentLaunch.attachesToBridge(agent))
     }
-    for agent in ["gemini", "opencode", "cursor", "kimi", "cline", "unknown"] {
+    for agent in ["gemini", "opencode", "grok", "kimi", "cline", "unknown"] {
         #expect(!CanvasAgentLaunch.attachesToBridge(agent))
     }
 }
@@ -592,7 +595,8 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
 @Test func agentLaunchRecognisesAKnownAgentProgram() {
     #expect(CanvasAgentLaunch.agent(forCommand: ["claude", "--resume"]) == "claude")
     #expect(CanvasAgentLaunch.agent(forCommand: ["/opt/homebrew/bin/codex"]) == "codex")
-    #expect(CanvasAgentLaunch.agent(forCommand: ["cursor-agent"]) == "cursor-agent")
+    #expect(CanvasAgentLaunch.agent(forCommand: ["grok"]) == "grok")
+    #expect(CanvasAgentLaunch.agent(forCommand: ["cursor-agent"]) == nil)
     #expect(CanvasAgentLaunch.agent(forCommand: ["swift", "test"]) == nil)
     #expect(CanvasAgentLaunch.agent(forCommand: []) == nil)
 }

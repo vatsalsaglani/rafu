@@ -85,7 +85,9 @@ nonisolated struct AgentTerminalLaunchShape: Equatable, Sendable {
         case .geminiCLI:
             AgentTerminalLaunchShape(
                 interactiveArguments: [], modelFlag: "--model", verification: .verified)
-        case .cursor:
+        case .grokBuild:
+            // `grok` 2.0.13 `--help`: `--model` sets the session model.
+            // Rafu passes no permission mode and no `--always-approve`.
             AgentTerminalLaunchShape(
                 interactiveArguments: [], modelFlag: "--model", verification: .verified)
         case .antigravity:

@@ -11,7 +11,7 @@ struct AgentConnectNoticePolicyTests {
     @Test("Each agent's needs: setup everywhere, tools only for Antigravity on an Ensemble")
     func candidateNeeds() {
         typealias Policy = AgentConnectNoticePolicy
-        for cli in [ConductorCLIID.claudeCode, .codex, .cursor] {
+        for cli in [ConductorCLIID.claudeCode, .codex, .grokBuild] {
             #expect(
                 Policy.candidateNeeds(cli: cli, isEnsemble: false, hasProfile: false) == [.setup])
             #expect(
@@ -33,7 +33,7 @@ struct AgentConnectNoticePolicyTests {
     @Test("The pieces of each need follow the agent's setup target")
     func needPieces() {
         #expect(AgentConnectNeed.setup.pieces(for: .claudeCode) == [.activity, .skills])
-        #expect(AgentConnectNeed.setup.pieces(for: .cursor) == [.activity])
+        #expect(AgentConnectNeed.setup.pieces(for: .grokBuild) == [.activity])
         #expect(AgentConnectNeed.setup.pieces(for: .antigravity) == [.activity, .skills])
         #expect(AgentConnectNeed.tools.pieces(for: .antigravity) == [.tools])
         #expect(AgentConnectNeed.tools.pieces(for: .claudeCode).isEmpty)

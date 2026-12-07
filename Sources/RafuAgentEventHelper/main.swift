@@ -1,10 +1,11 @@
 import Foundation
 import RafuCore
 
-// The hook helper: `rafu-agent-events <claude|codex|cursor|agy> [spoolDirectory]`
+// The hook helper: `rafu-agent-events <claude|codex|agy|grok> [spoolDirectory]`
 // and, for Claude Code's `PermissionRequest` and Antigravity's `PreToolUse`,
-// `rafu-agent-events <claude|agy> <spoolDirectory> --answer`, and for
-// Antigravity's `Stop`, `rafu-agent-events agy <spoolDirectory> --message-note`.
+// `rafu-agent-events <claude|agy> <spoolDirectory> --answer`, and for the
+// `Stop` of Antigravity and Grok Build,
+// `rafu-agent-events <agy|grok> <spoolDirectory> --message-note`.
 //
 // An observer must never delay or change the agent's decision. In the normal
 // mode a 1 s alarm ends the process whatever it is doing; every path exits 0;
@@ -19,7 +20,11 @@ import RafuCore
 // The Antigravity message note mode reads the `Stop` event first and then
 // prints one object: `{}`, or the fixed message note. Its alarm handler
 // prints `{}` before it exits, so `agy` always gets a JSON object, also when
-// the alarm ends the read. See `AgentEventHelper`.
+// the alarm ends the read. The Grok Build message note mode keeps the silent
+// alarm: for Grok no output means "no opinion", and Rafu's `Stop` entry has a
+// 2 s timeout. An unknown first argument (an old `cursor` entry) and Grok
+// running Rafu's Claude Code entry exit with no event and no output. See
+// `AgentEventHelper`.
 let arguments = CommandLine.arguments
 if AgentEventHelper.isMessageNoteMode(arguments) {
     HelperAlarm.installPrintingEmptyObject()

@@ -157,7 +157,7 @@ struct AntigravityProcessEndTests {
     @Test("Settings lists Antigravity last in Activity tracking")
     func settingsRow() {
         let rows = AgentHookSetupModel.providers
-        #expect(rows == [.claude, .codex, .cursor, .agy])
+        #expect(rows == [.claude, .codex, .grok, .agy])
         #expect(
             AgentHookSetupModel.explanation(.unexpectedStructure, provider: .agy)
                 == "The Antigravity hooks have a shape Rafu does not recognise; nothing was changed."

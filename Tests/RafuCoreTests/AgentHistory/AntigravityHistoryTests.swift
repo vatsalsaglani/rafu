@@ -399,6 +399,8 @@ struct AntigravityResumeTests {
         #expect(!AgentHistoryProviderFilter.codex.includes(.antigravity))
         #expect(AgentHistoryProvider.antigravity.displayName == "Antigravity")
         #expect(AgentHistoryProvider.antigravity.rawValue == "antigravity")
-        #expect(AgentHistoryProvider.allCases == [.claudeCode, .codex, .antigravity])
+        #expect(
+            AgentHistoryProvider.allCases == [.claudeCode, .codex, .antigravity, .grokBuild])
+        #expect(AgentHistoryProvider.handoffTargets == [.claudeCode, .codex, .antigravity])
     }
 }

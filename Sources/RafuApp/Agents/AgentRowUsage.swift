@@ -42,7 +42,7 @@ nonisolated enum AgentRowUsage {
         case .claudeCode: .agent(.claude, profileID: nil)
         case .codex: .agent(.codex, profileID: nil)
         case .antigravity: .antigravity
-        case .openCode, .cline, .kimi, .geminiCLI, .cursor: nil
+        case .openCode, .cline, .kimi, .geminiCLI, .grokBuild: nil
         }
     }
 

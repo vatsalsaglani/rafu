@@ -181,7 +181,7 @@ public enum AgentHandoffLoader {
                 let payload = AgentHistoryJSON.dictionary(entry["payload"])
             else { return [] }
             return AgentHandoffImageExtractor.codexImages(payload)
-        case .antigravity:
+        case .antigravity, .grokBuild:
             // The transcript records no image data that Rafu reads.
             return []
         }
@@ -251,6 +251,9 @@ struct AgentHandoffCollector {
         case .codex: addCodex(entry, lineOffset: lineOffset, lineLength: lineLength)
         case .antigravity:
             addAntigravity(entry, lineOffset: lineOffset, lineLength: lineLength)
+        case .grokBuild:
+            // Rafu does not read Grok Build transcripts yet.
+            break
         }
     }
 

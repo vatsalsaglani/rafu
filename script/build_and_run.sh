@@ -699,7 +699,7 @@ test -f "$APP_RESOURCES/FileIcons/gemini.svg"
 test -f "$APP_RESOURCES/FileIcons/agent-claude-code.svg" && test -f "$APP_RESOURCES/FileIcons/agent-codex.svg"
 test -f "$APP_RESOURCES/FileIcons/agent-opencode.svg" && test -f "$APP_RESOURCES/FileIcons/agent-cline.svg"
 test -f "$APP_RESOURCES/FileIcons/agent-kimi.svg" && test -f "$APP_RESOURCES/FileIcons/agent-gemini.svg"
-test -f "$APP_RESOURCES/FileIcons/agent-cursor.svg" && test -f "$APP_RESOURCES/FileIcons/agent-antigravity.svg"
+test -f "$APP_RESOURCES/FileIcons/agent-grok.svg" && test -f "$APP_RESOURCES/FileIcons/agent-antigravity.svg"
 # Rafu's own line glyphs for Agents and Ensemble (`RafuGlyphAssets`).
 test -f "$APP_RESOURCES/RafuGlyphs/agents-head-thread.svg"
 test -f "$APP_RESOURCES/RafuGlyphs/ensemble-darn-diamond.svg"

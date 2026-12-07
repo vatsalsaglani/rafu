@@ -11,14 +11,23 @@ public enum AgentHistoryProvider: String, CaseIterable, Codable, Hashable, Senda
     /// The Antigravity CLI (`agy`). Its list comes from a read-only SQLite
     /// index, not from one file per session.
     case antigravity
+    /// Grok Build (`grok`). Rafu does not read its sessions yet: the
+    /// scanner and the transcript reader have "nothing yet" arms for it.
+    case grokBuild
 
     public var displayName: String {
         switch self {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
         case .antigravity: "Antigravity"
+        case .grokBuild: "Grok Build"
         }
     }
+
+    /// The agents a session can continue in, in menu order. Grok Build is
+    /// not a target yet: Rafu has no hand-off launch line for it
+    /// (`AgentHandoffLaunch.arguments` returns nil).
+    public static let handoffTargets: [AgentHistoryProvider] = [.claudeCode, .codex, .antigravity]
 }
 
 /// One session's identity: the provider plus the provider's own session id.
@@ -131,6 +140,7 @@ public enum AgentHistoryProviderFilter: String, CaseIterable, Hashable, Sendable
     case claudeCode
     case codex
     case antigravity
+    case grokBuild
 
     public var title: String {
         switch self {
@@ -138,6 +148,7 @@ public enum AgentHistoryProviderFilter: String, CaseIterable, Hashable, Sendable
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
         case .antigravity: "Antigravity"
+        case .grokBuild: "Grok Build"
         }
     }
 
@@ -147,6 +158,7 @@ public enum AgentHistoryProviderFilter: String, CaseIterable, Hashable, Sendable
         case .claudeCode: provider == .claudeCode
         case .codex: provider == .codex
         case .antigravity: provider == .antigravity
+        case .grokBuild: provider == .grokBuild
         }
     }
 }

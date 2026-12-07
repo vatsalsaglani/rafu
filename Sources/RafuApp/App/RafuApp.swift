@@ -17,6 +17,9 @@ struct RafuApplication: App {
         // that ran the frosted-base spike keeps its frost as the real
         // setting, and the spike's debug keys go away.
         WindowSurfacePreference.migrateFrostSpike(defaults: .standard)
+        // Before any agent store reads its keys: the Cursor CLI row is now
+        // Grok Build. Once; it changes only Rafu's own defaults.
+        GrokBuildRosterMigration.run(defaults: .standard)
     }
 
     var body: some Scene {

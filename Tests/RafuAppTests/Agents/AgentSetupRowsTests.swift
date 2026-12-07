@@ -73,8 +73,8 @@ struct AgentSetupRowsTests {
         #expect(AgentSetupPresentation.connectLabel(claude) == "Activity and Skills")
         let agy = try #require(AgentSetupTarget.target(for: .antigravity))
         #expect(AgentSetupPresentation.connectLabel(agy) == "Activity, Rafu tools and Skills")
-        let cursor = try #require(AgentSetupTarget.target(for: .cursor))
-        #expect(AgentSetupPresentation.connectLabel(cursor) == "Activity")
+        let grok = try #require(AgentSetupTarget.target(for: .grokBuild))
+        #expect(AgentSetupPresentation.connectLabel(grok) == "Activity")
     }
 
     @Test("The help keeps the former Settings texts and never names the internal names")

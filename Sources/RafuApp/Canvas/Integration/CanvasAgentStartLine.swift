@@ -27,13 +27,13 @@ nonisolated enum CanvasAgentStartLine {
         case .cline: "cline"
         case .kimi: "kimi"
         case .geminiCLI: "gemini"
-        case .cursor: "cursor-agent"
+        case .grokBuild: "grok"
         case .antigravity: "agy"
         }
     }
 
     /// The roster entry whose executable is the executable of `agent` (an
-    /// agent name of `CanvasAgentLaunch`: `cursor` and `cursor-agent`, `agy`
+    /// agent name of `CanvasAgentLaunch`: `agy`
     /// and `antigravity`), or `nil`.
     static func cli(forAgent agent: String) -> ConductorCLIID? {
         guard let executable = CanvasAgentLaunch.executable(for: agent) else { return nil }

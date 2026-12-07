@@ -1504,7 +1504,7 @@ enum CanvasAgentKinds {
         case "codex": "Codex"
         case "opencode": "OpenCode"
         case "gemini": "Gemini CLI"
-        case "cursor", "cursor-agent": "Cursor CLI"
+        case "grok": "Grok Build"
         case "kimi": "Kimi CLI"
         case "cline": "Cline"
         case "agy", "antigravity": "Antigravity"

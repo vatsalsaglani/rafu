@@ -257,7 +257,7 @@ private final class ProfileList {
             // agent with no profiles: no suffix.
             #expect(name(.codex) == nil)
             #expect(name(.claudeCode, node: UUID()) == nil)
-            #expect(name(.cursor) == nil)
+            #expect(name(.grokBuild) == nil)
         }
     }
 }

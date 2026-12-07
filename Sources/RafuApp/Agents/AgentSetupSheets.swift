@@ -29,6 +29,15 @@ struct AgentSetupReviewSheet: View {
                             summary: AgentHookReviewSheet.summary(hooks),
                             detail: AgentHookReviewSheet.detail(hooks))
                     }
+                    if let legacy = change.legacyCursor {
+                        AgentSetupReviewPart(
+                            title: AgentSetupReviewText.legacyCursorTitle,
+                            file: legacy.destination.path,
+                            lead: "Rafu removes only these entries:",
+                            preview: legacy.preview,
+                            summary: AgentSetupReviewText.legacyCursorSummary(legacy),
+                            detail: AgentSetupReviewText.legacyCursorDetail(legacy))
+                    }
                     if let tools = change.tools {
                         AgentSetupReviewPart(
                             title: "Rafu tools",
@@ -74,7 +83,9 @@ nonisolated enum AgentSetupReviewText {
 
     /// "Rafu changes 2 files and writes 4 skills. Other entries stay as they are."
     static func subtitle(_ change: AgentSetupChange) -> String {
-        let files = (change.hooks == nil ? 0 : 1) + (change.tools == nil ? 0 : 1)
+        let files =
+            (change.hooks == nil ? 0 : 1) + (change.tools == nil ? 0 : 1)
+            + (change.legacyCursor == nil ? 0 : 1)
         var parts: [String] = []
         if files > 0 {
             parts.append(files == 1 ? "Rafu changes 1 file." : "Rafu changes \(files) files.")
@@ -88,6 +99,19 @@ nonisolated enum AgentSetupReviewText {
             "Other entries stay as they are. Review each part, then select \(confirmTitle(change))."
         )
         return parts.joined(separator: " ")
+    }
+
+    static let legacyCursorTitle = "Remove Rafu's old Cursor CLI entries"
+
+    static func legacyCursorSummary(_ change: LegacyCursorHookCleanup.Change) -> String {
+        let count = change.changedEvents.count
+        return
+            (count == 1 ? "1 hook event changes." : "\(count) hook events change.")
+            + " Other hooks stay as they are."
+    }
+
+    static func legacyCursorDetail(_ change: LegacyCursorHookCleanup.Change) -> String {
+        "Grok Build took the place of the Cursor CLI in Rafu. An older Rafu wrote these entries; they do nothing now. Rafu first saves a copy of the file next to it, named \(change.destination.lastPathComponent).rafu-backup-<date>. Rafu does not delete the file."
     }
 
     /// The lines of one skill: "Creates SKILL.md", "Replaces references/x.md".

@@ -27,7 +27,7 @@ final class AgentHookSetupModel {
     }
 
     /// The providers offered, in row order.
-    static let providers: [AgentHookProvider] = [.claude, .codex, .cursor, .agy]
+    static let providers: [AgentHookProvider] = [.claude, .codex, .grok, .agy]
 
     private(set) var statuses: [AgentHookProvider: Status] = [:]
     /// Providers whose activity hooks are connected with entries of an
@@ -50,17 +50,21 @@ final class AgentHookSetupModel {
     @ObservationIgnored private let home: URL
     @ObservationIgnored private let environment: [String: String]
     @ObservationIgnored private let bundledHelper: URL?
+    /// Selects Grok Build's file name (`rafu.json` or `rafu-lightning.json`).
+    @ObservationIgnored private let identity: RafuAppIdentity
 
     init(
         store: AgentActivityStore = .shared,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        bundledHelper: URL? = AgentHookSetupModel.defaultBundledHelper
+        bundledHelper: URL? = AgentHookSetupModel.defaultBundledHelper,
+        identity: RafuAppIdentity = .current
     ) {
         self.store = store
         self.home = home
         self.environment = environment
         self.bundledHelper = bundledHelper
+        self.identity = identity
     }
 
     /// `Contents/Helpers/rafu-agent-events` in the running app bundle.
@@ -71,8 +75,15 @@ final class AgentHookSetupModel {
     }
 
     func destination(for provider: AgentHookProvider) -> URL {
+        destination(for: provider, identity: identity)
+    }
+
+    /// `provider`'s hook file of the app copy `identity`. Only Grok Build's
+    /// file differs between the two copies (`rafu.json`,
+    /// `rafu-lightning.json`); the update check reads the other copy's file.
+    func destination(for provider: AgentHookProvider, identity: RafuAppIdentity) -> URL {
         AgentHookConfiguration.destination(
-            provider: provider, home: home, environment: environment)
+            provider: provider, home: home, environment: environment, identity: identity)
     }
 
     /// Whether `provider`'s activity hooks are from an older Rafu.

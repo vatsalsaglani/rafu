@@ -485,6 +485,8 @@ extension CanvasAgentConfigureAgent {
         case .claudeCode: self = .claude
         case .codex: self = .codex
         case .antigravity: self = .agy
+        // `/model` changes Grok Build's saved default: no configure yet.
+        case .grokBuild: return nil
         }
     }
 

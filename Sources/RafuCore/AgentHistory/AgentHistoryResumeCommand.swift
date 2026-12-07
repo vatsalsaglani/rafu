@@ -22,6 +22,9 @@ public enum AgentHistoryResumeCommand {
             return ["codex", "resume", key.sessionID]
         case .antigravity:
             return ["agy", "--conversation=\(key.sessionID)"]
+        case .grokBuild:
+            // Rafu does not list Grok Build sessions yet.
+            return nil
         }
     }
 

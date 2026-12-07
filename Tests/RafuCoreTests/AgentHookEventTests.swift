@@ -83,33 +83,6 @@ struct AgentHookEventTests {
         }
     }
 
-    @Test("Cursor names map to the shared names")
-    func cursor() throws {
-        let stop = try AgentHookEvent(
-            provider: .cursor,
-            payload: payload([
-                "hook_event_name": "stop", "status": "completed", "conversation_id": "k1",
-                "workspace_roots": ["/w"],
-            ]))
-        #expect(stop.hookEventName == "Stop")
-        #expect(stop.sessionID == "k1")
-        #expect(stop.cwd == "/w")
-        let aborted = try AgentHookEvent(
-            provider: .cursor,
-            payload: payload([
-                "hook_event_name": "stop", "status": "aborted", "conversation_id": "k1",
-            ]))
-        #expect(aborted.hookEventName == "Interrupt")
-        let response = try AgentHookEvent(
-            provider: .cursor,
-            payload: payload([
-                "hook_event_name": "afterAgentResponse", "text": "Hello",
-                "conversation_id": "k1",
-            ]))
-        #expect(response.hookEventName == "AgentResponse")
-        #expect(response.lastAssistantMessage == "Hello")
-    }
-
     @Test("The event round-trips through the spool file format")
     func roundTrip() throws {
         let event = AgentHookEvent(
@@ -131,6 +104,22 @@ struct AgentHookSpoolTests {
             .appending(path: "AgentTracking", directoryHint: .isDirectory)
             .appending(path: "spool", directoryHint: .isDirectory)
         return root
+    }
+
+    @Test("A spool file of an older helper's Cursor event is deleted, not kept")
+    func staleCursorEventIsDeleted() throws {
+        let spool = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: spool.deletingLastPathComponent()) }
+        let event = AgentHookEvent(provider: .codex, sessionID: "a", hookEventName: "Stop")
+        try AgentHookSpool.write(event, to: spool)
+        // The same file shape, with the provider id that no longer exists.
+        let file = spool.appending(path: event.id.uuidString + ".json")
+        let text = try String(contentsOf: file, encoding: .utf8)
+            .replacingOccurrences(of: "\"provider\":\"codex\"", with: "\"provider\":\"cursor\"")
+        #expect(text.contains("\"provider\":\"cursor\""))
+        try Data(text.utf8).write(to: file)
+        #expect(try AgentHookSpool.drain(directory: spool).isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: spool.path).isEmpty)
     }
 
     @Test("Write then drain: private permissions, oldest first, files deleted")

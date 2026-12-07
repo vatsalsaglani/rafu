@@ -299,7 +299,7 @@ private typealias Fixtures = AgentHandoffFixtures
     let paths = (0..<20).map {
         "/some/long/project/path/" + String(repeating: "d", count: 300) + "/image-\($0).png"
     }
-    for target in AgentHistoryProvider.allCases {
+    for target in AgentHistoryProvider.handoffTargets {
         let arguments = try #require(
             AgentHandoffLaunch.arguments(
                 target: target, source: .codex, title: longTitle,

@@ -16,12 +16,12 @@ struct TerminalAgentIdentityTests {
             foreground: .agent(.codex), stickyTitleProvider: .geminiCLI)
         #expect(
             TerminalAgentResolution.resolve(
-                launched: .claudeCode, hook: .cursor, observed: foreground,
+                launched: .claudeCode, hook: .grokBuild, observed: foreground,
                 currentTitle: "opencode") == .claudeCode)
         #expect(
             TerminalAgentResolution.resolve(
-                launched: nil, hook: .cursor, observed: foreground, currentTitle: "opencode")
-                == .cursor)
+                launched: nil, hook: .grokBuild, observed: foreground, currentTitle: "opencode")
+                == .grokBuild)
         #expect(
             TerminalAgentResolution.resolve(
                 launched: nil, hook: nil, observed: foreground, currentTitle: "opencode")
@@ -325,7 +325,7 @@ struct TerminalAgentIdentityTests {
                     arguments: ["node", "/x/node_modules/@google/gemini-cli/dist/index.js"]),
                 .geminiCLI
             ),
-            (TerminalProcessDescription(name: "cursor-agent"), .cursor),
+            (TerminalProcessDescription(name: "cursor-agent"), .grokBuild),
             // agy is a native binary, so the process name is `agy`.
             (TerminalProcessDescription(name: "agy"), .antigravity),
             (
@@ -340,7 +340,17 @@ struct TerminalAgentIdentityTests {
                     arguments: [
                         "node", "/Users/me/.local/share/cursor-agent/versions/1/index.js",
                     ]),
-                .cursor
+                .grokBuild
+            ),
+            // grok 2.0.13: the kernel name carries the version and only
+            // argv[0] is `grok`, so the match comes from argv[0].
+            (
+                TerminalProcessDescription(
+                    name: "agent-host-2.0.13-macos-aarch64",
+                    executablePath:
+                        "/Users/me/.grok/bin/versions/2.0.13/agent-host-2.0.13-macos-aarch64",
+                    arguments: ["grok"]),
+                .grokBuild
             ),
             (
                 TerminalProcessDescription(
