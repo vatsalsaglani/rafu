@@ -75,6 +75,8 @@ struct CanvasScrollBridge: NSViewRepresentable {
         private var unlockObserver: NSObjectProtocol?
         private var dropSequence: Int?
         private var dropContent: CanvasBoardDropContent?
+        /// The last ensemble payload read, for `EnsembleDropLog` only.
+        private var lastEnsembleLoad: EnsembleDropLoadOutcome?
 
         var drop: CanvasBoardDropTarget? {
             didSet {
@@ -108,11 +110,19 @@ struct CanvasScrollBridge: NSViewRepresentable {
         // MARK: Drops
 
         override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-            draggingUpdated(sender)
+            EnsembleDropLogState.appKit.reset()
+            return dragOperation(sender, event: "draggingEntered")
         }
 
         override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-            guard let drop, let content = droppedContent(sender), drop.accepts(content) else {
+            dragOperation(sender, event: "draggingUpdated")
+        }
+
+        private func dragOperation(_ sender: NSDraggingInfo, event: String) -> NSDragOperation {
+            let content = drop == nil ? nil : droppedContent(sender)
+            let valid = content.map { drop?.accepts($0) ?? false } ?? false
+            logHover(sender, event: event, content: content, valid: valid)
+            guard let drop, let content, valid else {
                 drop?.update(nil)
                 return []
             }
@@ -131,6 +141,7 @@ struct CanvasScrollBridge: NSViewRepresentable {
         override func draggingExited(_ sender: NSDraggingInfo?) {
             drop?.update(nil)
             dropSequence = nil
+            EnsembleDropLogState.appKit.reset()
         }
 
         override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
@@ -144,10 +155,62 @@ struct CanvasScrollBridge: NSViewRepresentable {
 
         override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
             drop?.update(nil)
-            guard let drop, let content = droppedContent(sender), drop.accepts(content) else {
+            EnsembleDropLogState.appKit.reset()
+            let types = (sender.draggingPasteboard.types ?? []).map(\.rawValue)
+            let presence = Self.typePresence(types)
+            let content = drop == nil ? nil : droppedContent(sender)
+            let valid = content.map { drop?.accepts($0) ?? false } ?? false
+            EnsembleDropLog.logPerform(
+                half: .appKit, hasEnsembleDrag: presence.ensemble, hasEditorDrag: presence.editor,
+                hasFileURL: presence.fileURL, valid: valid,
+                branch: content.map(EnsembleDropLog.caseName) ?? "none",
+                providerCount: sender.draggingPasteboard.pasteboardItems?.count ?? 0,
+                providerTypes: presence.ensemble ? nil : types)
+            guard let drop, let content, valid else {
+                if presence.ensemble {
+                    EnsembleDropLog.logOutcome(
+                        half: .appKit, .refused(content == nil ? "unreadable" : "notAccepted"))
+                }
                 return false
             }
-            return drop.perform(content, dropPoint(sender), bounds.size)
+            let added = drop.perform(content, dropPoint(sender), bounds.size)
+            if presence.ensemble {
+                let name = EnsembleDropLog.caseName(content)
+                EnsembleDropLog.logOutcome(
+                    half: .appKit, added ? .added(name) : .refused("dropRefused \(name)"))
+            }
+            return added
+        }
+
+        /// Which of the board's types a drag pasteboard lists.
+        private static func typePresence(_ types: [String]) -> (
+            ensemble: Bool, editor: Bool, fileURL: Bool
+        ) {
+            (
+                types.contains(UTType.rafuEnsembleDrag.identifier),
+                types.contains(UTType.rafuEditorDrag.identifier),
+                types.contains(NSPasteboard.PasteboardType.fileURL.rawValue)
+            )
+        }
+
+        /// Logs a hover result (`EnsembleDropLog`): on entry, then only when
+        /// this drag's accept result changes.
+        private func logHover(
+            _ sender: NSDraggingInfo, event: String, content: CanvasBoardDropContent?, valid: Bool
+        ) {
+            let key = EnsembleDropLogGate.Key(
+                drag: sender.draggingPasteboard.changeCount, valid: valid)
+            guard EnsembleDropLogState.appKit.shouldLog(key) else { return }
+            let types = (sender.draggingPasteboard.types ?? []).map(\.rawValue)
+            let presence = Self.typePresence(types)
+            EnsembleDropLog.logHover(
+                event, half: .appKit, hasEnsembleDrag: presence.ensemble,
+                hasEditorDrag: presence.editor, hasFileURL: presence.fileURL, valid: valid,
+                branch: content.map(EnsembleDropLog.caseName) ?? "none",
+                pasteboardTypes: presence.ensemble ? nil : types)
+            if presence.ensemble, let outcome = lastEnsembleLoad {
+                EnsembleDropLog.logLoad(half: .appKit, outcome: outcome)
+            }
         }
 
         override func concludeDragOperation(_ sender: NSDraggingInfo?) {
@@ -187,8 +250,10 @@ struct CanvasScrollBridge: NSViewRepresentable {
             let types = Set((pasteboard.types ?? []).map(\.rawValue))
             var content: CanvasBoardDropContent?
             if types.contains(UTType.rafuEnsembleDrag.identifier) {
-                let payload = pasteboard.data(forType: Self.ensembleDragType)
-                    .flatMap(CanvasBoardDragPayload.decode)
+                let outcome = EnsembleDropLoadOutcome.resolve(
+                    data: pasteboard.data(forType: Self.ensembleDragType), error: nil)
+                lastEnsembleLoad = outcome
+                let payload = outcome.payload
                 if let sessionKey = payload?.sessionKey {
                     content = .agentSession(sessionKey)
                 } else if let groupID = payload?.terminalGroupID {

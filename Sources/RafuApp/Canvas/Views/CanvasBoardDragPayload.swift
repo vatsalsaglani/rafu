@@ -122,7 +122,12 @@ nonisolated enum CanvasBoardDragPayload: Codable, Equatable, Sendable {
     /// immutable `Data`.
     func makeItemProvider() -> NSItemProvider {
         let provider = NSItemProvider()
-        guard let data = try? encodedData() else { return provider }
+        // Each board drag source calls this once per drag (`EnsembleDropLog`).
+        guard let data = try? encodedData() else {
+            EnsembleDropLog.logDragStart(payload: self, encoded: false)
+            return provider
+        }
+        EnsembleDropLog.logDragStart(payload: self, encoded: true)
         provider.registerDataRepresentation(
             forTypeIdentifier: UTType.rafuEnsembleDrag.identifier,
             visibility: .all

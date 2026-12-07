@@ -512,6 +512,11 @@ struct RafuAppCommands: Commands {
                     FirstLaunchExperienceModel.shared.replay(hostedBy: workspaceSession)
                 }
                 .disabled(workspaceSession == nil)
+                // Rafu's own log for this run, as a text file the person
+                // shares by hand. Nothing is sent.
+                Button("Export Diagnostics…") {
+                    RafuDiagnosticsExporter.shared.run()
+                }
                 meetingsExportDiagnosticsButton
             }
         }

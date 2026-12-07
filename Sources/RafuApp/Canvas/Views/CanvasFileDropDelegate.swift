@@ -35,16 +35,19 @@ struct CanvasFileDropDelegate: DropDelegate {
     private var board: CanvasBoardState? { session.canvas.boards[boardID] }
 
     func dropEntered(info: DropInfo) {
-        updatePreview(info: info)
+        let (valid, _) = updatePreview(info: info)
+        logHover("dropEntered", info: info, valid: valid, force: true)
     }
 
     func dropExited(info: DropInfo) {
         board?.clearDropPreview()
+        EnsembleDropLogState.swiftUI.reset()
     }
 
     func validateDrop(info: DropInfo) -> Bool {
         let kind = hoverKind(info)
         let valid = accepts(kind, fileCount: kind == .files ? hoverFileCount() : 0)
+        logHover("validateDrop", info: info, valid: valid, force: false)
         // SwiftUI sends no `dropExited` or `performDrop` for a drop it does
         // not validate, so a refused drop clears here.
         if !valid { board?.clearDropPreview() }
@@ -70,46 +73,68 @@ struct CanvasFileDropDelegate: DropDelegate {
         let kind = hoverKind(info)
         let fileProviders = kind == .files ? info.itemProviders(for: [.fileURL]) : []
         let valid = accepts(kind, fileCount: fileProviders.count)
-        guard valid else { return false }
+        let ensembleProviders =
+            kind == .ensemble ? info.itemProviders(for: [.rafuEnsembleDrag]) : []
+        // When the ensemble type is missing, the log lists every provider's
+        // registered type identifiers (legal here, at perform).
+        let providerTypes: [String]? =
+            kind == .ensemble
+            ? nil : info.itemProviders(for: [.item]).flatMap(\.registeredTypeIdentifiers)
+        logPerform(
+            info: info, kind: kind, valid: valid,
+            providerCount: kind == .ensemble ? ensembleProviders.count : fileProviders.count,
+            providerTypes: providerTypes)
+        EnsembleDropLogState.swiftUI.reset()
+        guard valid else {
+            if kind == .ensemble {
+                EnsembleDropLog.logOutcome(half: .swiftUI, .refused("notAccepted"))
+            }
+            return false
+        }
         let location = info.location
         let surface = surfaceSize
         switch kind {
         case .ensemble:
-            guard let provider = info.itemProviders(for: [.rafuEnsembleDrag]).first else {
+            guard let provider = ensembleProviders.first else {
+                EnsembleDropLog.logOutcome(half: .swiftUI, .refused("noProvider"))
                 return false
             }
             // `action` closes over only a `@MainActor` class and the board id,
             // so it is safe to hand to the off-actor load handler.
-            let action: @MainActor @Sendable (CanvasBoardDragPayload?) -> Void = {
-                [session, boardID] payload in
-                guard let payload else {
+            let action: @MainActor @Sendable (EnsembleDropLoadOutcome) -> Void = {
+                [session, boardID] outcome in
+                EnsembleDropLog.logLoad(half: .swiftUI, outcome: outcome)
+                guard let payload = outcome.payload else {
+                    EnsembleDropLog.logOutcome(half: .swiftUI, .refused("unreadable"))
                     session.canvas.boards[boardID]?.showNotice(
                         "Rafu could not read what was dropped.")
                     return
                 }
+                let content: CanvasBoardDropContent
                 switch payload {
                 case .agentSession:
                     guard let sessionKey = payload.sessionKey else { return }
-                    CanvasFileDrop.perform(
-                        .agentSession(sessionKey), at: location, surface: surface,
-                        boardID: boardID, session: session)
+                    content = .agentSession(sessionKey)
                 case .terminalGroup(let id):
-                    CanvasFileDrop.perform(
-                        .terminalGroup(id), at: location, surface: surface,
-                        boardID: boardID, session: session)
+                    content = .terminalGroup(id)
                 case .agentStart(let kind, let profile):
-                    CanvasFileDrop.perform(
-                        .agentStart(kind: kind, profile: profile), at: location,
-                        surface: surface, boardID: boardID, session: session)
+                    content = .agentStart(kind: kind, profile: profile)
                 case .rosterAgentStart(let cli):
-                    CanvasFileDrop.perform(
-                        .rosterAgentStart(cli), at: location, surface: surface,
-                        boardID: boardID, session: session)
+                    content = .rosterAgentStart(cli)
                 }
+                let accepted = CanvasFileDrop.accepts(content, boardID: boardID, session: session)
+                let added = CanvasFileDrop.perform(
+                    content, at: location, surface: surface, boardID: boardID, session: session)
+                let name = EnsembleDropLog.caseName(content)
+                EnsembleDropLog.logOutcome(
+                    half: .swiftUI,
+                    added
+                        ? .added(name)
+                        : .refused(accepted ? "dropRefused \(name)" : "notAccepted \(name)"))
             }
-            _ = provider.loadDataRepresentation(for: .rafuEnsembleDrag) { data, _ in
-                let payload = data.flatMap(CanvasBoardDragPayload.decode)
-                Task { @MainActor in action(payload) }
+            _ = provider.loadDataRepresentation(for: .rafuEnsembleDrag) { data, error in
+                let outcome = EnsembleDropLoadOutcome.resolve(data: data, error: error)
+                Task { @MainActor in action(outcome) }
             }
             return true
         case .editor:
@@ -154,6 +179,38 @@ struct CanvasFileDropDelegate: DropDelegate {
         case .none:
             return false
         }
+    }
+
+    /// Logs a hover result (`EnsembleDropLog`): always on `dropEntered`,
+    /// otherwise only when this drag's accept result changes. Reads type
+    /// presence and drag pasteboard types only, never an item provider.
+    private func logHover(_ event: String, info: DropInfo, valid: Bool, force: Bool) {
+        let key = EnsembleDropLogGate.Key(
+            drag: EnsembleDropLogState.dragPasteboardChangeCount, valid: valid)
+        if force { EnsembleDropLogState.swiftUI.reset() }
+        guard EnsembleDropLogState.swiftUI.shouldLog(key) else { return }
+        let hasEnsemble = info.hasItemsConforming(to: [.rafuEnsembleDrag])
+        let hasEditor = info.hasItemsConforming(to: [.rafuEditorDrag])
+        let hasFileURL = info.hasItemsConforming(to: [.fileURL])
+        let kind = CanvasBoardDropHoverKind.resolve(
+            hasEnsembleDrag: hasEnsemble, hasEditorDrag: hasEditor, hasFileURL: hasFileURL)
+        EnsembleDropLog.logHover(
+            event, half: .swiftUI, hasEnsembleDrag: hasEnsemble, hasEditorDrag: hasEditor,
+            hasFileURL: hasFileURL, valid: valid, branch: kind.logName,
+            pasteboardTypes: hasEnsemble ? nil : EnsembleDropLogState.dragPasteboardTypes())
+    }
+
+    /// Logs the start of a drop. `providerTypes` comes from `performDrop`,
+    /// the one phase where reading item providers is legal.
+    private func logPerform(
+        info: DropInfo, kind: CanvasBoardDropHoverKind, valid: Bool, providerCount: Int,
+        providerTypes: [String]?
+    ) {
+        EnsembleDropLog.logPerform(
+            half: .swiftUI, hasEnsembleDrag: kind == .ensemble,
+            hasEditorDrag: info.hasItemsConforming(to: [.rafuEditorDrag]),
+            hasFileURL: info.hasItemsConforming(to: [.fileURL]), valid: valid,
+            branch: kind.logName, providerCount: providerCount, providerTypes: providerTypes)
     }
 
     /// What the drag carries, from type presence alone. Safe in every drag
@@ -267,6 +324,16 @@ nonisolated enum CanvasBoardDropHoverKind: Equatable, Sendable {
         if hasEditorDrag { return .editor }
         if hasFileURL { return .files }
         return .none
+    }
+
+    /// The branch name for `EnsembleDropLog`.
+    var logName: String {
+        switch self {
+        case .ensemble: "ensemble"
+        case .editor: "editor"
+        case .files: "files"
+        case .none: "none"
+        }
     }
 
     /// The acceptable local file URLs on the system drag pasteboard, read as
