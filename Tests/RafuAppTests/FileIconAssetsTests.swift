@@ -54,6 +54,17 @@ func agentCLIIconsResolveExhaustively() throws {
     }
 }
 
+/// The Cursor editor usage card keeps its own mark after Grok Build took
+/// the place of the Cursor CLI row.
+@MainActor
+@Test("The Cursor editor usage card has its own icon")
+func cursorEditorCardIcon() throws {
+    let icon = ConductorCLIIcons.cursorEditor
+    #expect(icon.assetName == "agent-cursor")
+    #expect(icon.assetIsTemplate)
+    #expect(FileIconAssets.image(named: "agent-cursor") != nil)
+}
+
 /// UX-03 evidence pin for the NSMenu rendering limitation. The vendored marks
 /// are authored `width="1em" height="1em"`, so `NSImage` reports a 1×1-pt
 /// intrinsic size. SwiftUI views fix that with `.resizable().frame(_:)` (which

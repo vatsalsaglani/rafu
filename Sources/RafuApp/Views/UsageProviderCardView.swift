@@ -162,6 +162,8 @@ private struct UsageProviderBrandIcon: View {
         Group {
             if let cli = Self.cli(for: providerID) {
                 AgentIconView(cli: cli, size: size)
+            } else if providerID == .cursor {
+                FileIconView(icon: ConductorCLIIcons.cursorEditor, size: size, isAgentMark: true)
             } else {
                 Image(systemName: "gauge.medium")
                     .font(.system(size: size * 0.8))
