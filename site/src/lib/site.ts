@@ -18,8 +18,8 @@ export const GITHUB_RELEASES_URL = `${GITHUB_URL}/releases`;
 
 /** Bump with each published release; shown in the post-download install dialog. */
 export const LATEST_RELEASE = {
-  version: "v0.1.32-beta",
-  asset: "Rafu-v0.1.32-beta-macos-arm64.dmg",
+  version: "v0.1.33-beta",
+  asset: "Rafu-v0.1.33-beta-macos-arm64.dmg",
 } as const;
 
 export const NAV_SECTIONS = [

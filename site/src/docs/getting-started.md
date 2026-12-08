@@ -21,7 +21,7 @@ editing, reviewing, or committing a repository.
 
 ## Install
 
-**Download the disk image.** Grab `Rafu-v0.1.32-beta-macos-arm64.dmg` from the
+**Download the disk image.** Grab `Rafu-v0.1.33-beta-macos-arm64.dmg` from the
 [latest release](https://github.com/vatsalsaglani/rafu/releases), open it, and drag
 `Rafu.app` to the Applications folder. Eject the disk image, then open Rafu from
 Applications. Released builds are signed with a Developer ID and notarized by
