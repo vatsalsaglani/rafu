@@ -3,7 +3,11 @@
 - Applies to: Help ▸ Export Diagnostics… (`Sources/RafuApp/Support/RafuDiagnosticsExport.swift`),
   the `ensemble-drop` log category (`Sources/RafuApp/Support/EnsembleDropLog.swift`),
   and every `Logger` call in Rafu, because the export writes what they log
-- Last verified: Swift 6.2, macOS 27.2.1 (26B8132), Mac17,13, 2026-12-07
+- Last verified: Swift 6.2, macOS 27.2.1 (26B8132), Mac17,13, 2026-12-07. The
+  drag-lifecycle lines (2026-12-08) are verified by format lint, build, and both
+  test modes on `main` (parallel 1557 tests in 150 suites, `--no-parallel`
+  5347 tests in 470 suites); their live behavior is not yet read from a user run.
+  The 2026-12-08 evidence is from `v0.1.31-beta` on macOS 27.2.
 
 ## Rule or observed behavior
 
@@ -84,9 +88,17 @@ session id, a path, a title or message text.
 | Line | When | Fields |
 |---|---|---|
 | `type` | once, at `applicationDidFinishLaunching` | `id` (the identifier), `isDeclared`, `isDynamic`, `conformsItem`, `conformsData` of `UTType.rafuEnsembleDrag`; `lookupDeclared`, `lookupConformsItem` of `UTType("dev.vatsalsaglani.rafu.ensemble-drag-v2")` (the system's own record) |
-| `drag start` | once per board drag (`CanvasBoardDragPayload.makeItemProvider`: History row, Agents-pane row, Terminals-panel row) | `payload` (case name), `encoded` (true/false), `type` |
-| `dropEntered` / `validateDrop` (SwiftUI half), `draggingEntered` / `draggingUpdated` (AppKit half) | on entry, then only when the accept result of this drag changes | `half` (`swiftUI`/`appKit`), `hasEnsembleDrag`, `hasEditorDrag`, `hasFileURL`, `valid`, `branch`, `types` (the drag pasteboard type identifiers, only when the ensemble type is missing; `-` otherwise) |
-| `performDrop` | each drop | the same booleans, `valid`, `branch`, `providers` (item provider count; pasteboard item count in the AppKit half), `providerTypes` (registered type identifiers of every provider, only when the ensemble type is missing) |
+| `drag start` | once per board drag (`CanvasBoardDragPayload.makeItemProvider`: History row, Agents-pane row, Terminals-panel row) | `payload` (case name), `encoded` (true/false), `type`, `fullScreen` |
+| `dropEntered` / `validateDrop` (SwiftUI half), `draggingEntered` / `draggingUpdated` (AppKit half) | on entry, then only when the accept result of this drag changes | `half` (`swiftUI`/`appKit`), `hasEnsembleDrag`, `hasEditorDrag`, `hasFileURL`, `valid`, `branch`, `types` (the drag pasteboard type identifiers, only when the ensemble type is missing; `-` otherwise), `fullScreen` |
+| `performDrop` | each drop | the same booleans, `valid`, `branch`, `providers` (item provider count; pasteboard item count in the AppKit half), `providerTypes` (registered type identifiers of every provider, only when the ensemble type is missing), `fullScreen` |
+| `dropUpdated` | SwiftUI half only; once per drag (drag pasteboard change count) and proposal, again only if the proposal changes (`EnsembleDropProposalGate`) | `half=swiftUI`, `proposal` (`copy`, `forbidden` or `cancel`) |
+| `dropExited` | the drag left the SwiftUI half with no drop there | `half=swiftUI`, `fullScreen`, `buttons` |
+| `draggingExited` | the drag left the AppKit half | `half=appKit` |
+| `draggingEnded` | AppKit ended the drag session; it goes to every destination the drag visited, dropped or not | `half=appKit`, `buttons` |
+| `source begin` | when the source row's drag tracking starts (`WorkspaceSession.startDragSourceTracking`, on the main-queue turn after the drag lifts) | `fullScreen`, `window` (window number, or `-`), `key` (is the key window), `activeSpace` (window is on the active Space) |
+| `source end` | when that tracking ends | `reason` (`mouseUp`, `mouseDown`, `mouseMoved`, `escape` or `timeout`), `elapsedMs` since `source begin`, `buttons`, `fullScreen`, `pointerWindow` (number of the window below the pointer), `pointerWindowClass` (Rafu window class name, `other-process`, or `none`), `sameWindow` (the pointer window is the drag's own window) |
+| `key during drag` | a key-down other than Escape reached Rafu while the drag tracking runs | `escape=false`, `repeat` (key repeat), `buttons` |
+| `press no lift` | a left press in the rail-plus-sidebar column that moved at least 8 pt, lasted at least 150 ms and produced no `drag start` (`EnsembleDropPressMonitor`, `EnsembleDropPressRule`) | `heldMs`, `movedPt`, `fullScreen`, `window`, `hitClass` (class name of the view under the press, or `none`) |
 | `load` | after the payload read | `noData`, `loadError domain=… code=…`, `decodeFailed` with `tooLarge`, `unsafeIdentifier` or `malformed`, or `decoded <case>` |
 | `outcome` | end of an ensemble drop | `added <case>`, or `refused` with `notAccepted`, `noProvider`, `unreadable` or `dropRefused <case>` |
 
@@ -99,6 +111,23 @@ session id, a path, a title or message text.
   [`swiftui-drop-hover-file-promise.md`](swiftui-drop-hover-file-promise.md)).
   So a drag that SwiftUI never validates shows its types on the
   `validateDrop` line, not as provider types.
+
+#### How to read the drag-lifecycle lines (2026-12-08)
+
+- `buttons` is `NSEvent.pressedMouseButtons`, a bitmask: `1` means the left
+  button is held, `0` means no button.
+- `fullScreen` is `true` or `false` for the window of the current event (else
+  the key window); `-` means no window. `window` is `-` for no window.
+- No `drag start` and a `press no lift` line for the same press: the row never
+  lifted, so the drag session never began.
+- A `key during drag` line before `source end`: a key-down reached Rafu while
+  the button was held. Compare its time with the system log (below).
+- `source end reason=timeout` is the 12 s fallback; it logs only when the
+  event monitor was still active.
+- `buttons=1` on `draggingEnded`, `dropExited` or `source end` means the left
+  button was still held when the drag ended, so the person did not release it.
+- Privacy: none of these lines holds a key code, a character, a modifier, a
+  path, a title or an id. `key during drag` holds only whether the key repeats.
 
 ## Why it matters
 
@@ -125,6 +154,27 @@ session id, a path, a title or message text.
   table above.
 - Developer check of the drop log on a live app, without the export:
   `/usr/bin/log stream --level info --predicate 'category == "ensemble-drop"'`.
+- Button and key times from the system (to compare with the Rafu lines):
+
+  ```bash
+  /usr/bin/log show --start "<time>" --end "<time>" --info --style compact \
+    --predicate 'process == "WindowServer" AND (category == "KeyboardEvent" OR eventMessage CONTAINS "Button event")'
+  ```
+
+  In zsh `log` is a shell builtin, so write `/usr/bin/log`.
+- Evidence that motivated the lifecycle lines (the user's test on 2026-12-08,
+  `v0.1.31-beta`, macOS 27.2, read from the system log):
+  - In full screen, 5 presses on a source row produced no `drag start` and no
+    system drag session.
+  - In a normal window, 3 of 5 drags were cancelled by a key-down delivered to
+    Rafu: WindowServer logged `delivery manager destinations for
+    kCGSEventKeyDown event: <keyboardFocus; pid …>` 5 to 11 ms before the Dock
+    logged `SetDragStatus … message=3`.
+  - The cause is not proven. The new lines record the fields needed to prove
+    or reject it on the next test (`fullScreen`, `key during drag`,
+    `press no lift`, `buttons`).
+  - These are system-log observations from one test, not part of the unit
+    tests, and the new Rafu lines have not yet been read from a live user run.
 
 ## Verification
 
@@ -135,6 +185,9 @@ session id, a path, a title or message text.
 
 ## Related
 
+- `Sources/RafuApp/Support/RafuDragSourceToken.swift` (`EndReason`),
+  `Sources/RafuApp/Support/EnsembleDropPressMonitor.swift`,
+  `Sources/RafuApp/Models/WorkspaceSession.swift` (`startDragSourceTracking`)
 - `Sources/RafuApp/Canvas/Views/CanvasFileDropDelegate.swift` (SwiftUI half),
   `Sources/RafuApp/Canvas/Adapters/CanvasScrollBridge.swift` (AppKit half),
   `Sources/RafuApp/Canvas/Views/CanvasBoardDragPayload.swift` (drag start)

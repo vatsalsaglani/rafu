@@ -63,8 +63,8 @@ and signed update feeds as soon as the secrets are added, while continuing to pr
    Rafu launches from `~/Downloads`, `~/Desktop`, or an `/AppTranslocation/` path (resolved via
    `SecTranslocateCreateOriginalPathForURL`), `MoveToApplicationsPrompt` shows a one-time `RafuConfirmPopup` sheet
    offering to move the bundle to `~/Applications` (trashing an existing copy there only after a second destructive
-   confirmation). Because `FileManager.moveItem` preserves `com.apple.quarantine`, `AppMover` runs
-   `/usr/bin/xattr -dr com.apple.quarantine <moved bundle>` as an argument array after the move, solely because the user
+   confirmation). Because the bundle keeps `com.apple.quarantine` (a move or, since 2026-12-08, a copy), `AppMover` runs
+   `/usr/bin/xattr -dr com.apple.quarantine <moved bundle>` as an argument array after the move or copy, solely because the user
    explicitly confirmed moving Rafu, and then relaunches through `AppRelauncher`. Rafu never writes to `/Applications`
    and never removes quarantine outside this confirmed move.
 8. **Secret-gated Developer ID signing, notarization, and appcast publication.** `.github/workflows/release.yml` gates
@@ -195,9 +195,10 @@ mounted, so the app is copied out of it by the user's drag to Applications and n
 - `script/update_appcast.py` refuses a `--url` whose last path part differs from the base name of `--archive`.
 - The release notes tell the user to drag Rafu from the disk image straight to Applications, and not to copy it into a
   synced folder.
-- Known follow-up, not done: "Move to Applications" (decision 7) moves with `FileManager`. From a read-only mounted
-  disk image the move can fail, and a same-volume move from a synced folder keeps the hard links. Plan: copy, not move.
-  See [`app-self-update-and-release-pipeline.md`](../references/app-self-update-and-release-pipeline.md).
+- Follow-up done (2026-12-08): "Move to Applications" (decision 7) now copies with `FileManager.copyItem` (new
+  inodes, so no carried hard links), clears quarantine on the copy, and trashes the source only when its volume is
+  writable; from a mounted disk image the source stays. Not yet checked by hand with a real disk image. See
+  [`app-self-update-and-release-pipeline.md`](../references/app-self-update-and-release-pipeline.md), item 20.
 
 Revisit trigger for this amendment: a Sparkle update from a `.dmg` that fails live, or a notarization limit for disk
 images.

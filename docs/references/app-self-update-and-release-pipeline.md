@@ -15,7 +15,9 @@
   OK; `script/changelog.py --check` reported the file valid. Not verified live: the status bar item (look,
   VoiceOver), and Markdown in Sparkle's window with a real feed. Sections 16 to 19 (2026-12-08, DMG only): macOS 27.2,
   Sparkle 2.10.1; the hard link failure was seen on the user's Mac with `v0.1.31-beta`. The update from a zip release
-  to a DMG-only release is not verified live (first real test: `v0.1.32-beta`).
+  to a DMG-only release is not verified live (first real test: `v0.1.32-beta`). Item 20 (2026-12-08, merged on `main`):
+  format lint and build clean; parallel suite 1557 tests in 150 suites and `--no-parallel` suite 5347 tests in 470
+  suites passed; the copy is not checked by hand with a real disk image.
 
 ## Rule or observed behavior
 
@@ -68,8 +70,9 @@
 6. **App Translocation has no public header.** `SecTranslocateCreateOriginalPathForURL` is exported by
    `Security.framework` without a public header. `AppTranslocation.originalURL(of:)` looks it up at runtime with
    `dlopen`/`dlsym` so `MoveToApplicationsPrompt` moves the original bundle rather than the read-only translocated copy.
-7. **`FileManager.moveItem` preserves `com.apple.quarantine`.** Moving a quarantined download to `~/Applications` with
-   `FileManager` keeps its quarantine attribute, which causes macOS to translocate it again on the next launch. After
+7. **`FileManager` keeps `com.apple.quarantine` (move, and since 2026-12-08 copy; see item 20).** Putting a quarantined
+   download in `~/Applications` with `FileManager` keeps its quarantine attribute, which causes macOS to translocate it
+   again on the next launch. After
    the user explicitly clicks `"Move and Restart"`, `AppMover` runs `/usr/bin/xattr -dr com.apple.quarantine <moved bundle>`
    as an argument array on the moved bundle only, and then relaunches via `AppRelauncher`.
 
@@ -221,9 +224,17 @@
     that a sync tool linked files in the bundle. Use `<user>` and not the real account name when you copy log lines
     into a document or an issue.
 
-    **Known follow-ups (not done).** "Move to Applications" (`Sources/RafuApp/AppUpdate/MoveToApplicationsPrompt.swift`,
-    `AppMover`) moves with `FileManager`. From a read-only mounted disk image the move may fail, and a same-volume move
-    from a synced folder keeps the hard links. Plan: copy, not move.
+20. **"Move to Applications" copies, it does not move (2026-12-08, done).** The follow-up from item 19 is finished.
+    `AppMover` (`Sources/RafuApp/AppUpdate/AppMover.swift`) now:
+    - copies with `FileManager.copyItem`: an APFS clone on the same volume, a real copy across volumes. The copy has
+      new inodes with link count 1, so hard links that a sync tool made in the source bundle do not carry over.
+      Symbolic links inside frameworks stay links. Both are proven in `Tests/RafuAppTests/AppUpdate/AppMoverTests.swift`.
+    - clears `com.apple.quarantine` on the copy (the copy keeps the attribute), as before.
+    - moves the source to the Trash only when its volume is writable (`volumeIsReadOnly` is false). A failed trash is
+      logged (error domain and code public, path private) and does not fail the install.
+    - From a mounted disk image the source stays. The user ejects the image.
+    - Not checked by hand with a real disk image yet. Check it on the first release run: start Rafu from the mounted
+      DMG, accept the move, confirm the app in `~/Applications` runs, and confirm `find <app> -type f -links +1` is empty.
 
 ## Why it matters
 
