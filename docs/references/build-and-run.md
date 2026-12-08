@@ -272,6 +272,29 @@ See [`app-variants-and-state-isolation.md`](app-variants-and-state-isolation.md)
 for bundle/process/state identity, CLI pairing, and the intentionally empty
 Lightning state.
 
+### Preview the styled disk image (2026-12-08)
+
+Last verified: macOS 27.2, 2026-12-08. The preview is a local check only. It
+never touches the release app.
+
+```bash
+RAFU_KEEP_STAGE=1 ./script/build_and_run.sh --stage      # keeps dist/.RafuLightning-stage.app
+./script/build_dmg.sh --app "dist/.RafuLightning-stage.app" \
+  --output <scratch>/Rafu-Preview.dmg --volume-name "Rafu Preview"
+open <scratch>/Rafu-Preview.dmg
+```
+
+- Without `RAFU_KEEP_STAGE=1`, `--stage` deletes the bundle at the end (see
+  "`script/verify.sh` registers a staged bundle"). Delete `dist/.RafuLightning-stage.app`
+  yourself when you finish.
+- The app must be a real bundle. A placeholder `.app` with no executable in
+  `Contents/MacOS` shows Finder's "not allowed" badge on its icon in the image.
+- Do not use the volume name `Rafu`. A mounted real image makes it `Rafu 1`.
+- Needs Python 3.11 or later (`PYTHON=<path>` if `python3` is the system 3.9).
+- The window rule, the art files and the pins are in
+  [`app-self-update-and-release-pipeline.md`](app-self-update-and-release-pipeline.md),
+  items 21 to 29.
+
 ## Swift 6.4 and Metal toolchain checks
 
 - **Applies to:** local Rafu Lightning builds with Xcode's Swift 6.4 toolchain.

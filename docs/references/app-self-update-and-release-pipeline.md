@@ -3,7 +3,9 @@
 - Applies to: `Package.swift`, `Sources/RafuCore/AppUpdate/**`, `Sources/RafuApp/AppUpdate/**`,
   `Sources/RafuApp/App/RafuAppCommands.swift`, `script/build_and_run.sh`, `script/Rafu.entitlements`,
   `script/update_appcast.py`, `script/test_update_appcast.py`, `.github/workflows/release.yml`, and
-  `.github/workflows/ci.yml`. Added 2026-12-07: `Sources/RafuCore/AppUpdate/AppUpdatePendingState.swift`,
+  `.github/workflows/ci.yml`. Added 2026-12-08: `script/build_dmg.sh`, `script/dmg_settings.py`,
+  `script/dmg-requirements.txt`, `script/test_dmg_settings.py`, `script/render_dmg_background.swift`, and `Installer/`.
+  Added 2026-12-07: `Sources/RafuCore/AppUpdate/AppUpdatePendingState.swift`,
   `Sources/RafuApp/AppUpdate/AppUpdateStatusItem.swift`, `Sources/RafuApp/Services/AppBundlePathRepair.swift`,
   `CLILinkRepairer.swift`, `AntigravityToolServerRepairer.swift`,
   `Sources/RafuCore/CanvasBridge/AntigravityToolServerConfiguration.swift`, `CHANGELOG.md`, `script/changelog.py`,
@@ -17,7 +19,10 @@
   Sparkle 2.10.1; the hard link failure was seen on the user's Mac with `v0.1.31-beta`. The update from a zip release
   to a DMG-only release is not verified live (first real test: `v0.1.32-beta`). Item 20 (2026-12-08, merged on `main`):
   format lint and build clean; parallel suite 1557 tests in 150 suites and `--no-parallel` suite 5347 tests in 470
-  suites passed; the copy is not checked by hand with a real disk image.
+  suites passed; the copy is not checked by hand with a real disk image. Items 21 to 29 (2026-12-08, styled disk
+  image, merged on `main`): macOS 27.2, dmgbuild 2.0.0, ds_store 1.3.4, mac_alias 2.2.4, Sparkle 2.10.1;
+  `script/test_dmg_settings.py` has 16 tests and needs no dmgbuild. The styled image is not yet built on the macOS 26
+  hosted runner (first run: `0.1.33-beta`).
 
 ## Rule or observed behavior
 
@@ -197,9 +202,10 @@
 17. **Release steps (`.github/workflows/release.yml`).** There are two notarization submissions, in this order:
     1. Package the app (`script/build_and_run.sh --package`), then notarize it from a temporary zip in `$RUNNER_TEMP`
        (never published; timeout 30 minutes) and staple the app.
-    2. Build the disk image: `ditto` the app and an `Applications` symlink into a staging folder (top level is only
-       `Rafu.app` and `Applications`), then `hdiutil create -volname "Rafu" -fs HFS+ -format UDZO` (three attempts).
-       Mount it read-only and check `codesign --verify --deep --strict` on the app inside.
+    2. Build the disk image: `ditto` the app into a staging folder, then `script/build_dmg.sh` (styled image with
+       dmgbuild, three attempts; see items 21 to 27). Mount it read-only, check the visible names and the hidden Finder
+       files, and check `codesign --verify --deep --strict` on the app inside. (Before 2026-12-08 this step was
+       `hdiutil create -volname "Rafu" -fs HFS+ -format UDZO` with an `Applications` symlink and no layout.)
     3. `codesign --timestamp` the disk image (no `--options runtime`), with the Developer ID identity.
     4. Notarize the disk image (timeout 20 minutes), staple it, and require `spctl -a -t open --context
        context:primary-signature -vv <dmg>` to print `Notarized Developer ID`. Mount it and run
@@ -236,6 +242,68 @@
     - Not checked by hand with a real disk image yet. Check it on the first release run: start Rafu from the mounted
       DMG, accept the move, confirm the app in `~/Applications` runs, and confirm `find <app> -type f -links +1` is empty.
 
+### Styled disk image: tool, layout, art (2026-12-08)
+
+21. **Tool and pin.** `script/build_dmg.sh --app <Rafu.app> --output <dmg> [--volume-name <name>]` (volume name default
+    `Rafu`) builds the image with dmgbuild 2.0.0 (MIT).
+    - dmgbuild writes `.DS_Store` directly. It does not script Finder. `create-dmg` was rejected (it uses Finder
+      AppleScript, unreliable on hosted runners). A committed `.DS_Store` template was rejected (untested, and no clean
+      way to set the volume icon flag).
+    - `script/dmg-requirements.txt` pins dmgbuild, ds_store 1.3.4 and mac_alias 2.2.4 with hashes. The script installs
+      them into a temporary virtual environment with `--require-hashes --only-binary :all:`.
+    - dmgbuild needs Python 3.11 or later. `/usr/bin/python3` is 3.9. The script uses `PYTHON` if set, else the first
+      of `python3.13`, `python3.12`, `python3.11`, `python3` that is new enough. It makes three attempts.
+22. **Settings (`script/dmg_settings.py`).** UDZO, HFS+, window rectangle `((200, 160), (640, 432))`, icon size 128,
+    text size 13, `Rafu.app` at (176, 186), `Applications` at (464, 186), volume icon
+    `Contents/Resources/Rafu.icns` of the app. `compression_level` is not set: dmgbuild 2.0.0 ignores it (it prints a
+    `FutureWarning`). The image is about 1% larger than an `hdiutil` zlib level 9 image from the same bundle.
+23. **The window rectangle includes the title bar.** The dmgbuild `window_rect` is the whole window frame. The title bar
+    is about 28 pt (measured with `CGWindowList`; AppKit says 32 on macOS 27). A 640 by 400 window cut the bottom of a
+    640 by 400 background. So the art is 640 by 440 with all content in the top 400 pt, and the window is 640 by 432.
+    Do not make the window the same size as the art.
+24. **The art is in `Installer/`, not in `Resources/`, and is committed.** `script/build_and_run.sh` copies all of
+    the top-level `Resources/` into the app bundle, so art in `Resources/` would ship inside Rafu.app.
+    - Files: `Installer/background.png` (640 by 440) and `Installer/background@2x.png` (1280 by 880). dmgbuild finds
+      the `@2x` file next to the 1x file and joins them with `tiffutil` into `.background.tiff`.
+    - They are rendered once by hand: `swift script/render_dmg_background.swift Installer/fonts Installer`. CI does not
+      render, because the rendering is not bit-exact across macOS versions.
+    - Design: Indigo `#10141C` background with a dot weave; two Khadi `#82745A` patches with dashed stitch borders; a gold
+      `#E3A857` zigzag thread arrow with a straight shaft and a chevron; the title "Rafu" (Instrument Serif, 44) with
+      "રફૂ" (Noto Serif Gujarati, weight 500, 30 pt, `#9AA3B8`) beside it on one baseline, like the wordmark of the empty
+      workspace; the hint "Drag Rafu to Applications" (Instrument Serif Italic, 19).
+25. **Fonts and licence.** The fonts are under the SIL Open Font License 1.1 and are committed in `Installer/fonts`
+    with `OFL.txt` and `NotoSerifGujarati-OFL.txt`. The Noto Serif Gujarati source is the `google/fonts` commit
+    `8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5`, path `ofl/notoserifgujarati`. Do not render Apple system fonts into
+    shipped art.
+26. **Sparkle ignores the Finder files.** Sparkle 2.10.1 `SUDiskImageUnarchiver` skips top-level names that start with
+    ".", symbolic links and files that are not packages. So `.DS_Store`, `.background.tiff` and `.VolumeIcon.icns` do not
+    change what Sparkle installs. The user sees only `Rafu.app` and `Applications`.
+27. **Release workflow changes (`.github/workflows/release.yml`).**
+    - New step "Set up Python for the disk image": `actions/setup-python` pinned to commit
+      `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` (v7.1.0), Python 3.13, `update-environment: false`. With
+      `update-environment: false` the action does not change `python3` for the other steps. Only the "Build disk
+      image" step uses it, through `PYTHON: ${{ steps.python.outputs.python-path }}`.
+    - "Build disk image" calls `script/build_dmg.sh`, then checks: `hdiutil imageinfo` shows `Format: UDZO`;
+      `.DS_Store`, `.background.tiff` and `.VolumeIcon.icns` exist and are not empty; the visible names are exactly
+      `Applications Rafu.app`; `readlink Applications` is `/Applications`; `codesign --verify --deep --strict` passes on
+      the app inside.
+    - The signing, notarization and staple steps are unchanged.
+    - `script/test_dmg_settings.py` (16 tests, no dmgbuild needed) runs in the existing CI command
+      `python3 -I -m unittest discover -s script -p 'test_*.py'`.
+28. **Preview a styled image on your Mac (pitfalls).** The command is in [`build-and-run.md`](build-and-run.md),
+    "Preview the styled disk image".
+    - **Use a real bundle.** An `.app` without `Contents/MacOS/<executable>` (a placeholder) shows Finder's "not
+      allowed" badge on its icon in the image. `script/build_dmg.sh` refuses an app with no `Contents/MacOS`.
+    - **Never use the volume name `Rafu` for a preview.** If a real release image is mounted, the preview volume gets
+      the name `Rafu 1`. Use `--volume-name "Rafu Preview"`.
+    - Never launch the release app (`Rafu`) to check the image. Use the Rafu Lightning bundle.
+29. **Not verified yet.**
+    - The build of this image on the macOS 26 hosted runner (first run: `0.1.33-beta`).
+    - The icon label colour in light mode. In dark mode the labels are white. The Khadi patch colour gives about 4.5 to 1
+      contrast for white text and for black text.
+    - A Finder AppleScript query of the background picture fails with error -10000. Do not use it as a check. Look at
+      the mounted window instead.
+
 ## Why it matters
 
 - A single unsigned or untimestamped nested Mach-O causes Apple notarization to reject the entire archive.
@@ -265,7 +333,9 @@ python3 -I -m unittest discover -s script -p 'test_*.py'
 python3 -I script/changelog.py --check --file CHANGELOG.md
 swift test --filter "AppUpdate|SemanticVersion|AppLocationPolicy|AppMover|CLILinkRepairer|AntigravityToolServer"
 ./script/build_and_run.sh --stage
-# After a release run (items 16 to 19), on the downloaded disk image:
+python3 -I -m unittest script/test_dmg_settings.py   # 16 tests, no dmgbuild needed
+# Preview the styled image: see build-and-run.md, "Preview the styled disk image".
+# After a release run (items 16 to 19 and 21 to 27), on the downloaded disk image:
 gh release view v<version> --json assets --jq '.assets[].name'   # only the .dmg
 xcrun stapler validate <dmg>
 spctl -a -t open --context context:primary-signature -vv <dmg>   # Notarized Developer ID

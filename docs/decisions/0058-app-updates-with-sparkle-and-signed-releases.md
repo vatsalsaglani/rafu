@@ -7,7 +7,8 @@
 - **Amended 2026-12-07:** an "Update available" status bar item, release notes from `CHANGELOG.md` (a release fails
   without a section for its version), and a repair of stale app-bundle paths. See "Amendment 2026-12-07" at the end.
 - **Amended 2026-12-08: DMG only.** The release and the Sparkle feed use one signed, notarized, stapled disk image.
-  There is no zip. See "Amendment 2026-12-08" at the end.
+  There is no zip. The image has a styled Finder window (Rafu background, app and Applications link), built with
+  dmgbuild with a hash-pinned install. See "Amendment 2026-12-08" at the end.
 - **Related:** [`app-self-update-and-release-pipeline.md`](../references/app-self-update-and-release-pipeline.md),
   [`build-and-run.md`](../references/build-and-run.md),
   [`phase-5-hardening-distribution.md`](../plans/phases/phase-5-hardening-distribution.md),
@@ -200,8 +201,31 @@ mounted, so the app is copied out of it by the user's drag to Applications and n
   writable; from a mounted disk image the source stays. Not yet checked by hand with a real disk image. See
   [`app-self-update-and-release-pipeline.md`](../references/app-self-update-and-release-pipeline.md), item 20.
 
-Revisit trigger for this amendment: a Sparkle update from a `.dmg` that fails live, or a notarization limit for disk
-images.
+**Styled disk image (2026-12-08, merged on `main`).** The disk image has a styled Finder window: the Rafu background,
+`Rafu.app` and an `Applications` link at fixed places, and the Rafu volume icon.
+
+- **Tool.** `script/build_dmg.sh` calls dmgbuild 2.0.0 (MIT). dmgbuild writes the Finder layout (`.DS_Store`)
+  directly and does not script Finder. dmgbuild, ds_store 1.3.4 and mac_alias 2.2.4 are pinned with hashes in
+  `script/dmg-requirements.txt`. They are installed into a temporary virtual environment with `--require-hashes` and
+  `--only-binary :all:`, so a changed package on the index fails the build. dmgbuild needs Python 3.11 or later.
+  `/usr/bin/python3` on macOS is 3.9, so the release workflow installs Python 3.13 for this one step.
+- **Art.** The background is committed in `Installer/` (`background.png`, `background@2x.png`) and is rendered once by
+  hand with `script/render_dmg_background.swift`. CI does not render it, because text rendering is not bit-exact across
+  macOS versions. The fonts are under the SIL Open Font License 1.1 and are committed with their licence texts.
+- **Alternatives rejected.**
+  - `create-dmg`: it drives Finder with AppleScript, and AppleScript is unreliable on a hosted runner.
+  - A committed `.DS_Store` template: not tested here, and it has no clean way to set the volume icon flag.
+  - Plain `hdiutil create` (the earlier image): no background, no icon places, no volume icon.
+- **Not changed.** Signing, notarization, stapling, the checksum, the EdDSA signature and the appcast item still work on
+  the final file, in the same order. Sparkle 2.10.1 `SUDiskImageUnarchiver` skips top-level names that start with a dot,
+  symbolic links and non-package files, so the Finder files do not change what Sparkle installs.
+- **Not verified live.** The macOS 26 hosted runner has not built this image yet; the first run is the release of
+  `0.1.33-beta`. Details and the measured rules: [`app-self-update-and-release-pipeline.md`](../references/app-self-update-and-release-pipeline.md),
+  items 21 to 29.
+
+Revisit trigger for this amendment: a Sparkle update from a `.dmg` that fails live, a notarization limit for disk
+images, a dmgbuild release that changes the layout or the hash pin, or a runner build of the styled image that fails or
+shows a wrong window.
 
 ## Related paths
 
@@ -212,4 +236,5 @@ images.
 `Sources/RafuApp/AppUpdate/AppMover.swift`, `Sources/RafuApp/AppUpdate/MoveToApplicationsPrompt.swift`,
 `Sources/RafuApp/App/RafuAppCommands.swift`, `Sources/RafuApp/App/ExternalOpenRequests.swift`,
 `script/Rafu.entitlements`, `script/build_and_run.sh`, `script/update_appcast.py`, `script/test_update_appcast.py`,
-`.github/workflows/release.yml`, `.github/workflows/ci.yml`.
+`script/build_dmg.sh`, `script/dmg_settings.py`, `script/dmg-requirements.txt`, `script/test_dmg_settings.py`,
+`script/render_dmg_background.swift`, `Installer/`, `.github/workflows/release.yml`, `.github/workflows/ci.yml`.
