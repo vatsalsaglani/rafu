@@ -64,6 +64,39 @@ struct RafuDragSourceLifecycleTests {
         #expect(RafuDragSourceLifecycle.signal(for: .keyDown, keyCode: 53) == .cancelled)
     }
 
+    @Test("Each end signal has its own log reason word")
+    func endReasons() {
+        typealias Lifecycle = RafuDragSourceLifecycle
+        #expect(Lifecycle.endReason(for: .leftMouseUp, keyCode: 0) == .mouseUp)
+        #expect(Lifecycle.endReason(for: .leftMouseDown, keyCode: 0) == .mouseDown)
+        #expect(Lifecycle.endReason(for: .mouseMoved, keyCode: 0) == .mouseMoved)
+        #expect(Lifecycle.endReason(for: .keyDown, keyCode: 53) == .escape)
+        #expect(Lifecycle.endReason(for: .keyDown, keyCode: 36) == nil)
+        #expect(Lifecycle.endReason(for: .leftMouseDragged, keyCode: 0) == nil)
+        #expect(
+            [Lifecycle.EndReason.mouseUp, .mouseDown, .mouseMoved, .escape, .timeout].map(
+                \.rawValue) == ["mouseUp", "mouseDown", "mouseMoved", "escape", "timeout"])
+        // Every event that ends or cancels a drag has a reason, and no other.
+        for type in [NSEvent.EventType.leftMouseUp, .leftMouseDown, .mouseMoved, .keyDown] {
+            for keyCode: UInt16 in [0, 36, 53] {
+                #expect(
+                    (Lifecycle.signal(for: type, keyCode: keyCode) == nil)
+                        == (Lifecycle.endReason(for: type, keyCode: keyCode) == nil))
+            }
+        }
+    }
+
+    @Test("Escape ends a drag; another key is only logged and the drag goes on")
+    func keyDuringDrag() {
+        typealias Lifecycle = RafuDragSourceLifecycle
+        #expect(!Lifecycle.isKeyDuringDrag(.keyDown, keyCode: 53))
+        #expect(Lifecycle.signal(for: .keyDown, keyCode: 53) == .cancelled)
+        #expect(Lifecycle.isKeyDuringDrag(.keyDown, keyCode: 36))
+        #expect(Lifecycle.signal(for: .keyDown, keyCode: 36) == nil)
+        #expect(!Lifecycle.isKeyDuringDrag(.keyUp, keyCode: 36))
+        #expect(!Lifecycle.isKeyDuringDrag(.leftMouseUp, keyCode: 0))
+    }
+
     @Test("Drag motion and other keys do not end a drag")
     func nonEndSignals() {
         #expect(RafuDragSourceLifecycle.signal(for: .leftMouseDragged, keyCode: 0) == nil)

@@ -60,6 +60,36 @@ nonisolated enum RafuDragSourceLifecycle {
         default: nil
         }
     }
+
+    /// Why drag tracking ended, as a fixed word for the `source end` log
+    /// line (`EnsembleDropLog`). Diagnostics only: it does not change when
+    /// `dragInFlight` clears.
+    enum EndReason: String, Equatable, Sendable {
+        case mouseUp
+        case mouseDown
+        case mouseMoved
+        case escape
+        case timeout
+    }
+
+    /// The end reason for an event that `signal(for:keyCode:)` treats as an
+    /// end or a cancel, else `nil`. `timeout` has no event.
+    static func endReason(for type: NSEvent.EventType, keyCode: UInt16) -> EndReason? {
+        switch type {
+        case .leftMouseUp: .mouseUp
+        case .leftMouseDown: .mouseDown
+        case .mouseMoved: .mouseMoved
+        case .keyDown where keyCode == 53: .escape
+        default: nil
+        }
+    }
+
+    /// True for a key-down other than Escape: a key that reached Rafu while
+    /// a drag is in flight and that does not end it. Logged as
+    /// `key during drag` with no key code.
+    static func isKeyDuringDrag(_ type: NSEvent.EventType, keyCode: UInt16) -> Bool {
+        type == .keyDown && keyCode != 53
+    }
 }
 
 /// When a drag source's `.onDrag` closure may write OBSERVED state. SwiftUI

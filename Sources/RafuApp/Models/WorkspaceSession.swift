@@ -4465,6 +4465,22 @@ final class WorkspaceSession {
 
     private func startDragSourceTracking(_ token: RafuDragSourceToken) {
         dragInFlight = RafuDragSourceLifecycle.begin(token)
+        // Diagnostics (`ensemble-drop`): window state at begin, and why and
+        // where tracking ended. Numbers, booleans and fixed words only.
+        let sourceWindow = EnsembleDropWindowState(EnsembleDropLogState.eventWindow())
+        let began = ContinuousClock.now
+        EnsembleDropLog.logSourceBegin(window: sourceWindow)
+        func logEnd(_ reason: RafuDragSourceLifecycle.EndReason) {
+            let elapsed = ContinuousClock.now - began
+            let windowNow =
+                sourceWindow.windowNumber.flatMap { NSApp?.window(withWindowNumber: $0) }
+            EnsembleDropLog.logSourceEnd(
+                reason: reason,
+                elapsedMs: Int(elapsed / .milliseconds(1)),
+                buttons: NSEvent.pressedMouseButtons,
+                window: EnsembleDropWindowState(windowNow),
+                pointer: .current(sourceWindowNumber: sourceWindow.windowNumber))
+        }
         var monitor: Any?
         func stopWatching() {
             if let monitor { NSEvent.removeMonitor(monitor) }
@@ -4475,12 +4491,21 @@ final class WorkspaceSession {
         ) { [weak self] event in
             guard let self else { return event }
             let keyCode = event.type == .keyDown ? event.keyCode : 0
+            if RafuDragSourceLifecycle.isKeyDuringDrag(event.type, keyCode: keyCode) {
+                EnsembleDropLog.logKeyDuringDrag(
+                    isRepeat: event.isARepeat, buttons: NSEvent.pressedMouseButtons)
+            }
             switch RafuDragSourceLifecycle.signal(for: event.type, keyCode: keyCode) {
             case .ended?:
                 dragInFlight = RafuDragSourceLifecycle.end(token, clearing: dragInFlight)
+                if let reason = RafuDragSourceLifecycle.endReason(for: event.type, keyCode: keyCode)
+                {
+                    logEnd(reason)
+                }
                 stopWatching()
             case .cancelled?:
                 dragInFlight = RafuDragSourceLifecycle.cancel(token, clearing: dragInFlight)
+                logEnd(.escape)
                 stopWatching()
             case nil:
                 break
@@ -4491,6 +4516,7 @@ final class WorkspaceSession {
             try? await Task.sleep(for: .seconds(12))
             guard let self else { return }
             dragInFlight = RafuDragSourceLifecycle.end(token, clearing: dragInFlight)
+            if monitor != nil { logEnd(.timeout) }
             stopWatching()
         }
     }

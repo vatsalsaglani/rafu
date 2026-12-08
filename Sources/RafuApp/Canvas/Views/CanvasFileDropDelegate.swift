@@ -36,12 +36,18 @@ struct CanvasFileDropDelegate: DropDelegate {
 
     func dropEntered(info: DropInfo) {
         let (valid, _) = updatePreview(info: info)
+        EnsembleDropLogState.swiftUIProposal.reset()
         logHover("dropEntered", info: info, valid: valid, force: true)
     }
 
     func dropExited(info: DropInfo) {
+        EnsembleDropLog.logExited(
+            half: .swiftUI,
+            fullScreen: EnsembleDropWindowState(EnsembleDropLogState.eventWindow()).fullScreen,
+            buttons: NSEvent.pressedMouseButtons)
         board?.clearDropPreview()
         EnsembleDropLogState.swiftUI.reset()
+        EnsembleDropLogState.swiftUIProposal.reset()
     }
 
     func validateDrop(info: DropInfo) -> Bool {
@@ -58,7 +64,9 @@ struct CanvasFileDropDelegate: DropDelegate {
     /// and `performDrop` never runs (`CanvasDropAcceptance`).
     func dropUpdated(info: DropInfo) -> DropProposal? {
         let (valid, preview) = updatePreview(info: info)
-        switch CanvasDropAcceptance.resolve(valid: valid, preview: preview) {
+        let acceptance = CanvasDropAcceptance.resolve(valid: valid, preview: preview)
+        logProposal(acceptance)
+        switch acceptance {
         case .copy: return DropProposal(operation: .copy)
         case .cancel: return DropProposal(operation: .cancel)
         case .forbidden: return DropProposal(operation: .forbidden)
@@ -85,6 +93,7 @@ struct CanvasFileDropDelegate: DropDelegate {
             providerCount: kind == .ensemble ? ensembleProviders.count : fileProviders.count,
             providerTypes: providerTypes)
         EnsembleDropLogState.swiftUI.reset()
+        EnsembleDropLogState.swiftUIProposal.reset()
         guard valid else {
             if kind == .ensemble {
                 EnsembleDropLog.logOutcome(half: .swiftUI, .refused("notAccepted"))
@@ -197,7 +206,18 @@ struct CanvasFileDropDelegate: DropDelegate {
         EnsembleDropLog.logHover(
             event, half: .swiftUI, hasEnsembleDrag: hasEnsemble, hasEditorDrag: hasEditor,
             hasFileURL: hasFileURL, valid: valid, branch: kind.logName,
-            pasteboardTypes: hasEnsemble ? nil : EnsembleDropLogState.dragPasteboardTypes())
+            pasteboardTypes: hasEnsemble ? nil : EnsembleDropLogState.dragPasteboardTypes(),
+            fullScreen: EnsembleDropWindowState(EnsembleDropLogState.eventWindow()).fullScreen)
+    }
+
+    /// Logs the drop proposal once per drag and change
+    /// (`EnsembleDropProposalGate`). Reads the drag pasteboard's change
+    /// count only, never an item provider.
+    private func logProposal(_ acceptance: CanvasDropAcceptance) {
+        let key = EnsembleDropProposalGate.Key(
+            drag: EnsembleDropLogState.dragPasteboardChangeCount, proposal: acceptance)
+        guard EnsembleDropLogState.swiftUIProposal.shouldLog(key) else { return }
+        EnsembleDropLog.logProposal(acceptance)
     }
 
     /// Logs the start of a drop. `providerTypes` comes from `performDrop`,
@@ -210,7 +230,8 @@ struct CanvasFileDropDelegate: DropDelegate {
             half: .swiftUI, hasEnsembleDrag: kind == .ensemble,
             hasEditorDrag: info.hasItemsConforming(to: [.rafuEditorDrag]),
             hasFileURL: info.hasItemsConforming(to: [.fileURL]), valid: valid,
-            branch: kind.logName, providerCount: providerCount, providerTypes: providerTypes)
+            branch: kind.logName, providerCount: providerCount, providerTypes: providerTypes,
+            fullScreen: EnsembleDropWindowState(EnsembleDropLogState.eventWindow()).fullScreen)
     }
 
     /// What the drag carries, from type presence alone. Safe in every drag
