@@ -292,12 +292,25 @@ jobs:
           fi
           grep -F "Notarized Developer ID" <<<"$SPCTL" >/dev/null
 
+      # Python for dmgbuild in the next step. It does not change python3 of
+      # the other steps (update-environment: false); the next step gets this
+      # interpreter through PYTHON.
+      - name: Set up Python for the disk image
+        id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          update-environment: false
+
       # The only release asset. The image holds Rafu.app and a link to
-      # /Applications, with no license text and no password. The app inside
-      # is already stapled when the notarization secrets exist.
+      # /Applications on the Rafu background, with no license text and no
+      # password. script/build_dmg.sh writes the Finder layout with dmgbuild
+      # (hash-pinned in script/dmg-requirements.txt). The app inside is
+      # already stapled when the notarization secrets exist.
       - name: Build disk image
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          PYTHON: ${{ steps.python.outputs.python-path }}
         run: |
           DMG="Rafu-v${VERSION}-macos-arm64.dmg"
           STAGE="$RUNNER_TEMP/dmg-stage"
@@ -308,25 +321,17 @@ jobs:
           rm -rf "$STAGE" "$MOUNT" "$DMG"
           mkdir -p "$STAGE" "$MOUNT"
           ditto dist/Rafu.app "$STAGE/Rafu.app"
-          ln -s /Applications "$STAGE/Applications"
-          # hdiutil can fail on a busy runner. Three attempts, then fail.
-          CREATED=false
-          for ATTEMPT in 1 2 3; do
-            if hdiutil create -volname "Rafu" -srcfolder "$STAGE" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG"; then
-              CREATED=true
-              break
-            fi
-            echo "hdiutil create failed (attempt ${ATTEMPT} of 3)." >&2
-            rm -f "$DMG"
-            sleep 5
-          done
-          if [[ "$CREATED" != true ]]; then
-            echo "Could not create the disk image." >&2
-            exit 1
-          fi
+          # Three attempts inside the script, then it fails.
+          ./script/build_dmg.sh --app "$STAGE/Rafu.app" --output "$DMG" --volume-name "Rafu"
+          hdiutil imageinfo "$DMG" | grep -E '^Format: UDZO$'
           hdiutil attach "$DMG" -nobrowse -readonly -noautoopen -mountpoint "$MOUNT"
           test -d "$MOUNT/Rafu.app"
           test "$(readlink "$MOUNT/Applications")" = "/Applications"
+          test -s "$MOUNT/.DS_Store"
+          test -s "$MOUNT/.background.tiff"
+          test -s "$MOUNT/.VolumeIcon.icns"
+          # Only the app and the link are visible.
+          test "$(ls "$MOUNT" | tr '\n' ' ')" = "Applications Rafu.app "
           codesign --verify --deep --strict "$MOUNT/Rafu.app"
           hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"
           rm -rf "$STAGE"
