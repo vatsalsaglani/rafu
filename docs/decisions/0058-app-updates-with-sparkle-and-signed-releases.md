@@ -6,6 +6,8 @@
 - **Date:** 2026-12-05
 - **Amended 2026-12-07:** an "Update available" status bar item, release notes from `CHANGELOG.md` (a release fails
   without a section for its version), and a repair of stale app-bundle paths. See "Amendment 2026-12-07" at the end.
+- **Amended 2026-12-08: DMG only.** The release and the Sparkle feed use one signed, notarized, stapled disk image.
+  There is no zip. See "Amendment 2026-12-08" at the end.
 - **Related:** [`app-self-update-and-release-pipeline.md`](../references/app-self-update-and-release-pipeline.md),
   [`build-and-run.md`](../references/build-and-run.md),
   [`phase-5-hardening-distribution.md`](../plans/phases/phase-5-hardening-distribution.md),
@@ -70,10 +72,11 @@ and signed update feeds as soon as the secrets are added, while continuing to pr
    - **Developer ID signing:** `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_KEYCHAIN_PASSWORD`,
      `APPLE_TEAM_ID`.
    - **Notarization:** `NOTARY_KEY_P8_BASE64`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` (also requires signing secrets).
-     Submits with `xcrun notarytool submit --wait --timeout 30m`, staples with `xcrun stapler staple`, verifies with
-     `spctl -a -vv -t exec` for `"Notarized Developer ID"`, and re-zips.
+     Submits with `xcrun notarytool submit --wait --timeout 30m`, staples with `xcrun stapler staple`, and verifies
+     with `spctl -a -vv -t exec` for `"Notarized Developer ID"`. Since the amendment of 2026-12-08 this is done twice
+     (the app, then the disk image) and the release has no zip.
    - **Sparkle appcast:** secret `SPARKLE_ED_PRIVATE_KEY` plus repository variable `SPARKLE_PUBLIC_ED_KEY` (public key,
-     never a secret). Signs the zip with Sparkle's `sign_update --ed-key-file`.
+     never a secret). Signs the disk image (originally the zip) with Sparkle's `sign_update --ed-key-file`.
    When all secret groups are absent, the workflow continues to build and publish the ad-hoc release with the manual
    `xattr` note.
 9. **Hardened Runtime and minimal entitlements.** `script/build_and_run.sh` enables `--options runtime` and a secure
@@ -159,6 +162,45 @@ above are unchanged, including the guards of decision 4 and the rule that Rafu n
 Revisit trigger for this amendment: a new user-file entry that holds a path into the app bundle (add it to the
 inventory and decide whether it needs the same repair), or a Sparkle version that changes how an inline description is
 used.
+
+## Amendment 2026-12-08: DMG only
+
+Made on the user's direction after a failure on the user's own Mac (macOS 27.2) with `v0.1.31-beta`. Built on `main`
+(commit `6f03332e`, merged). Decisions 1 to 7 and 9 above are unchanged. Decision 8 changes in one point: the release
+asset is not a zip.
+
+**Decision.** The release publishes only `Rafu-v<version>-macos-arm64.dmg`, and the Sparkle feed item points to that
+same file. The disk image is signed with Developer ID, notarized and stapled. There is no zip asset.
+
+**Reason (verified on the user's Mac).** `v0.1.31-beta` was signed, notarized and stapled, and `spctl` accepted it.
+Google Drive for desktop mirrors `~/Downloads`. After Archive Utility unzipped `Rafu.app` there, Google Drive made
+temporary hard links to files inside the app. The DriveFS log
+(`~/Library/Application Support/Google/DriveFS/Logs/drive_fs.txt`) shows
+`content_sync_manager.cc:255:RegisterUpload Creating hard link to /Users/<user>/Downloads/Rafu.app/Contents/_CodeSignature/CodeResources ...`.
+The user moved the app to `/Applications` (same volume, so the inodes stayed). At first launch `syspolicyd` logged
+`detected external hard link at <private> in bundle <private>`, `bundle integrity scan failed: ... failed hard link
+check`, `Failed bundle integrity check: 1, 19` and `GK evaluateScanResult: 0`, and macOS said "Rafu is damaged and
+can't be opened". `spctl -a` and `codesign --verify --deep --strict` both passed, because they do not run this
+launch-time hard link check. Removing the quarantine attribute made Gatekeeper skip the check. Later Google Drive
+removed its links. A zip that the user unzips in a synced folder can break a correct signature; a disk image is
+mounted, so the app is copied out of it by the user's drag to Applications and no unzip happens in Downloads.
+
+**Consequences.**
+
+- The workflow notarizes twice. The app goes in a temporary zip that is never published; the ticket is stapled to the
+  app. Then the disk image is built, signed, notarized and stapled. The checksum, the EdDSA signature and the appcast
+  item come after the last step, so they describe the final stapled file.
+- Sparkle 2.10.1 installs an update from a `.dmg` (`SUDiskImageUnarchiver`). `v0.1.31-beta` should update to a DMG-only
+  release through the same feed URL. This is not verified live; the first real test is the update to `v0.1.32-beta`.
+- `script/update_appcast.py` refuses a `--url` whose last path part differs from the base name of `--archive`.
+- The release notes tell the user to drag Rafu from the disk image straight to Applications, and not to copy it into a
+  synced folder.
+- Known follow-up, not done: "Move to Applications" (decision 7) moves with `FileManager`. From a read-only mounted
+  disk image the move can fail, and a same-volume move from a synced folder keeps the hard links. Plan: copy, not move.
+  See [`app-self-update-and-release-pipeline.md`](../references/app-self-update-and-release-pipeline.md).
+
+Revisit trigger for this amendment: a Sparkle update from a `.dmg` that fails live, or a notarization limit for disk
+images.
 
 ## Related paths
 

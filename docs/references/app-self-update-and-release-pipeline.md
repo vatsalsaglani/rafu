@@ -13,7 +13,9 @@
   secrets). Sections 9 to 14 (2026-12-07): Swift 6.4.2, macOS 27.2.x, Sparkle 2.10.1. On `main` both test modes
   passed: RafuCore 1437 tests and RafuApp 5243 tests, in parallel and in `--no-parallel`; the script tests (35) were
   OK; `script/changelog.py --check` reported the file valid. Not verified live: the status bar item (look,
-  VoiceOver), and Markdown in Sparkle's window with a real feed.
+  VoiceOver), and Markdown in Sparkle's window with a real feed. Sections 16 to 19 (2026-12-08, DMG only): macOS 27.2,
+  Sparkle 2.10.1; the hard link failure was seen on the user's Mac with `v0.1.31-beta`. The update from a zip release
+  to a DMG-only release is not verified live (first real test: `v0.1.32-beta`).
 
 ## Rule or observed behavior
 
@@ -153,7 +155,13 @@
       needed). Add the private key as GitHub secret `SPARKLE_ED_PRIVATE_KEY` and the public key as repository variable
       `SPARKLE_PUBLIC_ED_KEY` (not a secret).
    5. Publish a test release (for example `release/v0.1.31-beta`) and verify:
-      - `codesign --verify --deep --strict --verbose=2 Rafu.app` and `spctl -a -vv -t exec Rafu.app` (`Notarized Developer ID`);
+      - the release has only `Rafu-v<version>-macos-arm64.dmg` (no zip asset); on the downloaded image,
+        `xcrun stapler validate <dmg>` and `spctl -a -t open --context context:primary-signature -vv <dmg>` say
+        `Notarized Developer ID`; after mounting it, `codesign --verify --deep --strict --verbose=2 <mount>/Rafu.app`
+        and `spctl -a -vv -t exec <mount>/Rafu.app` (`Notarized Developer ID`);
+      - the first launch of the app copied from the image to `/Applications`, with Google Drive for desktop (or another
+        sync tool) active on `~/Downloads`: no "damaged" message, and `find <app> -type f -links +1` prints nothing
+        (item 18);
       - Now Playing (`MediaRemoteAdapter.framework` loaded via `/usr/bin/perl`) under Hardened Runtime;
       - WidgetKit extension and App Group behavior;
       - Keychain access and permissions (first signed build looks like a new app once; subsequent signed updates keep
@@ -168,6 +176,54 @@
       it gets no offer; no `updates` release existed yet, so the first release after this change creates the first
       feed. The first live test of the status bar item and of Markdown in Sparkle's window is the update from
       `0.1.31-beta` to `0.1.32-beta`.
+
+### DMG only: why there is no zip, and how the release is built (2026-12-08)
+
+16. **A zip can break a correct signature in a synced Downloads folder.** Verified on the user's Mac (macOS 27.2) with
+    `v0.1.31-beta`, which was signed, notarized and stapled, and which `spctl` accepted.
+    - Google Drive for desktop mirrors `~/Downloads`. After Archive Utility unzipped `Rafu.app` there, Google Drive made
+      temporary hard links to files in the app. DriveFS log (`~/Library/Application Support/Google/DriveFS/Logs/drive_fs.txt`):
+      `content_sync_manager.cc:255:RegisterUpload Creating hard link to /Users/<user>/Downloads/Rafu.app/Contents/_CodeSignature/CodeResources ...`.
+    - The user moved the app to `/Applications`. A move on the same volume keeps the inodes, so the links stayed.
+    - At first launch `syspolicyd` logged `(libsandbox.1.dylib) detected external hard link at <private> in bundle
+      <private>`, `bundle integrity scan failed: ... failed hard link check`, `Failed bundle integrity check: 1, 19` and
+      `GK evaluateScanResult: 0`. macOS showed "Rafu is damaged and can't be opened".
+    - `spctl -a` and `codesign --verify --deep --strict` both passed: neither runs this launch-time hard link check.
+      Removing the quarantine attribute made Gatekeeper skip the check. Later Google Drive removed its links.
+    - So a passing `spctl` or `codesign --verify` does not prove that the app will launch on a user's Mac.
+17. **Release steps (`.github/workflows/release.yml`).** There are two notarization submissions, in this order:
+    1. Package the app (`script/build_and_run.sh --package`), then notarize it from a temporary zip in `$RUNNER_TEMP`
+       (never published; timeout 30 minutes) and staple the app.
+    2. Build the disk image: `ditto` the app and an `Applications` symlink into a staging folder (top level is only
+       `Rafu.app` and `Applications`), then `hdiutil create -volname "Rafu" -fs HFS+ -format UDZO` (three attempts).
+       Mount it read-only and check `codesign --verify --deep --strict` on the app inside.
+    3. `codesign --timestamp` the disk image (no `--options runtime`), with the Developer ID identity.
+    4. Notarize the disk image (timeout 20 minutes), staple it, and require `spctl -a -t open --context
+       context:primary-signature -vv <dmg>` to print `Notarized Developer ID`. Mount it and run
+       `xcrun stapler validate` on the app inside.
+    5. Only then: checksum, `sign_update` (EdDSA), and the appcast item. The signature and the `length` therefore
+       describe the stapled file (stapling changes the file; signing earlier would break the feed).
+    The job timeout is 95 minutes (cold build, serial tests, two notarizations). A re-run for a version that already has
+    a release uploads the disk image and deletes an old `Rafu-v<version>-macos-arm64.zip` asset of the same version.
+    Without the notarization secrets the same steps run and publish an ad-hoc disk image with the manual `xattr` note.
+18. **Sparkle and the feed.** Sparkle 2.10.1 installs an update from a `.dmg` (`SUDiskImageUnarchiver`). A
+    `v0.1.31-beta` build should update to a DMG-only release through the same feed URL. **Not verified live.** The first
+    real test is the update to `v0.1.32-beta`. `script/update_appcast.py` refuses a `--url` whose last path part differs
+    from `basename(--archive)`, so the feed cannot name a file that was not signed.
+19. **Diagnose a "damaged" report.** Look for a hard link check failure and for files with more than one link:
+
+    ```bash
+    /usr/bin/log show --last 3h --style compact --predicate 'process == "syspolicyd"' | grep -iE "hard link|integrity|evaluateScanResult"
+    find <app> -type f -links +1
+    ```
+
+    In zsh `log` is a shell builtin, so write `/usr/bin/log`. A match for "hard link" or a non-empty `find` output means
+    that a sync tool linked files in the bundle. Use `<user>` and not the real account name when you copy log lines
+    into a document or an issue.
+
+    **Known follow-ups (not done).** "Move to Applications" (`Sources/RafuApp/AppUpdate/MoveToApplicationsPrompt.swift`,
+    `AppMover`) moves with `FileManager`. From a read-only mounted disk image the move may fail, and a same-volume move
+    from a synced folder keeps the hard links. Plan: copy, not move.
 
 ## Why it matters
 
@@ -198,6 +254,10 @@ python3 -I -m unittest discover -s script -p 'test_*.py'
 python3 -I script/changelog.py --check --file CHANGELOG.md
 swift test --filter "AppUpdate|SemanticVersion|AppLocationPolicy|AppMover|CLILinkRepairer|AntigravityToolServer"
 ./script/build_and_run.sh --stage
+# After a release run (items 16 to 19), on the downloaded disk image:
+gh release view v<version> --json assets --jq '.assets[].name'   # only the .dmg
+xcrun stapler validate <dmg>
+spctl -a -t open --context context:primary-signature -vv <dmg>   # Notarized Developer ID
 ```
 
 ## Related code, ADRs, and phases

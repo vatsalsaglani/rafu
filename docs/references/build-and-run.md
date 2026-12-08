@@ -252,8 +252,11 @@ validation.
   `com.apple.security.automation.apple-events`). Ad-hoc and Apple Development
   builds keep `--timestamp=none` and skip `script/Rafu.entitlements`.
 - `.github/workflows/release.yml`: pushing a `release/v<semver>` branch
-  builds, verifies, zips, and publishes a GitHub release named for that
-  version. Developer ID signing, notarization (`xcrun notarytool` + `stapler` +
+  builds, verifies, and publishes a GitHub release named for that
+  version. The only asset is `Rafu-v<version>-macos-arm64.dmg` (no zip, since
+  2026-12-08: an unzipped app in a synced Downloads folder got hard links and
+  failed the launch-time integrity check). Developer ID signing, notarization
+  of the app and then of the disk image (`xcrun notarytool` + `stapler` +
   `spctl`), and Sparkle `appcast.xml` publication (on the fixed `updates`
   pre-release tag) are each gated on their own GitHub secrets; partial secret
   groups fail the release, while all-absent secrets produce the ad-hoc build
@@ -460,8 +463,9 @@ release app's helper). Cause of the orphaning was not investigated.
   `RAFU_APP_NAME="Rafu Lightning" ./script/build_and_run.sh --stage`, then
   `codesign --verify --deep --strict` on the staged bundle (the script does it).
   Never build or launch the release variant locally. After a release run:
-  `codesign --verify --deep --strict --verbose=2 Rafu.app` on the unzipped
-  asset, and `ls Rafu.app` must show only `Contents`.
+  `codesign --verify --deep --strict --verbose=2 Rafu.app` on the app inside
+  the mounted `.dmg` asset (there is no zip), and `ls Rafu.app` must show only
+  `Contents`.
 - **Related:** [`claude-keychain-usage-credential.md`](claude-keychain-usage-credential.md).
 
 ## CI SDK limit: at most 10 items in one `CommandsBuilder` block
