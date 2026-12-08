@@ -5,6 +5,12 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.33-beta] - 2026-12-08
+
+### Changed
+
+- The disk image opens in a Rafu window. Drag Rafu onto the Applications folder beside it.
+
 ## [0.1.32-beta] - 2026-12-08
 
 ### Changed
