@@ -139,6 +139,7 @@ struct CanvasScrollBridge: NSViewRepresentable {
         }
 
         override func draggingExited(_ sender: NSDraggingInfo?) {
+            EnsembleDropLog.logDraggingExited()
             drop?.update(nil)
             dropSequence = nil
             EnsembleDropLogState.appKit.reset()
@@ -165,7 +166,8 @@ struct CanvasScrollBridge: NSViewRepresentable {
                 hasFileURL: presence.fileURL, valid: valid,
                 branch: content.map(EnsembleDropLog.caseName) ?? "none",
                 providerCount: sender.draggingPasteboard.pasteboardItems?.count ?? 0,
-                providerTypes: presence.ensemble ? nil : types)
+                providerTypes: presence.ensemble ? nil : types,
+                fullScreen: window.map { $0.styleMask.contains(.fullScreen) })
             guard let drop, let content, valid else {
                 if presence.ensemble {
                     EnsembleDropLog.logOutcome(
@@ -207,7 +209,8 @@ struct CanvasScrollBridge: NSViewRepresentable {
                 event, half: .appKit, hasEnsembleDrag: presence.ensemble,
                 hasEditorDrag: presence.editor, hasFileURL: presence.fileURL, valid: valid,
                 branch: content.map(EnsembleDropLog.caseName) ?? "none",
-                pasteboardTypes: presence.ensemble ? nil : types)
+                pasteboardTypes: presence.ensemble ? nil : types,
+                fullScreen: window.map { $0.styleMask.contains(.fullScreen) })
             if presence.ensemble, let outcome = lastEnsembleLoad {
                 EnsembleDropLog.logLoad(half: .appKit, outcome: outcome)
             }
@@ -223,6 +226,7 @@ struct CanvasScrollBridge: NSViewRepresentable {
         /// hidden editor view, another window) or was cancelled with Escape.
         /// Without it a preview drawn by this view can outlive the drag.
         override func draggingEnded(_ sender: NSDraggingInfo) {
+            EnsembleDropLog.logDraggingEnded(buttons: NSEvent.pressedMouseButtons)
             drop?.update(nil)
             dropSequence = nil
         }

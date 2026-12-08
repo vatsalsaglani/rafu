@@ -90,6 +90,8 @@ final class RafuAppDelegate: NSObject, NSApplicationDelegate {
         installGetURLHandler()
         // One line: how this process sees the private board drag type.
         EnsembleDropLog.logTypeDeclaration()
+        // Diagnostics: a sidebar press that moved but started no board drag.
+        EnsembleDropPressMonitor.shared.install()
         CanvasDiagramPanels.registerPaletteItems()  // X9 diagrams
         GeneratedViewActions.install()  // wave 3: generated view cards
         MemoryPressureMonitor.shared.start()

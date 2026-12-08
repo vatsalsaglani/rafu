@@ -29,18 +29,29 @@ struct AppMoverTests {
             decoding: try Data(contentsOf: url.appending(path: "Contents/marker")), as: UTF8.self)
     }
 
-    @Test func createsApplicationsAndMovesTheBundle() async throws {
+    /// A trash function that records each URL and removes it.
+    private func removingTrash(_ log: TrashLog) -> @Sendable (URL) async throws -> Void {
+        { url in
+            await log.record(url)
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
+    @Test func createsApplicationsCopiesTheBundleAndTrashesTheSource() async throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
         let source = home.appending(path: "Downloads/Rafu.app", directoryHint: .isDirectory)
         try makeBundle(at: source, marker: "new")
         let destination = AppLocationPolicy.destination(for: source, homeDirectory: home)
+        let log = TrashLog()
 
         try await AppMover().move(
             source: source, to: destination, replaceExisting: false,
-            trash: { _ in Issue.record("nothing to trash") })
+            trash: removingTrash(log), isReadOnlyVolume: { _ in false })
 
         #expect(try marker(at: destination) == "new")
+        // Only the source goes to the Trash: nothing was at the destination.
+        #expect(await log.trashed == [source])
         #expect(!FileManager.default.fileExists(atPath: source.path(percentEncoded: false)))
         let folder = AppLocationPolicy.applicationsFolder(homeDirectory: home)
         let permissions =
@@ -77,13 +88,101 @@ struct AppMoverTests {
 
         try await AppMover().move(
             source: source, to: destination, replaceExisting: true,
-            trash: { url in
-                await log.record(url)
-                try FileManager.default.removeItem(at: url)
+            trash: removingTrash(log), isReadOnlyVolume: { _ in false })
+
+        // The old copy first, then the source after the copy.
+        #expect(await log.trashed == [destination, source])
+        #expect(try marker(at: destination) == "new")
+    }
+
+    @Test func aSourceOnAReadOnlyVolumeStays() async throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let source = home.appending(path: "Volumes/Rafu/Rafu.app", directoryHint: .isDirectory)
+        try makeBundle(at: source, marker: "new")
+        let destination = AppLocationPolicy.destination(for: source, homeDirectory: home)
+        let checked = Mutex<[URL]>([])
+
+        try await AppMover().move(
+            source: source, to: destination, replaceExisting: false,
+            trash: { _ in Issue.record("a read-only source is never trashed") },
+            isReadOnlyVolume: { url in
+                checked.withLock { $0.append(url) }
+                return true
             })
 
-        #expect(await log.trashed == [destination])
+        #expect(checked.withLock { $0 } == [source])
         #expect(try marker(at: destination) == "new")
+        #expect(try marker(at: source) == "new")
+    }
+
+    @Test func aFailedSourceTrashDoesNotFailTheInstall() async throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let source = home.appending(path: "Downloads/Rafu.app", directoryHint: .isDirectory)
+        try makeBundle(at: source, marker: "new")
+        let destination = AppLocationPolicy.destination(for: source, homeDirectory: home)
+
+        let cleared = try await AppMover().move(
+            source: source, to: destination, replaceExisting: false,
+            trash: { _ in throw CocoaError(.fileWriteNoPermission) },
+            clearQuarantine: { _ in }, isReadOnlyVolume: { _ in false })
+
+        #expect(cleared)
+        #expect(try marker(at: destination) == "new")
+        #expect(try marker(at: source) == "new")
+    }
+
+    @Test func theCopyHasNewInodesAndKeepsSymbolicLinks() async throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let source = home.appending(path: "Downloads/Rafu.app", directoryHint: .isDirectory)
+        try makeBundle(at: source, marker: "new")
+        // A framework layout: `Current` and the top-level binary are links.
+        let framework = source.appending(
+            path: "Contents/Frameworks/Sparkle.framework", directoryHint: .isDirectory)
+        let versionA = framework.appending(path: "Versions/A", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: versionA, withIntermediateDirectories: true)
+        try Data("binary".utf8).write(to: versionA.appending(path: "Sparkle"))
+        try FileManager.default.createSymbolicLink(
+            atPath: framework.appending(path: "Versions/Current").path(percentEncoded: false),
+            withDestinationPath: "A")
+        try FileManager.default.createSymbolicLink(
+            atPath: framework.appending(path: "Sparkle").path(percentEncoded: false),
+            withDestinationPath: "Versions/Current/Sparkle")
+        // A hard link, as a sync app can make one: the copy must not share it.
+        let markerPath = source.appending(path: "Contents/marker").path(percentEncoded: false)
+        try FileManager.default.linkItem(
+            atPath: markerPath,
+            toPath: home.appending(path: "sync-mirror-marker").path(percentEncoded: false))
+        let sourceInode = try inode(atPath: markerPath)
+        let destination = AppLocationPolicy.destination(for: source, homeDirectory: home)
+
+        try await AppMover().move(
+            source: source, to: destination, replaceExisting: false, trash: { _ in },
+            clearQuarantine: { _ in }, isReadOnlyVolume: { _ in true })
+
+        let copied = destination.appending(
+            path: "Contents/Frameworks/Sparkle.framework", directoryHint: .isDirectory)
+        let manager = FileManager.default
+        #expect(
+            try manager.destinationOfSymbolicLink(
+                atPath: copied.appending(path: "Versions/Current").path(percentEncoded: false))
+                == "A")
+        #expect(
+            try manager.destinationOfSymbolicLink(
+                atPath: copied.appending(path: "Sparkle").path(percentEncoded: false))
+                == "Versions/Current/Sparkle")
+        let copiedMarker = destination.appending(path: "Contents/marker")
+            .path(percentEncoded: false)
+        #expect(try inode(atPath: copiedMarker) != sourceInode)
+        let links = try manager.attributesOfItem(atPath: copiedMarker)[.referenceCount] as? Int
+        #expect(links == 1)
+    }
+
+    private func inode(atPath path: String) throws -> Int {
+        try #require(
+            FileManager.default.attributesOfItem(atPath: path)[.systemFileNumber] as? Int)
     }
 
     private static let quarantine = "com.apple.quarantine"
@@ -128,12 +227,14 @@ struct AppMoverTests {
         let seen = Mutex<[URL]>([])
 
         try await AppMover().move(
-            source: source, to: destination, replaceExisting: false, trash: { _ in },
+            source: source, to: destination, replaceExisting: false,
+            trash: removingTrash(TrashLog()),
             clearQuarantine: { url in
                 // The bundle is already at the destination when this runs.
                 #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
                 seen.withLock { $0.append(url) }
-            })
+            },
+            isReadOnlyVolume: { _ in false })
 
         #expect(seen.withLock { $0 } == [destination])
         #expect(!FileManager.default.fileExists(atPath: source.path(percentEncoded: false)))

@@ -1,9 +1,11 @@
 import Darwin
 import Foundation
+import OSLog
 
-/// Moves the app bundle to `~/Applications` and starts the moved copy after
-/// this process exits. The file steps take explicit paths and an injected
-/// trash function, so tests run them in a temporary folder.
+/// Installs the app bundle in `~/Applications` (a copy, then the source to
+/// the Trash when it can go) and starts the new copy after this process
+/// exits. The file steps take explicit paths and an injected trash
+/// function, so tests run them in a temporary folder.
 nonisolated struct AppMover: Sendable {
     enum MoveError: Error, Equatable {
         /// A bundle is at the destination and the user did not confirm that
@@ -20,16 +22,31 @@ nonisolated struct AppMover: Sendable {
 
     /// Creates the parent folder of `destination` (0755) when it is missing,
     /// moves an existing item at `destination` to the Trash only when
-    /// `replaceExisting` is true, and then moves `source` to `destination`.
-    /// After the move, `clearQuarantine` runs on the moved bundle only. The
-    /// moved copy keeps `com.apple.quarantine` from the download, and macOS
-    /// would run it from an App Translocation copy again. A failure to clear
-    /// it does not undo the move; the result is false then.
+    /// `replaceExisting` is true, and then COPIES `source` to `destination`.
+    ///
+    /// A copy, not a move, for two reasons. A user who starts Rafu from the
+    /// mounted disk image runs it from a read-only volume, so a move cannot
+    /// remove the source. And a same-volume move keeps the bundle's inodes:
+    /// a sync app (for example Google Drive mirroring ~/Downloads) can have
+    /// hard-linked them, and Gatekeeper then refuses the moved app with
+    /// "external hard link" ("Rafu is damaged"). `FileManager.copyItem`
+    /// gives new inodes (an APFS clone on the same volume, a real copy across
+    /// volumes) and keeps symbolic links inside frameworks as links.
+    ///
+    /// After the copy, `clearQuarantine` runs on the new bundle only. The
+    /// copy keeps `com.apple.quarantine` from the download, and macOS would
+    /// run it from an App Translocation copy again. A failure to clear it
+    /// does not undo the copy; the result is false then.
+    ///
+    /// Last, the source goes to the Trash through `trash`, but only when its
+    /// volume is writable (`isReadOnlyVolume`). A failure to trash it is
+    /// logged and does not fail the install.
     @discardableResult
     func move(
         source: URL, to destination: URL, replaceExisting: Bool,
         trash: @Sendable (URL) async throws -> Void,
-        clearQuarantine: @Sendable (URL) throws -> Void = AppMover.removeQuarantine
+        clearQuarantine: @Sendable (URL) throws -> Void = AppMover.removeQuarantine,
+        isReadOnlyVolume: @Sendable (URL) -> Bool = AppMover.isOnReadOnlyVolume
     ) async throws -> Bool {
         let folder = destination.deletingLastPathComponent()
         if !fileManager.fileExists(atPath: folder.path(percentEncoded: false)) {
@@ -41,13 +58,45 @@ nonisolated struct AppMover: Sendable {
             guard replaceExisting else { throw MoveError.destinationExists(destination) }
             try await trash(destination)
         }
-        try fileManager.moveItem(at: source, to: destination)
+        do {
+            try fileManager.copyItem(at: source, to: destination)
+        } catch {
+            // Do not leave half a bundle in ~/Applications.
+            try? fileManager.removeItem(at: destination)
+            throw error
+        }
+        let cleared: Bool
         do {
             try clearQuarantine(destination)
-            return true
+            cleared = true
         } catch {
-            return false
+            cleared = false
         }
+        if isReadOnlyVolume(source) {
+            Self.logger.info("Move to Applications: the source is on a read-only volume; kept")
+        } else {
+            do {
+                try await trash(source)
+            } catch {
+                let failure = error as NSError
+                Self.logger.error(
+                    """
+                    Move to Applications: the source was not moved to the Trash: \
+                    domain=\(failure.domain, privacy: .public) code=\(failure.code, privacy: .public) \
+                    path=\(source.path(percentEncoded: false), privacy: .private)
+                    """)
+            }
+        }
+        return cleared
+    }
+
+    private static let logger = Logger(subsystem: "dev.vatsalsaglani.rafu", category: "AppUpdate")
+
+    /// True when `url` is on a read-only volume, such as a mounted disk
+    /// image. False when the volume cannot be read: then Rafu tries the
+    /// Trash, and a failure there is only logged.
+    static func isOnReadOnlyVolume(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly ?? false
     }
 
     static let xattrExecutable = URL(filePath: "/usr/bin/xattr")
