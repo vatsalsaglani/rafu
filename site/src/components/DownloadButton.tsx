@@ -14,7 +14,7 @@ function MacIcon({ size = 15 }: { size?: number }) {
 
 /**
  * Opens the releases page in a new tab and, in this tab, the install-steps
- * dialog — zip to first launch in four steps.
+ * dialog — disk image to first launch in three steps.
  */
 export function DownloadButton({ size = "md" }: { size?: "md" | "sm" }) {
   const [open, setOpen] = useState(false);

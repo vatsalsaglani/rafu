@@ -32,17 +32,17 @@ The GUI run script builds both products, stages `dist/Rafu.app`, bundles the lau
 
 ### Temporary local Gatekeeper workaround
 
-Rafu is not signed or notarized yet. If macOS quarantines a downloaded local build,
-first verify that you trust its source, then remove the quarantine attribute from
-that app bundle:
+Released builds are signed with a Developer ID, notarized by Apple, and come as a
+disk image (.dmg): open it and drag Rafu to Applications. This workaround is for
+local builds only. If macOS quarantines a downloaded local build, first verify that
+you trust its source, then remove the quarantine attribute from that app bundle:
 
 ```bash
 xattr -dr com.apple.quarantine /path/to/Rafu.app
 ```
 
 For the app staged by this repository, the path is `dist/Rafu.app`. This is only a
-temporary local-testing workaround; do not disable Gatekeeper globally. Published
-builds should use Developer ID signing and notarization instead.
+local-testing workaround; do not disable Gatekeeper globally.
 
 ## Repository map
 

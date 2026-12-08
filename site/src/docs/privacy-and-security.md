@@ -75,14 +75,15 @@ Rafu's own logs.
 
 ## Local builds and Gatekeeper
 
-Until signed distribution ships, locally built bundles may be quarantined. The
+Released builds are signed with a Developer ID, notarized by Apple, and come as a
+disk image. Locally built bundles are not notarized and may be quarantined. The
 supported workaround is per-bundle, never system-wide:
 
 ```bash
 xattr -dr com.apple.quarantine /path/to/Rafu.app
 ```
 
-Published builds will use Developer ID signing and notarization.
+Do not use this command on a released build.
 
 ## Reporting
 
