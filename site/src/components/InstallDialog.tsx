@@ -1,17 +1,13 @@
-import { Check, Copy, X } from "lucide-react";
+import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { GITHUB_RELEASES_URL, LATEST_RELEASE } from "../lib/site";
 
-const XATTR = "xattr -dr com.apple.quarantine /Applications/Rafu.app";
-
 /**
- * Shown as the releases page opens in a new tab: the four steps from zip to
- * first launch, including the quarantine removal pre-release builds need.
+ * Shown as the releases page opens in a new tab: the three steps from the
+ * disk image to first launch.
  */
 export function InstallDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -22,16 +18,6 @@ export function InstallDialog({ open, onClose }: { open: boolean; onClose: () =>
       document.documentElement.style.overflow = "";
     };
   }, [open, onClose]);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(XATTR);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      /* clipboard denied — the command is selectable */
-    }
-  };
 
   return (
     <AnimatePresence>
@@ -94,38 +80,20 @@ export function InstallDialog({ open, onClose }: { open: boolean; onClose: () =>
               <li className="flex gap-3">
                 <StepN n={2} />
                 <span>
-                  Unzip and move <code className="font-mono text-[0.85em] text-text">Rafu.app</code> to{" "}
-                  <code className="font-mono text-[0.85em] text-text">/Applications</code>.
+                  Open it and drag <code className="font-mono text-[0.85em] text-text">Rafu.app</code> to{" "}
+                  <code className="font-mono text-[0.85em] text-text">Applications</code>.
                 </span>
               </li>
               <li className="flex gap-3">
                 <StepN n={3} />
-                <div className="min-w-0 flex-1">
-                  <span>Beta builds aren't notarized yet, so clear the quarantine flag once:</span>
-                  <div className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-editor-bg px-3 py-2">
-                    <code className="min-w-0 flex-1 overflow-x-auto font-mono text-[12px] whitespace-nowrap text-text">
-                      {XATTR}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={copy}
-                      aria-label="Copy command"
-                      className="shrink-0 text-text-3 transition-colors hover:text-text"
-                    >
-                      {copied ? <Check size={14} style={{ color: "var(--git-added)" }} /> : <Copy size={14} />}
-                    </button>
-                  </div>
-                </div>
-              </li>
-              <li className="flex gap-3">
-                <StepN n={4} />
                 <span>Open Rafu from Applications — and mend.</span>
               </li>
             </ol>
 
             <p className="mt-5 border-t border-border pt-4 text-[11.5px] leading-relaxed text-text-3">
-              Run the command only on the app you just downloaded. Signed, notarized builds arrive with the first
-              stable release.
+              Drag Rafu from the disk image straight to Applications. If your Downloads folder syncs with Google
+              Drive, Dropbox, iCloud or OneDrive, do not copy the app into it: macOS can then say that the app is
+              damaged.
             </p>
           </motion.div>
         </motion.div>

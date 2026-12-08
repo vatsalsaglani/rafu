@@ -23,7 +23,7 @@ class Fixture:
     def __init__(self, test):
         self.dir = tempfile.TemporaryDirectory()
         test.addCleanup(self.dir.cleanup)
-        self.archive = os.path.join(self.dir.name, "Rafu.zip")
+        self.archive = os.path.join(self.dir.name, "Rafu.dmg")
         with open(self.archive, "wb") as handle:
             handle.write(b"archive")
         self.feed = os.path.join(self.dir.name, "appcast.xml")
@@ -35,11 +35,11 @@ class Fixture:
         with open(self.notes, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
 
-    def run(self, version, build, existing=True):
+    def run(self, version, build, existing=True, url="https://example.com/Rafu.dmg"):
         command = [
             sys.executable, "-I", SCRIPT, "--output", self.output,
             "--version", version, "--build-number", str(build),
-            "--archive", self.archive, "--url", "https://example.com/Rafu.zip",
+            "--archive", self.archive, "--url", url,
             "--notes-url", "https://example.com/notes",
             "--notes-file", self.notes,
             "--sign-output", SIGN % os.path.getsize(self.archive),
@@ -108,6 +108,15 @@ class FeedOrderTests(unittest.TestCase):
             fixture.versions(fixture.feed),
             [("0.1.31", "12"), ("0.1.31-beta", "11"), ("0.1.30", "10")],
         )
+
+    def test_a_url_with_another_file_name_is_refused_and_nothing_is_written(self):
+        fixture = Fixture(self)
+        result = fixture.run(
+            "0.1.31", 12, existing=False, url="https://example.com/Rafu.zip"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Rafu.zip", result.stderr)
+        self.assertFalse(os.path.exists(fixture.output))
 
     def test_a_lower_version_is_refused_and_nothing_is_written(self):
         fixture = Fixture(self)

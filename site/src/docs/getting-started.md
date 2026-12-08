@@ -16,22 +16,20 @@ editing, reviewing, or committing a repository.
 
 ## Requirements
 
-- macOS 15 or newer, on Apple silicon (the beta zip is `macos-arm64`)
+- macOS 15 or newer, on Apple silicon (the release disk image is `macos-arm64`)
 - For source builds: Xcode 26.3 or a compatible Swift 6.2 toolchain
 
 ## Install
 
-**Download the beta.** Grab `Rafu-v0.1.3-beta-macos-arm64.zip` from the
-[latest release](https://github.com/vatsalsaglani/rafu/releases), unzip, and move
-`Rafu.app` to `/Applications`. Beta builds are not yet notarized, so clear the
-quarantine flag once, on that app only:
+**Download the disk image.** Grab `Rafu-v0.1.32-beta-macos-arm64.dmg` from the
+[latest release](https://github.com/vatsalsaglani/rafu/releases), open it, and drag
+`Rafu.app` to the Applications folder. Eject the disk image, then open Rafu from
+Applications. Released builds are signed with a Developer ID and notarized by
+Apple. Do not disable Gatekeeper globally.
 
-```bash
-xattr -dr com.apple.quarantine /Applications/Rafu.app
-```
-
-Then open Rafu from Applications. Do not disable Gatekeeper globally — published
-stable builds will use Developer ID signing and notarization instead.
+If your Downloads folder syncs with Google Drive, Dropbox, iCloud or OneDrive, drag
+Rafu from the disk image straight to Applications. Do not copy `Rafu.app` into the
+synced folder: macOS can then say that the app is damaged.
 
 **Or build from source:**
 

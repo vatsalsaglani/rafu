@@ -5,6 +5,14 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+### Changed
+
+- Rafu comes as a disk image (.dmg). Open it and drag Rafu to Applications. There is no zip download.
+
+### Fixed
+
+- macOS does not say that Rafu is damaged when your Downloads folder syncs with Google Drive, Dropbox, iCloud or OneDrive. If an older copy shows this message, delete it and install from the disk image.
+
 ## [0.1.31-beta] - 2026-12-07
 
 ### Added

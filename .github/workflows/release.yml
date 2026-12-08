@@ -5,9 +5,14 @@ name: Release
 # published as a pre-release. The release tag (v<semver>) is created
 # automatically by the release itself — no manual tag management.
 #
+# The app is published as a disk image (.dmg), the only release asset. There
+# is no zip: an unzipped app in a synced Downloads folder can break its own
+# signature (see the install notes below).
+#
 # Signing, notarization and the Sparkle update feed are optional. Each step
 # runs only when its secrets exist (see "Detect signing configuration"); with
-# none of them the job makes the same ad-hoc build as before and publishes it.
+# none of them the job makes the same ad-hoc build as before and publishes it
+# as a disk image.
 on:
   push:
     branches:
@@ -27,9 +32,9 @@ jobs:
     runs-on: macos-26
     # Must cover a cold SwiftPM build plus the serial test suite plus
     # packaging — same reasoning as ci.yml's timeout — plus, when the signing
-    # secrets exist, notarization (`notarytool --wait` is capped at 30
-    # minutes below).
-    timeout-minutes: 75
+    # secrets exist, two notarizations: the app (`notarytool --wait` is capped
+    # at 30 minutes below) and the disk image (capped at 20 minutes).
+    timeout-minutes: 95
 
     steps:
       - name: Check out repository
@@ -240,16 +245,11 @@ jobs:
           codesign --verify --deep --strict --verbose=2 dist/Rafu.app
           codesign -dvv dist/Rafu.app 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier|Timestamp|CodeDirectory)'
 
-      - name: Zip app bundle
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          ditto -c -k --keepParent dist/Rafu.app "Rafu-v${VERSION}-macos-arm64.zip"
-
       # Runs only when the three notarization secrets exist. A rejected or
-      # timed-out submission fails the release. The ticket is stapled to the
-      # app and the zip is made again, so the downloaded app verifies offline.
-      - name: Notarize and staple
+      # timed-out submission fails the release. The app goes to Apple in a
+      # temporary zip that is never published; the ticket is stapled to the
+      # app, so the copy inside the disk image verifies offline.
+      - name: Notarize and staple app
         id: notarize
         if: steps.signing.outputs.notarize == 'true'
         env:
@@ -258,13 +258,15 @@ jobs:
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          ZIP="Rafu-v${VERSION}-macos-arm64.zip"
+          SUBMIT_ZIP="$RUNNER_TEMP/Rafu-notarize.zip"
           KEY="$RUNNER_TEMP/notary-key.p8"
           (umask 077; printf '%s' "$NOTARY_KEY_P8_BASE64" | base64 --decode > "$KEY")
-          trap 'rm -f "$KEY"' EXIT
+          trap 'rm -f "$KEY" "$SUBMIT_ZIP"' EXIT
+          rm -f "$SUBMIT_ZIP"
+          ditto -c -k --keepParent dist/Rafu.app "$SUBMIT_ZIP"
           NOTARY_AUTH=(--key "$KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
           set +e
-          xcrun notarytool submit "$ZIP" "${NOTARY_AUTH[@]}" --wait --timeout 30m --output-format json > notary-submit.json
+          xcrun notarytool submit "$SUBMIT_ZIP" "${NOTARY_AUTH[@]}" --wait --timeout 30m --output-format json > notary-submit.json
           SUBMIT_STATUS=$?
           set -e
           STATUS="$(jq -r '.status // empty' notary-submit.json 2>/dev/null || true)"
@@ -277,6 +279,7 @@ jobs:
             exit 1
           fi
           echo "Notarization accepted (submission $SUBMISSION_ID)."
+          rm -f "$SUBMIT_ZIP"
           xcrun stapler staple dist/Rafu.app
           xcrun stapler validate dist/Rafu.app
           # A failing spctl must print its output before the step fails.
@@ -288,20 +291,118 @@ jobs:
             exit 1
           fi
           grep -F "Notarized Developer ID" <<<"$SPCTL" >/dev/null
-          rm -f "$ZIP"
-          ditto -c -k --keepParent dist/Rafu.app "$ZIP"
+
+      # The only release asset. The image holds Rafu.app and a link to
+      # /Applications, with no license text and no password. The app inside
+      # is already stapled when the notarization secrets exist.
+      - name: Build disk image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          DMG="Rafu-v${VERSION}-macos-arm64.dmg"
+          STAGE="$RUNNER_TEMP/dmg-stage"
+          MOUNT="$RUNNER_TEMP/dmg-mount"
+          # Detach the image on any exit, so a failed check does not leave it
+          # mounted. After a clean detach this does nothing.
+          trap 'hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; rm -rf "$STAGE"' EXIT
+          rm -rf "$STAGE" "$MOUNT" "$DMG"
+          mkdir -p "$STAGE" "$MOUNT"
+          ditto dist/Rafu.app "$STAGE/Rafu.app"
+          ln -s /Applications "$STAGE/Applications"
+          # hdiutil can fail on a busy runner. Three attempts, then fail.
+          CREATED=false
+          for ATTEMPT in 1 2 3; do
+            if hdiutil create -volname "Rafu" -srcfolder "$STAGE" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG"; then
+              CREATED=true
+              break
+            fi
+            echo "hdiutil create failed (attempt ${ATTEMPT} of 3)." >&2
+            rm -f "$DMG"
+            sleep 5
+          done
+          if [[ "$CREATED" != true ]]; then
+            echo "Could not create the disk image." >&2
+            exit 1
+          fi
+          hdiutil attach "$DMG" -nobrowse -readonly -noautoopen -mountpoint "$MOUNT"
+          test -d "$MOUNT/Rafu.app"
+          test "$(readlink "$MOUNT/Applications")" = "/Applications"
+          codesign --verify --deep --strict "$MOUNT/Rafu.app"
+          hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"
+          rm -rf "$STAGE"
+
+      - name: Sign disk image
+        if: steps.signing.outputs.sign == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          DMG="Rafu-v${VERSION}-macos-arm64.dmg"
+          codesign --force --sign "$RAFU_SIGN_IDENTITY" --keychain "$RAFU_SIGN_KEYCHAIN" --timestamp "$DMG"
+          codesign --verify --verbose=2 "$DMG"
+          codesign -dvv "$DMG" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier|Timestamp)'
+
+      # Runs only when the three notarization secrets exist. The disk image is
+      # a second submission. The ticket is stapled to the image, so the
+      # downloaded file verifies offline. The checksum and the update feed
+      # come after this step, so they describe the final, stapled file.
+      - name: Notarize and staple disk image
+        id: notarize_dmg
+        if: steps.signing.outputs.notarize == 'true'
+        env:
+          NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          DMG="Rafu-v${VERSION}-macos-arm64.dmg"
+          MOUNT="$RUNNER_TEMP/dmg-mount"
+          KEY="$RUNNER_TEMP/notary-key.p8"
+          (umask 077; printf '%s' "$NOTARY_KEY_P8_BASE64" | base64 --decode > "$KEY")
+          trap 'rm -f "$KEY"; hdiutil detach "$MOUNT" >/dev/null 2>&1 || true' EXIT
+          NOTARY_AUTH=(--key "$KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+          set +e
+          xcrun notarytool submit "$DMG" "${NOTARY_AUTH[@]}" --wait --timeout 20m --output-format json > notary-submit-dmg.json
+          SUBMIT_STATUS=$?
+          set -e
+          STATUS="$(jq -r '.status // empty' notary-submit-dmg.json 2>/dev/null || true)"
+          SUBMISSION_ID="$(jq -r '.id // empty' notary-submit-dmg.json 2>/dev/null || true)"
+          if [[ "$STATUS" != "Accepted" ]]; then
+            echo "Notarization of the disk image failed: status '${STATUS:-none}', notarytool exit code ${SUBMIT_STATUS}." >&2
+            if [[ -n "$SUBMISSION_ID" ]]; then
+              xcrun notarytool log "$SUBMISSION_ID" "${NOTARY_AUTH[@]}" >&2 || true
+            fi
+            exit 1
+          fi
+          echo "Notarization of the disk image accepted (submission $SUBMISSION_ID)."
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+          # A failing spctl must print its output before the step fails.
+          SPCTL_STATUS=0
+          SPCTL="$(spctl -a -t open --context context:primary-signature -vv "$DMG" 2>&1)" || SPCTL_STATUS=$?
+          echo "$SPCTL"
+          if [[ "$SPCTL_STATUS" -ne 0 ]]; then
+            echo "spctl rejected $DMG (exit code ${SPCTL_STATUS})." >&2
+            exit 1
+          fi
+          grep -F "Notarized Developer ID" <<<"$SPCTL" >/dev/null
+          # The app inside the final image must still carry its ticket.
+          rm -rf "$MOUNT"
+          mkdir -p "$MOUNT"
+          hdiutil attach "$DMG" -nobrowse -readonly -noautoopen -mountpoint "$MOUNT"
+          xcrun stapler validate "$MOUNT/Rafu.app"
+          hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"
           echo "notarized=true" >> "$GITHUB_OUTPUT"
 
       - name: Checksum
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          shasum -a 256 "Rafu-v${VERSION}-macos-arm64.zip" | tee checksum.txt
+          shasum -a 256 "Rafu-v${VERSION}-macos-arm64.dmg" | tee checksum.txt
 
       - name: Write release notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          NOTARIZED: ${{ steps.notarize.outputs.notarized }}
+          NOTARIZED: ${{ steps.notarize_dmg.outputs.notarized }}
         run: |
           CHECKSUM="$(cut -d' ' -f1 checksum.txt)"
           # The title, then the changes of this version as they are (cat, no
@@ -315,9 +416,11 @@ jobs:
 
           ### Install
 
-          1. Download and unzip \`Rafu-v${VERSION}-macos-arm64.zip\`.
-          2. Move \`Rafu.app\` wherever you like (e.g. \`/Applications\`).
-          3. Launch Rafu. It is signed with a Developer ID and notarized by Apple.
+          1. Download and open \`Rafu-v${VERSION}-macos-arm64.dmg\`.
+          2. Drag \`Rafu.app\` to the Applications folder.
+          3. Eject the disk image. Open Rafu from Applications. It is signed with a Developer ID and notarized by Apple.
+
+          If your Downloads folder syncs with Google Drive, Dropbox, iCloud or OneDrive, drag Rafu from the disk image straight to Applications. Do not copy \`Rafu.app\` into the synced folder: macOS can then say that the app is damaged.
 
           SHA-256: \`${CHECKSUM}\`
 
@@ -329,16 +432,18 @@ jobs:
 
           ### Install
 
-          1. Download and unzip \`Rafu-v${VERSION}-macos-arm64.zip\`.
-          2. Move \`Rafu.app\` wherever you like (e.g. \`/Applications\`).
+          1. Download and open \`Rafu-v${VERSION}-macos-arm64.dmg\`.
+          2. Drag \`Rafu.app\` to the Applications folder.
           3. Rafu is not yet signed or notarized, so remove the quarantine
              flag once before first launch:
 
              \`\`\`sh
-             xattr -dr com.apple.quarantine /path/to/Rafu.app
+             xattr -dr com.apple.quarantine /Applications/Rafu.app
              \`\`\`
 
-          4. Launch Rafu.
+          4. Eject the disk image. Open Rafu from Applications.
+
+          If your Downloads folder syncs with Google Drive, Dropbox, iCloud or OneDrive, drag Rafu from the disk image straight to Applications. Do not copy \`Rafu.app\` into the synced folder: macOS can then say that the app is damaged.
 
           SHA-256: \`${CHECKSUM}\`
 
@@ -358,7 +463,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
-          ZIP="Rafu-v${VERSION}-macos-arm64.zip"
+          DMG="Rafu-v${VERSION}-macos-arm64.dmg"
           # The feed item and the app must carry the same build number.
           test "$(plutil -extract CFBundleVersion raw dist/Rafu.app/Contents/Info.plist)" = "$BUILD_NUMBER"
 
@@ -390,7 +495,7 @@ jobs:
           KEY_FILE="$RUNNER_TEMP/sparkle-ed-key"
           (umask 077; printf '%s' "$SPARKLE_ED_PRIVATE_KEY" > "$KEY_FILE")
           trap 'rm -f "$KEY_FILE"' EXIT
-          SIGN_OUTPUT="$("$SIGN_UPDATE" --ed-key-file "$KEY_FILE" "$ZIP")"
+          SIGN_OUTPUT="$("$SIGN_UPDATE" --ed-key-file "$KEY_FILE" "$DMG")"
 
           # Keep the older items: start from the feed that is published now.
           EXISTING_ARGS=()
@@ -407,8 +512,8 @@ jobs:
             "${EXISTING_ARGS[@]+"${EXISTING_ARGS[@]}"}" \
             --version "$VERSION" \
             --build-number "$BUILD_NUMBER" \
-            --archive "$ZIP" \
-            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${ZIP}" \
+            --archive "$DMG" \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${DMG}" \
             --notes-url "https://github.com/${GITHUB_REPOSITORY}/releases/tag/v${VERSION}" \
             --notes-file "$RUNNER_TEMP/changes.md" \
             --minimum-system-version 15.0 \
@@ -422,7 +527,7 @@ jobs:
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           TAG="v${VERSION}"
-          ASSET="Rafu-v${VERSION}-macos-arm64.zip"
+          ASSET="Rafu-v${VERSION}-macos-arm64.dmg"
           FLAGS=(--title "Rafu v${VERSION}" --notes-file release-notes.md)
           if [[ "$PRERELEASE" == "true" ]]; then
             FLAGS+=(--prerelease)
@@ -430,6 +535,9 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG exists — updating asset and notes."
             gh release upload "$TAG" "$ASSET" --clobber
+            # Older runs of this version published a zip. The disk image is
+            # the only asset now.
+            gh release delete-asset "$TAG" "Rafu-v${VERSION}-macos-arm64.zip" --yes || true
             EDIT_FLAGS=(--title "Rafu v${VERSION}" --notes-file release-notes.md)
             if [[ "$PRERELEASE" == "true" ]]; then
               EDIT_FLAGS+=(--prerelease)

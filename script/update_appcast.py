@@ -2,7 +2,7 @@
 """Adds one release to the Sparkle appcast and keeps the older items.
 
 usage: script/update_appcast.py --output FILE [--existing FILE] --version V
-         --build-number N --archive ZIP --url URL --notes-url URL
+         --build-number N --archive DMG --url URL --notes-url URL
          --notes-file FILE --sign-output TEXT
          [--minimum-system-version 15.0] [--pub-date RFC2822]
 
@@ -39,6 +39,7 @@ import email.utils
 import os
 import re
 import sys
+import urllib.parse
 import xml.etree.ElementTree as ET
 
 SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
@@ -207,6 +208,12 @@ def main():
         raise SystemExit("The build number must be a whole number.")
     if not args.url.startswith("https://"):
         raise SystemExit("The archive URL must use https.")
+    url_name = urllib.parse.urlsplit(args.url).path.rsplit("/", 1)[-1]
+    if url_name != os.path.basename(args.archive):
+        raise SystemExit(
+            "The archive URL ends in '%s' but the archive file is '%s'."
+            % (url_name, os.path.basename(args.archive))
+        )
     notes = read_notes(args.notes_file)
     signature, length = parse_sign_output(args.sign_output)
     archive_size = os.path.getsize(args.archive)
