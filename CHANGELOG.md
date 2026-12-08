@@ -5,6 +5,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.32-beta] - 2026-12-08
+
 ### Changed
 
 - Rafu comes as a disk image (.dmg). Open it and drag Rafu to Applications. There is no zip download.
