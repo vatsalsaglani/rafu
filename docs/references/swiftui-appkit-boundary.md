@@ -79,3 +79,20 @@ See Apple's [`startAccessingSecurityScopedResource()` documentation](https://dev
 - Related: hand-built TextKit 1 stacks must also retain their
   `NSTextStorage` (`NSLayoutManager.textStorage` is an `assign` reference;
   the view only retains its container) — `RafuTextView.ownedTextStorage`.
+
+## An AppKit view must not be its own delegate (NSSplitView sidebar recursion)
+
+- Applies to: `Sources/RafuApp/Terminal/TerminalGroupSplitView.swift` (`TerminalGroupSplitDelegate`) and any `NSView` subclass that sets `delegate = self`, in particular any `NSSplitView`.
+- Last verified: Swift 6.4.2, macOS 27.2.1 on 2026-12-13.
+- Rule: never set an `NSSplitView`'s `delegate` to the split view itself. AppKit's `NSSplitView(NSSplitViewSidebar)` category answers `respondsToSelector:` for the sidebar actions (for example `toggleSidebar:`) by asking its delegate. With the view as its own delegate the answer asks itself again, without end. Use a separate `NSObject` that conforms to `NSSplitViewDelegate`. `NSSplitView.delegate` is weak, so the view must own the delegate with a strong reference. Give the delegate no back-reference to the view.
+- Crash signature (Rafu 0.1.33-beta, build 42, 2026-12-10, macOS 27.2.1, M4 Pro, 24 GB): `EXC_BAD_ACCESS` by stack overflow on the main thread, 174,119 levels of `-[NSSplitView(NSSplitViewSidebar) respondsToSelector:]` under `_objectFromResponderChainWhichRespondsToAction`, `NSApplication targetForAction`, `NSMenu _enableItem`, `NSMenu _simulateOpening`, `UIIntelligenceSupport`. The selector was `toggleSidebar:`.
+- Trigger: menu validation while any pane of a split Terminal Group is in the responder chain. The split can be rows, columns or nested. A restored split also triggers it before any shell starts. A macOS background service (`UIIntelligenceSupport`) "simulates opening" menus, so no click or key press is needed. The crash is not related to memory.
+- Cause in Rafu: `TerminalGroupSplitView` set `splitView.delegate = splitView`.
+- Fix: a separate non-generic `TerminalGroupSplitDelegate: NSObject, NSSplitViewDelegate`, owned strongly by the view and set in both initializers.
+- Evidence:
+  - A scratch program: with no delegate, or with a separate delegate, `responds(to: toggleSidebar:)` returns false. With the view as its own delegate the process dies with `SIGSEGV` (exit 139).
+  - An independent depth-limited Objective-C test by Codex showed the recursion only with self-delegation.
+  - A sweep found no other AppKit view in `Sources/RafuApp` that is its own delegate.
+- Test: `Tests/RafuAppTests/TerminalGroupSplitViewTests.swift` has a test that checks the delegate exists, is not the view, and `responds(to: toggleSidebar:)` is false. The scratch program showed that self-delegation ends the process with `SIGSEGV`, so a regression can crash the test process instead of giving a normal failure.
+- Test side effect: a bare test view now always has the minimum-pane clamp. The divider tracking test needed a 1001-pt view. In a 201-pt view, two 120-pt minimum panes do not fit, so both limits meet at half the usable length: 96 pt with the default divider, 100 pt with the thin divider. Codex measured this in AppKit on 2026-12-13. See also [`nssplitview-divider-position-quantization.md`](nssplitview-divider-position-quantization.md).
+- Fix location: commit bc4038b5, merged to main in b082d609. The same commit fixes the Meetings memory-pressure crash described in [`concurrency.md`](concurrency.md) (section "GCD DispatchSource handler isolation under default-MainActor").

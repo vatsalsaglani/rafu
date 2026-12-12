@@ -23,8 +23,8 @@ This is a per-target setting. Never infer another target's isolation from app be
 
 ## GCD DispatchSource handler isolation under default-MainActor
 
-- Applies to: `Sources/RafuApp/Services/MemoryPressureMonitor.swift` and any closure passed to `DispatchSource.setEventHandler`, `dispatch_source_set_event_handler`, or similar C-callback APIs
-- Last verified: Swift 6.2.4, macOS 26.1 on 2026-07-16
+- Applies to: `Sources/RafuApp/Services/MemoryPressureMonitor.swift`, `MeetingWorkerSystemSignals` in `Sources/RafuApp/Meetings/Speech/Worker/MeetingsSpeechWorkerRegistration.swift`, and any closure passed to `DispatchSource.setEventHandler`, `setCancelHandler`, `dispatch_source_set_event_handler`, or similar C-callback APIs
+- Last verified: Swift 6.4.2, macOS 27.2.1 on 2026-12-13 (first written with Swift 6.2.4, macOS 26.1 on 2026-07-16)
 
 Under a target's default `MainActor` isolation (such as `RafuApp`), a bare closure passed to `DispatchSource.setEventHandler(_:)` is inferred to be `@MainActor`-isolated by the type checker. However, DispatchSource invokes the handler on its target queue (a private serial queue), NOT the main actor. At runtime, Swift 6's strict executor check (`swift_task_isCurrentExecutor`) trips `dispatch_assert_queue` and kills the process with `EXC_BREAKPOINT (SIGTRAP)`.
 
@@ -44,7 +44,32 @@ newSource.setEventHandler { @Sendable [weak newSource] in
 
 **Contrast:** A `NotificationCenter.addObserver(forName:object:queue:using:)` block with `queue: .main` DOES run on the main thread, so `MainActor.assumeIsolated { }` there is safe and correct. The navigation-features implementation relies on exactly this (clip-view scroll observer on `.main` queue).
 
-**Why it matters:** This is a platform-specific isolation trap that evades compile-time detection and reproduces only under real system conditions. Existing codebase grep for `DispatchSource.setEventHandler` is the verification method; MemoryPressureMonitor was the only instance.
+**Why it matters:** This is a platform-specific isolation trap that evades compile-time detection. Real memory pressure is not necessary to reproduce it: a synthetic event on a user-data source with the same handler also traps (verified 2026-12-13). Existing codebase grep for `DispatchSource.setEventHandler` is the verification method. `MemoryPressureMonitor` was the first instance. `MeetingWorkerSystemSignals` was the second (see "Second instance" below). The 2026-12-13 sweep found no other site.
+
+### Second instance: the Meetings critical memory-pressure source (2026-12-13)
+
+Rafu 0.1.33-beta (build 42) crashed on 2026-12-10 on a macOS 27.2.1 Mac (M4 Pro, 24 GB) while Ensemble terminals ran memory-heavy test suites.
+
+- **Crash signature.** `EXC_BREAKPOINT` (`SIGTRAP`) on a `com.apple.root.default-qos` thread. Frames, from the top: `_dispatch_assert_queue_fail`, `dispatch_assert_queue`, `_swift_task_checkIsolatedSwift`, `swift_task_isCurrentExecutorWithFlagsImpl`, closure #1 in `MeetingWorkerSystemSignals.init(process:)`.
+- **Cause.** The `@MainActor` `MeetingWorkerSystemSignals.init` passed a bare closure to `setEventHandler` of a critical memory-pressure `DispatchSource` on `.global()`. The Dispatch block parameter is not `@Sendable`. In the default-`MainActor` `RafuApp` target the closure therefore inherits `@MainActor` isolation. The Swift 6 runtime checks the executor at closure entry, so the trap happens when Dispatch runs the closure off the main thread.
+- **Changing only the inner `Task` does not help.** The trap is at closure entry, before the body runs. The `@Sendable` mark must be on the outer closure.
+- **Why a crash needs no meeting.** The source is installed when Meetings resolves its speech parts (the Meetings window or settings, a recording, or an agent meeting tool). It stays installed. Any later critical memory pressure then kills the app, also when no meeting is active.
+- **Fix.** A `nonisolated static func attach(to:action:)` sets the handler as `{ @Sendable in Task { await action() } }`. The source queue stays `.global()`, because the main thread can be blocked during memory pressure.
+
+```swift
+// Load-bearing parts only. The full signature is in the source file.
+nonisolated static func attach(to:action:)   // nonisolated, so no inherited MainActor
+  ...setEventHandler { @Sendable in Task { await action() } }
+```
+
+- **Rule: when is a closure unsafe?** A closure is unsafe when the SDK block parameter is not `@Sendable`. `DispatchSource.setEventHandler` and `setCancelHandler` are such parameters. `Process.terminationHandler`, `readabilityHandler`, `DispatchQueue.async` and `NotificationCenter` block observers are `@Sendable` in the SDK, so their closures are not isolated and do not trap.
+- **Test method.** `Tests/RafuAppTests/Meetings/Speech/Worker/MeetingWorkerSystemSignalsTests.swift` uses `DispatchSource.makeUserDataAddSource(queue: .global())` with the production `attach`. A user-data source needs no real memory pressure. A regression traps the whole test process (not a normal test failure), so the symptom is a crashed runner.
+- **Evidence.**
+  - A scratch repro compiled with `-swift-version 6 -default-isolation MainActor` exits 133 (`SIGTRAP`) without `@Sendable` and exits 0 with it.
+  - An independent SIL check by Codex showed the executor check in the outer closure before the fix and not after it.
+- **Fix location.** Commit bc4038b5 on branch `crash-fixes` (not merged when this note was written).
+
+The verification run for this fix also saw one failure of a Meetings test, "After-Stop jobs run one at a time". It is recorded in [`time-sensitive-tests.md`](time-sensitive-tests.md) (section "Later cases (2026-12-13)"), not as a bug.
 
 ## FSEvents bridging under strict concurrency
 

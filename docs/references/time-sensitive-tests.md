@@ -103,6 +103,10 @@ Mac17,13): 3 parallel runs with 30 `yes` processes plus ambient load of about 70
 - **A different set fails on each parallel run under load.** With several worktrees building (load average about 40 to 50), the parallel suite failed a different set of time-based tests on each run: remote image redirects, the launcher listener cap, the language-server transport, the meeting process group and the sidebar single click. Each passed alone. The handoff names the groups, not exact test names or counts, and no code changed between the runs. Verdict by the triage table: scheduler starvation. Nothing was changed, and none of it is recorded as a failing or a passing run. Judge only on a quiet machine. The launcher listener cap is the same family as the launcher IPC listener tests in "Later cases (2026-11-29)".
 - **A test must not read `NSEvent.modifierFlags`.** It is the live keyboard of the whole login session, so the result depends on the keys held on the machine. The sidebar activation tests now pass their own flags to `activateRow(flags:)`.
 
+## Later cases (2026-12-13)
+
+- **"After-Stop jobs run one at a time" (`Tests/RafuAppTests/Meetings/Speech/Worker/MeetingWorkerClientTests.swift`): a possibly time-sensitive test to watch, not a bug.** It failed once in a parallel run (`launcher.maximumRunning == 1` did not hold). It passed alone and in the next parallel run. No code changed there between those runs. By the triage table in `AGENTS.md` this is scheduler starvation until it recurs. It is not recorded as a failing run or as a passing run. If it fails again across rounds with no code change, treat it as a time-sensitive test and do not grind on it as a product bug. The handoff did not give the test counts of that parallel run or the machine load. Last verified: Swift 6.4.2, macOS 27.2.1, 2026-12-13.
+
 ## Why it matters
 
 CI runs serial, but a parallel run under load is the only mode that exposes a
