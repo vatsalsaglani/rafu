@@ -5,6 +5,13 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.34-beta] - 2026-12-13
+
+### Fixed
+
+- Rafu does not quit when your Mac is very low on memory. Before, this could occur after you opened Meetings one time, also with no meeting active.
+- Rafu does not quit when a terminal pane in a split Terminal Group has focus and macOS reads the menus in the background.
+
 ## [0.1.33-beta] - 2026-12-08
 
 ### Changed
