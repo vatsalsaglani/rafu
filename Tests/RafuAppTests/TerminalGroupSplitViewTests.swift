@@ -79,11 +79,13 @@ struct TerminalGroupSplitViewTests {
     /// stack overflowed during menu validation.
     @MainActor
     @Test("The split view has a separate delegate and does not answer toggleSidebar")
-    func splitViewIsNotItsOwnDelegate() {
+    func splitViewIsNotItsOwnDelegate() throws {
         let splitView = TerminalGroupNSSplitView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
 
-        #expect(splitView.delegate != nil)
-        #expect(splitView.delegate !== splitView)
+        // `#require` stops the test before the selector lookup, so a
+        // self-delegating regression fails here instead of overflowing the stack.
+        let delegate = try #require(splitView.delegate)
+        try #require(delegate !== splitView)
         #expect(splitView.responds(to: NSSelectorFromString("toggleSidebar:")) == false)
     }
 
