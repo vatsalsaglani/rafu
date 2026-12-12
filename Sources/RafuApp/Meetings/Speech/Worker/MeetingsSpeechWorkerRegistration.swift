@@ -53,10 +53,10 @@ final class MeetingWorkerSystemSignals {
 
     private init(process: MeetingWorkerProcess) {
         self.process = process
+        // Keep the global queue: the main thread can be blocked while the
+        // system is under memory pressure.
         let source = DispatchSource.makeMemoryPressureSource(eventMask: .critical, queue: .global())
-        source.setEventHandler {
-            Task { await process.stopFileJobForMemoryPressure() }
-        }
+        Self.attach(to: source) { await process.stopFileJobForMemoryPressure() }
         source.resume()
         memorySource = source
         let registry = process.registry
@@ -64,6 +64,22 @@ final class MeetingWorkerSystemSignals {
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil
         ) { _ in
             registry.terminateAll()
+        }
+    }
+
+    /// Sets a handler that Dispatch can run on any queue. A bare closure
+    /// written inside this `@MainActor` type is inferred MainActor-isolated,
+    /// and the Swift 6 runtime check traps (SIGTRAP) when Dispatch runs it
+    /// off the main thread. `nonisolated` plus the explicit `@Sendable` keep
+    /// the handler non-isolated. See docs/references/concurrency.md, section
+    /// "GCD DispatchSource handler isolation under default-MainActor"; the
+    /// same pattern is in `MemoryPressureMonitor.start()`.
+    nonisolated static func attach(
+        to source: any DispatchSourceProtocol,
+        action: @escaping @Sendable () async -> Void
+    ) {
+        source.setEventHandler { @Sendable in
+            Task { await action() }
         }
     }
 }

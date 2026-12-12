@@ -47,14 +47,14 @@ struct TerminalGroupSplitViewTests {
         #expect(splitView.minimumDividerCoordinate == constrainedMinimum)
         #expect(splitView.maximumDividerCoordinate == constrainedMinimum)
         #expect(
-            splitView.splitView(
+            splitView.delegate?.splitView?(
                 splitView,
                 constrainMinCoordinate: 0,
                 ofSubviewAt: 0
             ) == constrainedMinimum
         )
         #expect(
-            splitView.splitView(
+            splitView.delegate?.splitView?(
                 splitView,
                 constrainMaxCoordinate: usableLength,
                 ofSubviewAt: 0
@@ -74,13 +74,29 @@ struct TerminalGroupSplitViewTests {
         #expect(callbacks.isEmpty)
     }
 
+    /// Regression for the 0.1.33-beta crash: a split view that was its own
+    /// delegate recursed in `responds(to:)` for `toggleSidebar:` until the
+    /// stack overflowed during menu validation.
+    @MainActor
+    @Test("The split view has a separate delegate and does not answer toggleSidebar")
+    func splitViewIsNotItsOwnDelegate() {
+        let splitView = TerminalGroupNSSplitView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+
+        #expect(splitView.delegate != nil)
+        #expect(splitView.delegate !== splitView)
+        #expect(splitView.responds(to: NSSelectorFromString("toggleSidebar:")) == false)
+    }
+
     @MainActor
     @Test("Divider tracking keeps its live position and emits one user callback")
     func dividerTrackingDoesNotSnapBack() {
-        let splitView = TerminalGroupNSSplitView(frame: NSRect(x: 0, y: 0, width: 201, height: 200))
+        // Wide enough that the minimum-pane clamp of the split view's own
+        // delegate permits the 0.7 drag below.
+        let splitView = TerminalGroupNSSplitView(
+            frame: NSRect(x: 0, y: 0, width: 1_001, height: 200))
         splitView.isVertical = true
-        splitView.addArrangedSubview(NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 200)))
-        splitView.addArrangedSubview(NSView(frame: NSRect(x: 101, y: 0, width: 100, height: 200)))
+        splitView.addArrangedSubview(NSView(frame: NSRect(x: 0, y: 0, width: 500, height: 200)))
+        splitView.addArrangedSubview(NSView(frame: NSRect(x: 501, y: 0, width: 500, height: 200)))
         splitView.adjustSubviews()
         splitView.applySavedFraction(0.5)
         var callbacks: [Double] = []
@@ -98,9 +114,9 @@ struct TerminalGroupSplitViewTests {
         let callbackPosition = CGFloat(callbacks[0]) * usableLength
         #expect(abs(callbackPosition - splitView.subviews[0].frame.width) < 0.001)
 
-        splitView.applySavedFraction(0.3)
-        let updatedPosition = (splitView.bounds.width - splitView.dividerThickness) * 0.5
-        #expect(abs(splitView.subviews[0].frame.width - updatedPosition) < 1)
+        // A later snapshot update applies again, with the minimum-pane clamp.
+        splitView.applySavedFraction(0.05)
+        #expect(abs(splitView.subviews[0].frame.width - splitView.minimumPaneLength) < 1)
     }
 
     @Test("The bridge uses AppKit only for persistent divider interaction")

@@ -57,7 +57,6 @@ struct TerminalGroupSplitView<First: View, Second: View>: NSViewRepresentable {
     func makeNSView(context: Context) -> TerminalGroupNSSplitView {
         let splitView = TerminalGroupNSSplitView()
         splitView.translatesAutoresizingMaskIntoConstraints = false
-        splitView.delegate = splitView
         splitView.addArrangedSubview(context.coordinator.firstHost)
         splitView.addArrangedSubview(context.coordinator.secondHost)
         configure(splitView, coordinator: context.coordinator)
@@ -109,21 +108,21 @@ struct TerminalGroupSplitView<First: View, Second: View>: NSViewRepresentable {
     }
 }
 
-final class TerminalGroupNSSplitView: NSSplitView, NSSplitViewDelegate {
-    var minimumPaneLength: CGFloat = TerminalGroupSplitPresentation.minimumPaneLength
-    var onUserDividerChange: ((Double) -> Void)?
-
-    private var isDraggingDivider = false
-    private var dragStartFraction: Double?
-    private var savedFraction = TerminalGroupSnapshot.defaultSplitFraction
-    private var isApplyingSavedFraction = false
-
+/// Clamps the divider of a Terminal Group split. This is a separate object on
+/// purpose: AppKit's NSSplitView sidebar support forwards `responds(to:)` for
+/// sidebar actions such as `toggleSidebar:` to the delegate. A split view that
+/// is its own delegate recursed there until the stack overflowed during menu
+/// validation (the 0.1.33-beta crash). Holds no reference back to the view.
+final class TerminalGroupSplitDelegate: NSObject, NSSplitViewDelegate {
     func splitView(
         _ splitView: NSSplitView,
         constrainMinCoordinate proposedMinimumPosition: CGFloat,
         ofSubviewAt dividerIndex: Int
     ) -> CGFloat {
-        max(proposedMinimumPosition, minimumDividerCoordinate)
+        guard let splitView = splitView as? TerminalGroupNSSplitView else {
+            return proposedMinimumPosition
+        }
+        return max(proposedMinimumPosition, splitView.minimumDividerCoordinate)
     }
 
     func splitView(
@@ -131,7 +130,33 @@ final class TerminalGroupNSSplitView: NSSplitView, NSSplitViewDelegate {
         constrainMaxCoordinate proposedMaximumPosition: CGFloat,
         ofSubviewAt dividerIndex: Int
     ) -> CGFloat {
-        min(proposedMaximumPosition, maximumDividerCoordinate)
+        guard let splitView = splitView as? TerminalGroupNSSplitView else {
+            return proposedMaximumPosition
+        }
+        return min(proposedMaximumPosition, splitView.maximumDividerCoordinate)
+    }
+}
+
+final class TerminalGroupNSSplitView: NSSplitView {
+    var minimumPaneLength: CGFloat = TerminalGroupSplitPresentation.minimumPaneLength
+    var onUserDividerChange: ((Double) -> Void)?
+
+    /// `NSSplitView.delegate` is weak, so the view owns its delegate here.
+    /// Never set the view as its own delegate (see `TerminalGroupSplitDelegate`).
+    private let dividerDelegate = TerminalGroupSplitDelegate()
+    private var isDraggingDivider = false
+    private var dragStartFraction: Double?
+    private var savedFraction = TerminalGroupSnapshot.defaultSplitFraction
+    private var isApplyingSavedFraction = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        delegate = dividerDelegate
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        delegate = dividerDelegate
     }
 
     var minimumDividerCoordinate: CGFloat {
