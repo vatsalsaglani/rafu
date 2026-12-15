@@ -151,6 +151,8 @@ struct RafuSettingsView: View {
 
         NotchSettingsSection()
 
+        LiveActivitySettingsSection()
+
         Section {
             Toggle("Haptic feedback on the Ensemble", isOn: $canvasHapticsEnabled)
         } header: {
