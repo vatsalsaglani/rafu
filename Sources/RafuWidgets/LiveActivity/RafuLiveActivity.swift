@@ -14,7 +14,7 @@
         var body: some WidgetConfiguration {
             ActivityConfiguration(for: RafuActivityAttributes.self) { context in
                 ActivityBanner(state: context.state)
-                    .widgetURL(WidgetHostApp.usageURL)
+                    .widgetURL(WidgetHostApp.url(for: context.state))
             } dynamicIsland: { context in
                 let state = context.state
                 return DynamicIsland {
@@ -31,8 +31,16 @@
                 } minimal: {
                     MinimalFace(state: state)
                 }
-                .widgetURL(WidgetHostApp.usageURL)
+                .widgetURL(WidgetHostApp.url(for: state))
             }
+        }
+    }
+
+    extension WidgetHostApp {
+        /// A tap on the compact island or the banner: the waiting requests
+        /// while the request card shows, else the usage surface.
+        static func url(for state: RafuActivityState) -> URL {
+            state.scene == .request ? requestsURL : usageURL
         }
     }
 

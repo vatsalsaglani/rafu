@@ -150,7 +150,7 @@ final class RafuAppDelegate: NSObject, NSApplicationDelegate {
         Task { await RafuLiveActivityController.shared.launch() }
     }
 
-    // MARK: - Widget link (`rafu://usage`, `RafuDeepLink`)
+    // MARK: - Widget links (`rafu://usage`, `rafu://requests`, `RafuDeepLink`)
 
     private func installGetURLHandler() {
         NSAppleEventManager.shared().setEventHandler(
@@ -158,8 +158,8 @@ final class RafuAppDelegate: NSObject, NSApplicationDelegate {
             forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
     }
 
-    /// The URL is the event's direct object. Anything that is not the exact
-    /// usage link is ignored (`UsageDeepLink.handle`).
+    /// The URL is the event's direct object. Anything that is not an exact
+    /// widget link is ignored (`UsageDeepLink.handle`).
     @objc private func handleGetURL(
         _ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor
     ) {
@@ -219,8 +219,9 @@ final class RafuAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        // A widget link never reaches the folder path: the exact usage link
-        // shows the usage surface, any other URL in Rafu's scheme is ignored.
+        // A widget link never reaches the folder path: an exact usage or
+        // requests link shows its surface, any other URL in Rafu's scheme is
+        // ignored.
         for url in urls where UsageDeepLink.owns(url) {
             UsageDeepLink.handle(url)
         }

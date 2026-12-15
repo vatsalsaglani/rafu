@@ -92,7 +92,7 @@
                         }
                         Spacer(minLength: 0)
                         if buttons.openRafu {
-                            Link(destination: WidgetHostApp.usageURL) {
+                            Link(destination: WidgetHostApp.requestsURL) {
                                 PillLabel(text: "Open Rafu", strong: false)
                             }
                         }
@@ -136,9 +136,14 @@
                     .foregroundStyle(.orange)
                 }
                 if let summary = part.summary {
+                    // A summary that gives Allow has no line limit: the
+                    // card grows, so all of what Allow allows is on screen
+                    // (`isWholeSummary` keeps it to about three lines). A
+                    // cut summary already ends in "…" and has no Allow.
                     Text(summary)
                         .font(.system(size: 11, design: .monospaced))
-                        .lineLimit(2)
+                        .lineLimit(part.offersAllow ? nil : 3)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)

@@ -70,6 +70,33 @@ public enum RafuActivityPresentation {
         return Line(text: shortened, isWhole: false)
     }
 
+    /// A conservative estimate of the width of `text` in monospaced cells,
+    /// for the whole-request rule. A character whose scalars are all Latin
+    /// (below U+0370) or general punctuation (U+2000...U+206F) counts as 1
+    /// cell; every other character (CJK, emoji, other scripts drawn from a
+    /// fallback font) counts as 2. Each scalar after the first in a
+    /// character adds 1 more. The estimate is never below the real width
+    /// of the 11 pt monospaced summary.
+    public static func displayWidth(_ text: String) -> Int {
+        var width = 0
+        for character in text {
+            let scalars = character.unicodeScalars
+            let isNarrow = scalars.allSatisfy { scalar in
+                scalar.value < 0x370 || (0x2000...0x206F).contains(scalar.value)
+            }
+            width += (isNarrow ? 1 : 2) + max(scalars.count - 1, 0)
+        }
+        return width
+    }
+
+    /// `true` when `line` may give Allow: the whole request, and at most
+    /// `summaryLimit` cells wide by `displayWidth`, so the expanded card
+    /// (at most about three lines of the 11 pt monospaced font in 344 pt)
+    /// always draws all of it.
+    public static func isWholeSummary(_ line: Line) -> Bool {
+        line.isWhole && !line.text.isEmpty && displayWidth(line.text) <= summaryLimit
+    }
+
     // MARK: - Agents
 
     /// The provider part of a profile row id: `"codex"` for
@@ -167,17 +194,23 @@ public enum RafuActivityPresentation {
     /// - Whole-request rule: Allow (and Allow for session) only when
     ///   `showsText` is on and the one-line summary is the whole request.
     ///   Cut, multi-line or altered text gives Deny and "Open Rafu" only.
+    ///   A line wider than `summaryLimit` cells (`displayWidth`, for example
+    ///   70 CJK characters) is not whole either.
     /// - `showsText` off: no summary in the state, and no Allow.
+    /// - `allowsAnswers` off (the slot rule: a different request used this
+    ///   slot a short time ago): no answer button, "Open Rafu" only.
     public static func requestPart(
-        _ facts: RequestFacts, slot: Int, showsText: Bool, sending: Bool = false
+        _ facts: RequestFacts, slot: Int, showsText: Bool, sending: Bool = false,
+        allowsAnswers: Bool = true
     ) -> RafuActivityState.RequestPart {
         let count = RafuActivityState.RequestPart.slotCount
         let answerable =
-            !facts.terminalOnly && facts.kind.canHaveButtons
+            allowsAnswers && !facts.terminalOnly && facts.kind.canHaveButtons
             && (facts.permitsAccept || facts.permitsDecline)
         let line = oneLine(facts.text ?? "", limit: summaryLimit)
         let summary = showsText && !line.text.isEmpty ? line.text : nil
-        let offersAllow = answerable && facts.permitsAccept && summary != nil && line.isWhole
+        let offersAllow =
+            answerable && facts.permitsAccept && summary != nil && isWholeSummary(line)
         return RafuActivityState.RequestPart(
             slot: (slot % count + count) % count,
             agentID: facts.agentID,
@@ -235,14 +268,15 @@ public enum RafuActivityPresentation {
 
     /// No button while sending or without `showsControls` (the note then
     /// says why). Otherwise what the part offers, plus "Open Rafu" when it
-    /// offers no Allow.
+    /// offers no Allow or no Deny (a request that cannot be denied from the
+    /// island, as some Grok Build requests, never shows Allow alone).
     public static func requestButtons(
         for part: RafuActivityState.RequestPart, showsControls: Bool
     ) -> RequestButtons {
         guard showsControls, !part.sending else { return .none }
         return RequestButtons(
             deny: part.offersDeny, allowForSession: part.offersAllow && part.offersSession,
-            allow: part.offersAllow, openRafu: !part.offersAllow)
+            allow: part.offersAllow, openRafu: !part.offersAllow || !part.offersDeny)
     }
 
     /// The quiet line under a request card: "Sending" after an answer,

@@ -107,11 +107,16 @@ nonisolated enum RafuActivityPolicy {
 
     // MARK: Texts
 
-    /// The reason in the Settings status line.
-    static func failureText(_ failure: RafuActivityStartFailure) -> String {
+    /// The reason in the Settings status line. `retryFailed`: the one retry
+    /// also failed, so Rafu does not try again by itself.
+    static func failureText(_ failure: RafuActivityStartFailure, retryFailed: Bool = false)
+        -> String
+    {
         switch failure {
         case .visibility:
-            "Rafu was not the front app. Rafu tries again when you go to Rafu."
+            retryFailed
+                ? "Rafu was not the front app. Use Start Again."
+                : "Rafu was not the front app. Rafu tries again when you go to Rafu."
         case .denied:
             "Live Activities are off for Rafu in System Settings."
         case .unsupportedTarget:
