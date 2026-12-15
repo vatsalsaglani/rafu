@@ -1491,13 +1491,15 @@ final class NotchCompanionModel: NSObject {
     /// Shares the current usage and the ring settings with the WidgetKit
     /// extension. It reloads the widget only when a shown value changed.
     private func publishWidgetSnapshot() {
-        widgetSnapshotPublisher.publish(
+        let widget = widgetSnapshotPublisher.publish(
             snapshots: usageSnapshots, observedAt: usageObservedAt,
             stale: usageStaleProviderIDs, mode: usageDisplayMode, palette: usageRingPalette,
             accounts: [UsageProviderID.claude, .codex].flatMap {
                 usageAccountCards(for: $0, showsNames: usageShowsProfileNames)
             },
             now: usageNow())
+        // The same credential-free numbers go to the Live Activity.
+        if let widget { LiveActivityUsageInbox.shared.receive(widget) }
     }
 
     func setUsageShowsProfileNames(_ isOn: Bool) {

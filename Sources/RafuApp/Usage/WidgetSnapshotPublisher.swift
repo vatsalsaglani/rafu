@@ -71,12 +71,16 @@ final class WidgetSnapshotPublisher {
         }
     }
 
+    /// Returns the snapshot it writes (before the day split of the log is
+    /// added), for the Live Activity's usage feed, or `nil` outside a staged
+    /// bundle.
+    @discardableResult
     func publish(
         snapshots: [UsageSnapshot], observedAt: [UsageProviderID: Date],
         stale: Set<UsageProviderID>, mode: UsageDisplayMode, palette: UsageRingPalette,
         accounts: [UsageAccountCardModel] = [], now: Date
-    ) {
-        guard let appName = Self.hostAppName else { return }
+    ) -> WidgetUsageSnapshot? {
+        guard let appName = Self.hostAppName else { return nil }
         startBackfillIfDue(snapshots: snapshots, now: now)
         var accountRows: [AccountRow] = []
         if !accounts.isEmpty {
@@ -101,11 +105,12 @@ final class WidgetSnapshotPublisher {
             snapshots: snapshots, observedAt: observedAt, stale: stale, now: now)
         let sampleLog = sampleLog
         let previous = writeTask
+        let written = widget
         // Chained, not cancelled: each publish appends to the log, and the
         // newest snapshot is always the last one written.
         writeTask = Task.detached(priority: .utility) {
             await previous?.value
-            var widget = widget
+            var widget = written
             if let sampleLog {
                 let log = await sampleLog.record(samples, now: now)
                 if !widget.isSample { widget = Self.attachDaily(widget, log: log) }
@@ -119,6 +124,7 @@ final class WidgetSnapshotPublisher {
                 }
             }
         }
+        return written
     }
 
     /// Starts the daily Codex rollout backfill when it is due. It needs the
