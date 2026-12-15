@@ -228,6 +228,10 @@ early November 2026, release expected December 2026) brings Live Activities to
 Macs; they need a WidgetKit extension, which is a large packaging change for a
 SwiftPM-built app. `NotchIslandUsageGlance` is a pure `Sendable` value so it can
 become content state later. See ADR 0037 for the revisit trigger.
+**Update 2026-12-15:** the 27.3 SDK makes ActivityKit available on macOS 27.3, and Rafu now ships an opt-in Live
+Activity (decision 8 of ADR 0037 is replaced). What it needs and what was measured:
+[`macos-live-activities.md`](macos-live-activities.md); decision: the decision record about Rafu in the system
+Dynamic Island as a Live Activity (ADR 0061). The pill and the menu bar item described here do not change.
 
 **14. Third-party claims, not verified by Rafu.** One issue on the same model
 and OS (vorssaint-utils #3998) reports that the system island is at absolute

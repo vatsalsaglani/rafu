@@ -82,7 +82,8 @@ never interactive. The decision below replaces that design.
      `.statusBar` on every macOS version; the `constrainFrameRect` override stays.
      See the amendment 2026-11-17 (2).
 7. **No swipe code.** Rafu adds no handler for the swipe gesture on the island.
-8. **Live Activities deferred.** A real system-island presence needs ActivityKit
+8. **Live Activities deferred.** (**Replaced 2026-12-15**; see "Amendment 2026-12-15: Live Activity".)
+   A real system-island presence needs ActivityKit
    and a WidgetKit extension. That is a later phase.
    `NotchIslandUsageGlance` is a pure `Sendable` value so it can become content
    state later.
@@ -391,6 +392,14 @@ verified). Facts: [`dynamic-island-macs.md`](../references/dynamic-island-macs.m
 items 9 and 15 and [`notch-companion.md`](../references/notch-companion.md) rule
 12. Owed device checks:
 [`terminal-notch-hud.md`](../plans/phases/terminal-notch-hud.md).
+
+## Amendment 2026-12-15: Live Activity
+
+Decision 8 ("Live Activities deferred") is replaced. Its revisit trigger is met: macOS 27.3 is released and
+ActivityKit is available on macOS in the 27.3 SDK. Rafu can show one opt-in Live Activity with four states (agent
+request, meeting recording, agent activity, usage); see the decision record about Rafu in the system Dynamic Island
+as a Live Activity ([`0061-rafu-in-the-system-dynamic-island-as-a-live-activity.md`](0061-rafu-in-the-system-dynamic-island-as-a-live-activity.md)).
+Decisions 1 to 7 do not change. The pill and the menu bar item stay.
 
 ## Related paths
 

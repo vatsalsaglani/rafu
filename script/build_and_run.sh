@@ -937,7 +937,29 @@ clean_launch_path() {
   printf '%s' "$out"
 }
 
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+
+# Register this copy and its widget extension before a launch. LaunchServices
+# keeps a record for every copy it has seen; a record for a deleted worktree's
+# dist/ copy (same bundle id) made chronod ignore the extension ("Ignoring
+# restricted or unknown extension"), so the Live Activity and the widgets did
+# not draw. Records whose bundle no longer exists are removed first.
+register_app() {
+  [[ -x "$LSREGISTER" ]] || return 0
+  local stale
+  while IFS= read -r stale; do
+    [[ -n "$stale" && "$stale" != "$APP_BUNDLE" && ! -d "$stale" ]] || continue
+    "$LSREGISTER" -u "$stale" >/dev/null 2>&1 || true
+  done < <("$LSREGISTER" -dump 2>/dev/null \
+    | sed -n "s|^path: *\(.*/$APP_NAME\.app\) (0x[0-9a-f]*)\$|\1|p" | sort -u)
+  "$LSREGISTER" -f -R "$APP_BUNDLE" >/dev/null 2>&1 || true
+  if [[ -d "$WIDGET_APPEX" ]]; then
+    pluginkit -a "$WIDGET_APPEX" >/dev/null 2>&1 || true
+  fi
+}
+
 open_app() {
+  register_app
   env -u RAFU_CANVAS_BRIDGE_CLI -u RAFU_CANVAS_WRAPPER_DIR -u RAFU_CANVAS_SOCKET \
     -u RAFU_CANVAS_LAUNCH_PID -u RAFU_CANVAS_TOKEN \
     PATH="$(clean_launch_path)" /usr/bin/open -n "$APP_BUNDLE"

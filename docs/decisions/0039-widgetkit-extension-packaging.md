@@ -166,6 +166,16 @@ records never change live ones, and the log format stays version 1 (an optional
 `"b"` key). Limits, gates and the merge rule:
 [`usage-sample-log.md`](../references/usage-sample-log.md).
 
+## Amendment 2026-12-15: Live Activity
+
+`RafuWidgets` also registers an `ActivityConfiguration` on macOS 27.3 or later. `RafuWidgetShared` imports
+ActivityKit in one gated file; all other shared code stays Foundation only. Both plists get
+`NSSupportsLiveActivities`. The extension bundle gets PNG art made at build time, and both bundles get
+`Metadata.appintents` from a script step. The snapshot data path, the entitlements and the signing order do not
+change. The comment in `script/build_and_run.sh` that said `-e _NSExtensionMain` is not necessary was wrong and is
+corrected. See the decision record about Rafu in the system Dynamic Island as a Live Activity
+([`0061-rafu-in-the-system-dynamic-island-as-a-live-activity.md`](0061-rafu-in-the-system-dynamic-island-as-a-live-activity.md)).
+
 ## Phased plan
 
 W0 to W4 and the daily usage log are tracked in

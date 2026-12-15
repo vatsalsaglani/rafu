@@ -445,6 +445,52 @@ Lightning's `mediaremote-adapter.pl` process (match its full path under the
 worktree's `dist/Rafu Lightning.app`, never a bare name that could match the
 release app's helper). Cause of the orphaning was not investigated.
 
+## Live Activity build switches (2026-12-15)
+
+- **Applies to:** `script/build_and_run.sh`, `script/release_local.sh`, and any
+  build that touches the Live Activity code.
+- **Last verified environment:** macOS 27.3 (26C62), Mac17,13, Xcode 27.3 (27C47),
+  2026-12-15. The Swift version was not recorded.
+- **Selection by SDK.** With the macOS 27.3 SDK or later the script draws the PNG
+  art and writes `Metadata.appintents` into the app and the extension. With an
+  older SDK the feature is compiled out and the script says so. The SwiftPM
+  default build system ignores `SDKROOT` and `--sdk`; select the Xcode with
+  `xcode-select`.
+- **`RAFU_REQUIRE_LIVE_ACTIVITY=1`** (used by `script/release_local.sh`). The script
+  fails when the SDK is below 27.3, when the identity has no Team ID, when the
+  metadata step did not run, or when ActivityKit is not a weak load in the app
+  or the extension. Without it the script prints a note and goes on.
+- **`RAFU_NO_LIVE_ACTIVITY`** is a compile flag, not a script variable:
+  `swift build -Xswiftc -DRAFU_NO_LIVE_ACTIVITY` proves the feature-out side on a
+  Mac that has the 27.3 SDK. CI builds without the feature on its older image.
+- **Xcode 27.3 needs the Metal Toolchain component.** Without it SwiftTerm's
+  `Shaders.metal` fails with the default build system. Fix:
+  `xcodebuild -downloadComponent MetalToolchain` (see "Swift 6.4 and Metal
+  toolchain checks" above).
+- **Island buttons need a Team ID.** An ad-hoc Rafu Lightning shows the island
+  without buttons. For a button check, set `RAFU_SIGN_IDENTITY` to a Developer ID
+  identity (a Developer ID identity signs with the Hardened Runtime, see
+  "Packaging and releases"). Buttons worked with Developer ID plus the Hardened
+  Runtime.
+- **A stale LaunchServices record hides the extension.** "Active" in Settings with
+  an empty island can mean `chronod` logged "Ignoring restricted or unknown
+  extension dev.vatsalsaglani.rafu.lightning.widgets", because LaunchServices
+  still held a second Rafu Lightning copy with the same bundle id in a deleted
+  worktree's `dist/` folder (seen 2026-12-15). `build_and_run.sh` now has a
+  `register_app` step that runs before each launch: it unregisters
+  (`lsregister -u`) the records of same-named app copies whose bundle no longer
+  exists, then runs `lsregister -f -R` and `pluginkit -a` for the staged app and
+  extension. It does not unregister a copy that still exists, so unregister a
+  worktree's `dist` app with `lsregister -u "<app path>"` before you delete the
+  worktree. If it already happened by hand: `lsregister -u "<stale app path>"`, then
+  `lsregister -f -R "dist/Rafu Lightning.app"` and
+  `pluginkit -a ".../RafuWidgets.appex"`. The first `getAllDescriptors` call can then
+  time out once (chronod watchdog, `CHSErrorDomain` 1001, 10 s) on the cold first
+  launch; a retry 3 s later succeeded. Diagnose with
+  `log show --predicate 'process == "chronod" AND eventMessage CONTAINS[c] "lightning"'`
+  and `lsregister -dump | grep "path:.*Rafu Lightning.app"`. Details:
+  [`macos-live-activities.md`](macos-live-activities.md), item 14.
+
 ## The release bundle must verify (2026-11-21)
 
 - **Applies to:** `script/build_and_run.sh` for both variants, the release

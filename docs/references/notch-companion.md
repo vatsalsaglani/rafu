@@ -743,6 +743,10 @@ rg -n "NotchScreenSelection|currentMetrics" Sources/RafuApp/Terminal
 
 ## Related code, ADRs, and phases
 
+- Added surface (2026-12-15): on macOS 27.3 the system Dynamic Island can also show agent requests, the meeting
+  recording, agent activity and usage as one opt-in Live Activity. It does not replace or change the companion, the
+  pill, the attention HUD or Up next; its "Open Rafu" button opens Up next through the link `<scheme>://requests`.
+  See [`macos-live-activities.md`](macos-live-activities.md).
 - `Sources/RafuApp/Notch/NotchCompanionModel.swift`
 - `Sources/RafuApp/Notch/NotchHUDPolicy.swift`
 - `CompanionGlowPolicy`, `companionGlowBorder`, `CompanionOutline`,

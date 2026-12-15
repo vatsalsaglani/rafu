@@ -44,6 +44,9 @@ stop ends the turn; a whole-file write; a two-option question; a tool server too
 ## Related code, ADRs, and phases
 
 - ADR 0042 (Grok Build amendment), ADR 0060 (the status channel). Facts about `grok`: [`grok-build-cli.md`](grok-build-cli.md).
+- Added surface (2026-12-15): the Dynamic Island Live Activity shows Grok Build requests through the same answer path.
+  Because Grok Build has no Deny (rule 2), its island card shows Allow and "Open Rafu", never Allow alone with no way
+  to refuse in Rafu. See [`macos-live-activities.md`](macos-live-activities.md), item 20.
 - Antigravity counterpart: [`antigravity-cli.md`](antigravity-cli.md), section "Up next key press".
 - Code: `Sources/RafuApp/AgentTracking/GrokRequestCoordinator.swift`, `Sources/RafuCore/AgentTracking/GrokPermissionDialog.swift`,
   `GrokQuestionCard.swift`, `GrokPermissionMatch.swift`, `Sources/RafuCore/CanvasBridge/CanvasAgentRequest.swift`.

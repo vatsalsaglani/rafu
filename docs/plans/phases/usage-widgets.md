@@ -12,11 +12,54 @@ path decision: [ADR 0039](../../decisions/0039-widgetkit-extension-packaging.md)
 | W2 Hundred widget, daily usage log, snapshot v3 | Delivered (2026-11-15, commit bb1c43a, merge e23da21); no GUI check yet (see below) |
 | W3 Seven widget ("Agent usage by day"), estimated-day flag | Delivered (2026-11-15, commit 1aadade, merge e962e3e); main passed both modes; no GUI or gallery check yet |
 | W4 Board widget ("Agent usage board"), shared widget drawing | Delivered (2026-11-15, commit e24fa64, merge 34a2dea); branch passed parallel; main gate run by coordinator; no GUI or gallery check yet |
+| LA Live Activity in the system Dynamic Island (macOS 27.3) | Merged on `main` (2026-12-15, head `e5a26485`); device checks of the merged app pending (see the work log) |
 
 Widget catalog (kinds, families, states, accessibility, drawing rules):
 [`usage-widgets-catalog.md`](../../references/usage-widgets-catalog.md).
 
 ## Work log
+
+**2026-12-15, Live Activity in the system Dynamic Island (merged on `main`, head `e5a26485`).** Decision:
+[ADR 0061](../../decisions/0061-rafu-in-the-system-dynamic-island-as-a-live-activity.md) (amends ADR 0037 decision 8,
+ADR 0039 and ADR 0058). Rules, measurements and the device findings:
+[`macos-live-activities.md`](../../references/macos-live-activities.md). Toolchain: Xcode 27.3 (27C47), macOS 27.3
+(26C62), Mac17,13.
+
+- **Scope.** One Live Activity with four states (agent request, meeting recording, agent activity, usage) plus a quiet
+  idle face. The user turns each state on or off and orders them in Settings > Notch (default: all on; order request,
+  meeting, agents, usage). Master switch default off. Compact: mascot face, "રફૂ" and four session mini bars; expanded
+  usage: Rings and Focus pages. Request text is one line (width rule: at most 120 cells, wide characters count 2;
+  setting "Show the request text", default on); agent activity uses fixed words; no meeting title; agents outside
+  Rafu are not shown. Alerts and the attention HUD both stay.
+- **Merges on `main`.** Contract (shared state, scene settings, resolver, presentation rules), the extension views,
+  Settings, build and release script, app core and feeds (controller, ActivityKit backend, intents, usage, request,
+  meeting and agent feeds), the Settings status connection, and the review fixes.
+- **Review fixes (last merge).** The request summary has no line limit in the view (so Allow never shows over cut
+  text); a request that reuses a slot within 5 s gets no answer button; Grok Build shows Allow with "Open Rafu" (no
+  Deny); "Open Rafu" opens `<scheme>://requests` (Up next), not Usage; the Settings text after a failed retry says to
+  use "Start Again"; quit waits for an end already in progress inside its 1 s limit; a cancelled quit shows "Ended
+  when Rafu tried to quit".
+- **Accepted limits.** The island cannot show a command's working folder, so island Allow is for the command text
+  without it (Up next still shows it). Grok Build has no Deny on any surface.
+- **Release.** No hosted image has the 27.3 SDK, so releases are built on the Mac with `script/release_local.sh`
+  until one has; `release.yml` stops early below SDK 27.3; CI is unchanged (feature compiled out). The CHANGELOG line
+  "The Dynamic Island / Live Activity feature needs macOS 27.3 or later." is required in the version section at
+  release time (not added now). Runbook:
+  [`app-self-update-and-release-pipeline.md`](../../references/app-self-update-and-release-pipeline.md), items 30 to 33.
+- **Evidence on `main`.** `swift build`; `swift build -Xswiftc -DRAFU_NO_LIVE_ACTIVITY`; parallel suite and
+  `--no-parallel` suite, each 5,489 tests in 491 suites; `./script/build_and_run.sh --verify`; a Developer ID plus
+  Hardened Runtime staged Rafu Lightning with `RAFU_REQUIRE_LIVE_ACTIVITY=1`.
+- **Device finding (2026-12-15).** The staged Developer ID Rafu Lightning started its activity ("Active") but showed
+  nothing, because LaunchServices held a stale registration for a second Rafu Lightning copy in a deleted worktree's
+  `dist/` folder (chronod: "Ignoring restricted or unknown extension"). Fix and rule (unregister a worktree's `dist`
+  app before deleting the worktree): [`macos-live-activities.md`](../../references/macos-live-activities.md), item 14.
+
+**Device checks owed (merged app, Mac17,13, macOS 27.3):** each state in compact, minimal, expanded and banner; reorder
+and turn off each state in Settings; a real Claude Code, Codex and Grok Build request answered from the island in a
+Developer ID build; a long or wide command shows no Allow; meeting pause, resume and stop; the "finished" alert and
+whether an alert expands the island or plays a sound; no buttons in the ad-hoc build; quit, kill and relaunch; sleep
+and wake; how long macOS keeps an activity; Rafu and Rafu Lightning together; VoiceOver; the requests link; a Mac
+without an island; a 3 to 4 line request summary.
 
 **2026-11-17, "N% today" fix (code commit 8e6297f, merged on main).** "N% today" now
 means used percent since local midnight, not the current window slice. Snapshot

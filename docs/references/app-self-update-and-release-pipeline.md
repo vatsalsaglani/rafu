@@ -9,7 +9,8 @@
   `Sources/RafuApp/AppUpdate/AppUpdateStatusItem.swift`, `Sources/RafuApp/Services/AppBundlePathRepair.swift`,
   `CLILinkRepairer.swift`, `AntigravityToolServerRepairer.swift`,
   `Sources/RafuCore/CanvasBridge/AntigravityToolServerConfiguration.swift`, `CHANGELOG.md`, `script/changelog.py`,
-  and `script/test_changelog.py`.
+  and `script/test_changelog.py`. Added 2026-12-15: `script/release_local.sh` and `script/release_checks.py` (items 30
+  to 33).
 - Last verified: macOS 27.2 / Xcode 27.2 / Swift 6.2, 2026-12-05 (build, staging, and unit tests verified locally;
   Developer ID signing, notarization, and live Sparkle update await the Apple Developer Program membership and GitHub
   secrets). Sections 9 to 14 (2026-12-07): Swift 6.4.2, macOS 27.2.x, Sparkle 2.10.1. On `main` both test modes
@@ -303,6 +304,38 @@
       contrast for white text and for black text.
     - A Finder AppleScript query of the background picture fails with error -10000. Do not use it as a check. Look at
       the mounted window instead.
+
+### Local release on this Mac while no hosted image has the macOS 27.3 SDK (2026-12-15)
+
+30. **Why.** The Live Activity needs the macOS 27.3 SDK, and no hosted GitHub image has it (`macos-26` has Xcode 26.x;
+    the `xcode-27` image has SDKs 27.0 to 27.2; checked 2026-12-15). A hosted build has no Live Activity code.
+    `.github/workflows/release.yml` therefore has an early step that fails below SDK 27.3 with "Build this release on
+    the Mac with script/release_local.sh", so a pushed `release/v...` branch cannot publish a build without the
+    feature. CI (`ci.yml`) is unchanged: the feature is compiled out there. Decision: the decision record about Rafu in
+    the system Dynamic Island as a Live Activity (ADR 0061), which amends the decision record about app updates with
+    Sparkle and signed releases (ADR 0058).
+31. **Runbook** (`script/release_local.sh X.Y.Z`):
+    1. Add the CHANGELOG line "The Dynamic Island / Live Activity feature needs macOS 27.3 or later." to the version
+       section, merge to `main`, push, and wait for a green CI run. That one text goes to the GitHub release and to
+       the Sparkle item. Do not add a version section outside a release.
+    2. `script/release_local.sh X.Y.Z --dry-run` checks: clean tree, the commit is on `origin/main`, CI is green, the
+       SDK is 27.3 or later, `appintentsmetadataprocessor` is present, exactly one Developer ID identity, the notary
+       key and issuer id (the file `notary-issuer-id.txt` in `~/Documents/rafu-signing`, or `RAFU_NOTARY_ISSUER_ID`),
+       the Sparkle keys, the changelog section and the line above, the tag is absent, and the build number fits the
+       feed order. It builds nothing and sends nothing to Apple.
+    3. `script/release_local.sh X.Y.Z` builds, runs the serial tests, packages with `RAFU_REQUIRE_LIVE_ACTIVITY=1`,
+       notarizes and staples the app and the disk image, writes the notes and the appcast into
+       `dist/release-local/vX.Y.Z/`, and stops. The version stamp in `Sources/RafuCore/BuildInformation.swift` is
+       restored at exit.
+    4. Review the files, then `script/release_local.sh X.Y.Z --publish`: it rechecks, runs `gh release create` and
+       uploads the appcast. Nothing uploads without `--publish`.
+    5. Environment: `RAFU_SIGNING_DIR` (default `~/Documents/rafu-signing`), `RAFU_SIGN_IDENTITY`,
+       `RAFU_NOTARY_KEY_ID`, `RAFU_NOTARY_ISSUER_ID`. Secrets stay in files; the script passes paths and never prints
+       them. If a run is killed, restore the stamp with `git checkout Sources/RafuCore/BuildInformation.swift`.
+32. **Build number.** `CFBundleVersion` is the highest published `sparkle:version` plus 1 (there is no workflow run
+    number on this path). A later return to the workflow must start above that number.
+33. **Not verified.** A full `release_local.sh` run (build, notarize, publish) is not recorded in the handoff for this
+    increment; a notarized, installed-from-DMG build of the Live Activity is not verified on the device.
 
 ## Why it matters
 

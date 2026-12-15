@@ -227,6 +227,16 @@ Revisit trigger for this amendment: a Sparkle update from a `.dmg` that fails li
 images, a dmgbuild release that changes the layout or the hash pin, or a runner build of the styled image that fails or
 shows a wrong window.
 
+## Amendment 2026-12-15: local release for a limited time
+
+No hosted image has the macOS 27.3 SDK. Until one has, a release is built, signed, notarized and uploaded from the
+user's Mac with `script/release_local.sh`, which copies the steps of the workflow; the upload runs only with
+`--publish`. `release.yml` stops early below SDK 27.3. The signing and notarization rules do not change. The build
+number is the highest published `sparkle:version` plus 1. The CHANGELOG section of the version must state that the
+Dynamic Island feature needs macOS 27.3. See the decision record about Rafu in the system Dynamic Island as a Live
+Activity ([`0061-rafu-in-the-system-dynamic-island-as-a-live-activity.md`](0061-rafu-in-the-system-dynamic-island-as-a-live-activity.md))
+and the runbook in [`app-self-update-and-release-pipeline.md`](../references/app-self-update-and-release-pipeline.md).
+
 ## Related paths
 
 `Package.swift`, `Package.resolved`, `Sources/RafuCore/AppUpdate/AppUpdatePolicy.swift`,

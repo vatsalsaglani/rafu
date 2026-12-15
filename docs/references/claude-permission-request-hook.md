@@ -213,6 +213,10 @@ cases were run" (seen with Swift 6.4.2).
 - Decision: [`0042-answer-agent-requests-from-up-next.md`](../decisions/0042-answer-agent-requests-from-up-next.md)
   (answer on the agent's own channel; the terminal stays in charge; the Claude switch is off by default).
 - [`notch-companion.md`](notch-companion.md): the approval rows that show these requests.
+- Added surface (2026-12-15): the system Dynamic Island Live Activity can answer a Claude Code request, through the
+  same `AgentRequestStore.choose` path and so the same hook answer file, with Deny, Allow and (when offered) Allow
+  for session, only for a whole one-line request, and without the working folder. Rules:
+  [`macos-live-activities.md`](macos-live-activities.md), item 20.
 - [`codex-app-server-approvals.md`](codex-app-server-approvals.md): the Codex side of the same Up next answer path.
 - [`agent-hooks-and-now-playing.md`](agent-hooks-and-now-playing.md): the normal hook helper, the spool and the merge.
 
