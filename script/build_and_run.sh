@@ -151,6 +151,41 @@ fi
 # the stamp check below fails on a mismatch). See script/sdk_link_flags.sh.
 read -ra SDK_LINK_FLAGS <<<"$("$ROOT_DIR/script/sdk_link_flags.sh" "$MIN_SYSTEM_VERSION")"
 
+# Live Activity (Dynamic Island). ActivityKit, `LiveActivityIntent` and the
+# island views exist only in the macOS 27.3 SDK; an older SDK compiles the
+# feature out. With that SDK the script draws the island art and writes the
+# App Intents metadata into the app and the widget extension (both below).
+# RAFU_REQUIRE_LIVE_ACTIVITY=1 (the local release) turns a silent loss of the
+# feature into an error: the SDK must be 27.3 or later, the identity must have
+# a Team ID, the metadata step must run, and ActivityKit must be a weak load.
+LIVE_ACTIVITY_MIN_SDK="27.3"
+SDK_VERSION="${RAFU_SDK_VERSION:-$(xcrun --show-sdk-version)}"
+LIVE_ACTIVITY_SDK=false
+if python3 -I "$ROOT_DIR/script/release_checks.py" version-at-least "$SDK_VERSION" "$LIVE_ACTIVITY_MIN_SDK"; then
+  LIVE_ACTIVITY_SDK=true
+fi
+REQUIRE_LIVE_ACTIVITY=false
+case "${RAFU_REQUIRE_LIVE_ACTIVITY:-0}" in
+  1) REQUIRE_LIVE_ACTIVITY=true ;;
+  0) ;;
+  *)
+    echo "RAFU_REQUIRE_LIVE_ACTIVITY must be 0 or 1." >&2
+    exit 2
+    ;;
+esac
+if [[ "$REQUIRE_LIVE_ACTIVITY" == true ]]; then
+  if [[ "$LIVE_ACTIVITY_SDK" != true ]]; then
+    echo "error: RAFU_REQUIRE_LIVE_ACTIVITY=1 needs the macOS $LIVE_ACTIVITY_MIN_SDK SDK or later; the selected SDK is $SDK_VERSION." >&2
+    echo "Select Xcode $LIVE_ACTIVITY_MIN_SDK or later with xcode-select." >&2
+    exit 1
+  fi
+  if [[ ! "$SIGN_IDENTITY" =~ \([A-Z0-9]{10}\)$ ]]; then
+    echo "error: RAFU_REQUIRE_LIVE_ACTIVITY=1 needs a signing identity with a Team ID (for example \"Developer ID Application: Name (TEAMID)\")." >&2
+    echo "The island buttons do not work in an ad-hoc signed app." >&2
+    exit 1
+  fi
+fi
+
 swift build --product "$GUI_PRODUCT" "${SDK_LINK_FLAGS[@]}"
 swift build --product "$CLI_PRODUCT" "${SDK_LINK_FLAGS[@]}"
 swift build --product "$HOOK_HELPER_PRODUCT" "${SDK_LINK_FLAGS[@]}"
@@ -181,11 +216,15 @@ cp "$BUILD_MEETINGS_WORKER_BINARY" "$MEETINGS_WORKER_BINARY"
 chmod +x "$APP_BINARY" "$CLI_BINARY" "$HOOK_HELPER_BINARY" "$MEETINGS_WORKER_BINARY"
 
 # SPIKE: WidgetKit extension. SwiftPM cannot emit an .appex, so the script
-# assembles one around the RafuWidgets executable (its @main WidgetBundle
-# provides the entry point; no -e _NSExtensionMain is needed). An app
-# extension must be sandboxed. It reads the app's snapshot through a
-# read-only home-relative temporary exception, scoped to this variant's
-# own Application Support folder. Signed ad-hoc before the app bundle.
+# assembles one around the RafuWidgets executable. Package.swift links it with
+# `-application_extension -e _NSExtensionMain`, as Xcode's app-extension
+# product type does: the process must start in _NSExtensionMain, which then
+# runs the @main WidgetBundle. Without that entry point the extension traps
+# (SIGTRAP in `_EXRunningExtension`) at launch and the widgets and the Live
+# Activity show nothing. An app extension must be sandboxed. It reads the
+# app's snapshot through a read-only home-relative temporary exception,
+# scoped to this variant's own Application Support folder. Signed before the
+# app bundle.
 WIDGET_APPEX="$APP_CONTENTS/PlugIns/$WIDGET_PRODUCT.appex"
 WIDGET_BUNDLE_ID="$BUNDLE_ID.widgets"
 WIDGET_ENTITLEMENTS="$ROOT_DIR/.build/rafu-widgets.entitlements"
@@ -221,6 +260,8 @@ cat >"$WIDGET_APPEX/Contents/Info.plist" <<PLIST
   </array>
   <key>LSMinimumSystemVersion</key>
   <string>$MIN_SYSTEM_VERSION</string>
+  <key>NSSupportsLiveActivities</key>
+  <true/>
   <key>NSExtension</key>
   <dict>
     <key>NSExtensionPointIdentifier</key>
@@ -244,6 +285,133 @@ cat >"$WIDGET_ENTITLEMENTS" <<PLIST
 </plist>
 PLIST
 plutil -lint "$WIDGET_APPEX/Contents/Info.plist" "$WIDGET_ENTITLEMENTS" >/dev/null
+
+# Live Activity art: PNG files in the extension's Contents/Resources, drawn
+# from the vendored SVG files. WidgetKit shows an SVG drawn through NSImage as
+# a grey placeholder. The names match `RafuActivityArt` in
+# Sources/RafuWidgetShared/LiveActivity/RafuActivityNames.swift (the mascot
+# stills and the app icon seam in colour, the agent marks white). Only with
+# the macOS 27.3 SDK: an older SDK has no island views to draw them.
+LIVE_ACTIVITY_ART_PIXELS=96
+LIVE_ACTIVITY_COLOR_ART=(
+  "Mascot/rafu-idle-still"
+  "Mascot/rafu-working-still"
+  "Mascot/rafu-needs-you-still"
+  "Mascot/rafu-reply-ready-still"
+  "AppIcon/rafu-icon-seam"
+)
+LIVE_ACTIVITY_TEMPLATE_ART=(
+  "FileIcons/agent-claude-code"
+  "FileIcons/agent-codex"
+  "FileIcons/agent-grok"
+  "FileIcons/agent-antigravity"
+)
+LIVE_ACTIVITY_ART_FILES=()
+if [[ "$LIVE_ACTIVITY_SDK" == true ]]; then
+  WIDGET_RESOURCES="$WIDGET_APPEX/Contents/Resources"
+  mkdir -p "$WIDGET_RESOURCES"
+  art_arguments=()
+  for art in "${LIVE_ACTIVITY_COLOR_ART[@]}"; do
+    art_arguments+=(color "$ROOT_DIR/Resources/$art.svg" "$WIDGET_RESOURCES/$(basename "$art").png")
+    LIVE_ACTIVITY_ART_FILES+=("$WIDGET_RESOURCES/$(basename "$art").png")
+  done
+  for art in "${LIVE_ACTIVITY_TEMPLATE_ART[@]}"; do
+    art_arguments+=(template "$ROOT_DIR/Resources/$art.svg" "$WIDGET_RESOURCES/$(basename "$art").png")
+    LIVE_ACTIVITY_ART_FILES+=("$WIDGET_RESOURCES/$(basename "$art").png")
+  done
+  xcrun swift "$ROOT_DIR/script/rasterize_widget_art.swift" "$LIVE_ACTIVITY_ART_PIXELS" "${art_arguments[@]}"
+  for art_file in "${LIVE_ACTIVITY_ART_FILES[@]}"; do
+    test -s "$art_file"
+  done
+fi
+
+# Live Activity buttons: App Intents metadata. The system runs an island
+# button only when the app and the extension each carry
+# Contents/Resources/Metadata.appintents. SwiftPM does not write it, so the
+# script compiles each intents file alone (it must be self-contained) to get
+# the compiler's constant values, and runs Xcode's
+# appintentsmetadataprocessor on them. The app and the extension declare the
+# same intent types; a difference is an error. Only with the macOS 27.3 SDK
+# and only when both intents files exist. script/app_intents_protocols.json is
+# the list of protocols whose conforming types the compiler records (the
+# App Intents protocols, LiveActivityIntent among them).
+APP_INTENTS_SOURCE="$ROOT_DIR/Sources/RafuApp/LiveActivity/RafuActivityIntents.swift"
+WIDGET_INTENTS_SOURCE="$ROOT_DIR/Sources/RafuWidgets/LiveActivity/RafuActivityIntents.swift"
+APP_INTENTS_PROTOCOLS="$ROOT_DIR/script/app_intents_protocols.json"
+APP_INTENTS_WORK="$ROOT_DIR/.build/rafu-appintents"
+APP_INTENTS_METADATA=false
+# usage: write_app_intents_metadata <module> <source> [swiftc flags...]
+# Writes $APP_INTENTS_WORK/<module>/out/Metadata.appintents.
+write_app_intents_metadata() {
+  local module="$1" source="$2"
+  shift 2
+  local work="$APP_INTENTS_WORK/$module"
+  rm -rf "$work"
+  mkdir -p "$work"
+  xcrun swiftc -c -sdk "$APP_INTENTS_SDK_PATH" -target "$APP_INTENTS_TARGET" \
+    -swift-version 6 -parse-as-library -module-name "$module" "$@" \
+    -I "$BUILD_BIN_DIR/Modules" -I "$BUILD_BIN_DIR" \
+    -emit-const-values-path "$work/$module.swiftconstvalues" \
+    -Xfrontend -const-gather-protocols-file -Xfrontend "$APP_INTENTS_PROTOCOLS" \
+    -o "$work/$module.o" "$source"
+  printf '%s\n' "$source" >"$work/sources.txt"
+  printf '%s\n' "$work/$module.swiftconstvalues" >"$work/constvalues.txt"
+  if ! xcrun appintentsmetadataprocessor \
+    --output "$work/out" \
+    --toolchain-dir "$APP_INTENTS_TOOLCHAIN" \
+    --module-name "$module" \
+    --sdk-root "$APP_INTENTS_SDK_PATH" \
+    --xcode-version "$APP_INTENTS_XCODE_BUILD" \
+    --platform-family macOS \
+    --deployment-target "$MIN_SYSTEM_VERSION" \
+    --target-triple "$APP_INTENTS_TARGET" \
+    --source-file-list "$work/sources.txt" \
+    --swift-const-vals-list "$work/constvalues.txt" \
+    --force >"$work/processor.log" 2>&1; then
+    cat "$work/processor.log" >&2
+    echo "error: appintentsmetadataprocessor failed for $module." >&2
+    return 1
+  fi
+  test -s "$work/out/Metadata.appintents/extract.actionsdata"
+}
+if [[ "$LIVE_ACTIVITY_SDK" != true ]]; then
+  echo "Live Activity: the SDK is $SDK_VERSION (below $LIVE_ACTIVITY_MIN_SDK); no island art and no App Intents metadata." >&2
+elif [[ ! -f "$APP_INTENTS_SOURCE" || ! -f "$WIDGET_INTENTS_SOURCE" ]]; then
+  echo "Live Activity: skipping the App Intents metadata; an intents file is missing:" >&2
+  for intents_source in "$APP_INTENTS_SOURCE" "$WIDGET_INTENTS_SOURCE"; do
+    [[ -f "$intents_source" ]] || echo "  ${intents_source#"$ROOT_DIR/"}" >&2
+  done
+elif ! xcrun --find appintentsmetadataprocessor >/dev/null 2>&1; then
+  echo "Live Activity: skipping the App Intents metadata; appintentsmetadataprocessor needs Xcode (xcode-select)." >&2
+else
+  APP_INTENTS_SDK_PATH="$(xcrun --show-sdk-path)"
+  APP_INTENTS_TARGET="$(uname -m)-apple-macos$MIN_SYSTEM_VERSION"
+  # <toolchain>/usr/bin/swiftc -> <toolchain>
+  APP_INTENTS_TOOLCHAIN="$(cd "$(dirname "$(xcrun --find swiftc)")/../.." && pwd)"
+  APP_INTENTS_XCODE_BUILD="$(xcodebuild -version | awk '/^Build version/ { print $3 }')"
+  if [[ -z "$APP_INTENTS_XCODE_BUILD" ]]; then
+    echo "error: cannot read the Xcode build version from 'xcodebuild -version'." >&2
+    exit 1
+  fi
+  # The same language mode and isolation as the targets in Package.swift.
+  write_app_intents_metadata "$GUI_PRODUCT" "$APP_INTENTS_SOURCE" -default-isolation MainActor
+  write_app_intents_metadata "$WIDGET_PRODUCT" "$WIDGET_INTENTS_SOURCE" -application-extension
+  if ! python3 -I "$ROOT_DIR/script/release_checks.py" compare-actions \
+    "$APP_INTENTS_WORK/$GUI_PRODUCT/out/Metadata.appintents/extract.actionsdata" \
+    "$APP_INTENTS_WORK/$WIDGET_PRODUCT/out/Metadata.appintents/extract.actionsdata" >/dev/null; then
+    exit 1
+  fi
+  mkdir -p "$APP_RESOURCES" "$WIDGET_APPEX/Contents/Resources"
+  rm -rf "$APP_RESOURCES/Metadata.appintents" "$WIDGET_APPEX/Contents/Resources/Metadata.appintents"
+  cp -R "$APP_INTENTS_WORK/$GUI_PRODUCT/out/Metadata.appintents" "$APP_RESOURCES/"
+  cp -R "$APP_INTENTS_WORK/$WIDGET_PRODUCT/out/Metadata.appintents" "$WIDGET_APPEX/Contents/Resources/"
+  APP_INTENTS_METADATA=true
+  echo "Live Activity: wrote App Intents metadata for the app and the widget extension." >&2
+fi
+if [[ "$REQUIRE_LIVE_ACTIVITY" == true && "$APP_INTENTS_METADATA" != true ]]; then
+  echo "error: RAFU_REQUIRE_LIVE_ACTIVITY=1, but the App Intents metadata step did not run." >&2
+  exit 1
+fi
 
 # System Now Playing (X11): the BSD-3 MediaRemote adapter, run by
 # /usr/bin/perl. Optional: without xcrun clang the build skips it and Now
@@ -403,6 +571,8 @@ cat >"$INFO_PLIST" <<PLIST
   <string>$MIN_SYSTEM_VERSION</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
+  <key>NSSupportsLiveActivities</key>
+  <true/>
 $UPDATE_PLIST_KEYS
   <key>CFBundleURLTypes</key>
   <array>
@@ -622,7 +792,45 @@ if [[ "$HARDENED_RUNTIME" == true ]]; then
   done
 fi
 
+# ActivityKit exists only on macOS 27.3 and later. A strong load would stop
+# the app (and the extension) from starting on macOS 15 to 27.2, so it must be
+# a weak load (every use has an availability guard). Prints LC_LOAD_DYLIB,
+# LC_LOAD_WEAK_DYLIB, or nothing when the binary does not load ActivityKit.
+activitykit_load_command() {
+  otool -l "$1" | awk '$1 == "cmd" { command = $2 } $1 == "name" && $2 ~ /\/ActivityKit\.framework\// { print command; exit }'
+}
+for live_activity_binary in "$APP_BINARY" "$WIDGET_APPEX/Contents/MacOS/$WIDGET_PRODUCT"; do
+  load_command="$(activitykit_load_command "$live_activity_binary")"
+  if [[ -n "$load_command" && "$load_command" != LC_LOAD_WEAK_DYLIB ]]; then
+    echo "error: $live_activity_binary loads ActivityKit with $load_command; it must be a weak load." >&2
+    exit 1
+  fi
+  if [[ "$REQUIRE_LIVE_ACTIVITY" == true && "$load_command" != LC_LOAD_WEAK_DYLIB ]]; then
+    echo "error: RAFU_REQUIRE_LIVE_ACTIVITY=1, but $live_activity_binary does not load ActivityKit weakly; the Live Activity was compiled out." >&2
+    exit 1
+  fi
+done
+if [[ "$REQUIRE_LIVE_ACTIVITY" == true ]]; then
+  # The island buttons run only in an app and an extension signed with a Team ID.
+  for team_item in "$APP_BUNDLE" "$WIDGET_APPEX"; do
+    team_id="$(codesign -dv "$team_item" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+    if [[ ! "$team_id" =~ ^[A-Z0-9]{10}$ ]]; then
+      echo "error: RAFU_REQUIRE_LIVE_ACTIVITY=1, but $team_item is signed with no Team ID ('${team_id:-none}')." >&2
+      exit 1
+    fi
+  done
+fi
+
 plutil -lint "$INFO_PLIST" "$APP_ENTITLEMENTS" >/dev/null
+test "$(plutil -extract NSSupportsLiveActivities raw "$INFO_PLIST")" = "true"
+test "$(plutil -extract NSSupportsLiveActivities raw "$WIDGET_APPEX/Contents/Info.plist")" = "true"
+if [[ "$APP_INTENTS_METADATA" == true ]]; then
+  test -s "$APP_RESOURCES/Metadata.appintents/extract.actionsdata"
+  test -s "$WIDGET_APPEX/Contents/Resources/Metadata.appintents/extract.actionsdata"
+fi
+for art_file in ${LIVE_ACTIVITY_ART_FILES[@]+"${LIVE_ACTIVITY_ART_FILES[@]}"}; do
+  test -s "$art_file"
+done
 # The update feed belongs to the release variant only. Rafu Lightning never updates.
 if [[ "$APP_NAME" == "Rafu" ]]; then
   test "$(plutil -extract SUFeedURL raw "$INFO_PLIST")" = "$SPARKLE_FEED_URL"

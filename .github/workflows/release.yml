@@ -42,6 +42,21 @@ jobs:
         with:
           persist-credentials: false
 
+      # The Live Activity (Dynamic Island) needs the macOS 27.3 SDK; an older
+      # SDK builds Rafu without it. No hosted image has that SDK yet, so a
+      # release is built on the Mac with script/release_local.sh, and a pushed
+      # release branch stops here instead of publishing a build without the
+      # feature. Remove this step when the image has the 27.3 SDK (and start
+      # RAFU_BUILD_NUMBER above the last local build number).
+      - name: Require the macOS 27.3 SDK
+        run: |
+          SDK="$(xcrun --show-sdk-version)"
+          echo "Selected SDK: $SDK"
+          if ! python3 -I script/release_checks.py version-at-least "$SDK" 27.3; then
+            echo "::error::The selected SDK is $SDK; the Live Activity needs 27.3 or later. Build this release on the Mac with script/release_local.sh"
+            exit 1
+          fi
+
       # Same cache as ci.yml so a release run usually restores the warm
       # build state seeded by CI on main.
       - name: Cache SwiftPM build
