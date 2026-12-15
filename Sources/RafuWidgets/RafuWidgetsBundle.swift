@@ -12,6 +12,13 @@ struct RafuWidgetsBundle: WidgetBundle {
         UsageHundredWidget()
         UsageSevenWidget()
         UsageBoardWidget()
+        // The Live Activity needs the macOS 27.3 SDK to compile and macOS
+        // 27.3 to run; without either the bundle has the four widgets only.
+        #if canImport(ActivityKit, _version: 313.3) && !RAFU_NO_LIVE_ACTIVITY
+            if #available(macOS 27.3, *) {
+                RafuLiveActivity()
+            }
+        #endif
     }
 }
 
