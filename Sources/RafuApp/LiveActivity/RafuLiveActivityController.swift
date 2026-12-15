@@ -22,12 +22,16 @@ nonisolated enum RafuLiveActivityStatus: Equatable, Hashable, Sendable {
     /// the next time Rafu becomes the front app.
     case waitingForRafu
     case active
-    /// macOS or the user ended the activity in this session (or a quit was
-    /// cancelled after the activity ended). It does not start again until
-    /// "Start Again".
+    /// macOS or the user ended the activity in this session. It does not
+    /// start again until "Start Again".
     case ended
-    /// macOS did not accept the activity.
-    case notAccepted(RafuActivityStartFailure)
+    /// Rafu ended the activity to quit, and the quit was then cancelled
+    /// (for example, a save failed). It starts again with "Start Again" or
+    /// a change in Settings.
+    case endedAtQuit
+    /// macOS did not accept the activity. `retryFailed`: the one retry on
+    /// the next `didBecomeActive` also failed, so no retry follows.
+    case notAccepted(RafuActivityStartFailure, retryFailed: Bool = false)
 
     /// The status line in Settings. Empty hides the line.
     var text: String {
@@ -40,15 +44,16 @@ nonisolated enum RafuLiveActivityStatus: Equatable, Hashable, Sendable {
         case .waitingForRafu: "Starts when Rafu is the front app."
         case .active: "Active"
         case .ended: "Ended by macOS"
-        case .notAccepted(let failure):
-            "Not accepted: " + RafuActivityPolicy.failureText(failure)
+        case .endedAtQuit: "Ended when Rafu tried to quit"
+        case .notAccepted(let failure, let retryFailed):
+            "Not accepted: " + RafuActivityPolicy.failureText(failure, retryFailed: retryFailed)
         }
     }
 
     /// "Start Again" is available.
     var canStartAgain: Bool {
         switch self {
-        case .ended, .notAccepted, .waitingForRafu: true
+        case .ended, .endedAtQuit, .notAccepted, .waitingForRafu: true
         case .off, .unsupported, .notStaged, .allStatesOff, .idle, .active: false
         }
     }
@@ -139,6 +144,8 @@ final class RafuLiveActivityController: RafuActivityIntentHandling {
     @ObservationIgnored private var drainTask: Task<Void, Never>?
     /// Ends the activity that `stop` dropped.
     @ObservationIgnored private var endTask: Task<Void, Never>?
+    /// Ends that `stop` started and that did not finish yet.
+    @ObservationIgnored private var pendingEnds = 0
 
     /// What made the controller rebuild the state; it decides whether a
     /// start may be tried.
@@ -218,18 +225,22 @@ final class RafuLiveActivityController: RafuActivityIntentHandling {
         reconcile(.launch)
     }
 
-    /// `true` when quit must wait for `endForQuit`.
-    var needsEndAtQuit: Bool { backend.hasActivity }
+    /// `true` when quit must wait for `endForQuit`: an activity is on
+    /// screen, or an end that `stop` started did not finish.
+    var needsEndAtQuit: Bool { backend.hasActivity || pendingEnds > 0 }
 
-    /// Ends the activity before Rafu quits, waiting at most `limit`. No
-    /// update or start follows.
+    /// Ends the activity before Rafu quits, and waits for an end already in
+    /// progress, both inside one limit of at most `limit`. No update or
+    /// start follows.
     func endForQuit(limit: Duration = RafuActivityPolicy.quitLimit) async {
         isQuitting = true
         stopFeeds()
         cancelSending()
         current = nil
-        guard let ending = backend.detach() else { return }
-        status = .ended
+        let ending = backend.detach()
+        let inProgress = pendingEnds > 0 ? endTask : nil
+        guard ending != nil || inProgress != nil else { return }
+        if ending != nil { status = .endedAtQuit }
         let gate = RafuActivityQuitGate()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             gate.continuation = continuation
@@ -238,7 +249,8 @@ final class RafuLiveActivityController: RafuActivityIntentHandling {
                 gate.open()
             }
             Task { @MainActor in
-                await ending()
+                await inProgress?.value
+                await ending?()
                 timeout.cancel()
                 gate.open()
             }
@@ -388,10 +400,12 @@ final class RafuLiveActivityController: RafuActivityIntentHandling {
             scheduleDeadline()
         } catch {
             Self.log.error("not started: \(String(describing: error), privacy: .public)")
-            status = .notAccepted(error)
             // macOS refused because Rafu was not in front: one more try the
-            // next time Rafu is in front. Not after that try.
+            // next time Rafu is in front. Not after that try; the status then
+            // points to "Start Again".
             retryOnActivate = error == .visibility && trigger != .becameActive
+            status = .notAccepted(
+                error, retryFailed: error == .visibility && trigger == .becameActive)
         }
     }
 
@@ -405,9 +419,11 @@ final class RafuLiveActivityController: RafuActivityIntentHandling {
         if let ending = backend.detach() {
             Self.log.notice("ending")
             let previous = endTask
-            endTask = Task { @MainActor in
+            pendingEnds += 1
+            endTask = Task { @MainActor [weak self] in
                 await previous?.value
                 await ending()
+                self?.pendingEnds -= 1
             }
         }
         // Rafu ended it itself: a later change may start it again.

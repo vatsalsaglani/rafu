@@ -37,6 +37,13 @@ enum WidgetHostApp {
     static var usageURL: URL {
         RafuDeepLink.usageURL(scheme: RafuDeepLink.scheme(forBundleIdentifier: bundleIdentifier))
     }
+
+    /// `rafu://requests` or `rafu-lightning://requests`: brings Rafu
+    /// forward on the waiting requests (Up next).
+    static var requestsURL: URL {
+        RafuDeepLink.requestsURL(
+            scheme: RafuDeepLink.scheme(forBundleIdentifier: bundleIdentifier))
+    }
 }
 
 struct UsageEntry: TimelineEntry {

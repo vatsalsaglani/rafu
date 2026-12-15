@@ -158,6 +158,61 @@ struct LiveActivityRequestFeedTests {
         #expect(fixture.part() == nil)
     }
 
+    @Test("A slot that a different request used in the last 5 s gives Open Rafu only")
+    func slotReuseBlocksAnswers() {
+        let fixture = RequestFeedFixture()
+        for index in 0..<3 {
+            let request = fixture.open(command("step \(index)", at: Double(index)))
+            fixture.clock.advance(by: 1)
+            fixture.store.close(controllerID: fixture.terminal, key: request.key)
+            fixture.feed.refresh()
+        }
+        // Slot 0 was released 2 s ago, by "step 0".
+        let reused = fixture.open(command("step 3", at: 3))
+        var part = fixture.part()
+        #expect(part?.slot == 0)
+        #expect(part?.offersAllow == false)
+        #expect(part?.offersDeny == false)
+        #expect(part?.summary == "step 3")
+        let buttons = RafuActivityPresentation.requestButtons(for: part!, showsControls: true)
+        #expect(buttons == .init(deny: false, allowForSession: false, allow: false, openRafu: true))
+        fixture.feed.noteOnScreen(true)
+        fixture.clock.advance(by: 1)
+        #expect(!fixture.feed.answer(.deny, slot: 0))
+        #expect(fixture.store.decision(for: fixture.terminal, key: reused.key) == nil)
+
+        // 5 s after the release: the timer gives the buttons back, and the
+        // quiet time starts again.
+        #expect(fixture.clock.pendingTimers == 1)
+        fixture.clock.advance(by: 2)
+        #expect(fixture.clock.pendingTimers == 0)
+        fixture.feed.noteOnScreen(true)
+        part = fixture.part()
+        #expect(part?.offersAllow == true)
+        #expect(part?.offersDeny == true)
+        #expect(!fixture.feed.answer(.allow, slot: 0))
+        fixture.clock.advance(by: 0.6)
+        #expect(fixture.feed.answer(.allow, slot: 0))
+        #expect(fixture.store.decision(for: fixture.terminal, key: reused.key) == .accept)
+    }
+
+    @Test("A slot used more than 5 s ago gives the answer buttons at once")
+    func slotReuseAfterTheInterval() {
+        let fixture = RequestFeedFixture()
+        for index in 0..<3 {
+            let request = fixture.open(command("step \(index)", at: Double(index)))
+            fixture.store.close(controllerID: fixture.terminal, key: request.key)
+            fixture.feed.refresh()
+            fixture.clock.advance(by: 3)
+        }
+        fixture.open(command("step 3", at: 3))
+        let part = fixture.part()
+        #expect(part?.slot == 0)
+        #expect(part?.offersAllow == true)
+        #expect(part?.offersDeny == true)
+        #expect(fixture.clock.pendingTimers == 0)
+    }
+
     @Test("The oldest request across terminals shows first")
     func oldestFirst() {
         let fixture = RequestFeedFixture(terminals: [UUID(), UUID()])

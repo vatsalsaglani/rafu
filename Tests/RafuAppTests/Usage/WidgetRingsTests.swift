@@ -441,6 +441,54 @@ private func onlyCard(_ presentation: WidgetRingsPresentation) throws -> WidgetP
         #expect(try !accepts("rafu://usage", "rafu-lightning"))
     }
 
+    @Test func acceptsOnlyTheExactRequestsLink() throws {
+        func accepts(_ text: String, _ scheme: String = "rafu") throws -> Bool {
+            RafuDeepLink.isRequestsLink(try #require(URL(string: text)), scheme: scheme)
+        }
+        #expect(RafuDeepLink.requestsURL(scheme: "rafu").absoluteString == "rafu://requests")
+        #expect(
+            RafuDeepLink.requestsURL(scheme: "rafu-lightning").absoluteString
+                == "rafu-lightning://requests")
+        #expect(try accepts("rafu://requests"))
+        #expect(try accepts("rafu://requests/"))
+        #expect(try accepts("RAFU://requests"))
+        #expect(try accepts("rafu-lightning://requests", "rafu-lightning"))
+
+        let rejected = [
+            "rafu-lightning://requests",
+            "rafu://requests?answer=allow",
+            "rafu://requests?",
+            "rafu://requests#top",
+            "rafu://requests/allow",
+            "rafu://requests/../usage",
+            "rafu://REQUESTS",
+            "rafu://request",
+            "rafu://r%65quests",
+            "rafu://user@requests",
+            "rafu://requests:8080",
+            "rafu:requests",
+            "rafu:///requests",
+            "rafu://usage",
+            "https://requests",
+            "rafu://requests/" + String(repeating: "a", count: 80),
+        ]
+        for text in rejected {
+            #expect(try !accepts(text), "\(text)")
+        }
+        #expect(try !accepts("rafu://requests", "rafu-lightning"))
+    }
+
+    @Test func linkKindIsUsageRequestsOrNothing() throws {
+        func kind(_ text: String) throws -> RafuDeepLinkKind? {
+            RafuDeepLinkKind.of(try #require(URL(string: text)), scheme: "rafu")
+        }
+        #expect(try kind("rafu://usage") == .usage)
+        #expect(try kind("rafu://requests") == .requests)
+        #expect(try kind("rafu://settings") == nil)
+        #expect(try kind("rafu://requests?x=1") == nil)
+        #expect(try kind("rafu-lightning://requests") == nil)
+    }
+
     @Test func schemeOwnershipIsCaseInsensitiveAndExact() throws {
         #expect(RafuDeepLink.usesScheme(try #require(URL(string: "RaFu://x")), scheme: "rafu"))
         #expect(

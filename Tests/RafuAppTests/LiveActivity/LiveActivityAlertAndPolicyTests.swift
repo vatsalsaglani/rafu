@@ -276,8 +276,9 @@ struct LiveActivityPolicyTests {
     func texts() {
         let statuses: [RafuLiveActivityStatus] = [
             .off, .unsupported, .notStaged, .allStatesOff, .idle, .waitingForRafu, .active, .ended,
-            .notAccepted(.visibility), .notAccepted(.denied), .notAccepted(.unsupportedTarget),
-            .notAccepted(.tooMany), .notAccepted(.other("x")),
+            .endedAtQuit, .notAccepted(.visibility), .notAccepted(.visibility, retryFailed: true),
+            .notAccepted(.denied), .notAccepted(.unsupportedTarget), .notAccepted(.tooMany),
+            .notAccepted(.other("x")),
         ]
         for status in statuses {
             #expect(!status.text.contains("Canvas"))
@@ -285,6 +286,14 @@ struct LiveActivityPolicyTests {
         }
         #expect(RafuLiveActivityStatus.active.text == "Active")
         #expect(RafuLiveActivityStatus.ended.text == "Ended by macOS")
+        #expect(RafuLiveActivityStatus.endedAtQuit.text == "Ended when Rafu tried to quit")
+        #expect(RafuLiveActivityStatus.endedAtQuit.canStartAgain)
+        #expect(
+            RafuLiveActivityStatus.notAccepted(.visibility).text.contains("tries again"))
+        let afterRetry = RafuLiveActivityStatus.notAccepted(.visibility, retryFailed: true)
+        #expect(afterRetry.text.hasSuffix("Use Start Again."))
+        #expect(!afterRetry.text.contains("tries again"))
+        #expect(afterRetry.canStartAgain)
         #expect(RafuLiveActivityStatus.notAccepted(.denied).text.hasPrefix("Not accepted: "))
         #expect(RafuLiveActivityStatus.off.text.isEmpty)
     }

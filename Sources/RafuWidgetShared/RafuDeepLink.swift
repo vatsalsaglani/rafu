@@ -1,19 +1,22 @@
 import Foundation
 
-/// The one URL a Rafu widget opens: `rafu://usage` for Rafu, and
-/// `rafu-lightning://usage` for Rafu Lightning, so a tap on a Lightning
-/// widget never opens the release app. `script/build_and_run.sh` registers
-/// the scheme in each variant's Info.plist.
+/// The two URLs a Rafu widget or Live Activity opens: `rafu://usage` (the
+/// usage surface) and `rafu://requests` (the waiting agent requests), for
+/// Rafu, and the same hosts with `rafu-lightning://` for Rafu Lightning, so
+/// a tap on a Lightning widget never opens the release app.
+/// `script/build_and_run.sh` registers the scheme in each variant's
+/// Info.plist.
 ///
 /// Security: a URL scheme is an entry point any app or web page can call.
-/// The app accepts exactly `<scheme>://usage` — no path, query, fragment,
-/// user, password, or port — and ignores everything else. The link carries
-/// no data, opens no file, and starts no process: it only shows the usage
-/// surface.
+/// The app accepts exactly `<scheme>://usage` and `<scheme>://requests` —
+/// no path, query, fragment, user, password, or port — and ignores
+/// everything else. A link carries no data, opens no file, starts no
+/// process, and answers no request: it only shows a surface.
 public enum RafuDeepLink {
     public static let releaseScheme = "rafu"
     public static let lightningScheme = "rafu-lightning"
     public static let usageHost = "usage"
+    public static let requestsHost = "requests"
 
     private static let lightningBundleIdentifier = "dev.vatsalsaglani.rafu.lightning"
 
@@ -29,9 +32,18 @@ public enum RafuDeepLink {
 
     /// `rafu://usage` or `rafu-lightning://usage`.
     public static func usageURL(scheme: String) -> URL {
+        url(scheme: scheme, host: usageHost)
+    }
+
+    /// `rafu://requests` or `rafu-lightning://requests`.
+    public static func requestsURL(scheme: String) -> URL {
+        url(scheme: scheme, host: requestsHost)
+    }
+
+    private static func url(scheme: String, host: String) -> URL {
         var components = URLComponents()
         components.scheme = scheme
-        components.host = usageHost
+        components.host = host
         // Both scheme constants are valid URL schemes, so this cannot fail.
         return components.url ?? URL(filePath: "/")
     }
@@ -40,10 +52,19 @@ public enum RafuDeepLink {
     /// schemes are case-insensitive) and whose remaining parts are exactly
     /// host `usage` with an empty path. Everything else is `false`.
     public static func isUsageLink(_ url: URL, scheme: String) -> Bool {
+        isLink(url, scheme: scheme, host: usageHost)
+    }
+
+    /// The same rules as `isUsageLink`, for host `requests`.
+    public static func isRequestsLink(_ url: URL, scheme: String) -> Bool {
+        isLink(url, scheme: scheme, host: requestsHost)
+    }
+
+    private static func isLink(_ url: URL, scheme: String, host: String) -> Bool {
         guard url.absoluteString.utf8.count <= 64,
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
             components.scheme?.lowercased() == scheme.lowercased(),
-            components.percentEncodedHost == usageHost,
+            components.percentEncodedHost == host,
             components.percentEncodedUser == nil,
             components.percentEncodedPassword == nil,
             components.port == nil,
@@ -55,7 +76,8 @@ public enum RafuDeepLink {
     }
 
     /// `true` when `url` uses `scheme` at all, so the app can take it out of
-    /// the folder-open path and then ignore it unless `isUsageLink`.
+    /// the folder-open path and then ignore it unless `isUsageLink` or
+    /// `isRequestsLink`.
     public static func usesScheme(_ url: URL, scheme: String) -> Bool {
         url.scheme?.lowercased() == scheme.lowercased()
     }

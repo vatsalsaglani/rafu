@@ -149,6 +149,10 @@ struct LiveActivityControllerStartTests {
 
         harness.controller.appDidBecomeActive()
         #expect(harness.backend.startAttempts == 2)
+        // No retry follows, so the status points to "Start Again".
+        #expect(harness.controller.status == .notAccepted(.visibility, retryFailed: true))
+        #expect(harness.controller.statusText.hasSuffix("Use Start Again."))
+        #expect(harness.controller.canStartAgain)
         harness.controller.appDidBecomeActive()
         #expect(harness.backend.startAttempts == 2)
     }
@@ -318,6 +322,57 @@ struct LiveActivityControllerQuitTests {
         harness.settings.setEnabled(true)
         #expect(harness.backend.starts.count == 1)
         #expect(harness.controller.status == .active)
+    }
+
+    @Test("A cancelled quit shows its own status, and Start Again starts")
+    func cancelledQuitStatus() async {
+        let harness = LiveActivityHarness(feeds: [runsFeed(working: 1)])
+        await harness.controller.launch()
+        await harness.controller.endForQuit()
+        #expect(harness.controller.status == .endedAtQuit)
+        #expect(harness.controller.statusText == "Ended when Rafu tried to quit")
+        #expect(harness.controller.canStartAgain)
+
+        harness.controller.startAgain()
+        #expect(harness.backend.starts.count == 2)
+        #expect(harness.controller.status == .active)
+    }
+
+    @Test("Quit waits for an end that is already in progress")
+    func quitWaitsForEndInProgress() async {
+        let harness = LiveActivityHarness(feeds: [runsFeed(working: 1)])
+        await harness.controller.launch()
+        harness.backend.endHangs = true
+        harness.settings.setEnabled(false)
+        #expect(!harness.backend.hasActivity)
+        #expect(harness.controller.needsEndAtQuit)
+
+        let quit = Task { @MainActor in
+            await harness.controller.endForQuit(limit: .seconds(30))
+        }
+        // The end hangs, so the quit cannot have finished.
+        for _ in 0..<20 { await Task.yield() }
+        #expect(harness.controller.needsEndAtQuit)
+        harness.backend.releaseEnd()
+        await quit.value
+        #expect(!harness.controller.needsEndAtQuit)
+        #expect(harness.backend.ends == 1)
+        // No activity was on screen at quit: the status stays "off".
+        #expect(harness.controller.status == .off)
+    }
+
+    @Test("An end in progress that hangs keeps quit within the limit")
+    func quitLimitCoversEndInProgress() async {
+        let harness = LiveActivityHarness(feeds: [runsFeed(working: 1)])
+        await harness.controller.launch()
+        harness.backend.endHangs = true
+        harness.settings.setEnabled(false)
+        #expect(harness.controller.needsEndAtQuit)
+        await harness.controller.endForQuit(limit: .milliseconds(20))
+        #expect(harness.backend.ends == 1)
+        harness.backend.releaseEnd()
+        await harness.controller.waitUntilSent()
+        #expect(!harness.controller.needsEndAtQuit)
     }
 
     @Test("Quit without an activity returns at once")

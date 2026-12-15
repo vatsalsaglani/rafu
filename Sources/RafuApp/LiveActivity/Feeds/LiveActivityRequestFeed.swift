@@ -17,6 +17,10 @@ import RafuWidgetShared
 ///   only the request in that slot, only after the 0.5 s quiet time of
 ///   `ApprovalClickGuard` since the card came on screen, and only with an
 ///   answer the card offers.
+/// - Slot reuse: a stale tap from an old card can arrive late, after the
+///   slots went round once. A request whose slot a different request used
+///   in the last `slotReuseInterval` (5 s) shows no answer button ("Open
+///   Rafu" only) until that time passed.
 ///
 /// Request text stays in memory. It leaves Rafu only as the card's one line
 /// (at most 120 characters), and only with "Show the request text" on.
@@ -36,10 +40,17 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
         var isChosen: Bool
     }
 
+    /// A slot that a different request used this short time ago gives no
+    /// answer button.
+    static let slotReuseInterval: TimeInterval = 5
+
     /// The request on the card, with its slot.
     struct Shown: Equatable {
         var candidate: Candidate
         var slot: Int
+        /// The slot rule: no answer button before this date (a different
+        /// request used `slot` less than `slotReuseInterval` ago).
+        var answersBlockedUntil: Date?
 
         var key: UUID { candidate.request.key }
     }
@@ -47,6 +58,7 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
     private let store: AgentRequestStore
     private let rows: @MainActor () -> [NotchAgentRow]
     private let showsText: @MainActor () -> Bool
+    private let clock: any RafuActivityClock
     private var clickGuard: ApprovalClickGuard
     private var onChange: (@MainActor (RafuActivityAlert?) -> Void)?
     private var observation: LiveActivityObservation<Candidate?>?
@@ -55,6 +67,10 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
     /// The slot of the last request that was shown. Kept after it closes,
     /// so the next request gets the next slot.
     private var lastSlot: Int?
+    /// When each slot's last request stopped being the shown one.
+    private var slotReleasedAt: [Int: Date] = [:]
+    /// Rebuilds the card when the slot rule's block ends.
+    private var unblockTimer: RafuActivityTimer?
 
     init(
         store: AgentRequestStore = .shared,
@@ -69,6 +85,7 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
         self.store = store
         self.rows = rows
         self.showsText = showsText
+        self.clock = clock
         clickGuard = ApprovalClickGuard(now: { clock.now })
     }
 
@@ -93,6 +110,8 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
         observation?.stop()
         observation = nil
         onChange = nil
+        unblockTimer?.cancel()
+        unblockTimer = nil
     }
 
     // MARK: Reading the store
@@ -122,25 +141,58 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
 
     private func apply(_ candidate: Candidate?) {
         let previous = shown
+        let now = clock.now
         var alert: RafuActivityAlert?
         if let candidate {
             if candidate.request.key == previous?.key, let previous {
-                shown = Shown(candidate: candidate, slot: previous.slot)
+                shown = Shown(
+                    candidate: candidate, slot: previous.slot,
+                    answersBlockedUntil: previous.answersBlockedUntil)
             } else {
+                if let previous { slotReleasedAt[previous.slot] = now }
                 let slot = lastSlot.map(RafuActivityState.RequestPart.nextSlot(after:)) ?? 0
                 lastSlot = slot
-                let next = Shown(candidate: candidate, slot: slot)
+                let blockedUntil = slotReleasedAt[slot]
+                    .map { $0.addingTimeInterval(Self.slotReuseInterval) }
+                    .flatMap { $0 > now ? $0 : nil }
+                let next = Shown(
+                    candidate: candidate, slot: slot, answersBlockedUntil: blockedUntil)
                 shown = next
+                scheduleUnblock(blockedUntil)
                 if !candidate.isChosen {
                     alert = RafuActivityPresentation.requestAlert(
                         part(for: next, showsText: false))
                 }
             }
         } else {
+            if let previous { slotReleasedAt[previous.slot] = now }
             shown = nil
+            scheduleUnblock(nil)
         }
         guard shown != previous else { return }
         onChange?(alert)
+    }
+
+    /// One timer: when the slot rule's block of the shown card ends, the
+    /// card is built again, now with its answer buttons. The buttons appear
+    /// under the pointer, so the quiet time starts again too (the rebuild's
+    /// `noteOnScreen` notes the card as new).
+    private func scheduleUnblock(_ date: Date?) {
+        unblockTimer?.cancel()
+        unblockTimer = nil
+        guard let date else { return }
+        unblockTimer = clock.schedule(after: date.timeIntervalSince(clock.now)) { [weak self] in
+            guard let self else { return }
+            self.unblockTimer = nil
+            self.clickGuard.noteRows([])
+            self.onChange?(nil)
+        }
+    }
+
+    /// `false` while the slot rule blocks the answers of `shown`.
+    private func allowsAnswers(_ shown: Shown) -> Bool {
+        guard let until = shown.answersBlockedUntil else { return true }
+        return clock.now >= until
     }
 
     // MARK: The card
@@ -154,7 +206,7 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
     func part(for shown: Shown, showsText: Bool) -> RafuActivityState.RequestPart {
         RafuActivityPresentation.requestPart(
             Self.facts(for: shown.candidate), slot: shown.slot, showsText: showsText,
-            sending: shown.candidate.isChosen)
+            sending: shown.candidate.isChosen, allowsAnswers: allowsAnswers(shown))
     }
 
     /// What the island may know about a request. `text` is the whole of what
@@ -201,12 +253,13 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
 
     /// Answers the request on the card in `slot` through
     /// `AgentRequestStore.choose`. Does nothing (returns `false`) when the
-    /// slot is not the slot on the card, during the quiet time, after an
-    /// answer, or when the card does not offer `answer`. The controller
+    /// slot is not the slot on the card, during the quiet time, while the
+    /// slot rule blocks the card, after an answer, or when the card does
+    /// not offer `answer`. The controller
     /// checks the scene, the state switch and `showsControls` first.
     func answer(_ answer: RafuActivityRequestAnswer, slot: Int) -> Bool {
         guard let shown, shown.slot == slot, !shown.candidate.isChosen,
-            clickGuard.allowsClick
+            allowsAnswers(shown), clickGuard.allowsClick
         else { return false }
         let part = part(for: shown, showsText: showsText())
         let decision: CanvasAgentRequestDecision

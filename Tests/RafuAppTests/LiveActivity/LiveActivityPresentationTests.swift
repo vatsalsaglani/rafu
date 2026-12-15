@@ -153,6 +153,11 @@ private func facts(
         #expect(noAccept.offersDeny)
         let noDecline = Presentation.requestPart(facts(decline: false), slot: 0, showsText: true)
         #expect(!noDecline.offersDeny)
+        // A card without Deny (some Grok Build requests) never shows Allow
+        // as its only button.
+        #expect(
+            Presentation.requestButtons(for: noDecline, showsControls: true)
+                == .init(deny: false, allowForSession: true, allow: true, openRafu: true))
         let neither = Presentation.requestPart(
             facts(accept: false, decline: false), slot: 0, showsText: true)
         #expect(Presentation.requestButtons(for: neither, showsControls: true).openRafu)
@@ -165,6 +170,45 @@ private func facts(
         let sending = Presentation.requestPart(facts(), slot: 0, showsText: true, sending: true)
         #expect(Presentation.requestButtons(for: sending, showsControls: true) == .none)
         #expect(Presentation.requestNote(for: sending, showsControls: true) == "Sending")
+    }
+
+    @Test func blockedAnswersGiveOpenRafuOnly() {
+        let part = Presentation.requestPart(
+            facts(), slot: 0, showsText: true, allowsAnswers: false)
+        #expect(!part.offersAllow && !part.offersSession && !part.offersDeny)
+        #expect(part.summary == "npm test")
+        #expect(
+            Presentation.requestButtons(for: part, showsControls: true)
+                == .init(deny: false, allowForSession: false, allow: false, openRafu: true))
+    }
+
+    @Test func displayWidthCountsWideCharactersAsTwo() {
+        #expect(Presentation.displayWidth("ls -la") == 6)
+        #expect(Presentation.displayWidth("café") == 4)
+        #expect(Presentation.displayWidth("e\u{301}") == 2)
+        #expect(Presentation.displayWidth("“quoted” — ok") == 13)
+        #expect(Presentation.displayWidth("日本") == 4)
+        #expect(Presentation.displayWidth("🙂") == 2)
+        #expect(Presentation.displayWidth("Ω") == 2)
+    }
+
+    @Test func wideTextOverTheLimitGivesNoAllow() {
+        let ascii = Presentation.requestPart(
+            facts(text: String(repeating: "a", count: 120)), slot: 0, showsText: true)
+        #expect(ascii.offersAllow)
+        let sixty = Presentation.requestPart(
+            facts(text: String(repeating: "日", count: 60)), slot: 0, showsText: true)
+        #expect(sixty.offersAllow)
+        // 61 wide characters: 61 scalars (whole by the scalar limit) but 122
+        // cells, more than the card draws for certain.
+        let wide = Presentation.requestPart(
+            facts(text: String(repeating: "日", count: 61)), slot: 0, showsText: true)
+        #expect(wide.summary == String(repeating: "日", count: 61))
+        #expect(!wide.offersAllow && !wide.offersSession)
+        #expect(wide.offersDeny)
+        let emoji = Presentation.requestPart(
+            facts(text: "echo " + String(repeating: "🙂", count: 60)), slot: 0, showsText: true)
+        #expect(!emoji.offersAllow)
     }
 
     @Test func slotIsKeptInRangeAndTheTitleIsCut() {
