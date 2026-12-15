@@ -145,6 +145,9 @@ final class RafuAppDelegate: NSObject, NSApplicationDelegate {
         // After the companion activates: a usage link that arrived during
         // launch can now show the menu bar card or the panel.
         UsageDeepLink.launchDidFinish()
+        // Ends a Live Activity that an earlier process left, then starts one
+        // only when the user turned it on and Rafu is the front app.
+        Task { await RafuLiveActivityController.shared.launch() }
     }
 
     // MARK: - Widget link (`rafu://usage`, `RafuDeepLink`)
@@ -181,14 +184,20 @@ final class RafuAppDelegate: NSObject, NSApplicationDelegate {
                 reply: { sender.reply(toApplicationShouldTerminate: true) }
             )
         }
-        // An open voice session first sends `session.close`, waiting at most
+        // The Live Activity ends first, waiting at most 1 s: an activity
+        // left on screen shows old values until the next launch.
+        // An open voice session then sends `session.close`, waiting at most
         // 2 s, so OpenAI stops billing at once (ADR 0035).
-        guard VoiceSession.shared.hasOpenSession else {
+        let liveActivity = RafuLiveActivityController.shared
+        guard VoiceSession.shared.hasOpenSession || liveActivity.needsEndAtQuit else {
             persist()
             return .terminateLater
         }
         Task {
-            await VoiceSession.shared.closeForQuit(limit: .seconds(2))
+            await liveActivity.endForQuit()
+            if VoiceSession.shared.hasOpenSession {
+                await VoiceSession.shared.closeForQuit(limit: .seconds(2))
+            }
             persist()
         }
         return .terminateLater

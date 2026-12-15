@@ -18,6 +18,7 @@ extension MeetingsFeature {
             return
         }
         MeetingsStatusSurfaces.install(for: self)
+        LiveActivityMeetingLink.shared.attach(session)
     }
 }
 
