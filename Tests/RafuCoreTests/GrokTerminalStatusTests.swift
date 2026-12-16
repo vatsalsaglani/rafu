@@ -66,6 +66,26 @@ struct GrokTerminalStatusTests {
 /// The idle-prompt rule on the screen captures of `grok` 2.0.13.
 @Suite("Grok Build prompt screen")
 struct GrokPromptScreenTests {
+    @Test(
+        "A recap bar above the input frame is history; a card bar under it or with no frame refuses"
+    )
+    func recapBar() {
+        #expect(GrokPromptScreen.classify(GrokRecapScreenFixtures.recap100) == .scrollbackFocus)
+        #expect(GrokPromptScreen.classify(GrokRecapScreenFixtures.recapPrompt100) == .idle)
+        // A bar row under the input frame.
+        var under = GrokRecapScreenFixtures.recapPrompt100
+        under.append("  ┃  1 (○) Red")
+        #expect(GrokPromptScreen.classify(under) == .other)
+        #expect(GrokPromptScreen.shapeReport(under) == "bar")
+        // A card with no input frame (the question card replaces it).
+        let card = [
+            "  ┃", "  ┃  Pick a colour", "  ┃  1 (○) Red", "  ┃", "",
+            "  Tab:next answer  │  Esc:scrollback",
+        ]
+        #expect(GrokPromptScreen.classify(card) == .other)
+        #expect(GrokPromptScreen.shapeReport(card) == "bar")
+    }
+
     @Test("The shape report names the verdict in fixed words, never screen text")
     func shapeReport() {
         #expect(GrokPromptScreen.shapeReport(GrokIdleScreenCaptures.autoTurn100) == "idle")
@@ -115,7 +135,9 @@ struct GrokPromptScreenTests {
             return
         }
         var withCard = base
-        withCard.insert("  ┃  Pick a colour", at: 2)
+        // A real card replaces the input frame; a bar above the frame is
+        // scrollback history (the recap), so the card row goes under it.
+        withCard.append("  ┃  Pick a colour")
         #expect(!GrokPromptScreen.showsIdlePrompt(withCard))
         var typed = base
         typed[input] = "  │ ❯ hello                                                    │"
@@ -288,7 +310,9 @@ struct GrokPromptScreenTests {
         var threeParts = base
         threeParts[hint] = "  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat"
         var withCard = base
-        withCard.insert("  ┃  Pick a colour", at: 2)
+        // A real card replaces the input frame; a bar above the frame is
+        // scrollback history (the recap), so the card row goes under it.
+        withCard.append("  ┃  Pick a colour")
         var spinner = base
         spinner[1] = "   ⠴ Waiting for respon…   1.0s [stop]"
         var otherPlaceholder = base

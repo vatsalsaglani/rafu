@@ -12,8 +12,13 @@ import Foundation
 /// Agent Dashboard; the folder-trust dialog) holds only when all of these
 /// hold:
 ///
-/// 1. No row starts (after spaces) with `┃`: Grok draws a question card or a
-///    permission dialog with that bar.
+/// 1. No row at or under the input frame (rule 3) starts (after spaces) with
+///    `┃`: Grok draws a question card or a permission dialog with that bar,
+///    in place of the input frame. A `┃` block above an intact input frame is
+///    scrollback history: `grok` 2.0.21 draws its automatic idle session
+///    recap (`◆ Recap`) with the same bar (Rafu Lightning log `bar-or-stop`,
+///    2026-12-16), and it stays on screen after the person returns to the
+///    prompt. With no input frame, every `┃` row refuses.
 /// 2. No row ends with `[stop]`: the spinner row of a running turn. Under
 ///    50 columns the hint row of a running turn loses `Ctrl+c:cancel`, so
 ///    this row is the only sign of the turn there.
@@ -90,9 +95,8 @@ public nonisolated enum GrokPromptScreen {
     /// `input-text`, `rows-below=N`, `hint-unknown`, `idle`, `scrollback`.
     public static func shapeReport(_ lines: [String]) -> String {
         let rows = lines.map { $0.trimmingCharacters(in: .whitespaces) }
-        if rows.contains(where: { $0.hasPrefix("┃") || $0.hasSuffix("[stop]") }) {
-            return "bar-or-stop"
-        }
+        if rows.contains(where: { $0.hasSuffix("[stop]") }) { return "stop" }
+        if hasCardBar(rows) { return "bar" }
         guard let top = rows.lastIndex(where: { $0.hasPrefix("╭") && $0.hasSuffix("╮") }),
             top + 2 < rows.count
         else { return "no-frame rows=\(rows.count)" }
@@ -114,7 +118,7 @@ public nonisolated enum GrokPromptScreen {
     /// The verdict for one screen. An empty or unknown screen is `.other`.
     public static func classify(_ lines: [String]) -> Verdict {
         let rows = lines.map { $0.trimmingCharacters(in: .whitespaces) }
-        if rows.contains(where: { $0.hasPrefix("┃") || $0.hasSuffix("[stop]") }) { return .other }
+        if rows.contains(where: { $0.hasSuffix("[stop]") }) || hasCardBar(rows) { return .other }
         guard let top = rows.lastIndex(where: { $0.hasPrefix("╭") && $0.hasSuffix("╮") }),
             top + 2 < rows.count
         else { return .other }
@@ -140,6 +144,13 @@ public nonisolated enum GrokPromptScreen {
     static func inputRowText(_ row: String) -> String? {
         guard row.hasPrefix("│"), row.hasSuffix("│"), row.count >= 3 else { return nil }
         return row.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Rule 1: a `┃` row at or under the last input frame top, or anywhere
+    /// when there is no input frame. Rows are already trimmed.
+    static func hasCardBar(_ rows: [String]) -> Bool {
+        let top = rows.lastIndex(where: { $0.hasPrefix("╭") && $0.hasSuffix("╮") }) ?? 0
+        return rows[top...].contains(where: { $0.hasPrefix("┃") })
     }
 
     /// `│ ❯` and then only spaces up to the closing `│`.

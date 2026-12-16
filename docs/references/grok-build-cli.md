@@ -157,3 +157,6 @@ with the source `~/.grok/hooks`.
   `Sources/RafuAgentEventHelper/`, `Sources/RafuCore/AgentTracking/`, `Sources/RafuCore/AgentHistory/`,
   `Sources/RafuCore/CanvasBridge/GrokToolServerConfiguration.swift`, `Sources/RafuApp/Services/GrokBuildRosterMigration.swift`.
 - Phase: [`ensemble-canvas.md`](../plans/phases/ensemble-canvas.md), status 2026-12-07 (Grok Build).
+
+**Addendum 2026-12-16 (evening): the recap bar.** The `grok` 2.0.21 recap block is drawn with the `┃` bar that question cards and permission dialogs use. Rafu's rule 1 refused every screen with a `┃` row, so delivery failed while a recap was on screen, also after the person clicked back into the prompt (Rafu Lightning log: `refused screen bar-or-stop`, three looks at 17:05). A card or dialog replaces the input frame; the recap sits above an intact frame. Rule 1 now refuses only `┃` rows at or under the last input frame top (or anywhere when there is no frame). Tests: `GrokPromptScreenTests` "A recap bar above the input frame is history…". The delivery log (`category == "EnsembleDelivery"`, read with `/usr/bin/log`, not the zsh `log` builtin) names the refused check in fixed words. This is a stopgap: a protocol route through `--leader-socket` is under investigation.
+
