@@ -956,6 +956,20 @@ register_app() {
   if [[ -d "$WIDGET_APPEX" ]]; then
     pluginkit -a "$WIDGET_APPEX" >/dev/null 2>&1 || true
   fi
+  stop_old_widget_extension
+}
+
+# The system keeps a widget extension process alive across app launches, with
+# the old binary in memory, so a rebuilt Live Activity still drew the old view
+# (seen 2026-12-16). Stop only the processes whose executable is this copy's
+# extension (exact path, never a name pattern); the system starts the new one.
+stop_old_widget_extension() {
+  local executable="$WIDGET_APPEX/Contents/MacOS/$WIDGET_PRODUCT"
+  local pid command
+  while read -r pid command; do
+    [[ "$command" == "$executable" || "$command" == "$executable "* ]] || continue
+    kill "$pid" 2>/dev/null || true
+  done < <(ps -axo pid=,command=)
 }
 
 open_app() {

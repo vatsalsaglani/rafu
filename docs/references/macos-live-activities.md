@@ -157,6 +157,16 @@ extension. `lsregister` is at
 A copy that still exists, for example a live worktree's `dist/` app, is not
 unregistered by the step.
 
+**14a. An old extension process draws the old view.** The system keeps the
+widget extension process (`RafuWidgets.appex/.../RafuWidgets`) alive across
+app launches. After a rebuild the island still drew the old view (old reset
+text and old page controls, 2026-12-16): two extension processes from the
+evening before had the old binary in memory. Stopping them by pid made the
+system start the new binary. `register_app` now ends with
+`stop_old_widget_extension`, which stops only processes whose executable is
+exactly this copy's extension path. Check: `ps -axo pid,lstart,command | grep
+RafuWidgets.appex` shows a start time after the build.
+
 **15. The gate and the weak load.** The gate is
 `#if canImport(ActivityKit, _version: 313.3) && !RAFU_NO_LIVE_ACTIVITY`, with
 `@available(macOS 27.3, *)` on every use. The `_version` spelling is not a
