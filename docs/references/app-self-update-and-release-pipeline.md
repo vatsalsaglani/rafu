@@ -311,7 +311,9 @@
     the `xcode-27` image has SDKs 27.0 to 27.2; checked 2026-12-15). A hosted build has no Live Activity code.
     `.github/workflows/release.yml` therefore has an early step that fails below SDK 27.3 with "Build this release on
     the Mac with script/release_local.sh", so a pushed `release/v...` branch cannot publish a build without the
-    feature. CI (`ci.yml`) is unchanged: the feature is compiled out there. Decision: the decision record about Rafu in
+    feature. Since 2026-12-16 both `ci.yml` and `release.yml` run on the `xcode-27` image, and a first step selects
+    the newest `/Applications/Xcode_*.app` (`sort -V`), so they take Xcode 27.3 when GitHub adds it; until then CI
+    builds and tests with the feature compiled out (SDK 27.2) and the release step still stops early. Decision: the decision record about Rafu in
     the system Dynamic Island as a Live Activity (ADR 0061), which amends the decision record about app updates with
     Sparkle and signed releases (ADR 0058).
 31. **Runbook** (`script/release_local.sh X.Y.Z`):
