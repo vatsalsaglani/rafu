@@ -35,6 +35,11 @@ final class CanvasLiveBridge {
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
     /// Gets one line for each link state change (`noteLinkChanges`). A test seam.
     @ObservationIgnored private let linkLog: @MainActor (String) -> Void
+    /// Runs `work` after a delay on the main actor: the hold and freshness
+    /// timers of the `agy` message waiters. A test seam.
+    typealias Schedule =
+        @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Task<Void, Never>
+    @ObservationIgnored private let schedule: Schedule
 
     /// `beginActivity` and `endActivity` are test seams; the defaults use `ProcessInfo`.
     init(
@@ -58,7 +63,8 @@ final class CanvasLiveBridge {
         },
         agentRequests: AgentRequestStore = .shared,
         messageNotes: CanvasMessageNoteWriter? = nil,
-        linkLog: @escaping @MainActor (String) -> Void = CanvasLiveBridge.writeLinkLog
+        linkLog: @escaping @MainActor (String) -> Void = CanvasLiveBridge.writeLinkLog,
+        schedule: Schedule? = nil
     ) {
         resolveLocation = location
         self.now = now
@@ -70,6 +76,14 @@ final class CanvasLiveBridge {
         self.sendToCodex = sendToCodex
         self.agentRequests = agentRequests
         self.linkLog = linkLog
+        self.schedule =
+            schedule ?? { delay, work in
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(delay))
+                    guard !Task.isCancelled else { return }
+                    work()
+                }
+            }
         if let messageNotes { installMessageNotes(messageNotes) }
     }
 
@@ -80,6 +94,7 @@ final class CanvasLiveBridge {
         messageNotes = writer
         writer.clearAll()
         armedTokens = []
+        waitMarkers = []
         syncAntigravityMessages()
     }
     private enum SuspensionReason: String {
@@ -193,6 +208,47 @@ final class CanvasLiveBridge {
     /// Called on the next main-actor turn with each controller whose
     /// `antigravityWaiting` count changed. `AntigravityMessageNudge` sets it.
     @ObservationIgnored var onAntigravityWaitingChanged: (@MainActor (UUID) -> Void)?
+
+    /// One `agy` message waiter (`rafu-wait-messages`) for one route. It
+    /// holds no message, count or text.
+    private struct MessageWaiter {
+        /// The waiter process's own client id.
+        let clientID: String
+        /// The tool-server client that owned the route when it registered.
+        let agentClientID: String
+        let controllerID: UUID
+        let registeredAt: Date
+        var lastRequest: Date
+        /// The held request. Removed from the table before each resume, so
+        /// each continuation resumes exactly one time.
+        var pending:
+            (id: UUID, continuation: CheckedContinuation<CanvasBridgeMessageWait.Code, Never>)?
+        /// The final word for a waiter that was between requests when the
+        /// bridge ended it; its next request gets it.
+        var final: CanvasBridgeMessageWait.Code?
+        /// The hold timer, or the freshness timer between requests.
+        var timer: Task<Void, Never>?
+    }
+    /// The waiters by terminal token: at most one for each route.
+    @ObservationIgnored private var messageWaiters: [String: MessageWaiter] = [:]
+    /// The arm budget of each `agy` route, by token.
+    @ObservationIgnored private var waitBudgets: [String: CanvasBridgeMessageWait.ArmBudget] = [:]
+    /// The tokens whose arm marker is written (or will be when the writer runs).
+    @ObservationIgnored private var waitMarkers: Set<String> = []
+    /// The tokens whose last arm was refused by the budget, so the log line
+    /// is written once.
+    @ObservationIgnored private var armRefused: Set<String> = []
+    /// When the last waiter of each terminal woke with `messages`, and when
+    /// the last one ended in any way.
+    @ObservationIgnored private var waiterWoke: [UUID: Date] = [:]
+    @ObservationIgnored private var waiterEnded: [UUID: Date] = [:]
+    /// The terminals with a registered waiter. Observed: the card, the notch
+    /// and Up next read it through `AgentActivityStore`.
+    private(set) var messageWaiterControllers: Set<UUID> = []
+    /// Called on the next main-actor turn with each terminal whose waiter
+    /// registered or ended. App launch wires it to the nudge and the
+    /// activity store, the same calls that a new OSC 7501 status makes.
+    @ObservationIgnored var onMessageWaiterChanged: (@MainActor (UUID) -> Void)?
     @ObservationIgnored private var directories: [UUID: URL] = [:]
     private struct SessionLinkPermission: Hashable {
         let board: ObjectIdentifier
@@ -309,6 +365,8 @@ final class CanvasLiveBridge {
         }
         endpoints = endpoints.filter { $0.value.controller?.id != controller.id }
         agentRequests.clear(controllerID: controller.id)
+        waiterWoke[controller.id] = nil
+        waiterEnded[controller.id] = nil
         if let directory = directories.removeValue(forKey: controller.id) {
             Task.detached { try? FileManager.default.removeItem(at: directory) }
         }
@@ -709,7 +767,7 @@ final class CanvasLiveBridge {
                 "bind", "suspend", "resume", "release", "register", "list", "send", "receive",
                 "heartbeat", "unregister",
                 "tool", CanvasChannelPrompt.launchOperation, CanvasAgentFullAccess.grantOperation,
-                CanvasBridgeAgentProfile.profileOperation,
+                CanvasBridgeAgentProfile.profileOperation, CanvasBridgeMessageWait.operation,
             ].contains(request.operation)
                 || CanvasAgentRequest.operations.contains(request.operation)
         else {
@@ -723,6 +781,12 @@ final class CanvasLiveBridge {
         }
         if request.operation == CanvasBridgeAgentProfile.profileOperation {
             return await agentProfileAnswer(request, controller: controller)
+        }
+        if request.operation == CanvasBridgeMessageWait.operation {
+            // The `agy` message waiter: token only, with its own client id.
+            // It never changes the route's client, provider or freshness.
+            let code = await handleMessageWait(request, source: source, controller: controller)
+            return .init(code: code.rawValue)
         }
         if request.operation == "suspend" {
             guard request.provider == "codex", source.provider == "codex",
@@ -979,7 +1043,9 @@ final class CanvasLiveBridge {
             // One bounded message per IPC response. Retain the rest for later heartbeats.
             let messages = source.inbox.isEmpty ? [] : [source.inbox.removeFirst()]
             endpoints[request.token] = source
-            return .init(messages: messages)
+            guard messages.isEmpty, receiveAsksForWaiter(token: request.token, source: source)
+            else { return .init(messages: messages) }
+            return .init(code: CanvasBridgeMessageWait.armCode)
         case "send":
             guard let text = request.text, !text.isEmpty, text.utf8.count <= 16_384,
                 let destination = request.destination, !destination.isEmpty,
@@ -1678,6 +1744,7 @@ final class CanvasLiveBridge {
             for token in tokens.subtracting(armedTokens) { messageNotes.arm(token) }
         }
         armedTokens = tokens
+        syncMessageWaiters(waiting: waiting)
         guard waiting != antigravityWaiting else { return }
         let changed = Set(waiting.keys).union(antigravityWaiting.keys).filter {
             waiting[$0] != antigravityWaiting[$0]
@@ -1691,6 +1758,341 @@ final class CanvasLiveBridge {
     }
 }
 
+// MARK: - Antigravity message waiter
+
+extension CanvasLiveBridge {
+    private typealias WaitCode = CanvasBridgeMessageWait.Code
+
+    /// True while a waiter is registered for the terminal: a request is
+    /// held, or the last one came less than `freshSeconds` ago.
+    func hasMessageWaiter(controllerID: UUID) -> Bool {
+        messageWaiterControllers.contains(controllerID)
+    }
+
+    /// True while a waiter is registered, or the last one woke with
+    /// `messages` less than `seconds` ago. The nudge holds its typed line
+    /// back then.
+    func messageWaiterHolds(controllerID: UUID, within seconds: TimeInterval) -> Bool {
+        if hasMessageWaiter(controllerID: controllerID) { return true }
+        guard let woke = waiterWoke[controllerID] else { return false }
+        return now().timeIntervalSince(woke) < seconds
+    }
+
+    /// True while a waiter is registered, or the last one ended less than
+    /// `freshSeconds` ago. The nudge then reads a leftover OSC `working` by
+    /// the hook session.
+    func messageWaiterRecent(controllerID: UUID) -> Bool {
+        if hasMessageWaiter(controllerID: controllerID) { return true }
+        guard let ended = waiterEnded[controllerID] else { return false }
+        return now().timeIntervalSince(ended) < CanvasBridgeMessageWait.freshSeconds
+    }
+
+    private func isRegistered(_ waiter: MessageWaiter, at date: Date) -> Bool {
+        waiter.final == nil
+            && (waiter.pending != nil
+                || date.timeIntervalSince(waiter.lastRequest) < CanvasBridgeMessageWait.freshSeconds)
+    }
+
+    private func hasRegisteredWaiter(token: String, at date: Date) -> Bool {
+        messageWaiters[token].map { isRegistered($0, at: date) } ?? false
+    }
+
+    /// `stop_no_link` when the terminal has no message link, `stop_paused`
+    /// when each of its links is paused, else `nil`.
+    private func waitLinkStop(_ controllerID: UUID) -> WaitCode? {
+        guard let place = location(of: controllerID) else { return .stopNoLink }
+        let links = place.board.connections.filter {
+            $0.behavior == .session && ($0.from == place.card.id || $0.to == place.card.id)
+        }
+        guard !links.isEmpty else { return .stopNoLink }
+        guard links.contains(where: { isEnabled($0.id, in: place.board) }) else {
+            return .stopPaused
+        }
+        return nil
+    }
+
+    /// One `wait_messages` request. The waiter may wait only on the route
+    /// of its own token; the answer is a fixed word.
+    private func handleMessageWait(
+        _ request: CanvasBridgeRequest, source: Endpoint, controller: WorkspaceTerminalController
+    ) async -> WaitCode {
+        let token = request.token
+        let current = now()
+        // A waiter that the bridge ended between two requests gets its word.
+        if let existing = messageWaiters[token], existing.clientID == request.clientID,
+            let final = existing.final
+        {
+            dropWaiter(token)
+            return final
+        }
+        guard source.provider == "agy", let agentClientID = source.clientID, !source.suspended,
+            current.timeIntervalSince(source.lastSeen) < Self.routeFreshness
+        else { return .stopNotAgent }
+        if let stop = waitLinkStop(controller.id) { return stop }
+        if let existing = messageWaiters[token], existing.clientID != request.clientID {
+            guard !isRegistered(existing, at: current) else { return .stopOtherWaiter }
+            // The old waiter went quiet; its freshness timer did not run yet.
+            expireWaiter(token)
+            dropWaiter(token)
+        }
+        if let existing = messageWaiters[token], existing.agentClientID != agentClientID {
+            // A new tool server owns the route: this waiter belongs to the old one.
+            endWaiter(token, .stopNotAgent)
+            dropWaiter(token)
+            return .stopNotAgent
+        }
+        let isNew = messageWaiters[token] == nil
+        if isNew {
+            let others = messageWaiters.count {
+                $0.key != token && isRegistered($0.value, at: current)
+            }
+            guard others < CanvasBridgeMessageWait.maximumWaiters else { return .stopOtherWaiter }
+        }
+        if antigravityWaiting[controller.id, default: 0] > 0 {
+            if isNew {
+                noteWaiterEnded(token: token, controllerID: controller.id, code: .messages)
+            } else {
+                endWaiter(token, .messages)
+                dropWaiter(token)
+            }
+            syncAntigravityMessages()
+            return .messages
+        }
+        // The same waiter never holds two requests: answer the older one.
+        if let older = messageWaiters[token]?.pending {
+            messageWaiters[token]?.pending = nil
+            older.continuation.resume(returning: .none)
+        }
+        let holdID = UUID()
+        let code = await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<WaitCode, Never>) in
+                var waiter =
+                    messageWaiters[token]
+                    ?? MessageWaiter(
+                        clientID: request.clientID, agentClientID: agentClientID,
+                        controllerID: controller.id, registeredAt: current, lastRequest: current)
+                waiter.lastRequest = current
+                waiter.pending = (holdID, continuation)
+                waiter.timer?.cancel()
+                waiter.timer = schedule(CanvasBridgeMessageWait.holdSeconds) { [weak self] in
+                    self?.holdEnded(token, holdID)
+                }
+                messageWaiters[token] = waiter
+                if isNew {
+                    linkLog("message_wait \(controller.id.uuidString) waiter_registered")
+                    noteWaiterChange(controller.id)
+                    // The arm marker goes: a waiter is registered now.
+                    syncAntigravityMessages()
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.holdEnded(token, holdID) }
+        }
+        return code
+    }
+
+    /// Removes a waiter entry and its timer. It resumes nothing: callers
+    /// end a held request first.
+    private func dropWaiter(_ token: String) {
+        messageWaiters.removeValue(forKey: token)?.timer?.cancel()
+    }
+
+    /// The hold of one request ended (its timer, or its task was cancelled):
+    /// answer `none`. The waiter stays registered for `freshSeconds` after
+    /// that request.
+    private func holdEnded(_ token: String, _ holdID: UUID) {
+        guard var waiter = messageWaiters[token], let pending = waiter.pending,
+            pending.id == holdID
+        else { return }
+        waiter.pending = nil
+        waiter.timer?.cancel()
+        let left =
+            CanvasBridgeMessageWait.freshSeconds - now().timeIntervalSince(waiter.lastRequest)
+        waiter.timer = schedule(max(left, 0.5)) { [weak self] in self?.expireWaiter(token) }
+        messageWaiters[token] = waiter
+        pending.continuation.resume(returning: .none)
+    }
+
+    /// The freshness timer: a waiter that sent no request for
+    /// `freshSeconds` is lost (a kill, `/clear`, a compaction). An entry
+    /// that already has its final word is only removed.
+    private func expireWaiter(_ token: String) {
+        guard let waiter = messageWaiters[token], waiter.pending == nil else { return }
+        if waiter.final != nil {
+            messageWaiters[token] = nil
+            return
+        }
+        let current = now()
+        let quiet = current.timeIntervalSince(waiter.lastRequest)
+        guard quiet >= CanvasBridgeMessageWait.freshSeconds else {
+            messageWaiters[token]?.timer = schedule(CanvasBridgeMessageWait.freshSeconds - quiet) {
+                [weak self] in self?.expireWaiter(token)
+            }
+            return
+        }
+        messageWaiters[token] = nil
+        let id = waiter.controllerID
+        waiterEnded[id] = current
+        // A waiter that reached its own time limit ended normally.
+        let age = current.timeIntervalSince(waiter.registeredAt)
+        if age >= CanvasBridgeMessageWait.totalLimit - 60 {
+            waitBudgets[token]?.noteNormalEnd()
+            linkLog("message_wait \(id.uuidString) waiter_timeout")
+        } else {
+            var budget = waitBudgets[token] ?? .init()
+            let typedOnly = budget.noteLoss(at: current, agentClientID: waiter.agentClientID)
+            waitBudgets[token] = budget
+            linkLog("message_wait \(id.uuidString) waiter_lost")
+            if typedOnly { linkLog("message_wait \(id.uuidString) typed_line_only") }
+        }
+        noteWaiterChange(id)
+        syncAntigravityMessages()
+    }
+
+    /// Gives a registered waiter its final word: at once when a request is
+    /// held, else at its next request. The caller syncs.
+    private func endWaiter(_ token: String, _ code: WaitCode) {
+        guard var waiter = messageWaiters[token], waiter.final == nil else { return }
+        waiter.timer?.cancel()
+        if let pending = waiter.pending {
+            messageWaiters[token] = nil
+            pending.continuation.resume(returning: code)
+        } else {
+            waiter.final = code
+            waiter.timer = schedule(CanvasBridgeMessageWait.freshSeconds) { [weak self] in
+                self?.expireWaiter(token)
+            }
+            messageWaiters[token] = waiter
+        }
+        noteWaiterEnded(token: token, controllerID: waiter.controllerID, code: code)
+    }
+
+    /// Records a normal end: the times, the budget and one log word.
+    private func noteWaiterEnded(token: String, controllerID: UUID, code: WaitCode) {
+        let current = now()
+        waiterEnded[controllerID] = current
+        if code == .messages {
+            waiterWoke[controllerID] = current
+            waitBudgets[token]?.noteNormalEnd()
+            linkLog("message_wait \(controllerID.uuidString) waiter_woke")
+        } else {
+            linkLog("message_wait \(controllerID.uuidString) waiter_stopped \(code.rawValue)")
+        }
+        noteWaiterChange(controllerID)
+    }
+
+    /// Updates the observed set and tells the nudge and the activity store
+    /// on the next main-actor turn.
+    private func noteWaiterChange(_ controllerID: UUID) {
+        let current = now()
+        let registered = Set(
+            messageWaiters.values.filter { isRegistered($0, at: current) }.map(\.controllerID))
+        if registered != messageWaiterControllers { messageWaiterControllers = registered }
+        guard let report = onMessageWaiterChanged else { return }
+        Task { @MainActor in report(controllerID) }
+    }
+
+    /// Part of `syncAntigravityMessages`: ends the waiters whose route
+    /// changed (a message waits, a paused or removed link, a new or gone
+    /// tool server), then writes or deletes the arm markers.
+    private func syncMessageWaiters(waiting: [UUID: Int]) {
+        for (token, waiter) in messageWaiters where waiter.final == nil {
+            let endpoint = endpoints[token]
+            var code: WaitCode?
+            if let endpoint, let controller = endpoint.controller,
+                controller.generation == endpoint.generation, !endpoint.suspended,
+                endpoint.provider == "agy", endpoint.clientID == waiter.agentClientID
+            {
+                if let stop = waitLinkStop(controller.id) {
+                    code = stop
+                } else if waiter.pending != nil, waiting[controller.id, default: 0] > 0 {
+                    code = .messages
+                }
+            } else {
+                code = .stopNotAgent
+            }
+            if let code { endWaiter(token, code) }
+        }
+        syncWaitMarkers()
+    }
+
+    /// The `agy` routes that Rafu may ask for a waiter: a connected `agy`
+    /// tool server on a live link, with no registered waiter.
+    private func armableWaitRoutes(at date: Date) -> [String: String] {
+        var routes: [String: String] = [:]
+        for (token, endpoint) in endpoints {
+            guard endpoint.provider == "agy", let client = endpoint.clientID,
+                !endpoint.suspended,
+                date.timeIntervalSince(endpoint.lastSeen) < Self.routeFreshness,
+                let controller = endpoint.controller,
+                controller.generation == endpoint.generation,
+                !hasRegisteredWaiter(token: token, at: date),
+                waitLinkStop(controller.id) == nil
+            else { continue }
+            routes[token] = client
+        }
+        return routes
+    }
+
+    /// Writes the arm marker of each armable route inside its budget, and
+    /// deletes the marker of each route that is no longer armable (a
+    /// waiter registered, a paused link, a gone agent).
+    private func syncWaitMarkers() {
+        waitBudgets = waitBudgets.filter { endpoints[$0.key] != nil }
+        guard let messageNotes, CanvasBridgeMessageWait.armsWaiter else { return }
+        let current = now()
+        let routes = armableWaitRoutes(at: current)
+        for token in waitMarkers where routes[token] == nil {
+            messageNotes.clearWait(token)
+            waitMarkers.remove(token)
+        }
+        armRefused = armRefused.filter { routes[$0] != nil }
+        for (token, client) in routes {
+            var budget = waitBudgets[token] ?? .init()
+            budget.noteAgent(client)
+            defer { waitBudgets[token] = budget }
+            if budget.isTypedOnly(agentClientID: client), waitMarkers.remove(token) != nil {
+                // Two early losses: this tool server gets the typed line only.
+                messageNotes.clearWait(token)
+            }
+            guard budget.permitsArm(at: current, agentClientID: client) else {
+                if !waitMarkers.contains(token), armRefused.insert(token).inserted,
+                    let id = endpoints[token]?.controller?.id
+                {
+                    linkLog("message_wait \(id.uuidString) arm_refused_budget")
+                }
+                continue
+            }
+            budget.noteArm(at: current)
+            waitMarkers.insert(token)
+            armRefused.remove(token)
+            messageNotes.armWait(token)
+        }
+    }
+
+    /// Whether an empty `receive` of an `agy` route asks for a waiter (the
+    /// `arm` code). A written arm marker moves to this answer (it is the same
+    /// request, not a second one); else the budget decides.
+    private func receiveAsksForWaiter(token: String, source: Endpoint) -> Bool {
+        guard let messageNotes, CanvasBridgeMessageWait.armsWaiter, source.provider == "agy",
+            let client = source.clientID
+        else { return false }
+        let current = now()
+        guard armableWaitRoutes(at: current)[token] != nil else { return false }
+        var budget = waitBudgets[token] ?? .init()
+        budget.noteAgent(client)
+        defer { waitBudgets[token] = budget }
+        guard !budget.isTypedOnly(agentClientID: client) else { return false }
+        if waitMarkers.remove(token) != nil {
+            messageNotes.clearWait(token)
+            return true
+        }
+        guard budget.permitsArm(at: current, agentClientID: client) else { return false }
+        budget.noteArm(at: current)
+        return true
+    }
+}
+
 /// Writes and deletes the Antigravity message markers off the main actor,
 /// in call order, on one serial queue. Each call is one bounded file-system
 /// call (`AntigravityMessageNote`); the main actor never waits for it.
@@ -1698,6 +2100,9 @@ nonisolated struct CanvasMessageNoteWriter: Sendable {
     let arm: @Sendable (String) -> Void
     let clear: @Sendable (String) -> Void
     let clearAll: @Sendable () -> Void
+    /// The arm marker that asks `agy` to start its message waiter.
+    var armWait: @Sendable (String) -> Void = { _ in }
+    var clearWait: @Sendable (String) -> Void = { _ in }
 
     static func live(_ note: AntigravityMessageNote) -> CanvasMessageNoteWriter {
         let queue = DispatchQueue(
@@ -1705,6 +2110,8 @@ nonisolated struct CanvasMessageNoteWriter: Sendable {
         return CanvasMessageNoteWriter(
             arm: { token in queue.async { note.arm(token: token) } },
             clear: { token in queue.async { note.clear(token: token) } },
-            clearAll: { queue.async { note.clearAll() } })
+            clearAll: { queue.async { note.clearAll() } },
+            armWait: { token in queue.async { note.armWait(token: token) } },
+            clearWait: { token in queue.async { note.clearWait(token: token) } })
     }
 }

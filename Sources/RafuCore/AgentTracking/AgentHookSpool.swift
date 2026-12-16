@@ -80,6 +80,15 @@ public struct AgentTrackingPaths: Equatable, Sendable {
             .appending(path: "messages-antigravity", directoryHint: .isDirectory)
     }
 
+    /// `AgentTracking/wait-antigravity/`: one empty arm marker for each
+    /// Ensemble terminal whose Antigravity agent has no message waiter
+    /// (`rafu-wait-messages`). Same rules as `antigravityMessageNotes`; the
+    /// `Stop` hook helper deletes it once and asks `agy` to start a waiter.
+    public static func antigravityWaitNotesDirectory(forSpool spool: URL) -> URL {
+        spool.deletingLastPathComponent()
+            .appending(path: "wait-antigravity", directoryHint: .isDirectory)
+    }
+
     /// The app identity whose Application Support folder holds `spool`
     /// (`…/Rafu Lightning/AgentTracking/spool` is Rafu Lightning). Every
     /// other path reads as the release app. The hook helper uses it to name

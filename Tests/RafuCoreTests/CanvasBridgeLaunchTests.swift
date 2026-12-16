@@ -162,6 +162,24 @@ struct CanvasBridgeLaunchTests {
         }
     }
 
+    @Test func waitShimRunsTheHiddenWaitModeAndIsARafuWrapper() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let script = CanvasBridgeLaunch.waitShimScript
+        #expect(script == "#!/bin/sh\nexec \"$RAFU_CANVAS_BRIDGE_CLI\" _canvas-wait-messages")
+        // No argument reaches the waiter.
+        #expect(!script.contains("$@"))
+        #expect(
+            CanvasBridgeLaunch.shims.map(\.name) == [
+                "claude", "codex", "agy", "grok", "rafu-wait-messages",
+            ])
+        let file = fixture.root.appendingPathComponent("rafu-wait-messages")
+        for text in [script, script + "\n"] {
+            try Fixture.writeExecutable(text, at: file)
+            #expect(CanvasBridgeLaunch.isRafuWrapper(file))
+        }
+    }
+
     @Test func wrapperScriptIsRecognizedWithAndWithoutTrailingNewline() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

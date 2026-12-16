@@ -46,18 +46,28 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
         }
     }
 
+    /// The inbox rule that Antigravity and Grok Build share. A constant, so
+    /// no peer text enters it.
+    static let pullInboxGuidance =
+        "Messages wait until you call receive_messages (one per call; repeat until none waits). Call it when told one waits (at a turn end) and before you end a peer's task. Never poll."
+
     /// An Antigravity client has no channel push: a message waits in Rafu
     /// until it calls `receive_messages`. At the end of a turn Rafu's `Stop`
-    /// hook tells it once that messages wait (`AntigravityMessageNote`). A
-    /// constant, so no peer text enters it.
+    /// hook tells it once that messages wait (`AntigravityMessageNote`), and
+    /// Rafu's waiter (`rafu-wait-messages`) wakes it when one waits; the
+    /// clause makes it start the waiter only when Rafu asks
+    /// (`CanvasBridgeMessageWait`). A shorter form of the shared rule, so the
+    /// instructions stay below 4,000 bytes. A constant, so no peer text
+    /// enters it.
     static let antigravityInboxGuidance =
-        "Messages wait until you call receive_messages (one per call; repeat until none waits). Call it when told one waits (at a turn end) and before you end a peer's task. Never poll."
+        "Messages wait until you call receive_messages, one per call until none waits: when told and before ending a peer's task. Never poll. "
+        + CanvasBridgeMessageWait.instructionClause
 
     /// A Grok Build client has no channel push either: a message waits in
     /// Rafu until it calls `receive_messages`. At the end of a turn Rafu's
-    /// `Stop` hook tells it once that messages wait (`GrokMessageNote`). The
-    /// same text as Antigravity's: the instructions stay below 4,000 bytes.
-    static let grokInboxGuidance = antigravityInboxGuidance
+    /// `Stop` hook tells it once that messages wait (`GrokMessageNote`). Grok
+    /// Build has no waiter, so it keeps the shared text unchanged.
+    static let grokInboxGuidance = pullInboxGuidance
 
     /// What an Antigravity or Grok Build client gets from `receive_messages`
     /// when no message waits.
@@ -280,8 +290,15 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
             if name == "receive_messages", Self.readsInboxByCall(provider),
                 response.error == nil
             {
-                guard let text = Self.framedMessages(response.messages) else {
+                guard var text = Self.framedMessages(response.messages) else {
                     return toolReply(id: id, text: "Ensemble response is too large.", failed: true)
+                }
+                // Rafu asks an `agy` agent with no waiter to start one, only
+                // when the inbox is empty (`CanvasBridgeMessageWait.armCode`).
+                if provider == "agy", response.messages.isEmpty,
+                    response.code == CanvasBridgeMessageWait.armCode
+                {
+                    text += " " + CanvasBridgeMessageWait.receiveArmText
                 }
                 return toolReply(id: id, text: text, failed: false)
             }

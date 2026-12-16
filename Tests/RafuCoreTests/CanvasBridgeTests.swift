@@ -830,6 +830,49 @@ private func canvasToolText(_ reply: Data) throws -> (text: String, failed: Bool
     #expect(claude.utf8.count < 4_000)
 }
 
+@Test func canvasAntigravityEmptyReceiveAsksForTheWaiterOnlyWithTheArmCode() throws {
+    let capture = CanvasExchangeCapture()
+    capture.responses.withLock {
+        $0["receive"] = CanvasBridgeResponse(code: CanvasBridgeMessageWait.armCode)
+    }
+    let agy = capture.server(provider: "agy")
+    #expect(agy.register())
+    let armed = try canvasToolText(
+        try #require(agy.handle(canvasRPC("tools/call", params: ["name": "receive_messages"]))))
+    #expect(
+        armed.text
+            == CanvasBridgeMCPServer.noMessageText + " " + CanvasBridgeMessageWait.receiveArmText)
+    #expect(armed.failed == false)
+    // Grok Build never gets the sentence.
+    let grok = capture.server(provider: "grok")
+    #expect(grok.register())
+    let plain = try canvasToolText(
+        try #require(grok.handle(canvasRPC("tools/call", params: ["name": "receive_messages"]))))
+    #expect(plain.text == CanvasBridgeMCPServer.noMessageText)
+    // With a message the code adds nothing.
+    let source = UUID().uuidString
+    capture.responses.withLock {
+        $0["receive"] = CanvasBridgeResponse(
+            messages: [.init(id: "m1", source: source, text: "hello")],
+            code: CanvasBridgeMessageWait.armCode)
+    }
+    let message = try canvasToolText(
+        try #require(agy.handle(canvasRPC("tools/call", params: ["name": "receive_messages"]))))
+    #expect(!message.text.contains("rafu-wait-messages"))
+}
+
+@Test func canvasAntigravityInstructionsNameTheWaiterOnceAndGrokTextIsUnchanged() throws {
+    let agy = try canvasInitializeInstructions(provider: "agy")
+    #expect(agy.contains(CanvasBridgeMessageWait.instructionClause))
+    #expect(agy.utf8.count < 4_000)
+    let grok = try canvasInitializeInstructions(provider: "grok")
+    #expect(!grok.contains("rafu-wait-messages"))
+    #expect(
+        CanvasBridgeMCPServer.grokInboxGuidance
+            == "Messages wait until you call receive_messages (one per call; repeat until none waits). Call it when told one waits (at a turn end) and before you end a peer's task. Never poll."
+    )
+}
+
 @Test func canvasInertServerAnswersWithNoTools() throws {
     func reply(_ data: Data) throws -> [String: Any] {
         let answer = try #require(CanvasBridgeMCPServer.inertReply(to: data))

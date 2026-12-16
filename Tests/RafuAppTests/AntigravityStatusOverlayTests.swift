@@ -88,6 +88,49 @@ struct AntigravityStatusOverlayTests {
         let working = try agySession(["UserPromptSubmit"])
         #expect(AntigravityStatusOverlay.apply(nil, to: working) == working)
     }
+
+    // MARK: A registered message waiter (`rafu-wait-messages`)
+
+    @Test("With a waiter, a leftover working reads as the finished hook session")
+    func waiterWorkingFinished() throws {
+        let finished = try agySession(["UserPromptSubmit", "Stop"])
+        let working = AntigravityTerminalStatus(state: .working)
+        #expect(AntigravityStatusOverlay.apply(working, to: finished).state == .working)
+        #expect(
+            AntigravityStatusOverlay.apply(working, to: finished, waiterHeld: true).state
+                == finished.state)
+        #expect(finished.state != .working)
+    }
+
+    @Test("With a waiter, a real turn still reads working from the hook session")
+    func waiterWorkingTurn() throws {
+        let turn = try agySession(["UserPromptSubmit"])
+        let shown = AntigravityStatusOverlay.apply(
+            AntigravityTerminalStatus(state: .working), to: turn, waiterHeld: true)
+        #expect(shown.state == .working)
+    }
+
+    @Test("With a waiter, a permission question still waits for permission")
+    func waiterBlocked() throws {
+        let finished = try agySession(["UserPromptSubmit", "Stop"])
+        let shown = AntigravityStatusOverlay.apply(approve, to: finished, waiterHeld: true)
+        #expect(shown.state == .waitingForPermission)
+        #expect(shown.notificationMessage == "Approve Bash: date > b.txt")
+    }
+
+    @Test("Grok Build has no waiter: its working status still applies")
+    func grokIgnoresWaiter() throws {
+        var ledger = AgentSessionLedger()
+        ledger.apply(
+            AgentHookEvent(
+                provider: .grok, sessionID: "g", hookEventName: "Stop", cwd: "/repo",
+                time: Date(timeIntervalSince1970: 1)))
+        let grok = try #require(ledger.sessions.first)
+        #expect(grok.state != .working)
+        let shown = AntigravityStatusOverlay.apply(
+            AntigravityTerminalStatus(state: .working, app: .grok), to: grok, waiterHeld: true)
+        #expect(shown.state == .working)
+    }
 }
 
 @MainActor

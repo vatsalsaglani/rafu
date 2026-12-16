@@ -97,10 +97,10 @@ nonisolated struct CanvasTerminalBootstrap: Sendable {
             attributes: [.posixPermissions: 0o700]
         )
         do {
-            for provider in CanvasBridgeLaunch.wrapperProviders {
-                try write(
-                    CanvasBridgeLaunch.wrapperScript(provider: provider), name: provider,
-                    directory: directory, permissions: 0o700)
+            // The agent wrappers and the `agy` message waiter
+            // (`rafu-wait-messages`).
+            for shim in CanvasBridgeLaunch.shims {
+                try write(shim.script, name: shim.name, directory: directory, permissions: 0o700)
             }
             // SwiftTerm replaces its default environment when a caller supplies one.
             // Preserve normal shell state and apply each bridge override exactly once.

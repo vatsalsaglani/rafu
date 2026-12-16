@@ -52,6 +52,19 @@ public nonisolated enum CanvasBridgeLaunch {
         "#!/bin/sh\nexec \"$RAFU_CANVAS_BRIDGE_CLI\" _canvas-agent \(provider) \"$@\""
     }
 
+    /// The exact text of the message waiter in a terminal's private folder
+    /// (`CanvasBridgeMessageWait.commandName`). The `agy` agent starts it as
+    /// a background task; it takes no arguments.
+    public static let waitShimScript =
+        "#!/bin/sh\nexec \"$RAFU_CANVAS_BRIDGE_CLI\" \(CanvasBridgeMessageWait.cliMode)"
+
+    /// Every file the terminal bootstrap writes into the private folder:
+    /// name and text. `isRafuWrapper` recognizes each one.
+    public static var shims: [(name: String, script: String)] {
+        wrapperProviders.map { ($0, wrapperScript(provider: $0)) }
+            + [(CanvasBridgeMessageWait.commandName, waitShimScript)]
+    }
+
     /// True when `environment` shows that this very process already ran the launcher.
     static func isReentry(environment: [String: String], pid: Int32) -> Bool {
         environment[launchPIDKey] == String(pid)
@@ -64,9 +77,8 @@ public nonisolated enum CanvasBridgeLaunch {
         defer { try? handle.close() }
         guard let data = try? handle.read(upToCount: 256) else { return false }
         let text = String(decoding: data, as: UTF8.self)
-        return wrapperProviders.contains { provider in
-            let script = wrapperScript(provider: provider)
-            return text == script || text == script + "\n"
+        return shims.contains { shim in
+            text == shim.script || text == shim.script + "\n"
         }
     }
 
