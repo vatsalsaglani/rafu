@@ -5,6 +5,24 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.36-beta] - 2026-12-16
+
+### Added
+
+- The Dynamic Island / Live Activity feature needs macOS 27.3 or later.
+- Settings ▸ Notch ▸ Live Activity ▸ "Name beside the mascot" sets the name in the island. Choose Off, a script (Gujarati રફૂ, Hindi रफ़ू, Bengali, Gurmukhi, Telugu, Kannada, Malayalam, Odia, Sinhala, Japanese or Korean), or a custom name of at most 2 characters.
+- Grok Build gets the Ensemble message reminder through its own local service. Rafu does not type into the terminal for it. If Rafu cannot use that service, it types the reminder as before.
+- Antigravity: Rafu can ask an idle agent to run a small wait task in the background, so that the agent wakes when an Ensemble message arrives. This is an early version. When the wait task does not run, Rafu types the reminder as before.
+
+### Changed
+
+- The island shows no name beside the mascot by default. To see રફૂ again, choose Gujarati in Settings ▸ Notch ▸ Live Activity.
+
+### Fixed
+
+- Grok Build gets Ensemble messages after a long idle time. Before, the recap that Grok shows after an idle time stopped the delivery, and Deliver did nothing.
+- A Codex link recovers when Codex goes back to the linked conversation. Before, the link could stay disconnected after Codex showed another conversation.
+
 ## [0.1.35-beta] - 2026-12-16
 
 ### Added
