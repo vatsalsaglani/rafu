@@ -141,6 +141,30 @@ private func keys(in value: Any) -> Set<String> {
             ])
     }
 
+    @Test func worstCaseQuestionSetEncodesBelowThreeThousandBytes() throws {
+        var state = worstCaseState()
+        let wide = String(repeating: "😀", count: 500)
+        state.request = RafuActivityPresentation.requestPart(
+            .init(
+                agentID: "antigravity", terminalTitle: wide, kind: .questions, text: wide,
+                terminalOnly: false, permitsAccept: true, permitsAcceptForSession: true,
+                permitsDecline: true, questionCount: 99),
+            slot: 2, showsText: true, sending: true)
+        #expect(state.request?.questionCount == 99)
+        #expect(state.request?.offersAllow == false)
+        let json = try JSONEncoder().encode(state)
+        #expect(json.count < 3_000, "worst case is \(json.count) bytes")
+        let plist = try PropertyListEncoder().encode(state)
+        #expect(plist.count < 3_000, "worst case is \(plist.count) bytes as a binary plist")
+        let decoded = try JSONDecoder().decode(RafuActivityState.self, from: json)
+        #expect(decoded == state)
+        // The count has a short key; no key names a question.
+        let object = try JSONSerialization.jsonObject(with: json)
+        let names = keys(in: object)
+        #expect(names.contains("qn"))
+        #expect(!names.contains { $0.lowercased().contains("question") })
+    }
+
     @Test func pagesWrapAtBothEnds() {
         var state = RafuActivityState(
             scene: .usage,

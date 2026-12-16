@@ -89,6 +89,26 @@ public enum RafuActivityPresentation {
         return width
     }
 
+    /// `oneLine(text, limit: cells)`, then cut again until it is at most
+    /// `cells` wide by `displayWidth` (the last character `…` when cut). For
+    /// text the card must draw on few lines whatever its script: 120 CJK
+    /// characters are 240 cells, so they are cut to about 60.
+    public static func oneLine(_ text: String, cells: Int) -> Line {
+        let cells = max(cells, 1)
+        let line = oneLine(text, limit: cells)
+        guard displayWidth(line.text) > cells else { return line }
+        var cut = ""
+        var width = 0
+        let budget = cells - displayWidth(ellipsis)
+        for character in line.text {
+            let size = displayWidth(String(character))
+            guard width + size <= budget else { break }
+            cut.append(character)
+            width += size
+        }
+        return Line(text: cut.trimmingCharacters(in: .whitespaces) + ellipsis, isWhole: false)
+    }
+
     /// `true` when `line` may give Allow: the whole request, and at most
     /// `summaryLimit` cells wide by `displayWidth`, so the expanded card
     /// (at most about three lines of the 11 pt monospaced font in 344 pt)
@@ -169,11 +189,13 @@ public enum RafuActivityPresentation {
         public var permitsAccept: Bool
         public var permitsAcceptForSession: Bool
         public var permitsDecline: Bool
+        /// The number of questions of a `questions` request.
+        public var questionCount: Int?
 
         public init(
             agentID: String, terminalTitle: String, kind: RafuActivityState.RequestPart.Kind,
             text: String?, terminalOnly: Bool, permitsAccept: Bool,
-            permitsAcceptForSession: Bool, permitsDecline: Bool
+            permitsAcceptForSession: Bool, permitsDecline: Bool, questionCount: Int? = nil
         ) {
             self.agentID = agentID
             self.terminalTitle = terminalTitle
@@ -183,6 +205,7 @@ public enum RafuActivityPresentation {
             self.permitsAccept = permitsAccept
             self.permitsAcceptForSession = permitsAcceptForSession
             self.permitsDecline = permitsDecline
+            self.questionCount = questionCount
         }
     }
 
@@ -199,6 +222,10 @@ public enum RafuActivityPresentation {
     /// - `showsText` off: no summary in the state, and no Allow.
     /// - `allowsAnswers` off (the slot rule: a different request used this
     ///   slot a short time ago): no answer button, "Open Rafu" only.
+    /// - A question set: never an answer button. Its line (the first
+    ///   question's header and text) is cut to `summaryLimit` display cells
+    ///   (`oneLine(_:cells:)`), and its count is kept also with `showsText`
+    ///   off.
     public static func requestPart(
         _ facts: RequestFacts, slot: Int, showsText: Bool, sending: Bool = false,
         allowsAnswers: Bool = true
@@ -207,7 +234,11 @@ public enum RafuActivityPresentation {
         let answerable =
             allowsAnswers && !facts.terminalOnly && facts.kind.canHaveButtons
             && (facts.permitsAccept || facts.permitsDecline)
-        let line = oneLine(facts.text ?? "", limit: summaryLimit)
+        let isQuestions = facts.kind == .questions
+        let line =
+            isQuestions
+            ? oneLine(facts.text ?? "", cells: summaryLimit)
+            : oneLine(facts.text ?? "", limit: summaryLimit)
         let summary = showsText && !line.text.isEmpty ? line.text : nil
         let offersAllow =
             answerable && facts.permitsAccept && summary != nil && isWholeSummary(line)
@@ -220,7 +251,8 @@ public enum RafuActivityPresentation {
             offersDeny: answerable && facts.permitsDecline,
             offersAllow: offersAllow,
             offersSession: offersAllow && facts.permitsAcceptForSession,
-            sending: sending)
+            sending: sending,
+            questionCount: isQuestions ? max(facts.questionCount ?? 1, 1) : nil)
     }
 
     /// The card heading: the same words as the companion's request rows.
@@ -230,8 +262,30 @@ public enum RafuActivityPresentation {
         case .fileChange: "Apply file changes"
         case .permissions: "Grant permissions"
         case .toolCall: "Use MCP tool"
+        case .questions: "Answer questions"
         case .needsYou: "Needs you"
         }
+    }
+
+    /// The card heading of `part`: as `requestTitle(_:)`, but "Answer a
+    /// question" for a set of one question (the words of the Up next row).
+    public static func requestTitle(for part: RafuActivityState.RequestPart) -> String {
+        part.kind == .questions && part.questionCount == 1
+            ? "Answer a question" : requestTitle(part.kind)
+    }
+
+    /// "1 question", "3 questions", or `nil` for a request that is not a
+    /// question set.
+    public static func questionCountText(_ part: RafuActivityState.RequestPart) -> String? {
+        guard part.kind == .questions else { return nil }
+        let count = max(part.questionCount ?? 1, 1)
+        return count == 1 ? "1 question" : "\(count) questions"
+    }
+
+    /// The words of the pill that opens Rafu's Up next: "Answer" for a
+    /// question set, else "Open Rafu". Both open the same link.
+    public static func openButtonTitle(for part: RafuActivityState.RequestPart) -> String {
+        part.kind == .questions ? "Answer" : "Open Rafu"
     }
 
     /// The sentence the card shows without the request text:
@@ -243,6 +297,9 @@ public enum RafuActivityPresentation {
         case .fileChange: "\(name) asks to change files"
         case .permissions: "\(name) asks for permissions"
         case .toolCall: "\(name) asks to use a tool"
+        case .questions:
+            (part.questionCount ?? 1) > 1
+                ? "\(name) asks \(part.questionCount ?? 1) questions" : "\(name) asks a question"
         case .needsYou: "\(name) needs you"
         }
     }
@@ -399,7 +456,7 @@ public enum RafuActivityPresentation {
     public static func requestAlert(_ part: RafuActivityState.RequestPart) -> RafuActivityAlert {
         let body =
             part.terminalTitle.isEmpty
-            ? requestTitle(part.kind) : "\(requestTitle(part.kind)) · \(part.terminalTitle)"
+            ? requestTitle(for: part) : "\(requestTitle(for: part)) · \(part.terminalTitle)"
         return RafuActivityAlert(title: "\(agentName(forID: part.agentID)) needs you", body: body)
     }
 
@@ -441,8 +498,11 @@ public enum RafuActivityPresentation {
     ) -> String {
         var sentences = ["\(agentName(forID: part.agentID)) needs you"]
         if !part.terminalTitle.isEmpty { sentences[0] += " in \(part.terminalTitle)" }
-        if let summary = part.summary {
-            sentences.append("\(requestTitle(part.kind)): \(summary)")
+        if let summary = part.summary, part.kind == .questions {
+            // "Claude Code asks 3 questions: Next work · What should I ...?"
+            sentences.append("\(requestHeadline(part)): \(summary)")
+        } else if let summary = part.summary {
+            sentences.append("\(requestTitle(for: part)): \(summary)")
         } else {
             sentences.append(requestHeadline(part))
         }

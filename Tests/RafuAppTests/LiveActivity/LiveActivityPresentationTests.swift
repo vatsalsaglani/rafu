@@ -211,6 +211,72 @@ private func facts(
         #expect(!emoji.offersAllow)
     }
 
+    @Test func questionSetsShowTheFirstQuestionAndOnlyAnswer() {
+        let questions = Presentation.RequestFacts(
+            agentID: "claudeCode", terminalTitle: "rafu · main", kind: .questions,
+            text: "Next work · What should I work on next?", terminalOnly: false,
+            permitsAccept: true, permitsAcceptForSession: true, permitsDecline: true,
+            questionCount: 3)
+        let part = Presentation.requestPart(questions, slot: 0, showsText: true)
+        #expect(part.kind == .questions)
+        #expect(part.summary == "Next work · What should I work on next?")
+        #expect(part.questionCount == 3)
+        // Allow stays impossible for questions, whatever the request permits.
+        #expect(!part.offersAllow && !part.offersSession && !part.offersDeny)
+        let buttons = Presentation.requestButtons(for: part, showsControls: true)
+        #expect(buttons == .init(deny: false, allowForSession: false, allow: false, openRafu: true))
+        #expect(Presentation.openButtonTitle(for: part) == "Answer")
+        #expect(Presentation.requestTitle(for: part) == "Answer questions")
+        #expect(Presentation.questionCountText(part) == "3 questions")
+        #expect(Presentation.requestHeadline(part) == "Claude Code asks 3 questions")
+
+        var one = questions
+        one.questionCount = 1
+        let single = Presentation.requestPart(one, slot: 0, showsText: true)
+        #expect(Presentation.questionCountText(single) == "1 question")
+        #expect(Presentation.requestTitle(for: single) == "Answer a question")
+
+        // Other kinds keep "Open Rafu" and carry no count.
+        let plan = Presentation.requestPart(facts(kind: .needsYou), slot: 0, showsText: true)
+        #expect(Presentation.openButtonTitle(for: plan) == "Open Rafu")
+        #expect(Presentation.questionCountText(plan) == nil)
+        #expect(plan.questionCount == nil)
+        #expect(Presentation.requestTitle(for: plan) == "Needs you")
+    }
+
+    @Test func questionTextOffKeepsOnlyTheCount() {
+        let part = Presentation.requestPart(
+            Presentation.RequestFacts(
+                agentID: "codex", terminalTitle: "", kind: .questions,
+                text: "Next work · What should I work on next?", terminalOnly: false,
+                permitsAccept: false, permitsAcceptForSession: false, permitsDecline: false,
+                questionCount: 2),
+            slot: 0, showsText: false)
+        #expect(part.summary == nil)
+        #expect(part.questionCount == 2)
+        #expect(Presentation.questionCountText(part) == "2 questions")
+    }
+
+    @Test func questionTextIsCutAtOneHundredTwentyCells() {
+        func part(_ text: String) -> RafuActivityState.RequestPart {
+            Presentation.requestPart(
+                Presentation.RequestFacts(
+                    agentID: "claudeCode", terminalTitle: "", kind: .questions, text: text,
+                    terminalOnly: false, permitsAccept: false, permitsAcceptForSession: false,
+                    permitsDecline: false, questionCount: 1),
+                slot: 0, showsText: true)
+        }
+        let exact = String(repeating: "a", count: 120)
+        #expect(part(exact).summary == exact)
+        let long = part(String(repeating: "a", count: 200)).summary ?? ""
+        #expect(long == String(repeating: "a", count: 119) + "…")
+        // 61 wide characters are 122 cells: cut to 59 of them and "…".
+        let wide = part(String(repeating: "日", count: 61)).summary ?? ""
+        #expect(wide == String(repeating: "日", count: 59) + "…")
+        #expect(Presentation.displayWidth(wide) <= Presentation.summaryLimit)
+        #expect(part("Pick\nsecond line").summary == "Pick")
+    }
+
     @Test func slotIsKeptInRangeAndTheTitleIsCut() {
         let part = Presentation.requestPart(
             facts(title: String(repeating: "t", count: 90) + "\nsecond"), slot: 5,
@@ -315,6 +381,25 @@ private func facts(
             Presentation.finishedAlert(agentID: "codex", terminalTitle: "rafu · tests")
                 == .init(title: "Codex finished", body: "rafu · tests"))
         #expect(Presentation.summaryReadyAlert == .init(title: "Meeting summary ready", body: ""))
+    }
+
+    @Test func questionAlertAndSpokenLabelUseTheQuestionWords() {
+        let part = Presentation.requestPart(
+            Presentation.RequestFacts(
+                agentID: "claudeCode", terminalTitle: "rafu · main", kind: .questions,
+                text: "Next work · What should I work on next?", terminalOnly: false,
+                permitsAccept: false, permitsAcceptForSession: false, permitsDecline: false,
+                questionCount: 3),
+            slot: 0, showsText: true)
+        #expect(
+            Presentation.requestAlert(part)
+                == .init(title: "Claude Code needs you", body: "Answer questions · rafu · main"))
+        #expect(
+            Presentation.accessibilityLabel(
+                for: state(.request, request: part), now: presentationNow)
+                == "Claude Code needs you in rafu · main. Claude Code asks 3 questions: Next work · What should I work on next?"
+        )
+        #expect(Presentation.compactText(for: state(.request, request: part)) == "Needs you")
     }
 
     @Test func spokenLabels() {
