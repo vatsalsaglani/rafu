@@ -6,7 +6,17 @@ import Vision
 
 @testable import RafuApp
 
-@Suite("Editor tab visibility presentation")
+// These tests read the drawn tab titles back with Vision text recognition.
+// On the hosted `xcode-27` GitHub image (a macOS 27.0 virtual machine) every
+// test failed with "Caught error: .nilError" from the recognition step, while
+// they pass on a Mac and on the `macos-26` image (2026-12-16). The suite runs
+// only when one small recognition works here, so a machine without text
+// recognition skips it and every other machine still checks it.
+@Suite(
+    "Editor tab visibility presentation",
+    .enabled(
+        if: TextRecognitionProbe.works,
+        "Vision text recognition does not work on this machine"))
 @MainActor
 struct EditorTabVisibilityPresentationTests {
     @Test("One file tab has a visible runtime title")
@@ -188,4 +198,36 @@ private final class EditorTabVisibilityFixture {
         session.terminal.shutdownAll()
         try? FileManager.default.removeItem(at: directory)
     }
+}
+
+/// One text recognition of a small drawn word. `works` is `false` when
+/// Vision throws or reads nothing, as on the hosted macOS 27 image.
+enum TextRecognitionProbe {
+    static let works: Bool = {
+        let size = NSSize(width: 240, height: 80)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            ("Rafu" as NSString).draw(
+                at: NSPoint(x: 20, y: 16),
+                withAttributes: [
+                    .font: NSFont.systemFont(ofSize: 40, weight: .bold),
+                    .foregroundColor: NSColor.black,
+                ])
+            return true
+        }
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        else { return false }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        do {
+            try VNImageRequestHandler(cgImage: cgImage).perform([request])
+        } catch {
+            return false
+        }
+        return (request.results ?? []).contains {
+            $0.topCandidates(1).first?.string.contains("Rafu") == true
+        }
+    }()
 }
