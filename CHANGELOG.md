@@ -9,7 +9,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Added
 
-- Rafu shows in the Dynamic Island of your Mac as a Live Activity. The Dynamic Island / Live Activity feature needs macOS 27.3 or later.
+- The Dynamic Island / Live Activity feature needs macOS 27.3 or later.
+- Rafu shows in the Dynamic Island of your Mac as a Live Activity.
 - The island shows one of four states: an agent request, a meeting recording, agent activity, or usage. Settings ▸ Live Activity sets which states show and their order.
 - Answer an agent request from the island with Allow or Deny, when the island can show the full request. For a question set, the island shows the first question and an Answer button that opens Up next.
 - Pause or stop a meeting recording from the island.
