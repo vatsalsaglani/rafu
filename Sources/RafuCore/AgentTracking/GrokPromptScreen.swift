@@ -1,8 +1,9 @@
 import Foundation
 
 /// Reads whether Grok Build's (`grok`) screen shows its idle prompt with an
-/// empty input row and no card, menu, picker, pane or dialog. Pure, so it is
-/// tested on screen captures.
+/// empty input row and no card, menu, picker, pane or dialog, or the known
+/// "keyboard focus in the scrollback" screen. Pure, so it is tested on
+/// screen captures.
 ///
 /// The rule (pty captures of `grok` 2.0.13 at 40 to 100 columns, 2026-12-07:
 /// the welcome screen, the end of a turn and of a cancelled turn in the
@@ -39,33 +40,85 @@ import Foundation
 /// vim keys (only a setting in `~/.grok/config.toml` turns them on), and
 /// other `grok` versions. The frame row's model and mode words are not read:
 /// they differ by mode.
+///
+/// **Scrollback focus** (`Verdict.scrollbackFocus`). Rules 1 and 2 hold, the
+/// input row is exactly `│ ❯ Build anything` + spaces + `│`, and under the
+/// frame there are only blank rows and exactly one hint row whose parts are
+/// exactly `Ctrl+e:expand thinking` and `Space:prompt`, or those two and then
+/// `Ctrl+l:add to chat` and `Ctrl+x:shortcuts` (captures at 60, 70 and 100
+/// columns). `grok` 2.0.21 shows the same bottom rows after its automatic
+/// idle session recap (`◆ Recap`), which moves the focus to the scrollback.
+/// The recap row is not read: only a screenshot of it exists, and the bottom
+/// rows are the proven part. Space moves the focus back to the prompt
+/// (captured for 2.0.13; not proven after a recap).
 public nonisolated enum GrokPromptScreen {
+    /// What a Grok screen shows.
+    public enum Verdict: Sendable, Equatable {
+        /// The idle prompt with an empty input row (rules 1 to 4).
+        case idle
+        /// Keyboard focus in the scrollback, with the `Build anything`
+        /// placeholder; Space moves the focus back to the prompt.
+        case scrollbackFocus
+        /// Any other screen, or an unknown one.
+        case other
+    }
+
     /// The first hint of the idle hint row.
     public static let idleHint = "Shift+Tab:mode"
     /// The hints of the idle hint row, in order, and nothing else.
     static let idleHints = [idleHint, "Ctrl+x:shortcuts"]
+    /// The placeholder of the input row while the focus is in the scrollback.
+    static let scrollbackPlaceholder = "❯ Build anything"
+    /// The hint rows of scrollback focus, in order, and nothing else.
+    static let scrollbackHints: [[String]] = [
+        ["Ctrl+e:expand thinking", "Space:prompt"],
+        ["Ctrl+e:expand thinking", "Space:prompt", "Ctrl+l:add to chat", "Ctrl+x:shortcuts"],
+    ]
 
     /// `true` only when every rule above holds. An empty screen is `false`.
     public static func showsIdlePrompt(_ lines: [String]) -> Bool {
+        classify(lines) == .idle
+    }
+
+    /// `true` only for the scrollback focus screen described above.
+    public static func showsScrollbackFocus(_ lines: [String]) -> Bool {
+        classify(lines) == .scrollbackFocus
+    }
+
+    /// The verdict for one screen. An empty or unknown screen is `.other`.
+    public static func classify(_ lines: [String]) -> Verdict {
         let rows = lines.map { $0.trimmingCharacters(in: .whitespaces) }
-        if rows.contains(where: { $0.hasPrefix("┃") || $0.hasSuffix("[stop]") }) { return false }
+        if rows.contains(where: { $0.hasPrefix("┃") || $0.hasSuffix("[stop]") }) { return .other }
         guard let top = rows.lastIndex(where: { $0.hasPrefix("╭") && $0.hasSuffix("╮") }),
             top + 2 < rows.count
-        else { return false }
-        guard isEmptyInputRow(rows[top + 1]) else { return false }
+        else { return .other }
         let bottom = rows[top + 2]
-        guard bottom.hasPrefix("╰─"), bottom.hasSuffix("─╯") else { return false }
+        guard bottom.hasPrefix("╰─"), bottom.hasSuffix("─╯") else { return .other }
         let below = rows[(top + 3)...].filter { !$0.isEmpty }
-        guard below.count <= 1 else { return false }
-        guard let hint = below.first else { return true }
-        return isBracketTag(hint) || isIdleHint(hint) || isVersionRow(hint)
+        let input = rows[top + 1]
+        if isEmptyInputRow(input) {
+            guard below.count <= 1 else { return .other }
+            guard let hint = below.first else { return .idle }
+            return isBracketTag(hint) || isIdleHint(hint) || isVersionRow(hint) ? .idle : .other
+        }
+        if inputRowText(input) == scrollbackPlaceholder, below.count == 1,
+            isScrollbackHint(below[0])
+        {
+            return .scrollbackFocus
+        }
+        return .other
+    }
+
+    /// The text between the two `│` of an input row, trimmed; `nil` when the
+    /// row is not one.
+    static func inputRowText(_ row: String) -> String? {
+        guard row.hasPrefix("│"), row.hasSuffix("│"), row.count >= 3 else { return nil }
+        return row.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
     }
 
     /// `│ ❯` and then only spaces up to the closing `│`.
     static func isEmptyInputRow(_ row: String) -> Bool {
-        guard row.hasPrefix("│"), row.hasSuffix("│"), row.count >= 3 else { return false }
-        let inner = row.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
-        return inner == "❯"
+        inputRowText(row) == "❯"
     }
 
     /// A row that is one bracket tag only, such as `[unified]`.
@@ -77,12 +130,24 @@ public nonisolated enum GrokPromptScreen {
     /// Exactly the idle hints split by `│`; the last one may carry the
     /// bracket tag after spaces.
     static func isIdleHint(_ row: String) -> Bool {
+        hintParts(row) == idleHints
+    }
+
+    /// Exactly one of the scrollback hint lists split by `│`; the last one
+    /// may carry the bracket tag after spaces.
+    static func isScrollbackHint(_ row: String) -> Bool {
+        scrollbackHints.contains(hintParts(row))
+    }
+
+    /// The parts of a hint row split by `│`, trimmed, with the bracket tag
+    /// removed from the last part.
+    static func hintParts(_ row: String) -> [String] {
         var parts = row.split(separator: "│", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
         if let last = parts.last {
             parts[parts.count - 1] = withoutBracketTag(last)
         }
-        return parts == idleHints
+        return parts
     }
 
     /// `Grok Build`, a version made of digits and dots, then the bracket

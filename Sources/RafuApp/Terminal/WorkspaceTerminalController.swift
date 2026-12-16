@@ -1348,6 +1348,21 @@ final class WorkspaceTerminalController: Identifiable {
         return writeToLiveProcess(String(digit))
     }
 
+    /// Sends one Space (`" "`) and nothing else to the live pty, with no
+    /// Return. The only caller is `AntigravityMessageNudge`, after it read
+    /// Grok Build's "keyboard focus in the scrollback" screen
+    /// (`GrokPromptScreen.Verdict.scrollbackFocus`) in the same main-actor
+    /// turn: Space moves the focus back to the prompt. Refuses (returns
+    /// `false`) when `agent` is not Grok Build or not the terminal's agent,
+    /// when no process runs, or while a typed line still owes its Return
+    /// (the Space would join that line).
+    @discardableResult
+    func sendPromptFocusSpace(expecting agent: ConductorCLIID) -> Bool {
+        guard agent == .grokBuild, observedAgentProvider == agent, !replyWriter.owesReturn
+        else { return false }
+        return writeToLiveProcess(" ")
+    }
+
     /// Bounded read of recent on-screen output for an attention
     /// notification's body (terminal-manager.md T-E) — `""` when there is
     /// no live view (e.g. a race where the shell exited between the bell
