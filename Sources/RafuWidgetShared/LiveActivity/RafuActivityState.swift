@@ -6,11 +6,15 @@ import Foundation
 ///
 /// Privacy: the value leaves Rafu's memory (macOS keeps it in
 /// `liveactivitiesd` and `chronod`). It holds no email, handle, path,
-/// token, key, document text, diff, plan text, question text, agent message
-/// text, meeting title or transcript text. The only free text is agent
-/// names, terminal titles (at most 40 characters) and, when the user's
-/// "Show the request text" setting is on, one line of a request (at most 120
-/// characters, control characters removed). See `RafuActivityPresentation`.
+/// token, key, document text, diff, plan text, agent message text, meeting
+/// title or transcript text, and no question text beyond the one line below.
+/// The only free text is agent names, terminal titles (at most 40
+/// characters) and, when the user's "Show the request text" setting is on,
+/// one line of a request (at most 120 characters, control characters
+/// removed). For a question set that line is the first question's header and
+/// text ("Next work · What should I work on next?"), cut to at most 120
+/// display cells; with the setting off the state holds only the question
+/// count. See `RafuActivityPresentation`.
 ///
 /// Size: ActivityKit allows about 4 KB for the attributes and the state
 /// together. The tests keep the worst case (every field at its limit, every
@@ -204,16 +208,24 @@ extension RafuActivityState {
         public static let slotCount = 3
 
         /// What the request asks for. Only `command`, `fileChange`,
-        /// `permissions` and `toolCall` can get answer buttons; `needsYou`
-        /// (a plan, a question set, a notice) shows "Open Rafu" only.
+        /// `permissions` and `toolCall` can get answer buttons; `questions`
+        /// (a question set) shows "Answer" and `needsYou` (a plan, a notice)
+        /// shows "Open Rafu". Both only open Rafu; the island never answers
+        /// them.
         public enum Kind: String, Codable, Hashable, Sendable {
             case command
             case fileChange
             case permissions
             case toolCall
+            case questions
             case needsYou
 
-            public var canHaveButtons: Bool { self != .needsYou }
+            public var canHaveButtons: Bool {
+                switch self {
+                case .command, .fileChange, .permissions, .toolCall: true
+                case .questions, .needsYou: false
+                }
+            }
         }
 
         /// 0...2. A tap answers only when its slot is the slot on screen.
@@ -235,10 +247,14 @@ extension RafuActivityState {
         /// The user answered; the card shows "Sending" until the agent closes
         /// the request.
         public var sending: Bool
+        /// The number of questions of a `questions` request, 1...; `nil` for
+        /// every other kind. Sent also with "Show the request text" off.
+        public var questionCount: Int?
 
         public init(
             slot: Int, agentID: String, terminalTitle: String, kind: Kind, summary: String?,
-            offersDeny: Bool, offersAllow: Bool, offersSession: Bool, sending: Bool = false
+            offersDeny: Bool, offersAllow: Bool, offersSession: Bool, sending: Bool = false,
+            questionCount: Int? = nil
         ) {
             self.slot = slot
             self.agentID = agentID
@@ -249,6 +265,15 @@ extension RafuActivityState {
             self.offersAllow = offersAllow
             self.offersSession = offersSession
             self.sending = sending
+            self.questionCount = questionCount
+        }
+
+        // `questionCount` has a short key, like the repeated row types; the
+        // other names stay as they were.
+        private enum CodingKeys: String, CodingKey {
+            case slot, agentID, terminalTitle, kind, summary, offersDeny, offersAllow
+            case offersSession, sending
+            case questionCount = "qn"
         }
 
         /// The slot of the next request shown after one in `slot`:

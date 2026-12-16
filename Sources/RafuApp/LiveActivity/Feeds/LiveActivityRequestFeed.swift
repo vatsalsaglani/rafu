@@ -23,7 +23,9 @@ import RafuWidgetShared
 ///   Rafu" only) until that time passed.
 ///
 /// Request text stays in memory. It leaves Rafu only as the card's one line
-/// (at most 120 characters), and only with "Show the request text" on.
+/// (at most 120 characters), and only with "Show the request text" on. For a
+/// question set that line is the first question's header and text; the
+/// question count leaves Rafu also with the setting off.
 /// Nothing here logs.
 @MainActor
 final class LiveActivityRequestFeed: RafuActivityFeeding {
@@ -213,13 +215,16 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
     /// an Allow would allow: the command and its extra facts (a network
     /// target) on their own lines, the grants (one for each line), or the
     /// tool and its arguments on one line. More than one line is never
-    /// whole, so such a card offers no Allow. A file change and every other
-    /// kind give no text.
+    /// whole, so such a card offers no Allow. A question set gives the first
+    /// question's header and text ("Next work · What should I work on
+    /// next?") and the count, never an answer. A file change, a plan and a
+    /// notice give no text.
     static func facts(for candidate: Candidate) -> RafuActivityPresentation.RequestFacts {
         let request = candidate.request
         let kind: RafuActivityState.RequestPart.Kind
         let parts: [String?]
         var separator = "\n"
+        var questionCount: Int?
         switch request.kind {
         case .command:
             kind = .command
@@ -234,6 +239,12 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
         case .fileChange:
             kind = .fileChange
             parts = []
+        case .userInput where !request.questions.isEmpty:
+            kind = .questions
+            questionCount = request.questions.count
+            let first = request.questions[0]
+            parts = [first.header, first.text]
+            separator = " · "
         case .userInput, .plan, .notice:
             kind = .needsYou
             parts = []
@@ -246,7 +257,7 @@ final class LiveActivityRequestFeed: RafuActivityFeeding {
             text: lines.isEmpty ? nil : lines.joined(separator: separator),
             terminalOnly: request.terminalOnly, permitsAccept: request.permits(.accept),
             permitsAcceptForSession: request.permits(.acceptForSession),
-            permitsDecline: request.permits(.decline))
+            permitsDecline: request.permits(.decline), questionCount: questionCount)
     }
 
     // MARK: Answers

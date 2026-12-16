@@ -92,8 +92,13 @@
                         }
                         Spacer(minLength: 0)
                         if buttons.openRafu {
+                            // "Answer" for a question set: it opens Up
+                            // next, as "Open Rafu" does; the island never
+                            // answers questions.
                             Link(destination: WidgetHostApp.requestsURL) {
-                                PillLabel(text: "Open Rafu", strong: false)
+                                PillLabel(
+                                    text: RafuActivityPresentation.openButtonTitle(for: part),
+                                    strong: false)
                             }
                         }
                         if buttons.allowForSession {
@@ -108,8 +113,8 @@
         }
     }
 
-    /// The heading, the summary (or the sentence without text) and the
-    /// note: one spoken element.
+    /// The heading, the summary (or the sentence without text), the question
+    /// count of a question set and the note: one spoken element.
     struct RequestCardText: View {
         let part: RafuActivityState.RequestPart
         let showsControls: Bool
@@ -123,7 +128,7 @@
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        Text(RafuActivityPresentation.requestTitle(part.kind))
+                        Text(RafuActivityPresentation.requestTitle(for: part))
                             .font(.system(size: 14, weight: .semibold))
                             .lineLimit(1)
                     }
@@ -140,8 +145,14 @@
                     // card grows, so all of what Allow allows is on screen
                     // (`isWholeSummary` keeps it to about three lines). A
                     // cut summary already ends in "…" and has no Allow.
+                    // A question reads as prose; a command, a grant or a
+                    // tool call reads as code.
                     Text(summary)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(
+                            .system(
+                                size: 11,
+                                design: part.kind == .questions ? .default : .monospaced)
+                        )
                         .lineLimit(part.offersAllow ? nil : 3)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -149,7 +160,13 @@
                         .padding(.vertical, 6)
                         .background(
                             RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.08)))
-                } else {
+                }
+                if let count = RafuActivityPresentation.questionCountText(part) {
+                    Text(count)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else if part.summary == nil {
                     Text(RafuActivityPresentation.requestHeadline(part))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)

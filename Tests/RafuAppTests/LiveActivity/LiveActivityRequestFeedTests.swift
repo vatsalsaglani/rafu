@@ -48,6 +48,21 @@ private func command(_ text: String, at seconds: TimeInterval = 0) -> CanvasAgen
         kind: .command, command: text, receivedAt: Date(timeIntervalSince1970: seconds))
 }
 
+/// A question set like the one in the Up next row: "Next work" first.
+private func questionRequest(count: Int) -> CanvasAgentRequest {
+    let texts = [
+        ("Next work", "What should I work on next?"), ("Tests", "Which tests?"),
+        ("Docs", "Update the docs?"),
+    ]
+    return CanvasAgentRequest(
+        kind: .userInput,
+        questions: texts.prefix(count).enumerated().map { index, entry in
+            .init(
+                id: "q\(index)", header: entry.0, text: entry.1,
+                choices: [.init(label: "A", detail: ""), .init(label: "B", detail: "")])
+        })
+}
+
 @MainActor
 @Suite("Live Activity request feed")
 struct LiveActivityRequestFeedTests {
@@ -109,6 +124,86 @@ struct LiveActivityRequestFeedTests {
             let buttons = RafuActivityPresentation.requestButtons(for: part!, showsControls: true)
             #expect(buttons.openRafu)
             #expect(!buttons.allow && !buttons.deny)
+        }
+    }
+
+    @Test("A question set shows the first question, the count and Answer only")
+    func questionSet() {
+        let request = questionRequest(count: 3)
+        let fixture = RequestFeedFixture()
+        fixture.open(request)
+        let part = fixture.part()
+        #expect(part?.kind == .questions)
+        #expect(part?.summary == "Next work · What should I work on next?")
+        #expect(part?.questionCount == 3)
+        #expect(part?.offersAllow == false)
+        #expect(part?.offersSession == false)
+        #expect(part?.offersDeny == false)
+        let buttons = RafuActivityPresentation.requestButtons(for: part!, showsControls: true)
+        #expect(buttons == .init(deny: false, allowForSession: false, allow: false, openRafu: true))
+        #expect(RafuActivityPresentation.openButtonTitle(for: part!) == "Answer")
+        // The island never answers a question set.
+        fixture.feed.noteOnScreen(true)
+        fixture.clock.advance(by: 1)
+        #expect(!fixture.feed.answer(.allow, slot: 0))
+        #expect(!fixture.feed.answer(.deny, slot: 0))
+        #expect(fixture.store.decision(for: fixture.terminal, key: request.key) == nil)
+    }
+
+    @Test("Codex and Grok Build question sets show the same card")
+    func questionSetFromOtherAgents() {
+        for cli in [ConductorCLIID.codex, .grokBuild] {
+            let fixture = RequestFeedFixture(cli: cli)
+            fixture.open(questionRequest(count: 1))
+            let part = fixture.part()
+            #expect(part?.kind == .questions)
+            #expect(part?.questionCount == 1)
+            #expect(part?.agentID == cli.rawValue)
+            #expect(part?.summary == "Next work · What should I work on next?")
+        }
+    }
+
+    @Test("Show the request text off: a question set keeps only its count")
+    func questionSetTextOff() {
+        let fixture = RequestFeedFixture()
+        fixture.showsText = false
+        fixture.open(questionRequest(count: 3))
+        let part = fixture.part()
+        #expect(part?.kind == .questions)
+        #expect(part?.summary == nil)
+        #expect(part?.questionCount == 3)
+    }
+
+    @Test("A long question is cut at 120 display cells")
+    func longQuestionIsCut() {
+        let fixture = RequestFeedFixture()
+        fixture.open(
+            CanvasAgentRequest(
+                kind: .userInput,
+                questions: [
+                    .init(
+                        id: "q", header: "Scope", text: String(repeating: "日", count: 100),
+                        choices: [.init(label: "A", detail: "")])
+                ]))
+        let summary = fixture.part()?.summary ?? ""
+        #expect(summary.hasPrefix("Scope · 日"))
+        #expect(summary.hasSuffix("…"))
+        #expect(RafuActivityPresentation.displayWidth(summary) <= 120)
+    }
+
+    @Test("Plans and notices stay Needs you with Open Rafu")
+    func plansAndNoticesStayNeedsYou() {
+        for request in [
+            CanvasAgentRequest(kind: .plan, text: "Step one"),
+            CanvasAgentRequest(kind: .notice, reason: "Network request"),
+        ] {
+            let fixture = RequestFeedFixture()
+            fixture.open(request)
+            let part = fixture.part()
+            #expect(part?.kind == .needsYou)
+            #expect(part?.summary == nil)
+            #expect(part?.questionCount == nil)
+            #expect(RafuActivityPresentation.openButtonTitle(for: part!) == "Open Rafu")
         }
     }
 
