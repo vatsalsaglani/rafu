@@ -57,7 +57,10 @@ sends `state=clear` with no app.
    Dashboard, the folder-trust dialog, the shortcuts and `/` menus, typed text, widths from 40 to 100
    columns) made the rule stricter: the hint row must be exactly `Shift+Tab:mode │ Ctrl+x:shortcuts`
    (and a bracket tag), and a `[stop]` spinner row rules out the idle prompt. Details in
-   [`grok-build-cli.md`](../references/grok-build-cli.md).
+   [`grok-build-cli.md`](../references/grok-build-cli.md). **Amended 2026-12-16:** for verified `grok` versions
+   the line first goes as one queued turn through Grok's own daemon socket, and the typed line is the fallback
+   (the decision record about the Grok Build reminder through its private local interface,
+   [ADR 0063](0063-grok-build-reminder-through-its-private-local-interface.md)).
 8. **One switch for both agents.** The Ensemble switch "Tell an idle agent when a message waits
    (Antigravity, Grok Build)" covers both agents. The stored key (`tellsIdleAntigravity`) does not
    change, so a saved board keeps its value.

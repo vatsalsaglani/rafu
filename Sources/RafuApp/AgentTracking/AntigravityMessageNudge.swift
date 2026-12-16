@@ -57,6 +57,19 @@ import RafuCore
 ///   permits one more line for this batch, still only on an empty idle
 ///   prompt and inside the rate limit; after that it shows the notice.
 ///
+/// - **Protocol route (Grok Build only).** For a verified `grok` version,
+///   Rafu first queues the same fixed line as one user turn through the
+///   window's own daemon socket (`GrokProtocolRoute`, the decision record
+///   about the Grok Build reminder through its private local interface,
+///   ADR 0063): no screen read, no key. Checks 1 to 4, 6, 7 and 8 still come
+///   first. The daemon must report the session idle; when it does not, Rafu
+///   types nothing and looks again later. When the route is not available
+///   (no byte of the request left Rafu), Rafu uses the typed line with all
+///   its checks. When the result is uncertain (bytes left, no clean answer),
+///   Rafu never types the line for that batch. A batch sent this way gets no
+///   second line from the confirmation; with no newer status the notice
+///   opens.
+///
 /// Up next shows a read-only notice row with "Deliver" when messages wait,
 /// the agent has been idle for 5 s and Rafu did not type the line. The row
 /// closes when the messages are read, or the agent works or asks a question.
@@ -88,6 +101,10 @@ final class AntigravityMessageNudge {
         /// Sends one Space to move Grok Build's focus from the scrollback to
         /// the prompt; `false` when the terminal refused.
         let pressSpace: @MainActor () -> Bool
+        /// Queues the line through Grok Build's daemon (`GrokProtocolRoute`);
+        /// `nil` for `agy`, for a terminal with no Grok Build, and in tests
+        /// that do not model it.
+        var sendByProtocol: (@MainActor (String) async -> GrokProtocolOutcome)? = nil
     }
 
     /// What one checked attempt did.
@@ -183,6 +200,17 @@ final class AntigravityMessageNudge {
     @ObservationIgnored private var confirms: [UUID: Task<Void, Never>] = [:]
     /// A second line was permitted for the current batch.
     @ObservationIgnored private var retypedInBatch: Set<UUID> = []
+    /// The pending protocol delivery of each terminal, with its token. At
+    /// most one for each terminal; `evaluate` does not cancel it, the end of
+    /// the batch does.
+    @ObservationIgnored private var protocolRuns: [UUID: (token: UUID, task: Task<Void, Never>)] =
+        [:]
+    /// The current batch was sent (or perhaps sent) through the protocol:
+    /// the confirmation never types a second line for it.
+    @ObservationIgnored private var protocolBatch: Set<UUID> = []
+    /// The protocol route was not available: the next look uses the typed
+    /// line with its screen check.
+    @ObservationIgnored private var protocolFallback: Set<UUID> = []
 
     init(
         requests: AgentRequestStore = .shared,
@@ -252,6 +280,9 @@ final class AntigravityMessageNudge {
         typedAt[id] = nil
         manualPending.remove(id)
         confirms.removeValue(forKey: id)?.cancel()
+        protocolRuns.removeValue(forKey: id)?.task.cancel()
+        protocolBatch.remove(id)
+        protocolFallback.remove(id)
     }
 
     /// The Ensemble switch or Agent control changed: look at each terminal
@@ -309,6 +340,8 @@ final class AntigravityMessageNudge {
             closeNotice(id)
             return
         }
+        // A protocol delivery is pending: its outcome decides.
+        guard protocolRuns[id] == nil else { return }
         guard let terminal = lookup(id), let agent = Self.idleAgent(terminal),
             let snapshot = terminal.status
         else {
@@ -328,6 +361,12 @@ final class AntigravityMessageNudge {
         }
         guard automaticLineAllowed(id, agent: agent) else {
             openNotice(id, count: count)
+            return
+        }
+        if agent == .grokBuild, let send = terminal.sendByProtocol,
+            protocolFallback.remove(id) == nil
+        {
+            startProtocolRun(id, send: send, manual: false)
             return
         }
         switch typeChecked(id, terminal: terminal) {
@@ -431,7 +470,7 @@ final class AntigravityMessageNudge {
         let count = waiting(id)
         guard count > 0, let terminal = lookup(id), terminal.agent != nil else { return }
         if let received = terminal.status?.receivedAt, received > typed { return }
-        guard !retypedInBatch.contains(id) else {
+        guard !retypedInBatch.contains(id), !protocolBatch.contains(id) else {
             openNotice(id, count: count)
             return
         }
@@ -456,6 +495,18 @@ final class AntigravityMessageNudge {
             deliverFailed.insert(id)
             return false
         }
+        if let send = terminal.sendByProtocol, waiting(id) > 0,
+            Self.idleAgent(terminal) == .grokBuild
+        {
+            deliverFailed.remove(id)
+            if protocolRuns[id] == nil { startProtocolRun(id, send: send, manual: true) }
+            return true
+        }
+        return deliverTyped(id, terminal: terminal)
+    }
+
+    /// The typed half of a Deliver: checks 2 to 5, then the line.
+    private func deliverTyped(_ id: UUID, terminal: Terminal) -> Bool {
         switch typeChecked(id, terminal: terminal) {
         case .typed:
             delivered(id)
@@ -488,6 +539,91 @@ final class AntigravityMessageNudge {
         typedInBatch.insert(id)
         closeNotice(id)
         startConfirmation(id)
+    }
+
+    // MARK: Protocol route
+
+    /// Starts the one protocol delivery of a terminal. Its outcome applies
+    /// on the main actor only when the run is still the current one.
+    private func startProtocolRun(
+        _ id: UUID, send: @escaping @MainActor (String) async -> GrokProtocolOutcome,
+        manual: Bool
+    ) {
+        let token = UUID()
+        let text = line(for: .grokBuild)
+        let task = Task { [weak self] in
+            let outcome = await send(text)
+            guard let self, !Task.isCancelled, self.protocolRuns[id]?.token == token else {
+                return
+            }
+            self.protocolRuns[id] = nil
+            self.finishProtocolRun(id, outcome: outcome, manual: manual)
+        }
+        protocolRuns[id] = (token, task)
+    }
+
+    /// The pending protocol delivery of a terminal. Internal for tests.
+    func protocolRunTask(_ id: UUID) -> Task<Void, Never>? {
+        protocolRuns[id]?.task
+    }
+
+    private func finishProtocolRun(_ id: UUID, outcome: GrokProtocolOutcome, manual: Bool) {
+        // Step 9: the messages still wait.
+        let count = waiting(id)
+        guard count > 0 else {
+            evaluate(id)
+            return
+        }
+        switch outcome {
+        case .sent:
+            Self.protocolNote(id, "sent", nil)
+            typedTimes[id, default: []].append(now())
+            protocolBatch.insert(id)
+            if manual {
+                delivered(id)
+            } else {
+                typedInBatch.insert(id)
+                closeNotice(id)
+                startConfirmation(id)
+            }
+        case .uncertain(let reason):
+            Self.protocolNote(id, "uncertain", reason)
+            typedTimes[id, default: []].append(now())
+            protocolBatch.insert(id)
+            typedInBatch.insert(id)
+            if manual { deliverFailed.insert(id) }
+            openNotice(id, count: count)
+        case .unavailable(let reason) where outcome.isNotIdle:
+            // The daemon says a turn or a dialog is open: the turn-end note
+            // covers it, and a queued line would cost one more turn.
+            Self.protocolNote(id, "fallback", reason)
+            if manual {
+                deliverFailed.insert(id)
+            } else {
+                openNotice(id, count: count)
+                scheduleRetry(id)
+            }
+        case .unavailable(let reason):
+            Self.protocolNote(id, "fallback", reason)
+            if manual {
+                guard let terminal = lookup(id) else {
+                    deliverFailed.insert(id)
+                    return
+                }
+                _ = deliverTyped(id, terminal: terminal)
+            } else {
+                protocolFallback.insert(id)
+                evaluate(id)
+            }
+        }
+    }
+
+    /// One line for each protocol result: the terminal id and fixed words
+    /// only. Never the line, a path or a session id.
+    private static func protocolNote(_ id: UUID, _ result: String, _ reason: String?) {
+        log.notice(
+            "nudge \(id.uuidString, privacy: .public) protocol \(result, privacy: .public) \(reason ?? "", privacy: .public)"
+        )
     }
 
     // MARK: Up next
@@ -531,6 +667,13 @@ final class AntigravityMessageNudge {
         guard let controller else { return nil }
         let observed = controller.hasLiveProcess ? controller.observedAgentProvider : nil
         let agent = observed.flatMap { agents.contains($0) ? $0 : nil }
+        var sendByProtocol: (@MainActor (String) async -> GrokProtocolOutcome)?
+        if agent == .grokBuild {
+            sendByProtocol = { [weak controller] line in
+                guard let controller else { return .unavailable("no-target") }
+                return await GrokProtocolRoute.send(line, controller: controller)
+            }
+        }
         return Terminal(
             agent: agent,
             status: controller.antigravityStatus,
@@ -545,7 +688,8 @@ final class AntigravityMessageNudge {
             pressSpace: { [weak controller] in
                 guard let agent else { return false }
                 return controller?.sendPromptFocusSpace(expecting: agent) ?? false
-            })
+            },
+            sendByProtocol: sendByProtocol)
     }
 
     private static func liveSetting(_ id: UUID) -> EnsembleSetting? {

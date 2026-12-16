@@ -30,6 +30,13 @@ private final class NudgeWorld {
     var acceptsSpace = true
     /// The Spaces sent to the terminal.
     private(set) var spaces = 0
+    /// The protocol route: `nil` models a terminal without it (`agy`, or a
+    /// Grok Build terminal before this route).
+    var protocolOutcome: GrokProtocolOutcome?
+    /// Hold each protocol delivery until the test resumes it.
+    var holdsProtocol = false
+    private(set) var protocolLines: [String] = []
+    private var held: [CheckedContinuation<Void, Never>] = []
     var setting: AntigravityMessageNudge.EnsembleSetting? = .init(
         tellsIdleAgent: true, mode: .ask)
     private(set) var typed: [String] = []
@@ -67,7 +74,36 @@ private final class NudgeWorld {
                 guard self.acceptsSpace else { return false }
                 self.spaces += 1
                 return true
-            })
+            },
+            sendByProtocol: protocolRoute)
+    }
+
+    private var protocolRoute: (@MainActor (String) async -> GrokProtocolOutcome)? {
+        guard let outcome = protocolOutcome else { return nil }
+        return { [unowned self] line in
+            self.protocolLines.append(line)
+            if self.holdsProtocol {
+                await withCheckedContinuation { self.held.append($0) }
+            }
+            return outcome
+        }
+    }
+
+    /// Lets the held protocol deliveries finish.
+    func releaseProtocol() {
+        let waiting = held
+        held = []
+        for continuation in waiting { continuation.resume() }
+    }
+
+    /// Waits until the pending protocol delivery applied its outcome.
+    func finishProtocol() async {
+        await nudge.protocolRunTask(id)?.value
+    }
+
+    /// Waits until the protocol delivery is held.
+    func untilHeld() async {
+        while held.isEmpty { await Task.yield() }
     }
 
     var notice: CanvasAgentRequest? {
@@ -579,6 +615,229 @@ struct AntigravityMessageNudgeTests {
         controller.noteForeground(.agent(.grokBuild))
         #expect(!controller.sendPromptFocusSpace(expecting: .grokBuild))
         #expect(controller.lastProgramInputDate == nil)
+    }
+}
+
+// MARK: Protocol route
+
+@Suite("Grok Build protocol route in the message nudge")
+@MainActor
+struct GrokProtocolNudgeTests {
+    private func grokWorld(_ outcome: GrokProtocolOutcome) -> NudgeWorld {
+        let world = NudgeWorld()
+        world.agent = .grokBuild
+        world.app = .grok
+        world.screen = GrokIdleScreen.rows
+        world.protocolOutcome = outcome
+        return world
+    }
+
+    private var line: String { GrokMessageNote.typedLine(entryName: "rafu") }
+
+    @Test("sent: the line goes by protocol, nothing is typed, the batch is marked")
+    func sent() async {
+        let world = grokWorld(.sent)
+        world.screen = GrokIdleScreen.recap
+        world.nudge.waitingChanged(world.id)
+        await world.finishProtocol()
+        #expect(world.protocolLines == [line])
+        #expect(world.typed.isEmpty)
+        #expect(world.spaces == 0)
+        #expect(world.notice == nil)
+        #expect(world.scheduled.last?.delay == AntigravityMessageNudge.confirmWait)
+        // One line for each batch.
+        world.nudge.evaluate(world.id)
+        #expect(world.protocolLines.count == 1)
+        #expect(world.typed.isEmpty)
+    }
+
+    @Test("unavailable: the typed line after the screen check")
+    func unavailableTypes() async {
+        let world = grokWorld(.unavailable("lease=0"))
+        world.nudge.waitingChanged(world.id)
+        await world.finishProtocol()
+        #expect(world.protocolLines.count == 1)
+        #expect(world.typed == [line])
+        #expect(world.notice == nil)
+
+        let busy = grokWorld(.unavailable("version"))
+        busy.screen = GrokIdleScreen.typed
+        busy.nudge.waitingChanged(busy.id)
+        await busy.finishProtocol()
+        #expect(busy.typed.isEmpty)
+        #expect(busy.notice != nil)
+        #expect(busy.hasWait(AntigravityMessageNudge.retryDelays[0]))
+    }
+
+    @Test("state: nothing typed, the notice, and a second look later")
+    func notIdle() async {
+        let world = grokWorld(.notIdle(GrokDaemonSchema.SessionStatus.awaitingInput))
+        world.nudge.waitingChanged(world.id)
+        await world.finishProtocol()
+        #expect(world.typed.isEmpty)
+        #expect(world.notice != nil)
+        #expect(world.hasWait(AntigravityMessageNudge.retryDelays[0]))
+        // The second look tries the protocol again.
+        world.protocolOutcome = .sent
+        world.run(delay: AntigravityMessageNudge.retryDelays[0])
+        await world.finishProtocol()
+        #expect(world.protocolLines.count == 2)
+        #expect(world.typed.isEmpty)
+        #expect(world.notice == nil)
+    }
+
+    @Test("uncertain: nothing typed, the notice, never a second line for the batch")
+    func uncertain() async {
+        let world = grokWorld(.uncertain("timeout"))
+        world.nudge.waitingChanged(world.id)
+        await world.finishProtocol()
+        #expect(world.typed.isEmpty)
+        #expect(world.notice != nil)
+        #expect(!world.hasWait(AntigravityMessageNudge.retryDelays[0]))
+        world.nudge.evaluate(world.id)
+        world.nudge.statusChanged(world.id)
+        #expect(world.protocolLines.count == 1)
+        #expect(world.typed.isEmpty)
+    }
+
+    @Test("No second run while one is pending; evaluate does not cancel it")
+    func onePending() async {
+        let world = grokWorld(.sent)
+        world.holdsProtocol = true
+        world.nudge.waitingChanged(world.id)
+        await world.untilHeld()
+        world.nudge.evaluate(world.id)
+        world.nudge.statusChanged(world.id)
+        #expect(world.nudge.deliver(world.id))
+        world.releaseProtocol()
+        await world.finishProtocol()
+        #expect(world.protocolLines.count == 1)
+        #expect(world.typed.isEmpty)
+        #expect(world.notice == nil)
+    }
+
+    @Test("A batch end cancels the pending run; its outcome is dropped")
+    func batchEndCancels() async {
+        let world = grokWorld(.sent)
+        world.holdsProtocol = true
+        world.nudge.waitingChanged(world.id)
+        await world.untilHeld()
+        let task = world.nudge.protocolRunTask(world.id)
+        world.waiting = 0
+        world.nudge.waitingChanged(world.id)
+        #expect(world.nudge.protocolRunTask(world.id) == nil)
+        world.releaseProtocol()
+        await task?.value
+        #expect(task?.isCancelled == true)
+        #expect(!world.hasWait(AntigravityMessageNudge.confirmWait))
+        // A new batch starts a new run.
+        world.holdsProtocol = false
+        world.waiting = 1
+        world.nudge.waitingChanged(world.id)
+        await world.finishProtocol()
+        #expect(world.protocolLines.count == 2)
+    }
+
+    @Test("A protocol batch with no newer status opens the notice and sends nothing more")
+    func unconfirmed() async {
+        let world = grokWorld(.sent)
+        world.nudge.waitingChanged(world.id)
+        await world.finishProtocol()
+        world.run(delay: AntigravityMessageNudge.confirmWait)
+        #expect(world.notice != nil)
+        #expect(world.protocolLines.count == 1)
+        #expect(world.typed.isEmpty)
+        #expect(world.nudge.protocolRunTask(world.id) == nil)
+    }
+
+    @Test("Deliver: sent by protocol; unavailable types; state turns into Open terminal")
+    func deliver() async {
+        let world = grokWorld(.sent)
+        world.setting = .init(tellsIdleAgent: false, mode: .ask)
+        world.nudge.waitingChanged(world.id)
+        #expect(world.protocolLines.isEmpty)
+        #expect(world.nudge.deliver(world.id))
+        await world.finishProtocol()
+        #expect(world.protocolLines == [line])
+        #expect(world.typed.isEmpty)
+        #expect(world.notice == nil)
+        #expect(!world.nudge.deliverFails(world.id))
+
+        let fallback = grokWorld(.unavailable("socket-missing"))
+        fallback.setting = .init(tellsIdleAgent: false, mode: .ask)
+        #expect(fallback.nudge.deliver(fallback.id))
+        await fallback.finishProtocol()
+        #expect(fallback.typed == [line])
+
+        let busy = grokWorld(.notIdle(GrokDaemonSchema.SessionStatus.running))
+        busy.setting = .init(tellsIdleAgent: false, mode: .ask)
+        #expect(busy.nudge.deliver(busy.id))
+        await busy.finishProtocol()
+        #expect(busy.typed.isEmpty)
+        #expect(busy.nudge.deliverFails(busy.id))
+
+        let unsure = grokWorld(.uncertain("http2"))
+        unsure.setting = .init(tellsIdleAgent: false, mode: .ask)
+        #expect(unsure.nudge.deliver(unsure.id))
+        await unsure.finishProtocol()
+        #expect(unsure.typed.isEmpty)
+        #expect(unsure.nudge.deliverFails(unsure.id))
+        #expect(unsure.notice != nil)
+    }
+
+    @Test("The checks before the route still hold: a working agent or a key gets no run")
+    func checksFirst() async {
+        let working = grokWorld(.sent)
+        working.state = .working
+        working.nudge.waitingChanged(working.id)
+        #expect(working.nudge.protocolRunTask(working.id) == nil)
+        let key = grokWorld(.sent)
+        key.lastKey = key.date
+        key.nudge.waitingChanged(key.id)
+        #expect(key.nudge.protocolRunTask(key.id) == nil)
+        let off = grokWorld(.sent)
+        off.setting = .init(tellsIdleAgent: false, mode: .ask)
+        off.nudge.waitingChanged(off.id)
+        #expect(off.nudge.protocolRunTask(off.id) == nil)
+        #expect(working.protocolLines.isEmpty && key.protocolLines.isEmpty)
+        #expect(off.protocolLines.isEmpty)
+    }
+
+    @Test("agy never uses the route")
+    func agyNeverUsesRoute() async {
+        let world = NudgeWorld()
+        world.protocolOutcome = .sent
+        world.nudge.waitingChanged(world.id)
+        #expect(world.nudge.protocolRunTask(world.id) == nil)
+        #expect(world.protocolLines.isEmpty)
+        #expect(world.typed == [AntigravityMessageNote.typedLine(entryName: "rafu")])
+        world.waiting = 0
+        world.nudge.waitingChanged(world.id)
+        world.waiting = 1
+        #expect(world.nudge.deliver(world.id))
+        #expect(world.protocolLines.isEmpty)
+    }
+
+    @Test("Step 9: a restarted terminal makes the result uncertain or unavailable")
+    func generationSettles() {
+        #expect(GrokProtocolRoute.settle(.sent, sameGeneration: true) == .sent)
+        #expect(
+            GrokProtocolRoute.settle(.sent, sameGeneration: false) == .uncertain("target-changed"))
+        #expect(
+            GrokProtocolRoute.settle(.unavailable("lease=0"), sameGeneration: false)
+                == .unavailable("target-changed"))
+    }
+
+    @Test("A terminal with no live grok has no protocol target")
+    func noTarget() {
+        let controller = WorkspaceTerminalController(
+            index: 1, startingDirectory: "/tmp",
+            shell: TerminalShell(path: "/bin/zsh", name: "zsh", isDefault: true))
+        #expect(controller.grokForegroundTarget() == nil)
+        controller.markRunningForTesting()
+        controller.noteForeground(.agent(.grokBuild))
+        // Grok Build is the terminal's agent, but no view owns a PTY.
+        #expect(controller.grokForegroundTarget() == nil)
     }
 }
 
