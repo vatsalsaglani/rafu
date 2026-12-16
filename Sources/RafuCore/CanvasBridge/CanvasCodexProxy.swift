@@ -5,6 +5,11 @@ import Synchronization
 /// One TUI-only transport. Navigation revokes the Canvas route before it reaches
 /// Codex. Two bounded stream workers retain no transcript or tool output.
 ///
+/// The link is live only while the last thread-selecting frame on the active
+/// connection names the bound thread. A suspension for a changed conversation
+/// is not final: it ends on proof that the terminal shows the bound thread
+/// again (`linkEffect`). Each ambiguity keeps the link down.
+///
 /// The listener lives as long as the supervisor. The TUI reconnects on its own
 /// after a dropped socket, so a failed connection closes only that connection.
 /// One connection is active at a time; a newer one replaces the older one.
@@ -31,10 +36,19 @@ final class CanvasCodexProxy: Sendable {
         /// The link went down and came back `count` times; `first` is the first cause.
         case restored(count: Int, first: LinkLoss)
     }
-    private enum LinkState { case live, lostInTransport, sessionChanged }
+    /// The relay's view of the link. `away`: the terminal may show another
+    /// conversation, so no message may go to the bound thread.
+    enum LinkPhase: Equatable, Sendable { case live, lostInTransport, away }
     private struct State {
         var stopped = false
-        var link = LinkState.live
+        var link = LinkPhase.live
+        /// A frame that can select another thread went upstream while `away`,
+        /// or the answer to a thread start selected one. Only a proof frame
+        /// (`turn/start` or `thread/resume` for the bound thread) clears it.
+        var navigated = false
+        /// Threads the terminal started in this run, oldest first. The
+        /// server's events for them do not change the link.
+        var otherThreads: [String] = []
         var listener: (any DispatchSourceRead)?
         var active: Connection?
         /// The cause of the current loss, and of the first loss in this run.
@@ -90,6 +104,13 @@ final class CanvasCodexProxy: Sendable {
     static let maximumApprovals = 8
     /// The most file-change patches the proxy remembers per connection.
     static let maximumPatches = 8
+    /// The most thread starts that wait for an answer on one connection. One
+    /// more makes the outcome of the starts unknown (`navigated`).
+    static let maximumPendingStarts = 4
+    /// The most started thread ids the proxy remembers. The oldest goes first.
+    static let maximumOtherThreads = 8
+    /// The bound-thread requests that prove the terminal shows the bound thread.
+    static let proofMethods: Set<String> = ["turn/start", "thread/resume"]
 
     /// One accepted TUI socket and its upstream socket. The descriptors close
     /// only after both workers (and any injection) end, under the same lock that
@@ -103,6 +124,9 @@ final class CanvasCodexProxy: Sendable {
             /// The two relay workers, plus one for each injection in flight.
             var workers = 2
             var pendingIDs: Set<String> = []
+            /// The ids of the `thread/start` requests that wait for an answer.
+            /// They belong to this connection: a replacement drops them.
+            var pendingStarts: [String] = []
             var resumeAttempted = false
             var requests: [UUID: PendingRequest] = [:]
             /// The newest patch of each file-change item, oldest first. The
@@ -175,6 +199,30 @@ final class CanvasCodexProxy: Sendable {
         @discardableResult
         func answer(_ identifier: String) -> Bool {
             life.withLock { $0.pendingIDs.remove(identifier) != nil }
+        }
+
+        /// The `thread/start` ids that wait for an answer on this connection.
+        var pendingStarts: [String] { life.withLock { $0.pendingStarts } }
+
+        func isPendingStart(_ identifier: String) -> Bool {
+            life.withLock { $0.pendingStarts.contains(identifier) }
+        }
+
+        /// Records a thread start. False when the table is full.
+        func addStart(_ identifier: String) -> Bool {
+            life.withLock { life in
+                guard life.pendingStarts.count < CanvasCodexProxy.maximumPendingStarts else {
+                    return false
+                }
+                if !life.pendingStarts.contains(identifier) {
+                    life.pendingStarts.append(identifier)
+                }
+                return true
+            }
+        }
+
+        func removeStart(_ identifier: String) {
+            life.withLock { $0.pendingStarts.removeAll { $0 == identifier } }
         }
 
         /// One resume attempt per connection, so a refusal or an unreachable app
@@ -294,19 +342,20 @@ final class CanvasCodexProxy: Sendable {
     private let state = Mutex(State())
     private let backend: String
     private let threadID: String
-    private let suspend: @Sendable (SuspensionReason) throws -> Void
+    private let suspend: @Sendable (SuspensionReason, CanvasRelayCause) throws -> Void
     private let resume: (@Sendable () throws -> Void)?
     private let approvals: Approvals?
     private static let maximumBytes = 256 * 1_024
 
-    /// `resume` tells the app that a reconnected TUI is back on the bound thread.
-    /// Without it, a link lost in transport stays suspended. `approvals` hears
-    /// about server requests that Rafu may answer; without it the proxy tracks none.
+    /// `resume` tells the app that the TUI is back on the bound thread. Without
+    /// it, a suspended link stays suspended. `approvals` hears about server
+    /// requests that Rafu may answer; without it the proxy tracks none.
+    /// `suspend` gets the reason and the frame that caused it, a fixed word.
     init(
         frontend: String, backend: String, threadID: String,
         resume: (@Sendable () throws -> Void)? = nil,
         approvals: Approvals? = nil,
-        suspend: @escaping @Sendable (SuspensionReason) throws -> Void
+        suspend: @escaping @Sendable (SuspensionReason, CanvasRelayCause) throws -> Void
     ) throws {
         self.backend = backend
         self.threadID = threadID
@@ -342,7 +391,7 @@ final class CanvasCodexProxy: Sendable {
     var outcome: LinkOutcome {
         state.withLock { state in
             switch state.link {
-            case .sessionChanged:
+            case .away:
                 return .lost(.sessionChange)
             case .lostInTransport:
                 let exited = state.lossCause == .terminalClosed && !state.acceptedSinceLoss
@@ -455,7 +504,9 @@ final class CanvasCodexProxy: Sendable {
         // Any transport ambiguity revokes the route at once. If IPC is
         // unavailable, the app never saw the drop, and the next connection is
         // still checked frame by frame like the first.
-        try? revoke(.transportLost, cause: cause)
+        try? state.withLock { state in
+            try revoke(.transportLost, cause: cause, relayCause: .transport, state: &state)
+        }
     }
 
     private func pump(_ connection: Connection, outgoing: Bool) throws {
@@ -541,11 +592,8 @@ final class CanvasCodexProxy: Sendable {
                     {
                         approvals?.request(request)
                     }
-                    if Self.requiresSuspension(object, threadID: threadID, outgoing: outgoing) {
-                        try revoke(.sessionChanged, cause: .sessionChange)
-                    } else if outgoing, Self.targetsThread(object, threadID: threadID) {
-                        restoreIfLost(connection)
-                    }
+                    let event = Self.linkEvent(object, threadID: threadID, outgoing: outgoing)
+                    try apply(event, on: connection)
                     message.removeAll(keepingCapacity: false)
                 }
             } else {
@@ -774,37 +822,224 @@ final class CanvasCodexProxy: Sendable {
         return false
     }
 
-    /// A changed conversation is final. A transport loss is suspended once, until
-    /// a reconnected TUI restores it.
-    private func revoke(_ reason: SuspensionReason, cause: LinkLoss) throws {
-        try state.withLock { state in
-            switch (reason, state.link) {
-            case (_, .sessionChanged), (.transportLost, .lostInTransport): return
-            default: break
-            }
-            // Serialize both directions until the broker confirms revocation.
-            // The final navigation frame cannot reach Codex before this returns.
-            try suspend(reason)
-            if reason == .transportLost, state.link == .live {
-                state.acceptedSinceLoss = false
-                if state.firstLoss == nil { state.firstLoss = cause }
-            }
-            state.link = reason == .sessionChanged ? .sessionChanged : .lostInTransport
-            state.lossCause = cause
-        }
+    // MARK: Link decisions
+
+    /// What one frame means for the link. Computed from the frame only.
+    enum LinkEvent: Equatable, Sendable {
+        case none
+        /// The TUI starts a thread. `id` is nil when it has no readable id.
+        case start(id: String?)
+        /// The TUI sent another frame that can select another thread.
+        case navigation(CanvasRelayCause)
+        /// A server frame names these threads, and none is the bound one.
+        case foreignEvent([String])
+        /// A server answer. `refused`: it has an `error`. `thread`: the
+        /// `result.thread.id` of a thread-start answer.
+        case answer(id: String, refused: Bool, thread: String?)
+        /// A server answer too large to read; it was streamed through.
+        case streamedAnswer(id: String)
+        /// A TUI request for the bound thread. `proof`: a turn or a resume.
+        case boundRequest(proof: Bool)
     }
 
-    /// Clears a transport suspension when a reconnected TUI asks for the bound
-    /// thread. A refusal keeps the link down and the relay running.
-    private func restoreIfLost(_ connection: Connection) {
-        guard let resume else { return }
-        state.withLock { state in
-            guard state.link == .lostInTransport, !state.stopped,
-                connection.claimResumeAttempt()
-            else { return }
-            guard (try? resume()) != nil else { return }
-            state.link = .live
-            state.restores += 1
+    /// The relay state a decision reads.
+    struct LinkFacts: Equatable, Sendable {
+        var link: LinkPhase
+        var navigated: Bool
+        var otherThreads: [String]
+        /// The pending thread starts of the frame's connection.
+        var pendingStarts: [String]
+        /// The frame came on the active connection.
+        var active: Bool
+        var threadID: String
+    }
+
+    /// What the relay does for one frame. Empty for most frames.
+    struct LinkEffect: Equatable, Sendable {
+        /// Suspend the link for a changed conversation, before the frame goes.
+        var suspend: CanvasRelayCause?
+        var addStart: String?
+        var removeStart: String?
+        var addOtherThread: String?
+        /// The new `navigated` value, if it changes.
+        var navigated: Bool?
+        /// Ask the app to resume: the terminal shows the bound thread.
+        var recover = false
+        /// The transport-loss restore of a reconnected TUI (one attempt per connection).
+        var restoreTransport = false
+    }
+
+    /// The shape of the automatic recap thread start of Codex 0.178. Not
+    /// known: no capture exists. It stays false until a capture proves a
+    /// shape that cannot select a visible thread.
+    static func isSideThreadStart(_ params: [String: Any]) -> Bool { false }
+
+    /// Classifies a complete JSON-RPC message. Pure.
+    static func linkEvent(_ object: [String: Any], threadID: String, outgoing: Bool) -> LinkEvent {
+        let method = object["method"] as? String
+        let params = object["params"] as? [String: Any] ?? [:]
+        if outgoing {
+            if requiresSuspension(object, threadID: threadID, outgoing: true) {
+                switch method {
+                case "thread/start":
+                    return isSideThreadStart(params)
+                        ? .none : .start(id: requestID(object["id"]))
+                case "thread/fork": return .navigation(.fork)
+                case "thread/unsubscribe": return .navigation(.unsubscribe)
+                default: return .navigation(.foreignRequest)
+                }
+            }
+            if targetsThread(object, threadID: threadID) {
+                return .boundRequest(proof: proofMethods.contains(method ?? ""))
+            }
+            return .none
+        }
+        if requiresSuspension(object, threadID: threadID, outgoing: false) {
+            var threads: [String] = []
+            if let target = params["threadId"] as? String, target != threadID {
+                threads.append(target)
+            }
+            if let thread = params["thread"] as? [String: Any],
+                let target = thread["id"] as? String, target != threadID
+            {
+                threads.append(target)
+            }
+            return .foreignEvent(threads)
+        }
+        guard method == nil, let identifier = requestID(object["id"]) else { return .none }
+        let result = object["result"] as? [String: Any]
+        let thread = (result?["thread"] as? [String: Any])?["id"] as? String
+        return .answer(id: identifier, refused: object["error"] != nil, thread: thread)
+    }
+
+    /// The decision for one event. Pure. The rule: the link is live only while
+    /// the last thread-selecting frame on the active connection names the
+    /// bound thread. A thread start whose every answer is a refusal changed
+    /// nothing. Any other navigation needs a new turn or resume for the bound
+    /// thread on the active connection, with no thread start in flight.
+    static func linkEffect(_ event: LinkEvent, _ facts: LinkFacts) -> LinkEffect {
+        var effect = LinkEffect()
+        switch event {
+        case .none:
+            break
+        case .start(let identifier):
+            effect.suspend = .threadStart
+            if let identifier, facts.pendingStarts.count < maximumPendingStarts {
+                effect.addStart = identifier
+            } else {
+                effect.navigated = true
+            }
+        case .navigation(let cause):
+            effect.suspend = cause
+            effect.navigated = true
+        case .foreignEvent(let threads):
+            // Events for a thread the terminal started are expected.
+            guard threads.isEmpty || !threads.allSatisfy({ facts.otherThreads.contains($0) }) else {
+                break
+            }
+            effect.suspend = .foreignEvent
+            effect.navigated = true
+        case .answer(let identifier, let refused, let thread):
+            guard facts.pendingStarts.contains(identifier) else { break }
+            effect.removeStart = identifier
+            if refused {
+                let others = facts.pendingStarts.filter { $0 != identifier }
+                effect.recover =
+                    others.isEmpty && !facts.navigated && facts.active && facts.link == .away
+            } else {
+                effect.navigated = true
+                if let thread, thread != facts.threadID { effect.addOtherThread = thread }
+            }
+        case .streamedAnswer(let identifier):
+            guard facts.pendingStarts.contains(identifier) else { break }
+            effect.removeStart = identifier
+            effect.navigated = true
+        case .boundRequest(let proof):
+            switch facts.link {
+            case .away:
+                effect.recover = proof && facts.pendingStarts.isEmpty && facts.active
+            case .lostInTransport:
+                effect.restoreTransport = true
+            case .live:
+                break
+            }
+        }
+        return effect
+    }
+
+    /// Suspends the link. The caller holds the `state` lock, so the other
+    /// worker cannot interleave a resume. A changed conversation replaces a
+    /// transport loss; nothing replaces a changed conversation.
+    private func revoke(
+        _ reason: SuspensionReason, cause: LinkLoss, relayCause: CanvasRelayCause,
+        state: inout State
+    ) throws {
+        switch (reason, state.link) {
+        case (_, .away), (.transportLost, .lostInTransport): return
+        default: break
+        }
+        // Serialize both directions until the broker confirms revocation.
+        // The navigation frame cannot reach Codex before this returns.
+        try suspend(reason, relayCause)
+        if state.link == .live {
+            if reason == .transportLost { state.acceptedSinceLoss = false }
+            if state.firstLoss == nil { state.firstLoss = cause }
+        }
+        state.link = reason == .sessionChanged ? .away : .lostInTransport
+        state.lossCause = cause
+    }
+
+    /// Applies one frame's effect on the link before the frame is forwarded.
+    /// The `state` lock is held across the suspend and resume exchanges, as
+    /// before, so the two workers never interleave them. Lock order: `state`,
+    /// then the connection's own lock.
+    private func apply(_ event: LinkEvent, on connection: Connection) throws {
+        switch event {
+        case .none:
+            return
+        case .answer(let identifier, _, _), .streamedAnswer(let identifier):
+            // Most answers are for other requests: skip the shared lock.
+            guard connection.isPendingStart(identifier) else { return }
+        default:
+            break
+        }
+        try state.withLock { state in
+            let facts = LinkFacts(
+                link: state.link, navigated: state.navigated, otherThreads: state.otherThreads,
+                pendingStarts: connection.pendingStarts, active: state.active === connection,
+                threadID: threadID)
+            let effect = Self.linkEffect(event, facts)
+            if let relayCause = effect.suspend {
+                try revoke(
+                    .sessionChanged, cause: .sessionChange, relayCause: relayCause, state: &state)
+            }
+            if let identifier = effect.addStart, !connection.addStart(identifier) {
+                state.navigated = true
+            }
+            if let identifier = effect.removeStart { connection.removeStart(identifier) }
+            if let thread = effect.addOtherThread, !state.otherThreads.contains(thread) {
+                state.otherThreads.append(thread)
+                if state.otherThreads.count > Self.maximumOtherThreads {
+                    state.otherThreads.removeFirst(
+                        state.otherThreads.count - Self.maximumOtherThreads)
+                }
+            }
+            if let navigated = effect.navigated { state.navigated = navigated }
+            if effect.recover, let resume, !state.stopped, state.link == .away {
+                // A refusal keeps the link down. The next proof frame tries again.
+                guard (try? resume()) != nil else { return }
+                state.link = .live
+                state.navigated = false
+                state.restores += 1
+            }
+            if effect.restoreTransport, let resume, !state.stopped,
+                state.link == .lostInTransport, connection.claimResumeAttempt()
+            {
+                // One attempt per connection; a refusal keeps the link down.
+                guard (try? resume()) != nil else { return }
+                state.link = .live
+                state.restores += 1
+            }
         }
     }
 
@@ -827,6 +1062,8 @@ final class CanvasCodexProxy: Sendable {
         guard let identifier, connection.answer(identifier) else {
             throw ProxyError.malformedFrame
         }
+        // The answer to a thread start is not read: its thread is unknown.
+        try apply(.streamedAnswer(id: identifier), on: connection)
         try Self.write(header, to: destination)
         try Self.write(prefix, to: destination)
         var remaining = Int(length) - prefix.count

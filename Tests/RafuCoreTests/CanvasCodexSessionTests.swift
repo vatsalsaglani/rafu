@@ -318,7 +318,7 @@ struct CanvasCodexSessionTests {
         let proxy = try CanvasCodexProxy(
             frontend: frontend.root.appendingPathComponent("socket").path,
             backend: backend.endpoint, threadID: expected
-        ) { _ in
+        ) { _, _ in
             try Data("revoked".utf8).write(to: marker)
         }
         defer { proxy.stop() }
@@ -356,7 +356,7 @@ struct CanvasCodexSessionTests {
         let proxy = try CanvasCodexProxy(
             frontend: frontend.root.appendingPathComponent("socket").path,
             backend: backend.endpoint, threadID: UUID().uuidString
-        ) { reason in
+        ) { reason, _ in
             try Data(reason.rawValue.utf8).write(to: marker)
         }
         defer { proxy.stop() }
@@ -426,11 +426,31 @@ struct CanvasCodexSessionTests {
             try server.run()
             #expect(try ready.fileHandleForReading.read(upToCount: 1) == Data("R".utf8))
             let probe = probe
+            let records = frontend.root
             proxy = try CanvasCodexProxy(
                 frontend: socket, backend: backend.endpoint, threadID: thread,
-                resume: { probe.resumes.withLock { $0 += 1 } },
-                suspend: { reason in
-                    probe.suspensions.withLock { $0.append(reason) }
+                resume: {
+                    // The file lets the TUI script check the count between frames.
+                    probe.attempts.withLock { $0 += 1 }
+                    let refused = probe.refusesResume.withLock { $0 }
+                    let count = probe.resumes.withLock { count in
+                        if !refused { count += 1 }
+                        return count
+                    }
+                    try? Data("\(count)".utf8).write(
+                        to: records.appendingPathComponent("resumes"), options: .atomic)
+                    if refused { throw CanvasCodexSession.SessionError.deliveryFailed }
+                },
+                suspend: { reason, cause in
+                    let words = probe.suspensions.withLock { list in
+                        list.append(reason)
+                        return probe.causes.withLock { causes in
+                            causes.append(cause)
+                            return zip(list, causes).map { "\($0.rawValue):\($1.rawValue)" }
+                        }
+                    }
+                    try? Data(words.joined(separator: " ").utf8).write(
+                        to: records.appendingPathComponent("suspensions"), options: .atomic)
                     probe.suspended.signal()
                 })
         }
@@ -439,7 +459,9 @@ struct CanvasCodexSessionTests {
         func client(_ body: String) throws -> Int32 {
             let client = Process()
             client.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-            client.arguments = ["-c", Self.prelude + body, socket, thread]
+            client.arguments = [
+                "-c", Self.prelude + body, socket, thread, frontend.root.path,
+            ]
             try client.run()
             client.waitUntilExit()
             return client.terminationStatus
@@ -460,7 +482,25 @@ struct CanvasCodexSessionTests {
 
         private static let prelude = #"""
             import json, socket, struct, sys
-            path, thread = sys.argv[1], sys.argv[2]
+            path, thread, records = sys.argv[1], sys.argv[2], sys.argv[3]
+            other = '00000000-0000-4000-8000-000000000001'
+            def resumes():
+                try:
+                    return int(open(records + '/resumes').read())
+                except FileNotFoundError:
+                    return 0
+            def suspensions():
+                try:
+                    return open(records + '/suspensions').read().split()
+                except FileNotFoundError:
+                    return []
+            def emit(connection, identifier, frames):
+                send(connection, {'id': identifier, 'method': 'fixture/emit', 'params': {'frames': frames}})
+                for frame in frames:
+                    assert receive(connection) == frame
+                assert receive(connection)['id'] == identifier
+            def refusal(identifier):
+                return {'id': identifier, 'error': {'code': -32600, 'message': 'refused'}}
             def exact(connection, count):
                 data = b''
                 while len(data) < count:
@@ -503,7 +543,11 @@ struct CanvasCodexSessionTests {
 
     private final class LinkProbe: Sendable {
         let suspensions = Mutex<[CanvasCodexProxy.SuspensionReason]>([])
+        let causes = Mutex<[CanvasRelayCause]>([])
         let resumes = Mutex(0)
+        let attempts = Mutex(0)
+        /// The app refuses each resume while this is true.
+        let refusesResume = Mutex(false)
         let suspended = DispatchSemaphore(value: 0)
     }
 
@@ -558,7 +602,9 @@ struct CanvasCodexSessionTests {
         #expect(harness.probe.resumes.withLock { $0 } == 1)
     }
 
-    @Test func relayNeverResumesAChangedConversationAfterAReconnect() throws {
+    /// A changed conversation survives a reconnect. Only a proof frame (a turn
+    /// or a resume for the bound thread) on the new connection recovers it.
+    @Test func relayResumesAChangedConversationAfterAReconnectOnlyWithProof() throws {
         let harness = try RelayHarness()
         defer { harness.tearDown() }
         #expect(
@@ -574,12 +620,199 @@ struct CanvasCodexSessionTests {
             try harness.client(
                 """
                 connection = connect()
-                resume(connection, 1)
+                send(connection, {'id': 1, 'method': 'thread/read', 'params': {'threadId': thread}})
+                assert receive(connection)['id'] == 1
+                assert resumes() == 0
+                resume(connection, 2)
+                assert resumes() == 1
                 connection.close()
                 """) == 0)
-        #expect(harness.probe.resumes.withLock { $0 } == 0)
-        #expect(harness.probe.suspensions.withLock { $0 } == [.sessionChanged])
+        #expect(harness.awaitSuspension())
+        #expect(harness.probe.resumes.withLock { $0 } == 1)
+        #expect(harness.probe.suspensions.withLock { $0 } == [.sessionChanged, .transportLost])
+        #expect(harness.probe.causes.withLock { $0 } == [.threadStart, .transport])
+        #expect(harness.proxy.outcome == .restored(count: 1, first: .sessionChange))
+    }
+
+    /// The incident: Codex 0.178 starts a recap thread after 30 idle minutes,
+    /// and the server refuses it. The link comes back with no user action.
+    @Test func relayRecoversWhenTheServerRefusesAThreadStart() throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        #expect(
+            try harness.client(
+                """
+                connection = connect()
+                resume(connection, 1)
+                send(connection, {'id': 2, 'method': 'thread/start', 'params': {'fixture': 'refuse'}})
+                answer = receive(connection)
+                assert answer['id'] == 2 and 'error' in answer
+                assert suspensions() == ['sessionChanged:thread_start'], suspensions()
+                assert resumes() == 1
+                connection.close()
+                """) == 0)
+        #expect(harness.awaitSuspension())
+        #expect(harness.awaitSuspension())
+        #expect(harness.probe.resumes.withLock { $0 } == 1)
+        #expect(harness.probe.suspensions.withLock { $0 } == [.sessionChanged, .transportLost])
+        #expect(harness.proxy.outcome == .restored(count: 1, first: .sessionChange))
+    }
+
+    @Test func relayStaysDownAfterAThreadStartUntilABoundTurn() throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        #expect(
+            try harness.client(
+                """
+                connection = connect()
+                resume(connection, 1)
+                send(connection, {'id': 2, 'method': 'thread/start', 'params': {}})
+                assert receive(connection)['result']['thread']['id'] == other
+                assert resumes() == 0
+                # A turn for the bound thread proves the terminal shows it.
+                send(connection, {'id': 3, 'method': 'turn/start', 'params': {'threadId': thread}})
+                assert receive(connection)['id'] == 3
+                assert resumes() == 1
+                # Events of the thread the terminal started do not change the link.
+                emit(connection, 4, [{'method': 'thread/status/changed', 'params': {'threadId': other}}])
+                assert suspensions() == ['sessionChanged:thread_start'], suspensions()
+                # A turn in that thread selects it again.
+                send(connection, {'id': 5, 'method': 'turn/start', 'params': {'threadId': other}})
+                assert receive(connection)['id'] == 5
+                assert suspensions() == ['sessionChanged:thread_start', 'sessionChanged:foreign_request'], suspensions()
+                connection.close()
+                """) == 0)
+        #expect(harness.probe.resumes.withLock { $0 } == 1)
         #expect(harness.proxy.outcome == .lost(.sessionChange))
+    }
+
+    @Test func relayNeverRecoversAForkOrUnsubscribeOnARefusal() throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        #expect(
+            try harness.client(
+                """
+                connection = connect()
+                resume(connection, 1)
+                send(connection, {'id': 2, 'method': 'thread/fork', 'params': {'threadId': thread, 'fixture': 'refuse'}})
+                assert 'error' in receive(connection)
+                send(connection, {'id': 3, 'method': 'thread/unsubscribe', 'params': {'threadId': thread, 'fixture': 'refuse'}})
+                assert 'error' in receive(connection)
+                assert resumes() == 0
+                assert suspensions() == ['sessionChanged:fork'], suspensions()
+                resume(connection, 4)
+                assert resumes() == 1
+                send(connection, {'id': 5, 'method': 'thread/unsubscribe', 'params': {'threadId': thread, 'fixture': 'refuse'}})
+                assert 'error' in receive(connection)
+                assert resumes() == 1
+                assert suspensions()[-1] == 'sessionChanged:unsubscribe', suspensions()
+                connection.close()
+                """) == 0)
+        #expect(harness.proxy.outcome == .lost(.sessionChange))
+    }
+
+    @Test func relayForeignEventDuringAPendingStartBlocksTheRefusalRecovery() throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        #expect(
+            try harness.client(
+                """
+                connection = connect()
+                resume(connection, 1)
+                send(connection, {'id': 2, 'method': 'thread/start', 'params': {'fixture': 'silent'}})
+                foreign = '00000000-0000-4000-8000-0000000000ff'
+                emit(connection, 3, [{'method': 'thread/status/changed', 'params': {'threadId': foreign}}, refusal(2)])
+                assert resumes() == 0
+                resume(connection, 4)
+                assert resumes() == 1
+                connection.close()
+                """) == 0)
+        #expect(harness.probe.causes.withLock { $0.first } == .threadStart)
+    }
+
+    @Test func relayIgnoresAStaleRefusal() throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        // An unknown id, then the pending one.
+        #expect(
+            try harness.client(
+                """
+                connection = connect()
+                resume(connection, 1)
+                send(connection, {'id': 2, 'method': 'thread/start', 'params': {'fixture': 'silent'}})
+                emit(connection, 3, [refusal(9)])
+                assert resumes() == 0
+                emit(connection, 4, [refusal(2)])
+                assert resumes() == 1
+                connection.close()
+                """) == 0)
+        #expect(harness.awaitSuspension())
+        #expect(harness.awaitSuspension())
+        // A refusal on a newer connection for a start of the replaced one.
+        #expect(
+            try harness.client(
+                """
+                first = connect()
+                # The reconnect restores the transport loss of the first phase.
+                resume(first, 1)
+                assert resumes() == 2
+                send(first, {'id': 2, 'method': 'thread/start', 'params': {'fixture': 'silent'}})
+                # The relay handled the start before the answer to this one.
+                emit(first, 5, [])
+                second = connect()
+                assert closed(first)
+                emit(second, 3, [refusal(2)])
+                assert resumes() == 2
+                resume(second, 4)
+                assert resumes() == 3
+                second.close()
+                """) == 0)
+    }
+
+    @Test func relayKeepsTheLinkDownWhenTheStartAnswerIsTooLargeToRead() throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        #expect(
+            try harness.client(
+                """
+                connection = connect()
+                resume(connection, 1)
+                send(connection, {'id': 2, 'method': 'thread/start', 'params': {'fixture': 'large-refuse'}})
+                assert receive(connection)['id'] == 2
+                assert resumes() == 0
+                resume(connection, 3)
+                assert resumes() == 1
+                connection.close()
+                """) == 0)
+    }
+
+    @Test func relayKeepsTheLinkDownWhenTheAppRefusesTheResume() throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        harness.probe.refusesResume.withLock { $0 = true }
+        #expect(
+            try harness.client(
+                """
+                connection = connect()
+                resume(connection, 1)
+                send(connection, {'id': 2, 'method': 'thread/start', 'params': {'fixture': 'refuse'}})
+                assert 'error' in receive(connection)
+                resume(connection, 3)
+                connection.close()
+                """) == 0)
+        // Each proof frame asked once; the link stayed down.
+        #expect(harness.probe.attempts.withLock { $0 } == 2)
+        #expect(harness.probe.resumes.withLock { $0 } == 0)
+        #expect(harness.proxy.outcome == .lost(.sessionChange))
+        harness.probe.refusesResume.withLock { $0 = false }
+        #expect(
+            try harness.client(
+                """
+                connection = connect()
+                resume(connection, 1)
+                assert resumes() == 1
+                connection.close()
+                """) == 0)
     }
 
     @Test func relayReplacesAnActiveConnectionWithANewerOneWithoutALoss() throws {
@@ -651,6 +884,114 @@ struct CanvasCodexSessionTests {
             CanvasCodexProxy.requiresSuspension(
                 ["method": "thread/started", "params": ["thread": ["id": UUID().uuidString]]],
                 threadID: expected, outgoing: false))
+    }
+
+    @Test func linkEventsClassifyFramesWithoutState() {
+        let bound = UUID().uuidString
+        let other = UUID().uuidString
+        func event(_ object: [String: Any], outgoing: Bool) -> CanvasCodexProxy.LinkEvent {
+            CanvasCodexProxy.linkEvent(object, threadID: bound, outgoing: outgoing)
+        }
+        #expect(
+            event(["id": 4, "method": "thread/start", "params": [String: Any]()], outgoing: true)
+                == .start(id: "4"))
+        #expect(
+            event(["method": "thread/start", "params": [String: Any]()], outgoing: true)
+                == .start(id: nil))
+        #expect(
+            event(
+                ["id": 1, "method": "thread/fork", "params": ["threadId": bound]], outgoing: true)
+                == .navigation(.fork))
+        #expect(
+            event(
+                ["id": 1, "method": "thread/unsubscribe", "params": ["threadId": bound]],
+                outgoing: true) == .navigation(.unsubscribe))
+        #expect(
+            event(["id": 1, "method": "turn/start", "params": ["threadId": other]], outgoing: true)
+                == .navigation(.foreignRequest))
+        #expect(
+            event(["id": 1, "method": "turn/start", "params": ["threadId": bound]], outgoing: true)
+                == .boundRequest(proof: true))
+        #expect(
+            event(
+                ["id": 1, "method": "thread/resume", "params": ["threadId": bound]], outgoing: true)
+                == .boundRequest(proof: true))
+        // A bound request that is not a turn or a resume proves nothing.
+        #expect(
+            event(
+                ["id": 1, "method": "thread/read", "params": ["threadId": bound]], outgoing: true)
+                == .boundRequest(proof: false))
+        // A notification (no id) is not a request.
+        #expect(
+            event(["method": "turn/start", "params": ["threadId": bound]], outgoing: true) == .none)
+        #expect(
+            event(["id": 4, "error": ["code": 1]], outgoing: false)
+                == .answer(id: "4", refused: true, thread: nil))
+        #expect(
+            event(["id": 4, "result": ["thread": ["id": other]]], outgoing: false)
+                == .answer(id: "4", refused: false, thread: other))
+        #expect(
+            event(
+                ["method": "thread/started", "params": ["thread": ["id": other]]], outgoing: false)
+                == .foreignEvent([other]))
+        #expect(
+            event(["method": "item/completed", "params": ["threadId": bound]], outgoing: false)
+                == .none)
+    }
+
+    @Test func linkEffectsFollowTheRecoveryRule() {
+        typealias Proxy = CanvasCodexProxy
+        let bound = UUID().uuidString
+        let other = UUID().uuidString
+        func facts(
+            _ link: Proxy.LinkPhase = .away, navigated: Bool = false, others: [String] = [],
+            pending: [String] = [], active: Bool = true
+        ) -> Proxy.LinkFacts {
+            Proxy.LinkFacts(
+                link: link, navigated: navigated, otherThreads: others, pendingStarts: pending,
+                active: active, threadID: bound)
+        }
+        // A start suspends and waits for its answer. A fifth one is unknown.
+        var effect = Proxy.linkEffect(.start(id: "1"), facts(.live))
+        #expect(effect.suspend == .threadStart)
+        #expect(effect.addStart == "1")
+        #expect(effect.navigated == nil)
+        effect = Proxy.linkEffect(.start(id: "5"), facts(pending: ["1", "2", "3", "4"]))
+        #expect(effect.addStart == nil)
+        #expect(effect.navigated == true)
+        // The refusal of the only pending start recovers, and nothing else does.
+        let refusal = Proxy.LinkEvent.answer(id: "1", refused: true, thread: nil)
+        #expect(Proxy.linkEffect(refusal, facts(pending: ["1"])).recover)
+        #expect(!Proxy.linkEffect(refusal, facts(pending: ["1", "2"])).recover)
+        #expect(!Proxy.linkEffect(refusal, facts(navigated: true, pending: ["1"])).recover)
+        #expect(!Proxy.linkEffect(refusal, facts(pending: ["1"], active: false)).recover)
+        #expect(Proxy.linkEffect(refusal, facts(pending: ["2"])) == Proxy.LinkEffect())
+        // A started thread is remembered; its events are then tolerated.
+        effect = Proxy.linkEffect(
+            .answer(id: "1", refused: false, thread: other), facts(pending: ["1"]))
+        #expect(effect.addOtherThread == other)
+        #expect(effect.navigated == true)
+        #expect(!effect.recover)
+        #expect(
+            Proxy.linkEffect(.foreignEvent([other]), facts(.live, others: [other]))
+                == Proxy.LinkEffect())
+        effect = Proxy.linkEffect(.foreignEvent([UUID().uuidString]), facts(.live, others: [other]))
+        #expect(effect.suspend == .foreignEvent)
+        #expect(effect.navigated == true)
+        // A streamed answer is unread: the start may have succeeded.
+        effect = Proxy.linkEffect(.streamedAnswer(id: "1"), facts(pending: ["1"]))
+        #expect(effect.navigated == true)
+        #expect(!effect.recover)
+        // The proof needs a turn or resume, the active connection and no start in flight.
+        #expect(Proxy.linkEffect(.boundRequest(proof: true), facts(navigated: true)).recover)
+        #expect(!Proxy.linkEffect(.boundRequest(proof: false), facts()).recover)
+        #expect(!Proxy.linkEffect(.boundRequest(proof: true), facts(pending: ["1"])).recover)
+        #expect(!Proxy.linkEffect(.boundRequest(proof: true), facts(active: false)).recover)
+        // A transport loss keeps its own restore; a live link does nothing.
+        #expect(
+            Proxy.linkEffect(.boundRequest(proof: false), facts(.lostInTransport))
+                .restoreTransport)
+        #expect(Proxy.linkEffect(.boundRequest(proof: true), facts(.live)) == Proxy.LinkEffect())
     }
 
     @Test func startupMetadataReadDoesNotSelectAnotherConversation() {
@@ -840,6 +1181,21 @@ struct CanvasCodexSessionTests {
                             if 'id' not in request:
                                 continue
                             result = {'thread': {'id': '00000000-0000-4000-8000-000000000001'}} if request['method'] == 'thread/start' else {}
+                            # A test steers one answer with params.fixture: refuse it,
+                            # refuse it with a body too large to read, or never answer.
+                            steer = (request.get('params') or {}).get('fixture')
+                            if steer == 'silent':
+                                continue
+                            if steer in ('refuse', 'large-refuse'):
+                                message = 'x' * 300000 if steer == 'large-refuse' else 'refused'
+                                body = json.dumps({'id': request['id'], 'error': {'code': -32600, 'message': message}}).encode()
+                                connection.sendall((bytes([129, 127]) + struct.pack('!Q', len(body)) if len(body) > 125 else bytes([129, len(body)])) + body)
+                                continue
+                            if request['method'] == 'fixture/emit':
+                                # Server frames a test chooses, sent before the answer.
+                                for frame in request['params']['frames']:
+                                    data = json.dumps(frame).encode()
+                                    connection.sendall((bytes([129, 127]) + struct.pack('!Q', len(data)) if len(data) > 125 else bytes([129, len(data)])) + data)
                             if os.getenv('RAFU_TEST_RPC_OVERSIZE'):
                                 connection.sendall(bytes([129, 127]) + struct.pack('!Q', 262145))
                                 continue

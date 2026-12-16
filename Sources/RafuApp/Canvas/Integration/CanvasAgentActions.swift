@@ -1272,16 +1272,30 @@ enum CanvasAgentActions {
         let edge = try findEdge(call.edgeID, in: board)
         guard edge.isMessageLink else { throw CanvasAgentToolError.invalidArgument("edge_id") }
         if call.state == "live" {
-            CanvasLiveBridge.shared.resume(edge.id, in: board)
+            CanvasLiveBridge.shared.resume(edge.id, in: board, cause: .agentTool)
         } else {
-            CanvasLiveBridge.shared.pause(edge.id, in: board)
+            CanvasLiveBridge.shared.pause(edge.id, in: board, cause: .agentTool)
         }
         let state = CanvasLiveBridge.shared.linkState(of: edge, in: board)
+        return ok(linkStateMessage(requested: call.state, state: state), edge: edge.id)
+    }
+
+    /// The `link_set_state` answer. A link that does not turn Live names the
+    /// real reason; the general advice is only for an agent that does not run.
+    static func linkStateMessage(requested: String?, state: CanvasLinkState) -> String {
         var message = "The link is \(state.word.lowercased())."
-        if call.state == "live", state.kind != .live {
+        guard requested == "live", state.kind != .live else { return message }
+        switch state {
+        case .disconnected(.agentNotRunning):
             message += " It turns Live when both terminals run claude, codex, agy or grok."
+        case .disconnected(let reason):
+            message += " \(reason.message) Reason: \(reason.code)."
+        case .failed(let text):
+            message += " \(text)"
+        case .live, .paused:
+            break
         }
-        return ok(message, edge: edge.id)
+        return message
     }
 
     // MARK: Diagrams

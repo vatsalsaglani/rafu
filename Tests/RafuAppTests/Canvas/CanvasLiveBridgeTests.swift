@@ -53,6 +53,13 @@ private final class CodexSendProbe {
     }
 }
 
+/// Records the bridge's link change log lines instead of the system log.
+@MainActor
+private final class CanvasLinkLogProbe {
+    private(set) var lines: [String] = []
+    func record(_ line: String) { lines.append(line) }
+}
+
 @MainActor
 private struct CanvasLiveBridgeFixture {
     let session: WorkspaceSession
@@ -69,7 +76,7 @@ private struct CanvasLiveBridgeFixture {
     let bridge: CanvasLiveBridge
     let edge: UUID
 
-    init(activity: CanvasActivityProbe? = nil) throws {
+    init(activity: CanvasActivityProbe? = nil, linkLog: CanvasLinkLogProbe? = nil) throws {
         let session = WorkspaceSession(
             restorationStore: WorkspaceRestorationStore(
                 defaultsSuiteName: TestDefaultsSuite.name("dev.rafu.canvas-bridge-tests"),
@@ -106,12 +113,13 @@ private struct CanvasLiveBridgeFixture {
             },
             endActivity: { _ in activity?.end() },
             expectsAgent: { hints.cards.contains($0) },
-            sendToCodex: { _, _, thread, text in try await codex.send(thread: thread, text: text) })
+            sendToCodex: { _, _, thread, text in try await codex.send(thread: thread, text: text) },
+            linkLog: { linkLog?.record($0) })
         self.hints = hints
         self.codex = codex
         board.revokeSessionLinks = { [weak bridge, weak board] edges in
             guard let board else { return }
-            for edge in edges { bridge?.disable(edge, in: board) }
+            for edge in edges { bridge?.disable(edge, in: board, cause: .userPause) }
         }
         self.session = session
         self.board = board
@@ -136,7 +144,7 @@ private struct CanvasLiveBridgeFixture {
     func registerPair() async {
         #expect(await bridge.handle(request(0, "register")).error == nil)
         #expect(await bridge.handle(request(1, "register")).error == nil)
-        bridge.enable(edge, in: board)
+        bridge.enable(edge, in: board, cause: .userResume)
     }
 
     static func route() -> String { "unix:///tmp/rafu-cdx-\(UUID().uuidString)/socket" }
@@ -222,10 +230,11 @@ struct CanvasLiveBridgeTests {
         #expect(
             await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "blocked"))
                 .error != nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         try fixture.board.addConnection(
             from: fixture.cards[0].id, to: fixture.cards[2].id, behavior: .related)
-        fixture.bridge.enable(try #require(fixture.board.connections.last?.id), in: fixture.board)
+        fixture.bridge.enable(
+            try #require(fixture.board.connections.last?.id), in: fixture.board, cause: .userResume)
         #expect(
             await fixture.bridge.handle(fixture.request(0, "send", destination: 2, text: "blocked"))
                 .error != nil)
@@ -251,7 +260,7 @@ struct CanvasLiveBridgeTests {
         #expect(sent.error == nil)
         #expect(sent.toolResult?.delivered == true)
         #expect(sent.toolResult?.message?.contains("not acknowledged") == true)
-        fixture.bridge.disable(fixture.edge, in: fixture.board)
+        fixture.bridge.disable(fixture.edge, in: fixture.board, cause: .userPause)
         let blocked = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "blocked"))
         #expect(blocked.toolResult == nil)
@@ -265,9 +274,9 @@ struct CanvasLiveBridgeTests {
         #expect(
             await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "queued"))
                 .error == nil)
-        fixture.bridge.disable(fixture.edge, in: fixture.board)
+        fixture.bridge.disable(fixture.edge, in: fixture.board, cause: .userPause)
         #expect(await fixture.bridge.handle(fixture.request(1, "receive")).messages.isEmpty)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         #expect(await fixture.bridge.handle(fixture.request(1, "receive")).messages.isEmpty)
     }
 
@@ -481,7 +490,7 @@ struct CanvasLiveBridgeTests {
         fixture.board.performRedo()
         fixture.board.performUndo()
         #expect(!fixture.bridge.isEnabled(fixture.edge, in: fixture.board))
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         #expect(
             await fixture.bridge.handle(
                 fixture.request(0, "send", destination: 1, text: "explicit approval")
@@ -557,10 +566,12 @@ struct CanvasLiveBridgeTests {
         // A different bind would succeed if initial MCP registration had erased the thread.
         bind.threadID = UUID().uuidString
         #expect(await fixture.bridge.handle(bind).error != nil)
-        // The active MCP client can still report the TUI's explicit /new thread.
+        // The MCP client cannot move a supervisor-bound route to another thread
+        // (a side thread's tool call). The relay suspends a changed conversation.
         registration.threadID = bind.threadID
         #expect(await fixture.bridge.handle(registration).error == nil)
-        #expect(await fixture.bridge.handle(bind).error == nil)
+        #expect(fixture.bridge.codexThreadID(controllerID: fixture.controllers[0].id) == thread)
+        #expect(await fixture.bridge.handle(bind).error != nil)
     }
 
     @Test("Supervisor binding after MCP registration supplies identity without taking its client")
@@ -641,15 +652,15 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
         #expect(await fixture.bridge.handle(fixture.request(1, "register")).error == nil)
 
-        fixture.bridge.enable(fixture.edge, in: otherWindow)
+        fixture.bridge.enable(fixture.edge, in: otherWindow, cause: .userResume)
         #expect(fixture.bridge.isEnabled(fixture.edge, in: otherWindow))
         #expect(!fixture.bridge.isEnabled(fixture.edge, in: fixture.board))
         #expect(
             await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "blocked"))
                 .error != nil)
 
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
-        fixture.bridge.disable(fixture.edge, in: otherWindow)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
+        fixture.bridge.disable(fixture.edge, in: otherWindow, cause: .userPause)
         #expect(!fixture.bridge.isEnabled(fixture.edge, in: otherWindow))
         #expect(fixture.bridge.isEnabled(fixture.edge, in: fixture.board))
         #expect(
@@ -671,7 +682,7 @@ struct CanvasLiveBridgeTests {
         registration.endpoint = endpoint
         registration.executable = "/local/bin/codex"
         #expect(await fixture.bridge.handle(registration).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         #expect(
             await fixture.bridge.handle(fixture.request(0, "list")).peers.first?.connected == true)
 
@@ -682,7 +693,8 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(suspend).error == nil)
         #expect(
             fixture.bridge.status(for: fixture.controllers[1].id)
-                == "Session changed. Run codex again to reconnect.")
+                == "Codex shows another conversation. Go back to the linked conversation in this terminal and send a message, or start a new terminal."
+        )
         #expect(
             await fixture.bridge.handle(fixture.request(0, "list")).peers.first?.connected == false)
         #expect(
@@ -779,8 +791,8 @@ struct CanvasLiveBridgeTests {
             .error == nil)
     }
 
-    @Test("A changed conversation is final: resume never clears it, even after a transport loss")
-    func resumeRefusesSessionChange() async throws {
+    @Test("A changed conversation resumes on its own route and bound thread only")
+    func resumeClearsSessionChangeOnTheBoundThread() async throws {
         for transportFirst in [false, true] {
             let fixture = try CanvasLiveBridgeFixture()
             let route = CanvasLiveBridgeFixture.route()
@@ -799,13 +811,89 @@ struct CanvasLiveBridgeTests {
             #expect(
                 await fixture.bridge.handle(fixture.suspend(route: route, reason: "sessionChanged"))
                     .error == nil)
+            let changed = CanvasLinkDisconnectReason.conversationChanged.message
+            #expect(fixture.bridge.status(for: fixture.controllers[0].id) == changed)
+            // Another thread or another route never clears it.
+            #expect(
+                await fixture.bridge.handle(
+                    fixture.resume(route: route, thread: UUID().uuidString)
+                ).error != nil)
+            #expect(
+                await fixture.bridge.handle(
+                    fixture.resume(route: CanvasLiveBridgeFixture.route(), thread: thread)
+                ).error != nil)
+            #expect(fixture.bridge.status(for: fixture.controllers[0].id) == changed)
             #expect(
                 await fixture.bridge.handle(fixture.resume(route: route, thread: thread)).error
-                    != nil)
-            #expect(
-                fixture.bridge.status(for: fixture.controllers[0].id)
-                    == "Session changed. Run codex again to reconnect.")
+                    == nil)
+            #expect(fixture.bridge.status(for: fixture.controllers[0].id) == "Codex connected")
+            #expect(fixture.bridge.codexThreadID(controllerID: fixture.controllers[0].id) == thread)
         }
+    }
+
+    @Test("Each link state change writes one line with the edge id and a fixed cause")
+    func linkChangesAreLogged() async throws {
+        let log = CanvasLinkLogProbe()
+        let fixture = try CanvasLiveBridgeFixture(linkLog: log)
+        let edge = fixture.edge.uuidString
+        func line(_ change: String, _ cause: String) -> String {
+            "link \(edge) \(change) cause=\(cause)"
+        }
+        #expect(log.lines == [line("none->paused", "board_loaded")])
+        #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
+        let route = CanvasLiveBridgeFixture.route()
+        let thread = UUID().uuidString
+        #expect(
+            await fixture.bridge.handle(fixture.bind(1, route: route, thread: thread)).error == nil)
+        #expect(
+            await fixture.bridge.handle(
+                fixture.codexRegistration(1, route: route, client: fixture.clients[1])
+            ).error == nil)
+        // Nothing changed while the link was paused.
+        #expect(log.lines.count == 1)
+        fixture.bridge.resume(fixture.edge, in: fixture.board, cause: .userResume)
+        var suspend = fixture.suspend(1, route: route, reason: "sessionChanged")
+        suspend.cause = "thread_start"
+        #expect(await fixture.bridge.handle(suspend).error == nil)
+        #expect(
+            await fixture.bridge.handle(fixture.resume(1, route: route, thread: thread)).error
+                == nil)
+        // A cause that is not a fixed word is never written.
+        suspend.cause = "private /path text"
+        #expect(await fixture.bridge.handle(suspend).error == nil)
+        #expect(
+            await fixture.bridge.handle(fixture.resume(1, route: route, thread: thread)).error
+                == nil)
+        fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .agentTool)
+        fixture.bridge.resumeAll(in: fixture.board)
+        fixture.bridge.pauseAll(in: fixture.board)
+        fixture.bridge.resume(fixture.edge, in: fixture.board, cause: .profileChange)
+        // Both agents go quiet; the next change names the silence.
+        fixture.clock.date.addTimeInterval(20)
+        #expect(await fixture.bridge.handle(fixture.request(2, "register")).error == nil)
+        fixture.bridge.remove(fixture.controllers[1])
+        let conversation = "disconnected:conversation_changed"
+        #expect(
+            log.lines == [
+                line("none->paused", "board_loaded"),
+                line("paused->live", "user_resume"),
+                line("live->\(conversation)", "relay_thread_start"),
+                line("\(conversation)->live", "relay_resumed"),
+                line("live->\(conversation)", "relay_suspend"),
+                line("\(conversation)->live", "relay_resumed"),
+                line("live->paused", "agent_tool"),
+                line("paused->live", "resume_all"),
+                line("live->paused", "pause_all"),
+                line("paused->live", "profile_change"),
+                line("live->disconnected:agent_not_running", "agent_silent"),
+                line(
+                    "disconnected:agent_not_running->disconnected:session_ended", "terminal_ended"),
+            ])
+        let text = log.lines.joined(separator: "\n")
+        #expect(!text.contains(thread))
+        #expect(!text.contains("rafu-cdx-"))
+        #expect(!text.contains("Terminal"))
+        #expect(!text.contains("private"))
     }
 
     @Test("Only a new terminal capability clears suspension")
@@ -836,7 +924,7 @@ struct CanvasLiveBridgeTests {
     func livePeerProviders() async throws {
         let fixture = try CanvasLiveBridgeFixture()
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         let initial = await fixture.bridge.handle(fixture.request(0, "list"))
         #expect(initial.peers.first?.connected == false)
         #expect(initial.peers.first?.linkState == "disconnected")
@@ -860,7 +948,7 @@ struct CanvasLiveBridgeTests {
         #expect(!encoded.contains("/local/bin"))
         #expect(!encoded.contains("rafu-cdx-"))
 
-        fixture.bridge.disable(fixture.edge, in: fixture.board)
+        fixture.bridge.disable(fixture.edge, in: fixture.board, cause: .userPause)
         let paused = await fixture.bridge.handle(fixture.request(0, "list"))
         #expect(paused.peers.first?.provider == nil)
         #expect(paused.peers.first?.connected == false)
@@ -868,7 +956,7 @@ struct CanvasLiveBridgeTests {
         let denied = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "blocked"))
         #expect(denied.error?.contains("Resume it in Rafu Ensemble") == true)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         fixture.controllers[1].restart()
         let stopped = await fixture.bridge.handle(fixture.request(0, "list"))
         #expect(stopped.peers.first?.provider == nil)
@@ -921,7 +1009,8 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(fixture.request(2, "register")).error == nil)
         try fixture.board.addConnection(
             from: fixture.cards[0].id, to: fixture.cards[2].id, behavior: .session)
-        fixture.bridge.enable(try #require(fixture.board.connections.last?.id), in: fixture.board)
+        fixture.bridge.enable(
+            try #require(fixture.board.connections.last?.id), in: fixture.board, cause: .userResume)
         try fixture.board.edit { value in
             for index in value.cards.indices where value.cards[index].id != fixture.cards[0].id {
                 value.cards[index].title = index == 1 ? "Résumé" : "Resume"
@@ -957,7 +1046,8 @@ struct CanvasLiveBridgeTests {
         }
         try fixture.board.addConnection(
             from: fixture.cards[0].id, to: fixture.cards[2].id, behavior: .related)
-        fixture.bridge.enable(try #require(fixture.board.connections.last?.id), in: fixture.board)
+        fixture.bridge.enable(
+            try #require(fixture.board.connections.last?.id), in: fixture.board, cause: .userResume)
         for mention in ["@unknown", "@other-agent", "@", "@!!!"] {
             var request = fixture.request(0, "send", text: "blocked")
             request.destination = mention
@@ -967,7 +1057,7 @@ struct CanvasLiveBridgeTests {
         #expect(
             listed.peers.first(where: { $0.id == fixture.cards[2].id.rawValue.uuidString })?.mention
                 == nil)
-        fixture.bridge.disable(fixture.edge, in: fixture.board)
+        fixture.bridge.disable(fixture.edge, in: fixture.board, cause: .userPause)
         var paused = fixture.request(0, "send", text: "blocked")
         paused.destination = "@terminal-1"
         #expect(await fixture.bridge.handle(paused).error != nil)
@@ -1020,10 +1110,12 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(suspend).error == nil)
         #expect(
             fixture.bridge.status(for: fixture.controllers[0].id)
-                == "Session changed. Run codex again to reconnect.")
+                == "Codex shows another conversation. Go back to the linked conversation in this terminal and send a message, or start a new terminal."
+        )
         #expect(
             fixture.bridge.notice
-                == "Codex changed sessions. Run codex again in its terminal to reconnect.")
+                == "Codex shows another conversation. Go back to the linked conversation in this terminal and send a message, or start a new terminal."
+        )
     }
 
     // MARK: Relaunching Codex in the same terminal
@@ -1251,9 +1343,9 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
         #expect(await fixture.bridge.handle(fixture.request(1, "register")).error == nil)
         #expect(fixture.bridge.linkState(of: edge, in: fixture.board) == .paused)
-        fixture.bridge.resume(fixture.edge, in: fixture.board)
+        fixture.bridge.resume(fixture.edge, in: fixture.board, cause: .userResume)
         #expect(fixture.bridge.linkState(of: edge, in: fixture.board) == .live)
-        fixture.bridge.pause(fixture.edge, in: fixture.board)
+        fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
         #expect(fixture.bridge.linkState(of: edge, in: fixture.board) == .paused)
         #expect(
             await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "held"))
@@ -1310,7 +1402,7 @@ struct CanvasLiveBridgeTests {
             registration.endpoint = "unix:///tmp/rafu-cdx-\(UUID().uuidString)/socket"
             registration.executable = "/local/bin/codex"
             #expect(await fixture.bridge.handle(registration).error == nil)
-            fixture.bridge.resume(fixture.edge, in: fixture.board)
+            fixture.bridge.resume(fixture.edge, in: fixture.board, cause: .userResume)
             let edge = try #require(fixture.board.connections.first)
             #expect(fixture.bridge.linkState(of: edge, in: fixture.board) == .live)
             var suspend = registration
@@ -1350,8 +1442,8 @@ struct CanvasLiveBridgeTests {
         // Pausing and resuming also clear a recorded refusal.
         _ = await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "full"))
         #expect(fixture.bridge.linkState(of: edge, in: fixture.board).kind == .failed)
-        fixture.bridge.pause(fixture.edge, in: fixture.board)
-        fixture.bridge.resume(fixture.edge, in: fixture.board)
+        fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
+        fixture.bridge.resume(fixture.edge, in: fixture.board, cause: .userResume)
         #expect(fixture.bridge.linkState(of: edge, in: fixture.board) == .live)
     }
 
@@ -1378,7 +1470,7 @@ struct CanvasLiveBridgeTests {
         #expect(activity.count == 2)
         #expect(activity.serial == 2)
         // A refused send is not an event.
-        fixture.bridge.pause(fixture.edge, in: fixture.board)
+        fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
         _ = await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "held"))
         #expect(fixture.bridge.activity(of: fixture.edge, in: fixture.board).count == 2)
     }
@@ -1414,7 +1506,7 @@ struct CanvasHeldMessageTests {
         let fixture = try CanvasLiveBridgeFixture()
         fixture.hints.cards = [fixture.cards[1].id]
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
 
         let first = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "first"))
@@ -1453,7 +1545,7 @@ struct CanvasHeldMessageTests {
             await fixture.bridge.handle(
                 fixture.codexRegistration(1, route: route, client: fixture.clients[1])
             ).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
 
         let sent = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "second message"))
@@ -1484,7 +1576,7 @@ struct CanvasHeldMessageTests {
             await fixture.bridge.handle(
                 fixture.codexRegistration(1, route: route, client: fixture.clients[1])
             ).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
     }
 
     private func heartbeat(_ fixture: CanvasLiveBridgeFixture) async {
@@ -1516,6 +1608,67 @@ struct CanvasHeldMessageTests {
         #expect(try state(fixture) == .live)
     }
 
+    @Test("A message held for Codex survives a changed conversation and goes after the resume")
+    func heldMessageSurvivesAChangedConversation() async throws {
+        let fixture = try CanvasLiveBridgeFixture()
+        #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
+        let route = CanvasLiveBridgeFixture.route()
+        let thread = UUID().uuidString
+        #expect(
+            await fixture.bridge.handle(fixture.bind(1, route: route, thread: thread)).error == nil)
+        #expect(
+            await fixture.bridge.handle(
+                fixture.codexRegistration(1, route: route, client: fixture.clients[1])
+            ).error == nil)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
+        fixture.codex.refusals = 1
+        let sent = await fixture.bridge.handle(
+            fixture.request(0, "send", destination: 1, text: "wait for me"))
+        #expect(sent.toolResult?.delivered == false)
+        #expect(
+            await fixture.bridge.handle(
+                fixture.suspend(1, route: route, reason: "sessionChanged")
+            ).error == nil)
+        #expect(try state(fixture) == .disconnected(.conversationChanged))
+        #expect(held(fixture, 1) == 1)
+
+        fixture.clock.date.addTimeInterval(CanvasLiveBridge.retryInterval + 1)
+        #expect(
+            await fixture.bridge.handle(fixture.resume(1, route: route, thread: thread)).error
+                == nil)
+        await settle { held(fixture, 1) == 0 }
+        #expect(fixture.codex.sent.map(\.thread) == [thread])
+        #expect(try state(fixture) == .live)
+    }
+
+    @Test("A helper registration cannot move a supervisor-bound Codex route to another thread")
+    func helperCannotChangeTheBoundThread() async throws {
+        let fixture = try CanvasLiveBridgeFixture()
+        #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
+        let route = CanvasLiveBridgeFixture.route()
+        let thread = UUID().uuidString
+        let side = UUID().uuidString
+        #expect(
+            await fixture.bridge.handle(fixture.bind(1, route: route, thread: thread)).error == nil)
+        var registration = fixture.codexRegistration(1, route: route, client: fixture.clients[1])
+        registration.threadID = side
+        #expect(await fixture.bridge.handle(registration).error == nil)
+        #expect(fixture.bridge.codexThreadID(controllerID: fixture.controllers[1].id) == thread)
+        // A new helper after the old one left: the supervisor still owns the thread.
+        #expect(
+            await fixture.bridge.handle(
+                fixture.request(1, "unregister", provider: "codex")
+            ).error == nil)
+        registration.clientID = UUID().uuidString
+        #expect(await fixture.bridge.handle(registration).error == nil)
+        #expect(fixture.bridge.codexThreadID(controllerID: fixture.controllers[1].id) == thread)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
+        let sent = await fixture.bridge.handle(
+            fixture.request(0, "send", destination: 1, text: "to the bound thread"))
+        #expect(sent.toolResult?.delivered == true)
+        #expect(fixture.codex.sent.map(\.thread) == [thread])
+    }
+
     @Test("A Codex refusal long after it connected is a real failure")
     func codexRefusalAfterTheGraceFails() async throws {
         let fixture = try CanvasLiveBridgeFixture()
@@ -1537,7 +1690,7 @@ struct CanvasHeldMessageTests {
         let fixture = try CanvasLiveBridgeFixture()
         fixture.hints.cards = [fixture.cards[1].id]
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         _ = await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "lost"))
         #expect(held(fixture, 1) == 1)
 
@@ -1557,7 +1710,7 @@ struct CanvasHeldMessageTests {
     func notStartingIsAnError() async throws {
         let fixture = try CanvasLiveBridgeFixture()
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         // No agent was ever expected in the second node.
         let plain = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "hello"))
@@ -1581,7 +1734,7 @@ struct CanvasHeldMessageTests {
         let starting = try CanvasLiveBridgeFixture()
         starting.hints.cards = [starting.cards[1].id]
         #expect(await starting.bridge.handle(starting.request(0, "register")).error == nil)
-        starting.bridge.enable(starting.edge, in: starting.board)
+        starting.bridge.enable(starting.edge, in: starting.board, cause: .userResume)
         let notConnected = await starting.bridge.handle(
             starting.request(0, "send", destination: 1, text: "one"))
         let notConnectedText = try #require(notConnected.toolResult?.message)
@@ -1596,7 +1749,7 @@ struct CanvasHeldMessageTests {
                 notReady.codexRegistration(
                     1, route: CanvasLiveBridgeFixture.route(), client: notReady.clients[1])
             ).error == nil)
-        notReady.bridge.enable(notReady.edge, in: notReady.board)
+        notReady.bridge.enable(notReady.edge, in: notReady.board, cause: .userResume)
         let notReadyText = try #require(
             await notReady.bridge.handle(
                 notReady.request(0, "send", destination: 1, text: "three")
@@ -1629,7 +1782,7 @@ struct CanvasHeldMessageTests {
         let fixture = try CanvasLiveBridgeFixture()
         fixture.hints.cards = [fixture.cards[1].id]
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         _ = await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "lost"))
 
         let waiting = await fixture.bridge.handle(fixture.request(0, "list"))
@@ -1699,7 +1852,7 @@ struct CanvasHeldMessageTests {
         let fixture = try CanvasLiveBridgeFixture()
         fixture.hints.cards = [fixture.cards[1].id]
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         for index in 0..<CanvasLiveBridge.heldLimit {
             let held = await fixture.bridge.handle(
                 fixture.request(0, "send", destination: 1, text: "m\(index)"))
@@ -1711,9 +1864,9 @@ struct CanvasHeldMessageTests {
         #expect(held(fixture, 1) == CanvasLiveBridge.heldLimit)
         #expect(try state(fixture).kind != .failed)
 
-        fixture.bridge.pause(fixture.edge, in: fixture.board)
+        fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
         #expect(held(fixture, 1) == 0)
-        fixture.bridge.resume(fixture.edge, in: fixture.board)
+        fixture.bridge.resume(fixture.edge, in: fixture.board, cause: .userResume)
         #expect(await fixture.bridge.handle(fixture.request(1, "register")).error == nil)
         await quiet()
         #expect(await fixture.bridge.handle(fixture.request(1, "receive")).messages.isEmpty)
@@ -1730,7 +1883,7 @@ struct CanvasAntigravityPeerTests {
         #expect(
             await fixture.bridge.handle(fixture.request(1, "register", provider: "agy")).error
                 == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
     }
 
     @Test("An agy peer registers, takes a message only with receive, never with heartbeat")
@@ -1798,7 +1951,7 @@ struct CanvasAntigravityPeerTests {
         let fixture = try CanvasLiveBridgeFixture()
         fixture.hints.cards = [fixture.cards[1].id]
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         let held = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "first"))
         #expect(held.toolResult?.delivered == false)
@@ -1857,7 +2010,7 @@ struct CanvasAntigravityMessageNoteTests {
         #expect(
             await fixture.bridge.handle(fixture.request(1, "register", provider: provider)).error
                 == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         return (fixture, probe)
     }
 
@@ -1889,11 +2042,11 @@ struct CanvasAntigravityMessageNoteTests {
         let (fixture, probe) = try await fixture()
         _ = await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "x"))
         #expect(fixture.bridge.antigravityWaitingCount(for: fixture.controllers[1].id) == 1)
-        fixture.bridge.pause(fixture.edge, in: fixture.board)
+        fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
         #expect(fixture.bridge.antigravityWaitingCount(for: fixture.controllers[1].id) == 0)
         #expect(probe.all.last == "clear \(fixture.tokens[1])")
         // Resuming the link makes the waiting message deliverable again.
-        fixture.bridge.resume(fixture.edge, in: fixture.board)
+        fixture.bridge.resume(fixture.edge, in: fixture.board, cause: .userResume)
         #expect(fixture.bridge.antigravityWaitingCount(for: fixture.controllers[1].id) == 1)
         #expect(probe.all.last == "arm \(fixture.tokens[1])")
     }
@@ -1901,7 +2054,7 @@ struct CanvasAntigravityMessageNoteTests {
     @Test("A paused link writes no marker")
     func pausedLinkWritesNothing() async throws {
         let (fixture, probe) = try await fixture()
-        fixture.bridge.pause(fixture.edge, in: fixture.board)
+        fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
         let sent = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "x"))
         #expect(sent.error != nil)
@@ -1933,7 +2086,7 @@ struct CanvasAntigravityMessageNoteTests {
                 fixture.codexRegistration(1, route: route, client: fixture.clients[1])
             ).error == nil)
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
-        fixture.bridge.enable(fixture.edge, in: fixture.board)
+        fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         let sent = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "x"))
         #expect(sent.toolResult?.delivered == true)

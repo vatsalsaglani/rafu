@@ -340,7 +340,7 @@ struct CanvasCodexApprovalTests {
             proxy = try CanvasCodexProxy(
                 frontend: frontend, backend: "unix://" + backend, threadID: thread,
                 approvals: supervisor?.hooks ?? hooks.approvals,
-                suspend: { [log = suspensions] reason in
+                suspend: { [log = suspensions] reason, _ in
                     log.reasons.withLock { $0.append(reason) }
                 })
             supervisor?.attach(proxy)

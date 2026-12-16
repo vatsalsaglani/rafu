@@ -94,7 +94,12 @@ send.
 A Disconnected link also has `linkReason`: `agent_not_running`,
 `tools_not_connected`, `session_ended`, `conversation_changed` or
 `connection_lost`. `tools_not_connected` means the user must connect that agent
-in Rafu; do not retry and do not restart the terminal.
+in Rafu; do not retry and do not restart the terminal. `conversation_changed`
+means the Codex terminal shows another conversation (for example after `/new`).
+The link comes back by itself when the user goes back to the linked
+conversation in that terminal and sends a message. Do not restart the
+terminal; tell the user. `link_set_state` with `live` gives the same reason
+when the link does not turn Live.
 
 Codex takes a queued message as a new turn when its current turn ends. If
 Codex waits idle at its prompt and does not answer, start it with

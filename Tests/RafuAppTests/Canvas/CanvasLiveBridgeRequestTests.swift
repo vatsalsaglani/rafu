@@ -193,6 +193,29 @@ struct CanvasLiveBridgeRequestTests {
         #expect(polled.approvalDecision == nil)
     }
 
+    @Test("A changed conversation clears waiting requests and its resume does not bring them back")
+    func changedConversationClearsRequests() async throws {
+        let fixture = try AgentRequestBridgeFixture()
+        await fixture.bind()
+        let request = command()
+        #expect(await fixture.open(request).error == nil)
+        var suspend = fixture.supervisor("suspend")
+        suspend.reason = "sessionChanged"
+        suspend.cause = "thread_start"
+        #expect(await fixture.bridge.handle(suspend).error == nil)
+        #expect(fixture.store.current(for: fixture.controller.id) == nil)
+        #expect(await fixture.bridge.handle(fixture.supervisor("resume")).error == nil)
+        #expect(fixture.store.current(for: fixture.controller.id) == nil)
+        let polled = await fixture.poll()
+        #expect(polled.error == nil)
+        #expect(polled.approvalDecision == nil)
+        // The answer the user could have given is gone with the row.
+        #expect(
+            fixture.store.choose(
+                controllerID: fixture.controller.id, key: request.key, decision: .accept)
+                != .chosen)
+    }
+
     @Test("Release, a new route and terminal removal clear waiting requests")
     func clearing() async throws {
         let fixture = try AgentRequestBridgeFixture()

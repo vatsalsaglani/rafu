@@ -133,9 +133,9 @@ private struct CanvasLinkStatusPopover: View {
             Spacer(minLength: 8)
             Button(isPaused ? "Resume" : "Pause") {
                 if isPaused {
-                    bridge.resume(link.id, in: board)
+                    bridge.resume(link.id, in: board, cause: .userResume)
                 } else {
-                    bridge.pause(link.id, in: board)
+                    bridge.pause(link.id, in: board, cause: .userPause)
                 }
             }
             .accessibilityLabel(

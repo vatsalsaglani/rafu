@@ -346,7 +346,7 @@ final class CanvasAgentProfiles {
         let crossing = differentAccountLinks[board.id] ?? []
         let paused = crossing.subtracting(before).filter { bridge.isEnabled($0, in: board) }
         guard !paused.isEmpty else { return }
-        for edge in paused { bridge.pause(edge, in: board) }
+        for edge in paused { bridge.pause(edge, in: board, cause: .profileChange) }
         guard let first = board.connections.first(where: { paused.contains($0.id) }) else { return }
         let title: (CanvasCardID) -> String = { id in
             board.cards.first { $0.id == id }.map {
@@ -359,7 +359,7 @@ final class CanvasAgentProfiles {
             message, tone: .warn,
             action: .init(title: "Resume") { [weak board] in
                 guard let board else { return }
-                for edge in paused { bridge.resume(edge, in: board) }
+                for edge in paused { bridge.resume(edge, in: board, cause: .userResume) }
             })
     }
 

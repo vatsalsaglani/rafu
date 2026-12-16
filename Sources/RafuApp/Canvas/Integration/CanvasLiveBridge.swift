@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import RafuCore
+import os
 
 /// Live capability state is window/terminal scoped and is never saved in a board.
 @Observable @MainActor
@@ -32,6 +33,8 @@ final class CanvasLiveBridge {
     @ObservationIgnored private let agentRequests: AgentRequestStore
     /// Held only while at least one terminal has a live agent route. See `updateActivity`.
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
+    /// Gets one line for each link state change (`noteLinkChanges`). A test seam.
+    @ObservationIgnored private let linkLog: @MainActor (String) -> Void
 
     /// `beginActivity` and `endActivity` are test seams; the defaults use `ProcessInfo`.
     init(
@@ -54,7 +57,8 @@ final class CanvasLiveBridge {
                 executable: executable, endpoint: endpoint, threadID: thread, text: text)
         },
         agentRequests: AgentRequestStore = .shared,
-        messageNotes: CanvasMessageNoteWriter? = nil
+        messageNotes: CanvasMessageNoteWriter? = nil,
+        linkLog: @escaping @MainActor (String) -> Void = CanvasLiveBridge.writeLinkLog
     ) {
         resolveLocation = location
         self.now = now
@@ -65,6 +69,7 @@ final class CanvasLiveBridge {
         self.expectsAgent = expectsAgent
         self.sendToCodex = sendToCodex
         self.agentRequests = agentRequests
+        self.linkLog = linkLog
         if let messageNotes { installMessageNotes(messageNotes) }
     }
 
@@ -81,17 +86,20 @@ final class CanvasLiveBridge {
         case sessionChanged
         case transportLost
 
+        /// The words for a Codex terminal that shows another conversation.
+        /// The link comes back by itself on the linked conversation.
+        static let conversationText = CanvasLinkDisconnectReason.conversationChanged.message
+
         var status: String {
             switch self {
-            case .sessionChanged: "Session changed. Run codex again to reconnect."
+            case .sessionChanged: Self.conversationText
             case .transportLost: "Connection lost. Run codex again to reconnect."
             }
         }
 
         var notice: String {
             switch self {
-            case .sessionChanged:
-                "Codex changed sessions. Run codex again in its terminal to reconnect."
+            case .sessionChanged: Self.conversationText
             case .transportLost:
                 "Codex lost its terminal connection. Run codex again in its terminal to reconnect."
             }
@@ -159,6 +167,10 @@ final class CanvasLiveBridge {
         var inbox: [CanvasBridgeMessage] = []
         var suspended = false
         var suspensionReason: SuspensionReason = .sessionChanged
+        /// The Codex supervisor bound `threadID` for `endpoint` (`bind`). A
+        /// helper registration on that route cannot change the thread: a tool
+        /// call from a side thread must not move delivery there.
+        var boundBySupervisor = false
         /// When the current client registered, and whether any client ever did on
         /// this capability. A terminal that never had a client may still be starting.
         var connectedSince: Date?
@@ -265,6 +277,7 @@ final class CanvasLiveBridge {
             controller: controller, generation: controller.generation, lastSeen: now())
         updateActivity()
         revision &+= 1
+        noteLinkChanges(.terminalStarted)
     }
 
     /// Keeps the process out of App Nap while an agent route exists. A napping
@@ -307,9 +320,18 @@ final class CanvasLiveBridge {
         scheduleExpiry()
         updateActivity()
         revision &+= 1
+        noteLinkChanges(.terminalEnded)
     }
 
-    func enable(_ edge: UUID, in board: CanvasBoardState) {
+    func enable(_ edge: UUID, in board: CanvasBoardState, cause: LinkChangeCause) {
+        setEnabled(edge, in: board)
+        noteLinkChanges(cause)
+    }
+    func disable(_ edge: UUID, in board: CanvasBoardState, cause: LinkChangeCause) {
+        setDisabled(edge, in: board)
+        noteLinkChanges(cause)
+    }
+    private func setEnabled(_ edge: UUID, in board: CanvasBoardState) {
         // Weak identity prevents a later board from inheriting a recycled object address.
         enabledEdges = enabledEdges.filter { $0.value.board != nil }
         linkRuntime = linkRuntime.filter { $0.value.board != nil }
@@ -319,7 +341,7 @@ final class CanvasLiveBridge {
         syncAntigravityMessages()
         revision &+= 1
     }
-    func disable(_ edge: UUID, in board: CanvasBoardState) {
+    private func setDisabled(_ edge: UUID, in board: CanvasBoardState) {
         let key = SessionLinkPermission(board: ObjectIdentifier(board), edge: edge)
         enabledEdges.removeValue(forKey: key)
         linkRuntime[key]?.failure = nil
@@ -338,18 +360,150 @@ final class CanvasLiveBridge {
     /// A new message link starts Paused: nothing calls `resume` for it until the
     /// user chooses to. `pause` and `resume` are the per-link forms of
     /// `disable` and `enable`.
-    func pause(_ edge: UUID, in board: CanvasBoardState) { disable(edge, in: board) }
-    func resume(_ edge: UUID, in board: CanvasBoardState) { enable(edge, in: board) }
+    func pause(_ edge: UUID, in board: CanvasBoardState, cause: LinkChangeCause) {
+        disable(edge, in: board, cause: cause)
+    }
+    func resume(_ edge: UUID, in board: CanvasBoardState, cause: LinkChangeCause) {
+        enable(edge, in: board, cause: cause)
+    }
 
-    func pauseAll(in board: CanvasBoardState) {
+    func pauseAll(in board: CanvasBoardState, cause: LinkChangeCause = .pauseAll) {
         for edge in board.connections where edge.behavior == .session {
-            disable(edge.id, in: board)
+            setDisabled(edge.id, in: board)
+        }
+        noteLinkChanges(cause)
+    }
+
+    func resumeAll(in board: CanvasBoardState, cause: LinkChangeCause = .resumeAll) {
+        for edge in board.connections where edge.behavior == .session {
+            setEnabled(edge.id, in: board)
+        }
+        noteLinkChanges(cause)
+    }
+
+    // MARK: Link change log
+
+    /// Why a link state changed: a fixed word for the `EnsembleLinks` log.
+    enum LinkChangeCause: Equatable, Sendable {
+        case userPause, userResume, pauseAll, resumeAll, agentTool, profileChange, boardEdit
+        /// First sight of an edge on a board object (an app start or a board
+        /// that was opened again).
+        case boardLoaded
+        /// The Codex relay suspended the route; `nil` for a cause it did not name.
+        case relay(CanvasRelayCause?)
+        case relayResumed
+        case agentConnected
+        case agentExited
+        /// A connected agent stopped talking (its heartbeat is older than 15 seconds).
+        case agentSilent
+        case terminalStarted
+        case terminalEnded
+        case deliveryFailed
+        case messageAccepted
+
+        var word: String {
+            switch self {
+            case .userPause: "user_pause"
+            case .userResume: "user_resume"
+            case .pauseAll: "pause_all"
+            case .resumeAll: "resume_all"
+            case .agentTool: "agent_tool"
+            case .profileChange: "profile_change"
+            case .boardEdit: "board_edit"
+            case .boardLoaded: "board_loaded"
+            case .relay(let cause): "relay_" + (cause?.rawValue ?? "suspend")
+            case .relayResumed: "relay_resumed"
+            case .agentConnected: "agent_connected"
+            case .agentExited: "agent_exited"
+            case .agentSilent: "agent_silent"
+            case .terminalStarted: "terminal_started"
+            case .terminalEnded: "terminal_ended"
+            case .deliveryFailed: "delivery_failed"
+            case .messageAccepted: "message_accepted"
+            }
         }
     }
 
-    func resumeAll(in board: CanvasBoardState) {
-        for edge in board.connections where edge.behavior == .session {
-            enable(edge.id, in: board)
+    private static let linkLogger = Logger(
+        subsystem: "dev.vatsalsaglani.rafu", category: "EnsembleLinks")
+
+    /// The default sink. Each line holds an edge UUID and fixed words only:
+    /// no name, path, thread id or message text. `.notice` so the system keeps it.
+    static func writeLinkLog(_ line: String) {
+        linkLogger.notice("\(line, privacy: .public)")
+    }
+
+    /// The last logged state of each link, and the boards already seen. Weak,
+    /// so a closed board leaves nothing behind.
+    private struct LoggedLink {
+        weak var board: CanvasBoardState?
+        var state: String
+    }
+    @ObservationIgnored private var loggedLinks: [SessionLinkPermission: LoggedLink] = [:]
+    @ObservationIgnored private var loggedBoards: [ObjectIdentifier: PermissionBoard] = [:]
+
+    /// The fixed word for a state in the log.
+    private static func logWord(_ state: CanvasLinkState) -> String {
+        switch state {
+        case .live: "live"
+        case .paused: "paused"
+        case .disconnected(let reason): "disconnected:" + reason.code
+        case .failed: "failed"
+        }
+    }
+
+    /// Writes one line for each link whose state changed since the last call.
+    /// Call it after a change, never from `linkStates` (views read that). A
+    /// link that went down because its agent went quiet is logged at the next
+    /// call, with the cause `agent_silent`.
+    private func noteLinkChanges(_ cause: LinkChangeCause) {
+        loggedLinks = loggedLinks.filter { $0.value.board != nil }
+        loggedBoards = loggedBoards.filter { $0.value.board != nil }
+        var boards: [ObjectIdentifier: CanvasBoardState] = [:]
+        func add(_ board: CanvasBoardState?) {
+            if let board { boards[ObjectIdentifier(board)] = board }
+        }
+        for holder in enabledEdges.values { add(holder.board) }
+        for runtime in linkRuntime.values { add(runtime.board) }
+        for logged in loggedLinks.values { add(logged.board) }
+        for endpoint in endpoints.values {
+            if let controller = endpoint.controller { add(location(of: controller.id)?.board) }
+        }
+        let current = now()
+        for (id, board) in boards {
+            let firstSight = loggedBoards[id]?.board !== board
+            loggedBoards[id] = PermissionBoard(board)
+            let states = linkStates(in: board)
+            var silent: Set<CanvasCardID> = []
+            for endpoint in endpoints.values {
+                guard let controller = endpoint.controller, !endpoint.suspended,
+                    endpoint.clientID != nil,
+                    current.timeIntervalSince(endpoint.lastSeen) >= 15,
+                    let place = location(of: controller.id), place.board === board
+                else { continue }
+                silent.insert(place.card.id)
+            }
+            for edge in board.connections where edge.behavior == .session {
+                guard let state = states[edge.id] else { continue }
+                let key = SessionLinkPermission(board: id, edge: edge.id)
+                let old = loggedLinks[key]?.board === board ? loggedLinks[key]?.state : nil
+                let word = Self.logWord(state)
+                guard old != word else { continue }
+                var lineCause: LinkChangeCause = firstSight ? .boardLoaded : cause
+                if !firstSight, old == "live", state == .disconnected(.agentNotRunning),
+                    silent.contains(edge.from) || silent.contains(edge.to)
+                {
+                    lineCause = .agentSilent
+                }
+                linkLog(
+                    "link \(edge.id.uuidString) \(old ?? "none")->\(word) cause=\(lineCause.word)")
+                loggedLinks[key] = LoggedLink(board: board, state: word)
+            }
+            for (key, logged) in loggedLinks
+            where key.board == id && logged.board === board && states[key.edge] == nil {
+                linkLog("link \(key.edge.uuidString) \(logged.state)->removed cause=\(cause.word)")
+                loggedLinks[key] = nil
+            }
         }
     }
 
@@ -428,6 +582,7 @@ final class CanvasLiveBridge {
         runtime.failure = reason
         linkRuntime[key] = runtime
         revision &+= 1
+        noteLinkChanges(.deliveryFailed)
     }
 
     private func recordAccepted(_ route: LiveRoute?) {
@@ -435,6 +590,7 @@ final class CanvasLiveBridge {
         let key = SessionLinkPermission(board: ObjectIdentifier(route.board), edge: route.edge.id)
         var runtime = linkRuntime[key] ?? LinkRuntime(board: route.board)
         runtime.board = route.board
+        let clearsFailure = runtime.failure != nil
         runtime.failure = nil
         let direction: CanvasLinkDirection =
             route.sourceCard == route.edge.from ? .forward : .reverse
@@ -445,6 +601,7 @@ final class CanvasLiveBridge {
             connectionID: route.edge.id, direction: direction, date: date)
         activityRevision &+= 1
         revision &+= 1
+        if clearsFailure { noteLinkChanges(.messageAccepted) }
     }
 
     func status(for controllerID: UUID) -> String {
@@ -574,30 +731,34 @@ final class CanvasLiveBridge {
             guard let reason = SuspensionReason(rawValue: request.reason ?? "sessionChanged") else {
                 return .init(error: "Unsupported suspension reason.")
             }
-            // An explicit changed conversation is final, so it replaces a transport
-            // loss and a later `resume` cannot clear it. A legacy retry without a
-            // reason keeps the first cause.
+            // A changed conversation replaces a transport loss: it names what
+            // the terminal shows. A legacy retry without a reason keeps the
+            // first cause. Waiting messages stay: `receive` is refused while
+            // suspended, and `release`, `unregister` and a new `bind` empty them.
             if !source.suspended || request.reason == SuspensionReason.sessionChanged.rawValue {
                 source.suspensionReason = reason
             }
             source.suspended = true
-            source.inbox = []
             endpoints[request.token] = source
             agentRequests.clear(controllerID: controller.id)
             notice = source.suspensionReason.notice
             updateActivity()
             revision &+= 1
+            noteLinkChanges(.relay(request.cause.flatMap(CanvasRelayCause.init(rawValue:))))
             // Revoke first, then stop in-flight queue processes before the TUI can navigate.
             await cancelDeliveries(for: request.token)
             return .init()
         }
         if request.operation == "resume" {
-            // The supervisor's TUI reconnected to the same server and asked for
-            // the bound thread. Only a transport loss on that route clears.
+            // The supervisor's TUI is back on the bound thread of the same
+            // server: after a reconnect, or with proof after a changed
+            // conversation (the decision record about a Codex link that
+            // recovers on its bound conversation, ADR 0062). Each process with
+            // the terminal token can send this; that is the trust of `bind`.
             guard request.provider == "codex", source.provider == "codex",
                 let route = request.endpoint, source.endpoint == route,
                 let thread = request.threadID, source.threadID == thread,
-                source.suspended, source.suspensionReason == .transportLost
+                source.suspended
             else { return .init(error: "This terminal cannot resume that Codex session.") }
             source.suspended = false
             source.lastSeen = now()
@@ -605,6 +766,7 @@ final class CanvasLiveBridge {
             clearSuspensionNotice()
             updateActivity()
             revision &+= 1
+            noteLinkChanges(.relayResumed)
             scheduleFlush(for: controller.id)
             return .init()
         }
@@ -627,12 +789,14 @@ final class CanvasLiveBridge {
             source.executable = nil
             source.inbox = []
             source.suspended = false
+            source.boundBySupervisor = false
             source.lastSeen = now()
             endpoints[request.token] = source
             agentRequests.clear(controllerID: controller.id)
             clearSuspensionNotice()
             updateActivity()
             revision &+= 1
+            noteLinkChanges(.agentExited)
             await cancelDeliveries(for: request.token)
             return .init()
         }
@@ -664,12 +828,14 @@ final class CanvasLiveBridge {
             }
             source.provider = "codex"
             source.threadID = thread
+            source.boundBySupervisor = true
             source.endpoint = request.endpoint
             source.executable = request.executable
             source.lastSeen = now()
             endpoints[request.token] = source
             updateActivity()
             revision &+= 1
+            noteLinkChanges(.agentConnected)
             // The thread is known now: a message held for it can go.
             scheduleFlush(for: controller.id)
             return .init()
@@ -679,11 +845,13 @@ final class CanvasLiveBridge {
             source.clientID = nil
             source.connectedSince = nil
             source.inbox = []
-            source.threadID = nil
+            // The supervisor still runs: its bound thread stays until `release`.
+            if !source.boundBySupervisor { source.threadID = nil }
             source.lastSeen = now()
             endpoints[request.token] = source
             updateActivity()
             revision &+= 1
+            noteLinkChanges(.agentExited)
             return .init()
         }
         if source.suspended && request.operation != "register" {
@@ -731,9 +899,15 @@ final class CanvasLiveBridge {
             guard source.clientID == nil || source.clientID == request.clientID || !fresh else {
                 return .init(error: "Another agent is already connected in this terminal.")
             }
+            // The supervisor's thread stays on its own route. The helper sends
+            // the thread of its latest tool call, which can be a side thread.
+            let supervisorBound =
+                source.boundBySupervisor && request.provider == "codex"
+                && source.provider == "codex" && source.endpoint == routeEndpoint
+                && source.threadID != nil
             if source.clientID != request.clientID {
                 source.inbox = []
-                if !keepsRoute,
+                if !keepsRoute, !supervisorBound,
                     source.clientID != nil || source.provider != request.provider
                         || source.endpoint != routeEndpoint
                 {
@@ -748,10 +922,11 @@ final class CanvasLiveBridge {
                 guard UUID(uuidString: threadID) != nil else {
                     return .init(error: "Invalid session identity.")
                 }
-                source.threadID = threadID
+                if !supervisorBound { source.threadID = threadID }
             }
             if source.endpoint != routeEndpoint {
                 agentRequests.clear(controllerID: controller.id)
+                source.boundBySupervisor = false
             }
             source.endpoint = routeEndpoint
             source.executable = routeExecutable
@@ -759,6 +934,7 @@ final class CanvasLiveBridge {
             endpoints[request.token] = source
             updateActivity()
             revision &+= 1
+            noteLinkChanges(.agentConnected)
             // The peer just connected: messages held while it started go out now.
             scheduleFlush(for: controller.id)
             return .init(peers: peers(for: controller.id))
