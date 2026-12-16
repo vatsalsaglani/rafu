@@ -108,16 +108,40 @@
     }
 
     @available(macOS 27.3, *)
-    struct RafuPreviousPageIntent: LiveActivityIntent {
-        static let title: LocalizedStringResource = "Previous page"
+    struct RafuShowPage0Intent: LiveActivityIntent {
+        static let title: LocalizedStringResource = "Show page"
         static let isDiscoverable = false
 
         func perform() async throws -> some IntentResult { .result() }
     }
 
     @available(macOS 27.3, *)
-    struct RafuNextPageIntent: LiveActivityIntent {
-        static let title: LocalizedStringResource = "Next page"
+    struct RafuShowPage1Intent: LiveActivityIntent {
+        static let title: LocalizedStringResource = "Show page"
+        static let isDiscoverable = false
+
+        func perform() async throws -> some IntentResult { .result() }
+    }
+
+    @available(macOS 27.3, *)
+    struct RafuShowPage2Intent: LiveActivityIntent {
+        static let title: LocalizedStringResource = "Show page"
+        static let isDiscoverable = false
+
+        func perform() async throws -> some IntentResult { .result() }
+    }
+
+    @available(macOS 27.3, *)
+    struct RafuShowPage3Intent: LiveActivityIntent {
+        static let title: LocalizedStringResource = "Show page"
+        static let isDiscoverable = false
+
+        func perform() async throws -> some IntentResult { .result() }
+    }
+
+    @available(macOS 27.3, *)
+    struct RafuShowPage4Intent: LiveActivityIntent {
+        static let title: LocalizedStringResource = "Show page"
         static let isDiscoverable = false
 
         func perform() async throws -> some IntentResult { .result() }

@@ -60,43 +60,62 @@
         }
     }
 
-    /// Quiet chevrons around the page dots of the usage pages.
+    /// One icon tab for each usage page: the rings icon for all agents,
+    /// then each agent's mark. The current tab is white on a faint capsule.
     @available(macOS 27.3, *)
-    struct UsagePageControl: View {
+    struct UsagePageTabs: View {
         let page: Int
-        let count: Int
+        let usage: RafuActivityState.UsagePart
 
         var body: some View {
             HStack(spacing: 2) {
-                Button(intent: RafuPreviousPageIntent()) {
-                    QuietButtonLabel(systemImage: "chevron.left")
+                UsagePageTab(page: 0, selected: page == 0, label: "All agents") {
+                    Image(systemName: "circle.circle")
+                        .font(.system(size: 11, weight: .medium))
                 }
-                .accessibilityLabel("Previous page")
-                PageDots(page: page, count: count)
-                Button(intent: RafuNextPageIntent()) {
-                    QuietButtonLabel(systemImage: "chevron.right")
+                ForEach(Array(usage.agents.enumerated()), id: \.element.id) { index, agent in
+                    UsagePageTab(page: index + 1, selected: page == index + 1, label: agent.name) {
+                        AgentMark(agentID: agent.id, size: 12)
+                    }
                 }
-                .accessibilityLabel("Next page")
             }
             .buttonStyle(.plain)
         }
     }
 
-    /// The page position as dots: the current page is the bright one.
-    struct PageDots: View {
+    /// One page tab. Each page has its own intent type (an intent cannot
+    /// carry a parameter on macOS).
+    @available(macOS 27.3, *)
+    struct UsagePageTab<Icon: View>: View {
         let page: Int
-        let count: Int
+        let selected: Bool
+        let label: String
+        @ViewBuilder let icon: Icon
 
         var body: some View {
-            HStack(spacing: 5) {
-                ForEach(0..<max(count, 1), id: \.self) { index in
-                    Circle()
-                        .fill(index == page ? Color.primary : Color.white.opacity(0.25))
-                        .frame(width: 5, height: 5)
+            Group {
+                switch page {
+                case 0: Button(intent: RafuShowPage0Intent()) { tabLabel }
+                case 1: Button(intent: RafuShowPage1Intent()) { tabLabel }
+                case 2: Button(intent: RafuShowPage2Intent()) { tabLabel }
+                case 3: Button(intent: RafuShowPage3Intent()) { tabLabel }
+                default: Button(intent: RafuShowPage4Intent()) { tabLabel }
                 }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Page \(page + 1) of \(max(count, 1))")
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+
+        private var tabLabel: some View {
+            icon
+                .foregroundStyle(selected ? Color.white : Color.secondary)
+                .frame(width: 24, height: 18)
+                .background {
+                    if selected {
+                        Capsule().fill(Color.white.opacity(0.16))
+                    }
+                }
+                .contentShape(Rectangle())
         }
     }
 #endif

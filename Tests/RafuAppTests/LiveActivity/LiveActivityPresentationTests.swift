@@ -384,18 +384,30 @@ private func facts(
 }
 
 @Suite struct LiveActivityNameTests {
-    @Test func listsFourteenUniqueIntentTypeNames() {
+    @Test func listsSeventeenUniqueIntentTypeNames() {
         let names = RafuActivityIntentNames.all
-        #expect(names.count == 14)
-        #expect(Set(names).count == 14)
+        #expect(names.count == 17)
+        #expect(Set(names).count == 17)
         #expect(names.prefix(3) == ["RafuAllow0Intent", "RafuAllow1Intent", "RafuAllow2Intent"])
         #expect(names.contains("RafuAllowSession2Intent"))
         #expect(names.contains("RafuDeny0Intent"))
         #expect(
-            names.suffix(5) == [
+            names.suffix(8) == [
                 "RafuPauseMeetingIntent", "RafuResumeMeetingIntent", "RafuStopMeetingIntent",
-                "RafuPreviousPageIntent", "RafuNextPageIntent",
+                "RafuShowPage0Intent", "RafuShowPage1Intent", "RafuShowPage2Intent",
+                "RafuShowPage3Intent", "RafuShowPage4Intent",
             ])
+    }
+
+    @Test func showPageNamesRoundTrip() {
+        for page in 0..<5 {
+            let action = RafuActivityIntentAction.showPage(page)
+            #expect(action.intentTypeName == "RafuShowPage\(page)Intent")
+            #expect(action.title == "Show page")
+            #expect(
+                RafuActivityIntentNames.action(forIntentTypeName: action.intentTypeName) == action)
+        }
+        #expect(RafuActivityIntentNames.action(forIntentTypeName: "RafuShowPage5Intent") == nil)
     }
 
     @Test func mapsEachNameBackToItsAction() {

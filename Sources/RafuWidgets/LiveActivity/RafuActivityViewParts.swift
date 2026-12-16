@@ -213,16 +213,21 @@
         }
     }
 
-    /// The countdown to a reset, or nothing when the reset is unknown or
-    /// already passed at `writtenAt`.
+    /// The time to a reset in words, at most two fields and no seconds
+    /// ("5 days, 9 hours", "4 hours, 12 minutes", "45 minutes"). The system
+    /// updates it live. Nothing when the reset is unknown or already passed
+    /// at `writtenAt`. (`Text(timerInterval:)` showed "129:11:25".)
     struct ActivityResetCountdown: View {
         let reset: Date?
         let writtenAt: Date
 
         var body: some View {
             if let reset, reset > writtenAt {
-                Text(timerInterval: writtenAt...reset, countsDown: true)
-                    .monospacedDigit()
+                Text(
+                    .currentDate,
+                    format: SystemFormatStyle.DateOffset(
+                        to: reset, allowedFields: [.day, .hour, .minute], maxFieldCount: 2,
+                        sign: .never))
             }
         }
     }

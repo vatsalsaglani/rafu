@@ -212,7 +212,7 @@ struct LiveActivityControllerSendingTests {
         #expect(harness.backend.updates.map { $0.state.runs?.workingCount } == [2, 4])
     }
 
-    @Test("A page step during a usage update keeps both")
+    @Test("A page tab during a usage update keeps both")
     func pageStepKeepsUsage() async {
         let usage = fakeUsageFeed(percent: 10)
         let harness = LiveActivityHarness(feeds: [usage])
@@ -223,7 +223,7 @@ struct LiveActivityControllerSendingTests {
         setUsage(usage, percent: 50)
         usage.fire()
         await harness.backend.nextUpdate()
-        let stepped = await harness.controller.perform(.nextPage)
+        let stepped = await harness.controller.perform(.showPage(1))
         harness.backend.releaseUpdates()
         await harness.controller.waitUntilSent()
 
@@ -287,6 +287,53 @@ struct LiveActivityControllerSendingTests {
         for scene in [RafuActivityScene.Kind.request, .meeting, .agents, .idle] {
             #expect(RafuActivityPolicy.staleDate(for: .init(scene: scene, writtenAt: now)) == nil)
         }
+    }
+}
+
+/// A usage feed with `count` agents.
+@MainActor
+private func usageFeed(agents count: Int) -> FakeActivityFeed {
+    FakeActivityFeed(.usage, content: true) { state in
+        state.usage = RafuActivityState.UsagePart(
+            agents: (0..<count).map { index in
+                .init(id: "agent\(index)", name: "Agent \(index)", session: 10, weekly: 10)
+            })
+    }
+}
+
+@MainActor
+@Suite("Live Activity controller: page tabs")
+struct LiveActivityControllerPageTabTests {
+    @Test("A page tab shows its page")
+    func showsPage() async {
+        let harness = LiveActivityHarness(feeds: [usageFeed(agents: 3)])
+        await harness.controller.launch()
+        #expect(harness.controller.current?.pageCount == 4)
+        #expect(await harness.controller.perform(.showPage(2)))
+        await harness.controller.waitUntilSent()
+        #expect(harness.controller.current?.page == 2)
+        #expect(harness.backend.updates.last?.state.page == 2)
+    }
+
+    @Test("A tab past the last page does nothing")
+    func pagePastTheEnd() async {
+        let harness = LiveActivityHarness(feeds: [usageFeed(agents: 2)])
+        await harness.controller.launch()
+        #expect(await harness.controller.perform(.showPage(1)))
+        await harness.controller.waitUntilSent()
+        #expect(!(await harness.controller.perform(.showPage(4))))
+        await harness.controller.waitUntilSent()
+        #expect(harness.controller.current?.page == 1)
+    }
+
+    @Test("A page tab does nothing while another scene is on screen")
+    func otherScene() async {
+        let harness = LiveActivityHarness(feeds: [usageFeed(agents: 3), runsFeed(working: 1)])
+        await harness.controller.launch()
+        #expect(harness.controller.current?.scene == .agents)
+        #expect(!(await harness.controller.perform(.showPage(1))))
+        await harness.controller.waitUntilSent()
+        #expect(harness.controller.current?.page == 0)
     }
 }
 
