@@ -451,6 +451,13 @@ Enter to confirm · Esc to cancel
 
 Rafu now presses Return once on this dialog, and only on this dialog.
 
+Footer case (2026-12-16): Claude Code 2.1.348 writes the footer in lower case,
+`enter to confirm · esc to cancel`. The matcher compared the key words with
+their case, so the dialog never matched ("watch ended: window elapsed, dialog
+never matched" in the log, with agent control Allow and the setting on). The
+key words are now compared in lower case; every other gate is unchanged.
+`CanvasChannelPromptTests` covers both footers and the refused footers.
+
 Gates. All must hold, and Rafu checks them on every sample:
 
 1. Rafu launched this Claude. The `claude` wrapper (`rafu _canvas-agent claude`)

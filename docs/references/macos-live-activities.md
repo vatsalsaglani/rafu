@@ -72,6 +72,7 @@ the extension):
 | Region | Measured |
 |---|---|
 | Compact leading / trailing | an icon and a short text fit; live updates show |
+| Compact usage bars (2026-12-16) | 3 pt bars with a 3 pt minimum and a 0.15 track showed as two dots at 16% and 21% (user report). Now 4 pt wide, 16 pt track at 0.35, fill `compactBarFillHeight` (at least 4 pt). Not yet seen on the device |
 | Expanded center | 222 pt wide by default |
 | Expanded bottom | 238 pt wide by default |
 | Expanded, wider content | 400 pt requested → given (center 370 x 100); 600 pt requested → capped, center 386 x 90. Maximum content width ≈ 386 pt |

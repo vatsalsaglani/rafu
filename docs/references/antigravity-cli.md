@@ -127,7 +127,7 @@ Full table and the built design: [`antigravity-message-delivery.md`](antigravity
 
 ### Usage
 
-- `agy -p /usage` exits 0 and prints four tab-separated lines: `<model group>\t<Weekly|Five Hour> Limit Remaining\t<N>%\t<ISO-8601 reset time>`. Model groups: "Gemini Models" and "Claude and GPT models" (CHECKED by the coordinator). Running it on a timer is a hidden process; its decision record is accepted ([`0051`](../decisions/0051-hidden-antigravity-usage-run.md)).
+- `agy -p /usage` exits 0 and prints four tab-separated lines: `<model group>\t<Weekly|Five Hour> Limit Remaining\t<N>%\t<ISO-8601 reset time>`. Model groups: "Gemini Models" and "Claude and GPT models" (CHECKED by the coordinator). Running it on a timer is a hidden process; its decision record is accepted ([`0051`](../decisions/0051-hidden-antigravity-usage-run.md)). In `agy` 1.5.32 (CHECKED by the coordinator, 2026-12-16) the "Claude and GPT models" lines have an EMPTY reset field (the line ends in a tab). The parser refused the whole report (log `Antigravity usage run: state=bad-output`), so Antigravity was missing from the usage snapshot, the widgets and the Dynamic Island while Settings still said "Connected" ("Connected" only means that `agy` is found). An empty field now means "no reset time"; any other text that is not a valid date still refuses the report.
 
 ### Files on disk (Agent History)
 
