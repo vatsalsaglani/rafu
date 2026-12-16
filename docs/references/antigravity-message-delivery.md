@@ -3,6 +3,7 @@
 - Applies to: `Sources/RafuCore/AgentTracking/AntigravityMessageNote.swift` (marker, fixed texts, `Stop` output), `AntigravityPromptScreen.swift` (idle-prompt reader), `AgentHookAntigravityInput.messageNoteToken`, `AgentHookConfiguration.messageNoteFlag` and `activityState`, `Sources/RafuAgentEventHelper/` (`--message-note` mode, `HelperAlarm`), `Sources/RafuApp/Canvas/Integration/CanvasLiveBridge.swift` (markers and `antigravityWaiting`), `Sources/RafuApp/AgentTracking/AntigravityMessageNudge.swift`, the node badge (`CanvasAntigravityMessagesBadge`), the Up next notice row, and the Ensemble switch in the Agent control panel.
 - Last verified: `agy` 1.5.20 (Gemini 4 Neon, auto mode), macOS 27.2.1, Swift 6.4.2, 2026-11-30. The `agy` facts are from the coordinator's hand checks in a hidden pty (the advisor plan `.rafu/plans/agy-message-delivery.md`, section 11), with Rafu's real hook entry and helper replaced by test scripts. The end-to-end check in Rafu Lightning (plan check P5) is still open.
 - Decision: the decision record about Antigravity receiving Ensemble messages ([`0055`](../decisions/0055-antigravity-receives-ensemble-messages.md)).
+- Updated 2026-12-16 (later): Part D, the background wait task (`agy` 1.5.32; the decision record about Antigravity pulling Ensemble messages with a background wait task, [`0064`](../decisions/0064-antigravity-pulls-ensemble-messages-with-a-background-wait-task.md)). It adds `Sources/RafuCore/CanvasBridge/CanvasBridgeMessageWait.swift`, the `_canvas-wait-messages` mode of `Sources/RafuCLI/main.swift`, `waitShimScript` in `CanvasBridgeLaunch.swift`, the waiter table and arm marker in `CanvasLiveBridge.swift`, `AntigravityStatusOverlay.swift` and the waiter guard of `AntigravityMessageNudge.swift`. The `agy` facts of Part D are from hand checks of a coordinator-started agent in visible, linked Ensemble terminals (private test folders, with a test sleep command and no Rafu waiter). After the merge to `main` (together with the Grok daemon route) both test modes passed (serial and parallel: RafuCore 1,630 tests, RafuApp 5,562 tests). **The release checks R1 to R7 are open.**
 
 ## Rule or observed behavior
 
@@ -74,6 +75,49 @@ while working:            esc to cancel
   - **Not covered.** Widths under 60 columns were not captured for the Grok hint row with two parts; an unknown row reads `other`. The Space after a recap on `grok` 2.0.21 is UNPROVEN (see the Grok note). No redraw trigger was added: the output callback runs for each output chunk, and the backoff covers the case; a redraw trigger is a possible later change.
 - Up next: when messages wait, `agy` has been idle for 5 s and Rafu typed no line, the nudge opens a read-only `notice` request (reason "Ensemble messages", text "1 message waits.") with "Deliver" and "Open terminal". It closes when the messages are read or `agy` works or asks; it is never opened beside another request of that terminal, so an Antigravity permission row keeps its place. The nudge's status handler runs before the permission coordinator's.
 
+### Part D: the background wait task (`agy` 1.5.32, 2026-12-16)
+
+The agent starts `rafu-wait-messages` as an `agy` background task. The command waits for Rafu; when a message waits it exits, and `agy` then continues by itself and calls `receive_messages`. No typed line is needed. The wait never takes a message: only `receive_messages` empties the inbox, so a killed waiter loses nothing.
+
+**Live facts (PROVEN on `agy` 1.5.32 with a test `sleep` command, not the real waiter).**
+
+| Check | Result |
+|---|---|
+| Wake at command exit | `agy` resumes by itself 9 to 20 ms after the background command exits (progress indicator back; the answer and `done` follow in seconds). No input reaches the terminal. The idle prompt is back before the exit. |
+| Another `agy` terminal busy | A second terminal that was working during the wake showed one working period and one finish: no extra turn. |
+| Early wakes from the idle nudger (`BackgroundTaskIdleNudgeSeconds`) | None in a 900 s run (15 minutes) and in an unattended 1,200 s run (20 minutes); both commands reached their expected end. A maximum runtime, an hourly wake rate and six-hour behaviour are **not established** (release check R5). |
+| OSC 7501 during the wait | Stays `working` for the whole wait while the prompt is idle (310 s measured: `working` lasted 309.651 s, the prompt was idle for 296 s, `done` came 3.331 s after the exit). One `working` and one `done`; no `idle` in between. A wake gives no new `working`, so never detect it by OSC. |
+| A message while the prompt is idle | Rafu accepted a message 11 s after the prompt came back; no turn started until the command exited (the inbox tool call came 8.3 s after the exit). |
+| A message during the first turn | The same `sleep` process lived through the in-turn Ensemble reply (inbox continuation) and ran its full 1,200 s. |
+| Environment of an `agy` shell command | The six names `RAFU_CANVAS_AGY`, `RAFU_CANVAS_BRIDGE_CLI`, `RAFU_CANVAS_LAUNCH_PID`, `RAFU_CANVAS_SOCKET`, `RAFU_CANVAS_TOKEN` and `RAFU_CANVAS_WRAPPER_DIR` are present, and the private wrapper folder is on `PATH` (it equals the wrapper variable; command lookup chose it). No dialog for the names check. This is why the `rafu-wait-messages` shim reaches the bridge from an `agy` shell command. |
+| Start from one sentence | One plain sentence asking for a 120 s background sleep started a visible task with no dialog in the no-flag, `--mode auto` and `--mode default` launches. **`--mode accept-edits` asks for permission** (the dialog was left unanswered and the terminal removed; completion there is untested). |
+| Not tested | A fresh user turn during a wait (R1), `/compact` (R3), `/clear` or a new conversation and where a wake goes (R4), six hours (R5), the real waiter and its permission rule. A new executable or permission rule was not tried. |
+
+Rafu cannot tell whether the wake is a new user turn or a second period in the same turn from OSC; this was not established.
+
+**What Rafu built (the decision record about the background wait task, ADR 0064).**
+
+- **Command.** The shim `rafu-wait-messages` (in each Ensemble terminal's private wrapper folder) runs the hidden CLI mode `_canvas-wait-messages`. It needs `RAFU_CANVAS_AGY=1`, the token and the socket; elsewhere (a nested or print-mode `agy`) it prints the end line and exits 0.
+- **Bridge operation `wait_messages`** (token only, with the waiter's own client id). The app holds one request at most `holdSeconds` (12 s) and then answers `none`; the waiter asks again. A waiter is registered while a request is held and `freshSeconds` (20 s) after its last request. The total limit is `totalLimit` (6 hours), a compile-time constant chosen below any limit that `agy` may set (none was seen in 20 minutes). At most 8 waiters in the app, one for each route. The client sends no more than one request each second even if `none` returns at once, and tries once more after 2 s on a transport error.
+- **Fixed answers and output.** The answer is one word: `messages`, `none`, `stop_paused`, `stop_no_link`, `stop_other_waiter` or `stop_not_agent`. Output is one of two fixed lines and exit 0: "Rafu: Ensemble messages wait. Call receive_messages now, one message for each call until none waits." or "Rafu: the message wait ended. Do not start it again in this turn." No message text, count, token or path is printed or logged.
+- **Status rule.** With a registered waiter the leftover OSC `working` says nothing, so the card, the notch and Up next read the **hook session** (`PreInvocation` and `PostInvocation` make it working; `Stop` finishes it). `blocked` and the other states are unchanged: a permission question during a wait still reads "Needs you". For delivery, `AntigravityMessageNudge` reads an OSC `working` as idle when a waiter is registered or ended less than 20 s ago **and** the hook session of the terminal is not working. The screen rule (`? for shortcuts`) and each other check stay, and the 5 s idle spell counts from the newest hook event. The waiter registration ends at once on `messages` or a stop word, so the OSC `working` of the wake turn applies again. The nudge also holds the typed line back while a waiter is registered and for 10 s after a wake, then looks again.
+- **Arm budget.** Rafu asks an agent to start a waiter only when the route has none: through the `Stop` hook (a second one-shot marker in `AgentTracking/wait-antigravity/`, same name and permission rules as the message marker; with both markers one continue is printed) or through the `arm` code of an empty `receive_messages` answer. The server instructions carry one clause only: "Run `rafu-wait-messages` only when Rafu asks." Budget for each route: at most 1 arm request in 10 minutes and 3 in 1 hour. A `messages` wake and the time limit are normal ends and clear the arm history; an end with no final answer (a kill, `/clear`, a compaction) is an **early loss**. After 2 early losses in 1 hour the route uses the typed line only until the agent connects again (a new tool-server client).
+- **Off switch.** `CanvasBridgeMessageWait.armsWaiter` (a `static let`, now `true`). `false` writes no arm marker and sends no `arm` code; the typed line, Deliver and the turn-end note stay as before. Use it if release check R1 fails (the agent kills the waiter at each turn).
+- **Dependence on the hooks.** The `Stop` arm path and the status rule both need Rafu's Antigravity hooks to be connected and current. `AntigravityMessageNudge.liveTerminal` sets the waiter-idle time only when the terminal has an `agy` hook session that is not working; with no hook session the leftover OSC `working` is not overridden (the typed line is held back anyway while a waiter is registered). The `arm` code through `receive_messages` does not need the hook. An outdated `Stop` entry (no `--message-note`, see "Connect asks again") cannot read the arm marker, so only the `arm` code arms then.
+- **Not a hidden process.** The agent starts the task; it shows in `/tasks` and the person can stop it. This is why the pull needs no exception to the visible-terminal rule.
+
+**Release checks (all OPEN; do not release the pull before each one is recorded; user present, Rafu Lightning, `agy` 1.5.32, the real `rafu-wait-messages`).**
+
+| Check | Pass | Fallback if it fails |
+|---|---|---|
+| R1 A fresh user turn during a wait | The same waiter lives after the turn; the card reads Working in the turn and not after it | `armsWaiter = false` |
+| R2 `Stop` at the end of a turn with a waiter pending | The hook session goes working, then finished | Use the status rule only until the first `PreInvocation` after the waiter registered |
+| R3 `/compact` | The waiter lives; the wake reaches the conversation | The early-loss rule |
+| R4 `/clear` or a new conversation | The waiter is killed, or its wake goes to the new conversation | A new tool-server client ends the waiter (`stop_not_agent`) |
+| R5 Six hours | The waiter ends by its own limit; no `agy` kill; less than one idle-nudger turn in an hour | Set `totalLimit` below the measured limit; shorten or turn the pull off |
+| R6 accept-edits mode | Record the dialog | The person answers it once; a permission rule only if its syntax is verified live |
+| R7 A message to an idle `agy` with a waiter, and with the waiter killed in `/tasks` | One turn with no typed line; then the typed line | Not releasable |
+
 ## Why it matters
 
 - Without it the user had to type "check messages" in each `agy` terminal; Claude Code (channel events) and Codex (queued turns) needed no visit.
@@ -94,11 +138,14 @@ swift test --filter "AntigravityMessageNote|AntigravityPromptScreen|AntigravityM
 
 Second look, Space and confirmation (2026-12-16): after the merge to `main`, both test modes passed (serial and parallel: RafuCore 1,571 tests, RafuApp 5,527 tests). Tests: `AntigravityMessageNudgeTests` and the suite `GrokPromptScreenTests`. Hand check still open, in Rafu Lightning only: a Grok Build peer idle past its recap, a message sent with the switch on; expect the Space, the line and the status `working`, and record whether the Space gave the normal idle prompt on `grok` 2.0.21.
 
+Part D hand checks still open, in Rafu Lightning only: R1 to R7 above, and after them a message to an idle `agy` with the Ensemble switch on (one turn, no typed line), a paused link (end line, no new start), a waiter killed in `/tasks` (the typed line arrives), two `agy` terminals (no cross wake) and a second window.
+
 Hand check still open (plan P5), in Rafu Lightning only: Claude sends to a busy `agy` (the turn-end note), to an idle `agy` with the switch on (the typed line) and off (badge, Deliver, Up next row); two `agy` agents that answer each other stop at the rate limit; a second window open and keyboard reach of Deliver.
 
 ## Related code, ADRs, and phases
 
 - Decisions: Antigravity receives Ensemble messages ([`0055`](../decisions/0055-antigravity-receives-ensemble-messages.md)); Antigravity as a supported agent ([`0050`](../decisions/0050-antigravity-as-a-supported-agent.md), amended); Codex messages are queued turns ([`0045`](../decisions/0045-codex-messages-are-queued-turns.md)); answering requests from Up next ([`0042`](../decisions/0042-answer-agent-requests-from-up-next.md)).
-- Grok Build uses the same nudge: [`0060`](../decisions/0060-grok-build-receives-ensemble-messages.md) (amended 2026-12-16 for the Space) and [`grok-build-cli.md`](grok-build-cli.md).
+- Grok Build uses the same nudge: [`0060`](../decisions/0060-grok-build-receives-ensemble-messages.md) (amended 2026-12-16 for the Space) and [`grok-build-cli.md`](grok-build-cli.md). Its daemon route (items 22 to 28 there) bypasses the typed line for a verified version: the decision record about the Grok Build reminder through its private local interface ([`0063`](../decisions/0063-grok-build-reminder-through-its-private-local-interface.md)).
+- Part D: the decision record about Antigravity pulling Ensemble messages with a background wait task ([`0064`](../decisions/0064-antigravity-pulls-ensemble-messages-with-a-background-wait-task.md), amends the one about Antigravity receiving Ensemble messages).
 - Notes: [`antigravity-cli.md`](antigravity-cli.md), [`antigravity-activity-and-bridge.md`](antigravity-activity-and-bridge.md).
 - Phase: [`../plans/phases/ensemble-canvas.md`](../plans/phases/ensemble-canvas.md).

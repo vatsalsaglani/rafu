@@ -113,7 +113,9 @@ logged under "Agents" in the Ensemble bar, and undoable by the user.
    in Rafu until it calls `receive_messages` (one message for each call).
    Rafu tells a busy `agy` or `grok` peer at the end of its turn that a
    message waits; an idle `agy` or `grok` is told by Rafu when the user
-   turned that on, and for an idle one of either the user can click Deliver. If an idle peer
+   turned that on, and for an idle one of either the user can click Deliver.
+   An idle `agy` can also wake by itself: when Rafu asks, an `agy` agent runs
+   `rafu-wait-messages` as a background task (only when Rafu asks). If an idle peer
    still does not read it, tell it with `terminal_send` to read its Ensemble
    messages. If you are an `agy` or `grok` agent, call `receive_messages`
    (Grok Build names it `rafu__receive_messages`, or

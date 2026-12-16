@@ -11,6 +11,11 @@
 - Updated 2026-12-16 with `grok` 2.0.21 (item 21, the idle session recap). Evidence for item 21 is one observed screen
   and binary strings; the Space that Rafu sends on it is UNPROVEN on 2.0.21. After the merge to `main` both test modes
   passed (serial and parallel: RafuCore 1,571 tests, RafuApp 5,527 tests).
+- Updated 2026-12-16 (later) with `grok` 2.0.21, Swift 6.2 and macOS 27.3 for the daemon route (items 22 to 28; decision
+  record about the Grok Build reminder through its private local interface, ADR 0063). After the merge to `main` (together
+  with the Antigravity background wait task) both test modes passed (serial and parallel: RafuCore 1,630 tests, RafuApp
+  5,562 tests). **Hand checks still open:** `/new` and `/resume` inside a running window, the recap screen, and two
+  windows in one folder (see item 28).
 
 ## Rule or observed behavior
 
@@ -121,6 +126,71 @@
     Lightning whether the Space gives the normal idle prompt on 2.0.21. The retries and the confirmation that follow
     are in [`antigravity-message-delivery.md`](antigravity-message-delivery.md), Parts B and C.
 
+**The daemon route (`grok` 2.0.21, 2026-12-16; ADR 0063)**
+
+The route replaces the typed line for the fixed reminder when every check passes. The facts below are live results on
+this Mac. The interface and the lease files are private to `grok` and have no compatibility promise.
+
+22. **One daemon for each window.** Each `grok` process serves gRPC over HTTP/2 on its own owner-only Unix socket,
+    `~/.grok/agent-host/daemon-<grok pid>.sock`, with no application authentication. The live `grok` is its own process
+    group leader and the terminal's foreground group (pid = pgid = tpgid). Rafu finds the socket by that process id, never
+    by folder. All daemons read **one shared session store**, so a daemon also lists the sessions of other windows.
+23. **`ListSessions` scope rules (all PROVEN on 2.0.21).**
+    - A request with **no scope is refused: gRPC status 3** (INVALID_ARGUMENT), not an empty list. `active_only` (field
+      11) alone is refused the same way.
+    - `all_workspaces` (field 8) = 1 gives 8 rows, the page limit, from the shared store.
+    - The **folder filter** (fields 4 and 5) on each daemon of two windows in the **same folder lists both sessions**.
+      A row count therefore cannot say which session belongs to a window.
+    - `active_only` lists a session only while it has a running turn, RUNNING or AWAITING_INPUT. **It finds no idle
+      session** (0 rows while both windows were idle).
+    - A **lookup by id** (`all_workspaces` = 1 and `session_id`, field 1000) gives exactly one row on each daemon, also
+      for a session that another window owns. For a session that this daemon has loaded, `last_event_id` (row field 3) is
+      above 0 (seen: 2, 17, 20). For a session of another window it is 0 (the catalog row). The counter shows "loaded
+      here"; it does **not** prove which session the window shows after a switch.
+    - The protobuf tag of field 1000 is two bytes (`0xC2 0x3E`): write a tag as a varint, not as one byte.
+24. **Session lease files bind a process to its session.** Each `grok` process holds exactly one open file
+    `~/.grok/agent-host/session-leases/<session id>.lock` (folder mode 0700, owned by the user), for the session it
+    shows. A `grok --resume <id>` window held the lease of the resumed session and not the lease of the other window.
+    One `SendAction` (QUEUE) to that session on that window's daemon ran one turn there (turns one to two, COMPLETED);
+    the other window did not change. Rafu reads the **open files of the process**, never a folder listing or the newest
+    file, because another process of the user can create a file with a lease name but cannot put it into the open files
+    of the `grok` process. Rafu never selects a session by count, folder, recency or `active_only`.
+25. **The `libproc` two-call reader** (in-process, no `lsof`, no helper process; `ProcessOpenFiles.paths(processID:)`).
+    `proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)` returns the byte count; allocate that many entries plus slack (the
+    list can grow between the two calls) and call again to fill the buffer. Then, for each entry of type
+    `PROX_FDTYPE_VNODE`, `proc_pidfdinfo(pid, fd, PROC_PIDFDVNODEPATHINFO, …)` with `vnode_fdinfowithpath` gives the
+    path in `pvip.vip_path`; a return value other than the struct size means the descriptor closed in between (skip it).
+    **Checked against `lsof`** on a live `grok` of the same user (Swift 6.2, macOS 27.3): 59 descriptors, 22 files, one
+    lease path with a UUID name, and the result was equal to `lsof`. Paths are resolved paths, so compare with the
+    `realpath` of the home folder from `getpwuid`, not the `HOME` variable. This reads another process of the same user;
+    in an App Sandbox it would fail (result `fds`, typed line).
+26. **Version allow-list.** `GrokDaemonSchema.verifiedVersions` holds `2.0.21` only. The version comes from the last
+    component of the executable path of the foreground process, `agent-host-<version>-macos-<arch>` (no `--version`
+    run). Any other version uses the typed line (log reason `version`). A new version goes on the list only after
+    the live checks of items 23 and 24 and one queued turn.
+27. **Log words** (category `EnsembleDelivery`, fixed words only; never the line, a path or a session id):
+    `nudge <terminal id> protocol sent`, `… protocol fallback <reason>` (no byte of `SendAction` left Rafu: the typed
+    line follows after the screen check) and `… protocol uncertain <reason>` (a byte left and no clean result came:
+    nothing is typed, the notice opens). Reasons in the brief: `no-target`, `not-grok`, `version`, `fds`, `lease=0`,
+    `lease=many`, `lease-unlisted`, `lease-unloaded`, `lease-changed`, `target-changed`, `path-length`,
+    `socket-missing`, `socket-owner`, `connect`, `timeout`, `http2`, `grpc-status`, `decode`, `state=<number>`,
+    `cancelled`. A `state=<number>` (the session is not idle) types nothing and retries at 5, 15 and 40 s.
+    **A Grok terminal that Rafu started from the Agents pane (a process spec, not a typed shell line) gives
+    `no-target` and uses the typed line.**
+28. **Queue facts and the open checks.** `SendAction` QUEUE on a visible `grok` terminal ran a turn with no key typed.
+    A second action during a running turn waited (`ListQueuedTurns` listed it) and ran once after the first. In Ask
+    mode (`AWAITING_INPUT`, a dialog open) a QUEUE returned success and waited behind the unanswered dialog. Two Grok
+    windows in two distinct folders: only the target advanced. **UNPROVEN, and the reason the route is not released
+    before a hand check:** (a) `/new` and `/resume` inside a running window (the process may hold one new lease, two, or
+    only the old one; only the old one would send a turn to a session the window does not show); (b) what the window
+    **shows** after a queued turn (rendered rows, scrollback focus, the recap screen); (c) two windows in one folder in
+    Rafu Lightning; (d) a new window before its first turn (lease and `last_event_id` unknown); (e) equality of the
+    daemon session id and the hook `session_id` (not used by Rafu). Hand check, Rafu Lightning only, count leases with
+    `lsof -a -p <grok pid> -Fn | grep -c session-leases` (a manual tool only): `/new` and `/resume` (record the lease
+    count before and after, then one delivery: the turn must show in that window or the log must say `lease=many`), the
+    recap screen (one normal turn, no Space sent), two Grok terminals in one folder (only the target runs a turn).
+    **All open: record the results here and in the decision record before release.**
+
 **Swift nuance found in this work**
 
 16. **`"\r\n"` is one `Character` in Swift.** A line splitter that compares a `Character` with `"\n"` or `"\r"` never
@@ -156,7 +226,11 @@ with the source `~/.grok/hooks`.
 - Code: `Sources/RafuApp/Conductor/Adapters/GrokBuildAdapter.swift`, `Sources/RafuApp/Support/AgentIdentity.swift`,
   `Sources/RafuAgentEventHelper/`, `Sources/RafuCore/AgentTracking/`, `Sources/RafuCore/AgentHistory/`,
   `Sources/RafuCore/CanvasBridge/GrokToolServerConfiguration.swift`, `Sources/RafuApp/Services/GrokBuildRosterMigration.swift`.
+  The daemon route: `Sources/RafuCore/CanvasBridge/GrokDaemon/`, `Sources/RafuApp/AgentTracking/GrokProtocolDelivery.swift`,
+  `Sources/RafuApp/AgentTracking/AntigravityMessageNudge.swift`. The platform trap found while testing it:
+  [`so-nosigpipe-einval-closed-peer.md`](so-nosigpipe-einval-closed-peer.md).
+- Decision record about the Grok Build reminder through its private local interface (ADR 0063; amends decision 7 of the one about Grok Build receiving Ensemble messages).
 - Phase: [`ensemble-canvas.md`](../plans/phases/ensemble-canvas.md), status 2026-12-07 (Grok Build).
 
-**Addendum 2026-12-16 (evening): the recap bar.** The `grok` 2.0.21 recap block is drawn with the `┃` bar that question cards and permission dialogs use. Rafu's rule 1 refused every screen with a `┃` row, so delivery failed while a recap was on screen, also after the person clicked back into the prompt (Rafu Lightning log: `refused screen bar-or-stop`, three looks at 17:05). A card or dialog replaces the input frame; the recap sits above an intact frame. Rule 1 now refuses only `┃` rows at or under the last input frame top (or anywhere when there is no frame). Tests: `GrokPromptScreenTests` "A recap bar above the input frame is history…". The delivery log (`category == "EnsembleDelivery"`, read with `/usr/bin/log`, not the zsh `log` builtin) names the refused check in fixed words. This is a stopgap: a protocol route through `--leader-socket` is under investigation.
+**Addendum 2026-12-16 (evening): the recap bar.** The `grok` 2.0.21 recap block is drawn with the `┃` bar that question cards and permission dialogs use. Rafu's rule 1 refused every screen with a `┃` row, so delivery failed while a recap was on screen, also after the person clicked back into the prompt (Rafu Lightning log: `refused screen bar-or-stop`, three looks at 17:05). A card or dialog replaces the input frame; the recap sits above an intact frame. Rule 1 now refuses only `┃` rows at or under the last input frame top (or anywhere when there is no frame). Tests: `GrokPromptScreenTests` "A recap bar above the input frame is history…". The delivery log (`category == "EnsembleDelivery"`, read with `/usr/bin/log`, not the zsh `log` builtin) names the refused check in fixed words. This is a stopgap: the route through the daemon socket (items 22 to 28) is now the first choice for a verified version, and this rule stays for the typed fallback.
 
