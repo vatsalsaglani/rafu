@@ -1,6 +1,6 @@
 ---
 name: rafu-ensemble
-description: Work inside a Rafu Ensemble (a visual board of terminals, notes and diagrams). Use when the rafu MCP tools are available (ensemble_describe, note_write, terminal_create, edge_create, send_message, diagram_build) to inspect the board, start a peer agent such as Codex or Claude Code, link it with a message edge, delegate a task, read replies, keep shared notes, draw diagrams, and export them.
+description: Work inside a Rafu Ensemble (a visual board of terminals, notes and diagrams). Use whenever you are asked to start, ask or run another agent or model (Codex, Claude Code, Antigravity, Grok Build, for example "an Astra agent"): it runs on the board, never as a hidden codex exec, claude -p, agy -p or grok -p. Also use when the rafu MCP tools are available, even when they are deferred (ensemble_describe, note_write, terminal_create, edge_create, send_message, diagram_build) to inspect the board, start a peer agent such as Codex or Claude Code, link it with a message edge, delegate a task, read replies, keep shared notes, draw diagrams, and export them.
 ---
 
 # Working in a Rafu Ensemble
@@ -43,6 +43,13 @@ logged under "Agents" in the Ensemble bar, and undoable by the user.
    | `mermaid_set` source | 16 KiB; the diagram must also render under 8000 x 8000 pt |
 
    A refused call says which limit it hit and leaves no node behind.
+
+8. **Another CLI's agent runs on the board.** Your own CLI's subagents may
+   run inside you (Claude Code's subagents in Claude Code, Codex's in Codex).
+   An agent of another CLI or model (`claude`, `codex`, `agy`, `grok`) runs in
+   a linked Ensemble terminal: `terminal_create` with `link: true`. Never start
+   it as a hidden process (`codex exec`, `claude -p`, `agy -p`, `grok -p`):
+   the user cannot see it, stop it, or read its messages.
 
 ## Inspect
 

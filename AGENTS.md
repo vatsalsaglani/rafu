@@ -17,6 +17,10 @@ Only report to me in ASD-STE100 Simplified Technical English
 Never refer to an ADR, phase, work package, gate, question or ticket by number or ID alone. The user does not remember them. Always say what it is in words and, when possible, give a short example. Wrong: "ADR 0041 needs an update." Right: "The decision record about answering agent requests from the Up next row (ADR 0041) needs an update." The number may follow in brackets. This applies to reports, plan notes and briefs written for agents.
 
 
+## Other agents run on the Ensemble board
+
+An agent may run its own CLI's subagents inside itself: Claude Code runs its advisor, implementor and documentor subagents (Fable, Opus, Sonnet) in the session, and Codex runs Codex subagents. An agent of another CLI or model (Codex, for example "Astra" = `codex -m gpt-6.3-astra`; Claude Code; Antigravity `agy`; Grok Build `grok`) always runs on the Ensemble board in a linked terminal: load the `rafu-ensemble` skill, call `terminal_create` with `link: true` and a one-line prompt that names a brief file, then check `ensemble_describe` and `list_connections`. Never start it as a hidden process (`codex exec`, `claude -p`, `agy -p`, `grok -p`): the user cannot see it, stop it, or read its messages, and Rafu must use its own Ensemble. (User direction, 2026-12-16.) Rafu's own hidden runs (the meeting agent, the Antigravity and Grok usage runs) are product features with their own decision records, not agent delegation.
+
 ## Sources of truth
 
 Apply guidance in this order:
