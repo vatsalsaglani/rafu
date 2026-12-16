@@ -409,6 +409,15 @@ public enum RafuActivityPresentation {
         }
     }
 
+    /// The fill height of one compact bar in a track `height` points tall:
+    /// at least 4 pt, so a small percentage still shows as a bar and not a
+    /// dot, and never taller than the track.
+    public static func compactBarFillHeight(fraction: Double, height: Double) -> Double {
+        let track = max(height, 0)
+        let clamped = fraction.isFinite ? min(max(fraction, 0), 1) : 0
+        return min(track, max(4, track * clamped))
+    }
+
     /// The expanded usage page.
     public enum UsagePage: Hashable, Sendable {
         case rings

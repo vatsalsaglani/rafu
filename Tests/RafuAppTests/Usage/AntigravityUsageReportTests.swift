@@ -50,6 +50,38 @@ struct AntigravityUsageReportTests {
         #expect(windows[3].resetsAt == nil)
     }
 
+    @Test("The agy 1.5.32 capture with empty reset fields parses")
+    func emptyResetCapture() throws {
+        // `agy -p /usage` from agy 1.5.32, byte for byte: the Claude and GPT
+        // lines end with a tab and an empty reset field.
+        let capture =
+            "Gemini Models\tWeekly Limit Remaining\t75%\t2026-12-20T12:01:26Z\n"
+            + "Gemini Models\tFive Hour Limit Remaining\t100%\t2026-12-16T12:56:39Z\n"
+            + "Claude and GPT models\tWeekly Limit Remaining\t100%\t\n"
+            + "Claude and GPT models\tFive Hour Limit Remaining\t100%\t\n"
+        let windows = try parse(capture)
+        #expect(
+            windows.map(\.label) == [
+                "Gemini 5h", "Gemini 7d", "Claude and GPT 5h", "Claude and GPT 7d",
+            ])
+        #expect(windows.map(\.percent) == [0, 25, 0, 0])
+        #expect(windows.map(\.windowMinutes) == [300, 10_080, 300, 10_080])
+        #expect(
+            windows[0].resetsAt == UsageDateParsing.parseISO8601Fractional("2026-12-16T12:56:39Z"))
+        #expect(
+            windows[1].resetsAt == UsageDateParsing.parseISO8601Fractional("2026-12-20T12:01:26Z"))
+        #expect(windows[1].resetsAt != nil)
+        #expect(windows[2].resetsAt == nil)
+        #expect(windows[3].resetsAt == nil)
+    }
+
+    @Test("An empty reset field is no reset; a non-empty bad date still refuses the report")
+    func emptyResetField() throws {
+        #expect(try parse(line(reset: "")).first?.resetsAt == nil)
+        #expect(try parse(line(reset: "   ")).first?.resetsAt == nil)
+        expectBad(line(reset: "") + "\n" + line(group: "Claude and GPT models", reset: "soon"))
+    }
+
     @Test("Used percent is 100 minus the remaining percent")
     func usedIsComplement() throws {
         let windows = try parse(line(percent: "37.5%"))
@@ -84,7 +116,7 @@ struct AntigravityUsageReportTests {
         expectBad(line(limit: "Monthly Limit Remaining"))
         expectBad(line(limit: "weekly limit remaining"))
         expectBad(line(reset: "tomorrow"))
-        expectBad(line(reset: ""))
+        expectBad(line(reset: "2026-13-40T12:01:26Z"))
         expectBad(line(group: ""))
     }
 

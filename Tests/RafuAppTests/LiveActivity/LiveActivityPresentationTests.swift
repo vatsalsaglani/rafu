@@ -357,6 +357,26 @@ private func facts(
         #expect(bars.map(\.level) == [.critical, .normal])
     }
 
+    @Test func compactBarsShowWeeklyOnlyAgents() {
+        let usage = RafuActivityState.UsagePart(agents: [
+            .init(id: "antigravity", name: "Antigravity", session: nil, weekly: 21),
+            .init(id: "grok", name: "Grok", session: nil, weekly: 16),
+        ])
+        let bars = Presentation.compactBars(for: usage)
+        #expect(bars.map(\.agentID) == ["antigravity", "grok"])
+        #expect(bars.map(\.fraction) == [0.21, 0.16])
+    }
+
+    @Test func compactBarFillHeight() {
+        #expect(abs(Presentation.compactBarFillHeight(fraction: 0.16, height: 16) - 4) < 0.001)
+        #expect(abs(Presentation.compactBarFillHeight(fraction: 0.21, height: 16) - 4) < 0.001)
+        #expect(abs(Presentation.compactBarFillHeight(fraction: 0.5, height: 16) - 8) < 0.001)
+        #expect(Presentation.compactBarFillHeight(fraction: 1.0, height: 16) == 16)
+        #expect(Presentation.compactBarFillHeight(fraction: 0, height: 16) == 4)
+        #expect(Presentation.compactBarFillHeight(fraction: 1.5, height: 16) == 16)
+        #expect(Presentation.compactBarFillHeight(fraction: 0.5, height: 3) == 3)
+    }
+
     @Test func usagePages() {
         let usage = RafuActivityState.UsagePart(agents: [
             .init(id: "claude", name: "Claude", session: 1, weekly: 2),
