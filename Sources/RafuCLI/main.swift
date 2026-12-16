@@ -99,6 +99,39 @@ if commandArguments.first == "_canvas-mcp", commandArguments.count == 2 {
     }
     exit(0)
 }
+if commandArguments.first == CanvasBridgeMessageWait.cliMode, commandArguments.count == 1 {
+    // The `agy` message waiter (`rafu-wait-messages`): one fixed line, exit 0
+    // on every path. Outside Rafu's own `agy` start in an Ensemble terminal
+    // of this app (a nested or print-mode `agy`, a plain shell) it asks
+    // nothing and prints the end line.
+    signal(SIGPIPE, SIG_IGN)
+    let environment = ProcessInfo.processInfo.environment
+    var line = CanvasBridgeMessageWait.endLine
+    if AntigravityToolServerConfiguration.isActive(
+        environment: environment,
+        executablePath: AntigravityToolServerConfiguration.currentExecutablePath()),
+        let token = environment["RAFU_CANVAS_TOKEN"], let path = environment["RAFU_CANVAS_SOCKET"]
+    {
+        let client = LauncherIPCClient(
+            socketURL: URL(fileURLWithPath: path),
+            timeoutSeconds: LauncherIPCClient.canvasBridgeTimeoutSeconds)
+        line = CanvasBridgeMessageWait.run(
+            token: token,
+            exchange: { request in
+                let response = try client.exchange(
+                    LauncherIPCEnvelope(kind: .canvasBridge, canvasBridge: request))
+                guard case .canvasBridge(let result) = response else {
+                    throw LauncherIPCClientError.disconnected
+                }
+                return result
+            },
+            now: { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 },
+            parentAlive: { getppid() != 1 },
+            pause: { seconds in usleep(useconds_t(max(0, min(seconds, 10)) * 1_000_000)) })
+    }
+    print(line)
+    exit(0)
+}
 do {
     let invocation = try LauncherArgumentParser().parse(commandArguments)
 

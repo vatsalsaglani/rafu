@@ -190,6 +190,88 @@ struct AntigravityMessageNoteTests {
             AgentHookHelperPolicy.immediateOutput(provider: .agy, answering: false)
                 == Data("{}\n".utf8))
     }
+
+    // MARK: The arm marker (`rafu-wait-messages`)
+
+    private func reason(_ output: Data) throws -> String? {
+        let object = try JSONSerialization.jsonObject(with: output) as? [String: String]
+        return object?["reason"]
+    }
+
+    @Test("The arm marker folder is a sibling of the spool, with the same rules")
+    func waitMarkerFolder() throws {
+        let (note, root) = temporaryNote()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = try #require(note.waitDirectory)
+        #expect(folder.lastPathComponent == "wait-antigravity")
+        #expect(folder.deletingLastPathComponent() == note.directory.deletingLastPathComponent())
+        #expect(note.armWait(token: "token-abc"))
+        let marker = folder.appending(path: AntigravityMessageNote.markerName(token: "token-abc"))
+        #expect(mode(marker) == 0o600)
+        #expect(mode(folder) == 0o700)
+        // The message marker is separate.
+        #expect(!note.consume(token: "token-abc"))
+        #expect(note.consumeWait(token: "token-abc"))
+        #expect(!note.consumeWait(token: "token-abc"))
+        // A note with no arm folder writes nothing.
+        let bare = AntigravityMessageNote(directory: note.directory)
+        #expect(!bare.armWait(token: "token-abc"))
+    }
+
+    @Test("Clear all removes the arm markers too")
+    func clearAllWaitMarkers() throws {
+        let (note, root) = temporaryNote()
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(note.armWait(token: "one"))
+        #expect(note.arm(token: "two"))
+        note.clearAll()
+        #expect(!note.consumeWait(token: "one"))
+        #expect(!note.consume(token: "two"))
+    }
+
+    @Test("The Stop output asks for the waiter once for the arm marker alone")
+    func stopOutputArmOnly() throws {
+        let (note, root) = temporaryNote()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let payload = try stopPayload()
+        #expect(note.armWait(token: "token-abc"))
+        let first = note.stopOutput(payload: payload, environment: ensemble, entryName: "rafu")
+        #expect(try reason(first) == CanvasBridgeMessageWait.armText)
+        #expect(
+            note.stopOutput(payload: payload, environment: ensemble, entryName: "rafu")
+                == AntigravityMessageNote.emptyOutput)
+        // An error end never continues and keeps the marker.
+        #expect(note.armWait(token: "token-abc"))
+        #expect(
+            note.stopOutput(
+                payload: try stopPayload(reason: "ERROR"), environment: ensemble,
+                entryName: "rafu") == AntigravityMessageNote.emptyOutput)
+        #expect(note.consumeWait(token: "token-abc"))
+    }
+
+    @Test("With both markers the Stop output is one continue with the note and the arm sentence")
+    func stopOutputBothMarkers() throws {
+        let (note, root) = temporaryNote()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let payload = try stopPayload()
+        #expect(note.arm(token: "token-abc"))
+        #expect(note.armWait(token: "token-abc"))
+        let output = note.stopOutput(payload: payload, environment: ensemble, entryName: "rafu")
+        // One JSON object, one line.
+        #expect(output.filter { $0 == 10 }.count == 1)
+        let text = try #require(try reason(output))
+        #expect(
+            text
+                == AntigravityMessageNote.noteText(entryName: "rafu") + " "
+                + CanvasBridgeMessageWait.armText)
+        #expect(!note.consume(token: "token-abc"))
+        #expect(!note.consumeWait(token: "token-abc"))
+        // The message marker alone keeps the old note.
+        #expect(note.arm(token: "token-abc"))
+        #expect(
+            note.stopOutput(payload: payload, environment: ensemble, entryName: "rafu")
+                == AntigravityMessageNote.continueOutput(entryName: "rafu"))
+    }
 }
 
 /// The idle-prompt rule on hand captures of `agy` 1.5.20 (80 columns).

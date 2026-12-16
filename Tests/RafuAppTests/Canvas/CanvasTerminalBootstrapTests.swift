@@ -185,6 +185,16 @@ struct CanvasTerminalBootstrapTests {
             let text = try String(contentsOf: url, encoding: .utf8)
             #expect(text == CanvasBridgeLaunch.wrapperScript(provider: provider) + "\n")
         }
+        // The `agy` message waiter: an owner-only executable shim.
+        let waiter = launch.directory.appendingPathComponent("rafu-wait-messages")
+        #expect(
+            try String(contentsOf: waiter, encoding: .utf8)
+                == CanvasBridgeLaunch.waitShimScript + "\n")
+        #expect(FileManager.default.isExecutableFile(atPath: waiter.path))
+        let permissions =
+            try FileManager.default.attributesOfItem(atPath: waiter.path)[
+                .posixPermissions] as? NSNumber
+        #expect(permissions?.intValue == 0o700)
     }
 
     @Test func zshAndBashPrepareAreUnaffectedByFishSupport() async throws {
@@ -238,7 +248,7 @@ struct CanvasTerminalBootstrapTests {
         let environment = Self.dictionary(launch.environment)
         #expect(environment["PATH"] == "\(launch.directory.path):/usr/bin:/bin")
         let entries = try FileManager.default.contentsOfDirectory(atPath: launch.directory.path)
-        #expect(Set(entries) == ["claude", "codex", "agy", "grok"])
+        #expect(Set(entries) == ["claude", "codex", "agy", "grok", "rafu-wait-messages"])
     }
 
     @Test(

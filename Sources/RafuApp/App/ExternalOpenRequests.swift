@@ -123,6 +123,12 @@ final class RafuAppDelegate: NSObject, NSApplicationDelegate {
         // Tells an idle Antigravity agent that Ensemble messages wait (the
         // opt-in line and the Deliver action). Reads and types nothing now.
         AntigravityMessageNudge.shared.start()
+        // An `agy` message waiter registered or ended: the same calls as a
+        // new OSC 7501 status, so the nudge and the card read it again.
+        CanvasLiveBridge.shared.onMessageWaiterChanged = { id in
+            AntigravityMessageNudge.shared.statusChanged(id)
+            AgentActivityStore.shared.noteAntigravityStatus(controllerID: id)
+        }
         // Replaces a stale installed hook helper after an app update, only
         // when a provider is connected. Never installs or changes hooks.
         AgentHookSetupModel.refreshHelperAtLaunch()

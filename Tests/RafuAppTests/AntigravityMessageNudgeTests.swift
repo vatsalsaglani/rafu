@@ -39,6 +39,11 @@ private final class NudgeWorld {
     private var held: [CheckedContinuation<Void, Never>] = []
     var setting: AntigravityMessageNudge.EnsembleSetting? = .init(
         tellsIdleAgent: true, mode: .ask)
+    /// An `agy` message waiter is registered (or woke less than 10 s ago).
+    var waiterHolds = false
+    /// The newest hook event time while a waiter is recent and the hook
+    /// session is not working.
+    var waiterIdleSince: Date?
     private(set) var typed: [String] = []
     /// The pending waits, newest last. A test runs one by hand.
     private(set) var scheduled: [(delay: TimeInterval, work: @MainActor () -> Void)] = []
@@ -46,6 +51,7 @@ private final class NudgeWorld {
     lazy var nudge = AntigravityMessageNudge(
         requests: requests,
         waiting: { [unowned self] in $0 == self.id ? self.waiting : 0 },
+        waiterHolds: { [unowned self] in $0 == self.id && self.waiterHolds },
         lookup: { [unowned self] in $0 == self.id ? self.terminal : nil },
         setting: { [unowned self] in $0 == self.id ? self.setting : nil },
         schedule: { [unowned self] delay, work in
@@ -75,7 +81,8 @@ private final class NudgeWorld {
                 self.spaces += 1
                 return true
             },
-            sendByProtocol: protocolRoute)
+            sendByProtocol: protocolRoute,
+            waiterIdleSince: waiterIdleSince)
     }
 
     private var protocolRoute: (@MainActor (String) async -> GrokProtocolOutcome)? {
@@ -838,6 +845,86 @@ struct GrokProtocolNudgeTests {
         controller.noteForeground(.agent(.grokBuild))
         // Grok Build is the terminal's agent, but no view owns a PTY.
         #expect(controller.grokForegroundTarget() == nil)
+    }
+}
+
+/// The background pull of `agy` (`rafu-wait-messages`): the typed line is
+/// the backup while a waiter is registered, and a leftover OSC `working`
+/// reads by the hook session.
+@Suite("Antigravity message nudge with a message waiter")
+@MainActor
+struct AntigravityMessageWaiterNudgeTests {
+    @Test("A registered waiter holds the line back and looks again after 10 s")
+    func waiterHoldsTheLine() {
+        let world = NudgeWorld()
+        world.waiterHolds = true
+        world.nudge.waitingChanged(world.id)
+        #expect(world.typed.isEmpty)
+        #expect(world.notice == nil)
+        #expect(world.hasWait(AntigravityMessageNudge.confirmWait))
+        // Still registered: one more look, nothing typed.
+        world.run(delay: AntigravityMessageNudge.confirmWait)
+        #expect(world.typed.isEmpty)
+        #expect(world.hasWait(AntigravityMessageNudge.confirmWait))
+        // The waiter is lost: the typed line goes out as today.
+        world.waiterHolds = false
+        world.run(delay: AntigravityMessageNudge.confirmWait)
+        #expect(world.typed.count == 1)
+    }
+
+    @Test("A Grok Build terminal is never held by a waiter")
+    func grokIgnoresTheWaiter() {
+        let world = NudgeWorld()
+        world.agent = .grokBuild
+        world.app = .grok
+        world.screen = GrokIdleScreen.rows
+        world.waiterHolds = true
+        world.nudge.waitingChanged(world.id)
+        #expect(world.typed.count == 1)
+    }
+
+    @Test("Working with a recent waiter passes the idle check for agy, not for Grok Build")
+    func workingWithWaiterIsIdleForAgyOnly() {
+        let world = NudgeWorld()
+        world.state = .working
+        #expect(AntigravityMessageNudge.idleAgent(world.terminal) == nil)
+        world.waiterIdleSince = world.date.addingTimeInterval(-30)
+        #expect(AntigravityMessageNudge.idleAgent(world.terminal) == .antigravity)
+        world.agent = .grokBuild
+        world.app = .grok
+        #expect(AntigravityMessageNudge.idleAgent(world.terminal) == nil)
+        // A question is never idle.
+        world.agent = .antigravity
+        world.app = .antigravity
+        world.state = .blocked
+        #expect(AntigravityMessageNudge.idleAgent(world.terminal) == nil)
+    }
+
+    @Test("After a lost waiter the line goes out on a leftover working; the screen rule stays")
+    func leftoverWorkingTypesOnlyOnTheIdleScreen() {
+        let world = NudgeWorld()
+        world.state = .working
+        world.statusAt = world.date
+        world.waiterIdleSince = world.date.addingTimeInterval(-30)
+        world.screen = busyScreen
+        world.nudge.waitingChanged(world.id)
+        #expect(world.typed.isEmpty)
+        world.screen = idleScreen
+        world.nudge.statusChanged(world.id)
+        #expect(world.typed.count == 1)
+    }
+
+    @Test("The idle spell of a leftover working counts from the newest hook event")
+    func idleSpellFromHookTime() {
+        let world = NudgeWorld()
+        world.state = .working
+        world.statusAt = world.date.addingTimeInterval(-600)
+        world.waiterIdleSince = world.date.addingTimeInterval(-2)
+        world.nudge.waitingChanged(world.id)
+        #expect(world.typed.isEmpty)
+        #expect(world.hasWait(AntigravityMessageNudge.idleWait - 2))
+        world.run(delay: AntigravityMessageNudge.idleWait - 2)
+        #expect(world.typed.count == 1)
     }
 }
 

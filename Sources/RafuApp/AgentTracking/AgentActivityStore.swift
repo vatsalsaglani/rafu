@@ -108,6 +108,9 @@ final class AgentActivityStore {
     /// no session-end event, so its session ends when the `agy` process is
     /// gone. A test seam; the default is one `kill(pid, 0)`.
     @ObservationIgnored private let isProcessAlive: (Int32) -> Bool
+    /// Whether an `agy` message waiter is registered in a terminal
+    /// (`CanvasLiveBridge.hasMessageWaiter`). A test seam.
+    @ObservationIgnored private let messageWaiter: @MainActor (UUID) -> Bool
 
     /// `terminals` is a test seam: the live Rafu terminals an answerable
     /// event can belong to. The default reads every open workspace window.
@@ -118,11 +121,15 @@ final class AgentActivityStore {
         terminals: (@MainActor () -> [AgentTerminalCandidate])? = nil,
         antigravityTerminals: AntigravityRequestCoordinator.Terminals? = nil,
         grokTerminals: GrokRequestCoordinator.Terminals? = nil,
-        isProcessAlive: @escaping (Int32) -> Bool = AgentActivityStore.processExists
+        isProcessAlive: @escaping (Int32) -> Bool = AgentActivityStore.processExists,
+        messageWaiter: @escaping @MainActor (UUID) -> Bool = {
+            CanvasLiveBridge.shared.hasMessageWaiter(controllerID: $0)
+        }
     ) {
         self.paths = paths
         self.defaults = defaults
         self.isProcessAlive = isProcessAlive
+        self.messageWaiter = messageWaiter
         let raw = defaults.stringArray(forKey: Self.connectedProvidersKey) ?? []
         connectedProviders = Set(raw.compactMap(AgentHookProvider.init(rawValue:)))
         claudeAnswersEnabled = defaults.bool(forKey: Self.claudeAnswersEnabledKey)
@@ -465,16 +472,21 @@ final class AgentActivityStore {
     /// Up next, node header,
     /// `agent_configure`) shows one state.
     func trackedSession(for controller: WorkspaceTerminalController) -> TrackedAgentSession? {
-        guard !sessions.isEmpty, controller.hasLiveProcess,
-            let session = AgentTerminalMatcher.session(
-                for: Self.candidate(controller), in: sessions)
-        else { return nil }
+        guard let session = hookSession(for: controller) else { return nil }
         guard let snapshot = controller.antigravityStatus,
             session.provider == AntigravityStatusOverlay.provider(of: snapshot.status.app),
             controller.observedAgentProvider
                 == WorkspaceTerminalController.agent(reporting: snapshot.status.app)
         else { return session }
-        return AntigravityStatusOverlay.apply(snapshot.status, to: session)
+        return AntigravityStatusOverlay.apply(
+            snapshot.status, to: session, waiterHeld: messageWaiter(controller.id))
+    }
+
+    /// The live session that runs in `controller` as its hooks report it,
+    /// with no OSC 7501 status laid over it.
+    func hookSession(for controller: WorkspaceTerminalController) -> TrackedAgentSession? {
+        guard !sessions.isEmpty, controller.hasLiveProcess else { return nil }
+        return AgentTerminalMatcher.session(for: Self.candidate(controller), in: sessions)
     }
 
     /// Live sessions that run outside every terminal in `controllers` and

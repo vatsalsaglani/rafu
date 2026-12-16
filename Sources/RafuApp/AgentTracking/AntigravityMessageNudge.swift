@@ -105,6 +105,11 @@ final class AntigravityMessageNudge {
         /// `nil` for `agy`, for a terminal with no Grok Build, and in tests
         /// that do not model it.
         var sendByProtocol: (@MainActor (String) async -> GrokProtocolOutcome)? = nil
+        /// `agy` only: a message waiter (`rafu-wait-messages`) is registered
+        /// or ended less than 20 s ago, and the hook session is not working.
+        /// Then a leftover OSC `working` reads as idle since this time, the
+        /// newest hook event. `nil` otherwise.
+        var waiterIdleSince: Date? = nil
     }
 
     /// What one checked attempt did.
@@ -126,6 +131,9 @@ final class AntigravityMessageNudge {
 
     typealias Lookup = @MainActor (UUID) -> Terminal?
     typealias Waiting = @MainActor (UUID) -> Int
+    /// True while an `agy` message waiter is registered, or woke with
+    /// messages less than `confirmWait` seconds ago.
+    typealias WaiterHolds = @MainActor (UUID) -> Bool
     typealias Setting = @MainActor (UUID) -> EnsembleSetting?
     /// Runs `work` after `delay` seconds on the main actor; the task is
     /// cancelled on the next state change. A test seam.
@@ -177,6 +185,7 @@ final class AntigravityMessageNudge {
 
     @ObservationIgnored private let requests: AgentRequestStore
     @ObservationIgnored private let waiting: Waiting
+    @ObservationIgnored private let waiterHolds: WaiterHolds
     @ObservationIgnored private let lookup: Lookup
     @ObservationIgnored private let setting: Setting
     @ObservationIgnored private let schedule: Schedule
@@ -215,6 +224,7 @@ final class AntigravityMessageNudge {
     init(
         requests: AgentRequestStore = .shared,
         waiting: Waiting? = nil,
+        waiterHolds: WaiterHolds? = nil,
         lookup: Lookup? = nil,
         setting: Setting? = nil,
         schedule: Schedule? = nil,
@@ -223,6 +233,11 @@ final class AntigravityMessageNudge {
     ) {
         self.requests = requests
         self.waiting = waiting ?? { CanvasLiveBridge.shared.antigravityWaitingCount(for: $0) }
+        self.waiterHolds =
+            waiterHolds ?? {
+                CanvasLiveBridge.shared.messageWaiterHolds(
+                    controllerID: $0, within: Self.confirmWait)
+            }
         self.lookup = lookup ?? Self.liveTerminal
         self.setting = setting ?? Self.liveSetting
         self.schedule =
@@ -310,7 +325,10 @@ final class AntigravityMessageNudge {
         // 2026-12-07: `working`, `done`, and no `idle` after it, for a typed
         // prompt and for `agy -i`.) The screen rule is the second check.
         case .idle, .done: return agent
-        case .working, .blocked: return nil
+        // A waiter's background task keeps `agy`'s OSC at `working`; the
+        // hook session decides (`waiterIdleSince`).
+        case .working: return agent == .antigravity && terminal.waiterIdleSince != nil ? agent : nil
+        case .blocked: return nil
         }
     }
 
@@ -342,6 +360,11 @@ final class AntigravityMessageNudge {
         }
         // A protocol delivery is pending: its outcome decides.
         guard protocolRuns[id] == nil else { return }
+        // An `agy` message waiter takes this batch: look again later.
+        if waiterHolds(id), lookup(id)?.agent == .antigravity {
+            waits[id] = schedule(Self.confirmWait) { [weak self] in self?.evaluate(id) }
+            return
+        }
         guard let terminal = lookup(id), let agent = Self.idleAgent(terminal),
             let snapshot = terminal.status
         else {
@@ -351,7 +374,9 @@ final class AntigravityMessageNudge {
             return
         }
         let current = now()
-        let idleFor = current.timeIntervalSince(snapshot.receivedAt)
+        let idleSince =
+            snapshot.status.state == .working ? terminal.waiterIdleSince : nil
+        let idleFor = current.timeIntervalSince(idleSince ?? snapshot.receivedAt)
         let keyFor = terminal.lastUserKey.map { current.timeIntervalSince($0) } ?? .infinity
         let remaining = max(Self.idleWait - idleFor, Self.keyWait - keyFor)
         if remaining > 0 {
@@ -674,6 +699,14 @@ final class AntigravityMessageNudge {
                 return await GrokProtocolRoute.send(line, controller: controller)
             }
         }
+        var waiterIdleSince: Date?
+        if agent == .antigravity,
+            CanvasLiveBridge.shared.messageWaiterRecent(controllerID: id),
+            let session = AgentActivityStore.shared.hookSession(for: controller),
+            session.provider == .agy, session.state != .working
+        {
+            waiterIdleSince = session.updatedAt
+        }
         return Terminal(
             agent: agent,
             status: controller.antigravityStatus,
@@ -689,7 +722,8 @@ final class AntigravityMessageNudge {
                 guard let agent else { return false }
                 return controller?.sendPromptFocusSpace(expecting: agent) ?? false
             },
-            sendByProtocol: sendByProtocol)
+            sendByProtocol: sendByProtocol,
+            waiterIdleSince: waiterIdleSince)
     }
 
     private static func liveSetting(_ id: UUID) -> EnsembleSetting? {

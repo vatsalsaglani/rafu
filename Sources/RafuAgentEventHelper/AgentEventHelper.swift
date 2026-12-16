@@ -154,8 +154,10 @@ enum AgentEventHelper {
     ///
     /// The object is the fixed message note only when Rafu's bridge left a
     /// marker for this terminal and this run deleted it
-    /// (`AntigravityMessageNote.stopOutput`); in every other case `{}`. The
-    /// alarm handler prints `{}` until the object is printed. Nothing of the
+    /// (`AntigravityMessageNote.stopOutput`); in every other case `{}`. An
+    /// arm marker (the route has no message waiter) adds the fixed sentence
+    /// that asks `agy` to start `rafu-wait-messages`, in the same one object.
+    /// The alarm handler prints `{}` until the object is printed. Nothing of the
     /// event (prompt, transcript path, model) is printed or logged.
     private static func runMessageNote(spoolArgument: String) {
         let spool = URL(fileURLWithPath: spoolArgument, isDirectory: true)

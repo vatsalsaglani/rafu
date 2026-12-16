@@ -76,7 +76,10 @@ private struct CanvasLiveBridgeFixture {
     let bridge: CanvasLiveBridge
     let edge: UUID
 
-    init(activity: CanvasActivityProbe? = nil, linkLog: CanvasLinkLogProbe? = nil) throws {
+    init(
+        activity: CanvasActivityProbe? = nil, linkLog: CanvasLinkLogProbe? = nil,
+        schedule: CanvasLiveBridge.Schedule? = nil
+    ) throws {
         let session = WorkspaceSession(
             restorationStore: WorkspaceRestorationStore(
                 defaultsSuiteName: TestDefaultsSuite.name("dev.rafu.canvas-bridge-tests"),
@@ -114,7 +117,7 @@ private struct CanvasLiveBridgeFixture {
             endActivity: { _ in activity?.end() },
             expectsAgent: { hints.cards.contains($0) },
             sendToCodex: { _, _, thread, text in try await codex.send(thread: thread, text: text) },
-            linkLog: { linkLog?.record($0) })
+            linkLog: { linkLog?.record($0) }, schedule: schedule)
         self.hints = hints
         self.codex = codex
         board.revokeSessionLinks = { [weak bridge, weak board] edges in
@@ -2140,5 +2143,321 @@ struct CanvasAntigravityMessageNoteTests {
         let second = MessageNoteProbe()
         fixture.bridge.installMessageNotes(second.writer)
         #expect(second.all == ["clearAll", "arm \(fixture.tokens[1])"])
+    }
+}
+
+/// Records the arm marker writes of the `agy` message waiter, with no file.
+private final class WaitNoteProbe: Sendable {
+    let calls = Mutex<[String]>([])
+
+    var writer: CanvasMessageNoteWriter {
+        CanvasMessageNoteWriter(
+            arm: { _ in }, clear: { _ in }, clearAll: {},
+            armWait: { token in self.calls.withLock { $0.append("armWait \(token)") } },
+            clearWait: { token in self.calls.withLock { $0.append("clearWait \(token)") } })
+    }
+
+    var all: [String] { calls.withLock { $0 } }
+}
+
+/// The bridge's timers, run by hand: the hold of a waiter request and the
+/// freshness after it.
+@MainActor
+private final class WaitTimers {
+    private(set) var items: [(delay: TimeInterval, work: @MainActor () -> Void)] = []
+
+    /// Holds the probe strongly: a test may drop its own reference.
+    var schedule: CanvasLiveBridge.Schedule {
+        { delay, work in
+            self.items.append((delay, work))
+            return Task {}
+        }
+    }
+
+    /// Runs the newest timer of `delay`.
+    func run(_ delay: TimeInterval) {
+        guard let index = items.lastIndex(where: { abs($0.delay - delay) < 0.001 }) else {
+            Issue.record("no timer of \(delay) s")
+            return
+        }
+        items.remove(at: index).work()
+    }
+}
+
+/// The background pull of `agy` (`rafu-wait-messages`): one waiter for each
+/// route, bounded holds, fixed answer words, and the arm marker and code
+/// only while no waiter is registered.
+@Suite("Antigravity message waiter in the bridge")
+@MainActor
+struct CanvasAntigravityMessageWaiterTests {
+    private let waiterClient = UUID().uuidString
+
+    private func fixture(
+        notes: WaitNoteProbe? = nil, linkLog: CanvasLinkLogProbe? = nil, live: Bool = true
+    ) async throws -> (CanvasLiveBridgeFixture, WaitTimers) {
+        let timers = WaitTimers()
+        let fixture = try CanvasLiveBridgeFixture(linkLog: linkLog, schedule: timers.schedule)
+        if let notes { fixture.bridge.installMessageNotes(notes.writer) }
+        #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
+        #expect(
+            await fixture.bridge.handle(fixture.request(1, "register", provider: "agy")).error
+                == nil)
+        if live { fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume) }
+        return (fixture, timers)
+    }
+
+    private func wait(
+        _ fixture: CanvasLiveBridgeFixture, _ index: Int = 1, client: String? = nil
+    ) -> CanvasBridgeRequest {
+        CanvasBridgeMessageWait.request(
+            token: fixture.tokens[index], clientID: client ?? waiterClient)
+    }
+
+    /// Starts a held request and returns when the bridge registered it.
+    private func hold(
+        _ fixture: CanvasLiveBridgeFixture, client: String? = nil
+    ) async -> Task<CanvasBridgeResponse, Never> {
+        let request = wait(fixture, client: client)
+        let task = Task { await fixture.bridge.handle(request) }
+        let target = fixture.controllers[1].id
+        #expect(await waitUntil { fixture.bridge.hasMessageWaiter(controllerID: target) })
+        return task
+    }
+
+    private func heartbeat(_ fixture: CanvasLiveBridgeFixture) async {
+        _ = await fixture.bridge.handle(fixture.request(0, "heartbeat"))
+        _ = await fixture.bridge.handle(fixture.request(1, "heartbeat", provider: "agy"))
+    }
+
+    @Test("A held waiter wakes with messages when a message arrives; no text is logged")
+    func wakesOnMessage() async throws {
+        let log = CanvasLinkLogProbe()
+        let (fixture, _) = try await fixture(linkLog: log)
+        let target = fixture.controllers[1].id
+        let task = await hold(fixture)
+        let sent = await fixture.bridge.handle(
+            fixture.request(0, "send", destination: 1, text: "secret work"))
+        #expect(sent.toolResult?.delivered == true)
+        let answer = await task.value
+        #expect(answer.code == "messages")
+        #expect(answer.messages.isEmpty && answer.peers.isEmpty && answer.error == nil)
+        // The registration ends at once; the nudge holds its line for 10 s.
+        #expect(!fixture.bridge.hasMessageWaiter(controllerID: target))
+        #expect(fixture.bridge.messageWaiterHolds(controllerID: target, within: 10))
+        fixture.clock.date.addTimeInterval(11)
+        #expect(!fixture.bridge.messageWaiterHolds(controllerID: target, within: 10))
+        // The waiter never takes the message: it waits for receive.
+        #expect(fixture.bridge.antigravityWaitingCount(for: target) == 1)
+        let waits = log.lines.filter { $0.hasPrefix("message_wait") }
+        #expect(waits.contains("message_wait \(target.uuidString) waiter_registered"))
+        #expect(waits.contains("message_wait \(target.uuidString) waiter_woke"))
+        #expect(
+            log.lines.allSatisfy { !$0.contains("secret") && !$0.contains("private-capability") })
+    }
+
+    @Test("A message that already waits answers at once")
+    func messageAlreadyWaits() async throws {
+        let (fixture, timers) = try await fixture()
+        _ = await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "x"))
+        #expect(await fixture.bridge.handle(wait(fixture)).code == "messages")
+        #expect(!fixture.bridge.hasMessageWaiter(controllerID: fixture.controllers[1].id))
+        #expect(timers.items.isEmpty)
+    }
+
+    @Test("The hold ends with none after 12 s; the waiter stays registered and asks again")
+    func holdTimesOut() async throws {
+        let (fixture, timers) = try await fixture()
+        let target = fixture.controllers[1].id
+        let task = await hold(fixture)
+        #expect(timers.items.map(\.delay) == [CanvasBridgeMessageWait.holdSeconds])
+        fixture.clock.date.addTimeInterval(12)
+        timers.run(CanvasBridgeMessageWait.holdSeconds)
+        #expect(await task.value.code == "none")
+        #expect(fixture.bridge.hasMessageWaiter(controllerID: target))
+        // The next request holds again, on the same registration.
+        let again = await hold(fixture)
+        _ = await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "x"))
+        #expect(await again.value.code == "messages")
+    }
+
+    @Test("A waiter that stops asking is lost after 20 s; the nudge guard opens")
+    func lostAfterFreshness() async throws {
+        let log = CanvasLinkLogProbe()
+        let (fixture, timers) = try await fixture(linkLog: log)
+        let target = fixture.controllers[1].id
+        let task = await hold(fixture)
+        fixture.clock.date.addTimeInterval(12)
+        timers.run(CanvasBridgeMessageWait.holdSeconds)
+        #expect(await task.value.code == "none")
+        // Killed: no next request.
+        fixture.clock.date.addTimeInterval(8)
+        await heartbeat(fixture)
+        #expect(fixture.bridge.hasMessageWaiter(controllerID: target))
+        timers.run(CanvasBridgeMessageWait.freshSeconds - CanvasBridgeMessageWait.holdSeconds)
+        #expect(!fixture.bridge.hasMessageWaiter(controllerID: target))
+        #expect(!fixture.bridge.messageWaiterHolds(controllerID: target, within: 10))
+        // A leftover OSC working reads by the hook session for 20 s more.
+        #expect(fixture.bridge.messageWaiterRecent(controllerID: target))
+        fixture.clock.date.addTimeInterval(21)
+        #expect(!fixture.bridge.messageWaiterRecent(controllerID: target))
+        #expect(log.lines.contains("message_wait \(target.uuidString) waiter_lost"))
+    }
+
+    @Test("Two early losses in one hour: no more arm requests for that tool server")
+    func twoLossesTypedOnly() async throws {
+        let log = CanvasLinkLogProbe()
+        let notes = WaitNoteProbe()
+        let (fixture, timers) = try await fixture(notes: notes, linkLog: log)
+        let target = fixture.controllers[1].id
+        for _ in 0..<2 {
+            let task = await hold(fixture, client: UUID().uuidString)
+            fixture.clock.date.addTimeInterval(12)
+            timers.run(CanvasBridgeMessageWait.holdSeconds)
+            _ = await task.value
+            fixture.clock.date.addTimeInterval(8)
+            await heartbeat(fixture)
+            timers.run(CanvasBridgeMessageWait.freshSeconds - CanvasBridgeMessageWait.holdSeconds)
+        }
+        #expect(log.lines.contains("message_wait \(target.uuidString) typed_line_only"))
+        let arms = notes.all.filter { $0.hasPrefix("armWait") }.count
+        // One hour later the budget would permit, but the route is typed-line only.
+        fixture.clock.date.addTimeInterval(3_700)
+        await heartbeat(fixture)
+        #expect(notes.all.filter { $0.hasPrefix("armWait") }.count == arms)
+        #expect(
+            await fixture.bridge.handle(fixture.request(1, "receive", provider: "agy")).code == nil)
+    }
+
+    @Test("The waiter waits only on a live agy route of its own token")
+    func refusals() async throws {
+        let (fixture, _) = try await fixture()
+        // A Claude route.
+        #expect(await fixture.bridge.handle(wait(fixture, 0)).code == "stop_not_agent")
+        // A terminal with no message link.
+        #expect(
+            await fixture.bridge.handle(fixture.request(2, "register", provider: "agy")).error
+                == nil)
+        #expect(await fixture.bridge.handle(wait(fixture, 2)).code == "stop_no_link")
+        // An unknown token.
+        let unknown = CanvasBridgeMessageWait.request(token: "other", clientID: waiterClient)
+        #expect(await fixture.bridge.handle(unknown).error != nil)
+        // A paused link.
+        fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
+        #expect(await fixture.bridge.handle(wait(fixture)).code == "stop_paused")
+    }
+
+    @Test("Pausing the link ends a held waiter with stop_paused")
+    func pauseEndsTheWait() async throws {
+        let (fixture, _) = try await fixture()
+        let task = await hold(fixture)
+        fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
+        #expect(await task.value.code == "stop_paused")
+        #expect(!fixture.bridge.hasMessageWaiter(controllerID: fixture.controllers[1].id))
+    }
+
+    @Test("One waiter for each route: a second one is refused")
+    func oneWaiterPerRoute() async throws {
+        let (fixture, _) = try await fixture()
+        let first = await hold(fixture)
+        let second = await fixture.bridge.handle(wait(fixture, client: UUID().uuidString))
+        #expect(second.code == "stop_other_waiter")
+        _ = await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "x"))
+        #expect(await first.value.code == "messages")
+    }
+
+    @Test("A new tool server ends the waiter of the old one")
+    func newToolServerEndsTheWaiter() async throws {
+        let (fixture, _) = try await fixture()
+        let task = await hold(fixture)
+        _ = await fixture.bridge.handle(fixture.request(1, "unregister", provider: "agy"))
+        #expect(await task.value.code == "stop_not_agent")
+        let newClient = UUID().uuidString
+        #expect(
+            await fixture.bridge.handle(
+                fixture.request(1, "register", client: newClient, provider: "agy")
+            ).error == nil)
+        // The old waiter's next request starts nothing on the new route by mistake:
+        // it is a new registration for the new tool server.
+        #expect(fixture.bridge.status(for: fixture.controllers[1].id) == "Antigravity connected")
+    }
+
+    @Test("A waiter request never keeps the tool server fresh")
+    func waiterDoesNotRefreshTheRoute() async throws {
+        let (fixture, timers) = try await fixture()
+        let task = await hold(fixture)
+        fixture.clock.date.addTimeInterval(12)
+        timers.run(CanvasBridgeMessageWait.holdSeconds)
+        _ = await task.value
+        fixture.clock.date.addTimeInterval(4)
+        // 16 s with no tool-server request: the route is not connected.
+        #expect(
+            fixture.bridge.status(for: fixture.controllers[1].id)
+                == "Run claude, codex, agy or grok to connect")
+        #expect(await fixture.bridge.handle(wait(fixture)).code == "stop_not_agent")
+    }
+
+    @Test("The arm marker is written only while no waiter is registered")
+    func armMarkerOnlyWithNoWaiter() async throws {
+        let notes = WaitNoteProbe()
+        let (fixture, _) = try await fixture(notes: notes)
+        let token = fixture.tokens[1]
+        #expect(notes.all == ["armWait \(token)"])
+        // The heartbeat does not write it again inside the budget.
+        await heartbeat(fixture)
+        #expect(notes.all == ["armWait \(token)"])
+        let task = await hold(fixture)
+        #expect(notes.all == ["armWait \(token)", "clearWait \(token)"])
+        await heartbeat(fixture)
+        #expect(notes.all.count == 2)
+        // A Claude route never gets one.
+        #expect(notes.all.allSatisfy { !$0.contains(fixture.tokens[0]) })
+        _ = await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "x"))
+        #expect(await task.value.code == "messages")
+        // A wake is a normal end: the route is asked again at once.
+        #expect(notes.all.last == "armWait \(token)")
+    }
+
+    @Test("A paused link writes no arm marker")
+    func pausedLinkWritesNoArmMarker() async throws {
+        let notes = WaitNoteProbe()
+        let (fixture, _) = try await fixture(notes: notes, live: false)
+        await heartbeat(fixture)
+        #expect(notes.all.isEmpty)
+    }
+
+    @Test("The arm code comes only with an empty inbox and no waiter")
+    func armCodeOnlyWithNoWaiter() async throws {
+        let notes = WaitNoteProbe()
+        let (fixture, _) = try await fixture(notes: notes)
+        let token = fixture.tokens[1]
+        // The written marker moves to the answer: one request, not two.
+        let first = await fixture.bridge.handle(fixture.request(1, "receive", provider: "agy"))
+        #expect(first.code == CanvasBridgeMessageWait.armCode)
+        #expect(notes.all == ["armWait \(token)", "clearWait \(token)"])
+        // Inside the budget it is not asked again.
+        let second = await fixture.bridge.handle(fixture.request(1, "receive", provider: "agy"))
+        #expect(second.code == nil)
+        // With a waiter registered: no code.
+        fixture.clock.date.addTimeInterval(601)
+        await heartbeat(fixture)
+        let task = await hold(fixture)
+        #expect(
+            await fixture.bridge.handle(fixture.request(1, "receive", provider: "agy")).code == nil)
+        // With a message: the message, no code.
+        _ = await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "x"))
+        _ = await task.value
+        let message = await fixture.bridge.handle(fixture.request(1, "receive", provider: "agy"))
+        #expect(message.messages.count == 1)
+        #expect(message.code == nil)
+        // A Claude route never gets the code.
+        let claude = await fixture.bridge.handle(fixture.request(0, "receive"))
+        #expect(claude.code == nil)
+    }
+
+    @Test("With no marker writer the bridge never asks for a waiter")
+    func noWriterNoArm() async throws {
+        let (fixture, _) = try await fixture()
+        #expect(
+            await fixture.bridge.handle(fixture.request(1, "receive", provider: "agy")).code == nil)
     }
 }

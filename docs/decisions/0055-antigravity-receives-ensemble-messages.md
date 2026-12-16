@@ -3,6 +3,10 @@
 - **Status:** Accepted (2026-11-30) on the user's direction ("build all of it"). Built on a worktree branch with unit
   tests; the end-to-end hand check in Rafu Lightning (plan check P5) is open.
 - **Date:** 2026-11-30
+- **Amended 2026-12-16** by the decision record about Antigravity pulling Ensemble messages with a background wait
+  task ([`0064`](0064-antigravity-pulls-ensemble-messages-with-a-background-wait-task.md)): an `agy` terminal with a
+  message waiter (`rafu-wait-messages`) wakes with no typed line; the turn-end note, the typed line and Deliver stay
+  as the backup.
 - **Amends in words:** the decision record about Antigravity as a supported agent
   ([`0050`](0050-antigravity-as-a-supported-agent.md)): its consequence "an `agy` peer has no channel push; a message
   waits until the peer calls `receive_messages`; the sender tells an idle peer with `terminal_send`" is superseded by

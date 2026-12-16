@@ -54,8 +54,15 @@ nonisolated enum AntigravityStatusOverlay {
     /// input. A status applies only to a session of the provider that sent
     /// it (`agy` for `app=antigravity`, `grok` for `app=grok`); a session of
     /// another provider is returned as is.
+    ///
+    /// `waiterHeld`: an `agy` message waiter (`rafu-wait-messages`) is
+    /// registered in the terminal. Its background task keeps OSC 7501 at
+    /// `working` while the prompt is idle (`agy` 1.5.32, 310 s), so that
+    /// `working` says nothing: the hook state decides (`PreInvocation` makes
+    /// the session working, `Stop` finishes it). `blocked` still applies.
     static func apply(
-        _ status: AntigravityTerminalStatus?, to session: TrackedAgentSession
+        _ status: AntigravityTerminalStatus?, to session: TrackedAgentSession,
+        waiterHeld: Bool = false
     ) -> TrackedAgentSession {
         guard let status, session.provider == provider(of: status.app), session.state != .ended
         else {
@@ -71,6 +78,7 @@ nonisolated enum AntigravityStatusOverlay {
                 return session.overlaying(state: .needsInput, message: status.message)
             }
         case .working:
+            if waiterHeld, status.app == .antigravity { return session }
             return session.overlaying(state: .working, message: nil)
         case .done, .idle:
             guard session.state == .working else { return session }
