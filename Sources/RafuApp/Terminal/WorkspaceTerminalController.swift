@@ -1310,6 +1310,25 @@ final class WorkspaceTerminalController: Identifiable {
         lastUserKeyDate = date
     }
 
+    /// The `grok` process in this terminal's foreground, for the protocol
+    /// delivery of the fixed Ensemble line (`GrokProtocolRoute`): an ordinary
+    /// shell terminal whose observed agent is Grok Build, and a fresh
+    /// `tcgetpgrp` group that is not the shell. `nil` otherwise. One
+    /// non-blocking `ioctl` on the main actor, as in `sampleForeground`,
+    /// while the view still owns the PTY descriptor. The group stays in
+    /// memory only; it is never logged.
+    func grokForegroundTarget() -> GrokForegroundTarget? {
+        guard hasLiveProcess, isOrdinaryShellTerminal, observedAgentProvider == .grokBuild,
+            let view = terminalView, let shellPID = shellProcessID
+        else { return nil }
+        let descriptor = view.process.childfd
+        guard descriptor >= 0,
+            let group = processInspector.foregroundProcessGroup(ptyDescriptor: descriptor),
+            group > 1, group != shellPID
+        else { return nil }
+        return GrokForegroundTarget(processID: group, generation: generation)
+    }
+
     /// Types a fixed Ensemble message line (`AntigravityMessageNote
     /// .typedLine` or `GrokMessageNote.typedLine`) and Return. The only
     /// caller is `AntigravityMessageNudge`, after its checks in the same
