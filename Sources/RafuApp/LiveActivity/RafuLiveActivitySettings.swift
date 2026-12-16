@@ -13,6 +13,8 @@ import RafuWidgetShared
 ///   order (`RafuActivitySceneSettings`, JSON). Default: all four on.
 /// - `liveActivity.showsRequestText`: "Show the request text". Default on.
 ///   Off: the island shows "<agent> asks to run a command" and no Allow.
+/// - `liveActivity.name.style` and `liveActivity.name.custom`: the name
+///   beside the mascot (`RafuActivityWordmark`). Default: no name.
 ///
 /// No value here is a credential.
 @MainActor
@@ -27,6 +29,8 @@ final class RafuLiveActivitySettings {
     private(set) var isEnabled: Bool
     private(set) var scenes: RafuActivitySceneSettings
     private(set) var showsRequestText: Bool
+    /// The sanitized name beside the mascot, or `nil` for no name.
+    private(set) var wordmark: String?
 
     /// The controller's hook. Called after each change.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
@@ -42,6 +46,7 @@ final class RafuLiveActivitySettings {
         isEnabled = values.isEnabled
         scenes = values.scenes
         showsRequestText = values.showsRequestText
+        wordmark = values.wordmark
         guard observesDefaults else { return }
         observer = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
@@ -50,16 +55,17 @@ final class RafuLiveActivitySettings {
         }
     }
 
-    /// Reads the three keys again; calls `onChange` when one changed.
+    /// Reads the keys again; calls `onChange` when a value changed.
     func reload() {
         let values = Self.read(defaults)
         guard
             values.isEnabled != isEnabled || values.scenes != scenes
-                || values.showsRequestText != showsRequestText
+                || values.showsRequestText != showsRequestText || values.wordmark != wordmark
         else { return }
         isEnabled = values.isEnabled
         scenes = values.scenes
         showsRequestText = values.showsRequestText
+        wordmark = values.wordmark
         onChange?()
     }
 
@@ -86,14 +92,30 @@ final class RafuLiveActivitySettings {
         reload()
     }
 
+    func setNameStyle(_ value: RafuActivityNameStyle) {
+        defaults.set(value.rawValue, forKey: RafuActivityWordmark.styleKey)
+        reload()
+    }
+
+    func setCustomName(_ value: String) {
+        defaults.set(
+            RafuActivityWordmark.sanitized(value) ?? "", forKey: RafuActivityWordmark.customKey)
+        reload()
+    }
+
     private static func read(_ defaults: UserDefaults) -> (
-        isEnabled: Bool, scenes: RafuActivitySceneSettings, showsRequestText: Bool
+        isEnabled: Bool, scenes: RafuActivitySceneSettings, showsRequestText: Bool,
+        wordmark: String?
     ) {
         (
             defaults.bool(forKey: enabledKey),
             RafuActivitySceneSettings.decode(defaults.data(forKey: scenesKey)),
             defaults.object(forKey: showsRequestTextKey) == nil
-                ? true : defaults.bool(forKey: showsRequestTextKey)
+                ? true : defaults.bool(forKey: showsRequestTextKey),
+            RafuActivityWordmark.resolve(
+                style: RafuActivityNameStyle(
+                    storedValue: defaults.string(forKey: RafuActivityWordmark.styleKey)),
+                custom: defaults.string(forKey: RafuActivityWordmark.customKey))
         )
     }
 }

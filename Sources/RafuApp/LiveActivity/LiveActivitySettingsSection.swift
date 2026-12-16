@@ -2,8 +2,8 @@ import RafuWidgetShared
 import SwiftUI
 
 /// Settings ▸ General ▸ Notch ▸ "Live Activity": the master switch, which of
-/// the four states show and in what order, the request-text switch, and the
-/// controller's status. Hidden in a build without the feature (a build with
+/// the four states show and in what order, the request-text switch, the name
+/// beside the mascot, and the controller's status. Hidden in a build without the feature (a build with
 /// `-DRAFU_NO_LIVE_ACTIVITY`, or without the macOS 27.3 SDK). On a macOS
 /// before 27.3 it shows, disabled, with the reason.
 struct LiveActivitySettingsSection: View {
@@ -45,6 +45,7 @@ private struct LiveActivitySettingsContent: View {
                     "Off: the island says that an agent asks to run a command, and shows no Allow button. On: it shows one line of the request, and macOS can keep that text."
                 )
                 .disabled(!model.requestTextControlIsEnabled)
+            LiveActivityNameRows(model: model)
             statusRows
         } header: {
             Text("Live Activity")
@@ -136,5 +137,45 @@ private struct LiveActivitySceneRow: View {
 
     private var isOnBinding: Binding<Bool> {
         Binding(get: { model.isOn(kind) }, set: { model.setOn($0, for: kind) })
+    }
+}
+
+/// "Name beside the mascot": Off, one script, or Custom with a text field.
+/// The field keeps its own draft and stores it only when the edit ends
+/// (Return, focus leaves, the section goes away): a cut while an input method
+/// composes (Gujarati, Japanese) would break the text.
+private struct LiveActivityNameRows: View {
+    let model: LiveActivitySettingsModel
+
+    @State private var draft = ""
+    @FocusState private var isFieldFocused: Bool
+
+    var body: some View {
+        Picker("Name beside the mascot", selection: styleBinding) {
+            ForEach(RafuActivityNameStyle.allCases) { style in
+                Text(style.title).tag(style)
+            }
+        }
+        .help("Off: the island shows the mascot only. Custom: at most 2 characters.")
+        if model.nameStyle == .custom {
+            TextField("Custom name", text: $draft)
+                .focused($isFieldFocused)
+                .help("At most 2 characters.")
+                .onSubmit(commit)
+                .onChange(of: isFieldFocused) { _, focused in
+                    if !focused { commit() }
+                }
+                .onAppear { draft = model.customName }
+                .onDisappear(perform: commit)
+        }
+    }
+
+    private func commit() {
+        model.setCustomName(draft)
+        draft = model.customName
+    }
+
+    private var styleBinding: Binding<RafuActivityNameStyle> {
+        Binding(get: { model.nameStyle }, set: { model.setNameStyle($0) })
     }
 }

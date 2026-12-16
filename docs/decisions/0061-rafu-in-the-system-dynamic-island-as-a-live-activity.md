@@ -128,7 +128,8 @@ Buttons with ad-hoc signing:
 7. **Content state.** It holds: usage percentages and reset times, agent names, terminal titles (40
    characters), fixed state words, dates, and, when the setting "Show the request text" is on, one line of a
    request (120 characters) or of the first question of a question set (header and text, 120 cells; amended
-   2026-12-16), and the number of questions. It never holds an email, handle, path, token, key, document text,
+   2026-12-16), the number of questions, and the user's name beside the mascot when it is set (at most 2
+   characters; amended 2026-12-16, see decision 12). It never holds an email, handle, path, token, key, document text,
    diff, plan text, any other question text, agent message text, meeting title or transcript text. This changes one older rule:
    request text was in memory only; now one bounded line can be held by macOS while the request shows.
 8. **Requests.** The island answers through `AgentRequestStore.choose` only; Claude Code, Codex and Grok Build
@@ -160,6 +161,13 @@ Buttons with ad-hoc signing:
     each agent's session window, agent ink, red with a cap mark at 95 or more). Minimal: the mascot face.
     Expanded usage: ring pairs with the agent mark, and Focus pages behind icon tabs (a rings icon, then each agent's mark; amended 2026-12-16, was quiet chevrons). Buttons are quiet
     grey text; a white pill only for Allow and Stop. Art is PNG, made from the vendored SVG files at build time.
+    Amended 2026-12-16 at the user's request: the name beside the mascot (compact view and expanded footer) is a
+    setting, "Name beside the mascot" in Settings > Notch > Live Activity. Default Off: the mascot only, no name.
+    On: one script preset ("Rafu" in Gujarati રફૂ, Hindi रफ़ू, Bengali, Gurmukhi, Telugu, Kannada, Malayalam,
+    Odia, Sinhala, Japanese ラフ, Korean 라푸; each at most 2 characters, no Latin preset) or Custom, at most 2
+    characters (grapheme clusters, at most 16 Unicode scalars, control and format characters removed). The name
+    goes in the content state as the optional field `wordmark` (no name: the key is absent; an old state decodes
+    with no name). Was: "રફૂ" always.
 13. **Buttons and signing.** The app sets `showsControls` only when its signature has a Team ID and the bundle
     has `Metadata.appintents`. With it off, no button shows. Rafu Lightning is ad-hoc signed and is display
     only. Each intent type is declared in the app and in the extension with the same name; the system runs the

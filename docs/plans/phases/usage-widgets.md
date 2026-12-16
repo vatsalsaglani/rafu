@@ -19,6 +19,20 @@ Widget catalog (kinds, families, states, accessibility, drawing rules):
 
 ## Work log
 
+**2026-12-16, name beside the mascot is a setting.** The island showed "રફૂ" beside the mascot at all times. Now
+Settings > Notch > Live Activity > "Name beside the mascot" chooses: Off (default), a script preset (Gujarati રફૂ,
+Hindi रफ़ू, Bengali রফু, Gurmukhi ਰਫ਼ੂ, Telugu రఫూ, Kannada ರಫೂ, Malayalam റഫൂ, Odia ରଫୁ, Sinhala රෆු, Japanese ラフ,
+Korean 라푸), or Custom (a text field, at most 2 characters; for Latin letters, for example "Rf"). No Latin preset:
+"Rafu" is 4 letters and does not fit the compact view. Rejected presets with 3 grapheme clusters: Urdu, Tamil, Thai.
+Keys: `liveActivity.name.style` and `liveActivity.name.custom`. The content state carries the optional field
+`wordmark`; the app and the extension both apply `RafuActivityWordmark.sanitized`. The Custom field stores its text
+only when the edit ends (Return or focus leaves), so an input method is not cut while it composes. **Existing users
+lose "રફૂ" after the update** (the default is Off, at the user's direction); they choose Gujarati to get it back.
+Decision record amended: the decision record about Rafu in the system Dynamic Island (ADR 0061), decision 12 "Look".
+Device checks owed: Off shows the mascot with no gap (compact, banner, expanded footer); a change updates the
+running activity; each preset and a 2-character Custom fit the compact view; typing રફૂ (Gujarati keyboard) and ラフ
+(Japanese input) in Custom; VoiceOver says "Rafu" one time in the footer.
+
 **2026-12-15, Live Activity in the system Dynamic Island (merged on `main`, head `e5a26485`).** Decision:
 [ADR 0061](../../decisions/0061-rafu-in-the-system-dynamic-island-as-a-live-activity.md) (amends ADR 0037 decision 8,
 ADR 0039 and ADR 0058). Rules, measurements and the device findings:
@@ -27,7 +41,8 @@ ADR 0039 and ADR 0058). Rules, measurements and the device findings:
 
 - **Scope.** One Live Activity with four states (agent request, meeting recording, agent activity, usage) plus a quiet
   idle face. The user turns each state on or off and orders them in Settings > Notch (default: all on; order request,
-  meeting, agents, usage). Master switch default off. Compact: mascot face, "રફૂ" and four session mini bars; expanded
+  meeting, agents, usage). Master switch default off. Compact: mascot face, an optional name (default none; see the work log
+  2026-12-16) and four session mini bars; expanded
   usage: Rings and Focus pages. Request text is one line (width rule: at most 120 cells, wide characters count 2;
   setting "Show the request text", default on); agent activity uses fixed words; no meeting title; agents outside
   Rafu are not shown. Alerts and the attention HUD both stay.

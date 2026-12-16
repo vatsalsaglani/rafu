@@ -541,18 +541,27 @@
 
     // MARK: - Bottom
 
-    /// The app-icon seam, "રફૂ", the scene's name and, on the usage scene
-    /// with controls, one icon tab for each usage page.
+    /// The app-icon seam, the user's name beside the mascot (when one is
+    /// set), the scene's name and, on the usage scene with controls, one icon
+    /// tab for each usage page. VoiceOver says "Rafu" one time: on the name,
+    /// or on the seam when there is no name.
     @available(macOS 27.3, *)
     struct ExpandedFooter: View {
         let state: RafuActivityState
 
         var body: some View {
             HStack(spacing: 6) {
-                RafuArtImage(file: RafuActivityArt.iconSeam, size: 16)
-                Text(RafuWordmark.text)
-                    .font(.system(size: 12, weight: .semibold))
-                    .accessibilityLabel("Rafu")
+                if let name = RafuWordmark.text(for: state) {
+                    RafuArtImage(file: RafuActivityArt.iconSeam, size: 16)
+                    Text(name)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                        .accessibilityLabel("Rafu")
+                } else {
+                    RafuArtImage(file: RafuActivityArt.iconSeam, size: 16)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Rafu")
+                }
                 if state.scene != .idle {
                     Text(RafuActivityPresentation.sceneTitle(state.scene))
                         .font(.system(size: 11))

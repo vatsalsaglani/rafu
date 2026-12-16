@@ -29,6 +29,35 @@ struct LiveActivitySettingsModelTests {
             #expect(model.scenes == .default)
             #expect(model.order == [.request, .meeting, .agents, .usage])
             #expect(model.selection == nil)
+            #expect(model.nameStyle == .off)
+            #expect(model.customName.isEmpty)
+        }
+    }
+
+    @Test func nameStyleAndCustomNamePersistSanitized() {
+        withModel { model, defaults, name in
+            model.setNameStyle(.custom)
+            model.setCustomName("  Rafu\n")
+            #expect(model.customName == "Ra")
+            #expect(defaults.string(forKey: "liveActivity.name.style") == "custom")
+            #expect(defaults.string(forKey: "liveActivity.name.custom") == "Ra")
+            let again = LiveActivitySettingsModel(
+                defaults: UserDefaults(suiteName: name)!, isSupported: true)
+            #expect(again.nameStyle == .custom)
+            #expect(again.customName == "Ra")
+            model.setNameStyle(.japanese)
+            #expect(defaults.string(forKey: "liveActivity.name.style") == "japanese")
+        }
+    }
+
+    @Test func storedCustomNameIsSanitizedOnRead() {
+        withModel { _, defaults, name in
+            defaults.set("abc\u{202E}", forKey: RafuActivityWordmark.customKey)
+            defaults.set("no-such-style", forKey: RafuActivityWordmark.styleKey)
+            let model = LiveActivitySettingsModel(
+                defaults: UserDefaults(suiteName: name)!, isSupported: true)
+            #expect(model.customName == "ab")
+            #expect(model.nameStyle == .off)
         }
     }
 
@@ -139,6 +168,12 @@ struct LiveActivitySettingsModelTests {
             model.setOn(false, for: .agents)
             model.move(fromOffsets: IndexSet(integer: 0), toOffset: 4)
             model.moveSelectionDown()
+            model.setNameStyle(.gujarati)
+            model.setCustomName("ab")
+            #expect(model.nameStyle == .off)
+            #expect(model.customName.isEmpty)
+            #expect(defaults.object(forKey: RafuActivityWordmark.styleKey) == nil)
+            #expect(defaults.object(forKey: RafuActivityWordmark.customKey) == nil)
             #expect(!model.isEnabled)
             #expect(model.showsRequestText)
             #expect(model.scenes == .default)

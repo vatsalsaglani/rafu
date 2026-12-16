@@ -69,7 +69,9 @@ private func worstCaseState() -> RafuActivityState {
             started: stateNow.addingTimeInterval(-7_654.321), paused: true,
             pausedElapsed: 99_999_999, summaryReady: true),
         runs: .init(rows: rows, finished: "antigravity"),
-        page: 99_999, showsControls: true, writtenAt: stateNow.addingTimeInterval(0.987_654))
+        page: 99_999, showsControls: true,
+        wordmark: RafuActivityWordmark.sanitized("😀" + String(repeating: "\u{0301}", count: 40)),
+        writtenAt: stateNow.addingTimeInterval(0.987_654))
 }
 
 /// Every key name in a JSON value, at every depth.
@@ -137,8 +139,31 @@ private func keys(in value: Any) -> Set<String> {
                 "request", "slot", "agentid", "terminaltitle", "kind", "summary", "offersdeny",
                 "offersallow", "offerssession", "sending", "meeting", "started", "paused",
                 "pausedelapsed", "summaryready", "runs", "rows", "a", "t", "p", "d", "finished",
-                "page", "showscontrols", "writtenat",
+                "page", "showscontrols", "wordmark", "writtenat",
             ])
+    }
+
+    @Test func worstCaseWordmarkIsAtItsLimit() throws {
+        let wordmark = try #require(worstCaseState().wordmark)
+        #expect(wordmark.unicodeScalars.count == RafuActivityWordmark.maxScalars)
+    }
+
+    @Test func stateWithoutWordmarkDecodesWithNoName() throws {
+        var state = RafuActivityState.idle(writtenAt: stateNow)
+        state.wordmark = "ab"
+        let data = try JSONEncoder().encode(state)
+        var object = try #require(
+            try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["wordmark"] as? String == "ab")
+        object.removeValue(forKey: "wordmark")
+        let old = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(RafuActivityState.self, from: old)
+        #expect(decoded.wordmark == nil)
+        #expect(decoded.scene == .idle)
+        // No name sends no key.
+        let idle = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(RafuActivityState.idle(writtenAt: stateNow)))
+        #expect(!keys(in: idle).contains("wordmark"))
     }
 
     @Test func worstCaseQuestionSetEncodesBelowThreeThousandBytes() throws {

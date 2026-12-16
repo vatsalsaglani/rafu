@@ -333,7 +333,9 @@ final class RafuLiveActivityController: RafuActivityIntentHandling {
                 settings: scenes, inputs: RafuActivitySceneInputs(withContent: withContent),
                 keepsAliveWhenIdle: keepsAliveWhenIdle)
         else { return nil }
-        var state = RafuActivityState(scene: scene, showsControls: showsControls, writtenAt: now)
+        var state = RafuActivityState(
+            scene: scene, showsControls: showsControls, wordmark: settings.wordmark,
+            writtenAt: now)
         for kind in scenes.enabledOrder {
             feeds[kind]?.contribute(to: &state, now: now)
         }
