@@ -85,6 +85,32 @@ public nonisolated enum GrokPromptScreen {
         classify(lines) == .scrollbackFocus
     }
 
+    /// Why `classify` gave its verdict, in fixed words only (never screen
+    /// text), for the delivery log: `bar-or-stop`, `no-frame`, `no-bottom`,
+    /// `input-text`, `rows-below=N`, `hint-unknown`, `idle`, `scrollback`.
+    public static func shapeReport(_ lines: [String]) -> String {
+        let rows = lines.map { $0.trimmingCharacters(in: .whitespaces) }
+        if rows.contains(where: { $0.hasPrefix("┃") || $0.hasSuffix("[stop]") }) {
+            return "bar-or-stop"
+        }
+        guard let top = rows.lastIndex(where: { $0.hasPrefix("╭") && $0.hasSuffix("╮") }),
+            top + 2 < rows.count
+        else { return "no-frame rows=\(rows.count)" }
+        let bottom = rows[top + 2]
+        guard bottom.hasPrefix("╰─"), bottom.hasSuffix("─╯") else { return "no-bottom" }
+        let below = rows[(top + 3)...].filter { !$0.isEmpty }
+        switch classify(lines) {
+        case .idle: return "idle"
+        case .scrollbackFocus: return "scrollback"
+        case .other: break
+        }
+        if !isEmptyInputRow(rows[top + 1]) {
+            return "input-text cells=\(rows[top + 1].count)"
+        }
+        if below.count > 1 { return "rows-below=\(below.count)" }
+        return "hint-unknown parts=\(below.first?.split(separator: "│").count ?? 0)"
+    }
+
     /// The verdict for one screen. An empty or unknown screen is `.other`.
     public static func classify(_ lines: [String]) -> Verdict {
         let rows = lines.map { $0.trimmingCharacters(in: .whitespaces) }

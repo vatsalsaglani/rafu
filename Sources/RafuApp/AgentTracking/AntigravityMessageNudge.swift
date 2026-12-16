@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Observation
 import RafuCore
 
@@ -367,22 +368,49 @@ final class AntigravityMessageNudge {
     /// scrollback focus screen it sends one Space in place of the line, once
     /// for each batch. One main-actor turn, no suspension.
     private func typeChecked(_ id: UUID, terminal: Terminal) -> Outcome {
-        guard waiting(id) > 0, let agent = Self.idleAgent(terminal),
-            let screen = terminal.readScreen()
-        else { return .refused }
+        guard waiting(id) > 0 else { return .refused }
+        guard let agent = Self.idleAgent(terminal) else {
+            Self.note(id, "status", terminal.status.map { "\($0.status.app):\($0.status.state)" })
+            return .refused
+        }
+        guard let screen = terminal.readScreen() else {
+            Self.note(id, "no-view", nil)
+            return .refused
+        }
         switch Self.screenVerdict(screen, agent: agent) {
         case .idle:
-            guard terminal.typeLine(line(for: agent)) else { return .refused }
+            guard terminal.typeLine(line(for: agent)) else {
+                Self.note(id, "write-refused", nil)
+                return .refused
+            }
             typedTimes[id, default: []].append(now())
             return .typed
         case .scrollbackFocus:
             guard agent == .grokBuild, !spaceSentInBatch.contains(id), terminal.pressSpace()
-            else { return .refused }
+            else {
+                Self.note(id, "space", spaceSentInBatch.contains(id) ? "already-sent" : "refused")
+                return .refused
+            }
             spaceSentInBatch.insert(id)
             return .spaceSent
         case .other:
+            Self.note(
+                id, "screen",
+                agent == .grokBuild
+                    ? GrokPromptScreen.shapeReport(screen) : "agy-rows=\(screen.count)")
             return .refused
         }
+    }
+
+    private static let log = Logger(
+        subsystem: "dev.vatsalsaglani.rafu", category: "EnsembleDelivery")
+
+    /// One line when a delivery check refuses: the terminal id, the check and
+    /// fixed words only. Never screen text.
+    private static func note(_ id: UUID, _ check: String, _ detail: String?) {
+        log.notice(
+            "nudge \(id.uuidString, privacy: .public) refused \(check, privacy: .public) \(detail ?? "", privacy: .public)"
+        )
     }
 
     // MARK: Confirmation

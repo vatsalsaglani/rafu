@@ -66,6 +66,18 @@ struct GrokTerminalStatusTests {
 /// The idle-prompt rule on the screen captures of `grok` 2.0.13.
 @Suite("Grok Build prompt screen")
 struct GrokPromptScreenTests {
+    @Test("The shape report names the verdict in fixed words, never screen text")
+    func shapeReport() {
+        #expect(GrokPromptScreen.shapeReport(GrokIdleScreenCaptures.autoTurn100) == "idle")
+        #expect(GrokPromptScreen.shapeReport(GrokRecapScreenFixtures.recap100) == "scrollback")
+        #expect(GrokPromptScreen.shapeReport([]) == "no-frame rows=0")
+        var typed = GrokIdleScreenCaptures.autoTurn100
+        let input = typed.lastIndex { $0.contains("❯") }!
+        typed[input] = typed[input].replacingOccurrences(of: "❯ ", with: "❯ QZ")
+        #expect(GrokPromptScreen.shapeReport(typed).hasPrefix("input-text"))
+        #expect(!GrokPromptScreen.shapeReport(typed).contains("QZ"))
+    }
+
     @Test("The welcome screen, a turn end and a cancelled turn are the idle prompt")
     func idle() {
         #expect(GrokPromptScreen.showsIdlePrompt(GrokScreenCaptures.aWelcome))
