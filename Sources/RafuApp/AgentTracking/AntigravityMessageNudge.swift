@@ -38,6 +38,24 @@ import RafuCore
 ///   click runs checks 2 to 5 (with no 5 s wait) and types the same line.
 ///   When a check fails, the action turns into "Open terminal".
 ///
+/// Three additions make delivery reliable without loosening a check:
+///
+/// - **Scrollback focus (Grok Build only).** `grok` 2.0.21 shows an idle
+///   session recap that leaves the keyboard focus in the scrollback
+///   (`GrokPromptScreen.Verdict.scrollbackFocus`). In place of check 5
+///   failing, Rafu then sends one Space (it moves the focus to the prompt),
+///   at most once for each batch, and reads the screen again after
+///   `spaceRecheck` seconds with all checks. Only the normal idle prompt
+///   gets the line. `agy` never gets a Space.
+/// - **Second look.** When the automatic line is allowed (checks 1, 7 and 8)
+///   but a check fails, the notice opens and Rafu looks again after 5, 15
+///   and 40 s (`retryDelays`), each time with all checks. Neither agent
+///   sends a status after `done`, so no later event would come.
+/// - **Confirmation.** `confirmWait` seconds after a typed line, a newer
+///   status of the agent confirms that a turn started. With none, Rafu
+///   permits one more line for this batch, still only on an empty idle
+///   prompt and inside the rate limit; after that it shows the notice.
+///
 /// Up next shows a read-only notice row with "Deliver" when messages wait,
 /// the agent has been idle for 5 s and Rafu did not type the line. The row
 /// closes when the messages are read, or the agent works or asks a question.
@@ -66,6 +84,20 @@ final class AntigravityMessageNudge {
         let readScreen: @MainActor () -> [String]?
         /// Types one line and Return; `false` when the terminal refused.
         let typeLine: @MainActor (String) -> Bool
+        /// Sends one Space to move Grok Build's focus from the scrollback to
+        /// the prompt; `false` when the terminal refused.
+        let pressSpace: @MainActor () -> Bool
+    }
+
+    /// What one checked attempt did.
+    enum Outcome: Equatable {
+        /// The line was typed.
+        case typed
+        /// One Space was sent to Grok Build's scrollback focus screen; the
+        /// screen is read again after `spaceRecheck`.
+        case spaceSent
+        /// A check failed; nothing was sent.
+        case refused
     }
 
     /// The Ensemble switch and the Agent control of the terminal's board.
@@ -89,6 +121,12 @@ final class AntigravityMessageNudge {
     /// At most this many lines for one terminal in `rateWindow` seconds.
     static let rateLimit = 6
     static let rateWindow: TimeInterval = 600
+    /// Seconds after the Space before the screen is read again.
+    static let spaceRecheck: TimeInterval = 0.5
+    /// The delays of the second looks after a failed check, in order.
+    static let retryDelays: [TimeInterval] = [5, 15, 40]
+    /// Seconds after a typed line before Rafu checks that a turn started.
+    static let confirmWait: TimeInterval = 10
 
     static let noticeReason = "Ensemble messages"
     static let deliverTitle = "Deliver"
@@ -132,6 +170,18 @@ final class AntigravityMessageNudge {
     @ObservationIgnored private var waits: [UUID: Task<Void, Never>] = [:]
     /// The open Up next notice of each terminal.
     @ObservationIgnored private var notices: [UUID: UUID] = [:]
+    /// A Space was sent for the current batch (Grok Build only).
+    @ObservationIgnored private var spaceSentInBatch: Set<UUID> = []
+    /// The second looks scheduled since the last status or batch start.
+    @ObservationIgnored private var retryCount: [UUID: Int] = [:]
+    /// A Deliver waits for its screen read after the Space.
+    @ObservationIgnored private var manualPending: Set<UUID> = []
+    /// When the last line of the batch was typed, until a status confirms it.
+    @ObservationIgnored private var typedAt: [UUID: Date] = [:]
+    /// The confirmation timers; `evaluate` does not cancel them.
+    @ObservationIgnored private var confirms: [UUID: Task<Void, Never>] = [:]
+    /// A second line was permitted for the current batch.
+    @ObservationIgnored private var retypedInBatch: Set<UUID> = []
 
     init(
         requests: AgentRequestStore = .shared,
@@ -180,7 +230,7 @@ final class AntigravityMessageNudge {
 
     /// The number of waiting messages of a terminal changed.
     func waitingChanged(_ id: UUID) {
-        if waiting(id) == 0 { typedInBatch.remove(id) }
+        if waiting(id) == 0 { endBatch(id) }
         deliverFailed.remove(id)
         evaluate(id)
     }
@@ -188,7 +238,19 @@ final class AntigravityMessageNudge {
     /// A terminal accepted an OSC 7501 status or dropped it.
     func statusChanged(_ id: UUID) {
         deliverFailed.remove(id)
+        retryCount[id] = nil
         evaluate(id)
+    }
+
+    /// No message waits: the batch ends, and its state with it.
+    private func endBatch(_ id: UUID) {
+        typedInBatch.remove(id)
+        spaceSentInBatch.remove(id)
+        retryCount[id] = nil
+        retypedInBatch.remove(id)
+        typedAt[id] = nil
+        manualPending.remove(id)
+        confirms.removeValue(forKey: id)?.cancel()
     }
 
     /// The Ensemble switch or Agent control changed: look at each terminal
@@ -222,9 +284,15 @@ final class AntigravityMessageNudge {
 
     /// Check 5: the agent's own idle screen rule.
     static func showsIdlePrompt(_ screen: [String], agent: ConductorCLIID) -> Bool {
-        agent == .grokBuild
-            ? GrokPromptScreen.showsIdlePrompt(screen)
-            : AntigravityPromptScreen.showsIdlePrompt(screen)
+        screenVerdict(screen, agent: agent) == .idle
+    }
+
+    /// The agent's own screen rule. `agy` reads only `idle` or `other`.
+    static func screenVerdict(_ screen: [String], agent: ConductorCLIID)
+        -> GrokPromptScreen.Verdict
+    {
+        if agent == .grokBuild { return GrokPromptScreen.classify(screen) }
+        return AntigravityPromptScreen.showsIdlePrompt(screen) ? .idle : .other
     }
 
     /// Looks at one terminal: closes everything when no message waits,
@@ -232,9 +300,10 @@ final class AntigravityMessageNudge {
     /// allowed, else shows the Up next notice.
     func evaluate(_ id: UUID) {
         waits.removeValue(forKey: id)?.cancel()
+        manualPending.remove(id)
         let count = waiting(id)
         guard count > 0 else {
-            typedInBatch.remove(id)
+            endBatch(id)
             deliverFailed.remove(id)
             closeNotice(id)
             return
@@ -256,12 +325,30 @@ final class AntigravityMessageNudge {
             waits[id] = schedule(remaining) { [weak self] in self?.evaluate(id) }
             return
         }
-        if automaticLineAllowed(id, agent: agent), typeChecked(id, terminal: terminal) {
-            typedInBatch.insert(id)
-            closeNotice(id)
+        guard automaticLineAllowed(id, agent: agent) else {
+            openNotice(id, count: count)
             return
         }
-        openNotice(id, count: count)
+        switch typeChecked(id, terminal: terminal) {
+        case .typed:
+            typedInBatch.insert(id)
+            closeNotice(id)
+            startConfirmation(id)
+        case .spaceSent:
+            waits[id] = schedule(Self.spaceRecheck) { [weak self] in self?.evaluate(id) }
+        case .refused:
+            openNotice(id, count: count)
+            scheduleRetry(id)
+        }
+    }
+
+    /// The next second look after a failed check, until `retryDelays` is
+    /// used up.
+    private func scheduleRetry(_ id: UUID) {
+        let tries = retryCount[id, default: 0]
+        guard tries < Self.retryDelays.count else { return }
+        retryCount[id] = tries + 1
+        waits[id] = schedule(Self.retryDelays[tries]) { [weak self] in self?.evaluate(id) }
     }
 
     /// Checks 1, 7 and 8 of the automatic line, and the agent may get it.
@@ -276,32 +363,103 @@ final class AntigravityMessageNudge {
         return recent.count < Self.rateLimit
     }
 
-    /// Checks 2 to 5 again on a fresh read, then types. One main-actor
-    /// turn, no suspension.
-    private func typeChecked(_ id: UUID, terminal: Terminal) -> Bool {
+    /// Checks 2 to 5 again on a fresh read, then types. On Grok Build's
+    /// scrollback focus screen it sends one Space in place of the line, once
+    /// for each batch. One main-actor turn, no suspension.
+    private func typeChecked(_ id: UUID, terminal: Terminal) -> Outcome {
         guard waiting(id) > 0, let agent = Self.idleAgent(terminal),
-            let screen = terminal.readScreen(), Self.showsIdlePrompt(screen, agent: agent),
-            terminal.typeLine(line(for: agent))
-        else { return false }
-        typedTimes[id, default: []].append(now())
-        return true
+            let screen = terminal.readScreen()
+        else { return .refused }
+        switch Self.screenVerdict(screen, agent: agent) {
+        case .idle:
+            guard terminal.typeLine(line(for: agent)) else { return .refused }
+            typedTimes[id, default: []].append(now())
+            return .typed
+        case .scrollbackFocus:
+            guard agent == .grokBuild, !spaceSentInBatch.contains(id), terminal.pressSpace()
+            else { return .refused }
+            spaceSentInBatch.insert(id)
+            return .spaceSent
+        case .other:
+            return .refused
+        }
+    }
+
+    // MARK: Confirmation
+
+    /// Starts the check that the typed line started a turn.
+    private func startConfirmation(_ id: UUID) {
+        typedAt[id] = now()
+        confirms.removeValue(forKey: id)?.cancel()
+        confirms[id] = schedule(Self.confirmWait) { [weak self] in self?.confirm(id) }
+    }
+
+    /// A newer status of any state confirms the line (a short turn can be
+    /// `done` already). With none, one more line is permitted for this
+    /// batch; after a second unconfirmed line the notice opens.
+    private func confirm(_ id: UUID) {
+        confirms[id] = nil
+        guard let typed = typedAt.removeValue(forKey: id) else { return }
+        let count = waiting(id)
+        guard count > 0, let terminal = lookup(id), terminal.agent != nil else { return }
+        if let received = terminal.status?.receivedAt, received > typed { return }
+        guard !retypedInBatch.contains(id) else {
+            openNotice(id, count: count)
+            return
+        }
+        retypedInBatch.insert(id)
+        typedInBatch.remove(id)
+        retryCount[id] = 0
+        evaluate(id)
     }
 
     // MARK: Deliver
 
     /// The person's Deliver: checks 2 to 5, then types the line. `false`
     /// (and the action reads "Open terminal") when a check fails.
+    /// On Grok Build's scrollback focus screen it sends one Space, returns
+    /// `true`, and types the line after `spaceRecheck` seconds only when the
+    /// screen then shows the idle prompt.
     @discardableResult
     func deliver(_ id: UUID) -> Bool {
         waits.removeValue(forKey: id)?.cancel()
-        guard let terminal = lookup(id), typeChecked(id, terminal: terminal) else {
+        manualPending.remove(id)
+        guard let terminal = lookup(id) else {
             deliverFailed.insert(id)
             return false
         }
+        switch typeChecked(id, terminal: terminal) {
+        case .typed:
+            delivered(id)
+            return true
+        case .spaceSent:
+            deliverFailed.remove(id)
+            manualPending.insert(id)
+            waits[id] = schedule(Self.spaceRecheck) { [weak self] in self?.finishDeliver(id) }
+            return true
+        case .refused:
+            deliverFailed.insert(id)
+            return false
+        }
+    }
+
+    /// The second half of a Deliver after the Space: all checks again on a
+    /// fresh read, then the line or "Open terminal".
+    private func finishDeliver(_ id: UUID) {
+        guard manualPending.remove(id) != nil else { return }
+        waits[id] = nil
+        guard let terminal = lookup(id), typeChecked(id, terminal: terminal) == .typed else {
+            deliverFailed.insert(id)
+            return
+        }
+        delivered(id)
+    }
+
+    private func delivered(_ id: UUID) {
         deliverFailed.remove(id)
         typedInBatch.insert(id)
         closeNotice(id)
-        return true
+        startConfirmation(id)
     }
 
     // MARK: Up next
@@ -355,6 +513,10 @@ final class AntigravityMessageNudge {
             typeLine: { [weak controller] line in
                 guard let agent else { return false }
                 return controller?.sendAgentMessageLine(line, expecting: agent) ?? false
+            },
+            pressSpace: { [weak controller] in
+                guard let agent else { return false }
+                return controller?.sendPromptFocusSpace(expecting: agent) ?? false
             })
     }
 

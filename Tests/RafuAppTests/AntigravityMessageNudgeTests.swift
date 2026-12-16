@@ -27,6 +27,9 @@ private final class NudgeWorld {
     var lastKey: Date?
     var screen: [String]? = idleScreen
     var accepts = true
+    var acceptsSpace = true
+    /// The Spaces sent to the terminal.
+    private(set) var spaces = 0
     var setting: AntigravityMessageNudge.EnsembleSetting? = .init(
         tellsIdleAgent: true, mode: .ask)
     private(set) var typed: [String] = []
@@ -59,6 +62,11 @@ private final class NudgeWorld {
                 guard self.accepts else { return false }
                 self.typed.append(line)
                 return true
+            },
+            pressSpace: { [unowned self] in
+                guard self.acceptsSpace else { return false }
+                self.spaces += 1
+                return true
             })
     }
 
@@ -69,6 +77,21 @@ private final class NudgeWorld {
     func runLastWait() {
         let wait = scheduled.removeLast()
         wait.work()
+    }
+
+    /// Runs the newest pending wait with `delay`, after moving the clock.
+    func run(delay: TimeInterval) {
+        guard let index = scheduled.lastIndex(where: { $0.delay == delay }) else {
+            Issue.record("no wait of \(delay) s")
+            return
+        }
+        let wait = scheduled.remove(at: index)
+        date.addTimeInterval(delay)
+        wait.work()
+    }
+
+    func hasWait(_ delay: TimeInterval) -> Bool {
+        scheduled.contains { $0.delay == delay }
     }
 }
 
@@ -338,6 +361,225 @@ struct AntigravityMessageNudgeTests {
         #expect(world.typed == [GrokMessageNote.typedLine(entryName: "rafu")])
         #expect(world.notice == nil)
     }
+
+    // MARK: Scrollback focus (the idle session recap)
+
+    @Test("Grok Build recap: one Space, a read after 0.5 s, then the line on the idle prompt")
+    func recapSpaceThenLine() {
+        let world = grokWorld()
+        world.screen = GrokIdleScreen.recap
+        world.nudge.waitingChanged(world.id)
+        #expect(world.spaces == 1)
+        #expect(world.typed.isEmpty)
+        #expect(world.scheduled.last?.delay == AntigravityMessageNudge.spaceRecheck)
+        #expect(world.notice == nil)
+        world.screen = GrokIdleScreen.rows
+        world.run(delay: AntigravityMessageNudge.spaceRecheck)
+        #expect(world.typed == [GrokMessageNote.typedLine(entryName: "rafu")])
+        #expect(world.spaces == 1)
+        #expect(world.notice == nil)
+    }
+
+    @Test("Grok Build recap that stays: no line, the notice, never a second Space")
+    func recapStays() {
+        let world = grokWorld()
+        world.screen = GrokIdleScreen.recap
+        world.nudge.waitingChanged(world.id)
+        world.run(delay: AntigravityMessageNudge.spaceRecheck)
+        #expect(world.typed.isEmpty)
+        #expect(world.notice != nil)
+        #expect(world.spaces == 1)
+        for delay in AntigravityMessageNudge.retryDelays {
+            world.run(delay: delay)
+        }
+        #expect(world.spaces == 1)
+        #expect(world.typed.isEmpty)
+    }
+
+    @Test("Grok Build recap: a refused Space types nothing and shows the notice")
+    func recapSpaceRefused() {
+        let world = grokWorld()
+        world.screen = GrokIdleScreen.recap
+        world.acceptsSpace = false
+        world.nudge.waitingChanged(world.id)
+        #expect(world.spaces == 0)
+        #expect(world.typed.isEmpty)
+        #expect(world.notice != nil)
+    }
+
+    @Test("agy never gets a Space, also on the same rows")
+    func agyNoSpace() {
+        let world = NudgeWorld()
+        world.screen = GrokIdleScreen.recap
+        world.nudge.waitingChanged(world.id)
+        #expect(world.spaces == 0)
+        #expect(world.typed.isEmpty)
+        #expect(world.nudge.deliver(world.id) == false)
+        #expect(world.spaces == 0)
+    }
+
+    @Test("Grok Build recap: a new batch gets a new Space")
+    func recapNewBatch() {
+        let world = grokWorld()
+        world.screen = GrokIdleScreen.recap
+        world.nudge.waitingChanged(world.id)
+        world.waiting = 0
+        world.nudge.waitingChanged(world.id)
+        world.waiting = 1
+        world.nudge.waitingChanged(world.id)
+        #expect(world.spaces == 2)
+    }
+
+    @Test("Deliver on the recap: true, then the line or Open terminal")
+    func deliverOnRecap() {
+        let world = grokWorld()
+        world.setting = .init(tellsIdleAgent: false, mode: .ask)
+        world.screen = GrokIdleScreen.recap
+        #expect(world.nudge.deliver(world.id))
+        #expect(world.spaces == 1)
+        #expect(world.typed.isEmpty)
+        world.screen = GrokIdleScreen.rows
+        world.run(delay: AntigravityMessageNudge.spaceRecheck)
+        #expect(world.typed == [GrokMessageNote.typedLine(entryName: "rafu")])
+        #expect(!world.nudge.deliverFails(world.id))
+
+        let stays = grokWorld()
+        stays.setting = .init(tellsIdleAgent: false, mode: .ask)
+        stays.screen = GrokIdleScreen.recap
+        #expect(stays.nudge.deliver(stays.id))
+        stays.run(delay: AntigravityMessageNudge.spaceRecheck)
+        #expect(stays.typed.isEmpty)
+        #expect(stays.nudge.deliverFails(stays.id))
+        #expect(stays.spaces == 1)
+    }
+
+    // MARK: Second look
+
+    @Test("A failed check looks again after 5, 15 and 40 s, then stops")
+    func retryDelays() {
+        let world = grokWorld()
+        world.screen = GrokIdleScreen.typed
+        world.nudge.waitingChanged(world.id)
+        #expect(world.notice != nil)
+        var delays: [TimeInterval] = []
+        while let next = world.scheduled.last {
+            delays.append(next.delay)
+            world.run(delay: next.delay)
+        }
+        #expect(delays == [5, 15, 40])
+        #expect(world.typed.isEmpty)
+        #expect(world.notice != nil)
+    }
+
+    @Test("The idle prompt at the second look gets the line")
+    func retryTypes() {
+        let world = grokWorld()
+        world.screen = GrokIdleScreen.typed
+        world.nudge.waitingChanged(world.id)
+        world.run(delay: 5)
+        #expect(world.typed.isEmpty)
+        world.screen = GrokIdleScreen.rows
+        world.run(delay: 15)
+        #expect(world.typed == [GrokMessageNote.typedLine(entryName: "rafu")])
+        #expect(world.notice == nil)
+    }
+
+    @Test("A key between looks starts the 5 s key wait again")
+    func retryKeyWait() {
+        let world = grokWorld()
+        world.screen = GrokIdleScreen.typed
+        world.nudge.waitingChanged(world.id)
+        world.screen = GrokIdleScreen.rows
+        world.lastKey = world.date.addingTimeInterval(5)
+        world.run(delay: 5)
+        #expect(world.typed.isEmpty)
+        #expect(world.scheduled.last?.delay == AntigravityMessageNudge.keyWait)
+        world.run(delay: AntigravityMessageNudge.keyWait)
+        #expect(world.typed.count == 1)
+    }
+
+    @Test("No second look when the automatic line is not allowed")
+    func noRetryWhenNotAllowed() {
+        let world = grokWorld()
+        world.setting = .init(tellsIdleAgent: false, mode: .ask)
+        world.screen = GrokIdleScreen.typed
+        world.nudge.waitingChanged(world.id)
+        #expect(world.notice != nil)
+        #expect(world.scheduled.isEmpty)
+    }
+
+    // MARK: Confirmation
+
+    @Test("A newer status confirms the line: no second line")
+    func confirmed() {
+        let world = grokWorld()
+        world.nudge.waitingChanged(world.id)
+        #expect(world.scheduled.last?.delay == AntigravityMessageNudge.confirmWait)
+        world.state = .done
+        world.statusAt = world.date.addingTimeInterval(2)
+        world.run(delay: AntigravityMessageNudge.confirmWait)
+        #expect(world.typed.count == 1)
+        #expect(world.scheduled.isEmpty)
+    }
+
+    @Test("No status after the line: one second line on the idle prompt, never a third")
+    func unconfirmedRetypesOnce() {
+        let world = grokWorld()
+        world.nudge.waitingChanged(world.id)
+        world.run(delay: AntigravityMessageNudge.confirmWait)
+        #expect(world.typed.count == 2)
+        #expect(world.notice == nil)
+        world.run(delay: AntigravityMessageNudge.confirmWait)
+        #expect(world.typed.count == 2)
+        #expect(world.notice != nil)
+        // The batch stays typed: a later look types nothing more.
+        world.nudge.evaluate(world.id)
+        #expect(world.typed.count == 2)
+    }
+
+    @Test("No status after the line and text in the input row: no line, the notice")
+    func unconfirmedWithText() {
+        let world = grokWorld()
+        world.nudge.waitingChanged(world.id)
+        world.screen = GrokIdleScreen.typed
+        world.run(delay: AntigravityMessageNudge.confirmWait)
+        #expect(world.typed.count == 1)
+        #expect(world.notice != nil)
+    }
+
+    @Test("The rate limit holds for the second line")
+    func confirmRespectsRateLimit() {
+        let world = grokWorld()
+        for _ in 0..<6 {
+            world.waiting = 1
+            world.nudge.waitingChanged(world.id)
+            if world.typed.count < 6 {
+                world.waiting = 0
+                world.nudge.waitingChanged(world.id)
+            }
+            world.date.addTimeInterval(1)
+        }
+        #expect(world.typed.count == 6)
+        world.run(delay: AntigravityMessageNudge.confirmWait)
+        #expect(world.typed.count == 6)
+        #expect(world.notice != nil)
+        #expect(!world.hasWait(AntigravityMessageNudge.retryDelays[0]))
+    }
+
+    @Test("The terminal refuses the Space for agy, for another agent, and with no view")
+    func terminalSpaceRefusals() {
+        let controller = WorkspaceTerminalController(
+            index: 1, startingDirectory: "/tmp",
+            shell: TerminalShell(path: "/bin/zsh", name: "zsh", isDefault: true))
+        controller.markRunningForTesting()
+        controller.noteForeground(.agent(.antigravity))
+        #expect(!controller.sendPromptFocusSpace(expecting: .antigravity))
+        #expect(!controller.sendPromptFocusSpace(expecting: .grokBuild))
+        // Grok Build is the terminal's agent, but no view or process runs.
+        controller.noteForeground(.agent(.grokBuild))
+        #expect(!controller.sendPromptFocusSpace(expecting: .grokBuild))
+        #expect(controller.lastProgramInputDate == nil)
+    }
 }
 
 /// A Grok Build idle screen and the same screen with text in the input.
@@ -347,6 +589,14 @@ private enum GrokIdleScreen {
     static let rows = [
         "    Worked for 22s", "", frameTop, "  │ ❯" + String(repeating: " ", count: 37) + "│",
         frameBottom, "", "  Shift+Tab:mode  │  Ctrl+x:shortcuts            [unified]", "",
+    ]
+    /// The bottom rows of the idle session recap (`grok` 2.0.21): focus in
+    /// the scrollback.
+    static let recap = [
+        "     ◆ Recap", "     The patch is in and the tests pass.", "", frameTop,
+        "  │ ❯ Build anything" + String(repeating: " ", count: 23) + "│",
+        "  ╰" + String(repeating: "─", count: 15) + " Auto · always-approve ─╯", "",
+        "  Ctrl+e:expand thinking  │  Space:prompt            [unified]", "",
     ]
     static let typed = [
         "    Worked for 22s", "", frameTop, "  │ ❯ hi" + String(repeating: " ", count: 34) + "│",

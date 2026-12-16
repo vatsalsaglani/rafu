@@ -205,4 +205,101 @@ struct GrokPromptScreenTests {
         version[6] = "  Grok Build  beta [unified]"
         #expect(!GrokPromptScreen.showsIdlePrompt(version))
     }
+
+    @Test("The idle session recap and the scrollback captures read scrollback focus")
+    func scrollbackFocus() {
+        typealias C = GrokIdleScreenCaptures
+        let cases: [(String, [String])] = [
+            ("idle session recap", GrokRecapScreenFixtures.recap100),
+            ("scrollback focus", C.scrollback100),
+            ("scrollback focus at 70 columns", C.scrollback70),
+            ("scrollback focus at 60 columns", C.scrollback60),
+            ("todo pane closed, scrollback focus", C.todoClosed100),
+        ]
+        for (name, screen) in cases {
+            #expect(GrokPromptScreen.classify(screen) == .scrollbackFocus, "\(name)")
+            #expect(GrokPromptScreen.showsScrollbackFocus(screen), "\(name)")
+            #expect(!GrokPromptScreen.showsIdlePrompt(screen), "\(name)")
+        }
+    }
+
+    @Test("Every capture keeps its idle verdict under the classifier")
+    func classifyCaptures() {
+        typealias C = GrokIdleScreenCaptures
+        let idle: [[String]] = [
+            GrokScreenCaptures.aWelcome, GrokScreenCaptures.cFinal, GrokScreenCaptures.eEnd,
+            C.defaultTurn100, C.autoTurn100, C.planWelcome100, C.planIdle100, C.planTurn100,
+            C.shortcutsClosed100, C.slashCleared100, C.typedCleared100, C.welcome70, C.turn70,
+            C.promptAgain70, C.turn79, C.turn60, C.promptAgain60, C.turn50,
+        ]
+        for (index, screen) in idle.enumerated() {
+            #expect(GrokPromptScreen.classify(screen) == .idle, "idle \(index)")
+        }
+        let other: [(String, [String])] = [
+            ("dashboard", C.dashboard100),
+            ("Escape on the welcome screen", C.welcomeEscape100),
+            ("typed text", C.typed100),
+            ("typed text at 70 columns", C.typed70),
+            ("slash menu", C.slash100),
+            ("slash menu at 70 columns", C.slash70),
+            ("slash menu at 60 columns", C.slash60),
+            ("working at 70 columns", C.working70),
+            ("working at 79 columns", C.working79),
+            ("working at 60 columns", C.working60),
+            ("working at 50 columns", C.working50),
+            ("working at 40 columns", C.working40),
+            ("shortcuts menu", C.shortcuts100),
+            ("todo pane", C.todoPane100),
+            ("folder trust", C.trust100),
+            ("folder trust at 70 columns", C.trust70),
+            ("idle at 40 columns, hint cut", C.idle40),
+            ("question card", GrokScreenCaptures.cQuestion),
+            ("command dialog", GrokScreenCaptures.dPerm1),
+        ]
+        for (name, screen) in other {
+            #expect(GrokPromptScreen.classify(screen) == .other, "\(name)")
+        }
+        #expect(GrokPromptScreen.classify([]) == .other)
+    }
+
+    @Test("Each change to the recap screen turns scrollback focus into other")
+    func scrollbackFocusRules() {
+        let base = GrokRecapScreenFixtures.recap100
+        guard let input = base.lastIndex(where: { $0.contains("│ ❯") }),
+            let hint = base.lastIndex(where: { $0.contains("Space:prompt") })
+        else {
+            Issue.record("fixture changed")
+            return
+        }
+        var changedPart = base
+        changedPart[hint] = "  Ctrl+e:expand thinking  │  Space:focus            [unified]"
+        var threeParts = base
+        threeParts[hint] = "  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat"
+        var withCard = base
+        withCard.insert("  ┃  Pick a colour", at: 2)
+        var spinner = base
+        spinner[1] = "   ⠴ Waiting for respon…   1.0s [stop]"
+        var otherPlaceholder = base
+        otherPlaceholder[input] =
+            "  │ ❯ Build anything else" + String(repeating: " ", count: 70) + "│"
+        var noHint = base
+        noHint.remove(at: hint)
+        var extraRow = base
+        extraRow.append("  something else")
+        var typed = base
+        typed[input] = "  │ ❯ Build anything now" + String(repeating: " ", count: 71) + "│"
+        let cases: [(String, [String])] = [
+            ("a changed part", changedPart),
+            ("hint with three parts", threeParts),
+            ("a question card", withCard),
+            ("a running turn", spinner),
+            ("another placeholder", otherPlaceholder),
+            ("no hint row", noHint),
+            ("an extra row under the frame", extraRow),
+            ("typed text after the placeholder", typed),
+        ]
+        for (name, screen) in cases {
+            #expect(GrokPromptScreen.classify(screen) == .other, "\(name)")
+        }
+    }
 }
