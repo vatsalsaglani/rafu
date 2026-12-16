@@ -786,6 +786,9 @@ final class CanvasLiveBridge {
             // The `agy` message waiter: token only, with its own client id.
             // It never changes the route's client, provider or freshness.
             let code = await handleMessageWait(request, source: source, controller: controller)
+            if code != .none {
+                linkLog("message_wait \(controller.id.uuidString) answer \(code.rawValue)")
+            }
             return .init(code: code.rawValue)
         }
         if request.operation == "suspend" {
@@ -1827,10 +1830,24 @@ extension CanvasLiveBridge {
         }
         guard source.provider == "agy", let agentClientID = source.clientID, !source.suspended,
             current.timeIntervalSince(source.lastSeen) < Self.routeFreshness
-        else { return .stopNotAgent }
-        if let stop = waitLinkStop(controller.id) { return stop }
+        else {
+            // Fixed words only: which check refused the waiter.
+            let detail =
+                source.provider != "agy"
+                ? "provider"
+                : source.clientID == nil ? "no-client" : source.suspended ? "suspended" : "stale"
+            linkLog("message_wait \(controller.id.uuidString) stop_not_agent \(detail)")
+            return .stopNotAgent
+        }
+        if let stop = waitLinkStop(controller.id) {
+            linkLog("message_wait \(controller.id.uuidString) \(stop.rawValue)")
+            return stop
+        }
         if let existing = messageWaiters[token], existing.clientID != request.clientID {
-            guard !isRegistered(existing, at: current) else { return .stopOtherWaiter }
+            guard !isRegistered(existing, at: current) else {
+                linkLog("message_wait \(controller.id.uuidString) stop_other_waiter same-route")
+                return .stopOtherWaiter
+            }
             // The old waiter went quiet; its freshness timer did not run yet.
             expireWaiter(token)
             dropWaiter(token)
@@ -1846,7 +1863,10 @@ extension CanvasLiveBridge {
             let others = messageWaiters.count {
                 $0.key != token && isRegistered($0.value, at: current)
             }
-            guard others < CanvasBridgeMessageWait.maximumWaiters else { return .stopOtherWaiter }
+            guard others < CanvasBridgeMessageWait.maximumWaiters else {
+                linkLog("message_wait \(controller.id.uuidString) stop_other_waiter cap")
+                return .stopOtherWaiter
+            }
         }
         if antigravityWaiting[controller.id, default: 0] > 0 {
             if isNew {
