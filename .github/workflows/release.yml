@@ -29,7 +29,7 @@ concurrency:
 jobs:
   release:
     name: Build and publish
-    runs-on: macos-26
+    runs-on: xcode-27
     # Must cover a cold SwiftPM build plus the serial test suite plus
     # packaging — same reasoning as ci.yml's timeout — plus, when the signing
     # secrets exist, two notarizations: the app (`notarytool --wait` is capped
@@ -41,6 +41,16 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           persist-credentials: false
+
+      # The newest hosted image (`xcode-27`: macOS 27, Xcode 27.0-27.2 as of
+      # 2026-12-16) defaults to an older Xcode. Select the newest one, so the
+      # workflow takes Xcode 27.3 (the Live Activity SDK) when GitHub adds it.
+      - name: Select the newest Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          echo "SDK: $(xcrun --show-sdk-version)"
 
       # The Live Activity (Dynamic Island) needs the macOS 27.3 SDK; an older
       # SDK builds Rafu without it. No hosted image has that SDK yet, so a
