@@ -183,9 +183,21 @@ script does not pass it. The script compares the action lists of the app and the
 extension metadata and fails on a difference.
 
 **18. One parameterless intent type for each action and slot.** An `@Parameter`
-arrives `nil` on macOS (item 10c), so there are 14 types: 3 answers (Allow,
-Allow for session, Deny) x 3 slots, 3 meeting actions and 2 page steps
-(`RafuActivityIntentNames`). All are `isDiscoverable = false`.
+arrives `nil` on macOS (item 10c), so there are 17 types: 3 answers (Allow,
+Allow for session, Deny) x 3 slots, 3 meeting actions and 5 page tabs
+(`RafuShowPage0Intent` ... `RafuShowPage4Intent`: Rings, then one Focus page
+for each of at most 4 agents; `RafuActivityIntentAction`). All are
+`isDiscoverable = false`. The page tabs replaced the earlier Previous / Next
+chevrons on 2026-12-16: the user wanted one click to a page.
+
+**18a. Reset time without seconds.** `Text(timerInterval:countsDown:)` shows
+hours, minutes and seconds (a weekly reset showed `129:11:25`). The island uses
+`Text(.currentDate, format: SystemFormatStyle.DateOffset(to: reset,
+allowedFields: [.day, .hour, .minute], maxFieldCount: 2, sign: .never))`,
+which the system updates live: "5 days, 9 hours", "4 hours, 12 minutes",
+"45 minutes" (checked with `format(_:)` on the 27.3 SDK). It has no narrow
+width ("5d 9h"); a narrow text computed by the app would go stale between
+updates (the keep-alive is 15 minutes).
 
 **19. Art is PNG.** An SVG drawn through `NSImage` is a grey placeholder in
 WidgetKit. `script/rasterize_widget_art.swift` draws 96 px PNG files at build

@@ -154,7 +154,7 @@ Buttons with ad-hoc signing:
     the first version.
 12. **Look.** Compact: the mascot face for the state and "રફૂ" on the left; on the right four mini bars (one for
     each agent's session window, agent ink, red with a cap mark at 95 or more). Minimal: the mascot face.
-    Expanded usage: ring pairs with the agent mark, and Focus pages behind quiet chevrons. Buttons are quiet
+    Expanded usage: ring pairs with the agent mark, and Focus pages behind icon tabs (a rings icon, then each agent's mark; amended 2026-12-16, was quiet chevrons). Buttons are quiet
     grey text; a white pill only for Allow and Stop. Art is PNG, made from the vendored SVG files at build time.
 13. **Buttons and signing.** The app sets `showsControls` only when its signature has a Team ID and the bundle
     has `Metadata.appintents`. With it off, no button shows. Rafu Lightning is ad-hoc signed and is display
