@@ -17,15 +17,21 @@ public enum RafuActivityIntentAction: Hashable, Sendable {
     case pauseMeeting
     case resumeMeeting
     case stopMeeting
-    case previousPage
-    case nextPage
+    /// Show one usage page: 0 is the rings of all agents, 1 ... 4 the
+    /// focus page of one agent.
+    case showPage(Int)
+
+    /// The usage pages that have an intent: the rings page and one page for
+    /// each agent (`RafuActivityState.UsagePart.maxAgents`).
+    public static let pageCount = 1 + RafuActivityState.UsagePart.maxAgents
 
     /// Every action that has an intent type: 3 answers x 3 slots, 3 meeting
-    /// actions, 2 page steps.
+    /// actions, 5 page tabs.
     public static let all: [RafuActivityIntentAction] =
         RafuActivityRequestAnswer.allCases.flatMap { answer in
             (0..<RafuActivityState.RequestPart.slotCount).map { .answer(answer, slot: $0) }
-        } + [.pauseMeeting, .resumeMeeting, .stopMeeting, .previousPage, .nextPage]
+        } + [.pauseMeeting, .resumeMeeting, .stopMeeting]
+        + (0..<pageCount).map { .showPage($0) }
 
     /// The Swift type name of the intent for this action. The app and the
     /// extension each declare a type with exactly this name; the build
@@ -43,8 +49,7 @@ public enum RafuActivityIntentAction: Hashable, Sendable {
         case .pauseMeeting: return "RafuPauseMeetingIntent"
         case .resumeMeeting: return "RafuResumeMeetingIntent"
         case .stopMeeting: return "RafuStopMeetingIntent"
-        case .previousPage: return "RafuPreviousPageIntent"
-        case .nextPage: return "RafuNextPageIntent"
+        case .showPage(let page): return "RafuShowPage\(page)Intent"
         }
     }
 
@@ -58,8 +63,7 @@ public enum RafuActivityIntentAction: Hashable, Sendable {
         case .pauseMeeting: "Pause recording"
         case .resumeMeeting: "Resume recording"
         case .stopMeeting: "Stop recording"
-        case .previousPage: "Previous page"
-        case .nextPage: "Next page"
+        case .showPage: "Show page"
         }
     }
 }
@@ -67,8 +71,8 @@ public enum RafuActivityIntentAction: Hashable, Sendable {
 /// The intent type names, as one list, for the build's metadata comparison
 /// and for tests.
 public enum RafuActivityIntentNames {
-    /// 14 names: `RafuAllow0Intent` ... `RafuDeny2Intent`, the three meeting
-    /// intents and the two page intents.
+    /// 17 names: `RafuAllow0Intent` ... `RafuDeny2Intent`, the three meeting
+    /// intents and `RafuShowPage0Intent` ... `RafuShowPage4Intent`.
     public static let all: [String] = RafuActivityIntentAction.all.map(\.intentTypeName)
 
     /// The action of an intent type name, or `nil` for an unknown name.

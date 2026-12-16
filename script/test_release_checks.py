@@ -183,8 +183,8 @@ class ActionTests(unittest.TestCase):
         return json.dumps({"actions": {name: {"identifier": name} for name in names}, "version": 1})
 
     def test_the_names_are_sorted(self):
-        names = checks.action_names(self.actions("RafuNextPageIntent", "RafuAllow0Intent"))
-        self.assertEqual(names, ["RafuAllow0Intent", "RafuNextPageIntent"])
+        names = checks.action_names(self.actions("RafuShowPage1Intent", "RafuAllow0Intent"))
+        self.assertEqual(names, ["RafuAllow0Intent", "RafuShowPage1Intent"])
 
     def test_equal_lists_pass(self):
         checks.compare_action_names(["A", "B"], ["B", "A"])

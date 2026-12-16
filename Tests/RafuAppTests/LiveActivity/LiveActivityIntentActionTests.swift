@@ -217,7 +217,7 @@ struct LiveActivityMeetingIntentTests {
 struct LiveActivityIntentNameTests {
     @Test("Every intent type name maps to one action")
     func namesMapBack() {
-        #expect(RafuActivityIntentNames.all.count == 14)
+        #expect(RafuActivityIntentNames.all.count == 17)
         for action in RafuActivityIntentAction.all {
             #expect(
                 RafuActivityIntentNames.action(forIntentTypeName: action.intentTypeName) == action)
@@ -233,7 +233,8 @@ struct LiveActivityIntentNameTests {
                 RafuAllowSession0Intent.self, RafuAllowSession1Intent.self,
                 RafuAllowSession2Intent.self, RafuDeny0Intent.self, RafuDeny1Intent.self,
                 RafuDeny2Intent.self, RafuPauseMeetingIntent.self, RafuResumeMeetingIntent.self,
-                RafuStopMeetingIntent.self, RafuPreviousPageIntent.self, RafuNextPageIntent.self,
+                RafuStopMeetingIntent.self, RafuShowPage0Intent.self, RafuShowPage1Intent.self,
+                RafuShowPage2Intent.self, RafuShowPage3Intent.self, RafuShowPage4Intent.self,
             ]
             #expect(Set(types.map { String(describing: $0) }) == Set(RafuActivityIntentNames.all))
         }

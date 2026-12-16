@@ -530,9 +530,10 @@ final class RafuLiveActivityController: RafuActivityIntentHandling {
             guard current.scene == .meeting, settings.scenes.isOn(.meeting), let meetingFeed
             else { return false }
             return meetingFeed.perform(action)
-        case .previousPage, .nextPage:
-            guard current.scene == .usage else { return false }
-            page = current.steppingPage(by: action == .nextPage ? 1 : -1).page
+        case .showPage(let target):
+            guard current.scene == .usage, target >= 0, target < current.pageCount
+            else { return false }
+            page = target
             reconcile(.feed)
             return true
         }

@@ -148,11 +148,11 @@
         }
     }
 
-    // MARK: - Usage pages
+    // MARK: - Usage page tabs: page 0 (all agents) ... page 4
 
     @available(macOS 27.3, *)
-    nonisolated struct RafuPreviousPageIntent: LiveActivityIntent {
-        static let title: LocalizedStringResource = "Previous page"
+    nonisolated struct RafuShowPage0Intent: LiveActivityIntent {
+        static let title: LocalizedStringResource = "Show page"
         static let isDiscoverable = false
         func perform() async throws -> some IntentResult {
             await RafuActivityIntentHook.run(Self.self)
@@ -161,8 +161,38 @@
     }
 
     @available(macOS 27.3, *)
-    nonisolated struct RafuNextPageIntent: LiveActivityIntent {
-        static let title: LocalizedStringResource = "Next page"
+    nonisolated struct RafuShowPage1Intent: LiveActivityIntent {
+        static let title: LocalizedStringResource = "Show page"
+        static let isDiscoverable = false
+        func perform() async throws -> some IntentResult {
+            await RafuActivityIntentHook.run(Self.self)
+            return .result()
+        }
+    }
+
+    @available(macOS 27.3, *)
+    nonisolated struct RafuShowPage2Intent: LiveActivityIntent {
+        static let title: LocalizedStringResource = "Show page"
+        static let isDiscoverable = false
+        func perform() async throws -> some IntentResult {
+            await RafuActivityIntentHook.run(Self.self)
+            return .result()
+        }
+    }
+
+    @available(macOS 27.3, *)
+    nonisolated struct RafuShowPage3Intent: LiveActivityIntent {
+        static let title: LocalizedStringResource = "Show page"
+        static let isDiscoverable = false
+        func perform() async throws -> some IntentResult {
+            await RafuActivityIntentHook.run(Self.self)
+            return .result()
+        }
+    }
+
+    @available(macOS 27.3, *)
+    nonisolated struct RafuShowPage4Intent: LiveActivityIntent {
+        static let title: LocalizedStringResource = "Show page"
         static let isDiscoverable = false
         func perform() async throws -> some IntentResult {
             await RafuActivityIntentHook.run(Self.self)

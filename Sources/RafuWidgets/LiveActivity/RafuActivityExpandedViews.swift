@@ -411,6 +411,8 @@
                         .font(.system(size: 9))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(width: 80)
                 }
@@ -523,7 +525,7 @@
     // MARK: - Bottom
 
     /// The app-icon seam, "રફૂ", the scene's name and, on the usage scene
-    /// with controls, the page position between quiet chevrons.
+    /// with controls, one icon tab for each usage page.
     @available(macOS 27.3, *)
     struct ExpandedFooter: View {
         let state: RafuActivityState
@@ -541,8 +543,8 @@
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if showsPageControl {
-                    UsagePageControl(page: normalizedPage, count: state.pageCount)
+                if showsPageControl, let usage = state.usage {
+                    UsagePageTabs(page: normalizedPage, usage: usage)
                 }
             }
             .frame(width: ActivityLayout.contentWidth)
