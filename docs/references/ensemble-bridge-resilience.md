@@ -165,7 +165,11 @@ on a dropped connection is a valid new ID on the next one.
 
 **Link states: `live`, `lostInTransport`, `sessionChanged`.** `sessionChanged` is
 final: the relay never resumes a changed conversation, and a reconnect to
-another thread stays suspended. The explicit reason `sessionChanged` now
+another thread stays suspended. (Superseded on 2026-12-16: the state is now
+`away`, and it recovers with proof that the terminal shows the bound thread.
+See the decision record about a Codex link that recovers on its bound
+conversation, ADR 0062, and "2026-12-16: a Codex link recovers on its bound
+conversation" in `canvas-live-sessions.md`.) The explicit reason `sessionChanged` now
 overrides an earlier `transportLost` in the app. A legacy `suspend` with no
 reason keeps the first cause.
 
@@ -173,7 +177,7 @@ reason keeps the first cause.
 when the reconnected TUI sends a request whose `params.threadId` equals the bound
 thread (a request has both `method` and `id`). The app clears the suspension
 only for provider codex, the same endpoint, the same thread, a suspended source,
-and reason `transportLost`. Any other case is refused with "This terminal cannot
+and reason `transportLost` (since 2026-12-16 also `sessionChanged`). Any other case is refused with "This terminal cannot
 resume that Codex session." An empty bound thread ID never sends `resume`. A
 refused or failed `resume` keeps the link suspended and the relay running; one
 attempt per connection stops a refusal from stalling every later request.
@@ -201,7 +205,8 @@ without closing handshake" seen at start.
 - `relayAcceptsAReconnectOnTheSamePathAfterADrop` fails on the old code with
   `ECONNREFUSED` (verified), and passes now.
 - Other relay tests: `relayAcceptsAnIDThatWasPendingOnTheDroppedConnection`,
-  `relayNeverResumesAChangedConversationAfterAReconnect`,
+  `relayNeverResumesAChangedConversationAfterAReconnect` (renamed on 2026-12-16 to
+  `relayResumesAChangedConversationAfterAReconnectOnlyWithProof`),
   `relayReplacesAnActiveConnectionWithANewerOneWithoutALoss`.
 - `relayForwardsLargeServerNotifications` (71,680 bytes; 65,536 plain; 65,536
   mixed) also passes on the OLD code. The incident notification (an
@@ -209,7 +214,8 @@ without closing handshake" seen at start.
   about 66,925 bytes and the first 64-bit-length frame of the session) was
   therefore NOT the drop trigger.
 - `CanvasLiveBridgeTests`: the `resume` rules and "A changed conversation is
-  final".
+  final" (replaced on 2026-12-16 by "A changed conversation resumes on its own
+  route and bound thread only").
 - Parallel run on the implementor's branch before `2e47ddd`: 528 tests in 40
   suites (RafuCore) and 3895 tests in 317 suites (RafuApp) passed.
 - Main gates (parallel and `--no-parallel`) after merge `621a96a`:

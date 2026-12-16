@@ -113,7 +113,7 @@ struct CanvasConnectionDialog: View {
                 // Editing never resumes a link; message links start and stay Paused
                 // until the user chooses Resume.
                 if behavior != .session {
-                    CanvasLiveBridge.shared.disable(edgeID, in: board)
+                    CanvasLiveBridge.shared.disable(edgeID, in: board, cause: .boardEdit)
                 }
             } else {
                 try board.addConnection(from: from, to: to, label: stored, behavior: behavior)

@@ -205,7 +205,8 @@ gone. `CanvasLinkStatusItem` replaced it, and state is now per link:
 - A new terminal-to-terminal link starts **Paused**. This is a behaviour change:
   creating a link no longer makes it live. A restored link also starts Paused.
 - Mapping implemented in `CanvasLiveBridge`: stopping a terminal gives
-  Disconnected; a changed conversation gives Disconnected; a lost transport
+  Disconnected; a changed conversation gives Disconnected (a Codex link comes
+  back on the bound thread, see the section of 2026-12-16); a lost transport
   gives Disconnected; a refused send gives Failed until the next accepted
   message or a pause/resume. A send to a peer that is still starting is held,
   not refused (see "Held messages for a peer that is still starting").
@@ -272,9 +273,10 @@ that message cannot be recalled. The supervisor sends a `release` operation
 after the visible TUI exits, which clears the route and the suspension; if
 `release` does not reach the app, the next `bind` from a new supervisor
 endpoint replaces a dead, stale, released, or suspended route. A new `codex`
-run in the same terminal therefore reconnects, and the status text says "Run
-codex again to reconnect." A bind is still refused while a live agent holds the
-route. See
+run in the same terminal therefore reconnects. A bind is still refused while a
+live agent holds the route. Since 2026-12-16 a changed conversation is not final:
+the link recovers on the bound thread with proof (see "2026-12-16: a Codex link
+recovers on its bound conversation"). See
 [`ensemble-bridge-resilience.md`](ensemble-bridge-resilience.md).
 Explicit resume/fork/agents commands use the normal CLI without a bridge.
 Child-agent thread activity can suspend links conservatively. This limit is visible in the terminal status.
@@ -1312,3 +1314,103 @@ that Codex session." The check now accepts exactly `codex` and `codex.js`
 `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`, so an npm install under a node
 version manager (nvm, fnm, volta: `~/.nvm/versions/node/<v>/bin/codex`) binds but is not
 an approved delivery path. That is not changed yet.
+
+## 2026-12-16: a Codex link recovers on its bound conversation
+
+- Applies to: `CanvasCodexProxy` (relay rule), `CanvasLiveBridge` (`resume`,
+  `register`, the link change log) and `link_set_state`. Decision record: a
+  Codex link recovers on its bound conversation
+  ([ADR 0062](../decisions/0062-codex-link-recovers-on-its-bound-conversation.md)).
+- Last checked: 2026-12-16, macOS 27.3, Swift 6.2 language mode. Source and unit
+  tests only. No live Codex 0.178 capture.
+- Why: Codex 0.178 sends a recap `thread/start` about 30 minutes after the last
+  turn. The relay stopped the link for it, for ever, also when the server
+  refused the start. Links showed `conversation_changed` and did not come back.
+
+Rule: the link is live only while the last thread-selecting frame on the active
+connection names the bound thread.
+
+| Frame | Relay action |
+|---|---|
+| TUI `thread/start` | Stop before forward (`away`). Remember the request id (at most 4 per connection; a fifth makes the outcome unknown). |
+| Server answer with `error` to a remembered start | Forget the id. If no start waits, nothing else navigated and the connection is the active one: `resume`, Live. |
+| Server answer with `result.thread.id` N | Forget the id. Remember N (at most 8 threads). Stay down. |
+| Server answer too large to read (streamed) | Stay down; the outcome is unknown. |
+| TUI fork, unsubscribe, or a request for another thread (also N) | Stop; stay down. |
+| Server event for N | No change. |
+| Server event for another unknown thread | Stop; stay down. |
+| TUI `turn/start` or `thread/resume` for the bound thread, active connection, no start waiting | Proof: `resume`, Live. |
+| Transport loss while down | Stay down. The proof frame on the new connection recovers it. |
+
+- The decision is two pure functions, `CanvasCodexProxy.linkEvent` (frame to
+  event) and `linkEffect` (event and state to action). `apply` holds the `state`
+  lock across the `suspend` and `resume` exchanges, as the old `revoke` did. Lock
+  order: `state`, then the connection's own lock. Nothing takes them in the
+  other order.
+- A refused `resume` keeps the link down. Each later proof frame tries again.
+  The transport-loss restore keeps its one attempt per connection.
+- The app accepts `resume` after `sessionChanged` for the same provider,
+  endpoint and thread. It no longer empties the terminal inbox on `suspend`.
+  Approval rows are cleared on `suspend` and are not restored.
+- A helper `register` on a supervisor-bound route (`bind` set the thread; flag
+  `boundBySupervisor`) cannot change the thread. `unregister` keeps the bound
+  thread; `release` and a new route clear the flag. Before, a tool call from a
+  side thread sent its `_meta.threadId`, and delivery moved to that thread.
+- New text for a changed conversation (status, notice, link tooltip): "Codex
+  shows another conversation. Go back to the linked conversation in this
+  terminal and send a message, or start a new terminal."
+- Not proven: the frame shape of the recap and the `turn/start` name in Codex
+  0.178. A successful recap keeps the link down until the user sends a turn in
+  the bound thread. `isSideThreadStart` returns false until a capture.
+
+### Link change log
+
+- `Logger(subsystem: "dev.vatsalsaglani.rafu", category: "EnsembleLinks")`, level
+  `.notice` (lower levels are not kept on disk). One line per changed link:
+  `link <edge UUID> <old>-><new> cause=<cause>`. States: `none`, `live`,
+  `paused`, `disconnected:<reason code>`, `failed`, `removed`. All fields are
+  public: a UUID and fixed words only.
+- Causes: `user_pause`, `user_resume`, `pause_all`, `resume_all`, `agent_tool`,
+  `profile_change`, `board_edit`, `board_loaded` (first sight of a board object:
+  app start or a board opened again), `relay_<thread_start|fork|unsubscribe|foreign_request|foreign_event|transport>`
+  (`relay_suspend` when the relay sent no known word), `relay_resumed`,
+  `agent_connected`, `agent_exited`, `agent_silent`, `terminal_started`,
+  `terminal_ended`, `delivery_failed`, `message_accepted`.
+- `CanvasLiveBridge.noteLinkChanges` compares with a cache. It runs only at
+  change sites, never from `linkStates` (views read that).
+- Limit: no timer watches the 15-second heartbeat age. A link that goes down
+  because its agent went quiet is logged at the next change, with the cause
+  `agent_silent`. The held-message expiry timer runs only while messages wait,
+  so it was not used.
+- Read: `log show --last 1d --predicate 'subsystem == "dev.vatsalsaglani.rafu" AND category == "EnsembleLinks"'`.
+
+### `link_set_state`
+
+A result after `live` that is not Live names the reason: for Disconnected the
+reason message and `Reason: <code>.`; for Failed the failure text. Only
+`agent_not_running` keeps "It turns Live when both terminals run claude, codex,
+agy or grok." (`CanvasAgentActions.linkStateMessage`).
+
+### Verify
+
+- `swift test --filter CanvasCodexSessionTests` (relay tests
+  `relayRecoversWhenTheServerRefusesAThreadStart`,
+  `relayStaysDownAfterAThreadStartUntilABoundTurn`,
+  `relayNeverRecoversAForkOrUnsubscribeOnARefusal`,
+  `relayForeignEventDuringAPendingStartBlocksTheRefusalRecovery`,
+  `relayIgnoresAStaleRefusal`,
+  `relayKeepsTheLinkDownWhenTheStartAnswerIsTooLargeToRead`,
+  `relayKeepsTheLinkDownWhenTheAppRefusesTheResume`,
+  `relayResumesAChangedConversationAfterAReconnectOnlyWithProof`, and the pure
+  `linkEventsClassifyFramesWithoutState`, `linkEffectsFollowTheRecoveryRule`).
+  The fake server takes `params.fixture` = `refuse`, `large-refuse` or `silent`,
+  and `fixture/emit` sends chosen server frames before its answer.
+- `swift test --filter CanvasLiveBridge` (`linkChangesAreLogged`,
+  `resumeClearsSessionChangeOnTheBoundThread`,
+  `heldMessageSurvivesAChangedConversation`,
+  `helperCannotChangeTheBoundThread`, `changedConversationClearsRequests`) and
+  `--filter CanvasAgentActionsTests` (`linkSetStateNamesTheRealReason`).
+- By hand (not done yet): two linked Codex terminals in Rafu Lightning; `/new`
+  gives Disconnected with the new text; `/resume` of the first thread and a
+  message give Live; `log show` shows the lines. Then leave Codex 0.178 idle for
+  30 minutes and read the log.

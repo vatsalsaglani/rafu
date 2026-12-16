@@ -199,8 +199,9 @@ public nonisolated enum CanvasCodexSession {
             }
             phase = .proxy
             let frontend = directory + "/terminal"
-            // A reconnected TUI back on the prepared thread restores a link lost
-            // in transport. The app checks the endpoint, thread and reason again.
+            // A TUI back on the prepared thread restores a suspended link: after a
+            // reconnect, or with proof after a changed conversation. The app
+            // checks the endpoint and thread again.
             var resume: (@Sendable () throws -> Void)?
             if let thread = preparedThread {
                 let request = CanvasBridgeRequest(
@@ -221,10 +222,10 @@ public nonisolated enum CanvasCodexSession {
             let proxy = try CanvasCodexProxy(
                 frontend: frontend, backend: endpoint, threadID: preparedThread ?? "",
                 resume: resume, approvals: approvals?.hooks
-            ) { reason in
+            ) { reason, cause in
                 let request = CanvasBridgeRequest(
                     token: token, operation: "suspend", provider: "codex", endpoint: endpoint,
-                    reason: reason.rawValue)
+                    reason: reason.rawValue, cause: cause.rawValue)
                 guard try exchange(request).error == nil else {
                     throw SessionError.deliveryFailed
                 }

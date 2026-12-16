@@ -668,8 +668,8 @@ private struct CanvasEdgeInteraction: ViewModifier {
             .accessibilityAction(.default, select)
             .accessibilityActions {
                 if display.isMessageLink {
-                    Button("Pause") { bridge.pause(display.id, in: board) }
-                    Button("Resume") { bridge.resume(display.id, in: board) }
+                    Button("Pause") { bridge.pause(display.id, in: board, cause: .userPause) }
+                    Button("Resume") { bridge.resume(display.id, in: board, cause: .userResume) }
                 }
                 Button("Delete") { board.deleteConnection(display.id) }
                 Button("Go to Source") { board.goToCard(display.connection.from) }
@@ -685,9 +685,9 @@ private struct CanvasEdgeInteraction: ViewModifier {
         }
         if display.isMessageLink {
             if display.state?.kind == .paused {
-                Button("Resume Link") { bridge.resume(display.id, in: board) }
+                Button("Resume Link") { bridge.resume(display.id, in: board, cause: .userResume) }
             } else {
-                Button("Pause Link") { bridge.pause(display.id, in: board) }
+                Button("Pause Link") { bridge.pause(display.id, in: board, cause: .userPause) }
             }
         } else {
             Button("Reverse Direction") { board.reverseConnection(display.id) }

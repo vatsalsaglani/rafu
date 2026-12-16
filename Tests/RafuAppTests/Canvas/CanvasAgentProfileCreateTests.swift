@@ -248,7 +248,7 @@ struct CanvasAgentProfileCreateTests {
         CanvasAgentCenter.shared.noteCreatedTerminal(peer.id, caller: UUID(), agent: "claude")
         try fixture.board.addConnection(from: fixture.lead.id, to: peer.id, behavior: .session)
         let edge = try #require(fixture.board.connections.first)
-        fixture.bridge.resume(edge.id, in: fixture.board)
+        fixture.bridge.resume(edge.id, in: fixture.board, cause: .userResume)
         #expect(fixture.bridge.isEnabled(edge.id, in: fixture.board))
         world.model.assignments.setNodeChoice(
             .profile(Self.personalClaude.id), board: fixture.board.id, card: peer.id,

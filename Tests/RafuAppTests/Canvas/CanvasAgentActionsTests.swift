@@ -107,6 +107,38 @@ struct CanvasAgentActionsTests {
         #expect(reloaded.agentControl?.mode == .off)
     }
 
+    @Test("link_set_state live names the real reason when the link does not turn Live")
+    func linkSetStateNamesTheRealReason() {
+        let changed = CanvasAgentActions.linkStateMessage(
+            requested: "live", state: .disconnected(.conversationChanged))
+        #expect(
+            changed
+                == "The link is disconnected. "
+                + CanvasLinkDisconnectReason.conversationChanged.message
+                + " Reason: conversation_changed.")
+        #expect(!changed.contains("It turns Live when"))
+        let lost = CanvasAgentActions.linkStateMessage(
+            requested: "live", state: .disconnected(.connectionLost))
+        #expect(lost.hasSuffix("Reason: connection_lost."))
+        #expect(
+            CanvasAgentActions.linkStateMessage(
+                requested: "live", state: .failed("The destination inbox is full."))
+                == "The link is failed. The destination inbox is full.")
+        // Only an agent that does not run gets the general advice.
+        #expect(
+            CanvasAgentActions.linkStateMessage(
+                requested: "live", state: .disconnected(.agentNotRunning))
+                == "The link is disconnected. It turns Live when both terminals run claude, codex, agy or grok."
+        )
+        #expect(
+            CanvasAgentActions.linkStateMessage(requested: "live", state: .live)
+                == "The link is live.")
+        // A requested pause states the pause only.
+        #expect(
+            CanvasAgentActions.linkStateMessage(requested: "paused", state: .paused)
+                == "The link is paused.")
+    }
+
     @Test("Undo never changes Agent control")
     func undoKeepsAgentControl() throws {
         let board = CanvasBoardState(document: CanvasDocument(title: "Undo"))

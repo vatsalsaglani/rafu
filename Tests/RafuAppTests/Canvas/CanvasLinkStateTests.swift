@@ -46,7 +46,8 @@ struct CanvasLinkStateTests {
                 == .disconnected(.connectionLost))
         #expect(
             CanvasLinkDisconnectReason.conversationChanged.message
-                == "The conversation changed. Start a new terminal to link it.")
+                == "Codex shows another conversation. Go back to the linked conversation in this terminal and send a message, or start a new terminal."
+        )
         #expect(
             CanvasLinkDisconnectReason.sessionEnded.message
                 == "This session ended. Start the terminal again to reconnect.")

@@ -6,7 +6,9 @@ import Foundation
 nonisolated enum CanvasLinkDisconnectReason: Equatable, Sendable {
     /// The terminal stopped or exited.
     case sessionEnded
-    /// The CLI changed conversation (`/new`, resume, fork).
+    /// The CLI may show another conversation (`/new`, resume, fork, or a
+    /// side thread). A Codex link comes back by itself when the terminal
+    /// shows the linked conversation again.
     case conversationChanged
     /// The private transport to the terminal failed.
     case connectionLost
@@ -19,7 +21,8 @@ nonisolated enum CanvasLinkDisconnectReason: Equatable, Sendable {
     var message: String {
         switch self {
         case .sessionEnded: "This session ended. Start the terminal again to reconnect."
-        case .conversationChanged: "The conversation changed. Start a new terminal to link it."
+        case .conversationChanged:
+            "Codex shows another conversation. Go back to the linked conversation in this terminal and send a message, or start a new terminal."
         case .connectionLost: "The connection was lost. Start a new terminal to link it."
         case .agentNotRunning: "Run claude, codex, agy or grok in both terminals to use this link."
         case .toolsNotConnected:

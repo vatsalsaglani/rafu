@@ -216,6 +216,11 @@ rules above for Codex.
   `transportLost`; it refuses every other case.
 - A changed conversation (`sessionChanged`) is final: it is never resumed, and
   an explicit `sessionChanged` overrides an earlier `transportLost`.
+  Superseded on 2026-12-16 by the decision record about a Codex link that
+  recovers on its bound conversation
+  ([ADR 0062](0062-codex-link-recovers-on-its-bound-conversation.md)): a
+  changed conversation recovers with proof that the terminal shows the bound
+  thread again, and the app accepts `resume` for it. The override rule stays.
 - The relay removes the compression offer from the forwarded upgrade request,
   because its frame checks need a plain-text stream.
 - Security: any same-user process that reaches the 0700 relay directory can

@@ -22,6 +22,10 @@ public nonisolated struct CanvasBridgeRequest: Codable, Hashable, Sendable {
     /// agent that attaches the bridge. The app records the profile as in use
     /// only then, not for `claude --version`. Older peers ignore it.
     public var attached: Bool?
+    /// Present only for `suspend`: the frame that caused it, a
+    /// `CanvasRelayCause` word. The app logs it only when it is one of those
+    /// words. Older peers ignore it.
+    public var cause: String?
 
     public init(
         token: String, operation: String, clientID: String = UUID().uuidString,
@@ -29,7 +33,7 @@ public nonisolated struct CanvasBridgeRequest: Codable, Hashable, Sendable {
         threadID: String? = nil, endpoint: String? = nil, executable: String? = nil,
         destination: String? = nil, text: String? = nil, reason: String? = nil,
         agentCall: CanvasAgentToolCall? = nil, approval: CanvasAgentRequest? = nil,
-        approvalKey: UUID? = nil, attached: Bool? = nil
+        approvalKey: UUID? = nil, attached: Bool? = nil, cause: String? = nil
     ) {
         self.token = token
         self.clientID = clientID
@@ -45,7 +49,23 @@ public nonisolated struct CanvasBridgeRequest: Codable, Hashable, Sendable {
         self.approval = approval
         self.approvalKey = approvalKey
         self.attached = attached
+        self.cause = cause
     }
+}
+
+/// Why the Codex relay suspended a link: the kind of frame it saw. Fixed
+/// words only; they name no thread, path or text.
+public nonisolated enum CanvasRelayCause: String, Codable, CaseIterable, Sendable {
+    /// The terminal started a thread (`/new`, or the automatic recap).
+    case threadStart = "thread_start"
+    case fork
+    case unsubscribe
+    /// A terminal request for another thread.
+    case foreignRequest = "foreign_request"
+    /// A server frame for another thread.
+    case foreignEvent = "foreign_event"
+    /// The terminal connection ended or failed.
+    case transport
 }
 
 public nonisolated struct CanvasBridgeResponse: Codable, Hashable, Sendable {
