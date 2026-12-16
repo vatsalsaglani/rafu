@@ -70,6 +70,30 @@ sends `state=clear` with no app.
 10. **Message text** reaches Grok only as the result of `receive_messages`, one framed message for
     each call.
 
+## Amendment (2026-12-16): one fixed Space key on the recap screen
+
+`grok` 2.0.21 shows an automatic idle session recap that moves the keyboard focus to the scrollback. Its bottom
+rows are the "keyboard focus in the scrollback" rows, so Deliver and the automatic line read the screen as not
+idle and typed nothing (details in [`grok-build-cli.md`](../references/grok-build-cli.md), item 21).
+
+- Before, Rafu typed only one thing into a Grok terminal: the fixed line (decision 7). Now Rafu may also send
+  **one fixed key, Space**, that is not the fixed line. It is sent only when the screen shows exactly the
+  scrollback-focus rows (input row `❯ Build anything`, hint row `Ctrl+e:expand thinking │ Space:prompt`, with an
+  optional `Ctrl+l:add to chat │ Ctrl+x:shortcuts`, no `┃` row, no `[stop]` row). Limits: one Space for each
+  batch of waiting messages; Grok Build only (never `agy`); refused while a Return is owed (the Space would join
+  the typed line); no Return; no text. Rafu reads the screen again after 0.5 s with all checks and types the line
+  only on the normal idle prompt. If the screen is still not idle, Rafu types nothing and shows "Open terminal".
+- The Space is a key that Rafu sends without a click on the automatic path. The 5 s wait after a key of the
+  person still protects that path. On Deliver it follows the person's own click.
+- Two more changes keep the other checks as they were: a failed screen check gets three more looks (after 5, 15
+  and 40 s), and a typed line is confirmed by a newer status within 10 s, otherwise at most one more line
+  (only on an empty idle prompt, inside the limit of 6 lines in 10 minutes). Details in
+  [`antigravity-message-delivery.md`](../references/antigravity-message-delivery.md), Parts B and C.
+- **Unproven:** that Space returns the focus to the prompt after a recap on `grok` 2.0.21 (it is proved on 2.0.13
+  only). If it does not, Rafu offers "Open terminal" and nothing else changes.
+- Revisit trigger added: Grok changes the keys or the rows of the scrollback-focus screen, or adds a way to turn
+  the recap off.
+
 ## Alternatives
 
 - Project file `.grok/config.toml` in each workspace: Rafu would write in user repositories, and
@@ -89,7 +113,7 @@ sends `state=clear` with no app.
   goes away; the entry still reads as connected, but the launch repair no longer changes it.
 - Grok starts Rafu's command line tool at each session start, also outside Ensemble (inert, cheap).
 - The idle rule depends on Grok's screen. A Grok update can turn Deliver into "Open terminal" until
-  the rule is updated.
+  the rule is updated (the recap screen of `grok` 2.0.21 was one such case; see the amendment of 2026-12-16).
 - Rafu now answers a terminal query (7501) for each program.
 
 ## Findings

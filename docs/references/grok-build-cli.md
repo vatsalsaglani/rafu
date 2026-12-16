@@ -8,6 +8,9 @@
   `grok-integration` at `04711342` (serial and parallel: RafuApp 5318 tests, RafuCore 1554; the serial run before the
   last review fix had 5317 and 1553). Hand checks in Rafu Lightning are open. The idle screen rule (items 17 to 20)
   was checked again on 2026-12-07 with `grok` 2.0.13 on branch `grok-auto-line`.
+- Updated 2026-12-16 with `grok` 2.0.21 (item 21, the idle session recap). Evidence for item 21 is one observed screen
+  and binary strings; the Space that Rafu sends on it is UNPROVEN on 2.0.21. After the merge to `main` both test modes
+  passed (serial and parallel: RafuCore 1,571 tests, RafuApp 5,527 tests).
 
 ## Rule or observed behavior
 
@@ -81,7 +84,8 @@
       the scrollback back to the prompt; widths 50, 60, 70, 79 and 100; the welcome screen at 100 (`[unified]` alone)
       and at 70 columns (`Grok Build  2.0.13 [unified]` under the frame).
     - Not idle: a running turn at 40 to 100 columns; typed text; the `/` menu; the shortcuts menu (Ctrl+x); keyboard
-      focus in the scrollback (Tab; placeholder `Build anything`, hint row `Ctrl+e:expand thinking │ Space:prompt …`);
+      focus in the scrollback (Tab; placeholder `Build anything`, hint row `Ctrl+e:expand thinking │ Space:prompt …`;
+      since 2026-12-16 `GrokPromptScreen` gives this screen its own verdict `scrollbackFocus`, and see item 21);
       the todo pane (Ctrl+t) and the scrollback focus that stays after it closes; the Agent Dashboard (Ctrl+\\;
       placeholder `Dispatch a new agent`); the folder-trust dialog (no input frame; status `blocked`, kind
       `permission`, "Trust this folder?"); Escape on the welcome screen (placeholder `Type a message…`); idle at 40
@@ -98,6 +102,24 @@
     (Ctrl+; needs a key protocol the driver did not send) and vim keys were not captured. Vim keys are a setting in
     `~/.grok/config.toml` (`[keys] vim`; `/vim-mode` writes that file), with no flag or variable, so the capture did
     not turn them on. An unknown screen reads "not idle".
+21. **`grok` 2.0.21 shows an automatic idle session recap, and its bottom rows are the scrollback-focus rows**
+    (observed 2026-12-16). After about 1 hour idle the screen showed a `◆ Recap` block, the input row `❯ Build anything`
+    and the hint row `Ctrl+e:expand thinking │ Space:prompt [unified]`. These bottom rows are the same as the
+    "keyboard focus in the scrollback" screen of item 17, so the old rule read the recap screen as "not idle" and
+    neither Deliver nor the automatic line typed ("Open terminal"). The binary of 2.0.21 holds the strings
+    `session_recap_config`, `idle_threshold`, "auto SessionRecap" and "CLI not idle for recap". A screen recording
+    showed that losing the keyboard focus of the window only makes the cursor hollow; it does **not** cause this
+    screen, so the recap is the cause. What Rafu does now: `GrokPromptScreen.classify` gives `idle`,
+    `scrollbackFocus` or `other`. On `scrollbackFocus` Rafu sends **one Space** (at most once for each batch of
+    waiting messages, only to Grok Build, refused while a Return is owed), reads the screen again after 0.5 s with all
+    checks, and types the line only if the screen is then the normal idle prompt. Rafu does not require the
+    `◆ Recap` row: only a screenshot of it exists, and the bottom rows are the proven part. So Rafu also sends the
+    Space when the person left the focus in the scrollback; the 5 s key wait protects the automatic line, and Deliver
+    is the person's own click. **UNPROVEN:** that Space returns the focus to the prompt after a recap on 2.0.21. It is
+    proved only for 2.0.13 (item 17; fixtures `promptAgain70` and `promptAgain60`). If it does not work, the screen
+    stays `scrollbackFocus`, Rafu types nothing and offers "Open terminal". Hand check still open: record in Rafu
+    Lightning whether the Space gives the normal idle prompt on 2.0.21. The retries and the confirmation that follow
+    are in [`antigravity-message-delivery.md`](antigravity-message-delivery.md), Parts B and C.
 
 **Swift nuance found in this work**
 
