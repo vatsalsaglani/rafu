@@ -230,6 +230,11 @@ them as `CGImage`.
   and "Open Rafu".
 - "Open Rafu" opens `<scheme>://requests` (strict parser, as `isUsageLink`
   has), which shows Up next.
+- Question sets (`.userInput` with at least one question, from Claude Code,
+  Codex and Grok Build) use the kind `.questions`: one line "header · text" of
+  the first question, cut by `oneLine(_:cells:)` at 120 cells, only with "Show
+  the request text" on; the count (`questionCount`, key `qn`) always; an
+  "Answer" pill with the same link as "Open Rafu". No answer intent acts on it.
 - Accepted limit: the island cannot show a command's working folder (no path
   goes to macOS), so Allow on the island is for the command text without its
   folder. Up next still shows it.

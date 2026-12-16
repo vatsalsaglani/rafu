@@ -127,15 +127,19 @@ Buttons with ad-hoc signing:
    ending activity), and waits for an end already in progress, inside one 1 s limit.
 7. **Content state.** It holds: usage percentages and reset times, agent names, terminal titles (40
    characters), fixed state words, dates, and, when the setting "Show the request text" is on, one line of a
-   request (120 characters). It never holds an email, handle, path, token, key, document text, diff, plan
-   text, question text, agent message text, meeting title or transcript text. This changes one older rule:
+   request (120 characters) or of the first question of a question set (header and text, 120 cells; amended
+   2026-12-16), and the number of questions. It never holds an email, handle, path, token, key, document text,
+   diff, plan text, any other question text, agent message text, meeting title or transcript text. This changes one older rule:
    request text was in memory only; now one bounded line can be held by macOS while the request shows.
 8. **Requests.** The island answers through `AgentRequestStore.choose` only; Claude Code, Codex and Grok Build
    keep their channels behind it. Answers on the island: Deny, Allow, and Allow for session when the request
    offers it. Allow shows only when the shown line is the whole request: one line, nothing removed, not cut, and
    at most 120 cells wide, where a wide character (CJK, emoji, other scripts) counts as 2 cells. The setting
-   "Show the request text" (default on) off shows "<agent> asks to run a command" and no Allow. Plans, question
-   sets, notices, terminal-only requests and "remember" answers stay in Rafu ("Open Rafu"). Grok Build has no
+   "Show the request text" (default on) off shows "<agent> asks to run a command" and no Allow. Plans, notices,
+   terminal-only requests and "remember" answers stay in Rafu ("Open Rafu"). A question set (Claude Code,
+   Codex or Grok Build) shows "Answer questions" ("Answer a question" for one), the first question as one line
+   while "Show the request text" is on, "3 questions", and a quiet "Answer" pill that opens Up next; the island
+   never answers a question (amended 2026-12-16 at the user's request). Grok Build has no
    Deny on any surface (its dialog has no decline), so its card shows Allow and "Open Rafu". Each shown request
    has a slot number (3 slots). An answer intent acts only when its slot is the slot of the request that shows
    now, the request state is on, and 0.5 s passed since that request became the shown one. A request that
