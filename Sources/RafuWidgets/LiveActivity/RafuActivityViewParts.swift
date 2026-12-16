@@ -189,18 +189,24 @@
     /// is red and has a cap mark on top.
     struct CompactUsageBars: View {
         let usage: RafuActivityState.UsagePart
-        var height: CGFloat = 14
+        var height: CGFloat = 16
+
+        private let barWidth: CGFloat = 4
 
         var body: some View {
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(RafuActivityPresentation.compactBars(for: usage), id: \.agentID) { bar in
                     ZStack(alignment: .bottom) {
-                        Capsule().fill(Color.white.opacity(0.15)).frame(width: 3, height: height)
+                        Capsule().fill(Color.white.opacity(0.35))
+                            .frame(width: barWidth, height: height)
                         Capsule()
                             .fill(
                                 ActivityInk.level(bar.level, normal: ActivityInk.agent(bar.agentID))
                             )
-                            .frame(width: 3, height: max(3, height * bar.fraction))
+                            .frame(
+                                width: barWidth,
+                                height: RafuActivityPresentation.compactBarFillHeight(
+                                    fraction: bar.fraction, height: height))
                     }
                     .overlay(alignment: .top) {
                         if bar.level.hasCapMark {

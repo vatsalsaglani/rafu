@@ -28,9 +28,11 @@ public nonisolated enum CanvasChannelPrompt {
     /// Folder-trust dialog parts. Used only to extend the watch window, never to answer.
     private static let trustTitle = "Quicksafetycheck"
     private static let trustOption = "Yes,Itrustthisfolder"
-    /// The first word of every segment of the dialog's key-hint footer.
+    /// The first word of every segment of the dialog's key-hint footer, in
+    /// lower case. Claude Code 2.1.348 writes the footer in lower case
+    /// (`enter to confirm · esc to cancel`); older builds capitalise it.
     private static let hintKeys: Set<String> = [
-        "Enter", "Return", "Esc", "Escape", "Tab", "↑/↓", "↑↓", "↑", "↓",
+        "enter", "return", "esc", "escape", "tab", "↑/↓", "↑↓", "↑", "↓",
     ]
 
     /// True only when `lines` show the complete dialog for Rafu's own channel
@@ -44,8 +46,8 @@ public nonisolated enum CanvasChannelPrompt {
     ///
     /// The dialog must also be the tail of the sample. After the selected option
     /// only blank rows, the "2. Exit" row, and then at most the dialog's key-hint
-    /// footer (`Enter to confirm · Esc to cancel`, or any row made only of
-    /// `<Key> to <action>` parts) may follow. The dialog sits at the bottom of
+    /// footer (`Enter to confirm · Esc to cancel`, in any letter case, or any
+    /// row made only of `<Key> to <action>` parts) may follow. The dialog sits at the bottom of
     /// the screen, so anything shown below it (a tool-permission prompt, an
     /// agent's text) gives no match. The footer wording is Claude Code's, not
     /// Rafu's, and Claude Code builds it from its active key bindings, so the
@@ -111,10 +113,13 @@ public nonisolated enum CanvasChannelPrompt {
         for segment in segments {
             let words = segment.split(separator: " ")
             guard (2...4).contains(words.count), let key = words.first,
-                hintKeys.contains(String(key))
+                hintKeys.contains(key.lowercased())
             else { return false }
         }
-        return segments.contains { $0.hasPrefix("Enter") || $0.hasPrefix("Esc") }
+        return segments.contains {
+            let key = $0.split(separator: " ").first?.lowercased()
+            return key == "enter" || key == "esc" || key == "escape"
+        }
     }
 
     /// The entries of the single `Channels:` line, joined across the rows that

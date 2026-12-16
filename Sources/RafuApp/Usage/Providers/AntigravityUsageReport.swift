@@ -29,10 +29,13 @@ nonisolated enum AntigravityCLIUsageError: Error, Sendable, Equatable {
     }
 }
 
-/// The strict parser of the `agy -p /usage` output (agy 1.5.20). Each line
-/// is four tab-separated fields:
+/// The strict parser of the `agy -p /usage` output (agy 1.5.20, 1.5.32). Each
+/// line is four tab-separated fields:
 ///
 ///     <model group> TAB <Weekly|Five Hour> Limit Remaining TAB <N>% TAB <ISO-8601 reset>
+///
+/// The reset field may be empty (agy 1.5.32) or the epoch (agy 1.5.20); both
+/// mean that `agy` knows no reset time.
 ///
 /// The output form is not a vendor contract, so the parser refuses the whole
 /// report when one line is in doubt: a wrong number is worse than no number.
@@ -140,12 +143,16 @@ nonisolated enum AntigravityUsageReport {
         }
 
         guard let remaining = parsePercent(fields[2]) else { return nil }
-        guard let date = UsageDateParsing.parseISO8601Fractional(fields[3]) else { return nil }
-        return Line(
-            group: group,
-            limit: limit,
-            remaining: remaining,
-            resetsAt: date > earliestRealReset ? date : nil)
+        // agy 1.5.32 leaves the reset field empty when it knows no reset time.
+        // An empty field is "no reset"; any other text must be a valid date.
+        let resetsAt: Date?
+        if fields[3].isEmpty {
+            resetsAt = nil
+        } else {
+            guard let date = UsageDateParsing.parseISO8601Fractional(fields[3]) else { return nil }
+            resetsAt = date > earliestRealReset ? date : nil
+        }
+        return Line(group: group, limit: limit, remaining: remaining, resetsAt: resetsAt)
     }
 
     /// `<digits>[.<digits>]%`, from 0 to 100.

@@ -238,6 +238,29 @@ struct CanvasChannelPromptTests {
         #expect(CanvasChannelPrompt.matches(Self.realDialog(footer: "Esc to cancel", width: width)))
     }
 
+    /// Claude Code 2.1.348 writes the footer in lower case.
+    @Test(arguments: [40, 60, 80, 100, 120, 160])
+    func theLowercaseFooterMatchesAtEveryWidth(width: Int) {
+        #expect(
+            CanvasChannelPrompt.matches(
+                Self.realDialog(footer: "enter to confirm · esc to cancel", width: width)))
+        #expect(
+            CanvasChannelPrompt.matches(
+                Self.realDialog(footer: "Enter to confirm · Esc to cancel", width: width)))
+    }
+
+    @Test func theLowercaseFooterIsStillAKeyHintOnly() {
+        for footer in [
+            "enter to confirm · rm -rf build", "ctrl+c to cancel", "enter", "esc",
+            "tab to switch", "done. esc to cancel",
+        ] {
+            #expect(
+                !CanvasChannelPrompt.matches(Self.realDialog(footer: footer)),
+                Comment(rawValue: footer))
+        }
+        #expect(CanvasChannelPrompt.matches(Self.realDialog(footer: "ESC to cancel")))
+    }
+
     @Test func theRealDialogMatchesWithBlankRowsBelowAndTerminalRowsAbove() {
         // The viewport sample has every screen row, also the empty ones below.
         let screen = ["$ claude", ""] + Self.realDialog() + Array(repeating: "", count: 12)
