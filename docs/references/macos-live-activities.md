@@ -86,6 +86,13 @@ placeholder (a yellow box with a red prohibition sign). Content taller than its
 region is not clipped cleanly and draws into the next region. Size content to
 fit, and page it.
 
+**9a. No swipe between pages (checked 2026-12-16 on the touch screen).** A
+horizontal `ScrollView` with `.scrollTargetBehavior(.paging)` draws the same
+yellow "unsupported view" box. `TabView` with `.tabViewStyle(.page)` does not
+compile on macOS ("'page' is unavailable in macOS"). A gesture handler cannot
+run in the stored island view. Paging is only through `Button(intent:)`: the
+icon tabs (`RafuShowPage0Intent` ... `RafuShowPage4Intent`).
+
 **10. Buttons work only with three conditions.** `Button(intent:)` with a
 `LiveActivityIntent` changed the activity's page when all of these were true:
 
