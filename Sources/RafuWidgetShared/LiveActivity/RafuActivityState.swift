@@ -9,7 +9,8 @@ import Foundation
 /// token, key, document text, diff, plan text, agent message text, meeting
 /// title or transcript text, and no question text beyond the one line below.
 /// The only free text is agent names, terminal titles (at most 40
-/// characters) and, when the user's "Show the request text" setting is on,
+/// characters), the user's name beside the mascot (at most 2 characters,
+/// `RafuActivityWordmark.sanitized`) and, when the user's "Show the request text" setting is on,
 /// one line of a request (at most 120 characters, control characters
 /// removed). For a question set that line is the first question's header and
 /// text ("Next work · What should I work on next?"), cut to at most 120
@@ -36,12 +37,16 @@ public struct RafuActivityState: Codable, Hashable, Sendable {
     /// `false` in a build that cannot run the buttons (no Team ID or no
     /// App Intents metadata): the view shows no button of any kind.
     public var showsControls: Bool
+    /// The name beside the mascot (`RafuActivityWordmark`), or `nil` for no
+    /// name (the default). A state from a build without this field decodes
+    /// with `nil`.
+    public var wordmark: String?
     public var writtenAt: Date
 
     public init(
         scene: RafuActivityScene.Kind, usage: UsagePart? = nil, request: RequestPart? = nil,
         meeting: MeetingPart? = nil, runs: RunsPart? = nil, page: Int = 0,
-        showsControls: Bool = false, writtenAt: Date
+        showsControls: Bool = false, wordmark: String? = nil, writtenAt: Date
     ) {
         self.scene = scene
         self.usage = usage
@@ -50,6 +55,7 @@ public struct RafuActivityState: Codable, Hashable, Sendable {
         self.runs = runs
         self.page = page
         self.showsControls = showsControls
+        self.wordmark = wordmark
         self.writtenAt = writtenAt
     }
 

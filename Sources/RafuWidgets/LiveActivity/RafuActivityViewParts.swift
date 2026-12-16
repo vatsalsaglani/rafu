@@ -79,9 +79,12 @@
         }
     }
 
-    /// The app's name as it shows beside the mascot face.
+    /// The user's name beside the mascot face, or `nil` for no name (the
+    /// default). The extension applies the app's rule again.
     enum RafuWordmark {
-        static let text = "રફૂ"
+        static func text(for state: RafuActivityState) -> String? {
+            RafuActivityWordmark.sanitized(state.wordmark ?? "")
+        }
     }
 
     // MARK: - Colour

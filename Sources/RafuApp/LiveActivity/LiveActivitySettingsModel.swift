@@ -77,6 +77,10 @@ final class LiveActivitySettingsModel {
     private(set) var isEnabled: Bool
     private(set) var scenes: RafuActivitySceneSettings
     private(set) var showsRequestText: Bool
+    /// The name beside the mascot. Default `off`: no name.
+    private(set) var nameStyle: RafuActivityNameStyle
+    /// The stored, sanitized custom name ("" when none).
+    private(set) var customName: String
     /// The selected row, for the Move Up and Move Down buttons.
     var selection: RafuActivityScene.Kind?
 
@@ -91,6 +95,11 @@ final class LiveActivitySettingsModel {
             defaults.data(forKey: RafuActivitySceneSettings.storageKey))
         showsRequestText =
             defaults.object(forKey: LiveActivitySettingsKeys.showsRequestText) as? Bool ?? true
+        nameStyle = RafuActivityNameStyle(
+            storedValue: defaults.string(forKey: RafuActivityWordmark.styleKey))
+        customName =
+            RafuActivityWordmark.sanitized(
+                defaults.string(forKey: RafuActivityWordmark.customKey) ?? "") ?? ""
     }
 
     /// Reads the stored values again (the section appeared).
@@ -100,6 +109,11 @@ final class LiveActivitySettingsModel {
             defaults.data(forKey: RafuActivitySceneSettings.storageKey))
         showsRequestText =
             defaults.object(forKey: LiveActivitySettingsKeys.showsRequestText) as? Bool ?? true
+        nameStyle = RafuActivityNameStyle(
+            storedValue: defaults.string(forKey: RafuActivityWordmark.styleKey))
+        customName =
+            RafuActivityWordmark.sanitized(
+                defaults.string(forKey: RafuActivityWordmark.customKey) ?? "") ?? ""
     }
 
     // MARK: Derived state
@@ -140,6 +154,21 @@ final class LiveActivitySettingsModel {
         guard isSupported else { return }
         showsRequestText = value
         defaults.set(value, forKey: LiveActivitySettingsKeys.showsRequestText)
+    }
+
+    func setNameStyle(_ value: RafuActivityNameStyle) {
+        guard isSupported else { return }
+        nameStyle = value
+        defaults.set(value.rawValue, forKey: RafuActivityWordmark.styleKey)
+    }
+
+    /// Sanitizes and stores the custom name. Call it when the edit ends, not
+    /// on each key: a cut while an input method composes breaks the text.
+    func setCustomName(_ value: String) {
+        guard isSupported else { return }
+        let clean = RafuActivityWordmark.sanitized(value) ?? ""
+        customName = clean
+        defaults.set(clean, forKey: RafuActivityWordmark.customKey)
     }
 
     func setOn(_ value: Bool, for kind: RafuActivityScene.Kind) {

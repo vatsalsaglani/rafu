@@ -264,6 +264,28 @@ struct LiveActivityControllerSendingTests {
         #expect(harness.backend.updates.map(\.state.scene) == [.agents])
     }
 
+    @Test("The name beside the mascot: none by default, sent at once when it changes")
+    func wordmarkFollowsTheSetting() async {
+        let runs = runsFeed(working: 1)
+        let harness = LiveActivityHarness(feeds: [runs])
+        await harness.controller.launch()
+        #expect(harness.backend.starts.first?.wordmark == nil)
+
+        harness.settings.setNameStyle(.gujarati)
+        await harness.controller.waitUntilSent()
+        #expect(harness.backend.updates.last?.state.wordmark == "રફૂ")
+
+        harness.settings.setNameStyle(.custom)
+        harness.settings.setCustomName("Rafu")
+        await harness.controller.waitUntilSent()
+        #expect(harness.settings.wordmark == "Ra")
+        #expect(harness.backend.updates.last?.state.wordmark == "Ra")
+
+        harness.settings.setNameStyle(.off)
+        await harness.controller.waitUntilSent()
+        #expect(harness.backend.updates.last?.state.wordmark == nil)
+    }
+
     @Test("The same state goes again after 15 minutes")
     func keepAlive() async {
         let harness = LiveActivityHarness(feeds: [runsFeed(working: 1)])

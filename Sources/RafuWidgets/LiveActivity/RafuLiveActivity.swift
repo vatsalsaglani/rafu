@@ -48,7 +48,8 @@
 
     /// The mascot face for the state, then: the agent's mark (request), a
     /// recording dot (meeting), the marks of the agents that work or are
-    /// done (agents), or "રફૂ" (usage and idle).
+    /// done (agents), or the user's name beside the mascot, when one is set
+    /// (usage and idle; no name by default).
     struct CompactLeading: View {
         let state: RafuActivityState
 
@@ -77,7 +78,9 @@
                         }
                     }
                 case .usage, .idle:
-                    Text(RafuWordmark.text).font(.system(size: 13, weight: .semibold))
+                    if let name = RafuWordmark.text(for: state) {
+                        Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    }
                 }
             }
             .accessibilityElement(children: .ignore)
