@@ -30,6 +30,32 @@ public nonisolated enum CanvasBridgeLaunch {
     /// profile question in time (two tries). It has no path and no token.
     public static let noAnswerNotice = "Rafu did not answer. Start the agent again."
 
+    /// The lines the launcher prints when no real `provider` program is on
+    /// `PATH` (Rafu's own wrapper does not count). It names the likely cause
+    /// and the commands to try in the same terminal. The commands work in
+    /// zsh, bash and fish. It has no path of the user's and no token.
+    public static func executableNotFoundNotice(provider: String) -> String {
+        var lines = [
+            "Rafu: Rafu could not find the \(provider) program on the PATH.",
+            "Likely cause: an update or a removal of \(provider) did not finish, for example a Homebrew update while \(provider) ran. The link to \(provider) stays, but the program is not there now. Before the update, the link pointed to a working program.",
+            "Try in this terminal:",
+            "  which -a \(provider)              Rafu's own wrapper (in a rafu-canvas-shell folder) is not the program.",
+            "  ls -la /opt/homebrew/bin/\(provider)   For Homebrew: the link and its target.",
+        ]
+        if provider == "codex" {
+            lines += [
+                "  brew reinstall --cask codex     If you installed Codex with Homebrew.",
+                "  npm install -g @openai/codex    If you installed Codex with npm.",
+            ]
+        } else {
+            lines.append("  Install \(provider) again with the method that you used first.")
+        }
+        lines.append(
+            "Close the terminals that still run \(provider) before you install it again. Then start \(provider) again."
+        )
+        return lines.joined(separator: "\n")
+    }
+
     /// The time limit of one `agent_profile` exchange. The app answers on the
     /// main actor, which can be busy, so the limit is 5 seconds, like the
     /// Full access grant. The launcher tries two times before it refuses.
@@ -407,6 +433,9 @@ public nonisolated enum CanvasBridgeLaunch {
                 contentsOf:
                     Data("Rafu: The agent executable could not start.\n".utf8))
             return 126
+        } catch LaunchError.executableNotFound {
+            writeStandardError(executableNotFoundNotice(provider: provider))
+            return 127
         } catch {
             try? FileHandle.standardError.write(
                 contentsOf:

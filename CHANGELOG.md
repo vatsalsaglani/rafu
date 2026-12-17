@@ -5,6 +5,10 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+### Fixed
+
+- When a Rafu terminal cannot find an agent program (for example after a Codex update that did not finish), it now says so, gives the likely cause and shows the commands to try in the same terminal. Before, it showed only "The Ensemble agent launch could not be prepared."
+
 ## [0.1.36-beta] - 2026-12-16
 
 ### Added

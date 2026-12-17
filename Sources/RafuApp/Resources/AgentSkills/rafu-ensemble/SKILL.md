@@ -160,6 +160,19 @@ but you know an agent runs there (you typed `claude` into a shell node), create
 a message link to it (`edge_create` kind `message`), set it live, and use
 `send_message`. Do not conclude that you cannot talk to it.
 
+**An agent program is not found.** When a terminal shows "Rafu could not find
+the codex program on the PATH" (or another agent name), the program is not
+installed now. The usual cause is an update or a removal that did not finish,
+for example a Homebrew update while the agent ran: all agents of that CLI
+stop at the same time, and the link stays but points to nothing. A new
+terminal or `terminal_create` does not fix it. Do not retry. Tell the user
+the commands that the terminal shows (`which -a codex`,
+`ls -la /opt/homebrew/bin/codex`, `brew reinstall --cask codex` or
+`npm install -g @openai/codex`), and resume the conversations after the user
+installed the program again. Then type the plain command (`codex resume …`),
+never the program's full path: a full path skips Rafu's launcher, so the agent
+runs with no link and `list_connections` shows it `agent_not_running`.
+
 ## Start Codex with full permissions
 
 `terminal_create {"agent": "codex", "access": "full"}` starts Codex with no

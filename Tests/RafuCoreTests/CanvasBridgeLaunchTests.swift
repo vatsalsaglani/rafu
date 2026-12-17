@@ -120,6 +120,39 @@ struct CanvasBridgeLaunchTests {
         }
     }
 
+    /// A Homebrew update of Codex that did not finish left the `codex` link
+    /// with no program behind it. The launcher must report "not found", so
+    /// the terminal can show the cause and the commands to try.
+    @Test func aBrokenProgramLinkIsReportedAsNotFound() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let broken = fixture.real.deletingLastPathComponent().appendingPathComponent("broken-bin")
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            atPath: broken.appendingPathComponent("codex").path,
+            withDestinationPath: broken.appendingPathComponent("gone/codex").path)
+        var environment = fixture.environment
+        environment["PATH"] = "\(fixture.wrapper.path):\(broken.path)"
+        #expect(throws: CanvasBridgeLaunch.LaunchError.executableNotFound) {
+            try CanvasBridgeLaunch.plan(
+                provider: "codex", arguments: [], environment: environment)
+        }
+    }
+
+    @Test func theNotFoundNoticeNamesTheCauseAndTheCommands() {
+        let codex = CanvasBridgeLaunch.executableNotFoundNotice(provider: "codex")
+        #expect(codex.hasPrefix("Rafu: Rafu could not find the codex program on the PATH."))
+        #expect(codex.contains("Likely cause:"))
+        #expect(codex.contains("which -a codex"))
+        #expect(codex.contains("brew reinstall --cask codex"))
+        #expect(codex.contains("npm install -g @openai/codex"))
+        // fish refuses a command substitution in command position.
+        #expect(!codex.contains("$("))
+        let claude = CanvasBridgeLaunch.executableNotFoundNotice(provider: "claude")
+        #expect(claude.contains("which -a claude"))
+        #expect(!claude.contains("codex"))
+    }
+
     @Test func launchSkipsARenamedRafuWrapperByContent() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
