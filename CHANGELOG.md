@@ -5,6 +5,12 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.37-beta] - 2026-12-17
+
+### Added
+
+- The Dynamic Island / Live Activity feature needs macOS 27.3 or later.
+
 ### Fixed
 
 - When a Rafu terminal cannot find an agent program (for example after a Codex update that did not finish), it now says so, gives the likely cause and shows the commands to try in the same terminal. Before, it showed only "The Ensemble agent launch could not be prepared."
