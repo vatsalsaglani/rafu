@@ -51,6 +51,12 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
           echo "SDK: $(xcrun --show-sdk-version)"
+          # Xcode 27.3 needs the Metal Toolchain as a separate download; without it SwiftTerm's
+          # Shaders.metal failed to compile (CI run of 2026-12-17).
+          if ! xcodebuild -showComponent MetalToolchain 2>/dev/null | grep -q "Status: installed"; then
+            sudo xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcodebuild -showComponent MetalToolchain
 
       # The Live Activity (Dynamic Island) needs the macOS 27.3 SDK; an older
       # SDK builds Rafu without it. No hosted image has that SDK yet, so a
