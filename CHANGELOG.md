@@ -5,6 +5,12 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.38-beta] - 2026-12-20
+
+### Added
+
+- The Dynamic Island / Live Activity feature needs macOS 27.3 or later.
+
 ### Fixed
 
 - Antigravity: the background wait task now works. Rafu asks the agent to run it outside the agent's command sandbox, which blocked its connection to Rafu. Before, the wait task stopped after 2 seconds and Rafu typed the reminder.
