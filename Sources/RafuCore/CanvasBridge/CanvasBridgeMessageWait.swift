@@ -83,15 +83,24 @@ public nonisolated enum CanvasBridgeMessageWait {
     public static let endLine =
         "Rafu: the message wait ended. Do not start it again in this turn."
 
+    /// The output when `agy`'s command sandbox refused the connection to
+    /// Rafu (`connect` gives `EPERM`). The agent may start the waiter once
+    /// more, outside the sandbox. Verified on `agy` 1.5.32: a sandboxed
+    /// start fails, a start with `BypassSandbox` true registers, and it
+    /// asked the user nothing.
+    public static let sandboxLine =
+        "Rafu: the message wait cannot reach Rafu from the sandbox. Start `rafu-wait-messages` again as a background task with BypassSandbox set to true."
+
     /// The sentence the `Stop` hook adds (the arm marker). It ends a turn,
-    /// so it may say "end your turn".
+    /// so it may say "end your turn". The waiter needs the Rafu socket,
+    /// which `agy`'s command sandbox blocks, so it names `BypassSandbox`.
     public static let armText =
-        "Rafu: start `rafu-wait-messages` as a background task now, then end your turn. Do not wait for it."
+        "Rafu: start `rafu-wait-messages` as a background task with BypassSandbox set to true now, then end your turn. Do not wait for it."
 
     /// The sentence the `receive_messages` answer adds. It can come in the
     /// middle of a task, so it does not end the turn.
     public static let receiveArmText =
-        "Start `rafu-wait-messages` as a background task now. Do not wait for it."
+        "Start `rafu-wait-messages` as a background task with BypassSandbox set to true now. Do not wait for it."
 
     /// The one clause in the `agy` server instructions. Short: the
     /// instructions must stay below 4,000 bytes.
@@ -122,7 +131,7 @@ public nonisolated enum CanvasBridgeMessageWait {
         token: String, clientID: String = UUID().uuidString,
         exchange: (CanvasBridgeRequest) throws -> CanvasBridgeResponse,
         now: () -> TimeInterval, parentAlive: () -> Bool, pause: (TimeInterval) -> Void,
-        limit: TimeInterval = totalLimit
+        limit: TimeInterval = totalLimit, report: (String) -> Void = { _ in }
     ) -> String {
         let start = now()
         let request = request(token: token, clientID: clientID)
@@ -133,19 +142,48 @@ public nonisolated enum CanvasBridgeMessageWait {
             do {
                 response = try exchange(request)
             } catch {
+                report("transport \(transportWord(error))")
+                if isSandboxRefusal(error) { return sandboxLine }
                 guard !failedOnce else { return endLine }
                 failedOnce = true
                 pause(retryDelay)
                 continue
             }
             failedOnce = false
-            guard response.error == nil, let word = response.code, let code = Code(rawValue: word)
-            else { return endLine }
-            if code.isFinal { return line(for: code) }
+            if let error = response.error {
+                report("error_answer \(String(error.prefix(80)))")
+                return endLine
+            }
+            guard let word = response.code, let code = Code(rawValue: word) else {
+                report("bad_code")
+                return endLine
+            }
+            if code.isFinal {
+                report("final \(code.rawValue)")
+                return line(for: code)
+            }
             let round = now() - asked
             if round < minimumRound { pause(minimumRound - round) }
         }
+        report(parentAlive() ? "limit" : "parent_gone")
         return endLine
+    }
+
+    /// `connect` refused with `EPERM`: a sandbox blocks the socket. A retry
+    /// in the same process cannot succeed.
+    static func isSandboxRefusal(_ error: any Error) -> Bool {
+        error as? LauncherIPCClientError == .systemCall(name: "connect", code: EPERM)
+    }
+
+    /// Fixed words for a transport error, for the diagnostic log. No path,
+    /// no token.
+    static func transportWord(_ error: any Error) -> String {
+        switch error as? LauncherIPCClientError {
+        case .disconnected: "disconnected"
+        case .rejected(let reason): "rejected:\(reason.prefix(60))"
+        case .systemCall(let name, let code): "\(name):\(code)"
+        case nil: "other"
+        }
     }
 
     // MARK: - Arm budget

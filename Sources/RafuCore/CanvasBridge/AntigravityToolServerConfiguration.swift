@@ -325,7 +325,7 @@ public nonisolated enum AntigravityToolServerConfiguration {
         isRafuEntry(entry) && entry.count == 2 && (entry["command"] as? String) == cliPath
     }
 
-    static func samePath(_ first: String, _ second: String) -> Bool {
+    public static func samePath(_ first: String, _ second: String) -> Bool {
         func normalized(_ path: String) -> String {
             URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
         }

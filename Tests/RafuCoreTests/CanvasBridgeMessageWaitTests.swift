@@ -9,6 +9,7 @@ private final class WaitScript {
     enum Step {
         case answer(CanvasBridgeResponse, seconds: TimeInterval)
         case failure
+        case sandboxRefusal
     }
 
     var steps: [Step]
@@ -31,6 +32,8 @@ private final class WaitScript {
                     return response
                 case .failure:
                     throw CancellationError()
+                case .sandboxRefusal:
+                    throw LauncherIPCClientError.systemCall(name: "connect", code: EPERM)
                 }
             },
             now: { self.clock }, parentAlive: { self.parentAlive },
@@ -122,12 +125,23 @@ struct CanvasBridgeMessageWaitTests {
         #expect(CanvasBridgeMessageWait.totalLimit == 6 * 60 * 60)
     }
 
+    @Test("A sandbox refusal ends at once with the sandbox line, with no retry")
+    func sandboxRefusal() {
+        let script = WaitScript([.sandboxRefusal, .answer(code(.messages), seconds: 0)])
+        #expect(script.run() == CanvasBridgeMessageWait.sandboxLine)
+        #expect(script.requests.count == 1)
+        #expect(script.pauses.isEmpty)
+        // Another transport error still retries once.
+        let other = WaitScript([.failure, .answer(code(.messages), seconds: 0)])
+        #expect(other.run() == CanvasBridgeMessageWait.messagesLine)
+    }
+
     @Test("The texts are fixed, short, single lines with no internal names")
     func fixedTexts() {
         let texts = [
             CanvasBridgeMessageWait.messagesLine, CanvasBridgeMessageWait.endLine,
             CanvasBridgeMessageWait.armText, CanvasBridgeMessageWait.receiveArmText,
-            CanvasBridgeMessageWait.instructionClause,
+            CanvasBridgeMessageWait.instructionClause, CanvasBridgeMessageWait.sandboxLine,
         ]
         for text in texts {
             #expect(!text.contains("Canvas") && !text.contains("Conductor"))
@@ -136,6 +150,14 @@ struct CanvasBridgeMessageWaitTests {
         }
         #expect(CanvasBridgeMessageWait.armText.contains("rafu-wait-messages"))
         #expect(CanvasBridgeMessageWait.armText.contains("end your turn"))
+        // agy's command sandbox blocks the Rafu socket: every start request
+        // names the bypass.
+        for text in [
+            CanvasBridgeMessageWait.armText, CanvasBridgeMessageWait.receiveArmText,
+            CanvasBridgeMessageWait.sandboxLine,
+        ] {
+            #expect(text.contains("BypassSandbox set to true"))
+        }
         // The receive answer can come in the middle of a task.
         #expect(!CanvasBridgeMessageWait.receiveArmText.contains("end your turn"))
         #expect(

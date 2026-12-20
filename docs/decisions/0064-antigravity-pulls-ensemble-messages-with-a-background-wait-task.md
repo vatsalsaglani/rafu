@@ -74,6 +74,18 @@ in the default and auto modes; accept-edits mode asks.
 | R6 accept-edits mode | Record the dialog | The person answers it one time; a permission rule only if its syntax is verified live |
 | R7 A message to an idle `agy` with a waiter, and with the waiter killed in `/tasks` | One turn with no typed line; then the typed line | Not releasable |
 
+### Note 2026-12-17: the command sandbox
+
+The first live tests failed because `agy` runs `run_command` in a sandbox that refuses the waiter's `connect` to
+the Rafu socket (`EPERM`). With `BypassSandbox: true` the waiter registered and woke on every message (`agy` 1.5.32). In
+`auto` mode `agy` can ask the user to approve the bypass once ("neither the target executable nor the subcommand's
+implementation could be resolved"); it did not ask when it had first read Rafu's source. The answer "always allow in
+this conversation" covers the later starts. A saved allow rule in Rafu's per-launch `agy` settings is open: its form
+is not yet seen. The arm texts now ask for that flag, and an `EPERM` ends the waiter with a
+line that asks for one start outside the sandbox. The bypass covers only the waiter process, which reaches only the
+private Rafu socket with this terminal's token. The first half of R7 passed (a waiter wake, no typed line); the killed-waiter half is open. See "The command sandbox" in
+[`antigravity-message-delivery.md`](../references/antigravity-message-delivery.md).
+
 ## Alternatives refused
 
 - The local `agy` interface: it needs a credential of `agy`.

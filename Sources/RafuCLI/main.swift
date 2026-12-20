@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import RafuCore
+import os
 
 private func writeError(_ message: String) {
     try? FileHandle.standardError.write(contentsOf: Data("\(message)\n".utf8))
@@ -106,10 +107,27 @@ if commandArguments.first == CanvasBridgeMessageWait.cliMode, commandArguments.c
     // nothing and prints the end line.
     signal(SIGPIPE, SIG_IGN)
     let environment = ProcessInfo.processInfo.environment
+    // Diagnostic log in fixed words only: no path, no token, no message text.
+    let waitLog = Logger(subsystem: "dev.vatsalsaglani.rafu", category: "EnsembleWait")
+    func waitReport(_ text: String) { waitLog.notice("waiter \(text, privacy: .public)") }
     var line = CanvasBridgeMessageWait.endLine
+    let executablePath = AntigravityToolServerConfiguration.currentExecutablePath()
+    if !AntigravityToolServerConfiguration.isActive(
+        environment: environment, executablePath: executablePath)
+    {
+        let missing = [
+            "RAFU_CANVAS_TOKEN", "RAFU_CANVAS_SOCKET", AntigravityToolServerConfiguration.attachKey,
+            "RAFU_CANVAS_BRIDGE_CLI",
+        ].filter { (environment[$0] ?? "").isEmpty }
+        waitReport(
+            "not_active missing=\(missing.joined(separator: ",")) ppid=\(getppid())"
+                + " same_path=\(executablePath.map { path in environment["RAFU_CANVAS_BRIDGE_CLI"].map { AntigravityToolServerConfiguration.samePath($0, path) } ?? false } ?? false)"
+        )
+    } else {
+        waitReport("start ppid=\(getppid())")
+    }
     if AntigravityToolServerConfiguration.isActive(
-        environment: environment,
-        executablePath: AntigravityToolServerConfiguration.currentExecutablePath()),
+        environment: environment, executablePath: executablePath),
         let token = environment["RAFU_CANVAS_TOKEN"], let path = environment["RAFU_CANVAS_SOCKET"]
     {
         let client = LauncherIPCClient(
@@ -127,7 +145,8 @@ if commandArguments.first == CanvasBridgeMessageWait.cliMode, commandArguments.c
             },
             now: { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 },
             parentAlive: { getppid() != 1 },
-            pause: { seconds in usleep(useconds_t(max(0, min(seconds, 10)) * 1_000_000)) })
+            pause: { seconds in usleep(useconds_t(max(0, min(seconds, 10)) * 1_000_000)) },
+            report: waitReport)
     }
     print(line)
     exit(0)
