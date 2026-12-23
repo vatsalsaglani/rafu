@@ -1,0 +1,51 @@
+import Foundation
+
+/// What one chat keeps while its views are gone. A switch to Board and a
+/// switch to another editor tab both remove them, and the unsent text must
+/// stay.
+@MainActor
+final class EnsembleChatViewState {
+    let panel = ChatPanelSelection()
+    let screen = ChatScreenModel()
+    /// The card that the board must bring into view when it shows.
+    var pendingReveal: CanvasCardID?
+}
+
+/// One chat state for each open board. A board belongs to one window, so a
+/// second window has its own state. The state goes with its board.
+@MainActor
+final class EnsembleChatViewStates {
+    static let shared = EnsembleChatViewStates()
+
+    private struct Entry {
+        weak var board: CanvasBoardState?
+        let state: EnsembleChatViewState
+    }
+
+    private var entries: [Entry] = []
+
+    func state(for board: CanvasBoardState) -> EnsembleChatViewState {
+        entries.removeAll { $0.board == nil }
+        if let entry = entries.first(where: { $0.board === board }) { return entry.state }
+        let state = EnsembleChatViewState()
+        entries.append(Entry(board: board, state: state))
+        return state
+    }
+}
+
+/// How the conversation and the side panel share the chat.
+nonisolated enum EnsembleChatLayoutRules {
+    static let conversationMinimumWidth = 320.0
+
+    /// A panel at full size takes the place of the conversation.
+    static func showsConversation(item: ChatPanelItem?, isFullSize: Bool) -> Bool {
+        item == nil || !isFullSize
+    }
+
+    /// The panel button of the chat bar: it closes an open panel, and opens a
+    /// closed one on the newest card, or on the message links.
+    static func toggledPanelItem(_ item: ChatPanelItem?, cards: [CanvasCard]) -> ChatPanelItem? {
+        guard item == nil else { return nil }
+        return ChatPanelCards.newest(in: cards).map(ChatPanelItem.card) ?? .links
+    }
+}
