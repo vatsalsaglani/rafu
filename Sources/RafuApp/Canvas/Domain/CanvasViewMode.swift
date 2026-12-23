@@ -50,7 +50,12 @@ final class CanvasViewModeStore {
 
     /// `.board` when the user made no choice for this board.
     func mode(for board: CanvasID) -> CanvasViewMode {
-        entries.first { $0.board == board }?.mode ?? .board
+        savedMode(for: board) ?? .board
+    }
+
+    /// Nil when there is no choice for this board.
+    func savedMode(for board: CanvasID) -> CanvasViewMode? {
+        entries.first { $0.board == board }?.mode
     }
 
     func set(_ mode: CanvasViewMode, for board: CanvasID) {

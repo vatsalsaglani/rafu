@@ -8,9 +8,11 @@ struct EnsembleChatScreen: View {
     let session: WorkspaceSession
     let panel: ChatPanelSelection
     var services: EnsembleChatServices = .shared
+    /// The host's model, so that the draft stays when this view goes.
+    var keptModel: ChatScreenModel? = nil
 
     @Environment(\.rafuTheme) private var theme
-    @State private var model = ChatScreenModel()
+    @State private var ownModel = ChatScreenModel()
 
     /// What decides which conversations the screen needs.
     private struct Sources: Equatable {
@@ -19,6 +21,7 @@ struct EnsembleChatScreen: View {
     }
 
     var body: some View {
+        let model = keptModel ?? ownModel
         let agents = services.directory?.agents(on: board, session: session) ?? []
         HStack(spacing: 0) {
             ChatAgentRail(
@@ -42,6 +45,10 @@ struct EnsembleChatScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.palette.editorBackground)
+        .onChange(of: model.openAgent(in: agents)?.id) { old, new in
+            let item = ChatPanelFollow.item(panel.item, from: old, to: new)
+            if item != panel.item { panel.item = item }
+        }
         .onChange(
             of: Sources(
                 terminals: Dictionary(
@@ -53,6 +60,17 @@ struct EnsembleChatScreen: View {
             model.updateConversations(
                 agents: agents, board: board.id, provider: services.conversations)
         }
+    }
+}
+
+/// A terminal in the side panel is the terminal of the open agent.
+nonisolated enum ChatPanelFollow {
+    /// The panel item after the open agent changed from `old` to `new`.
+    static func item(_ shown: ChatPanelItem?, from old: CanvasCardID?, to new: CanvasCardID?)
+        -> ChatPanelItem?
+    {
+        guard old != nil, let new, case .terminal = shown else { return shown }
+        return .terminal(new)
     }
 }
 

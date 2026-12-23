@@ -4,6 +4,12 @@ struct CanvasCommands: Commands {
     @FocusedValue(\.workspaceSession) private var session
     @AppStorage(CanvasOverviewPreference.pinnedKey) private var overviewPinned = false
     private var board: CanvasBoardState? { session?.selectedCanvas }
+    private var viewMode: CanvasViewMode {
+        board.map { EnsembleViewSwitching.mode(for: $0.id, in: .ensemble) } ?? .board
+    }
+    /// Nil while the tab shows Chat. An item that acts on what the board shows
+    /// must not act on a board that the user cannot see.
+    private var shownBoard: CanvasBoardState? { viewMode == .board ? board : nil }
     private var recentCanvases: [CanvasSummary] {
         CanvasRecentBoards.recents(session?.canvas.library ?? [], excluding: board?.id)
     }
@@ -38,34 +44,44 @@ struct CanvasCommands: Commands {
             CanvasEnsembleFileCommandItems(session: session, board: board)  // X5 ensemble file
         }
         CommandMenu("Ensemble") {
+            Button(EnsembleViewSwitching.menuTitle(for: viewMode)) {
+                if let board { EnsembleViewSwitching.toggle(board, in: .ensemble) }
+            }
+            .keyboardShortcut("b", modifiers: [.control, .command])
+            .disabled(board == nil)
+            Divider()
             if let board, let session {
                 Menu("Add to Ensemble") { CanvasAddMenuItems(board: board, session: session) }
                 terminalShellShortcutItems(board: board, session: session)
                 Menu("Tools") { toolItems(board: board, session: session) }
+                    .disabled(viewMode == .chat)
                 // X9 diagrams
                 CanvasDiagramMenuItems(board: board, session: session, showsShortcut: true)
                 Divider()
-                cardNavigationItems(board: board, session: session)
-                // Declared here, not beside Find in File…, so ⌘F exists only
-                // while an Ensemble board is the selected tab (the file-find
-                // item is disabled then: no document is selected).
-                Button("Find in Ensemble…") { board.isFindPresented = true }
-                    .keyboardShortcut("f", modifiers: .command)
+                if viewMode == .board {
+                    cardNavigationItems(board: board, session: session)
+                    // Declared here, not beside Find in File…, so ⌘F exists
+                    // only while an Ensemble board shows (the file-find item is
+                    // disabled then: no document is selected).
+                    Button("Find in Ensemble…") { board.isFindPresented = true }
+                        .keyboardShortcut("f", modifiers: .command)
+                }
             }
             Divider()
-            Button("Zoom to Fit") { board?.fitAll() }
+            Button("Zoom to Fit") { shownBoard?.fitAll() }
                 .keyboardShortcut("9", modifiers: .command)
-                .disabled(board == nil)
-            Button("Zoom to Selection") { board?.zoomToSelection() }
+                .disabled(shownBoard == nil)
+            Button("Zoom to Selection") { shownBoard?.zoomToSelection() }
                 .keyboardShortcut("9", modifiers: [.command, .option])
-                .disabled(board?.selection.isEmpty != false)
-            Button("Actual Size") { board?.actualSize() }
+                .disabled(shownBoard?.selection.isEmpty != false)
+            Button("Actual Size") { shownBoard?.actualSize() }
                 .keyboardShortcut("0", modifiers: .command)
-                .disabled(board == nil)
-            Button("Zoom In") { board?.zoom(1.2) }.disabled(board == nil)
-            Button("Zoom Out") { board?.zoom(1 / 1.2) }
+                .disabled(shownBoard == nil)
+            Button("Zoom In") { shownBoard?.zoom(1.2) }.disabled(shownBoard == nil)
+            Button("Zoom Out") { shownBoard?.zoom(1 / 1.2) }
                 .disabled(
-                    board.map { CanvasZoomMetrics.isAtInteractiveFloor($0.viewport.scale) } ?? true)
+                    shownBoard.map { CanvasZoomMetrics.isAtInteractiveFloor($0.viewport.scale) }
+                        ?? true)
             // ⌥⌘M is the system's Minimize All, and ⌃⌥M (no ⌘) would take a
             // key from a focused terminal card, so the overview uses ⌃⌘M.
             Toggle("Show Overview", isOn: $overviewPinned)
@@ -75,7 +91,7 @@ struct CanvasCommands: Commands {
                 Button("Tidy Up") {
                     if let board { session?.performCanvasEdit(board) { try board.arrange() } }
                 }
-                .disabled(board == nil)
+                .disabled(shownBoard == nil)
                 Divider()
                 ForEach(CanvasAlignment.allCases, id: \.self) { alignment in
                     Button(alignment.title) {
@@ -83,7 +99,7 @@ struct CanvasCommands: Commands {
                             session?.performCanvasEdit(board) { try board.align(alignment) }
                         }
                     }
-                    .disabled((board?.selection.count ?? 0) < 2)
+                    .disabled((shownBoard?.selection.count ?? 0) < 2)
                 }
                 Divider()
                 ForEach(CanvasDistribution.allCases, id: \.self) { distribution in
@@ -92,7 +108,7 @@ struct CanvasCommands: Commands {
                             session?.performCanvasEdit(board) { try board.distribute(distribution) }
                         }
                     }
-                    .disabled((board?.selection.count ?? 0) < 3)
+                    .disabled((shownBoard?.selection.count ?? 0) < 3)
                 }
                 Divider()
                 Button("Bring to Front") {
@@ -100,21 +116,21 @@ struct CanvasCommands: Commands {
                         session?.performCanvasEdit(board) { try board.bringSelectionToFront() }
                     }
                 }
-                .disabled(board?.selection.isEmpty != false)
+                .disabled(shownBoard?.selection.isEmpty != false)
                 Button("Send to Back") {
                     if let board {
                         session?.performCanvasEdit(board) { try board.sendSelectionToBack() }
                     }
                 }
-                .disabled(board?.selection.isEmpty != false)
+                .disabled(shownBoard?.selection.isEmpty != false)
             }
-            .disabled(board == nil)
+            .disabled(shownBoard == nil)
             Menu("Show Links") {
                 ForEach(CanvasLinkVisibility.allCases, id: \.self) { choice in
                     Button {
-                        board?.linkVisibility = choice
+                        shownBoard?.linkVisibility = choice
                     } label: {
-                        if board?.linkVisibility == choice {
+                        if shownBoard?.linkVisibility == choice {
                             Label(choice.title, systemImage: "checkmark")
                         } else {
                             Text(choice.title)
@@ -122,7 +138,7 @@ struct CanvasCommands: Commands {
                     }
                 }
             }
-            .disabled(board == nil)
+            .disabled(shownBoard == nil)
             Button("Pause All Links") {
                 if let board { CanvasLiveBridge.shared.pauseAll(in: board) }
             }
@@ -136,7 +152,7 @@ struct CanvasCommands: Commands {
                 if let board { session?.requestCanvasConnection(board.id) }
             }
             .keyboardShortcut("l", modifiers: [.command, .option])
-            .disabled(board?.selection.count != 2)
+            .disabled(shownBoard?.selection.count != 2)
             // The menu path for deleting a selected link. Plain Backspace is
             // never a menu key: it would take the key from text input. The
             // item is off while card content has the keys, so Command-Delete
@@ -144,39 +160,43 @@ struct CanvasCommands: Commands {
             Button("Delete Link") { board?.deleteSelectedConnectionIfAny() }
                 .keyboardShortcut(.delete, modifiers: .command)
                 .disabled(
-                    board?.selectedConnection == nil || board?.contentIsActive != false
-                        || board?.renamingCardID != nil || board?.isFindPresented == true
-                        || board?.labelEditorConnectionID != nil)
+                    shownBoard?.selectedConnection == nil
+                        || shownBoard?.contentIsActive != false
+                        || shownBoard?.renamingCardID != nil
+                        || shownBoard?.isFindPresented == true
+                        || shownBoard?.labelEditorConnectionID != nil)
             Divider()
             Button("Zoom to Card") {
                 if let id = board?.selection.first { board?.zoomToCard(id) }
             }
-            .disabled(board?.selection.count != 1)
+            .disabled(shownBoard?.selection.count != 1)
             Button("Reset View") {
                 if let board, let id = GeneratedViewActions.resetTarget(on: board) {
                     GeneratedViewActions.reset(id, on: board)
                 }
             }
             .keyboardShortcut("r", modifiers: [.command, .option])
-            .disabled(board.flatMap(GeneratedViewActions.resetTarget(on:)) == nil)
+            .disabled(shownBoard.flatMap(GeneratedViewActions.resetTarget(on:)) == nil)
             Button("Return to Board") {
                 board?.backToBoard()
             }
             .keyboardShortcut(.tab, modifiers: .control)
             .disabled(board?.contentIsActive != true)
             Divider()
-            Button("Undo Ensemble Layout") { board?.performUndo() }.disabled(board?.canUndo != true)
-            Button("Redo Ensemble Layout") { board?.performRedo() }.disabled(board?.canRedo != true)
+            Button("Undo Ensemble Layout") { board?.performUndo() }.disabled(
+                shownBoard?.canUndo != true)
+            Button("Redo Ensemble Layout") { board?.performRedo() }.disabled(
+                shownBoard?.canRedo != true)
             Button("Select All Cards") {
                 if let board { board.select(Set(board.cards.map(\.id))) }
             }
-            .disabled(board?.cards.isEmpty != false)
+            .disabled(shownBoard?.cards.isEmpty != false)
             Button("Close Selected Cards") { session?.closeSelectedCanvasNodes() }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
-                .disabled(session?.canCloseSelectedCanvasNodes != true)
+                .disabled(shownBoard == nil || session?.canCloseSelectedCanvasNodes != true)
             Button("Remove Selected Cards…") {
                 if let board { session?.requestCanvasCardRemoval(board.id) }
-            }.disabled(board?.selection.isEmpty != false)
+            }.disabled(shownBoard?.selection.isEmpty != false)
         }
         CommandGroup(after: .help) {
             Button("Ensemble Shortcuts") { session?.canvasDialog = .shortcuts }
