@@ -836,11 +836,16 @@ enum CanvasAgentActions {
         var placed = call
         placed.width = placed.width ?? 640
         placed.height = placed.height ?? 420
+        let agent = call.agent ?? call.command.flatMap(CanvasAgentLaunch.agent(forCommand:))
+        let program = agent.flatMap(CanvasAgentStartLine.cli(forAgent:))
         let card = CanvasCard(
             title: snapshot.name.rawValue,
             rect: placement(placed, kind: "terminal", caller: caller),
             content: .terminal(groupID: snapshot.id),
-            fullAccess: call.grantsFullAccess ? true : nil)
+            fullAccess: call.grantsFullAccess ? true : nil,
+            // Voice acts for the user (ADR 0035).
+            startedBy: caller.provider == CanvasAgentCaller.voiceProvider
+                ? .user(program) : .agent(caller.card.title, program))
         try insert(card, into: board)
         if let profilePlan, let choice = profilePlan.choice {
             // A node choice of its own: a later board default never moves

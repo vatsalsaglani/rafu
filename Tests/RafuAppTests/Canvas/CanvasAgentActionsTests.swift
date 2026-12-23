@@ -1226,6 +1226,7 @@ struct CanvasFullAccessActionTests {
         #expect(response.toolResult?.message?.contains("full access") == true)
         let card = try #require(fixture.board.cards.last)
         #expect(card.fullAccess == true)
+        #expect(card.startedBy == .agent("Lead", .codex))
         #expect(CanvasFullAccessBadge.badge(for: card) == .full)
         guard case .terminal(let groupID) = card.content else {
             Issue.record("not a terminal card")

@@ -319,6 +319,30 @@ nonisolated struct CanvasCard: Codable, Equatable, Identifiable, Sendable {
     /// access. Only the badge: a saved board never starts a process, so a
     /// reopened node starts a plain shell. Absent in older files.
     var fullAccess: Bool?
+    /// Who added a terminal node, and the agent it was added for. A record
+    /// only: a saved board never starts a process. Absent in older files.
+    var startedBy: CanvasTerminalOrigin?
+}
+
+nonisolated struct CanvasTerminalOrigin: Codable, Equatable, Sendable {
+    /// The title of the node whose agent added this one; `nil`: the user.
+    var agentName: String?
+    /// The `ConductorCLIID` raw value of the agent to run; `nil`: a shell. A
+    /// plain string, so a file from a newer Rafu with another agent opens.
+    var program: String?
+
+    var cli: ConductorCLIID? { program.flatMap(ConductorCLIID.init(rawValue:)) }
+
+    static func user(_ cli: ConductorCLIID?) -> Self { .init(program: cli?.rawValue) }
+    static func agent(_ name: String, _ cli: ConductorCLIID?) -> Self {
+        .init(agentName: name, program: cli?.rawValue)
+    }
+
+    func validate() throws {
+        guard agentName.map(CanvasDocument.validTitle) ?? true,
+            program.map({ $0.utf8.count <= 64 }) ?? true
+        else { throw CanvasError.invalidDocument }
+    }
 }
 
 nonisolated enum CanvasConnectionBehavior: String, Codable, CaseIterable, Sendable {
@@ -445,6 +469,7 @@ nonisolated struct CanvasDocument: Codable, Equatable, Identifiable, Sendable {
                 throw CanvasError.invalidDocument
             }
             try card.content.validate()
+            try card.startedBy?.validate()
         }
         let ids = Set(cards.map(\.id))
         guard

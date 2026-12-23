@@ -131,13 +131,20 @@ final class CanvasLiveBridge {
             && now().timeIntervalSince(endpoint.lastSeen) < Self.routeFreshness
     }
 
-    /// A message for a peer that is still starting waits here, per target
-    /// terminal, in send order. It is never saved and never logged.
+    /// The messages between agents that the chat shows: bounded memory, never
+    /// saved and never in a system log.
+    let peerLog = ChatPeerMessageLog()
+
+    /// A message for a peer that is still starting, or on a paused link, waits
+    /// here, per target terminal, in send order. It is never saved.
     private struct HeldMessage {
         let message: CanvasBridgeMessage
         let sourceController: UUID
         /// The target card's id, to find the route again at delivery time.
         let destination: String
+        /// The link the sender used. Another link between the same nodes never
+        /// delivers the message.
+        let edge: UUID
         let queuedAt: Date
         /// The earliest time to try again after a Codex delivery refusal.
         var notBefore: Date
@@ -164,6 +171,8 @@ final class CanvasLiveBridge {
         case retrying
         /// Earlier messages for the same peer go first.
         case orderedBehind
+        /// The user paused the link.
+        case linkPaused
     }
     /// A Codex delivery refusal this soon after the client connected is a start-up
     /// race, not a failure: Rafu tries again every `retryInterval`.
@@ -370,12 +379,8 @@ final class CanvasLiveBridge {
         if let directory = directories.removeValue(forKey: controller.id) {
             Task.detached { try? FileManager.default.removeItem(at: directory) }
         }
-        held[controller.id] = nil
-        for (target, queue) in held {
-            let kept = queue.filter { $0.sourceController != controller.id }
-            held[target] = kept.isEmpty ? nil : kept
-        }
-        scheduleExpiry()
+        dropHeld { $0 == controller.id || $1.sourceController == controller.id }
+        peerLog.clear(controllerID: controller.id)
         updateActivity()
         revision &+= 1
         noteLinkChanges(.terminalEnded)
@@ -387,6 +392,16 @@ final class CanvasLiveBridge {
     }
     func disable(_ edge: UUID, in board: CanvasBoardState, cause: LinkChangeCause) {
         setDisabled(edge, in: board)
+        if cause == .boardEdit {
+            // The link was removed or changed, not paused. The board calls this
+            // before its document changes, so the edge can still be there: drop
+            // the messages now, or an Undo and a Resume would send them.
+            dropHeld { [self] _, message in
+                guard message.edge == edge else { return false }
+                guard let place = location(of: message.sourceController) else { return true }
+                return place.board === board
+            }
+        }
         noteLinkChanges(cause)
     }
     private func setEnabled(_ edge: UUID, in board: CanvasBoardState) {
@@ -398,6 +413,10 @@ final class CanvasLiveBridge {
         linkRuntime[key]?.failure = nil
         syncAntigravityMessages()
         revision &+= 1
+        // Messages held while the link was paused go out now, in order.
+        for (target, queue) in held where queue.contains(where: { $0.edge == edge }) {
+            scheduleFlush(for: target)
+        }
     }
     private func setDisabled(_ edge: UUID, in board: CanvasBoardState) {
         let key = SessionLinkPermission(board: ObjectIdentifier(board), edge: edge)
@@ -1060,29 +1079,27 @@ final class CanvasLiveBridge {
                     $0.connected && $0.provider != nil
                         && $0.mention?.lowercased() == destination.lowercased()
                 }
-                guard !matches.isEmpty else {
+                // A peer on a paused link is not connected, but a message to it
+                // can wait for the resume.
+                let ids =
+                    matches.isEmpty
+                    ? pausedPeerIDs(for: controller.id, mention: destination) : matches.map(\.id)
+                guard !ids.isEmpty else {
                     return .init(
                         error: "No connected agent matches that mention. Use list_connections.")
                 }
-                guard matches.count == 1 else {
+                guard ids.count == 1 else {
                     return .init(
                         error:
                             "More than one connected agent uses that mention. Use its peer ID from list_connections."
                     )
                 }
-                destinationID = matches[0].id
+                destinationID = ids[0]
             } else {
                 destinationID = destination
             }
-            if peers(for: controller.id).contains(where: {
-                $0.id == destinationID && $0.linkState == "paused"
-            }) {
-                return .init(
-                    error:
-                        "This link is paused. Resume it in Rafu Ensemble. Do not restart the terminals."
-                )
-            }
-            guard let route = liveRoute(from: controller.id, cardID: destinationID),
+            let live = liveRoute(from: controller.id, cardID: destinationID)
+            guard let route = live ?? messageRoute(from: controller.id, cardID: destinationID),
                 let sourceCard = location(of: controller.id)?.card
             else {
                 return .init(error: "Connect two live terminal nodes before sending a message.")
@@ -1098,6 +1115,16 @@ final class CanvasLiveBridge {
             }
             let targetToken = endpoints.first(where: { $0.value.controller?.id == route.target })?
                 .key
+            if live == nil {
+                guard hasLiveEndpoint(route.target) || peerIsStarting(route, token: targetToken)
+                else {
+                    return .init(
+                        error:
+                            "This link is paused, and no agent is connected in that node. Resume the link in Rafu Ensemble when an agent runs there."
+                    )
+                }
+                return hold(message, route: route, source: controller.id, reason: .linkPaused)
+            }
             guard let targetToken, hasLiveEndpoint(route.target) else {
                 // Still starting: hold the message and send it when the peer connects.
                 guard peerIsStarting(route, token: targetToken) else {
@@ -1105,14 +1132,16 @@ final class CanvasLiveBridge {
                 }
                 return hold(message, route: route, source: controller.id, reason: .peerStarting)
             }
-            // Messages already held for this peer go first, so the order stays.
-            if held[route.target]?.isEmpty == false {
+            // Messages already held for this peer go first, so the order stays. One
+            // that waits on another, paused link holds nobody else back.
+            if nextHeld(for: route.target) != nil {
                 return hold(message, route: route, source: controller.id, reason: .orderedBehind)
             }
             let outcome = await deliver(
                 message, sourceToken: request.token, targetToken: targetToken)
             switch outcome {
             case .accepted:
+                logMessage(message, route: route, source: controller.id, state: .delivered)
                 return accepted(route)
             case .rateLimited:
                 recordFailure(route, "Message limit reached. Wait one minute.")
@@ -1253,6 +1282,12 @@ final class CanvasLiveBridge {
     ) -> CanvasBridgeResponse {
         var queue = held[route.target] ?? []
         guard queue.count < Self.heldLimit else {
+            if reason == .linkPaused {
+                return .init(
+                    error:
+                        "\(Self.heldLimit) messages already wait for that peer. Ask the user to resume the link in Rafu Ensemble, then send again."
+                )
+            }
             return .init(
                 error:
                     "\(Self.heldLimit) messages already wait for that peer to connect. Wait until list_connections shows it connected, then send again."
@@ -1262,9 +1297,10 @@ final class CanvasLiveBridge {
         queue.append(
             HeldMessage(
                 message: message, sourceController: source,
-                destination: route.targetCard.rawValue.uuidString, queuedAt: current,
-                notBefore: notBefore ?? current))
+                destination: route.targetCard.rawValue.uuidString, edge: route.edge.id,
+                queuedAt: current, notBefore: notBefore ?? current))
         held[route.target] = queue
+        logMessage(message, route: route, source: source, state: .held)
         scheduleExpiry()
         revision &+= 1
         // A connected peer with an older queue ahead of this message takes it at once.
@@ -1294,11 +1330,53 @@ final class CanvasLiveBridge {
                 + tail
         case .orderedBehind:
             return "Held: earlier messages for that peer go first. Rafu sends them in order." + tail
+        case .linkPaused:
+            return
+                "Held: the link is paused. Rafu sends it when the user resumes the link."
+                + " If it is still held after \(minutes) minutes, Rafu drops it and list_connections shows lastDelivery expired. Do not send it again."
         }
     }
 
+    /// True while the message waits only because its link is paused.
+    private func isOnPausedLink(_ message: HeldMessage) -> Bool {
+        guard let route = route(of: message) else { return false }
+        return !isEnabled(route.edge.id, in: route.board)
+    }
+
+    /// The oldest held message that its link lets through now, or one whose
+    /// link is gone, for `flushHeld` to drop.
+    private func nextHeld(for target: UUID) -> HeldMessage? {
+        held[target]?.first { !isOnPausedLink($0) }
+    }
+
+    /// Adds a message to the logs of its two terminals, or marks it delivered
+    /// there. A terminal that is gone gets no entry, because nothing would
+    /// clear it.
+    private func logMessage(
+        _ message: CanvasBridgeMessage, route: LiveRoute, source: UUID,
+        state: ChatPeerMessage.State
+    ) {
+        guard let id = UUID(uuidString: message.id) else { return }
+        func party(_ controllerID: UUID, _ card: CanvasCardID) -> ChatPeerMessageLog.Party {
+            let end = CanvasBridgeMessage(
+                id: message.id, source: card.rawValue.uuidString, text: "",
+                sourceMention: route.board.cards.first { $0.id == card }.map {
+                    CanvasBridgePeer.mention(for: $0.title)
+                })
+            return .init(
+                controllerID: controllerID, cardID: card,
+                // The form of the message's first line: the session file readers
+                // give the same name, and the chat matches the two by it.
+                name: end.safeSourceMention ?? end.source,
+                keepsLog: endpoints.values.contains { $0.controller?.id == controllerID })
+        }
+        peerLog.record(
+            id: id, date: now(), text: message.text, state: state,
+            from: party(source, route.sourceCard), to: party(route.target, route.targetCard))
+    }
+
     private func scheduleFlush(for target: UUID) {
-        guard let head = held[target]?.first, now() >= head.notBefore,
+        guard let head = nextHeld(for: target), now() >= head.notBefore,
             !flushing.contains(target)
         else { return }
         flushing.insert(target)
@@ -1309,16 +1387,16 @@ final class CanvasLiveBridge {
     /// the peer cannot take yet. Never records a failure for a start-up wait.
     private func flushHeld(_ target: UUID) async {
         defer { flushing.remove(target) }
-        while let next = held[target]?.first {
+        while let next = nextHeld(for: target) {
             guard now() >= next.notBefore else { return }
             // The sender or the link can be gone since the message was held.
-            guard let route = liveRoute(from: next.sourceController, cardID: next.destination),
-                route.target == target, hasLiveEndpoint(next.sourceController),
+            guard let route = route(of: next), route.target == target,
+                hasLiveEndpoint(next.sourceController),
                 let sourceToken = endpoints.first(where: {
                     $0.value.controller?.id == next.sourceController
                 })?.key
             else {
-                removeHeld(next.message.id, from: target)
+                dropHeld(next)
                 continue
             }
             guard hasLiveEndpoint(target),
@@ -1329,9 +1407,11 @@ final class CanvasLiveBridge {
             switch outcome {
             case .accepted:
                 removeHeld(next.message.id, from: target)
+                logMessage(
+                    next.message, route: route, source: next.sourceController, state: .delivered)
                 noteAccepted(route)
             case .cancelled:
-                removeHeld(next.message.id, from: target)
+                dropHeld(next)
             case .rateLimited, .inboxFull, .notReady:
                 return
             case .refused(let retryable):
@@ -1339,7 +1419,7 @@ final class CanvasLiveBridge {
                     retryHeld(next.message.id, in: target, after: Self.retryInterval)
                     return
                 }
-                removeHeld(next.message.id, from: target)
+                dropHeld(next)
                 notice = "Codex could not accept the message. Check its terminal."
                 recordFailure(route, "Codex could not accept the message. Check its terminal.")
                 lastDeliveryProblem[target] = "failed"
@@ -1359,16 +1439,36 @@ final class CanvasLiveBridge {
         held[target]?[index].notBefore = now().addingTimeInterval(delay)
     }
 
-    /// Drops held messages whose Live link is gone (paused, removed, or a card
-    /// that left the board), like the inbox of a disabled link.
-    private func purgeUnroutableHeld() {
+    /// Drops held messages that no longer have a way to go, and their log
+    /// entries: they were never delivered. The closure gets the target
+    /// terminal and the message.
+    private func dropHeld(where isDropped: (UUID, HeldMessage) -> Bool) {
+        var dropped: Set<UUID> = []
         for (target, queue) in held {
-            let kept = queue.filter {
-                liveRoute(from: $0.sourceController, cardID: $0.destination) != nil
+            var kept: [HeldMessage] = []
+            for message in queue {
+                if isDropped(target, message) {
+                    if let id = UUID(uuidString: message.message.id) { dropped.insert(id) }
+                } else {
+                    kept.append(message)
+                }
             }
             held[target] = kept.isEmpty ? nil : kept
         }
+        guard !dropped.isEmpty else { return }
+        peerLog.discard(dropped)
         scheduleExpiry()
+        revision &+= 1
+    }
+
+    private func dropHeld(_ message: HeldMessage) {
+        dropHeld { $1.message.id == message.message.id }
+    }
+
+    /// Drops held messages whose link is gone (removed, or a card that left
+    /// the board). A message on a paused link stays.
+    private func purgeUnroutableHeld() {
+        dropHeld { [self] _, message in route(of: message) == nil }
     }
 
     /// Number of messages waiting for the peer terminal. A count, never a body.
@@ -1390,9 +1490,8 @@ final class CanvasLiveBridge {
                     liveRoute(from: message.sourceController, cardID: message.destination),
                     "The peer did not connect in time. Send the message again.")
             }
-            let kept = queue.filter { current.timeIntervalSince($0.queuedAt) < Self.heldLifetime }
-            held[target] = kept.isEmpty ? nil : kept
         }
+        dropHeld { current.timeIntervalSince($1.queuedAt) >= Self.heldLifetime }
         scheduleExpiry()
         revision &+= 1
     }
@@ -1596,6 +1695,9 @@ final class CanvasLiveBridge {
                 let card = source.board.cards.first(where: { $0.id == other })
             else { return nil }
             let targetID = liveTarget(from: controllerID, cardID: card.id.rawValue.uuidString)
+            // Also for a paused link: the sender sees what waits or expired there.
+            let queueID = messageRoute(from: controllerID, cardID: card.id.rawValue.uuidString)?
+                .target
             let connected = targetID.map { hasLiveEndpoint($0) } ?? false
             let provider =
                 connected
@@ -1610,8 +1712,8 @@ final class CanvasLiveBridge {
                 mention: connected && provider != nil
                     ? CanvasBridgePeer.mention(for: card.title) : nil,
                 linkState: states[edge.id]?.word.lowercased() ?? "related",
-                pending: targetID.map { heldMessageCount(for: $0) },
-                lastDelivery: targetID.flatMap { lastDeliveryProblem[$0] },
+                pending: queueID.map { heldMessageCount(for: $0) },
+                lastDelivery: queueID.flatMap { lastDeliveryProblem[$0] },
                 profile: provider.flatMap(AgentProfileKind.init(rawValue:)).flatMap { kind in
                     let profiles = CanvasAgentProfiles.current
                     return profiles.agentName(
@@ -1679,10 +1781,42 @@ final class CanvasLiveBridge {
         let target: UUID
     }
 
+    /// The route over a link that is not paused.
     private func liveRoute(from controllerID: UUID, cardID: String) -> LiveRoute? {
+        messageRoute(from: controllerID, cardID: cardID) { [self] edge, board in
+            isEnabled(edge.id, in: board)
+        }
+    }
+
+    /// The route of a held message, on the link it was sent on. `nil` when
+    /// that link is gone; it can be paused.
+    private func route(of message: HeldMessage) -> LiveRoute? {
+        messageRoute(from: message.sourceController, cardID: message.destination) { edge, _ in
+            edge.id == message.edge
+        }
+    }
+
+    /// The peers on a paused link whose name gives this mention.
+    private func pausedPeerIDs(for controllerID: UUID, mention: String) -> [String] {
+        guard let source = location(of: controllerID) else { return [] }
+        return source.board.cards.compactMap { card in
+            let id = card.id.rawValue.uuidString
+            guard CanvasBridgePeer.mention(for: card.title) == mention.lowercased(),
+                liveRoute(from: controllerID, cardID: id) == nil,
+                messageRoute(from: controllerID, cardID: id) != nil
+            else { return nil }
+            return id
+        }
+    }
+
+    /// The route over the first message link that `accepts` takes, paused or not.
+    private func messageRoute(
+        from controllerID: UUID, cardID: String,
+        accepts: (CanvasConnection, CanvasBoardState) -> Bool = { _, _ in true }
+    ) -> LiveRoute? {
         guard let source = location(of: controllerID), let uuid = UUID(uuidString: cardID),
             let edge = source.board.connections.first(where: {
-                $0.behavior == .session && isEnabled($0.id, in: source.board)
+                $0.behavior == .session && accepts($0, source.board)
                     && (($0.from == source.card.id && $0.to.rawValue == uuid)
                         || ($0.to == source.card.id && $0.from.rawValue == uuid))
             }),

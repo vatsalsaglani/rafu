@@ -283,6 +283,8 @@ struct CanvasAgentAddNodeTests {
         }
         let lines = try #require(fixture.board.pendingTerminalLines[card])
         #expect(lines.map(\.text) == ["agy"])
+        #expect(
+            fixture.board.cards.first { $0.id == card }?.startedBy == .user(.antigravity))
         // The pane start is the launch record for the `agy` folder-trust watch.
         #expect(lines.first?.startsAntigravity == true)
         for kind in AgentProfileKind.allCases {
@@ -311,6 +313,7 @@ struct CanvasAgentAddNodeTests {
             world.model.addAgentNode(
                 cli: .claudeCode, board: fixture.board, session: fixture.session))
         #expect(fixture.board.pendingTerminalLines[card]?.map(\.text) == ["claude"])
+        #expect(fixture.board.cards.first { $0.id == card }?.startedBy == .user(.claudeCode))
         #expect(
             world.model.assignments.nodeChoice(board: fixture.board.id, card: card, kind: .claude)
                 == .default)
