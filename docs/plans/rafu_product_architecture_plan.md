@@ -359,15 +359,15 @@ The two bundled themes are one identity in two appearances: **indigo-dyed cloth*
 | `ui.elevated` (popover/sheet) | `#1B212D` | |
 | `ui.selection` / `ui.hover` | `#242C3C` / `#1D2431` | |
 | `ui.borderSubtle` / strong | `#262E3E` / `#333D52` | |
-| `ui.textPrimary` / secondary / muted | `#E7EAF2` / `#9AA3B8` / `#67718A` | |
+| `ui.textPrimary` / secondary / muted | `#E7EAF2` / `#9AA3B8` / `#8A93A8` | |
 | `ui.accent` / hover / onAccent | `#E3A857` / `#EDB96F` / `#201709` | Zari gold |
-| `ui.error` / warning / info / success | `#E06C75` / `#D4A24E` / `#82A7F0` / `#7CC08A` | |
+| `ui.error` / warning / info / success | `#E17079` / `#D4A24E` / `#82A7F0` / `#7CC08A` | |
 | `editor.cursor` | `#E3A857` | |
 | `editor.selectionBackground` | `#2C3A55` | Indigo selection |
 | `editor.lineHighlight` | `#1A2030` | |
 | `editor.gutterForeground` / active | `#4B5670` / `#9AA3B8` | |
-| `git.added` / modified / deleted | `#7CC08A` / `#D2B958` / `#E06C75` | |
-| `git.untracked` / ignored / conflict | `#6FAECB` / `#67718A` / `#C678DD` | |
+| `git.added` / modified / deleted | `#7CC08A` / `#D2B958` / `#E17079` | |
+| `git.untracked` / ignored / conflict | `#6FAECB` / `#8A93A8` / `#C678DD` | |
 | `diff.addedBackground` / removedBackground | `#142E1D` / `#331D20` | |
 | `syntax.comment` | `#5F6980` *italic* | |
 | `syntax.string` / escape | `#9FC98F` / `#74BFCB` | |
@@ -389,19 +389,19 @@ The two bundled themes are one identity in two appearances: **indigo-dyed cloth*
 | `ui.elevated` | `#FFFFFF` | |
 | `ui.selection` / `ui.hover` | `#E7E0CE` / `#EFE9DB` | |
 | `ui.borderSubtle` / strong | `#E3DCCB` / `#CFC6B0` | |
-| `ui.textPrimary` / secondary / muted | `#2B2F3A` / `#5D6474` / `#8A90A0` | Indigo-ink text |
-| `ui.accent` / hover / onAccent | `#A2701F` / `#8A5D14` / `#FFF9EE` | Deep zari gold |
-| `ui.error` / warning / info / success | `#B3362E` / `#8F6A10` / `#3557B7` / `#2E7D46` | |
-| `editor.cursor` | `#A2701F` | |
+| `ui.textPrimary` / secondary / muted | `#2B2F3A` / `#494E5B` / `#565C6A` | Indigo-ink text |
+| `ui.accent` / hover / onAccent | `#7A5417` / `#6D4910` / `#FFF9EE` | Deep zari gold |
+| `ui.error` / warning / info / success | `#A7322B` / `#944513` / `#3455B4` / `#26683A` | |
+| `editor.cursor` | `#7A5417` | |
 | `editor.selectionBackground` | `#D8E1F2` | Indigo-tinted |
 | `editor.lineHighlight` | `#F2EDE1` | |
 | `editor.gutterForeground` / active | `#A8ABB6` / `#5D6474` | |
-| `git.added` / modified / deleted | `#2E7D46` / `#8F6A10` / `#B3362E` | |
-| `git.untracked` / ignored / conflict | `#23708A` / `#8A90A0` / `#8B3FA8` | |
+| `git.added` / modified / deleted | `#26683A` / `#75570D` / `#A7322B` | |
+| `git.untracked` / ignored / conflict | `#1F637B` / `#565C6A` / `#843CA0` | |
 | `diff.addedBackground` / removedBackground | `#E3F2E6` / `#FBE6E4` | |
 | `syntax.comment` | `#8C8776` *italic* | Warm greige |
 | `syntax.string` / escape | `#4E7D45` / `#1E7A87` | |
-| `syntax.number` / constant | `#9A5F12` / `#A2701F` | |
+| `syntax.number` / constant | `#9A5F12` / `#7A5417` | |
 | `syntax.keyword` | `#6C4FC4` | Violet ink |
 | `syntax.function` | `#1E7A87` | Teal ink |
 | `syntax.type` | `#3557B7` | Indigo ink |

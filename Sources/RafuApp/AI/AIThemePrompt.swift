@@ -50,10 +50,10 @@ nonisolated enum AIThemePrompt {
             "cardBackground": "#1E2432", "fieldBackground": "#090B10",
             "chipBackground": "#202735", "accentSoft": "#E3A85724",
             "textPrimary": "#E7EAF2",
-            "textSecondary": "#9AA3B8", "textMuted": "#67718A",
+            "textSecondary": "#9AA3B8", "textMuted": "#8A93A8",
             "accent": "#E3A857", "accentHover": "#EDB96F",
             "onAccent": "#201709", "focusRing": "#E3A85766",
-            "error": "#E06C75", "warning": "#E8894A",
+            "error": "#E17079", "warning": "#E8894A",
             "info": "#82A7F0", "success": "#7CC08A",
             "remoteIndicator": "#74BFCB"
           },
@@ -68,13 +68,13 @@ nonisolated enum AIThemePrompt {
             "whitespace": "#2C3547", "rulerBorder": "#262E3E"
           },
           "git": {
-            "added": "#7CC08A", "modified": "#D2B958", "deleted": "#E06C75",
-            "renamed": "#74BFCB", "untracked": "#6FAECB", "ignored": "#67718A",
+            "added": "#7CC08A", "modified": "#D2B958", "deleted": "#E17079",
+            "renamed": "#74BFCB", "untracked": "#6FAECB", "ignored": "#8A93A8",
             "conflict": "#C678DD", "staged": "#7CC08A"
           },
           "diff": {
             "addedBackground": "#142E1D", "removedBackground": "#331D20",
-            "addedGutter": "#7CC08A", "removedGutter": "#E06C75",
+            "addedGutter": "#7CC08A", "removedGutter": "#E17079",
             "addedWordBackground": "#1E4A2C", "removedWordBackground": "#4E2A2E"
           },
           "syntax": {

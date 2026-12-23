@@ -381,7 +381,7 @@ func warningIsDistinctFromAccent() throws {
         #expect(angle >= 10, "\(theme.name) warning \(warning) vs accent \(theme.ui.accent)")
     }
     #expect(RafuThemeCatalog.indigo.ui.warning == "#E8894A")
-    #expect(RafuThemeCatalog.khadi.ui.warning == "#9E4A14")
+    #expect(RafuThemeCatalog.khadi.ui.warning == "#944513")
 }
 
 @Test("Warning text meets 4.5 to 1 on app, elevated and card surfaces (UX Round A)")
