@@ -54,6 +54,7 @@ actor ChatFileTail {
     private var file: ChatFileWatch?
     /// Watches the nearest folder that exists while the file does not.
     private var folder: ChatFileWatch?
+    private var folderPath: String?
     private var hasFailed = false
 
     /// The start offset, or zero after a reset.
@@ -118,8 +119,12 @@ actor ChatFileTail {
         let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {
             guard errno == ENOENT else { return fail() }
-            if folder != nil { return .wait }
-            folder = nearestFolder()
+            // A deeper folder can appear before the watch on its parent starts,
+            // and that watch never fires. So ask again which folder is nearest.
+            let nearest = nearestFolderPath()
+            if folder != nil, nearest == folderPath { return .wait }
+            folder = nearest.flatMap(watch(folder:))
+            folderPath = nearest
             // Look one more time, now that the watch is on.
             return folder == nil ? fail() : .again
         }
@@ -135,15 +140,21 @@ actor ChatFileTail {
         return .again
     }
 
-    private func nearestFolder() -> ChatFileWatch? {
+    private func nearestFolderPath() -> String? {
         var url = URL(filePath: path).deletingLastPathComponent()
         while true {
-            let descriptor = Darwin.open(
-                url.path(percentEncoded: false), O_EVTONLY | O_DIRECTORY | O_CLOEXEC)
-            if descriptor >= 0 { return ChatFileWatch(descriptor: descriptor, signal: signal) }
+            let path = url.path(percentEncoded: false)
+            var status = stat()
+            if stat(path, &status) == 0 { return status.st_mode & S_IFMT == S_IFDIR ? path : nil }
             guard errno == ENOENT, url.pathComponents.count > 1 else { return nil }
             url.deleteLastPathComponent()
         }
+    }
+
+    private func watch(folder path: String) -> ChatFileWatch? {
+        let descriptor = Darwin.open(path, O_EVTONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        return ChatFileWatch(descriptor: descriptor, signal: signal)
     }
 
     private func read(_ file: ChatFileWatch, upTo size: Int64) -> Step {
