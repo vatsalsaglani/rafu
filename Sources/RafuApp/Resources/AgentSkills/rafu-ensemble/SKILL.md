@@ -100,8 +100,10 @@ logged under "Agents" in the Ensemble bar, and undoable by the user.
    is not connected yet, its agent cannot take messages yet, or it refused
    while it starts) and sends it later; do not send it again. A held message
    that waits 5 minutes is dropped and the link shows Failed; `list_connections`
-   then shows `lastDelivery: expired` (and `pending` counts held messages). A
-   paused link or a peer that is not connected is an error that says so.
+   then shows `lastDelivery: expired` (and `pending` counts held messages). On
+   a paused link Rafu holds the message and sends it when the user resumes the
+   link; do not send it again. A peer that is not connected is an error that
+   says so.
    Codex takes a queued message as a new turn when its current turn ends. If
    Codex waits idle at its prompt and does not answer, start it with
    `terminal_send`.
