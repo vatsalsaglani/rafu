@@ -60,6 +60,8 @@ struct WorkspaceStatusBar: View {
 
             GitHubAccountStatusView(session: session)
 
+            LiveActivityStartAgainStatusItem()
+
             AppUpdateStatusItem()
 
             if showsProcessMemory, let sample = memory.sample {

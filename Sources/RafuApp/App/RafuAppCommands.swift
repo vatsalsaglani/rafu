@@ -60,6 +60,7 @@ struct RafuAppCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .appInfo) {
             CheckForUpdatesCommand()
+            LiveActivityStartAgainCommand()
         }
 
         CommandGroup(replacing: .appSettings) {

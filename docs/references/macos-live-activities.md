@@ -136,7 +136,10 @@ the master switch and at least one state are on, starts only while Rafu is
 front (switch turned on, launch with Rafu in front, "Start Again"), and after a
 `visibility` failure retries once on the next
 `NSApplication.didBecomeActiveNotification`, not in a loop. If the retry also
-fails, the Settings text says to use "Start Again".
+fails, the Settings text says to use "Start Again". The status bar button and
+the app menu item ("Start Live Activity Again",
+`LiveActivityStartAgainItem.swift`) use the same rule: they show or are enabled
+only when the activity ended or macOS did not accept it.
 
 **14. A stale LaunchServices registration hides the extension (2026-12-15).**
 The staged Developer ID Rafu Lightning started its activity (Settings said

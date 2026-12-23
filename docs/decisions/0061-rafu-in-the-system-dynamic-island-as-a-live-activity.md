@@ -116,7 +116,8 @@ Buttons with ad-hoc signing:
    list of states is a native list with a switch in each row, drag to reorder, and Move Up and Move Down
    buttons and accessibility actions. On macOS before 27.3 the section is disabled and says "Needs macOS 27.3
    or later." When macOS ends the activity or the user dismisses it, Rafu does not start it again in that app
-   session; Settings shows the status and has "Start Again". At each launch Rafu first ends every activity of
+   session; Settings shows the status and has "Start Again". The status bar of each window and the app menu
+   also offer it, only while there is something to start again. At each launch Rafu first ends every activity of
    its type.
 5. **Code location.** Pure state, settings, resolver and presentation rules are in `RafuWidgetShared`
    (Foundation only) with one gated file for `RafuActivityAttributes`. The `ActivityConfiguration` and its
