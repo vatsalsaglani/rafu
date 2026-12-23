@@ -26,6 +26,9 @@ Bootstrap itself did **not** claim TextKit editing, Tree-sitter, SSH, launcher I
 
 ## Status and sequence
 
+[Ensemble Chat](ensemble-chat.md) is a design proposal from 2026-12-23: a chat
+view of an Ensemble, with a prototype. It does not authorize implementation.
+
 [Workspace Canvas and app cards](workspace-canvas.md) is a planning-only proposal
 from 2026-10-17. It includes terminals, files, local web app previews, and optional
 native macOS window previews. It does not authorize implementation or supersede

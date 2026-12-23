@@ -1,0 +1,265 @@
+# Ensemble Chat
+
+Status: design approved in outline; not started. Saved 2026-12-23.
+
+A chat view of an Ensemble. The same agents, terminals, message links and cards
+as the board, shown as conversations. Prototype with sample data:
+[`../ensemble-chat/prototype.html`](../ensemble-chat/prototype.html) (open it in
+a browser; the striped strip at the top is a mock control, not part of Rafu).
+Useful addresses: `#frame`, `#fill`, `#fillgo`, `#empty`, `#board`, `#theme=khadi`.
+
+## Choices the user made
+
+| Topic | Choice |
+|---|---|
+| Layout | Chat first: one reading column, a panel on the right for cards. |
+| View switch | Board / Chat in the toolbar row of the Ensemble tab. In Chat the drawing tools hide. |
+| Agent list | A rail of agent icons at the left of the conversation. The Ensembles sidebar keeps Nodes. |
+| Agents | One flat list. No "main agent". Each shows who started it. |
+| Routing | A message that names an agent goes directly to it. Other messages go to the open agent, which may delegate. |
+| Subagents | Subagents of the same program show as steps. Only another program or model family gets its own terminal. |
+| Messages between agents | Shown in both conversations, in every direction, with held messages on a paused link. |
+| Terminal | Live. Text typed into it also shows in the chat. |
+| Cards in replies | Native cards from a JSON spec (the json-render path). |
+| Icons and buttons | Rafu's four agent SVG icons, one colour. Secondary buttons are icons with tooltips. |
+| Add (`+`) | In the toolbar and the rail: agents only. In the right panel: Note, File, Image, Web App, Frame, Diagram. Terminals and shells stay on the board. |
+| Right panel | Resizable by dragging its edge; also a full size. |
+| Frames | The user can make a frame, draw in it, or ask an agent to fill it. Agents make diagrams only. |
+| Diagrams on request | An agent asked in chat to build a diagram uses the Rafu board tools, as in a terminal today. The chat shows the result as a card with Open and Undo. |
+| Empty Ensemble | "Start the first agent": program, model, effort, first instruction. |
+| Themes | Indigo and Khadi (corrected for contrast), plus three new ones: Moss, Slate, Chalk. |
+| Chat history | Read live from the session files. Message text stays in memory, with a size limit, and is never logged. SQLite (the macOS library) holds only an index: session files for each agent, read position, unread marks. No message text on disk. |
+| Attachments | Images and any other files, several at once, by paste or drop. The chat sends their paths with a request to read them. |
+| First release | All four programs, frames, the three new themes, attachments. |
+
+## Not decided
+
+- Whether `+` starts an agent at once (proposed: yes, options behind a second button).
+- Which view a new Ensemble opens in (proposed: the current one).
+- The shortcut for the view switch (proposed: Control-Command-B).
+- Whether an agent adds beside the user's own drawing in a frame (proposed: yes, and never changes it).
+- The name "Frame" in the `+` list.
+
+## Effort and lanes
+
+From a read-only review of the code on 2026-12-23. Sizes are relative (S, M, L).
+CLI behaviour marked "spike" is not verified and must be captured first.
+
+### Is it only UX and UI work?
+
+No. Transport, approvals, agent start, cards and the live terminal exist. The
+chat content does not exist as a live feed:
+
+- Agent History reads a transcript once; nothing follows it
+  (`Sources/RafuCore/AgentHistory/`).
+- Hooks keep only a short preview of the last reply
+  (`Sources/RafuCore/AgentTracking/AgentHookEvent.swift`).
+- The message bridge does not keep message text
+  (`Sources/RafuApp/Canvas/Integration/CanvasLiveBridge.swift`).
+
+### What exists, by program
+
+| Chat item | Claude Code | Codex | Antigravity | Grok Build |
+|---|---|---|---|---|
+| Reply text, steps, thinking | Parser, not live | Parser, not live | Parser, not live | Weak transcript |
+| Approvals in Rafu | Answerable | Answerable | Folder trust only | Some; no plain Deny |
+| Send a message | Typed line | Typed line or queue | Typed line | Typed line when idle |
+| Task list, context percent | Missing | Missing | Missing | Missing |
+
+Also missing: a log of messages between agents, a record of who started an agent,
+drawing in a frame outside the board, an empty frame, filling an existing frame,
+and the view switch. A send on a paused link is refused today, so "held on a
+paused link" is a behaviour change. A new bundled theme needs a JSON file, an
+enum case and loader in `RafuTheme.swift`, a check in `script/build_and_run.sh`
+and the contrast test arguments.
+
+### Spikes first (real sessions on the user's Mac)
+
+| Spike | Unblocks | If it fails |
+|---|---|---|
+| When each line appears in a transcript during a turn | Transcript as the source of chat content | That program shows the reply only at turn end, as a short preview |
+| Whether Grok Build writes a transcript for each session | Grok Build in the chat | State and live terminal only |
+| Session identity for Claude Code across `/clear`, resume, compaction | Chat without a hook Connect | Chat needs connected hooks |
+| A line typed into a busy agent of each program | Composer behaviour | Rafu holds the message until the turn ends |
+| Task-list and token lines in each transcript | Task strip and context figure | No task strip; tokens without a percent |
+| How a received Ensemble message shows in a transcript | Removing double entries | Messages show twice |
+| A second viewport of one board, clipped to a frame (code only) | Drawing in the panel | A frame opens on the board |
+
+### Spike results, 2026-12-23
+
+Real sessions on the user's Mac: Claude Code 2.1.356 (Sonnet), codex-cli 0.178.0,
+agy 1.6.3, grok 2.0.21. One harmless run each. Only the test sessions were read.
+
+| Question | Claude Code | Codex | Antigravity | Grok Build |
+|---|---|---|---|---|
+| Session file | `~/.claude/projects/<folder>/<id>.jsonl` | `~/.codex/sessions/Y/M/D/rollout-*.jsonl` | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript_full.jsonl` | `~/.grok/agent-host/projects/<folder>/agent-transcripts/<id>/<id>.jsonl` |
+| Written during a turn | Yes, block by block | Yes, item by item | Yes, step by step | Yes |
+| Line typed during a command | Same turn; the command moved to the background | Same turn | Not tested: the command was already in the background | Held until the turn ended, recorded about 40 s later |
+| Line typed while it wrote text | Not tested | Not tested | Held until the turn ended | Not tested |
+| Image given as a path with a space | Read; image in the file | Read; image in the file | Read; image in the file | Read; only the read call in the file |
+| Thinking text | Blocks are empty | None seen | Present | Mixed into reply text, not marked |
+| Task list | No task tool in this session | No plan tool found | `update_steps` | `TodoWrite` |
+| Context figure | Tokens, no window size seen | Tokens, window size, weekly limit | Tokens, no window size seen | None |
+| Tool results, times | Yes | Yes | Yes | No results; no time field |
+
+What follows for the design:
+
+- A session file can feed the chat for all four programs.
+- Replies arrive as whole blocks. No word-by-word text: a 900-word story from
+  Antigravity was one line, written at the end.
+- The chat must show its own "waiting" entry for a sent message. Only Claude Code
+  records that a line is queued.
+- Thinking and the task list cannot be promised for every program.
+- Images: the composer saves a pasted or dropped image to a file and sends the
+  path. All four read such a path, also outside the workspace.
+- Rafu's history reader must find Grok Build files under `agent-host/`. The
+  location list already names that folder; the live reader must use it.
+
+### Second spike, 2026-12-23: `/clear`, resume, compaction, messages
+
+Same Mac. Claude Code (2.1.357) and Codex (0.180.0) had updated themselves by the
+resume step. The first lines typed after `codex resume` were not recorded; a later
+start worked. The cause is not established.
+
+| Question | Claude Code | Codex | Antigravity | Grok Build |
+|---|---|---|---|---|
+| After `/clear` | New file, new session id; a `derived-from` record names the old id | New file, new id; the old id is not in it | New folder, new id; the old id is not in it | New folder, new id; the old id is not in it |
+| Resume | Same file, same id, lines appended | Same file, same id, lines appended | Same conversation, lines appended (third spike) | Same id, lines appended (third spike) |
+| Compaction (`/compact`) | Same file; `compact_boundary` record and a summary as a user line | Same file; `compacted` record | Not tested | Not tested |
+| Message from another agent | User line marked `isMeta`, `origin` = channel `rafu` | User line that starts "Ensemble message from" | Result of the `receive_messages` tool | The `receive_messages` call only; the message text is not in the file |
+
+What follows:
+
+- The live reader must follow a change of session id after `/clear`. It cannot
+  read the link from the file for three of the four programs. It needs the
+  program's hook, or must watch the session folder for a new file from the same
+  terminal. Which of the two works for each program is not yet tested.
+- The reader must label an agent message by these four forms, and must not show
+  it as the user's own text. For Grok Build the incoming text comes from the bridge log.
+- After compaction the old lines stay in the file. The chat must not show the
+  summary as a user message.
+
+### Third spike, 2026-12-23: Antigravity and Grok Build sessions
+
+The running process shows which session it holds, also after `/clear`:
+
+- **Antigravity:** the process keeps `conversations/<id>.db` open (`lsof`). After
+  `/clear` it held both the old and the new one; the newest is current.
+- **Grok Build:** `~/.grok/active_sessions.json` lists `pid`, `session_id` and
+  `opened_at`. After `/clear` the same pid had two entries; the newest
+  `opened_at` is current.
+
+So Rafu can link a terminal to its session by the agent's process id, with no
+hook. Hooks of both programs also send a session id (code reading, not tested).
+Resume (`agy --conversation=<id>`, `grok --resume <id>`) keeps the id.
+
+Grok Build writes a turn to its file when the first reply block is ready, not
+when the line is sent (about 8 s in one run). Once, after `/clear`, the file
+stayed empty for about 50 s and only the first of two typed lines was in it. The
+cause is not established. The chat must show a sent message before the file
+does, and must cope with a line that the program never records.
+
+Still not tested: the same process-id link for Claude Code and Codex, and
+Antigravity and Grok Build compaction.
+
+### Frame in the side panel (code reading)
+
+Feasible, size L. A second copy of the board view does not work: viewport,
+selection, drawing tool, undo and the live-content owner live on the board
+object. The design is to move the board surface into its own view that takes a
+viewport from its host, filtered and clipped to one frame, with tools keyed by
+presenter. A frame's members are an explicit list, an empty frame is valid in
+the model, and adding members after creation does not exist yet
+(`addFrameMembers` and a `frame_id` argument for the agent tools are new).
+The risk that only a prototype settles: the 29 direct reads of the board
+viewport, key handling between two surfaces, and drawing performance.
+
+### Frame prototype result, 2026-12-23
+
+Branch `worktree-agent-a02df02b75800782c` (throwaway, not merged). One frame draws
+in a second surface 420 pt wide with its own viewport and the Pen tool. 16
+viewport reads changed. Checked by tests and an offscreen render only; no stroke
+was drawn by hand.
+
+The real lane must fix:
+
+- A stroke and its frame membership are two edits, so undo takes two steps.
+- Selection and edit requests are shared: a stroke in the panel becomes the board
+  selection, and a board shape's label editor can open in the panel.
+- The link-delete key monitor does not check focus: Delete in the panel can
+  delete a link that is selected on the board.
+- A note in edit mode on the board can take the focus back.
+- Panel state must be per surface, not per board id.
+
+A board holds at most 100 cards. Debug, offscreen, 100 cards: board pan 12.6 ms
+median with the panel closed, 14.2 ms open. This does not prove smooth drawing.
+
+Hand test by the user, 2026-12-23 (screen recording, debug build): drawing feels
+smooth; strokes show on the board at once; a stroke past the border grows the
+frame and the board view does not move. The status bar memory figure rose from
+about 177 MB to 273 MB during the session; measure it in the real lane against
+the idle budget. Links changed their route around new strokes; whether the board
+does this without the panel is not checked. Scroll, pinch, undo and keys were not
+checked from the recording.
+
+The user also confirmed: scroll, pinch zoom and undo work in the pane. Redo
+(Command-Shift-Z) does not work there; the cause is not checked. Add it to the
+fix list above. The user approved the fan-out of all lanes on 2026-12-23.
+
+Frames stays size L, in two parts: (1, M) panel with drawing tools, one-step
+undo, state per surface, key fix; (2, M) select, move and edit in the panel,
+empty frame, agent fill tool. Part 1 can ship alone.
+
+### Lanes
+
+Land first (coordinator, one Opus implementor): a provider-neutral chat event
+model and source protocol with capability flags in `Sources/RafuCore/EnsembleChat/`,
+the Board/Chat value on the Ensemble tab, and the two decision records below.
+
+| Lane | Delivers | Needs | Size | Model |
+|---|---|---|---|---|
+| Attachments | Paste or drop files and images in the composer; bounded storage and clean-up; send the paths | Chat interface, live feed | S | Sonnet |
+| Live feed | Bounded, incremental events for each terminal; SQLite index | Contract, first three spikes | L | Opus |
+| Chat interface | Rail, column, composer, routing, steps, approvals, empty state (on fixture data) | Contract | L | Opus |
+| Bridge log and send | Message log, hold on pause, user send, creator records | Contract, busy-agent spike | M | Opus |
+| Side panel | Cards and terminal in a resizable panel | Contract | M | Opus |
+| View switch | Toolbar switch, hidden tools, menu and key | Contract | S | Sonnet |
+| Themes | Moss, Slate, Chalk | Nothing | S | Sonnet |
+| Cards in replies, task strip, context | Second round | Live feed, Chat interface | M | Opus |
+| Frames | Frame in the panel, fill tool | Frame spike | L | Opus |
+
+Live feed, bridge log and side panel need both test modes.
+
+### First release
+
+Decided by the user on 2026-12-23.
+
+- Claude Code, Codex, Antigravity and Grok Build.
+- View switch, agent rail, replies and steps, composer with `@name`, approvals,
+  messages between agents, live terminal, resizable right panel with cards.
+- Frames: make, draw, and ask an agent to fill one.
+- Moss, Slate and Chalk.
+- Attachments: paste or drop any mix of files and images. The composer sends one
+  message that asks the agent to read the listed paths. A pasted picture with no
+  file is saved first (bounded storage, cleaned up).
+
+Later: cards in replies, task strip, context figures.
+
+Checks still open inside the first release:
+
+- Frames are size L. The frame prototype runs first; it can change the date.
+- Antigravity and Grok Build: resume and the session link after `/clear` work by
+  process id (third spike). Grok Build can be late to write its file.
+- Attachments: only one PNG path was tested in each program. Test PDF and other
+  types, several paths in one message, and a long list of paths.
+
+### Decisions and risks
+
+- **Privacy rules change.** Chat reads transcripts live and keeps message text in
+  memory only, bounded, never logged; the SQLite index has no message text. The
+  user accepted this on 2026-12-23. Two decision records.
+- **Hooks.** Chat for Claude Code may need the user to connect hooks.
+- **Weaker programs.** Antigravity and Grok Build may show less than the others.
+- **Version drift.** Each transcript format is private to its program and can
+  change with an update.
+- **Memory.** Each conversation needs a hard item limit to stay in the idle budget.
