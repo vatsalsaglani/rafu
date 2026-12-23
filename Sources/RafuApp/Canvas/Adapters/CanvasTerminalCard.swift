@@ -3,11 +3,14 @@ import SwiftUI
 /// Who shows a running terminal's one SwiftTerm view now (ADR 0025 lease).
 /// `.editorTab` is only when no board holds the lease and the group's editor
 /// tab is the selected tab of an editor group (after Transfer Here).
+/// `.chatPanel`: this board holds the lease and the panel of Ensemble Chat
+/// presents the board, so the view is in the panel and not on a card.
 nonisolated enum CanvasTerminalLeaseHolder: Equatable, Sendable {
     case none
     case thisBoard
     case otherBoard
     case editorTab
+    case chatPanel
 }
 
 /// Which block a terminal card's body shows. The lease follows the card: a
@@ -34,7 +37,7 @@ nonisolated enum CanvasTerminalCardBlock: Equatable, Sendable {
         switch holder {
         case .thisBoard: return boardCanPresent ? .live : .heldElsewhere(.thisBoard)
         case .none: return boardCanPresent ? .claim : .heldElsewhere(.none)
-        case .otherBoard, .editorTab: return .heldElsewhere(holder)
+        case .otherBoard, .editorTab, .chatPanel: return .heldElsewhere(holder)
         }
     }
 }
@@ -86,7 +89,8 @@ struct CanvasTerminalCard: View {
             let controller = session.terminal.terminalController(for: pane.id)
             let block = CanvasTerminalCardBlock.decide(
                 isRunning: controller != nil,
-                holder: session.canvasTerminalLeaseHolder(id, board: board.id),
+                holder: session.canvasTerminalLeaseHolder(
+                    id, board: board.id, presentationID: presentationID),
                 boardCanPresent: boardCanPresent)
             VStack(spacing: 0) {
                 if pane.status == .exited, pane.runtimeKind == .ordinaryShell {
@@ -179,6 +183,16 @@ struct CanvasTerminalCard: View {
         } == true
     }
 
+    /// The chat panel of another view presents this board. The user can take
+    /// the presentation back here.
+    private var chatPanelPresents: Bool {
+        guard let resources = session.canvasResources[board.id], let presentationID else {
+            return false
+        }
+        return resources.isWindowAvailable
+            && resources.standing(of: presentationID) == .other(.chatPanel)
+    }
+
     /// A running terminal that another surface shows. "Show Here" moves the
     /// one view to this card; the other surface then shows its own notice.
     private func heldElsewhereBlock(_ holder: CanvasTerminalLeaseHolder, id: TerminalGroupID)
@@ -188,8 +202,11 @@ struct CanvasTerminalCard: View {
             Text(Self.heldElsewhereMessage(holder)).font(.caption)
                 .foregroundStyle(theme.palette.textSecondary)
                 .multilineTextAlignment(.center)
-            if boardCanPresent {
+            if boardCanPresent || chatPanelPresents {
                 Button("Show Here") {
+                    if chatPanelPresents, let presentationID {
+                        session.canvasResources[board.id]?.present(owner: presentationID)
+                    }
                     session.canvasTerminalOwners[id] = board.id
                     focus(id)
                 }
@@ -204,6 +221,7 @@ struct CanvasTerminalCard: View {
         switch holder {
         case .editorTab: "This terminal is shown in an editor tab."
         case .otherBoard: "This terminal is shown on another Ensemble."
+        case .chatPanel: "This terminal is shown in the chat panel."
         case .none, .thisBoard: "This terminal is shown in another view."
         }
     }
@@ -363,7 +381,7 @@ extension WorkspaceSession {
             let pane = terminal.terminalGroup(groupID)?.panes.first,
             pane.status == .stopped, pane.startAvailability == .available
         else { return }
-        let permits = canvasResources[boardID]?.permitsLiveContent == true
+        let permits = canvasResources[boardID]?.hostsBoardCards == true
         if permits { claimCanvasTerminalLease(groupID, for: boardID) }
         let mode = CanvasTerminalAddStart.mode(
             permitsLiveContent: permits,
@@ -420,12 +438,19 @@ extension WorkspaceSession {
         startCanvasTerminalCard(cardID, on: boardID)
     }
 
-    /// Who shows `groupID`'s terminal view now, seen from `board`.
-    func canvasTerminalLeaseHolder(_ groupID: TerminalGroupID, board: CanvasID)
-        -> CanvasTerminalLeaseHolder
-    {
+    /// Who shows `groupID`'s terminal view now, seen from `board`. The view
+    /// that presents the board gives its `presentationID`, so the chat panel
+    /// sees its own lease as `.thisBoard`.
+    func canvasTerminalLeaseHolder(
+        _ groupID: TerminalGroupID, board: CanvasID, presentationID: UUID? = nil
+    ) -> CanvasTerminalLeaseHolder {
         if let owner = canvasTerminalOwners[groupID] {
-            return owner == board ? .thisBoard : .otherBoard
+            guard owner == board else { return .otherBoard }
+            guard let resources = canvasResources[board], resources.isPresented,
+                resources.presenter == .chatPanel,
+                !resources.canPresent(owner: presentationID)
+            else { return .thisBoard }
+            return .chatPanel
         }
         let resource = EditorTabResource.terminalGroup(groupID: groupID)
         let shownInTab = editorLayout.groupIDs.contains { editorGroupID in

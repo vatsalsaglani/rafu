@@ -2,6 +2,21 @@ import AppKit
 import Observation
 import SwiftUI
 
+/// Which kind of view presents a board's live content.
+nonisolated enum CanvasPresenter: Equatable, Sendable {
+    /// A board view: it mounts every card, so it can show any terminal.
+    case board
+    /// The panel at the right of Ensemble Chat: it mounts one card at a time.
+    case chatPanel
+}
+
+/// Who presents a board's live content, seen from one view.
+nonisolated enum CanvasPresenterStanding: Equatable, Sendable {
+    case mine
+    case free
+    case other(CanvasPresenter)
+}
+
 /// Resource owners are window scoped and excluded from document persistence.
 /// Native text and views stay here; the board exposes only small metadata.
 @Observable
@@ -9,6 +24,7 @@ final class CanvasBoardResources {
     @ObservationIgnored weak var session: WorkspaceSession?
     @ObservationIgnored weak var board: CanvasBoardState?
     private var owner: UUID?
+    private(set) var presenter = CanvasPresenter.board
     @ObservationIgnored private var notes: [CanvasCardID: CanvasNoteBuffer] = [:]
     @ObservationIgnored private(set) var webs: [CanvasCardID: CanvasWebPreviewController] = [:]
     /// Cards the user switched away from their default Markdown face. View
@@ -20,6 +36,9 @@ final class CanvasBoardResources {
     @ObservationIgnored let remoteImages: RemoteImageProvider
     var isPresented: Bool { owner != nil }
     var permitsLiveContent: Bool { isPresented && isWindowAvailable }
+    /// A visible board view can mount any card now. False while the chat panel
+    /// presents: a request to start "in the card" would then find no card.
+    var hostsBoardCards: Bool { permitsLiveContent && presenter == .board }
 
     init(board: CanvasBoardState, session: WorkspaceSession) {
         self.board = board
@@ -28,7 +47,16 @@ final class CanvasBoardResources {
         board.stopLiveContent = { [weak self] in self?.leaveInteractiveContent() }
     }
     func canPresent(owner: UUID?) -> Bool { owner != nil && self.owner == owner }
-    func present(owner: UUID) { self.owner = owner }
+    /// The newest call wins. The view that loses the presentation shows a
+    /// notice, so one note or terminal never has two live views.
+    func present(owner: UUID, as presenter: CanvasPresenter = .board) {
+        self.owner = owner
+        self.presenter = presenter
+    }
+    func standing(of owner: UUID) -> CanvasPresenterStanding {
+        guard let current = self.owner else { return .free }
+        return current == owner ? .mine : .other(presenter)
+    }
     func hide(owner: UUID) {
         Task { [weak self] in
             await Task.yield()

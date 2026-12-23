@@ -317,11 +317,12 @@ enum CanvasTerminalStarter {
 
     /// True when a mounted card can start the node and show its view: the board
     /// is the visible tab and its window is not hidden. Otherwise no card view
-    /// exists to consume a start request.
+    /// exists to consume a start request. The chat panel mounts only one card,
+    /// so it does not count.
     private static func canHostView(_ board: CanvasBoardState, _ session: WorkspaceSession)
         -> Bool
     {
-        session.canvasResources[board.id]?.permitsLiveContent == true
+        session.canvasResources[board.id]?.hostsBoardCards == true
     }
 
     /// Starts the pane without a card: the terminal view is created but not
