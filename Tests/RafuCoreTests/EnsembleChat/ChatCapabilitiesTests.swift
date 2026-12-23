@@ -13,7 +13,7 @@ struct ChatCapabilitiesTests {
                 == ChatCapabilities(
                     hasTimestamps: .yes, hasToolResults: .yes, thinking: .emptyBlocks,
                     taskList: .unverified, contextWindow: .tokensOnly, recordsQueuedLine: .yes,
-                    sessionLinkAfterClear: .recordInFile, compactionRecord: .yes,
+                    sessionLinkAfterClear: .unverified, compactionRecord: .yes,
                     peerMessageForm: .channelUserLine, imageInFile: .yes))
     }
 
