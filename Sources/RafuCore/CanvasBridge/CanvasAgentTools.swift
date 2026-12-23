@@ -1679,7 +1679,7 @@ public nonisolated enum CanvasAgentToolCatalog {
             )
         case .linkSetState:
             return (
-                "Set a message link Live (messages pass) or Paused (nothing passes).",
+                "Set a message link Live (messages pass) or Paused (new messages wait for Live).",
                 schema(
                     [
                         "edge_id": property("string", "A message edge ID."),
