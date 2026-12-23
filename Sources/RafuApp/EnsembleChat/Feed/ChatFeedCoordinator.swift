@@ -1,0 +1,307 @@
+import Foundation
+import RafuCore
+
+/// A source that knows how far it read its file.
+nonisolated protocol ChatSourcePosition {
+    var readOffset: Int64 { get }
+}
+
+extension ChatFileSource: ChatSourcePosition {}
+
+/// The parts of a feed that a test replaces.
+struct ChatFeedParts {
+    var finder: any ChatSessionFinding
+    var agentProcesses: @Sendable (Int32, ChatProgram) async -> [Int32] = {
+        await ChatAgentProcesses.find(shellProcessID: $0, program: $1)
+    }
+    var sources: any ChatSourceMaking = ChatFileSourceFactory()
+    /// The chat also works when the index cannot be used.
+    var store: (any ChatIndexStore)?
+    var now: @MainActor () -> Date = { Date() }
+    var retryDelay: @Sendable (Int) -> Duration = { .seconds(min(2 << min($0, 4), 30)) }
+    var saveInterval: Duration = .seconds(1)
+}
+
+/// Keeps one conversation on the current session of its agent.
+///
+/// It looks for the session when the terminal signal changes and when the file
+/// is replaced. While it does not know the session, or the program has not
+/// written the file, it looks again after a growing delay.
+@MainActor
+final class ChatFeedCoordinator {
+    /// How long an agent can run with no known session before the chat says so.
+    /// Grok Build's file was once late by about 50 seconds.
+    static let sessionGrace: TimeInterval = 90
+
+    let model: ChatConversationModel
+    private let board: CanvasID
+    private let card: CanvasCardID
+    private let parts: ChatFeedParts
+
+    private(set) var session: ChatSessionRef?
+    private var signal: ChatTerminalSignal?
+    private var agentProcessID: Int32?
+    private var isStopped = false
+
+    private var search: Task<Void, Never>?
+    private var searchesAgain = false
+    private var retry: Task<Void, Never>?
+    private var attempt = 0
+    private var unknownSince: Date?
+
+    private var feed: Task<Void, Never>?
+    private var hasFeedEnded = false
+    /// The size of the file when the feed started. Lines before it are old.
+    private var oldBytes: Int64 = 0
+
+    /// The index rows of this card, by session id.
+    private var rows: [String: ChatIndexSession] = [:]
+    private var hasLoadedIndex = false
+    /// How far each session was read since the app started.
+    private var offsets: [String: Int64] = [:]
+    private var changedRows: Set<String> = []
+    private var hasMarkChanged = false
+    private var save: Task<Void, Never>?
+
+    init(
+        board: CanvasID, card: CanvasCardID, parts: ChatFeedParts,
+        limits: ChatConversationLimits = ChatConversationLimits()
+    ) {
+        self.board = board
+        self.card = card
+        self.parts = parts
+        model = ChatConversationModel(limits: limits, now: parts.now)
+        model.onReadStateChange = { [weak self] in
+            self?.hasMarkChanged = true
+            self?.scheduleSave()
+        }
+    }
+
+    /// Nil when the card has no terminal. The conversation then stays as it is.
+    func update(_ signal: ChatTerminalSignal?) {
+        guard !isStopped, signal != self.signal else { return }
+        self.signal = signal
+        attempt = 0
+        retry?.cancel()
+        guard signal?.shellProcessID != nil, signal?.program != nil else {
+            unknownSince = nil
+            if session == nil { model.show(nil) }
+            return
+        }
+        findSession()
+    }
+
+    func stop() {
+        isStopped = true
+        search?.cancel()
+        retry?.cancel()
+        feed?.cancel()
+        model.stop()
+    }
+
+    // MARK: The session
+
+    private func findSession() {
+        guard !isStopped else { return }
+        guard search == nil else {
+            searchesAgain = true
+            return
+        }
+        search = Task {
+            repeat {
+                searchesAgain = false
+                await findSessionOnce()
+            } while searchesAgain && !isStopped
+            search = nil
+        }
+    }
+
+    private func findSessionOnce() async {
+        guard let signal, let shell = signal.shellProcessID, let program = signal.program else {
+            return
+        }
+        if let session, !hasFeedEnded, session.program == program,
+            session.sessionID == signal.knownSessionID
+        {
+            return
+        }
+        let processes = await parts.agentProcesses(shell, program)
+        let result = await parts.finder.find(
+            program, agentProcessIDs: processes, sessionID: signal.knownSessionID)
+        // The terminal can be another one now. Its change asked for a new search.
+        guard !isStopped, self.signal?.controllerID == signal.controllerID,
+            self.signal?.generation == signal.generation, self.signal?.program == program
+        else { return }
+
+        switch result {
+        case .found(let found):
+            unknownSince = nil
+            retry?.cancel()
+            if found != session {
+                await follow(found, processID: processes.first)
+            } else if hasFeedEnded {
+                await startFeed(found)
+            }
+        case .fileMissing:
+            unknownSince = nil
+            if session == nil { model.show(nil) }
+            scheduleRetry()
+        case .unknown:
+            // An agent between two sessions keeps the conversation it had.
+            guard session == nil else { return }
+            if signal.hooksAreMissing {
+                model.show(.claudeCodeHooksNotConnected)
+                return
+            }
+            let since = unknownSince ?? parts.now()
+            unknownSince = since
+            let isLate = parts.now().timeIntervalSince(since) >= Self.sessionGrace
+            model.show(isLate ? .sessionNotFound : nil)
+            scheduleRetry()
+        }
+    }
+
+    private func scheduleRetry() {
+        retry?.cancel()
+        let delay = parts.retryDelay(attempt)
+        attempt += 1
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: delay, tolerance: delay / 4)
+            guard !Task.isCancelled else { return }
+            self?.findSession()
+        }
+    }
+
+    private func follow(_ new: ChatSessionRef, processID: Int32?) async {
+        feed?.cancel()
+        await loadIndex()
+        guard !isStopped else { return }
+
+        let previous = session
+        let change: ChatSessionChange =
+            if previous?.sessionID != new.sessionID, rows[new.sessionID] != nil {
+                .resumed
+            } else if previous?.program == new.program, processID != nil,
+                processID == agentProcessID
+            {
+                // The new file does not name the old session.
+                .cleared(previous: nil)
+            } else {
+                .started
+            }
+        let time = parts.now()
+        if let previous, previous.sessionID != new.sessionID {
+            rows[previous.sessionID]?.supersededBy = new.sessionID
+            changedRows.insert(previous.sessionID)
+        }
+        if let previous, previous.sessionID == new.sessionID {
+            // The same session in another file: read that file from the start.
+            offsets[new.sessionID] = nil
+            session = new
+            model.apply(.reset)
+        } else {
+            session = new
+            model.apply(.sessionChanged(new, change))
+        }
+        agentProcessID = processID
+        rows[new.sessionID] = ChatIndexSession(
+            boardID: board.rawValue, cardID: card.rawValue, program: new.program,
+            sessionID: new.sessionID, filePath: new.fileURL.path(percentEncoded: false),
+            readOffset: offsets[new.sessionID] ?? 0, fileSize: 0, modifiedAt: time,
+            firstSeenAt: rows[new.sessionID]?.firstSeenAt ?? time, lastSeenAt: time)
+        changedRows.insert(new.sessionID)
+        await startFeed(new)
+        scheduleSave()
+    }
+
+    // MARK: The feed
+
+    private func startFeed(_ session: ChatSessionRef) async {
+        feed?.cancel()
+        oldBytes = await Self.stamp(session.fileURL)?.size ?? 0
+        guard !isStopped, self.session == session else { return }
+        hasFeedEnded = false
+        // A session that comes back in this run continues after its last line.
+        let source = parts.sources.source(
+            for: session, startOffset: offsets[session.sessionID] ?? 0)
+        model.capabilities = source.capabilities
+        feed = Task { [weak self] in
+            for await update in source.updates() {
+                // `stop()` and a new feed cancel on this actor, so an update of
+                // an old session never passes here.
+                guard !Task.isCancelled else { return }
+                self?.receive(update, from: source, of: session)
+            }
+            if !Task.isCancelled { self?.hasFeedEnded = true }
+        }
+    }
+
+    private func receive(
+        _ update: ChatSourceUpdate, from source: any ChatSource, of session: ChatSessionRef
+    ) {
+        let offset = (source as? any ChatSourcePosition)?.readOffset
+        model.apply(update, isOld: offset.map { $0 <= oldBytes } ?? false)
+        if let offset {
+            offsets[session.sessionID] = offset
+            rows[session.sessionID]?.readOffset = offset
+            changedRows.insert(session.sessionID)
+            scheduleSave()
+        }
+        if update == .reset { findSession() }
+    }
+
+    // MARK: The index
+
+    private func loadIndex() async {
+        guard !hasLoadedIndex else { return }
+        hasLoadedIndex = true
+        guard let store = parts.store else { return }
+        let saved = try? await store.sessions(boardID: board.rawValue, cardID: card.rawValue)
+        for row in saved ?? [] { rows[row.sessionID] = row }
+        if let mark = try? await store.readMark(boardID: board.rawValue, cardID: card.rawValue) {
+            model.restore(.init(sessionID: mark.sessionID, line: mark.lastReadOrdinal))
+        }
+    }
+
+    /// One save at a time, and at most one for each interval.
+    private func scheduleSave() {
+        guard parts.store != nil, hasLoadedIndex, save == nil else { return }
+        save = Task {
+            while !changedRows.isEmpty || hasMarkChanged {
+                await saveChanges()
+                try? await Task.sleep(for: parts.saveInterval)
+            }
+            save = nil
+        }
+    }
+
+    private func saveChanges() async {
+        guard let store = parts.store else { return }
+        let changed = changedRows
+        changedRows = []
+        for id in changed {
+            guard let path = rows[id]?.filePath else { continue }
+            let stamp = await Self.stamp(URL(filePath: path))
+            guard var row = rows[id] else { continue }
+            if let stamp {
+                row.fileSize = stamp.size
+                row.modifiedAt = stamp.modifiedAt
+            }
+            row.lastSeenAt = parts.now()
+            rows[id] = row
+            try? await store.save(row)
+        }
+        guard hasMarkChanged else { return }
+        hasMarkChanged = false
+        guard let point = model.readPoint else { return }
+        try? await store.save(
+            ChatIndexReadMark(
+                boardID: board.rawValue, cardID: card.rawValue, sessionID: point.sessionID,
+                lastReadOrdinal: point.line, unreadCount: model.unreadCount))
+    }
+
+    @concurrent
+    private nonisolated static func stamp(_ url: URL) async -> ChatFileStamp? {
+        ChatFileStamp.read(url)
+    }
+}
