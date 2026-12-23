@@ -133,7 +133,8 @@ public struct ChatCapabilities: Equatable, Sendable {
                 recordsQueuedLine: .no,
                 sessionLinkAfterClear: .processID,
                 compactionRecord: .unverified,
-                peerMessageForm: .receiveToolResult,
+                // The file has the `receive_messages` call, not the message text.
+                peerMessageForm: .bridgeLog,
                 imageInFile: .no)
         }
     }

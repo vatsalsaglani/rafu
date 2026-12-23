@@ -48,7 +48,7 @@ struct ChatCapabilitiesTests {
                     hasTimestamps: .no, hasToolResults: .no, thinking: .mixedIntoReply,
                     taskList: .yes, contextWindow: .notRecorded, recordsQueuedLine: .no,
                     sessionLinkAfterClear: .processID, compactionRecord: .unverified,
-                    peerMessageForm: .receiveToolResult, imageInFile: .no))
+                    peerMessageForm: .bridgeLog, imageInFile: .no))
     }
 
     @Test("Each program maps to one history provider and one hook provider, and back")
