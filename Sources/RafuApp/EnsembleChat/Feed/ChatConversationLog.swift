@@ -1,0 +1,184 @@
+import Foundation
+import RafuCore
+
+/// The two hard limits of one conversation in memory.
+nonisolated struct ChatConversationLimits: Equatable, Sendable {
+    var items = 2_000
+    var bytes = 4 << 20
+}
+
+/// The events of one agent, across its sessions, in the order Rafu read them.
+/// `content(with:)` joins them with the messages of the bridge log.
+nonisolated struct ChatConversationLog {
+    struct Content {
+        var events: [ChatEvent] = []
+        var droppedCount = 0
+    }
+
+    private struct Item {
+        var event: ChatEvent
+        /// Where a bridge message goes. Nil when the time is not known: such an
+        /// item stays with the item before it.
+        let date: Date?
+        var isUnread: Bool
+    }
+
+    private struct Call: Hashable {
+        let sessionID: String
+        let callID: String
+    }
+
+    private struct PeerKey: Hashable {
+        let direction: ChatPeerMessage.Direction
+        let name: String
+        let text: String
+
+        /// The readers give the `@mention`, or the peer id when there is none.
+        /// The peer id is the id of the card.
+        init(_ message: ChatPeerMessage, name: String? = nil) {
+            let name = (name ?? message.peerName).lowercased()
+            direction = message.direction
+            self.name = name.hasPrefix("@") ? String(name.dropFirst()) : name
+            text = ChatPeerText.comparable(message.text)
+        }
+    }
+
+    /// The space between two file items, for the bridge messages in between.
+    private static let gap: UInt64 = 1 << 20
+
+    private let limits: ChatConversationLimits
+    private var items: [Item] = []
+    private var nextOrder = 2 * gap
+    /// The place of each call that can still get its result.
+    private var openCalls: [Call: UInt64] = [:]
+    private var droppedBySession: [String: Int] = [:]
+
+    init(limits: ChatConversationLimits = ChatConversationLimits()) {
+        self.limits = limits
+    }
+
+    var isEmpty: Bool { items.isEmpty }
+    var unreadCount: Int { items.count(where: \.isUnread) }
+
+    /// - Parameter arrival: The place in time of an event that has no time. Nil
+    ///   for old lines, because nobody knows when the program wrote them.
+    mutating func append(
+        _ events: [ChatEvent], arrival: Date?, isUnread: (ChatEvent) -> Bool = { _ in false }
+    ) {
+        for event in events {
+            var call: Call?
+            if case .step(let step) = event.kind, let callID = step.callID {
+                let key = Call(sessionID: event.id.sessionID, callID: callID)
+                // The call with its result takes the place of the call alone.
+                if let index = openCalls[key].flatMap(index(ofOrder:)) {
+                    let first = items[index].event
+                    items[index].event = ChatEvent(
+                        id: first.id, order: first.order, timestamp: first.timestamp,
+                        kind: event.kind)
+                    if step.result != nil { openCalls[key] = nil }
+                    continue
+                }
+                if step.result == nil { call = key }
+            }
+            if let call { openCalls[call] = nextOrder }
+            items.append(
+                Item(
+                    event: ChatEvent(
+                        id: event.id, order: nextOrder, timestamp: event.timestamp,
+                        kind: event.kind),
+                    date: event.timestamp ?? arrival, isUnread: isUnread(event)))
+            nextOrder += Self.gap
+        }
+        trim()
+    }
+
+    /// Takes away one session, which its source then sends again.
+    mutating func remove(sessionID: String) {
+        items.removeAll { $0.event.id.sessionID == sessionID }
+        openCalls = openCalls.filter { $0.key.sessionID != sessionID }
+        droppedBySession[sessionID] = nil
+    }
+
+    mutating func markRead() {
+        for index in items.indices { items[index].isUnread = false }
+    }
+
+    /// The conversation with the bridge messages at their time. A message that
+    /// a session file also has shows one time, as the file has it.
+    func content(with bridge: [ChatPeerLogEntry]) -> Content {
+        let dropped = droppedBySession.values.reduce(0, +)
+        var peers = bridgeOnly(bridge).sorted { $0.date < $1.date }[...]
+        if dropped > 0, let oldest = items.lazy.compactMap(\.date).first {
+            // Older than what is left of the conversation.
+            peers = peers.drop { $0.date < oldest }
+        }
+
+        var events: [ChatEvent] = []
+        events.reserveCapacity(items.count + peers.count)
+        var order = (items.first?.event.order ?? nextOrder) - Self.gap
+        func appendPeer(_ entry: ChatPeerLogEntry) {
+            order += 1
+            events.append(
+                ChatEvent(
+                    id: .init(sessionID: "bridge:\(entry.id.uuidString)", line: 0), order: order,
+                    timestamp: entry.date, kind: .peerMessage(entry.message)))
+        }
+        for item in items {
+            if let date = item.date {
+                while let peer = peers.first, peer.date < date { appendPeer(peers.removeFirst()) }
+            }
+            events.append(item.event)
+            order = item.event.order
+        }
+        peers.forEach(appendPeer)
+
+        var buffer = ChatConversationBuffer(itemLimit: limits.items, byteLimit: limits.bytes)
+        buffer.append(events)
+        return Content(events: buffer.events, droppedCount: dropped + buffer.droppedCount)
+    }
+
+    private func bridgeOnly(_ entries: [ChatPeerLogEntry]) -> [ChatPeerLogEntry] {
+        guard !entries.isEmpty else { return [] }
+        var inFile: [PeerKey: Int] = [:]
+        for item in items {
+            if case .peerMessage(let message) = item.event.kind {
+                inFile[PeerKey(message), default: 0] += 1
+            }
+        }
+        guard !inFile.isEmpty else { return entries }
+        return entries.filter { entry in
+            let keys = [
+                PeerKey(entry.message),
+                PeerKey(entry.message, name: entry.peerCardID.rawValue.uuidString),
+            ]
+            // Two equal messages need two lines in the file.
+            guard let key = keys.first(where: { inFile[$0, default: 0] > 0 }) else { return true }
+            inFile[key, default: 0] -= 1
+            return false
+        }
+    }
+
+    private func index(ofOrder order: UInt64) -> Int? {
+        var range = items.startIndex..<items.endIndex
+        while !range.isEmpty {
+            let middle = range.lowerBound + range.count / 2
+            let found = items[middle].event.order
+            if found == order { return middle }
+            range =
+                found < order ? middle + 1..<range.upperBound : range.lowerBound..<middle
+        }
+        return nil
+    }
+
+    private mutating func trim() {
+        var buffer = ChatConversationBuffer(itemLimit: limits.items, byteLimit: limits.bytes)
+        buffer.append(items.map(\.event))
+        guard buffer.droppedCount > 0 else { return }
+        for item in items.prefix(buffer.droppedCount) {
+            droppedBySession[item.event.id.sessionID, default: 0] += 1
+        }
+        items.removeFirst(buffer.droppedCount)
+        let oldest = items.first?.event.order ?? nextOrder
+        openCalls = openCalls.filter { $0.value >= oldest }
+    }
+}
