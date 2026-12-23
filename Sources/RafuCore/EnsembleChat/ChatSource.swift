@@ -23,6 +23,9 @@ public enum ChatSourceUpdate: Equatable, Sendable {
 public enum ChatSourceProblem: Error, Hashable, Sendable {
     /// No session file is known for the agent.
     case sessionNotFound
+    /// Claude Code's hooks are not connected. They are the only way Rafu knows
+    /// its session, so the user must connect them first.
+    case claudeCodeHooksNotConnected
     case fileUnreadable
     /// The file does not have the form that Rafu knows, for example after an
     /// update of the program.

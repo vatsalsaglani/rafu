@@ -30,7 +30,7 @@ extension ChatPendingMessage: ChatRedactedDescription {
 
 /// Matches sent messages to the user lines of a session file.
 public enum ChatPendingReconciler {
-    /// How long an entry waits before it is `unconfirmed`. Grok Build recorded
+    /// How long an entry waits before it is `unconfirmed`, by default. Grok Build recorded
     /// a line about 40 s late, and its file stayed empty for about 50 s.
     public static let confirmationInterval: TimeInterval = 120
 
@@ -42,12 +42,14 @@ public enum ChatPendingReconciler {
     /// - Parameters:
     ///   - pending: The entries, oldest first.
     ///   - events: The new events of the session, in `order`.
+    ///   - confirmationInterval: How long an entry waits before it is `unconfirmed`.
     ///
     /// Each user message matches the oldest `waiting` entry with equal
     /// normalized text. With none, it matches the oldest `unconfirmed` entry,
     /// so that a late line does not show the message twice.
     public static func reconcile(
-        _ pending: [ChatPendingMessage], with events: [ChatEvent], now: Date
+        _ pending: [ChatPendingMessage], with events: [ChatEvent], now: Date,
+        confirmationInterval: TimeInterval = confirmationInterval
     ) -> [ChatPendingMessage] {
         var result = pending
         let keys = pending.map { normalized($0.text) }

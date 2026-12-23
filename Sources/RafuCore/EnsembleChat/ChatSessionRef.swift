@@ -18,7 +18,9 @@ public struct ChatSessionRef: Hashable, Sendable {
 public enum ChatSessionChange: Hashable, Sendable {
     case started
     /// `/clear` made a new session. `previous` is nil when the new file does
-    /// not name the old session. Only Claude Code's file names it.
+    /// not name the old session. No program is known to name it: Claude Code's
+    /// `derived-from` record was seen only after a compaction, so that record
+    /// alone does not prove a `/clear`.
     case cleared(previous: String?)
     /// The same session id and file, with new lines appended.
     case resumed

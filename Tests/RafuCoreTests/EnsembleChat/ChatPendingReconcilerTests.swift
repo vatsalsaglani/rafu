@@ -84,6 +84,17 @@ struct ChatPendingReconcilerTests {
         #expect(after.map(\.state) == [recorded(1), .unconfirmed])
     }
 
+    @Test("A caller can set how long an entry waits")
+    func customInterval() {
+        func state(after seconds: TimeInterval) -> ChatPendingMessage.State? {
+            ChatPendingReconciler.reconcile(
+                [pending("go")], with: [], now: start + seconds, confirmationInterval: 90
+            ).first?.state
+        }
+        #expect(state(after: 89) == .waiting)
+        #expect(state(after: 90) == .unconfirmed)
+    }
+
     @Test("A peer message or a reply with the same text does not match")
     func peerMessageDoesNotMatch() {
         let events = [

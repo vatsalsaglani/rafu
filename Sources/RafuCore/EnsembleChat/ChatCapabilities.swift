@@ -88,8 +88,9 @@ public struct ChatCapabilities: Equatable, Sendable {
                 taskList: .unverified,
                 contextWindow: .tokensOnly,
                 recordsQueuedLine: .yes,
-                // A `derived-from` record. The process-id link is not tested.
-                sessionLinkAfterClear: .recordInFile,
+                // The `derived-from` record was seen only after a compaction,
+                // and the process-id link is not tested.
+                sessionLinkAfterClear: .unverified,
                 compactionRecord: .yes,
                 peerMessageForm: .channelUserLine,
                 imageInFile: .yes)
