@@ -5,6 +5,9 @@ enum RafuThemeChoice: String, CaseIterable, Identifiable {
     case system
     case indigo
     case khadi
+    case moss
+    case slate
+    case chalk
     case dracula
     case notionLight
     case notionDark
@@ -17,6 +20,9 @@ enum RafuThemeChoice: String, CaseIterable, Identifiable {
         case .system: "System"
         case .indigo: "Indigo"
         case .khadi: "Khadi"
+        case .moss: "Moss"
+        case .slate: "Slate"
+        case .chalk: "Chalk"
         case .dracula: "Dracula"
         case .notionLight: "Notion Light"
         case .notionDark: "Notion Dark"
@@ -318,6 +324,9 @@ nonisolated struct RafuTheme: Decodable, Sendable {
 enum RafuThemeCatalog {
     static let indigo = load(named: "indigo")
     static let khadi = load(named: "khadi")
+    static let moss = load(named: "moss")
+    static let slate = load(named: "slate")
+    static let chalk = load(named: "chalk")
     static let dracula = load(named: "dracula")
     static let notionLight = load(named: "notion-light")
     static let notionDark = load(named: "notion-dark")
@@ -329,6 +338,9 @@ enum RafuThemeCatalog {
         case .system: systemPairTheme(systemScheme: systemScheme)
         case .indigo: indigo
         case .khadi: khadi
+        case .moss: moss
+        case .slate: slate
+        case .chalk: chalk
         case .dracula: dracula
         case .notionLight: notionLight
         case .notionDark: notionDark
@@ -377,6 +389,9 @@ enum RafuThemeCatalog {
             case .system: ""
             case .indigo: "indigo"
             case .khadi: "khadi"
+            case .moss: "moss"
+            case .slate: "slate"
+            case .chalk: "chalk"
             case .dracula: "dracula"
             case .notionLight: "notion-light"
             case .notionDark: "notion-dark"

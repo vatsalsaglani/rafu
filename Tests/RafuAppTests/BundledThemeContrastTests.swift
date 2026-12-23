@@ -3,15 +3,17 @@ import Testing
 
 @testable import RafuApp
 
-/// Indigo and Khadi must keep text readable on every surface it can sit on:
+/// Rafu's own themes must keep text readable on every surface it can sit on:
 /// 4.5:1, the usual minimum for small text.
 @Suite("Bundled theme contrast")
 @MainActor
 struct BundledThemeContrastTests {
     @Test(
-        "Text, state and Git colors reach 4.5:1 on every surface", arguments: ["indigo", "khadi"])
+        "Text, state and Git colors reach 4.5:1 on every surface",
+        arguments: ["indigo", "khadi", "moss", "slate", "chalk"])
     func textColorsAreReadable(name: String) throws {
-        let theme = name == "indigo" ? RafuThemeCatalog.indigo : RafuThemeCatalog.khadi
+        let choice = try #require(RafuThemeChoice(rawValue: name))
+        let theme = RafuThemeCatalog.resolved(choice: choice, systemScheme: .dark)
         let ui = theme.ui
         let surfaces = [
             ui.appBackground, ui.editorBackground, ui.elevatedBackground, ui.selection,

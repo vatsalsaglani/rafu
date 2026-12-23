@@ -39,4 +39,11 @@ struct TerminalAnsiPaletteTests {
     func khadiYellow() {
         expectYellow(RafuThemeCatalog.khadi, equals: "#75570D")
     }
+
+    @Test("Moss, Slate and Chalk ANSI yellow is each theme's git-modified yellow")
+    func newThemeYellows() {
+        expectYellow(RafuThemeCatalog.moss, equals: "#D9C566")
+        expectYellow(RafuThemeCatalog.slate, equals: "#EBD57A")
+        expectYellow(RafuThemeCatalog.chalk, equals: "#7A5800")
+    }
 }

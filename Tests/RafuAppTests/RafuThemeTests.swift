@@ -52,6 +52,9 @@ private var bundledThemes: [RafuTheme] {
     [
         RafuThemeCatalog.indigo,
         RafuThemeCatalog.khadi,
+        RafuThemeCatalog.moss,
+        RafuThemeCatalog.slate,
+        RafuThemeCatalog.chalk,
         RafuThemeCatalog.dracula,
         RafuThemeCatalog.notionLight,
         RafuThemeCatalog.notionDark,
@@ -121,6 +124,29 @@ func bundledThemesDecode() {
     #expect(RafuThemeCatalog.khadi.name == "Khadi")
     #expect(RafuThemeCatalog.khadi.appearance == "light")
     #expect(RafuThemeCatalog.indigo.ui.accent != RafuThemeCatalog.khadi.ui.accent)
+}
+
+/// The themes Rafu draws itself, held to the deck depth and warning rules.
+@MainActor
+private var rafuThemes: [RafuTheme] {
+    [
+        RafuThemeCatalog.indigo,
+        RafuThemeCatalog.khadi,
+        RafuThemeCatalog.moss,
+        RafuThemeCatalog.slate,
+        RafuThemeCatalog.chalk,
+    ]
+}
+
+@Test("Moss and Slate are dark themes and Chalk is a light theme")
+@MainActor
+func newThemesDecode() {
+    #expect(RafuThemeCatalog.moss.name == "Moss")
+    #expect(RafuThemeCatalog.moss.appearance == "dark")
+    #expect(RafuThemeCatalog.slate.name == "Slate")
+    #expect(RafuThemeCatalog.slate.appearance == "dark")
+    #expect(RafuThemeCatalog.chalk.name == "Chalk")
+    #expect(RafuThemeCatalog.chalk.appearance == "light")
 }
 
 @Test("Every bundled theme resolves with complete editor and syntax colors")
@@ -267,7 +293,7 @@ func bundledFrameAndCardDepth() {
     #expect(relativeLuminance(khadi.selection) < relativeLuminance(khadi.hover))
     #expect(relativeLuminance(khadi.hover) < relativeLuminance(khadi.appBackground))
 
-    for theme in [RafuThemeCatalog.indigo, RafuThemeCatalog.khadi] {
+    for theme in rafuThemes {
         let palette = theme.palette
         // The text area, gutter, and tab shelf inside the card stay one tone
         // with the card (Khadi's shelf is its one deliberate step).
@@ -371,10 +397,10 @@ private func hueDegrees(_ hex: String) -> CGFloat {
 /// The coordinator fixed the hues (`#E8894A`, `#9E4A14`). Measured HSB hue
 /// distance from the accent: Indigo 10.8° (was 2.9°), Khadi 13.6° (was 5.4°).
 /// Shape, glyph and cursor carry accept versus refuse; hue is the backup.
-@Test("Warning is a different hue from the accent in Indigo and Khadi (UX Round A)")
+@Test("Warning is a different hue from the accent in Rafu's own themes (UX Round A)")
 @MainActor
 func warningIsDistinctFromAccent() throws {
-    for theme in [RafuThemeCatalog.indigo, RafuThemeCatalog.khadi] {
+    for theme in rafuThemes {
         let warning = try #require(theme.ui.warning)
         let difference = abs(hueDegrees(warning) - hueDegrees(theme.ui.accent))
         let angle = min(difference, 360 - difference)
@@ -387,7 +413,7 @@ func warningIsDistinctFromAccent() throws {
 @Test("Warning text meets 4.5 to 1 on app, elevated and card surfaces (UX Round A)")
 @MainActor
 func warningTextContrast() {
-    for theme in [RafuThemeCatalog.indigo, RafuThemeCatalog.khadi] {
+    for theme in rafuThemes {
         let palette = theme.palette
         for surface in [palette.appBackground, palette.elevatedBackground, palette.cardBackground] {
             #expect(

@@ -37,6 +37,7 @@ struct CommitGraphPaletteTests {
         for theme in [
             RafuThemeCatalog.indigo, RafuThemeCatalog.khadi, RafuThemeCatalog.dracula,
             RafuThemeCatalog.githubLight, RafuThemeCatalog.githubDark,
+            RafuThemeCatalog.moss, RafuThemeCatalog.slate, RafuThemeCatalog.chalk,
         ] {
             let lanes = CommitGraphPalette.lanes(
                 accent: NSColor(theme.palette.accent), reference: NSColor(theme.palette.gitModified)

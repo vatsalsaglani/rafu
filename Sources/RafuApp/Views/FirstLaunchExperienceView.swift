@@ -519,7 +519,7 @@ struct FirstLaunchExperienceView: View {
                     themeSwatch(choice)
                 }
             }
-            .frame(maxWidth: 640)
+            .frame(maxWidth: 880)
         }
     }
 
