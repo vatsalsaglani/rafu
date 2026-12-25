@@ -240,6 +240,13 @@ build and tests only (GUI checks are manual).
   matched part of a name is bold (`CanvasIconNameHighlight`,
   `inlinePresentationIntent = .stronglyEmphasized`), never a colour change.
   Arrow keys move by five rows.
+- **Return and focus in a popover with a highlight (2026-12-23, macOS 27.3).**
+  `TextField.onSubmit` kept the closure of an earlier body, so Return applied the
+  row that had the highlight before the arrow keys. Use `.onKeyPress(.return)` on
+  the field. Also, `\.isFocused` is true in each button inside a `.focusable()`
+  container that has the focus, so every button draws its ring: put
+  `.focusable()` on a part with no buttons, and `.onKeyPress` on the container.
+  See `RafuModelPickerPopover`; test `RafuModelPickerPopoverTests`.
 - `.focused(_:)` belongs on the `TextField` itself; `RafuPopupSearchField`
   takes a `FocusState<Bool>.Binding` for that reason. `onSubmit` and
   `onKeyPress` on the wrapper still receive the field's events.

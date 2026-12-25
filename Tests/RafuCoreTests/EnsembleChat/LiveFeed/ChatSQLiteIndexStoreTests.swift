@@ -51,6 +51,23 @@ struct ChatSQLiteIndexStoreTests {
         #expect(try await store.readMark(boardID: board, cardID: card) == mark)
     }
 
+    @Test("The mark of a new conversation takes the place of the pointer")
+    func forgottenPointer() async throws {
+        let fixture = Fixture()
+        let store = ChatSQLiteIndexStore(databaseURL: fixture.database)
+        let (board, card) = (UUID(), UUID())
+        let time = Date(timeIntervalSince1970: 5)
+        try await store.save(
+            ChatResumePointer(
+                boardID: board, cardID: card, program: .codex, sessionID: "a", folder: "/work",
+                account: ChatResumePointer.defaultAccount, savedAt: time))
+        let mark = ChatResumePointer.forgotten(
+            boardID: board, cardID: card, program: .codex, savedAt: time)
+        try await store.save(mark)
+        #expect(try await store.resumePointers(boardID: board) == [mark])
+        #expect(mark.isForgotten)
+    }
+
     @Test("Removing a board keeps the other boards")
     func removeBoard() async throws {
         let fixture = Fixture()
@@ -68,6 +85,59 @@ struct ChatSQLiteIndexStoreTests {
         #expect(try await store.readMark(boardID: gone, cardID: card) == nil)
         #expect(try await store.sessions(boardID: kept, cardID: card).count == 1)
         #expect(try await store.readMark(boardID: kept, cardID: card) != nil)
+    }
+
+    private func pointer(
+        board: UUID, card: UUID, id: String, program: ChatProgram = .codex
+    ) -> ChatResumePointer {
+        ChatResumePointer(
+            boardID: board, cardID: card, program: program, sessionID: id, folder: "/work/é'",
+            account: ChatResumePointer.defaultAccount, savedAt: Date(timeIntervalSince1970: 5))
+    }
+
+    @Test("A card has one last conversation for each program, and it goes with its board")
+    func resumePointers() async throws {
+        let fixture = Fixture()
+        let store = ChatSQLiteIndexStore(databaseURL: fixture.database)
+        let (board, copy, card) = (UUID(), UUID(), UUID())
+        try await store.save(pointer(board: board, card: card, id: "old"))
+        try await store.save(pointer(board: board, card: card, id: "new"))
+        try await store.save(pointer(board: board, card: card, id: "c", program: .claudeCode))
+        // A copy of the board has the same card ids.
+        #expect(try await store.resumePointers(boardID: copy).isEmpty)
+        let again = ChatSQLiteIndexStore(databaseURL: fixture.database)
+        let rows = try await again.resumePointers(boardID: board)
+        #expect(Set(rows.map(\.sessionID)) == ["new", "c"])
+        #expect(rows.contains(pointer(board: board, card: card, id: "new")))
+        try await again.removeResumePointer(boardID: board, cardID: card, program: .codex)
+        #expect(try await again.resumePointers(boardID: board).map(\.sessionID) == ["c"])
+        try await store.save(pointer(board: copy, card: card, id: "kept"))
+        try await store.removeBoard(board)
+        #expect(try await store.resumePointers(boardID: board).isEmpty)
+        #expect(try await store.resumePointers(boardID: copy).count == 1)
+    }
+
+    @Test("An index of version 1 keeps its rows and gets the new table")
+    func migratesFromVersionOne() async throws {
+        let fixture = Fixture()
+        let (board, card) = (UUID(), UUID())
+        let old = session(board: board, card: card, id: "a", seen: 1)
+        do {
+            let store = ChatSQLiteIndexStore(databaseURL: fixture.database)
+            try await store.save(old)
+        }
+        var database: OpaquePointer?
+        let path = fixture.database.path(percentEncoded: false)
+        try #require(sqlite3_open(path, &database) == SQLITE_OK)
+        #expect(
+            sqlite3_exec(
+                database, "DROP TABLE agent_resume; PRAGMA user_version = 1", nil, nil, nil)
+                == SQLITE_OK)
+        sqlite3_close_v2(database)
+        let store = ChatSQLiteIndexStore(databaseURL: fixture.database)
+        #expect(try await store.sessions(boardID: board, cardID: card) == [old])
+        try await store.save(pointer(board: board, card: card, id: "a"))
+        #expect(try await store.resumePointers(boardID: board).count == 1)
     }
 
     @Test("Only the user can read the file")

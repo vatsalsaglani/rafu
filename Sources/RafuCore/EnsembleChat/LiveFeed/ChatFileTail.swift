@@ -21,6 +21,9 @@ actor ChatFileTail {
         /// How much text before the start offset the reader sees again, so that
         /// it knows the calls that were open there.
         var contextBytes = 1 << 20
+        /// False: read what the file has now, and end. It installs no watch, and
+        /// a file that is not there gives nothing.
+        var follows = true
     }
 
     struct Line: Sendable {
@@ -44,6 +47,7 @@ actor ChatFileTail {
         case output(Output)
         case again
         case wait
+        case end
     }
 
     private let path: String
@@ -75,7 +79,8 @@ actor ChatFileTail {
     }
 
     /// The next lines. Waits for a change when there are none. Nil after a
-    /// failure, or when the task is cancelled.
+    /// failure, when the task is cancelled, or at the end of a file that it does
+    /// not follow.
     func next() async -> Output? {
         while !Task.isCancelled, !hasFailed {
             switch step() {
@@ -83,6 +88,8 @@ actor ChatFileTail {
                 return output
             case .again:
                 continue
+            case .end:
+                return nil
             case .wait:
                 // Each watch starts before the check that found nothing, so a
                 // change in between is already in the buffer.
@@ -102,6 +109,7 @@ actor ChatFileTail {
         }
         if size > offset { return read(file, upTo: size) }
 
+        guard limits.follows else { return .end }
         // At the end: is the path still this file?
         var current = stat()
         if lstat(path, &current) == 0 {
@@ -119,6 +127,7 @@ actor ChatFileTail {
         let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {
             guard errno == ENOENT else { return fail() }
+            guard limits.follows else { return .end }
             // A deeper folder can appear before the watch on its parent starts,
             // and that watch never fires. So ask again which folder is nearest.
             let nearest = nearestFolderPath()
@@ -128,7 +137,8 @@ actor ChatFileTail {
             // Look one more time, now that the watch is on.
             return folder == nil ? fail() : .again
         }
-        let opened = ChatFileWatch(descriptor: descriptor, signal: signal)
+        let opened = ChatFileWatch(
+            descriptor: descriptor, signal: limits.follows ? signal : nil)
         guard let status = opened.status(), status.isRegularFile else { return fail() }
         folder = nil
         file = opened
@@ -217,8 +227,8 @@ actor ChatFileTail {
     }
 }
 
-/// One open file or folder and the kernel events for it. The descriptor closes
-/// after the event source has stopped.
+/// One open file or folder and, with a `signal`, the kernel events for it. The
+/// descriptor closes after the event source has stopped.
 final class ChatFileWatch {
     struct Identity: Equatable {
         let device: dev_t
@@ -237,22 +247,29 @@ final class ChatFileWatch {
 
     let identity: Identity?
     private let descriptor: Int32
-    private let source: any DispatchSourceFileSystemObject
+    private let source: (any DispatchSourceFileSystemObject)?
 
     /// Takes ownership of `descriptor`.
-    init(descriptor: Int32, signal: AsyncStream<Void>.Continuation) {
+    init(descriptor: Int32, signal: AsyncStream<Void>.Continuation?) {
         self.descriptor = descriptor
         var status = stat()
         identity = fstat(descriptor, &status) == 0 ? Identity(status) : nil
-        source = DispatchSource.makeFileSystemObjectSource(
+        guard let signal else {
+            source = nil
+            return
+        }
+        let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor, eventMask: [.write, .extend, .delete, .rename, .attrib],
             queue: .global(qos: .userInitiated))
         source.setEventHandler { signal.yield() }
         source.setCancelHandler { close(descriptor) }
         source.resume()
+        self.source = source
     }
 
-    deinit { source.cancel() }
+    deinit {
+        if let source { source.cancel() } else { close(descriptor) }
+    }
 
     func status() -> Status? {
         var status = stat()

@@ -25,8 +25,8 @@ Last verified: Swift 6.4.2, macOS 27, 2026-11-10, against Claude Code 2.1.319 an
 | Codex | `/model` | opens a picker (model + reasoning effort); no argument form found | verified; Rafu never drives the picker |
 | Codex | `/quit` | quits to the shell | **unverified** name (`/exit` is a likely alias) |
 | Codex | `/status` | exists; Rafu reads it back after a resume | output format **unverified** |
-| Codex | `codex resume <id> -c model="X" -c model_reasoning_effort="Y"` | keeps the thread; `-c` works on `resume`, `-m` does not | `-c` verified; the key `model_reasoning_effort` **unverified** |
-| Codex | `-c sandbox_mode="read-only\|workspace-write"` on resume | mode change | **refused** by `codex --remote … resume` in 0.170.0 ("Permission overrides are not supported when resuming a remote task"), so a Rafu `read_only`/`workspace_write` change does not apply; see [`codex-full-access.md`](codex-full-access.md) |
+| Codex | `codex resume <id> -c model="X" -c model_reasoning_effort="Y"` | keeps the thread, and since 2026-12-23 its Ensemble tools and links too | `-c` verified again on a `--remote` resume with 0.180.0 (there `-m` works too; it did not before); the key `model_reasoning_effort` is the one Codex itself keeps in `~/.codex/config.toml` (seen 2026-12-23 with 0.180.0) |
+| Codex | `-c sandbox_mode="read-only\|workspace-write"` on resume | mode change | **refused** by `codex --remote … resume` in 0.170.0 ("Permission overrides are not supported when resuming a remote task"), also in 0.180.0. Rafu starts such a resume without the bridge: that session has no Ensemble tools or links, and the result says so; see [`codex-full-access.md`](codex-full-access.md) |
 | Codex | `--dangerously-bypass-approvals-and-sandbox` | full access; the launcher always removes it from the terminal UI and, only with the app's one-time grant for an approved request, starts the private app server with `-c approval_policy="never" -c sandbox_mode="danger-full-access"` | verified 0.170.0, 2026-11-19 ([`codex-full-access.md`](codex-full-access.md)) |
 | Codex | launch `-m/--model`, `-c key=value`, `-a on-request\|never`, `-s read-only\|workspace-write\|danger-full-access` | — | verified |
 
@@ -66,6 +66,17 @@ Last verified: Swift 6.4.2, macOS 27, 2026-11-10, against Claude Code 2.1.319 an
   creator rule holds (only a terminal the caller created). Voice: the ADR 0035 §9 rules (any terminal, Confirm in
   Ask). A `resume` always asks, in Allow too, and its voice Confirm is destructive ("Restart", no session grant,
   its own grant key). The gate runs before the question, so a busy agent never shows a card.
+- **The user, from Ensemble Chat** (2026-12-23). `CanvasAgentActions.userConfigure` uses the same plan, busy gate and
+  queue. It differs in four points: `CanvasAgentCaller.isUser` passes the creator rule (never `provider`, which a
+  connected program can set); there is no Agent control question, and Off does not drop a queued change; a change
+  that resumes always has its own confirmation in the chat; and the change stops when another program is in the
+  terminal than the one the user saw. Two choices that wait become one change (`ChatAgentSettingsStore`). The menu has
+  no effort for Antigravity (its slug has it), and it is off for Grok Build.
+- **Where the present model comes from.** Claude Code: `message.model` and the top-level `effort` of an `assistant` line
+  (skip `<synthetic>` and side lines). Codex: `payload.model` and `payload.effort` of a `turn_context` line.
+  Antigravity: `model` of a `PLANNER_RESPONSE` line. Grok Build: [`grok-build-cli.md`](grok-build-cli.md), item 29. The
+  chat keeps the newest value apart from the events, because the item limit removes old events. It shows a new value
+  only when the session file has it.
 - **IPC budget.** The MCP call has a 20 s IPC timeout; Ask can use 12 s of it. An in-place change takes about 1–5 s;
   a Codex resume can take up to about 18 s (6 s exit, typing, 8 s start, 2 s readback). Past the timeout the agent
   sees an IPC error while the change still completes; its outcome is in the activity log.
@@ -82,6 +93,7 @@ each line where it was meant to go.
 swift test --filter CanvasAgentConfigureTests      # RafuCore: allowlists, plans, readback
 swift test --filter CanvasAgentConfigureAppTests   # MCP path, busy, queue
 swift test --filter VoiceAgentConfigureTests       # voice Confirm, Codex resume
+swift test --filter ChatAgentSettingsActionsTests  # the user in Ensemble Chat
 ```
 
 ## Manual checks (the user; Rafu Lightning only)

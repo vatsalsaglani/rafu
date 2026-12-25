@@ -55,7 +55,7 @@ nonisolated enum AIThemePrompt {
             "onAccent": "#201709", "focusRing": "#E3A85766",
             "error": "#E17079", "warning": "#E8894A",
             "info": "#82A7F0", "success": "#7CC08A",
-            "remoteIndicator": "#74BFCB"
+            "remoteIndicator": "#74BFCB", "violet": "#9D8CE8"
           },
           "editor": {
             "background": "#181D29", "foreground": "#E7EAF2",

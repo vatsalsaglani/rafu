@@ -12,13 +12,16 @@ struct ChatRowView: View {
 
     var body: some View {
         switch row.content {
-        case .user(let text, let attachments):
-            ChatUserRow(text: text, attachments: attachments, date: row.date, delivery: nil)
-                .padding(.top, RafuMetrics.space5)
-        case .pending(let text, let isLate):
+        case .user(let text, let attachments, let author):
             ChatUserRow(
-                text: text, attachments: [], date: row.date,
-                delivery: isLate ? .notConfirmed : .waiting
+                text: text, attachments: attachments, author: author, agents: agents,
+                date: row.date, delivery: nil
+            )
+            .padding(.top, RafuMetrics.space5)
+        case .pending(let text, let author, let delivery):
+            ChatUserRow(
+                text: text, attachments: [], author: author, agents: agents, date: row.date,
+                delivery: delivery
             )
             .padding(.top, RafuMetrics.space5)
         case .reply(let text, let isMarkdown):
@@ -29,7 +32,7 @@ struct ChatRowView: View {
                 .padding(.top, row.isInGroup ? RafuMetrics.space1 : RafuMetrics.space4)
         case .activity(let stepCount, let isClosed):
             ChatActivityHeader(stepCount: stepCount, isClosed: isClosed) {
-                model.toggleGroup(row.id)
+                model.setGroup(row.id, isOpen: isClosed)
             }
             .padding(.top, RafuMetrics.space4)
         case .step(let step, let result):
@@ -41,7 +44,7 @@ struct ChatRowView: View {
         case .peer(let message):
             ChatPeerRow(
                 message: message, date: row.date,
-                peer: ChatRouting.agent(named: message.peerName, in: agents), model: model,
+                peer: ChatRouting.peer(of: message, in: agents), model: model,
                 panel: panel
             )
             .padding(.top, RafuMetrics.space4)
@@ -59,40 +62,90 @@ struct ChatRowView: View {
     private func toggle() { model.toggleRow(row.id) }
 }
 
-/// A message of the user, also while the session file does not show it.
-private struct ChatUserRow: View {
-    enum Delivery {
-        case waiting
-        case notConfirmed
-
-        var symbol: String { self == .waiting ? "clock" : "questionmark.circle" }
-        var word: String { self == .waiting ? "Waiting" : "Not confirmed" }
-        var help: String {
-            switch self {
-            case .waiting: "The message is in the terminal. The agent did not record it yet."
-            case .notConfirmed:
-                "The agent did not record this message in time. Look at the terminal."
-            }
+extension ChatDelivery {
+    var symbol: String {
+        switch self {
+        case .held: "pause.circle"
+        case .waiting: "clock"
+        case .notConfirmed: "questionmark.circle"
+        case .notSent: "exclamationmark.triangle"
         }
     }
 
+    /// The word in the tag.
+    var word: String {
+        switch self {
+        case .held: "Held"
+        case .waiting: "Waiting"
+        case .notConfirmed: "Not confirmed"
+        case .notSent: "Not sent"
+        }
+    }
+
+    /// The reason beside the tag.
+    var reason: String? {
+        switch self {
+        case .held(.starting): "Rafu sends it when the agent is ready."
+        case .held(.stopped): "Rafu starts the agent, then sends it."
+        case .held(.notResumed):
+            "Rafu could not resume the last conversation. Select Start New Conversation, and Rafu sends it."
+        case .held(.approval): "Rafu sends it after you answer the agent."
+        case .waiting, .notConfirmed: nil
+        case .notSent(let reason): reason
+        }
+    }
+
+    var tone: ChatStyle.Tone {
+        switch self {
+        case .held, .notConfirmed: .warning
+        case .waiting: .muted
+        case .notSent: .error
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .held: "The message is not in the terminal yet. Rafu types it later."
+        case .waiting: "The message is in the terminal. The agent did not record it yet."
+        case .notConfirmed:
+            "The agent did not record this message in time. Look at the terminal."
+        case .notSent: "Rafu did not type this message."
+        }
+    }
+}
+
+/// A line that the user or another agent wrote to this agent, also while the
+/// session file does not show it. A line of another agent has the mark, the
+/// colour and the name of that agent.
+private struct ChatUserRow: View {
     let text: String
     let attachments: [ChatAttachmentRef]
+    let author: ChatPendingMessage.Author
+    let agents: [ChatAgentEntry]
     let date: Date?
     /// Nil when the agent recorded the message.
-    let delivery: Delivery?
+    let delivery: ChatDelivery?
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
 
     var body: some View {
+        let sender = ChatRowAuthor(author, agents: agents)
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: RafuMetrics.radiusPanel,
+            bottomLeadingRadius: RafuMetrics.radiusPanel, bottomTrailingRadius: 4,
+            topTrailingRadius: RafuMetrics.radiusPanel, style: .continuous)
         VStack(alignment: .trailing, spacing: RafuMetrics.space1) {
-            HStack(spacing: RafuMetrics.space1) {
-                Text("You")
+            HStack(spacing: 5) {
+                if let cli = sender.cli { ChatAgentMark(cli: cli, size: 12) }
+                Text(sender.label)
+                    .fontWeight(.medium)
+                    .foregroundStyle(theme.palette.textSecondary)
                 if let date { ChatTime(date: date) }
             }
             .foregroundStyle(theme.palette.textMuted)
             VStack(alignment: .leading, spacing: RafuMetrics.space2) {
-                Text(text)
+                Text(ChatMentionText.styled(text, agents: agents, color: style.mentionText))
                     .font(.system(size: 14))
                     .lineSpacing(3)
                     .foregroundStyle(theme.palette.textPrimary)
@@ -101,20 +154,80 @@ private struct ChatUserRow: View {
             }
             .padding(.horizontal, 13)
             .padding(.vertical, RafuMetrics.space2)
-            .background(
-                RoundedRectangle(cornerRadius: RafuMetrics.radiusPanel, style: .continuous)
-                    .fill(theme.palette.selection)
+            .background(shape.fill(fill(sender)))
+            .overlay(
+                shape.strokeBorder(border(sender), lineWidth: style.lineWidth)
+                    .allowsHitTesting(false)
             )
             if let delivery {
-                Label(delivery.word, systemImage: delivery.symbol)
-                    .foregroundStyle(theme.palette.textSecondary)
-                    .help(delivery.help)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    ChatTag(text: delivery.word, symbol: delivery.symbol, tone: delivery.tone)
+                    if let reason = delivery.reason {
+                        Text(reason)
+                            .foregroundStyle(theme.palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .help(delivery.help)
+                .chatFade(on: delivery)
             }
         }
         .font(.system(size: 11.5))
         .padding(.leading, 120)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .accessibilityElement(children: .combine)
+    }
+
+    private func fill(_ sender: ChatRowAuthor) -> Color {
+        guard sender.isAgent else { return style.userBubble }
+        return style.fill(style.tint(sender.cli), ChatStyle.bubbleFill)
+    }
+
+    private func border(_ sender: ChatRowAuthor) -> Color {
+        guard sender.isAgent else { return style.userBubbleBorder }
+        return style.tint(sender.cli).opacity(style.isFlat ? 1 : 0.45)
+    }
+}
+
+/// Who wrote a line, by the name that the agent has now.
+struct ChatRowAuthor {
+    let label: String
+    let isAgent: Bool
+    /// Nil for the user, and for an agent that is gone.
+    let cli: ConductorCLIID?
+
+    init(_ author: ChatPendingMessage.Author, agents: [ChatAgentEntry]) {
+        switch author {
+        case .user:
+            label = "You"
+            isAgent = false
+            cli = nil
+        case .agent(let card, let name):
+            let agent = agents.first { $0.id.rawValue == card }
+            label = "From \(ChatAgentText.peerName(name, peer: agent))"
+            isAgent = true
+            cli = agent?.cli
+        }
+    }
+}
+
+enum ChatMentionText {
+    /// A longer text is a paste. The look-up would be slow there.
+    static let byteLimit = 8_000
+
+    /// The text with the names of agents in bold, and in `color` when that
+    /// colour is readable there.
+    static func styled(_ text: String, agents: [ChatAgentEntry], color: Color?)
+        -> AttributedString
+    {
+        var styled = AttributedString(text)
+        guard text.utf8.count <= byteLimit, text.contains("@") else { return styled }
+        for range in ChatRouting.mentions(in: text, agents: agents) {
+            guard let part = Range(range, in: styled) else { continue }
+            styled[part].inlinePresentationIntent = .stronglyEmphasized
+            if let color { styled[part].foregroundColor = color }
+        }
+        return styled
     }
 }
 
@@ -160,37 +273,30 @@ private struct ChatReplyRow: View {
 }
 
 private struct ChatThinkingRow: View {
-    let text: String?
+    let text: String
     let isOpen: Bool
     let toggle: () -> Void
     @Environment(\.rafuTheme) private var theme
 
     var body: some View {
-        if let text {
-            VStack(alignment: .leading, spacing: RafuMetrics.space1) {
-                ChatDisclosureButton(isOpen: isOpen, label: "Thinking", toggle: toggle) {
-                    Text("Thinking").foregroundStyle(theme.palette.textMuted)
-                }
-                if isOpen {
-                    Text(text)
-                        .lineSpacing(3)
-                        .foregroundStyle(theme.palette.textSecondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, RafuMetrics.space3)
-                        .overlay(alignment: .leading) {
-                            theme.palette.borderSubtle.frame(width: 2)
-                        }
-                        .padding(.leading, 5)
-                }
+        VStack(alignment: .leading, spacing: RafuMetrics.space1) {
+            ChatDisclosureButton(isOpen: isOpen, label: "Thinking", toggle: toggle) {
+                Text("Thinking").foregroundStyle(theme.palette.textMuted)
             }
-            .font(.system(size: 12.5))
-        } else {
-            Text("Thinking, no text recorded")
-                .font(.system(size: 12.5))
-                .foregroundStyle(theme.palette.textMuted)
-                .padding(.leading, ChatDisclosureMetrics.indent)
+            if isOpen {
+                Text(text)
+                    .lineSpacing(3)
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, RafuMetrics.space3)
+                    .overlay(alignment: .leading) {
+                        theme.palette.borderSubtle.frame(width: 2)
+                    }
+                    .padding(.leading, 5)
+            }
         }
+        .font(.system(size: 12.5))
     }
 }
 

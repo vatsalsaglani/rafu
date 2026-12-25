@@ -67,10 +67,18 @@ extension CanvasAgentConfigureTerminal {
             secondsSinceOutput: { controller()?.secondsSinceLastOutput },
             agentInFront: {
                 switch controller()?.observedAgentProvider {
-                case .claudeCode?: .claude
-                case .codex?: .codex
-                case .antigravity?: .agy
-                default: nil
+                case .claudeCode?: return .claude
+                case .codex?: return .codex
+                case .antigravity?: return .agy
+                default:
+                    // A linked Codex runs behind Rafu's launcher, so the process
+                    // in front is not Codex. Its message bridge names it.
+                    guard let controller = controller(),
+                        controller.agentIdentity.foreground != .shell,
+                        CanvasLiveBridge.shared.connectedProvider(controllerID: controller.id)
+                            == "codex"
+                    else { return nil }
+                    return .codex
                 }
             },
             viewport: {
@@ -226,6 +234,11 @@ enum CanvasAgentConfigureRunner {
         if let effort = request.effort { values.append("effort \(effort)") }
         if let mode = request.mode { values.append("mode \(mode)") }
         let change = values.joined(separator: ", ")
+        // The launcher cannot link this resume (`CanvasCodexResume`).
+        let link =
+            plan.agent == .codex && plan.strategy == .resume && request.mode != nil
+                && request.mode != CanvasAgentFullAccess.fullAccess
+            ? " This Codex session has no Ensemble tools or message links; tell the user." : ""
         switch (plan.strategy, readback?.confirmed) {
         case (.inPlace, true?):
             return "\(name) shows the change: \(change)."
@@ -234,13 +247,13 @@ enum CanvasAgentConfigureRunner {
                 "Rafu typed the change (\(change)) into \(name), but the terminal did not show it within 2 seconds. Tell the user it is not confirmed; readback has the newest lines. Do not retry."
         case (.resume, true?):
             return
-                "\(name) quit and resumed the same conversation with \(change); its status shows the change."
+                "\(name) quit and resumed the same conversation with \(change); its status shows the change.\(link)"
         case (.resume, false?):
             return
-                "\(name) quit and resumed the same conversation with \(change), but its status did not show the change within 2 seconds. Tell the user it is not confirmed. Do not retry."
+                "\(name) quit and resumed the same conversation with \(change), but its status did not show the change within 2 seconds. Tell the user it is not confirmed. Do not retry.\(link)"
         case (.resume, nil):
             return
-                "\(name) quit and Rafu typed the resume line with \(change). Rafu does not read the change back after a resume; ask the user to check the terminal."
+                "\(name) quit and Rafu typed the resume line with \(change). Rafu does not read the change back after a resume; ask the user to check the terminal.\(link)"
         }
     }
 

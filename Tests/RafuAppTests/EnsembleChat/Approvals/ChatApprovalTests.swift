@@ -73,6 +73,36 @@ struct ChatApprovalTests {
         #expect(await second.value == .deny)
     }
 
+    @Test("A question with no request has a card with the open step and no answer")
+    func terminalQuestion() async throws {
+        let open = UUID()
+        let step = ChatStep(callID: "1", toolName: "run_command", summary: "rafu-wait-messages")
+        let events = ChatFixtures.events([.agentReply(text: "Hi"), .step(step)])
+        let verified = ChatCapabilities.verified(for: .antigravity)
+        #expect(ChatTerminalQuestion.openStep(in: events, capabilities: verified) == step)
+        // Grok Build records no results, so its last step can be an old one.
+        #expect(
+            ChatTerminalQuestion.openStep(
+                in: events, capabilities: .verified(for: .grokBuild)) == nil)
+        let done = ChatStep(
+            callID: "1", toolName: "run_command", summary: "ls", result: ChatStepResult(text: ""))
+        #expect(
+            ChatTerminalQuestion.openStep(
+                in: ChatFixtures.events([.step(done)]), capabilities: verified) == nil)
+
+        let question = ChatTerminalQuestion(agentName: "Neon", cli: .antigravity, step: step)
+        let waiting = ChatApprovalQueue(
+            request: nil, approvals: [], openAgent: open, question: question)
+        #expect(waiting.isWaiting)
+        #expect(waiting.question == question)
+        // The real question takes its place.
+        let request = CanvasAgentRequest(kind: .command, command: "ls")
+        #expect(
+            ChatApprovalQueue(
+                request: request, approvals: [], openAgent: open, question: question
+            ).question == nil)
+    }
+
     @Test("An answer goes only to the question it shows, one time, on its board")
     func boardAnswer() async throws {
         let center = CanvasAgentCenter()

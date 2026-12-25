@@ -4,15 +4,18 @@ import Foundation
 ///
 /// Shapes beyond those of `CodexHistoryParser`:
 /// - `{"type":"event_msg","payload":{"type":"token_count","info":{
-///   "last_token_usage":{"total_tokens"},"model_context_window"},
+///   "last_token_usage":{"total_tokens","input_tokens","cached_input_tokens",
+///   "output_tokens"},"model_context_window"},
 ///   "rate_limits":{"primary":{"used_percent"},"secondary"}}}`.
 /// - `{"type":"compacted","payload":{"message":…}}`. The message was empty in
 ///   each capture, so a summary is not promised.
+/// - `{"type":"turn_context","payload":{"model","effort"}}` at each turn.
 ///
 /// Text comes from `response_item` lines only. `event_msg` lines can repeat it.
 struct CodexChatReader: ChatLineReader {
     private var calls = ChatOpenCalls()
     private var lastUsage: ChatUsage?
+    private var lastSettings: ChatAgentSettings?
 
     mutating func read(_ entry: [String: Any], into events: inout ChatLineEvents) {
         guard let payload = AgentHistoryJSON.dictionary(entry["payload"]) else { return }
@@ -23,6 +26,14 @@ struct CodexChatReader: ChatLineReader {
         case "compacted":
             let summary = AgentHistoryJSON.nonEmptyString(payload["message"])
             events.append(.compaction(summary: summary.map(ChatReaderText.message)), at: timestamp)
+        case "turn_context":
+            guard
+                let settings = ChatAgentSettings(
+                    program: .codex, model: payload["model"], effort: payload["effort"]),
+                settings != lastSettings
+            else { return }
+            lastSettings = settings
+            events.append(.settings(settings), at: timestamp)
         case "event_msg":
             guard AgentHistoryJSON.string(payload["type"]) == "token_count",
                 let usage = usage(payload), usage != lastUsage
@@ -124,8 +135,13 @@ struct CodexChatReader: ChatLineReader {
         let percents = ["primary", "secondary"].compactMap {
             (AgentHistoryJSON.dictionary(limits?[$0])?["used_percent"] as? NSNumber)?.doubleValue
         }
+        // It is a part of `input_tokens`. The place of `cache_write_input_tokens` is
+        // not known (it was always 0), so that one is not read.
+        let cached = AgentHistoryJSON.int(last["cached_input_tokens"])
         return ChatUsage(
             tokens: tokens, contextWindow: AgentHistoryJSON.int(info["model_context_window"]),
-            limitPercent: percents.max())
+            limitPercent: percents.max(),
+            input: ChatUsage.newInput(AgentHistoryJSON.int(last["input_tokens"]), cached: cached),
+            cacheRead: cached, output: AgentHistoryJSON.int(last["output_tokens"]))
     }
 }

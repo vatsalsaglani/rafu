@@ -66,6 +66,8 @@ nonisolated struct RafuThemePalette: Sendable {
     let info: Color
     let success: Color
     let remoteIndicator: Color
+    /// A second cool colour, for marks only: Grok Build and subagents in the chat.
+    let violet: Color
 
     // editor extras used by chrome
     let gutterForeground: Color
@@ -109,6 +111,9 @@ nonisolated struct RafuTheme: Decodable, Sendable {
         let tabActiveBackground: String?
         let hover: String?
         let borderStrong: String?
+        /// ANSI black in the terminal. Only for dark themes whose strong
+        /// border is too light to hold white text.
+        let terminalBlack: String?
         let cardBackground: String?
         let fieldBackground: String?
         let chipBackground: String?
@@ -122,6 +127,7 @@ nonisolated struct RafuTheme: Decodable, Sendable {
         let info: String?
         let success: String?
         let remoteIndicator: String?
+        let violet: String?
     }
 
     nonisolated struct EditorColors: Decodable, Sendable {
@@ -204,7 +210,8 @@ nonisolated struct RafuTheme: Decodable, Sendable {
         diff = try container.decodeIfPresent(DiffColors.self, forKey: .diff)
         fonts = try? container.decodeIfPresent(ThemeFonts.self, forKey: .fonts)
         syntax = try container.decode([String: SyntaxToken].self, forKey: .syntax)
-        palette = Self.makePalette(ui: ui, editor: editor, git: git, diff: diff)
+        palette = Self.makePalette(
+            ui: ui, editor: editor, git: git, diff: diff, isDark: appearance == "dark")
     }
 
     var colorScheme: ColorScheme { appearance == "dark" ? .dark : .light }
@@ -236,6 +243,7 @@ nonisolated struct RafuTheme: Decodable, Sendable {
     static let defaultWarningHex = "#E8894A"
     static let defaultInfoHex = "#82A7F0"
     static let defaultSuccessHex = "#7CC08A"
+    static func defaultVioletHex(isDark: Bool) -> String { isDark ? "#9D8CE8" : "#6B55C9" }
 
     /// The usage ring and warning colours as hex, for the widget snapshot
     /// (the extension never parses theme JSON). The same tokens and
@@ -252,7 +260,8 @@ nonisolated struct RafuTheme: Decodable, Sendable {
         ui: UIColors,
         editor: EditorColors,
         git: GitColors?,
-        diff: DiffColors?
+        diff: DiffColors?,
+        isDark: Bool
     ) -> RafuThemePalette {
         func color(_ hex: String) -> Color { Color(rafuHex: hex) }
         func color(_ hex: String?, fallback: String) -> Color {
@@ -298,6 +307,7 @@ nonisolated struct RafuTheme: Decodable, Sendable {
             info: color(infoHex),
             success: color(successHex),
             remoteIndicator: color(ui.remoteIndicator, fallback: infoHex),
+            violet: color(ui.violet, fallback: defaultVioletHex(isDark: isDark)),
             gutterForeground: color(
                 editor.gutterForeground, fallback: ui.textMuted ?? ui.textSecondary),
             gutterActiveForeground: color(

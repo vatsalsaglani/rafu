@@ -47,10 +47,15 @@ public final class ChatFileSource: ChatSource {
 }
 
 public struct ChatFileSourceFactory: ChatSourceMaking {
-    public init() {}
+    private let follows: Bool
+
+    /// - Parameter follows: False makes sources whose stream ends at the end of
+    ///   the file, and that watch nothing.
+    public init(follows: Bool = true) { self.follows = follows }
 
     public func source(for session: ChatSessionRef, startOffset: Int64) -> any ChatSource {
-        ChatFileSource(session: session, startOffset: startOffset)
+        ChatFileSource(
+            session: session, startOffset: startOffset, limits: .init(follows: follows))
     }
 }
 
@@ -130,7 +135,9 @@ private actor ChatFileFeed {
             knowsFormat = true
             var events = ChatLineEvents(sessionID: session.sessionID, line: line.number)
             reader.read(entry, into: &events)
-            return line.isBeforeStart ? [] : events.events
+            guard line.isBeforeStart else { return events.events }
+            // The reader gives the model one time, so the later lines do not have it.
+            return events.events.filter { if case .settings = $0.kind { true } else { false } }
         }
     }
 }

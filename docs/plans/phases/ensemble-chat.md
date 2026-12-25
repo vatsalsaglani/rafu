@@ -21,7 +21,7 @@ Useful addresses: `#frame`, `#fill`, `#fillgo`, `#empty`, `#board`, `#theme=khad
 | Messages between agents | Shown in both conversations, in every direction, with held messages on a paused link. |
 | Terminal | Live. Text typed into it also shows in the chat. |
 | Cards in replies | Native cards from a JSON spec (the json-render path). |
-| Icons and buttons | Rafu's four agent SVG icons, one colour. Secondary buttons are icons with tooltips. |
+| Icons and buttons | Rafu's four agent SVG icons, each in the colour of its program (it replaces "one colour", see "Colour and look"). Secondary buttons are icons with tooltips. |
 | Add (`+`) | In the toolbar and the rail: agents only. In the right panel: Note, File, Image, Web App, Frame, Diagram. Terminals and shells stay on the board. |
 | Right panel | Resizable by dragging its edge; also a full size. |
 | Frames | The user can make a frame, draw in it, or ask an agent to fill it. Agents make diagrams only. |
@@ -123,15 +123,18 @@ start worked. The cause is not established.
 
 | Question | Claude Code | Codex | Antigravity | Grok Build |
 |---|---|---|---|---|
-| After `/clear` | New file, new session id; a `derived-from` record names the old id | New file, new id; the old id is not in it | New folder, new id; the old id is not in it | New folder, new id; the old id is not in it |
+| After `/clear` | New file, new session id; a `derived-from` record named the old id (see the note) | New file, new id; the old id is not in it | New folder, new id; the old id is not in it | New folder, new id; the old id is not in it |
 | Resume | Same file, same id, lines appended | Same file, same id, lines appended | Same conversation, lines appended (third spike) | Same id, lines appended (third spike) |
 | Compaction (`/compact`) | Same file; `compact_boundary` record and a summary as a user line | Same file; `compacted` record | Not tested | Not tested |
 | Message from another agent | User line marked `isMeta`, `origin` = channel `rafu` | User line that starts "Ensemble message from" | Result of the `receive_messages` tool | The `receive_messages` call only; the message text is not in the file |
 
 What follows:
 
+- Correction: in the Claude Code test, `/clear` came after `/compact`, and the
+  record looks like a product of the compaction. It is not proven for `/clear`
+  alone. The chat takes Claude Code's session id from the hooks.
 - The live reader must follow a change of session id after `/clear`. It cannot
-  read the link from the file for three of the four programs. It needs the
+  read the link from the file for any of the four programs with certainty. It needs the
   program's hook, or must watch the session folder for a new file from the same
   terminal. Which of the two works for each program is not yet tested.
 - The reader must label an agent message by these four forms, and must not show
@@ -210,6 +213,113 @@ Frames stays size L, in two parts: (1, M) panel with drawing tools, one-step
 undo, state per surface, key fix; (2, M) select, move and edit in the panel,
 empty frame, agent fill tool. Part 1 can ship alone.
 
+### Fixes after the first real try, 2026-12-23
+
+- **Start, Stop and Remove.** The agent header, the context menu of the agent
+  rail and the Ensemble menu have them. A stopped agent also has a Start button
+  beside the "Not sent" line. Stop closes the terminal after the usual question;
+  the node stays. Remove uses the popup of the board.
+- **Names.** A node that has the title "Terminal" shows the name of its program
+  in the chat. A new agent from the chat gets that name as its title, so its
+  `@name` is different too. Older nodes keep their title and their `@name`.
+- **A start that did not work.** The chat keeps the last 16 starts in memory
+  (never saved, never logged). When the terminal is not running, did not take the
+  line, or shows no agent after 90 s, the chat says so in place of "No messages
+  yet" and shows the first instruction. It shows only while the conversation has
+  no item. It cannot tell why: Rafu does not read the terminal output.
+- **No start line into a live shell.** "Start again" shows only when the terminal
+  is stopped or gone. In a live shell the program can wait at a question that
+  Rafu cannot see, and a typed line would answer it.
+- **Start resumes the last conversation** (changed on 2026-12-23; before, each
+  Start was a new conversation). Rafu keeps the last session of each node and
+  program in the index, also with Chat closed. "Start New Conversation" is a
+  separate item. When a resume does not work, Rafu types nothing more and holds
+  the messages. Decision record: an explicit Start resumes the last conversation
+  ([`0065`](../../decisions/0065-an-explicit-start-resumes-the-last-conversation.md)).
+
+### A stopped agent after Rafu starts again, 2026-12-23
+
+- **Its last conversation shows.** When the user selects an agent that does not run, the chat reads its newest session
+  from the index, and at most two sessions before it. It reads the files one time, with no file watch and no process
+  (`ChatFileSourceFactory(follows: false)`). The header gets the model. When the agent continues the session, the feed
+  goes on after the last line. The separator between two sessions says "Session started", because the index does not
+  know if it was `/clear`.
+- **Start continues it** also with no resume pointer, for Claude Code, Codex, and Antigravity with one workspace
+  folder. Rules: decision record 0065 (an explicit Start resumes the last conversation).
+- **Parked.** Grok Build: its transcript has no folder, so Start is a new conversation. Antigravity with two or more
+  workspace folders: nobody knows in which one it started, and a wrong one makes it ask for trust. The unread badge of
+  a stopped agent that the user did not open: the read mark loads with the conversation, and Rafu does not read the
+  file of each agent for a badge.
+
+### Second round of fixes, 2026-12-23
+
+- **Paste wrapper.** Claude Code 2.1.357 records a long paste as
+  `<pasted_content id="X">` … `</pasted_content id="X">`, with the id also in
+  the closing tag. The reader removes only this exact form. With the tags the
+  text did not match the chat copy, so the message showed two times.
+- **Antigravity 1.6.3 asks for approval of `rafu-wait-messages`** when it starts
+  the command with `BypassSandbox`. Version 1.5.32 did not ask. The turn stops at
+  that question. Antigravity gives Rafu the state but no request, so the chat
+  shows a card with the open step and "Open terminal", and no Allow or Deny.
+  Parked: a permission rule for that one command. It needs a test on 1.6.3 first.
+- **Order.** Each message that the session file does not have is at the time of
+  its send, also a held or a waiting one.
+- **Steps.** A group closes when a reply follows it; the user's choice wins. A
+  `send_message` step hides when a "Sent to" card shows the same text.
+- **Names.** The board file keeps the card of the agent that started a node
+  (`agentCardID`, optional). A new agent node with no title gets the name of its
+  program, also from the board and from `terminal_create`. Old nodes keep theirs.
+  Such a node keeps that name on the board, in place of the live task title that
+  a node called "Terminal" shows.
+- **Deliver.** A Deliver to Grok Build can fail some seconds after the click. The
+  card now shows the reason. The screen rules did not change.
+
+### Model, effort and tokens, 2026-12-23
+
+- **Header.** Line one: program, model, effort and who started the agent. Line two: input, output and cache of the
+  last model call (Grok Build: of the last turn), and for Codex the part of the context. The tooltip has the full
+  figures. No program gives a total for the conversation. "in" is input that did not come from the cache.
+- **Change.** The menu below the message field changes the agent that gets the message, also one that another agent
+  started. Claude Code changes in place. Codex, and a model of Antigravity, restart and continue the conversation:
+  Rafu always asks first. A busy agent with hooks gets the change when its turn ends, and the user can cancel it.
+- **Stopped agent.** The menu keeps a choice for the next start of that node ("Opus at next start"). Nothing starts.
+  The next Start, send or "Start New Conversation" types it one time. A start that types nothing keeps it. It is in
+  memory only. The "Default model" item clears it.
+- **Grok Build** shows its values, but its menu is off: a change would change the default of all sessions.
+- Rules: [`agent-cli-commands.md`](../../references/agent-cli-commands.md) and
+  [`grok-build-cli.md`](../../references/grok-build-cli.md), items 29 and 30.
+- Not checked by hand: a live change in each program, and what `/effort` does to the Antigravity slug.
+
+### Model and effort picker, 2026-12-23
+
+- One popover, `RafuModelPickerPopover`, takes the place of the menus in the chat, the start form and the Agents pane.
+  `ModelPickerValues` has its rules and `ChatAgentSettingsActions` still makes each change.
+- The highlighted row has the effort gauge. It starts on the current model, or on the choice that waits.
+- Antigravity has one row for each base model ([`antigravity-cli.md`](../../references/antigravity-cli.md)). A full
+  Claude id shows on the row of its alias ("Running as claude-sonnet-5-6"). An unlisted model keeps its own row.
+- Up/Down: model. Left/Right: effort, not applied yet. Return: applies the two in one change. Escape: closes. A click
+  applies at once. The picker stays open after a click only when nothing restarts and the model has an effort to set.
+- Motion is for the pointer only: gauge fill 160 ms, gauge to another row 180 ms, chip label 160 ms, press 0.97.
+  Keys are immediate. Reduce Motion keeps only fades.
+- The chat hides a line of a Codex reply that is only `::name{...}` (a directive for Codex's own app), outside a code
+  block. The stored events keep it.
+- Not checked by hand: the popover in the app, Full Keyboard Access and VoiceOver.
+
+### Colour and look
+
+- Claude Code has its own orange, `#D97757`. The other marks take theme colours:
+  Codex `info`, Antigravity `remoteIndicator`, Grok Build `violet`. `violet` is a
+  new optional theme token; a theme without it gets a default.
+- A mark that does not reach 3:1 on the editor background is mixed toward the
+  text colour until it does. In Khadi this makes Claude's orange a little darker.
+  A state word has its colour only at 4.5:1. A word or a glyph always says the same.
+- Gradient lines are in two places only: the composer in focus and a card that
+  waits for the user. No blur and no material.
+- Increase Contrast or Reduce Transparency: solid, thicker lines, no light at the
+  top and no tinted fills. Reduce Motion: no motion.
+- The code is `ChatStyle.swift` and `ChatAgentTint.swift`; `ChatStyleTests` checks
+  the contrast in the ten bundled themes.
+
 ### Lanes
 
 Land first (coordinator, one Opus implementor): a provider-neutral chat event
@@ -243,7 +353,7 @@ Decided by the user on 2026-12-23.
   message that asks the agent to read the listed paths. A pasted picture with no
   file is saved first (bounded storage, cleaned up).
 
-Later: cards in replies, task strip, context figures.
+Later: cards in replies, task strip.
 
 Checks still open inside the first release:
 

@@ -1,5 +1,38 @@
 import Foundation
 
+/// Claude Code (2.1.357) puts a long paste in
+/// `\n\n<pasted_content id="f244">\n…\n</pasted_content id="f244">\n`. The id is
+/// also in the end tag, so other markup does not match.
+enum ChatPasteWrapper {
+    /// The text without the tags. Nil when it has no complete wrapper.
+    static func removed(from text: String) -> String? {
+        let head = "<pasted_content id=\""
+        guard text.contains(head) else { return nil }
+        var result = ""
+        var rest = Substring(text)
+        var isFound = false
+        while let start = rest.range(of: head) {
+            let id = rest[start.upperBound...].prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            let tail = rest[id.endIndex...]
+            guard !id.isEmpty, tail.hasPrefix("\">\n"),
+                let end = tail.range(of: "\n</pasted_content id=\"\(id)\">")
+            else {
+                result += rest[..<start.upperBound]
+                rest = rest[start.upperBound...]
+                continue
+            }
+            isFound = true
+            result += rest[..<start.lowerBound]
+            // An empty paste has one line break between its tags.
+            let body = tail.index(tail.startIndex, offsetBy: 3)
+            if body < end.lowerBound { result += tail[body..<end.lowerBound] }
+            rest = tail[end.upperBound...]
+        }
+        guard isFound else { return nil }
+        return (result + rest).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
 /// Claude Code session lines (checked on 2026-12-23 with 2.1.356 and 2.1.357).
 ///
 /// Shapes beyond those of `ClaudeCodeHistoryParser`:
@@ -10,12 +43,15 @@ import Foundation
 ///   kind that the user did not type (`task-notification`, `peer`).
 /// - A compaction is a `system` line with `subtype` `compact_boundary`, then a
 ///   `user` line with `isCompactSummary`.
+/// - An `assistant` line has the model in `message.model` and the effort in
+///   `effort`, next to `message`.
 ///
 /// A `derived-from` line is skipped on purpose. It was seen only after a
 /// compaction, so it does not prove a `/clear`.
 struct ClaudeCodeChatReader: ChatLineReader {
     private var calls = ChatOpenCalls()
     private var lastUsage: ChatUsage?
+    private var lastSettings: ChatAgentSettings?
     /// A boundary line that waits for its summary line, so that one compaction
     /// gives one event.
     private var openBoundary: (line: UInt64, timestamp: Date?)?
@@ -116,7 +152,11 @@ struct ClaudeCodeChatReader: ChatLineReader {
     }
 
     private func typedText(_ text: String) -> [String] {
-        switch ClaudeCodeHistoryParser.classify(text) {
+        // A long paste is the text of the user, also when it starts with a tag.
+        if let plain = ChatPasteWrapper.removed(from: text) {
+            return plain.isEmpty ? [] : [plain]
+        }
+        return switch ClaudeCodeHistoryParser.classify(text) {
         case .prompt(let text), .command(let text): [text]
         case .toolResults, .meta: []
         }
@@ -178,6 +218,14 @@ struct ClaudeCodeChatReader: ChatLineReader {
             }
         }
         readUsage(message["usage"], at: timestamp, into: &events)
+        // `<synthetic>` marks a line that the program wrote itself.
+        if let settings = ChatAgentSettings(
+            program: .claudeCode, model: message["model"], effort: entry["effort"]),
+            settings.model != "<synthetic>", settings != lastSettings
+        {
+            lastSettings = settings
+            events.append(.settings(settings), at: timestamp)
+        }
     }
 
     /// Each block of one reply repeats the same figures.
@@ -185,11 +233,15 @@ struct ClaudeCodeChatReader: ChatLineReader {
         _ value: Any?, at timestamp: Date?, into events: inout ChatLineEvents
     ) {
         guard let usage = AgentHistoryJSON.dictionary(value) else { return }
-        let tokens = [
-            "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
-            "output_tokens",
-        ].reduce(0) { $0 + (AgentHistoryJSON.int(usage[$1]) ?? 0) }
-        let figure = ChatUsage(tokens: tokens)
+        // The three input figures are separate parts.
+        let input = AgentHistoryJSON.int(usage["input_tokens"])
+        let cacheWrite = AgentHistoryJSON.int(usage["cache_creation_input_tokens"])
+        let cacheRead = AgentHistoryJSON.int(usage["cache_read_input_tokens"])
+        let output = AgentHistoryJSON.int(usage["output_tokens"])
+        let tokens = [input, cacheWrite, cacheRead, output].compactMap(\.self).reduce(0, +)
+        let figure = ChatUsage(
+            tokens: tokens, input: input, cacheRead: cacheRead, cacheWrite: cacheWrite,
+            output: output)
         guard tokens > 0, figure != lastUsage else { return }
         lastUsage = figure
         events.append(.usage(figure), at: timestamp)

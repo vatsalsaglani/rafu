@@ -202,6 +202,28 @@ struct ClaudeCodeChatReaderTests {
             ])
     }
 
+    @Test("The tags around a long paste go, and only that exact form")
+    func pastedContent() throws {
+        let open = #"<pasted_content id="f244">"#
+        let close = #"</pasted_content id="f244">"#
+        func text(_ content: String) throws -> String? {
+            let events = try read(ClaudeCodeChatReader(), [user(content)])
+            guard case .userMessage(let text, _)? = events.first?.kind else { return nil }
+            return text
+        }
+        #expect(try text("\n\n\(open)\nLine one\nLine two\n\(close)\n") == "Line one\nLine two")
+        #expect(try text("Look: \(open)\nBody\n\(close)\nthanks") == "Look: Body\nthanks")
+        // The user pasted a tag. It is still the text of the user.
+        #expect(try text("\(open)\n<note>x</note>\n\(close)") == "<note>x</note>")
+        for other in [
+            "See \(open)\nno end", "See \(open)\nx\n</pasted_content>",
+            "See \(open)\nx\n</pasted_content id=\"a1\">",
+            "See <pasted_content id=\"\">\nx\n</pasted_content id=\"\">",
+        ] {
+            #expect(try text(other) == other)
+        }
+    }
+
     @Test("Usage is the sum of the token figures, one time for each change")
     func usage() throws {
         let usage = [
@@ -214,8 +236,39 @@ struct ClaudeCodeChatReaderTests {
             [assistant([block], usage: usage), assistant([block], usage: usage)])
         #expect(
             events.map(\.kind) == [
-                .agentReply(text: "a"), .usage(ChatUsage(tokens: 4321)), .agentReply(text: "a"),
+                .agentReply(text: "a"),
+                .usage(
+                    ChatUsage(
+                        tokens: 4321, input: 1, cacheRead: 300, cacheWrite: 20, output: 4000,
+                        scope: .lastCall)),
+                .agentReply(text: "a"),
             ])
+    }
+
+    @Test("The model and the effort come one time for each change, and never from a side line")
+    func settings() throws {
+        func line(_ model: String, _ effort: String?, side: Bool = false) -> [String: Any] {
+            var line: [String: Any] = [
+                "type": "assistant", "isSidechain": side,
+                "message": ["role": "assistant", "model": model, "content": [[String: Any]]()],
+            ]
+            line["effort"] = effort
+            return line
+        }
+        let events = try read(
+            ClaudeCodeChatReader(),
+            [
+                line("claude-opus-5-6", "high"), line("claude-opus-5-6", "high"),
+                line("<synthetic>", nil), line("claude-haiku-5-1", "low", side: true),
+                line("claude-opus-5-6", "high"), line("claude-opus-5-6", "low"),
+            ])
+        #expect(
+            events.map(\.kind)
+                == ["high", "low"].map {
+                    .settings(
+                        ChatAgentSettings(
+                            program: .claudeCode, model: "claude-opus-5-6", effort: $0))
+                })
     }
 }
 
@@ -282,7 +335,11 @@ struct CodexChatReaderTests {
         }
         let info: [String: Any] = [
             "total_token_usage": ["total_tokens": 900_000],
-            "last_token_usage": ["total_tokens": 5_000], "model_context_window": 200_000,
+            "last_token_usage": [
+                "input_tokens": 4_600, "cached_input_tokens": 4_000,
+                "cache_write_input_tokens": 7, "output_tokens": 400,
+                "reasoning_output_tokens": 90, "total_tokens": 5_000,
+            ], "model_context_window": 200_000,
         ]
         let events = try read(
             CodexChatReader(),
@@ -292,9 +349,31 @@ struct CodexChatReaderTests {
             ])
         #expect(
             events.map(\.kind) == [
-                .usage(ChatUsage(tokens: 5_000, contextWindow: 200_000, limitPercent: 12.5)),
-                .usage(ChatUsage(tokens: 5_000, contextWindow: 200_000, limitPercent: 40)),
+                usage(12.5), usage(40),
             ])
+    }
+
+    /// The cached input is not in the new input.
+    private func usage(_ limit: Double) -> ChatEvent.Kind {
+        .usage(
+            ChatUsage(
+                tokens: 5_000, contextWindow: 200_000, limitPercent: limit, input: 600,
+                cacheRead: 4_000, output: 400, scope: .lastCall))
+    }
+
+    @Test("The model and the effort of a turn come one time for each change")
+    func settings() throws {
+        func turn(_ model: String, _ effort: String) -> [String: Any] {
+            ["type": "turn_context", "payload": ["model": model, "effort": effort]]
+        }
+        let events = try read(
+            CodexChatReader(),
+            [turn("gpt-a", "low"), turn("gpt-a", "low"), turn("gpt-b", "low")])
+        #expect(
+            events.map(\.kind)
+                == ["gpt-a", "gpt-b"].map {
+                    .settings(ChatAgentSettings(program: .codex, model: $0, effort: "low"))
+                })
     }
 
     @Test("A call and its output are one step, and an event line adds nothing")
@@ -423,7 +502,8 @@ struct AntigravityChatReaderTests {
                 calls(
                     [],
                     [
-                        "thinking": "Hm", "content": "Hi", "input_tokens": 10,
+                        "thinking": "Hm", "content": "Hi", "model": "gemini-a-medium",
+                        "input_tokens": 10,
                         "cache_read_tokens": 500, "output_tokens": 3,
                     ]),
                 ["type": "SYSTEM_MESSAGE", "content": "x"], ["type": "CHECKPOINT", "content": "x"],
@@ -431,7 +511,11 @@ struct AntigravityChatReaderTests {
         #expect(
             events.map(\.kind) == [
                 .userMessage(text: "Hello", attachments: []), .thinking(text: "Hm"),
-                .agentReply(text: "Hi"), .usage(ChatUsage(tokens: 513)),
+                .agentReply(text: "Hi"),
+                .usage(
+                    ChatUsage(
+                        tokens: 513, input: 10, cacheRead: 500, output: 3, scope: .lastCall)),
+                .settings(ChatAgentSettings(program: .antigravity, model: "gemini-a-medium")),
             ])
         #expect(events[1].timestamp != nil)
     }

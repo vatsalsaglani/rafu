@@ -286,13 +286,17 @@ struct FileIconView: View {
     var isSelected = false
     /// An agent CLI mark, not a file type: never monochrome.
     var isAgentMark = false
+    /// The colour of a template image, in place of the icon's own tint.
+    var tint: Color?
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuColouredFileIcons) private var colouredFileIcons
 
     var body: some View {
         let coloured = colouredFileIcons || isAgentMark
-        let tint = theme.palette.color(
-            for: FileIconMonochrome.tint(icon, coloured: coloured, isSelected: isSelected))
+        let tint =
+            self.tint
+            ?? theme.palette.color(
+                for: FileIconMonochrome.tint(icon, coloured: coloured, isSelected: isSelected))
         if let assetName = icon.assetName, let image = asset(assetName, coloured: coloured) {
             if image.isTemplate {
                 Image(nsImage: image)

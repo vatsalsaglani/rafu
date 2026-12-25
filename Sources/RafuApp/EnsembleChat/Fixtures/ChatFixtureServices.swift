@@ -25,11 +25,14 @@
         var droppedCount: Int
         var capabilities: ChatCapabilities?
         var unreadCount: Int
+        var settings: ChatAgentSettings?
+        var sessionUsage: ChatUsage?
 
         init(
             events: [ChatEvent] = [], pending: [ChatPendingMessage] = [],
             problem: ChatSourceProblem? = nil, droppedCount: Int = 0,
-            capabilities: ChatCapabilities? = nil, unreadCount: Int = 0
+            capabilities: ChatCapabilities? = nil, unreadCount: Int = 0,
+            settings: ChatAgentSettings? = nil
         ) {
             self.events = events
             self.pending = pending
@@ -37,10 +40,15 @@
             self.droppedCount = droppedCount
             self.capabilities = capabilities
             self.unreadCount = unreadCount
+            self.settings = settings
         }
 
         func markRead() { unreadCount = 0 }
         func addPending(_ message: ChatPendingMessage) { pending.append(message) }
+        func updatePending(id: ChatPendingMessage.ID, state: ChatPendingMessage.State) {
+            guard let index = pending.firstIndex(where: { $0.id == id }) else { return }
+            pending[index].setState(state, at: ChatFixtures.time(99))
+        }
     }
 
     @MainActor
@@ -57,6 +65,8 @@
             fixture(card)
         }
 
+        func loadHistory(board: CanvasID, card: CanvasCardID) {}
+
         func fixture(_ card: CanvasCardID) -> ChatFixtureConversation {
             if let conversation = conversations[card] { return conversation }
             let conversation = ChatFixtureConversation()
@@ -69,6 +79,8 @@
     final class ChatFixtureSender: ChatMessageSending {
         /// Set it to refuse each message.
         var refusal: String?
+        /// Set it to hold each message.
+        var hold: ChatPendingMessage.HoldReason?
         private(set) var sent: [(text: String, card: CanvasCardID)] = []
 
         func send(
@@ -77,6 +89,11 @@
         ) -> ChatSendResult {
             if let refusal { return .refused(refusal) }
             sent.append((text, card))
+            if let hold {
+                return .held(
+                    ChatPendingMessage(
+                        text: text, sentAt: ChatFixtures.time(99), state: .held(hold)))
+            }
             return .sent(ChatPendingMessage(text: text, sentAt: ChatFixtures.time(99)))
         }
     }

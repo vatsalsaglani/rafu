@@ -72,8 +72,7 @@ final class ChatStartModel {
     ) -> Bool {
         problem = nil
         let card = ChatAgentStarter.start(launch, on: board, session: session) { [weak self] in
-            self?.problem =
-                "The terminal did not take the command in time. Look at the terminal on the board."
+            self?.problem = ChatAgentStarter.giveUpReason
             self?.startedCard = nil
         }
         guard let card else {
@@ -87,30 +86,50 @@ final class ChatStartModel {
 
 @MainActor
 enum ChatAgentStarter {
+    static let giveUpReason =
+        "The terminal did not take the command in time. Look at the terminal on the board."
+
     /// Adds a visible terminal node and starts the agent in it, through the
     /// same entry point as the board. Nil when the board is full.
     static func start(
         _ launch: ChatStartLaunch, on board: CanvasBoardState, session: WorkspaceSession,
-        onGiveUp: @escaping @MainActor () -> Void
+        records: ChatStartRecords = .shared, onGiveUp: @escaping @MainActor () -> Void
     ) -> CanvasCardID? {
         guard
             let card = CanvasAgentProfiles.current.addAgentNode(
                 launch.entry, board: board, session: session)
         else { return nil }
+        records.begin(
+            card, on: board.id, cli: launch.entry.cli, instruction: launch.instruction)
         // `addAgentNode` queued the plain start line. Nothing typed it yet: a
         // drain runs in a later turn of the main actor.
         if let plain = board.pendingTerminalLines[card]?.first {
             board.pendingTerminalLines[card] = [
                 PendingTerminalLine(
                     text: launch.line, queuedAt: plain.queuedAt,
-                    startsAntigravity: plain.startsAntigravity)
+                    startsAntigravity: plain.startsAntigravity,
+                    chatPrompt: launch.instruction.isEmpty
+                        ? nil : ChatTypedPrompt(author: .user, text: launch.instruction))
             ]
         }
         // On the board, the card types the queued line. The chat shows no
         // cards, so it must do this itself. Only one drain runs for a node.
         if case .terminal(let groupID)? = board.cards.first(where: { $0.id == card })?.content {
-            CanvasTerminalStarter.startDrain(card, groupID, board, session, onGiveUp: onGiveUp)
+            CanvasTerminalStarter.startDrain(card, groupID, board, session) {
+                records.giveUp(card, reason: giveUpReason)
+                onGiveUp()
+            }
         }
         return card
+    }
+
+    /// Part of a start, so it makes no undo step of its own.
+    static func setTitle(_ title: String, of card: CanvasCardID, on board: CanvasBoardState) {
+        guard CanvasDocument.validTitle(title) else { return }
+        board.refreshResources { document in
+            guard let index = document.cards.firstIndex(where: { $0.id == card }) else { return }
+            document.cards[index].title = title
+        }
+        board.requestSave?()
     }
 }

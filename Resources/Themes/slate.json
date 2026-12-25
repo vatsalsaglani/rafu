@@ -41,6 +41,7 @@
     "hover": "#3E4654",
     "borderSubtle": "#485163",
     "borderStrong": "#AEB7C6",
+    "terminalBlack": "#5C6578",
     "textPrimary": "#F4F6FA",
     "textSecondary": "#C9D0DC",
     "textMuted": "#C2C8D3",
@@ -52,7 +53,8 @@
     "warning": "#FFB87C",
     "info": "#A9CBFF",
     "success": "#A5E3B2",
-    "remoteIndicator": "#9FE0EA"
+    "remoteIndicator": "#9FE0EA",
+    "violet": "#CDBFFF"
   },
   "editor": {
     "background": "#383F4C",

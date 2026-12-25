@@ -300,6 +300,8 @@ struct CanvasAgentAddNodeTests {
         let fixture = try await CanvasAgentProfileBoard()
         let card = try #require(
             world.model.addAgentNode(cli: .cline, board: fixture.board, session: fixture.session))
+        // The name of the program, so that its `@name` is not `@terminal`.
+        #expect(fixture.board.cards.last?.title == ConductorCLIID.cline.displayName)
         let lines = try #require(fixture.board.pendingTerminalLines[card])
         #expect(lines.map(\.text) == ["cline --tui"])
         #expect(lines.first?.startsAntigravity == false)

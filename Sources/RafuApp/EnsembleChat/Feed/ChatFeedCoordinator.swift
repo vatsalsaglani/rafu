@@ -15,8 +15,16 @@ struct ChatFeedParts {
         await ChatAgentProcesses.find(shellProcessID: $0, program: $1)
     }
     var sources: any ChatSourceMaking = ChatFileSourceFactory()
+    /// For the last conversation of an agent that does not run. Its streams end.
+    var history: any ChatSourceMaking = ChatFileSourceFactory(follows: false)
     /// The chat also works when the index cannot be used.
     var store: (any ChatIndexStore)?
+    /// The model and the tokens of a Grok Build session, by its id.
+    var grokFacts: @Sendable (String) -> AsyncStream<GrokSessionFacts?> = { _ in
+        AsyncStream { $0.finish() }
+    }
+    /// The same facts, one time.
+    var lastGrokFacts: @Sendable (String) async -> GrokSessionFacts? = { _ in nil }
     var now: @MainActor () -> Date = { Date() }
     var retryDelay: @Sendable (Int) -> Duration = { .seconds(min(2 << min($0, 4), 30)) }
     var saveInterval: Duration = .seconds(1)
@@ -31,7 +39,9 @@ struct ChatFeedParts {
 final class ChatFeedCoordinator {
     /// How long an agent can run with no known session before the chat says so.
     /// Grok Build's file was once late by about 50 seconds.
-    static let sessionGrace: TimeInterval = 90
+    nonisolated static let sessionGrace: TimeInterval = 90
+    /// The most sessions that the last conversation of a stopped agent shows.
+    nonisolated static let historyChainLimit = 3
 
     let model: ChatConversationModel
     private let board: CanvasID
@@ -50,13 +60,20 @@ final class ChatFeedCoordinator {
     private var unknownSince: Date?
 
     private var feed: Task<Void, Never>?
+    private var facts: Task<Void, Never>?
     private var hasFeedEnded = false
     /// The size of the file when the feed started. Lines before it are old.
     private var oldBytes: Int64 = 0
 
     /// The index rows of this card, by session id.
     private var rows: [String: ChatIndexSession] = [:]
+    private var indexLoad: Task<Void, Never>?
     private var hasLoadedIndex = false
+    private var wantsHistory = false
+    /// The one read of the last conversation.
+    private var history: Task<Void, Never>?
+    /// `session` came from the index, and no agent runs it yet.
+    private var isHistory = false
     /// How far each session was read since the app started.
     private var offsets: [String: Int64] = [:]
     private var changedRows: Set<String> = []
@@ -86,6 +103,7 @@ final class ChatFeedCoordinator {
         guard signal?.shellProcessID != nil, signal?.program != nil else {
             unknownSince = nil
             if session == nil { model.show(nil) }
+            startHistory()
             return
         }
         findSession()
@@ -94,8 +112,10 @@ final class ChatFeedCoordinator {
     func stop() {
         isStopped = true
         search?.cancel()
+        history?.cancel()
         retry?.cancel()
         feed?.cancel()
+        facts?.cancel()
         model.stop()
     }
 
@@ -113,14 +133,17 @@ final class ChatFeedCoordinator {
                 await findSessionOnce()
             } while searchesAgain && !isStopped
             search = nil
+            startHistory()
         }
     }
 
     private func findSessionOnce() async {
+        // A session that is read in half would be read two times.
+        await history?.value
         guard let signal, let shell = signal.shellProcessID, let program = signal.program else {
             return
         }
-        if let session, !hasFeedEnded, session.program == program,
+        if let session, !isHistory, !hasFeedEnded, session.program == program,
             session.sessionID == signal.knownSessionID
         {
             return
@@ -137,7 +160,9 @@ final class ChatFeedCoordinator {
         case .found(let found):
             unknownSince = nil
             retry?.cancel()
-            if found != session {
+            if isHistory, isShown(found) {
+                await goLive(found, processID: processes.first)
+            } else if found != session {
                 await follow(found, processID: processes.first)
             } else if hasFeedEnded {
                 await startFeed(found)
@@ -148,7 +173,7 @@ final class ChatFeedCoordinator {
             scheduleRetry()
         case .unknown:
             // An agent between two sessions keeps the conversation it had.
-            guard session == nil else { return }
+            guard session == nil || isHistory else { return }
             if signal.hooksAreMissing {
                 model.show(.claudeCodeHooksNotConnected)
                 return
@@ -172,10 +197,30 @@ final class ChatFeedCoordinator {
         }
     }
 
+    /// The agent continues the conversation that the index gave.
+    private func goLive(_ found: ChatSessionRef, processID: Int32?) async {
+        isHistory = false
+        session = found
+        agentProcessID = processID
+        changedRows.insert(found.sessionID)
+        startFacts(found)
+        await startFeed(found)
+        scheduleSave()
+    }
+
+    private func isShown(_ found: ChatSessionRef) -> Bool {
+        guard let session else { return false }
+        return found.program == session.program && found.sessionID == session.sessionID
+            && found.fileURL.path(percentEncoded: false)
+                == session.fileURL.path(percentEncoded: false)
+    }
+
     private func follow(_ new: ChatSessionRef, processID: Int32?) async {
         feed?.cancel()
+        facts?.cancel()
         await loadIndex()
         guard !isStopped else { return }
+        isHistory = false
 
         let previous = session
         let change: ChatSessionChange =
@@ -210,6 +255,7 @@ final class ChatFeedCoordinator {
             readOffset: offsets[new.sessionID] ?? 0, fileSize: 0, modifiedAt: time,
             firstSeenAt: rows[new.sessionID]?.firstSeenAt ?? time, lastSeenAt: time)
         changedRows.insert(new.sessionID)
+        startFacts(new)
         await startFeed(new)
         scheduleSave()
     }
@@ -236,6 +282,18 @@ final class ChatFeedCoordinator {
         }
     }
 
+    private func startFacts(_ session: ChatSessionRef) {
+        facts?.cancel()
+        guard session.program == .grokBuild else { return }
+        let updates = parts.grokFacts(session.sessionID)
+        facts = Task { [weak self] in
+            for await facts in updates {
+                guard !Task.isCancelled else { return }
+                self?.model.setFacts(facts)
+            }
+        }
+    }
+
     private func receive(
         _ update: ChatSourceUpdate, from source: any ChatSource, of session: ChatSessionRef
     ) {
@@ -250,11 +308,81 @@ final class ChatFeedCoordinator {
         if update == .reset { findSession() }
     }
 
+    // MARK: The last conversation
+
+    /// The user looks at this agent. If it does not run, the chat shows its last
+    /// conversation from the index. The files are read one time and not watched.
+    func loadHistory() {
+        wantsHistory = true
+        startHistory()
+    }
+
+    private func startHistory() {
+        let runs = signal?.shellProcessID != nil && signal?.program != nil
+        guard wantsHistory, !isStopped, !runs, session == nil, search == nil, history == nil
+        else { return }
+        history = Task { await readHistory() }
+    }
+
+    private func readHistory() async {
+        await loadIndex()
+        let chain = await Self.lastSessions(Array(rows.values))
+        guard !isStopped, !Task.isCancelled else { return }
+        if chain.isEmpty, !rows.isEmpty { model.show(.fileUnreadable) }
+        for row in chain {
+            let session = ChatSessionRef(
+                program: row.program, sessionID: row.sessionID, fileURL: URL(filePath: row.filePath)
+            )
+            self.session = session
+            isHistory = true
+            // The index does not say if it was `/clear` or a new start.
+            model.apply(.sessionChanged(session, .started))
+            let source = parts.history.source(for: session, startOffset: 0)
+            model.capabilities = source.capabilities
+            for await update in source.updates() {
+                guard !isStopped, !Task.isCancelled else { return }
+                model.apply(update, isOld: true)
+                guard let offset = (source as? any ChatSourcePosition)?.readOffset else { continue }
+                offsets[row.sessionID] = offset
+                rows[row.sessionID]?.readOffset = offset
+            }
+            guard !isStopped, !Task.isCancelled else { return }
+            // Not `scheduleSave()`: a look must not make a session the newest one.
+            if let read = rows[row.sessionID], read != row { try? await parts.store?.save(read) }
+        }
+        guard let session, session.program == .grokBuild else { return }
+        let facts = await parts.lastGrokFacts(session.sessionID)
+        guard !isStopped, !Task.isCancelled else { return }
+        model.setFacts(facts)
+    }
+
+    /// The newest session and the ones before it, the oldest first. A session
+    /// with no file is left out.
+    @concurrent
+    private nonisolated static func lastSessions(_ rows: [ChatIndexSession]) async
+        -> [ChatIndexSession]
+    {
+        var next = rows.filter { $0.supersededBy == nil }.max { $0.lastSeenAt < $1.lastSeenAt }
+        var seen: Set<String> = []
+        var chain: [ChatIndexSession] = []
+        while let row = next, chain.count < historyChainLimit, seen.insert(row.sessionID).inserted {
+            if ChatFileStamp.read(URL(filePath: row.filePath)) != nil { chain.append(row) }
+            next = rows.filter { $0.supersededBy == row.sessionID }
+                .max { $0.lastSeenAt < $1.lastSeenAt }
+        }
+        return chain.reversed()
+    }
+
     // MARK: The index
 
     private func loadIndex() async {
-        guard !hasLoadedIndex else { return }
-        hasLoadedIndex = true
+        let load = indexLoad ?? Task { await readIndex() }
+        indexLoad = load
+        await load.value
+    }
+
+    private func readIndex() async {
+        defer { hasLoadedIndex = true }
         guard let store = parts.store else { return }
         let saved = try? await store.sessions(boardID: board.rawValue, cardID: card.rawValue)
         for row in saved ?? [] { rows[row.sessionID] = row }

@@ -66,7 +66,7 @@ struct ChatPendingReconcilerTests {
     @Test("A waiting entry comes before an older unconfirmed one")
     func waitingBeforeUnconfirmed() {
         var old = pending("go")
-        old.state = .unconfirmed
+        old.setState(.unconfirmed, at: start)
         let result = ChatPendingReconciler.reconcile(
             [old, pending("go", after: 200)], with: [userLine(2, "go")], now: start + 201)
         #expect(result.map(\.state) == [.unconfirmed, recorded(2)])
@@ -117,5 +117,57 @@ struct ChatPendingReconcilerTests {
             [pending("go")], with: [userLine(1, "go", at: -30), userLine(2, "go", at: 0.5)],
             now: start + 1)
         #expect(result.map(\.state) == [recorded(2)])
+    }
+
+    @Test("A lost message and the same text again: the line belongs to the later one")
+    func lostThenSentAgain() {
+        let sent = [pending("hey"), pending("hey", after: 40)]
+        let line = userLine(4, "hey", at: 41)
+        let result = ChatPendingReconciler.reconcile(sent, with: [line], now: start + 42)
+        #expect(result.map(\.state) == [.unconfirmed, recorded(4)])
+        // The file is read again.
+        #expect(
+            ChatPendingReconciler.reconcile(result, with: [line], now: start + 43) == result)
+    }
+
+    @Test("A recorded message ends the wait of the ones before it, not after it")
+    func laterLineEndsWait() {
+        let sent = [pending("a"), pending("b", after: 1), pending("c", after: 2)]
+        let result = ChatPendingReconciler.reconcile(
+            sent, with: [userLine(1, "b", at: 3)], now: start + 3)
+        #expect(result.map(\.state) == [.unconfirmed, recorded(1), .waiting])
+        // Lines of one read can be in another order.
+        let swapped = ChatPendingReconciler.reconcile(
+            sent, with: [userLine(1, "b", at: 3), userLine(2, "a", at: 3)], now: start + 3)
+        #expect(swapped.map(\.state) == [recorded(2), recorded(1), .waiting])
+    }
+
+    @Test("A held message matches no line, and waits from the time Rafu types it")
+    func heldMessage() {
+        var held = ChatPendingMessage(text: "go", sentAt: start, state: .held(.starting))
+        let line = userLine(1, "go", at: 5)
+        #expect(
+            ChatPendingReconciler.reconcile([held], with: [line], now: start + 1_000)
+                == [held])
+        held.setState(.waiting, at: start + 500)
+        #expect(held.typingDate == start + 500)
+        let typed = ChatPendingReconciler.reconcile([held], with: [line], now: start + 510)
+        #expect(typed.map(\.state) == [.waiting])
+        let done = ChatPendingReconciler.reconcile(
+            typed, with: [userLine(2, "go", at: 501)], now: start + 510)
+        #expect(done.map(\.state) == [recorded(2)])
+    }
+
+    @Test("Equal texts of two authors keep their authors, by time")
+    func equalTextOfTwoAuthors() {
+        let agent = ChatPendingMessage.Author.agent(cardID: UUID(), name: "Claude Code")
+        let sent = [
+            ChatPendingMessage(text: "go", author: agent, sentAt: start),
+            pending("go", after: 10),
+        ]
+        let first = ChatPendingReconciler.reconcile(
+            sent, with: [userLine(1, "go", at: 2)], now: start + 11)
+        #expect(first.map(\.state) == [recorded(1), .waiting])
+        #expect(first[0].author == agent)
     }
 }

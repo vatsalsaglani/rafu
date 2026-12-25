@@ -6,17 +6,19 @@ struct ChatAgentRail: View {
     let agents: [ChatAgentEntry]
     let openCardID: CanvasCardID?
     let model: ChatScreenModel
+    let panel: ChatPanelSelection
     let board: CanvasBoardState
     let session: WorkspaceSession
 
     var body: some View {
         let numbers = ChatAgentText.programNumbers(agents)
         ScrollView {
-            VStack(spacing: RafuMetrics.space3) {
+            VStack(spacing: RafuMetrics.space4) {
                 ForEach(agents) { agent in
                     ChatAgentRailButton(
                         agent: agent, number: numbers[agent.id], isOpen: agent.id == openCardID,
-                        conversation: model.conversations[agent.id], model: model)
+                        conversation: model.conversations[agent.id], model: model, panel: panel,
+                        board: board, session: session)
                 }
                 ChatAddAgentButton(board: board, session: session)
             }
@@ -36,6 +38,9 @@ private struct ChatAgentRailButton: View {
     let isOpen: Bool
     let conversation: (any ChatConversationViewing)?
     let model: ChatScreenModel
+    let panel: ChatPanelSelection
+    let board: CanvasBoardState
+    let session: WorkspaceSession
 
     var body: some View {
         let unreadCount = isOpen ? 0 : conversation?.unreadCount ?? 0
@@ -43,12 +48,22 @@ private struct ChatAgentRailButton: View {
         Button {
             model.open(agent.id)
         } label: {
-            AgentIconView(cli: agent.cli, size: 16)
+            ChatAgentMark(cli: agent.cli, size: 17)
         }
         .buttonStyle(
             ChatAgentRailButtonStyle(
-                isOpen: isOpen, status: agent.status, unreadCount: unreadCount, number: number)
+                cli: agent.cli, isOpen: isOpen, status: agent.status, unreadCount: unreadCount,
+                number: number)
         )
+        .contextMenu {
+            ChatAgentMenuItems(agent: agent, board: board, session: session)
+            Divider()
+            Button("Show Terminal") {
+                // The panel shows the terminal of the open agent only.
+                model.open(agent.id)
+                panel.item = .terminal(agent.id)
+            }
+        }
         .help("\(agent.name): \(summary)")
         .accessibilityLabel(agent.name)
         .accessibilityValue(summary)
@@ -57,6 +72,7 @@ private struct ChatAgentRailButton: View {
 }
 
 private struct ChatAgentRailButtonStyle: ButtonStyle {
+    let cli: ConductorCLIID
     let isOpen: Bool
     let status: AgentCardStatus?
     let unreadCount: Int
@@ -71,28 +87,30 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
         let style: ChatAgentRailButtonStyle
 
         @Environment(\.rafuTheme) private var theme
+        @Environment(\.chatStyle) private var chat
         @Environment(\.isFocused) private var isFocused
         @State private var isHovering = false
 
         var body: some View {
             configuration.label
-                .foregroundStyle(
-                    style.isOpen || isHovering
-                        ? theme.palette.textPrimary : theme.palette.textSecondary
-                )
                 .frame(width: 32, height: 32)
                 .background(Circle().fill(fill))
-                .overlay(Circle().strokeBorder(ring, lineWidth: style.isOpen ? 1.5 : 1))
+                .overlay(Circle().strokeBorder(ring, lineWidth: style.isOpen ? 2 : 1))
+                .overlay { ChatRailStateRing(status: style.status) }
                 .overlay(alignment: .bottomTrailing) {
-                    if let status = style.status {
-                        AgentActivityGlyph(status: status, size: 8)
+                    // The ring shows "Working". Each other state has its glyph.
+                    if let status = style.status, status != .working {
+                        AgentActivityGlyph(status: status, size: 9, tint: chat.statusMark(status))
                             .frame(width: 14, height: 14)
                             .background(Circle().fill(theme.palette.editorBackground))
                             .offset(x: 4, y: 3)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if style.unreadCount > 0 { ChatRailCount(count: style.unreadCount) }
+                    if style.unreadCount > 0 {
+                        ChatRailCount(count: style.unreadCount)
+                            .transition(.scale(scale: 0.5).combined(with: .opacity))
+                    }
                 }
                 .overlay(alignment: .bottomLeading) {
                     if let number = style.number {
@@ -106,17 +124,48 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
                 }
                 .contentShape(Circle())
                 .onHover { isHovering = $0 }
+                .chatFade(on: style.status)
+                .chatMotion(.easeOut(duration: 0.16), on: style.unreadCount > 0)
         }
 
+        private var tint: Color { chat.tint(style.cli) }
+
         private var fill: Color {
-            if style.isOpen || configuration.isPressed { return theme.palette.selection }
-            return isHovering ? theme.palette.hover : theme.palette.elevatedBackground
+            if chat.isFlat {
+                return isHovering ? theme.palette.hover : theme.palette.elevatedBackground
+            }
+            let isStrong = style.isOpen || isHovering || configuration.isPressed
+            return tint.opacity(isStrong ? 0.22 : ChatStyle.markFill)
         }
 
         private var ring: Color {
             if isFocused { return theme.palette.focusRing }
-            return style.isOpen ? theme.palette.textPrimary : theme.palette.borderSubtle
+            return style.isOpen || chat.isFlat ? tint : tint.opacity(0.35)
         }
+    }
+}
+
+/// The state around the mark: an arc that turns while the agent works, a whole
+/// ring while it needs the user. The shape tells the two apart.
+private struct ChatRailStateRing: View {
+    let status: AgentCardStatus?
+    @Environment(\.chatStyle) private var style
+
+    var body: some View {
+        Group {
+            switch status {
+            case .working:
+                AgentActivityGlyph(
+                    status: .working, size: 40, tint: style.statusMark(.working), lineWidth: 1.8)
+            case .needsYou:
+                Circle()
+                    .strokeBorder(style.statusMark(status), lineWidth: 1.8)
+                    .frame(width: 41, height: 41)
+            default: EmptyView()
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -132,6 +181,7 @@ private struct ChatRailCount: View {
             .padding(.horizontal, 4)
             .frame(minWidth: 14, minHeight: 14)
             .background(Capsule().fill(theme.palette.textPrimary))
+            .overlay(Capsule().strokeBorder(theme.palette.editorBackground).padding(-1))
             .offset(x: 6, y: -4)
     }
 }

@@ -266,6 +266,7 @@ struct CanvasCardMenuContent: View {
         if let primary = commands.primary {
             Button(primary.title, systemImage: primary.symbol, action: primary.perform)
         }
+        CanvasAgentStartMenuItems(card: card, board: board, session: session)
         ForEach(commands.secondary) { item in
             Button(item.title, systemImage: item.symbol, action: item.perform)
         }

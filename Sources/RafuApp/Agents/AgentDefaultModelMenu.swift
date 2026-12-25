@@ -7,9 +7,9 @@ extension ConductorSettingsModel {
     static let shared = ConductorSettingsModel()
 }
 
-/// The default model of one agent: a menu of the known models, Refresh List
-/// (for a CLI that can list its models), and Custom… (a small sheet with one
-/// field). Made from the former Settings ▸ Agents table cell; the model and
+/// The default model of one agent: the model picker with the known models,
+/// Refresh List (for a CLI that can list its models), and Custom… (a small
+/// sheet with one field). Made from the former Settings ▸ Agents table cell; the model and
 /// its stores are the same.
 struct AgentDefaultModelMenu: View {
     let row: ConductorSettingsModel.Row
@@ -17,36 +17,38 @@ struct AgentDefaultModelMenu: View {
 
     @State private var refreshTask: Task<Void, Never>?
     @State private var isCustomSheetPresented = false
+    @State private var isPresented = false
+    @Environment(\.rafuTheme) private var theme
 
     var body: some View {
-        Menu {
-            Picker("Default model", selection: model.defaultModelBinding(for: row.id)) {
-                Text(ConductorModelResolution.unsetLabel).tag("")
-                ForEach(model.availableModels(for: row.id)) { choice in
-                    Text(choice.displayName).tag(choice.id)
-                }
-                if let resolved = model.resolvedModelChoice(for: row.id),
-                    resolved.source == .custom
-                {
-                    Text("\(resolved.displayName) (custom)").tag(resolved.id)
-                }
-            }
-            .pickerStyle(.inline)
-            Divider()
-            if row.supportsModelDiscovery {
-                Button("Refresh List") {
-                    refreshTask?.cancel()
-                    refreshTask = Task { await model.refreshModels(for: row.id) }
-                }
-                .disabled(model.modelRefreshState(for: row.id) == .refreshing)
-            }
-            Button("Custom…") { isCustomSheetPresented = true }
+        Button {
+            isPresented = true
         } label: {
-            Text(currentName)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            HStack(spacing: 4) {
+                Text(currentName)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(.rect)
         }
-        .menuStyle(.borderlessButton)
+        .buttonStyle(RafuPressButtonStyle(cornerRadius: RafuMetrics.radiusDenseSelection))
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            RafuModelPickerPopover(
+                content: .init(
+                    headline: "\(row.displayName) starts with this model",
+                    tint: theme.palette.accent, values: values, actions: actions)
+            ) { choice in
+                switch choice.model {
+                case .id(let id): model.setDefaultModel(id, for: row.id)
+                case .programDefault: model.setDefaultModel("", for: row.id)
+                case .unchanged: break
+                }
+            }
+        }
         .fixedSize(horizontal: false, vertical: true)
         .frame(minWidth: 0)
         .help("The model \(row.displayName) starts with")
@@ -59,7 +61,40 @@ struct AgentDefaultModelMenu: View {
     }
 
     private var currentName: String {
-        model.resolvedModelChoice(for: row.id)?.displayName ?? ConductorModelResolution.unsetLabel
+        guard let resolved = model.resolvedModelChoice(for: row.id) else {
+            return ConductorModelResolution.unsetLabel
+        }
+        return ModelPickerCatalog.title(of: resolved.id, effort: nil, in: listedRows)
+            ?? resolved.displayName
+    }
+
+    private var listedRows: [ModelPickerRow] {
+        ModelPickerCatalog.rows(model.availableModels(for: row.id), for: row.id)
+    }
+
+    private var values: ModelPickerValues {
+        let current = model.resolvedModelChoice(for: row.id)
+        let rows = ModelPickerCatalog.adding(
+            current?.id, named: current?.displayName ?? "", to: listedRows, cli: row.id,
+            note: "Custom model ID")
+        return ModelPickerValues(
+            rows: [.programDefault(ConductorModelResolution.unsetLabel)] + rows,
+            currentModel: current?.id, isGrouped: row.id == .antigravity)
+    }
+
+    private var actions: [RafuModelPickerPopover.Action] {
+        var actions: [RafuModelPickerPopover.Action] = []
+        if row.supportsModelDiscovery {
+            let isRefreshing = model.modelRefreshState(for: row.id) == .refreshing
+            actions.append(
+                .init(title: "Refresh List", isEnabled: !isRefreshing, staysOpen: true) {
+                    refreshTask?.cancel()
+                    refreshTask = Task { await model.refreshModels(for: row.id) }
+                })
+        }
+        actions.append(
+            .init(title: "Custom…", closes: true) { isCustomSheetPresented = true })
+        return actions
     }
 }
 

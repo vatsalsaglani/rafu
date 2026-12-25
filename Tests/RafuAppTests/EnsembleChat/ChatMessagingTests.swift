@@ -8,6 +8,8 @@ import Testing
 private final class TypedLines {
     var lines: [String] = []
     var succeeds = true
+    var canStart = true
+    var started: [CanvasCardID] = []
 }
 
 /// A board with one live shell terminal, one stopped agent node and a note.
@@ -18,6 +20,8 @@ private struct ChatMessagingFixture {
     let live: CanvasCardID
     let stopped: CanvasCardID
     let typed = TypedLines()
+    let records = ChatStartRecords()
+    let queue = ChatSendQueue()
 
     init() throws {
         session = WorkspaceSession(
@@ -48,7 +52,7 @@ private struct ChatMessagingFixture {
 
     func send(
         _ text: String, attachments: [ChatAttachmentRef] = [], to card: CanvasCardID? = nil,
-        readiness: ChatMessageSender.Readiness = .ready
+        readiness: ChatTerminalReadiness.State = .ready
     ) -> ChatSendResult {
         let typed = typed
         let sender = ChatMessageSender(
@@ -57,7 +61,11 @@ private struct ChatMessagingFixture {
                 guard typed.succeeds else { return false }
                 typed.lines.append(line)
                 return true
-            })
+            },
+            start: { agent, _, _ in
+                typed.started.append(agent.id)
+                return typed.canStart
+            }, records: records, queue: queue)
         return sender.send(
             text, attachments: attachments, to: card ?? live, on: board, session: session)
     }
@@ -115,6 +123,9 @@ struct ChatMessagingTests {
         #expect(fixture.typed.lines == [typed])
         // The session file records the typed line, so the chat must match it.
         #expect(pending.text == typed)
+        // The chat shows what the user wrote.
+        #expect(
+            pending.displayText == text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     @Test("4,096 bytes is allowed")
@@ -122,7 +133,7 @@ struct ChatMessagingTests {
         #expect(ChatMessageSender.refusal(for: String(repeating: "x", count: 4_096)) == nil)
     }
 
-    @Test("Attachments, a stopped terminal, a shell prompt and an approval are refused")
+    @Test("Attachments, a shell prompt and a program that cannot start are refused")
     func refusesState() throws {
         let fixture = try ChatMessagingFixture()
         let file = try #require(ChatAttachmentRef(path: "/tmp/a.png", kind: .image))
@@ -130,27 +141,107 @@ struct ChatMessagingTests {
             fixture.send("x", attachments: [file])
                 == .refused("Attachments are not available yet"))
         #expect(
-            fixture.send("x", to: fixture.stopped) == .refused(ChatMessageSender.stoppedReason))
-        #expect(
             fixture.send("x", readiness: .noAgent) == .refused(ChatMessageSender.noAgentReason))
+        // The live card was not added for an agent, so there is nothing to start.
         #expect(
-            fixture.send("x", readiness: .approval) == .refused(ChatMessageSender.approvalReason))
+            fixture.send("x", readiness: .stopped) == .refused(ChatMessageSender.stoppedReason))
+        fixture.typed.canStart = false
+        #expect(
+            fixture.send("x", to: fixture.stopped) == .refused(ChatAgentActions.startFailed))
         #expect(fixture.typed.lines.isEmpty)
+        #expect(fixture.queue.count(for: fixture.stopped) == 0)
         fixture.typed.succeeds = false
         #expect(fixture.send("x") == .refused(ChatMessageSender.stoppedReason))
     }
 
-    @Test("Only a live terminal with an agent and no approval question is ready")
+    @Test("A message to a stopped agent starts it one time and is held, up to the limit")
+    func holdsForStart() {
+        guard let fixture = try? ChatMessagingFixture(),
+            case .held(let first) = fixture.send("a\nb", to: fixture.stopped)
+        else {
+            Issue.record("The message was not held")
+            return
+        }
+        #expect(first.state == .held(.stopped))
+        #expect(first.text == "a b" && first.displayText == "a\nb")
+        #expect(fixture.typed.started == [fixture.stopped])
+        fixture.records.setStarting(fixture.stopped, true)
+        for _ in 1..<ChatSendQueue.limit {
+            guard case .held(let next) = fixture.send("c", to: fixture.stopped) else {
+                Issue.record("The message was not held")
+                return
+            }
+            #expect(next.state == .held(.starting))
+        }
+        #expect(
+            fixture.send("d", to: fixture.stopped) == .refused(ChatMessageSender.fullReason))
+        #expect(fixture.typed.started.count == 1)
+        #expect(fixture.typed.lines.isEmpty)
+    }
+
+    @Test("A question and a start hold the message, and a later one stays behind it")
+    func holdsForState() throws {
+        let fixture = try ChatMessagingFixture()
+        func reason(_ state: ChatTerminalReadiness.State) -> ChatPendingMessage.State? {
+            guard case .held(let message) = fixture.send("x", readiness: state) else { return nil }
+            return message.state
+        }
+        #expect(reason(.approval) == .held(.approval))
+        #expect(reason(.starting) == .held(.starting))
+        #expect(reason(.ready) == .held(.starting))
+        // A shell prompt with a start on its way.
+        fixture.records.begin(
+            fixture.live, on: fixture.board.id, cli: .codex, instruction: nil,
+            now: Date(timeIntervalSince1970: 0))
+        #expect(reason(.noAgent) == .held(.starting))
+        #expect(fixture.typed.lines.isEmpty)
+    }
+
+    @Test("Readiness: when Rafu is not sure, the terminal is not ready")
     func readiness() {
-        typealias Sender = ChatMessageSender
+        func state(_ change: (inout ChatTerminalReadiness.Facts) -> Void)
+            -> ChatTerminalReadiness.State
+        {
+            var facts = ChatTerminalReadiness.Facts(hasStartSign: true)
+            change(&facts)
+            return ChatTerminalReadiness.state(for: facts)
+        }
+        #expect(state { _ in } == .ready)
+        #expect(state { $0.isLive = false } == .stopped)
+        #expect(state { $0.runsAgent = false } == .noAgent)
+        // An old session of an agent that ended must not hide the shell.
+        #expect(state { $0.isShellInFront = true } == .noAgent)
+        #expect(state { $0.asks = true } == .approval)
+        #expect(state { $0.isWatched = true } == .starting)
+        // The folder question can be on the screen for any time.
         #expect(
-            Sender.readiness(isLive: true, runsAgent: true, waitsForApproval: false) == .ready)
-        #expect(
-            Sender.readiness(isLive: false, runsAgent: true, waitsForApproval: false) == .stopped)
-        #expect(
-            Sender.readiness(isLive: true, runsAgent: false, waitsForApproval: false) == .noAgent)
-        #expect(
-            Sender.readiness(isLive: true, runsAgent: true, waitsForApproval: true) == .approval)
+            state {
+                $0.hasStartSign = false
+                $0.secondsSeen = 9_999
+            } == .starting)
+        func plain(_ seconds: TimeInterval) -> ChatTerminalReadiness.State {
+            state {
+                $0.hasStartSign = false
+                $0.canGiveStartSign = false
+                $0.secondsSeen = seconds
+            }
+        }
+        #expect(plain(29) == .starting)
+        #expect(plain(30) == .ready)
+    }
+
+    @Test("Antigravity: a report at its start is no proof, a turn is")
+    func antigravityStatus() {
+        func hadTurn(_ state: AntigravityTerminalStatus.State, _ sequence: Int) -> Bool {
+            ChatTerminalReadiness.hadTurn(
+                AntigravityStatusSnapshot(
+                    status: AntigravityTerminalStatus(state: state), sequence: sequence,
+                    receivedAt: Date()))
+        }
+        #expect(!hadTurn(.idle, 2))
+        #expect(hadTurn(.idle, 5))
+        #expect(hadTurn(.working, 1))
+        #expect(!hadTurn(.blocked, 5))
     }
 
     @Test("The directory lists agent nodes only, with mention, program and origin")
@@ -163,7 +254,8 @@ struct ChatMessagingTests {
                 ChatAgentEntry(
                     cardID: fixture.stopped, controllerID: nil, name: "Code Reviewer",
                     mention: "@code-reviewer", cli: .codex, program: .codex, status: nil,
-                    startedBy: .agent(name: "Lead"))
+                    startedBy: .agent(name: "Lead"), runState: .noTerminal,
+                    startedProgram: .codex, isAgentSeen: false)
             ])
         fixture.board.refreshResources { $0.cards[0].startedBy = .user(.cline) }
         let lead = try #require(
@@ -172,7 +264,48 @@ struct ChatMessagingTests {
         #expect(lead.cli == .cline)
         #expect(lead.program == nil)
         #expect(lead.startedBy == .user)
-        #expect(ChatBoardAgentDirectory.origin(nil) == .unknown)
+        #expect(lead.runState == .running)
+        // The shell is live, but no agent is in it.
+        #expect(!lead.isAgentSeen)
+        #expect(ChatBoardAgentDirectory.origin(nil, cards: [], agents: []) == .unknown)
+        // The starter has the name that the chat shows for it now.
+        #expect(
+            directory.agents(on: fixture.board, session: fixture.session).last?.startedBy
+                == .agent(name: "Lead"))
+    }
+
+    @Test("The starter is found by its card, then by a title that one node has")
+    func starterName() {
+        func card(_ title: String) -> CanvasCard {
+            CanvasCard(title: title, content: .terminal(groupID: TerminalGroupID()))
+        }
+        let cards = [card("Terminal"), card("Terminal"), card("Lead")]
+        let agents = cards.map { card in
+            ChatAgentEntry(
+                cardID: card.id, controllerID: nil,
+                name: ChatAgentText.displayName(title: card.title, cli: .claudeCode),
+                mention: "@terminal", cli: .claudeCode, program: .claudeCode, status: nil,
+                startedBy: .user, runState: .running, startedProgram: nil, isAgentSeen: true)
+        }
+        func name(_ origin: CanvasTerminalOrigin) -> ChatAgentOrigin {
+            ChatBoardAgentDirectory.origin(origin, cards: cards, agents: agents)
+        }
+        #expect(name(.agent("Terminal", card: cards[1].id, .codex)) == .agent(name: "Claude Code"))
+        // An older board: two nodes have the title, so nobody knows which one.
+        #expect(name(.agent("Terminal", .codex)) == .agent(name: "another agent"))
+        #expect(name(.agent("Lead", .codex)) == .agent(name: "Lead"))
+        #expect(name(.agent("Gone", .codex)) == .agent(name: "Gone"))
+
+        func message(_ peer: String, _ card: UUID?) -> ChatPeerMessage {
+            ChatPeerMessage(
+                direction: .sent, peerName: peer, text: "Hi", state: .delivered, form: .bridgeLog,
+                peerCardID: card)
+        }
+        #expect(
+            ChatRouting.peer(of: message("@terminal", cards[1].id.rawValue), in: agents)?.id
+                == cards[1].id)
+        #expect(ChatRouting.peer(of: message("@terminal", nil), in: agents) == nil)
+        #expect(ChatAgentText.peerName("@terminal", peer: nil) == "another agent")
     }
 
     @Test("The origin record round-trips, and an older or newer file still opens")

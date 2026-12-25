@@ -9,6 +9,8 @@ struct ChatApprovalBlock: View {
     let board: CanvasBoardState
     let session: WorkspaceSession
     let panel: ChatPanelSelection
+    /// The agent asks something, by its state.
+    var question: ChatTerminalQuestion?
 
     /// Why the last answer did not go out.
     @State private var feedback: String?
@@ -17,7 +19,8 @@ struct ChatApprovalBlock: View {
     var body: some View {
         let queue = ChatApprovalQueue(
             request: AgentRequestStore.shared.current(for: controllerID),
-            approvals: CanvasAgentCenter.shared.approvals(for: board.id), openAgent: controllerID)
+            approvals: CanvasAgentCenter.shared.approvals(for: board.id), openAgent: controllerID,
+            question: question)
         if queue.isWaiting || feedback != nil {
             VStack(alignment: .leading, spacing: RafuMetrics.space2) {
                 if let feedback {
@@ -31,6 +34,9 @@ struct ChatApprovalBlock: View {
                         allowsClick: { clickGuard.allowsClick }
                     )
                     .id(request.key)
+                }
+                if let question = queue.question {
+                    ChatTerminalQuestionCard(question: question, openTerminal: openTerminal)
                 }
                 if let approval = queue.approval {
                     ChatBoardApprovalCard(approval: approval, moreCount: queue.moreApprovals) {
@@ -61,14 +67,22 @@ struct ChatApprovalQueue {
     /// the open agent goes first. Each card names its agent.
     let approval: CanvasAgentApproval?
     let moreApprovals: Int
+    /// The question that Rafu cannot show. Nil when a card shows the real one.
+    let question: ChatTerminalQuestion?
 
-    init(request: CanvasAgentRequest?, approvals: [CanvasAgentApproval], openAgent: UUID) {
+    init(
+        request: CanvasAgentRequest?, approvals: [CanvasAgentApproval], openAgent: UUID,
+        question: ChatTerminalQuestion? = nil
+    ) {
         self.request = request
+        let isShown =
+            request != nil || approvals.contains { $0.controllerID == openAgent }
+        self.question = isShown ? nil : question
         approval = approvals.first { $0.controllerID == openAgent } ?? approvals.first
         moreApprovals = max(approvals.count - 1, 0)
     }
 
-    var isWaiting: Bool { !shownKeys.isEmpty }
+    var isWaiting: Bool { !shownKeys.isEmpty || question != nil }
 
     /// A change of this list starts the time in which clicks do nothing.
     var shownKeys: [UUID] { [request?.key, approval?.id].compactMap { $0 } }

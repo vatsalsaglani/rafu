@@ -32,15 +32,27 @@ public struct ChatPeerMessage: Equatable, Sendable {
     public let text: String
     public let state: State
     public let form: Form
+    /// The card of the other agent, when Rafu knows it. A name can be the name
+    /// of more than one agent.
+    public let peerCardID: UUID?
 
     public init(
-        direction: Direction, peerName: String, text: String, state: State, form: Form
+        direction: Direction, peerName: String, text: String, state: State, form: Form,
+        peerCardID: UUID? = nil
     ) {
         self.direction = direction
         self.peerName = peerName
         self.text = text
         self.state = state
         self.form = form
+        self.peerCardID = peerCardID
+    }
+
+    /// The same message with the card of the other agent.
+    public func with(peerCardID: UUID) -> ChatPeerMessage {
+        ChatPeerMessage(
+            direction: direction, peerName: peerName, text: text, state: state, form: form,
+            peerCardID: peerCardID)
     }
 
     var textByteCount: Int { peerName.utf8.count + text.utf8.count }

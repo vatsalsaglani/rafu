@@ -77,6 +77,18 @@ enum AntigravityHistoryParser {
         return nil
     }
 
+    /// `projectPath(workspaceURIs:)` when the array has exactly one `file:`
+    /// entry. With two, nobody knows in which one `agy` started.
+    static func onlyProjectPath(workspaceURIs: String) -> String? {
+        guard let data = workspaceURIs.data(using: .utf8),
+            let entries = (try? JSONSerialization.jsonObject(with: data)) as? [Any],
+            entries.count(where: {
+                ($0 as? String).flatMap(URL.init(string:))?.scheme?.lowercased() == "file"
+            }) == 1
+        else { return nil }
+        return projectPath(workspaceURIs: workspaceURIs)
+    }
+
     /// `2026-11-29 09:07:13.892428+00:00` (the index) and
     /// `2026-11-29T09:07:13Z` (the transcript): a space or `T`, 0 to 9
     /// fraction digits, then `Z` or `±hh:mm`. Anything else gives `nil`.

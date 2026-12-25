@@ -2,7 +2,8 @@ import Foundation
 import RafuCore
 
 /// Types a message of the user into an agent's visible terminal, also while
-/// the agent works. It never logs or keeps the text.
+/// the agent works. It starts a stopped agent, and holds a message that the
+/// terminal cannot take yet (`ChatSendQueue`). It never logs the text.
 @MainActor
 struct ChatMessageSender: ChatMessageSending {
     nonisolated static let maximumBytes = 4_096
@@ -12,26 +13,22 @@ struct ChatMessageSender: ChatMessageSending {
     nonisolated static let lineReason = "A message cannot contain tabs or other control characters."
     nonisolated static let sizeReason = "The message is too long. The limit is 4,096 bytes."
     nonisolated static let stoppedReason =
-        "This agent's terminal is stopped. Start it, then send again."
+        "The terminal of this agent is not running."
     nonisolated static let noAgentReason =
-        "No agent runs in this terminal. Start the agent, then send again."
-    nonisolated static let approvalReason =
-        "The agent waits for an approval. Answer it first, then send the message."
-
-    /// What the terminal can take now.
-    enum Readiness {
-        case ready
-        case stopped
-        /// The terminal is at a shell prompt, which would run the text as a command.
-        case noAgent
-        /// The agent shows an approval question. The Return after a message
-        /// would answer it.
-        case approval
-    }
+        "Rafu does not see an agent in this terminal yet. Look at the terminal, then send again."
+    nonisolated static let fullReason =
+        "8 messages already wait for this agent. Look at its terminal."
 
     var now: @MainActor () -> Date = { Date() }
-    var readiness: @MainActor (WorkspaceTerminalController) -> Readiness = Self.liveReadiness
+    var readiness: @MainActor (WorkspaceTerminalController) -> ChatTerminalReadiness.State = {
+        ChatTerminalReadiness.shared.state(of: $0)
+    }
     var type: @MainActor (WorkspaceTerminalController, String) -> Bool = { $0.sendReply($1) }
+    var start: @MainActor (ChatAgentEntry, CanvasBoardState, WorkspaceSession) -> Bool = {
+        ChatAgentActions.start($0, on: $1, session: $2)
+    }
+    var records: ChatStartRecords = .shared
+    var queue: ChatSendQueue = .shared
 
     func send(
         _ text: String, attachments: [ChatAttachmentRef], to card: CanvasCardID,
@@ -39,25 +36,63 @@ struct ChatMessageSender: ChatMessageSending {
     ) -> ChatSendResult {
         guard attachments.isEmpty else { return .refused(Self.attachmentsReason) }
         guard let target = board.cards.first(where: { $0.id == card }),
-            case .terminal(let groupID) = target.content
+            case .terminal = target.content
         else { return .refused(Self.stoppedReason) }
         let agents = ChatBoardAgentDirectory().agents(on: board, session: session)
         let line = Self.typedLine(
             text, target: CanvasBridgePeer.mention(for: target.title),
             agents: Set(agents.map(\.mention)))
         if let reason = Self.refusal(for: line) { return .refused(reason) }
-        guard
-            let pane = session.terminal.terminalGroup(groupID)?.panes.first,
-            let controller = session.terminal.terminalController(for: pane.id)
-        else { return .refused(Self.stoppedReason) }
-        switch readiness(controller) {
-        case .ready: break
-        case .stopped: return .refused(Self.stoppedReason)
-        case .noAgent: return .refused(Self.noAgentReason)
-        case .approval: return .refused(Self.approvalReason)
+
+        let controller = ChatSendQueue.controller(of: card, on: board, session: session)
+        let state = controller.map(readiness) ?? .stopped
+        let waiting = queue.count(for: card)
+        if state == .ready, waiting == 0, let controller {
+            guard type(controller, line) else { return .refused(Self.stoppedReason) }
+            return .sent(message(line, text, .waiting))
         }
-        guard type(controller, line) else { return .refused(Self.stoppedReason) }
-        return .sent(ChatPendingMessage(text: line, sentAt: now()))
+        guard waiting < ChatSendQueue.limit else { return .refused(Self.fullReason) }
+        let reason: ChatPendingMessage.HoldReason
+        switch state {
+        case .ready, .starting: reason = .starting
+        case .approval: reason = .approval
+        case .noAgent:
+            // At a shell prompt with no start on its way, nothing would come.
+            guard isStarting(card, on: board) else { return .refused(Self.noAgentReason) }
+            reason = .starting
+        case .stopped:
+            if records.isStarting(card) {
+                reason = .starting
+            } else {
+                guard let agent = agents.first(where: { $0.id == card }),
+                    ChatAgentActions.offersStart(agent)
+                else { return .refused(Self.stoppedReason) }
+                guard start(agent, board, session) else {
+                    return .refused(ChatAgentActions.cannotStart(agent))
+                }
+                reason = .stopped
+            }
+        }
+        let held = message(line, text, .held(reason))
+        queue.add(held, to: card, on: board, session: session)
+        return .held(held)
+    }
+
+    private func message(
+        _ line: String, _ text: String, _ state: ChatPendingMessage.State
+    ) -> ChatPendingMessage {
+        ChatPendingMessage(
+            text: line, displayText: text.trimmingCharacters(in: .whitespacesAndNewlines),
+            sentAt: now(), state: state)
+    }
+
+    /// The shell runs, and the line that starts the agent waits or was just typed.
+    private func isStarting(_ card: CanvasCardID, on board: CanvasBoardState) -> Bool {
+        let hasLines = board.pendingTerminalLineCount(for: card) > 0
+        return hasLines
+            || ChatStartHealth.resolve(
+                record: records[card], runState: .running, isStarting: records.isStarting(card),
+                isAgentSeen: false, hasPendingLines: hasLines, now: now()) == .starting
     }
 
     /// The one line to type: line breaks become one space, a leading mention of
@@ -122,24 +157,5 @@ struct ChatMessageSender: ChatMessageSending {
             }
         }
         return hasBreak ? lineReason : nil
-    }
-
-    private static func liveReadiness(_ controller: WorkspaceTerminalController) -> Readiness {
-        let tracked = AgentActivityStore.shared.trackedSession(for: controller)
-        let waits =
-            tracked?.state == .waitingForPermission
-            && tracked?.isAttentionStale(at: AgentActivityStore.shared.now) == false
-        return readiness(
-            isLive: controller.hasLiveProcess,
-            runsAgent: controller.resolvedAgentProvider != nil
-                || CanvasLiveBridge.shared.connectedProvider(controllerID: controller.id) != nil,
-            waitsForApproval: waits
-                || AgentRequestStore.shared.current(for: controller.id) != nil)
-    }
-
-    static func readiness(isLive: Bool, runsAgent: Bool, waitsForApproval: Bool) -> Readiness {
-        guard isLive else { return .stopped }
-        guard runsAgent else { return .noAgent }
-        return waitsForApproval ? .approval : .ready
     }
 }

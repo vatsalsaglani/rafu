@@ -37,11 +37,18 @@ struct ChatActivityHeader: View {
     let isClosed: Bool
     let toggle: () -> Void
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
 
     var body: some View {
         let title = "\(stepCount) steps"
         ChatDisclosureButton(isOpen: !isClosed, label: title, toggle: toggle) {
-            Text(title).foregroundStyle(theme.palette.textMuted)
+            HStack(spacing: 5) {
+                Image(systemName: "list.bullet").foregroundStyle(style.toolDot)
+                Text(title).foregroundStyle(theme.palette.textSecondary)
+            }
+            .padding(.horizontal, RafuMetrics.space2)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(theme.palette.chipBackground))
         }
         .font(.system(size: 12))
         .help(isClosed ? "Show the steps" : "Hide the steps")
@@ -55,6 +62,7 @@ struct ChatStepRow: View {
     let isOpen: Bool
     let toggle: () -> Void
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
 
     private var canOpen: Bool { !(step.detail ?? "").isEmpty || result != .hidden }
 
@@ -79,6 +87,11 @@ struct ChatStepRow: View {
 
     private var title: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Circle()
+                .fill(dot)
+                .frame(width: 6, height: 6)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
+                .accessibilityHidden(true)
             if step.isError {
                 Label("Error", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(theme.palette.error)
@@ -99,6 +112,13 @@ struct ChatStepRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
+    }
+
+    /// The kind of the step. The words beside it tell the same.
+    private var dot: Color {
+        if step.isError { return style.errorDot }
+        if step.subagentLabel != nil { return style.subagentDot }
+        return ChatToolName.isRafu(step.toolName) ? style.rafuDot : style.toolDot
     }
 
     private var spokenTitle: String {

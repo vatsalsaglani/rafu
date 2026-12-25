@@ -124,14 +124,16 @@ extension CanvasAgentProfiles {
         return card
     }
 
-    /// Records the user as the one who added the node. Part of the add, so it
-    /// makes no undo step of its own.
+    /// Records the user as the one who added the node, and gives the node the
+    /// name of its program, so that its `@name` is not `@terminal`. Part of the
+    /// add, so it makes no undo step of its own.
     private func recordUserStart(
         _ cli: ConductorCLIID, card: CanvasCardID, board: CanvasBoardState
     ) {
         board.refreshResources { document in
             guard let index = document.cards.firstIndex(where: { $0.id == card }) else { return }
             document.cards[index].startedBy = .user(cli)
+            document.cards[index].title = cli.displayName
         }
         board.requestSave?()
     }

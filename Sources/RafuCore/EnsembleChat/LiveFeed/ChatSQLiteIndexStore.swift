@@ -12,7 +12,7 @@ public enum ChatIndexStoreError: Error, Equatable, Sendable {
 /// `ChatIndexStore` in one SQLite file. It opens the file on first use, and
 /// makes it, and its folder, when they do not exist. Each value is a bound
 /// parameter.
-public actor ChatSQLiteIndexStore: ChatIndexStore {
+public actor ChatSQLiteIndexStore: ChatIndexStore, ChatResumeStore {
     private let databaseURL: URL
     private var connection: ChatIndexConnection?
 
@@ -87,10 +87,49 @@ public actor ChatSQLiteIndexStore: ChatIndexStore {
             ])
     }
 
+    public func resumePointers(boardID: UUID) throws -> [ChatResumePointer] {
+        try open().rows(
+            """
+            SELECT card_id, program, session_id, folder, account, saved_at
+            FROM agent_resume WHERE board_id = ?
+            """, [.text(boardID.uuidString)]
+        ) { row in
+            guard let cardID = row.text(0).flatMap(UUID.init(uuidString:)),
+                let program = row.text(1).flatMap(ChatProgram.init(rawValue:)),
+                let sessionID = row.text(2), let folder = row.text(3), let account = row.text(4)
+            else { return nil }
+            return ChatResumePointer(
+                boardID: boardID, cardID: cardID, program: program, sessionID: sessionID,
+                folder: folder, account: account, savedAt: row.date(5))
+        }
+    }
+
+    public func save(_ pointer: ChatResumePointer) throws {
+        try open().run(
+            """
+            INSERT OR REPLACE INTO agent_resume (board_id, card_id, program, session_id,
+                folder, account, saved_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                .text(pointer.boardID.uuidString), .text(pointer.cardID.uuidString),
+                .text(pointer.program.rawValue), .text(pointer.sessionID),
+                .text(pointer.folder), .text(pointer.account), .date(pointer.savedAt),
+            ])
+    }
+
+    public func removeResumePointer(boardID: UUID, cardID: UUID, program: ChatProgram) throws {
+        try open().run(
+            "DELETE FROM agent_resume WHERE board_id = ? AND card_id = ? AND program = ?",
+            [
+                .text(boardID.uuidString), .text(cardID.uuidString), .text(program.rawValue),
+            ])
+    }
+
     public func removeBoard(_ boardID: UUID) throws {
         let connection = try open()
         try connection.transaction {
-            for table in ["chat_session", "chat_read_mark"] {
+            for table in ["chat_session", "chat_read_mark", "agent_resume"] {
                 try connection.run(
                     "DELETE FROM \(table) WHERE board_id = ?", [.text(boardID.uuidString)])
             }

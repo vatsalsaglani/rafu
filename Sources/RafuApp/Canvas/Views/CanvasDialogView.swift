@@ -447,6 +447,7 @@ private struct CanvasDeleteConfirmation: View {
                         if await session.canvas.deleteSaved(item) {
                             // Its agent profile choices on this Mac go too.
                             CanvasAgentProfiles.current.assignments.removeBoard(item.id)
+                            await CanvasAgentResumes.current.removeBoard(item.id)
                         }
                     }
                 }

@@ -12,6 +12,7 @@ struct ChatComposer: View {
     let sender: (any ChatMessageSending)?
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
     @FocusState private var isFocused: Bool
     /// The marked row of the `@` list.
     @State private var markedIndex = 0
@@ -31,8 +32,14 @@ struct ChatComposer: View {
                 model.choose($0)
                 isFocused = true
             }
-            HStack(alignment: .bottom, spacing: RafuMetrics.space2) {
-                field(suggestions: suggestions)
+            field(suggestions: suggestions)
+            HStack(spacing: RafuMetrics.space2) {
+                if let target = route.target, ChatAgentSettingsActions.hasMenu(target.cli) {
+                    ChatModelMenu(
+                        agent: target, settings: model.conversations[target.id]?.settings,
+                        board: board, session: session)
+                }
+                Spacer(minLength: 0)
                 ChatSendButton(isEnabled: canSend(route), target: route.target?.name, action: send)
             }
         }
@@ -44,10 +51,29 @@ struct ChatComposer: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: RafuMetrics.radiusPanel, style: .continuous)
-                .strokeBorder(isFocused ? theme.palette.focusRing : theme.palette.borderSubtle)
+                .strokeBorder(border, lineWidth: style.lineWidth)
                 .allowsHitTesting(false)
         )
-        ChatSendResultLine(agents: agents, model: model)
+        if let target = route.target {
+            ChatModelNoticeLine(
+                agent: target, settings: model.conversations[target.id]?.settings)
+        }
+        ChatSendResultLine(agents: agents, model: model, board: board, session: session)
+            .onChange(of: refusedAgent?.runState) { old, new in
+                // The agent started or stopped, so the reason is old.
+                if let old, let new, old != new { model.clearRefusal() }
+            }
+    }
+
+    /// In focus: from the accent to the colour of the open agent.
+    private var border: AnyShapeStyle {
+        guard isFocused else { return AnyShapeStyle(theme.palette.borderSubtle) }
+        return AnyShapeStyle(
+            style.line(theme.palette.accent, style.tint(model.openAgent(in: agents)?.cli)))
+    }
+
+    private var refusedAgent: ChatAgentEntry? {
+        agents.first { $0.id == model.refusedCardID }
     }
 
     private func field(suggestions: [ChatAgentEntry]) -> some View {
@@ -125,6 +151,7 @@ private struct ChatRouteLine: View {
     let numbers: [CanvasCardID: Int]
     let choose: (CanvasCardID) -> Void
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
 
     var body: some View {
         HStack(spacing: 6) {
@@ -143,7 +170,7 @@ private struct ChatRouteLine: View {
                 ForEach(agents) { agent in
                     Button(choiceTitle(agent)) { choose(agent.id) }
                         .buttonStyle(RafuSecondaryButtonStyle(compact: true))
-                        .help(ChatAgentText.subtitle(agent, usage: nil))
+                        .help(ChatAgentText.subtitle(agent))
                 }
             }
         }
@@ -155,8 +182,23 @@ private struct ChatRouteLine: View {
     private func target(_ agent: ChatAgentEntry) -> some View {
         HStack(spacing: 6) {
             Text("To")
-            AgentIconView(cli: agent.cli, size: 13).accessibilityHidden(true)
-            Text(agent.name).foregroundStyle(theme.palette.textPrimary).lineLimit(1)
+            HStack(spacing: 5) {
+                ChatAgentMark(cli: agent.cli, size: 13)
+                Text(agent.name)
+                    .fontWeight(.medium)
+                    .foregroundStyle(theme.palette.textPrimary)
+                    .lineLimit(1)
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, 8)
+            .padding(.vertical, 2)
+            .background(
+                Capsule(style: .circular).fill(
+                    style.fill(style.tint(agent.cli), ChatStyle.markFill))
+            )
+            .overlay(
+                Capsule(style: .circular).strokeBorder(
+                    style.tint(agent.cli).opacity(style.isFlat ? 1 : 0.35)))
         }
         .accessibilityElement(children: .combine)
     }
@@ -184,9 +226,9 @@ private struct ChatMentionList: View {
                     accept(agent)
                 } label: {
                     HStack(spacing: RafuMetrics.space2) {
-                        AgentIconView(cli: agent.cli, size: 14).accessibilityHidden(true)
+                        ChatAgentMark(cli: agent.cli, size: 14)
                         Text(agent.name).foregroundStyle(theme.palette.textPrimary)
-                        Text(ChatAgentText.subtitle(agent, usage: nil))
+                        Text(ChatAgentText.subtitle(agent))
                             .foregroundStyle(theme.palette.textMuted)
                         Spacer(minLength: 0)
                     }
@@ -240,20 +282,46 @@ private struct ChatSendButton: View {
 private struct ChatSendResultLine: View {
     let agents: [ChatAgentEntry]
     let model: ChatScreenModel
+    let board: CanvasBoardState
+    let session: WorkspaceSession
     @Environment(\.rafuTheme) private var theme
 
     var body: some View {
         if let refusal = model.refusal {
-            Label("Not sent. \(refusal)", systemImage: "exclamationmark.triangle")
-                .font(.system(size: 12))
-                .foregroundStyle(theme.palette.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-        } else if let agent = agents.first(where: { $0.id == model.sentElsewhere }) {
             HStack(spacing: RafuMetrics.space2) {
-                Text("Sent to \(agent.name). The answer is in that chat.")
-                Button("Open") { model.open(agent.id) }
+                ChatTag(text: "Not sent", symbol: "exclamationmark.triangle", tone: .error)
+                Text(refusal)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let agent = agents.first(where: { $0.id == model.refusedCardID }),
+                    ChatAgentActions.offersStart(agent)
+                {
+                    Button("Start") {
+                        ChatAgentActions.start(agent, on: board, session: session)
+                    }
                     .buttonStyle(RafuSecondaryButtonStyle(compact: true))
-                    .help("Open the chat with \(agent.name)")
+                    .disabled(!ChatAgentActions.canStart(agent))
+                    .help(ChatAgentActions.startHelp(agent, on: board))
+                    .accessibilityLabel("Start \(agent.name)")
+                }
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(theme.palette.textPrimary)
+        } else if let agent = agents.first(where: {
+            $0.id == model.startedCardID || $0.id == model.sentElsewhere
+        }) {
+            HStack(spacing: RafuMetrics.space2) {
+                if agent.id == model.startedCardID {
+                    Text(
+                        "\(agent.name) did not run. Rafu starts it. \(ChatAgentActions.startEffect(agent, on: board))"
+                    )
+                } else {
+                    Text("Sent to \(agent.name). The answer is in that chat.")
+                }
+                if agent.id == model.sentElsewhere {
+                    Button("Open") { model.open(agent.id) }
+                        .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+                        .help("Open the chat with \(agent.name)")
+                }
             }
             .font(.system(size: 12))
             .foregroundStyle(theme.palette.textSecondary)

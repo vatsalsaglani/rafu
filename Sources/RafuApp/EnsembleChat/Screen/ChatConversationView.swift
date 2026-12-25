@@ -10,44 +10,118 @@ struct ChatConversationView: View {
     let panel: ChatPanelSelection
     let board: CanvasBoardState
     let session: WorkspaceSession
+    var records: ChatStartRecords = .shared
 
+    /// Moves on when the time for a start ends, so that the view looks again.
+    @State private var now = Date()
     /// Nil until the first events are mapped, so that "no messages" does not
     /// show for a moment.
     @State private var content: ChatConversationContent?
+    /// The rows that came while the user looks. A row leaves when it shows.
+    @State private var arrivals: Set<ChatRow.ID> = []
 
     private var mapper: ChatRowMapper {
         ChatRowMapper(
             events: conversation?.events ?? [], pending: conversation?.pending ?? [],
-            capabilities: conversation?.capabilities, closedGroups: model.closedGroups)
+            capabilities: conversation?.capabilities,
+            program: conversation?.settings?.program ?? agent.program,
+            groupChoices: model.groupChoices,
+            sessionUsage: conversation?.sessionUsage)
+    }
+
+    /// The conversation has no line but the first instruction, which the start
+    /// problem shows itself. Rafu typed it, and the agent did not record it.
+    private var hasOnlyFirstInstruction: Bool {
+        let instruction = records[agent.id]?.instruction
+        return (conversation?.pending ?? []).allSatisfy { message in
+            guard message.state == .waiting || message.state == .unconfirmed, let instruction
+            else { return false }
+            return message.text.hasPrefix(instruction)
+        }
+    }
+
+    /// The conversation can have rows then: they are the ones to continue.
+    private var isResumeFailure: Bool {
+        records[agent.id]?.isResumeFailure == true
+            && !(agent.runState == .running && agent.isAgentSeen)
+    }
+
+    /// Why the last start did not work. Nil when the conversation has any other
+    /// item: then the agent did start, or a message of the user must show.
+    private var startProblem: String? {
+        if isResumeFailure { return records[agent.id]?.giveUpReason }
+        guard conversation?.events.isEmpty != false, hasOnlyFirstInstruction,
+            (conversation?.droppedCount ?? 0) == 0
+        else { return nil }
+        let health = ChatStartHealth.resolve(
+            record: records[agent.id], runState: agent.runState,
+            isStarting: records.isStarting(agent.id),
+            isAgentSeen: agent.isAgentSeen || agent.program == nil
+                || conversation?.capabilities != nil,
+            hasPendingLines: board.pendingTerminalLineCount(for: agent.id) > 0, now: now)
+        if case .notStarted(let message) = health { return message }
+        return nil
     }
 
     var body: some View {
+        let startProblem = startProblem
         VStack(spacing: 0) {
-            ChatAgentHeader(agent: agent, usage: content?.usage, panel: panel, board: board)
+            ChatAgentHeader(
+                agent: agent, settings: ChatAgentSettingsText.shown(conversation?.settings, agent),
+                usage: content?.usage, usageHelp: content?.usageHelp, panel: panel, board: board,
+                session: session)
             if let notice = ChatProblemText.notice(
-                problem: conversation?.problem, program: agent.program, name: agent.name)
+                problem: visibleProblem(startProblem: startProblem), program: agent.program,
+                name: agent.name)
             {
                 ChatProblemNotice(notice: notice, agent: agent, panel: panel, session: session)
             }
             if let content {
-                if content.rows.isEmpty {
+                if let startProblem {
+                    ChatStartProblemView(
+                        message: startProblem, instruction: records[agent.id]?.instruction,
+                        agent: agent, panel: panel, board: board, session: session)
+                }
+                if startProblem != nil, !isResumeFailure || content.rows.isEmpty {
+                    Spacer(minLength: 0)
+                } else if content.rows.isEmpty {
                     RafuEmptyState(
                         symbol: "bubble.left", message: "No messages with \(agent.name) yet.")
                 } else {
                     ChatColumn(
                         rows: content.rows, droppedCount: conversation?.droppedCount ?? 0,
                         eventCount: conversation?.events.count ?? 0,
-                        agent: agent, agents: agents, model: model, panel: panel)
+                        agent: agent, agents: agents, model: model, panel: panel,
+                        arrivals: $arrivals)
                 }
             } else {
                 Spacer(minLength: 0)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onChange(of: mapper, initial: true) { _, mapper in content = mapper.content() }
+        .onChange(of: mapper, initial: true) { _, mapper in
+            let new = mapper.content()
+            arrivals = ChatArrivals.ids(from: content?.rows, to: new.rows, now: Date())
+            content = new
+        }
         .onChange(of: conversation?.unreadCount ?? 0, initial: true) { _, count in
             if count > 0 { conversation?.markRead() }
         }
+        .task(id: records[agent.id]?.startedAt) {
+            now = Date()
+            guard let end = records[agent.id]?.startedAt.addingTimeInterval(ChatStartHealth.grace),
+                end > now
+            else { return }
+            try? await Task.sleep(for: .seconds(end.timeIntervalSince(now)))
+            guard !Task.isCancelled else { return }
+            now = max(Date(), end)
+        }
+    }
+
+    /// The start problem says the same as "session not found", and more.
+    private func visibleProblem(startProblem: String?) -> ChatSourceProblem? {
+        let problem = conversation?.problem
+        return startProblem != nil && problem == .sessionNotFound ? nil : problem
     }
 }
 
@@ -59,6 +133,7 @@ private struct ChatColumn: View {
     let agents: [ChatAgentEntry]
     let model: ChatScreenModel
     let panel: ChatPanelSelection
+    @Binding var arrivals: Set<ChatRow.ID>
 
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var isAtEnd = true
@@ -69,6 +144,7 @@ private struct ChatColumn: View {
                 if droppedCount > 0 { ChatNewestOnlyLine(count: eventCount) }
                 ForEach(rows) { row in
                     ChatRowView(row: row, agent: agent, agents: agents, model: model, panel: panel)
+                        .chatRise(isNew: arrivals.contains(row.id)) { arrivals.remove(row.id) }
                 }
                 if agent.status == .working { ChatWorkingLine(name: agent.name) }
             }
@@ -76,6 +152,8 @@ private struct ChatColumn: View {
             .padding(.bottom, RafuMetrics.space4)
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
+        // The end stays in view when a row or the part below the column grows.
+        .defaultScrollAnchor(isAtEnd ? .bottom : .top, for: .sizeChanges)
         .scrollPosition($position)
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.visibleRect.maxY >= geometry.contentSize.height - 40
@@ -130,10 +208,11 @@ private struct ChatNewestOnlyLine: View {
 private struct ChatWorkingLine: View {
     let name: String
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
 
     var body: some View {
         HStack(spacing: RafuMetrics.space2) {
-            AgentActivityGlyph(status: .working)
+            AgentActivityGlyph(status: .working, tint: style.statusMark(.working))
             Text("\(name) is working…")
         }
         .font(.system(size: 12.5))

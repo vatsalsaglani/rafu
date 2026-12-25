@@ -10,6 +10,8 @@ import Foundation
 /// - A result starts with `Created At: …` and `Completed At: …` lines.
 /// - `input_tokens` does not include `cache_read_tokens` (the second is often
 ///   the larger one).
+/// - `PLANNER_RESPONSE` has the slug of the model in `model`. The effort is a part
+///   of the slug (`gemini-4-neon-medium`), so it has no value of its own.
 ///
 /// The calls have no id. A result belongs to the oldest open call of the last
 /// model step, so the reader makes an id from the step.
@@ -24,6 +26,7 @@ struct AntigravityChatReader: ChatLineReader {
 
     private var openCalls: [OpenCall] = []
     private var lastUsage: ChatUsage?
+    private var lastSettings: ChatAgentSettings?
 
     mutating func read(_ entry: [String: Any], into events: inout ChatLineEvents) {
         let timestamp = AgentHistoryJSON.string(entry["created_at"])
@@ -47,6 +50,12 @@ struct AntigravityChatReader: ChatLineReader {
                 readCall(call, at: timestamp, into: &events)
             }
             readUsage(entry, at: timestamp, into: &events)
+            if let settings = ChatAgentSettings(program: .antigravity, model: entry["model"]),
+                settings != lastSettings
+            {
+                lastSettings = settings
+                events.append(.settings(settings), at: timestamp)
+            }
         case "GENERIC":
             readResult(entry, at: timestamp, into: &events)
         default:
@@ -127,9 +136,11 @@ struct AntigravityChatReader: ChatLineReader {
     private mutating func readUsage(
         _ entry: [String: Any], at timestamp: Date?, into events: inout ChatLineEvents
     ) {
-        let tokens = ["input_tokens", "cache_read_tokens", "output_tokens"]
-            .reduce(0) { $0 + (AgentHistoryJSON.int(entry[$1]) ?? 0) }
-        let usage = ChatUsage(tokens: tokens)
+        let input = AgentHistoryJSON.int(entry["input_tokens"])
+        let cacheRead = AgentHistoryJSON.int(entry["cache_read_tokens"])
+        let output = AgentHistoryJSON.int(entry["output_tokens"])
+        let tokens = [input, cacheRead, output].compactMap(\.self).reduce(0, +)
+        let usage = ChatUsage(tokens: tokens, input: input, cacheRead: cacheRead, output: output)
         guard tokens > 0, usage != lastUsage else { return }
         lastUsage = usage
         events.append(.usage(usage), at: timestamp)

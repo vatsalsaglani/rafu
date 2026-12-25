@@ -147,6 +147,58 @@ struct CanvasCodexSessionTests {
         #expect(probe.lines.withLock { $0.isEmpty })
     }
 
+    @Test("A resumed thread id is bound, and Rafu makes no thread")
+    func resumedThreadIsBound() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let probe = BridgeProbe()
+        let id = "0199f0a1-0000-7000-8000-00000000000a"
+        // A model change by Rafu types this line too.
+        let arguments = ["resume", id, "-c", "model=\"m\""]
+        #expect(probe.run(fixture, arguments: arguments) == 23)
+        let requests = probe.requests.withLock { $0 }
+        #expect(requests.map(\.operation) == ["bind", "release"])
+        #expect(requests[0].threadID == id)
+        let terminal = try #require(fixture.read("terminal.json")["arguments"] as? [String])
+        #expect(Array(terminal.dropFirst(2)) == arguments)
+        // No control connection asked the server for a thread.
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: fixture.root.appendingPathComponent("requests.json").path))
+        #expect(probe.lines.withLock { $0.isEmpty })
+    }
+
+    @Test("A refused bind of a resumed thread starts no Codex")
+    func resumedThreadNeedsItsLink() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let probe = BridgeProbe()
+        probe.bindReply.withLock { $0 = CanvasBridgeResponse(error: "No.") }
+        #expect(probe.run(fixture, arguments: ["resume", UUID().uuidString]) == 126)
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: fixture.root.appendingPathComponent("terminal.json").path))
+    }
+
+    @Test("Full access on a resumed thread needs the grant of the app")
+    func resumedThreadAsksForTheGrant() throws {
+        let bypass = CanvasAgentFullAccess.codexBypassFlag
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let probe = BridgeProbe()
+        probe.grantReply.withLock {
+            $0 = CanvasBridgeResponse(error: CanvasAgentFullAccess.noGrantNotice)
+        }
+        #expect(probe.run(fixture, arguments: ["resume", UUID().uuidString, bypass]) == 23)
+        let server = try #require(fixture.read("server.json")["arguments"] as? [String])
+        let terminal = try #require(fixture.read("terminal.json")["arguments"] as? [String])
+        #expect(!terminal.contains(bypass))
+        #expect(!server.contains(where: { $0.contains("danger-full-access") }))
+        #expect(
+            probe.requests.withLock { $0.map(\.operation) }
+                == [CanvasAgentFullAccess.grantOperation, "bind", "release"])
+    }
+
     @Test func fullAccessReachesTheServerOnlyWithTheAppsGrant() throws {
         let bypass = CanvasAgentFullAccess.codexBypassFlag
         for granted in [true, false] {

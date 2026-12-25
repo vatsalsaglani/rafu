@@ -167,9 +167,12 @@ struct CanvasTerminalCard: View {
                     .accessibilityHidden(true)
                 Text("No terminal yet").font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
-                Button("Start Terminal Here") { session.startTerminalHere(card.id, on: board.id) }
-                    .buttonStyle(RafuProminentButtonStyle())
+                CanvasAgentStartButtons(card: card, board: board, session: session) {
+                    Button("Start Terminal Here") {
+                        session.startTerminalHere(card.id, on: board.id)
+                    }
                     .help("Create a terminal for this card and start its shell.")
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -250,9 +253,10 @@ struct CanvasTerminalCard: View {
                     .multilineTextAlignment(.center)
             }
             if pane.status == .stopped, pane.startAvailability == .available {
-                Button("Start Shell") { startOrRestart(id) }
-                    .buttonStyle(RafuProminentButtonStyle())
-                    .help("Start a shell in this card. Nothing runs until you start it.")
+                CanvasAgentStartButtons(card: card, board: board, session: session) {
+                    Button("Start Shell") { startOrRestart(id) }
+                        .help("Start a shell in this card. Nothing runs until you start it.")
+                }
             } else {
                 Text("Terminal unavailable").font(.callout)
                     .foregroundStyle(theme.palette.textSecondary)
@@ -411,7 +415,10 @@ extension WorkspaceSession {
     /// construction, but updates the existing card in place instead of
     /// adding a new one. The button is an explicit user action, so the
     /// shell then starts (`startCanvasTerminalCard`).
-    func startTerminalHere(_ cardID: CanvasCardID, on boardID: CanvasID) {
+    func startTerminalHere(
+        _ cardID: CanvasCardID, on boardID: CanvasID,
+        startingIn folder: TerminalWorkspaceRelativePath = .root
+    ) {
         guard let board = canvas.boards[boardID],
             let name = TerminalGroupName("Terminal")
         else { return }
@@ -420,7 +427,8 @@ extension WorkspaceSession {
             let pane = try SavedTerminalPaneRecord(
                 id: paneID, explicitUserName: nil, themeColor: nil,
                 kind: .ordinaryShell,
-                launchProfile: newOrdinaryShellLaunchProfile(shell: nil))
+                launchProfile: newOrdinaryShellLaunchProfile(
+                    shell: nil, startingFolder: folder))
             let record = try SavedTerminalGroupRecord(
                 id: SavedTerminalGroupID(), name: name,
                 root: .pane(paneID), focusedPaneID: paneID, panes: [pane])

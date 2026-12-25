@@ -35,6 +35,9 @@ public struct ChatEvent: Identifiable, Equatable, Sendable {
         case compaction(summary: String?)
         case sessionBoundary(ChatSessionChange)
         case usage(ChatUsage)
+        /// The model changed. `ChatConversationViewing.settings` keeps the newest
+        /// one, and the event itself does not go in the list of events.
+        case settings(ChatAgentSettings)
         case notice(String)
     }
 
@@ -71,7 +74,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .step(let step): step.textByteCount
         case .taskList(let tasks): tasks.reduce(0) { $0 + $1.title.utf8.count }
         case .peerMessage(let message): message.textByteCount
-        case .sessionBoundary, .usage: 0
+        case .sessionBoundary, .usage, .settings: 0
         }
     }
 
@@ -87,6 +90,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .compaction: "compaction, \(textByteCount) bytes"
         case .sessionBoundary: "sessionBoundary"
         case .usage: "usage"
+        case .settings: "settings"
         case .notice: "notice, \(textByteCount) bytes"
         }
     }

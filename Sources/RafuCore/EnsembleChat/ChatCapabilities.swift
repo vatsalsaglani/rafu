@@ -124,13 +124,14 @@ public struct ChatCapabilities: Equatable, Sendable {
                 peerMessageForm: .receiveToolResult,
                 imageInFile: .yes)
         case .grokBuild:
-            // grok 2.0.21.
+            // grok 2.0.21. The tokens are not in the transcript: `GrokSessionFacts`
+            // reads them (2.0.25).
             ChatCapabilities(
                 hasTimestamps: .no,
                 hasToolResults: .no,
                 thinking: .mixedIntoReply,
                 taskList: .yes,
-                contextWindow: .notRecorded,
+                contextWindow: .tokensOnly,
                 recordsQueuedLine: .no,
                 sessionLinkAfterClear: .processID,
                 compactionRecord: .unverified,

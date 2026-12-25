@@ -5,13 +5,21 @@ import RafuCore
 /// conversation does.
 @MainActor
 enum ChatLiveFeedInstall {
+    /// The one connection to the index. `CanvasAgentResumes` uses it too.
+    static let store = ChatSQLiteIndexStore(
+        databaseURL: RafuAppIdentity.current.applicationSupportRoot()
+            .appending(path: "EnsembleChat/index.sqlite", directoryHint: .notDirectory))
+
     static func install() {
-        let database = RafuAppIdentity.current.applicationSupportRoot()
-            .appending(path: "EnsembleChat/index.sqlite", directoryHint: .notDirectory)
+        let locations = AgentHistoryLocations.resolve()
         EnsembleChatServices.shared.conversations = ChatLiveConversations(
             parts: ChatFeedParts(
-                finder: ChatSessionFinder(locations: .resolve()),
-                store: ChatSQLiteIndexStore(databaseURL: database)))
+                finder: ChatSessionFinder(locations: locations),
+                store: store,
+                grokFacts: { GrokSessionFacts.updates(sessionID: $0, locations: locations) },
+                lastGrokFacts: {
+                    await GrokSessionFacts.current(sessionID: $0, locations: locations)
+                }))
 
         // Without this read the hooks of Claude Code stay "not checked", and the
         // chat cannot tell the user that they are not connected.

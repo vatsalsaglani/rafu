@@ -26,13 +26,19 @@ struct EnsembleChatScreen: View {
         HStack(spacing: 0) {
             ChatAgentRail(
                 agents: agents, openCardID: model.openAgent(in: agents)?.id, model: model,
-                board: board, session: session)
+                panel: panel, board: board, session: session)
             if let agent = model.openAgent(in: agents) {
                 VStack(spacing: 0) {
                     ChatConversationView(
                         agent: agent, agents: agents, conversation: model.conversations[agent.id],
                         model: model, panel: panel, board: board, session: session
                     )
+                    .task(id: services.conversations != nil) {
+                        services.conversations?.loadHistory(board: board.id, card: agent.id)
+                    }
+                    .task(id: agent.runState) {
+                        await ChatAgentActions.prepareStart(agent, on: board)
+                    }
                     .id(agent.id)
                     ChatDock(
                         agent: agent, agents: agents, model: model, panel: panel, board: board,
@@ -44,7 +50,9 @@ struct EnsembleChatScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(alignment: .top) { ChatTopWash(cli: model.openAgent(in: agents)?.cli) }
         .background(theme.palette.editorBackground)
+        .chatStyled()
         .onChange(of: model.openAgent(in: agents)?.id) { old, new in
             let item = ChatPanelFollow.item(panel.item, from: old, to: new)
             if item != panel.item { panel.item = item }
@@ -59,6 +67,24 @@ struct EnsembleChatScreen: View {
         ) {
             model.updateConversations(
                 agents: agents, board: board.id, provider: services.conversations)
+        }
+    }
+}
+
+/// A light of the open agent's colour at the top. It ends before the text.
+private struct ChatTopWash: View {
+    let cli: ConductorCLIID?
+    @Environment(\.chatStyle) private var style
+
+    var body: some View {
+        if let cli, !style.isFlat {
+            LinearGradient(
+                colors: [style.tint(cli).opacity(ChatStyle.washFill), .clear], startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: ChatStyle.washHeight)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }
@@ -84,11 +110,23 @@ private struct ChatDock: View {
     let session: WorkspaceSession
     let sender: (any ChatMessageSending)?
 
+    /// The agent asks something in its terminal. The card shows only when Rafu
+    /// has no request with the text of the question.
+    private var question: ChatTerminalQuestion? {
+        guard agent.status == .needsYou(.approval) else { return nil }
+        let conversation = model.conversations[agent.id]
+        return ChatTerminalQuestion(
+            agentName: agent.name, cli: agent.cli,
+            step: ChatTerminalQuestion.openStep(
+                in: conversation?.events ?? [], capabilities: conversation?.capabilities))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             if let controllerID = agent.controllerID {
                 ChatApprovalBlock(
-                    controllerID: controllerID, board: board, session: session, panel: panel)
+                    controllerID: controllerID, board: board, session: session, panel: panel,
+                    question: question)
             }
             ChatComposer(
                 agents: agents, model: model, board: board, session: session, sender: sender)

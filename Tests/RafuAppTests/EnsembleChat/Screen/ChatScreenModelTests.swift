@@ -47,6 +47,25 @@ struct ChatScreenModelTests {
         #expect(model.sentElsewhere == nil)
     }
 
+    @Test("A held message shows in the chat, and a start is told until the next draft")
+    func held() {
+        sender.hold = .stopped
+        model.open(ChatFixtures.codex.id)
+        model.draft = "Go"
+        send()
+        #expect(
+            conversations.fixture(ChatFixtures.codex.id).pending.map(\.state)
+                == [.held(.stopped)])
+        #expect(model.draft.isEmpty)
+        #expect(model.startedCardID == ChatFixtures.codex.id)
+        #expect(model.sentElsewhere == nil)
+        model.draft = "M"
+        #expect(model.startedCardID == nil)
+        sender.hold = .approval
+        send()
+        #expect(model.startedCardID == nil)
+    }
+
     @Test("A refused message stays in the composer with the reason until the text changes")
     func refused() {
         sender.refusal = "The terminal is not running."
@@ -127,6 +146,31 @@ struct ChatPresentationTests {
         let unknown = ChatFixtures.agent(
             "Old", cli: .codex, program: .codex, status: nil, by: .unknown)
         #expect(ChatAgentText.summary(unknown, unreadCount: 0) == "Codex")
+        #expect(ChatAgentText.state(ChatFixtures.stopped) == "Not running")
+    }
+
+    @Test("A node with the default title has the name of its program")
+    func displayName() {
+        #expect(ChatAgentText.displayName(title: "Terminal", cli: .claudeCode) == "Claude Code")
+        #expect(ChatAgentText.displayName(title: " ", cli: .codex) == "Codex")
+        #expect(ChatAgentText.displayName(title: "Reviewer", cli: .codex) == "Reviewer")
+    }
+
+    @Test("A refusal names its agent, and goes when its reason is old")
+    func refusalAgent() {
+        let model = ChatScreenModel()
+        let sender = ChatFixtureSender()
+        sender.refusal = "No"
+        model.draft = "Hey"
+        model.send(
+            agents: [ChatFixtures.stopped],
+            board: CanvasBoardState(document: CanvasDocument(title: "Chat")),
+            session: WorkspaceSession(), sender: sender)
+        #expect(model.refusal == "No")
+        #expect(model.refusedCardID == ChatFixtures.stopped.id)
+        model.clearRefusal()
+        #expect(model.refusal == nil && model.refusedCardID == nil)
+        #expect(model.draft == "Hey")
     }
 
     @Test("Only agents of the same program get numbers")

@@ -327,6 +327,9 @@ nonisolated struct CanvasCard: Codable, Equatable, Identifiable, Sendable {
 nonisolated struct CanvasTerminalOrigin: Codable, Equatable, Sendable {
     /// The title of the node whose agent added this one; `nil`: the user.
     var agentName: String?
+    /// That node. Its title can change, and two nodes can have one title.
+    /// Absent in older files.
+    var agentCardID: CanvasCardID?
     /// The `ConductorCLIID` raw value of the agent to run; `nil`: a shell. A
     /// plain string, so a file from a newer Rafu with another agent opens.
     var program: String?
@@ -334,8 +337,8 @@ nonisolated struct CanvasTerminalOrigin: Codable, Equatable, Sendable {
     var cli: ConductorCLIID? { program.flatMap(ConductorCLIID.init(rawValue:)) }
 
     static func user(_ cli: ConductorCLIID?) -> Self { .init(program: cli?.rawValue) }
-    static func agent(_ name: String, _ cli: ConductorCLIID?) -> Self {
-        .init(agentName: name, program: cli?.rawValue)
+    static func agent(_ name: String, card: CanvasCardID? = nil, _ cli: ConductorCLIID?) -> Self {
+        .init(agentName: name, agentCardID: card, program: cli?.rawValue)
     }
 
     func validate() throws {

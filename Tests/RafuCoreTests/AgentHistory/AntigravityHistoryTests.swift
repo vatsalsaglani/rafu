@@ -215,6 +215,12 @@ struct AntigravitySummaryTests {
     @Test("Workspace URIs: none, one, two, not file, encoded")
     func workspaceURIs() {
         #expect(AntigravityHistoryParser.projectPath(workspaceURIs: "[]") == nil)
+        for (uris, path) in [
+            (#"["file:///work/a"]"#, "/work/a"), (#"["file:///work/a","file:///work/b"]"#, nil),
+            ("[]", nil), ("not json", nil),
+        ] as [(String, String?)] {
+            #expect(AntigravityHistoryParser.onlyProjectPath(workspaceURIs: uris) == path)
+        }
         #expect(AntigravityHistoryParser.projectPath(workspaceURIs: "") == nil)
         #expect(AntigravityHistoryParser.projectPath(workspaceURIs: "not json") == nil)
         #expect(

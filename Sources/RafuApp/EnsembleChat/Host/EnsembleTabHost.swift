@@ -79,7 +79,11 @@ private struct EnsembleChatLayout: View {
         .onAppear { services.installOnce() }
         // A card that leaves the board lets go of its terminal and web page.
         // The board view does this while it shows.
-        .onChange(of: board.changeStamp) { _, _ in session.canvasResources[board.id]?.prune() }
+        .onChange(of: board.changeStamp) { _, _ in
+            session.canvasResources[board.id]?.prune()
+            ChatStartRecords.shared.prune(board)
+            ChatAgentSettingsStore.shared.prune(board)
+        }
     }
 }
 

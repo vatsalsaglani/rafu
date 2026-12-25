@@ -87,7 +87,8 @@ public nonisolated enum CanvasBridgeMessageWait {
     /// Rafu (`connect` gives `EPERM`). The agent may start the waiter once
     /// more, outside the sandbox. Verified on `agy` 1.5.32: a sandboxed
     /// start fails, a start with `BypassSandbox` true registers, and it
-    /// asked the user nothing.
+    /// asked the user nothing. `agy` 1.6.3 does ask the user for approval of
+    /// that start (seen 2026-12-23), and the turn waits until the answer.
     public static let sandboxLine =
         "Rafu: the message wait cannot reach Rafu from the sandbox. Start `rafu-wait-messages` again as a background task with BypassSandbox set to true."
 

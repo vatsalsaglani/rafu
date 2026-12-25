@@ -40,8 +40,13 @@ struct ChatIndexSchemaTests {
             ])
         #expect(
             mark == ["board_id", "card_id", "session_id", "last_read_ordinal", "unread_count"])
-        #expect(Self.forbidden.isDisjoint(with: session + mark))
-        #expect(ChatIndexSchema.statements.count == 2)
+        let resume = try columns(of: "agent_resume")
+        #expect(
+            resume == [
+                "board_id", "card_id", "program", "session_id", "folder", "account", "saved_at",
+            ])
+        #expect(Self.forbidden.isDisjoint(with: session + mark + resume))
+        #expect(ChatIndexSchema.statements.count == 3)
     }
 
     @Test("The row types have one field for each column, and none for message text")
@@ -55,6 +60,11 @@ struct ChatIndexSchemaTests {
         let markFields = Mirror(reflecting: mark).children.compactMap(\.label)
         #expect(sessionFields.count == (try columns(of: "chat_session").count))
         #expect(markFields.count == (try columns(of: "chat_read_mark").count))
-        #expect(Self.forbidden.isDisjoint(with: sessionFields + markFields))
+        let pointer = ChatResumePointer(
+            boardID: UUID(), cardID: UUID(), program: .codex, sessionID: "s", folder: "/f",
+            account: ChatResumePointer.defaultAccount, savedAt: .now)
+        let pointerFields = Mirror(reflecting: pointer).children.compactMap(\.label)
+        #expect(pointerFields.count == (try columns(of: "agent_resume").count))
+        #expect(Self.forbidden.isDisjoint(with: sessionFields + markFields + pointerFields))
     }
 }

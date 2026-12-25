@@ -151,6 +151,22 @@ runs. `sendReply` still returned `true`, so the line could be lost with no
 message. `sendReply` now returns `false` until the process runs, and
 `WorkspaceTerminalController.isProcessRunning` exposes that state.
 
+**Start of an Ensemble agent node** (2026-12-23) uses the same command builder,
+with no option. `CanvasAgentResumes` records the live session of each agent node
+of an open board and writes a row to `agent_resume` when the id, the shell's
+folder or the agent profile changes. `CanvasAgentResumePlan` decides, and
+`ChatAgentActions.start` types the one line. Nuances:
+
+- A session with no file has no message. It never replaces the row, so an empty
+  conversation after `/clear` does not hide the last one.
+- Claude Code gives its id only through its activity hooks.
+- The folder is the folder of the shell process. An exited shell starts again
+  where it started before, so a `cd` before the agent can block the resume.
+- The process in front of a linked Codex is Rafu's launcher, not `codex`. Do not
+  read "no Codex process in front" as "Codex did not start".
+- A program that refuses the id shows for a moment. Rafu waits until the program
+  stays in front for 2.5 s, which is longer than one foreground sample.
+
 **Resume in Ensemble** (row context menu, the Agent Session tab's More menu,
 and the palette entry "Agent Session: Resume in Ensemble") adds a terminal
 node to this window's current Ensemble: the Ensemble on screen, else the
@@ -165,7 +181,9 @@ every 100 ms, at most 15 s; the start request is repeated if the card could
 not act on it yet). The node types instead of launching the CLI directly so
 that it stays an ordinary, restartable, saved Ensemble terminal and `claude`
 resolves to the Ensemble bridge wrapper (board tools and links). Codex
-`resume` does not attach to the bridge (`CanvasBridgeLaunch.shouldAttach`).
+`resume <thread UUID>` attaches too since 2026-12-23
+(`CanvasCodexResume.boundThread`); see
+[`codex-full-access.md`](codex-full-access.md), observation 6.
 Agent control (Off / Ask / Allow) does not apply: the person asks for it.
 
 **Drag a row onto an Ensemble** (2026-10-19). Each History row has

@@ -50,6 +50,8 @@ struct CanvasCommands: Commands {
             .keyboardShortcut("b", modifiers: [.control, .command])
             .disabled(board == nil)
             Divider()
+            ChatAgentCommandItems(board: board, viewMode: viewMode, session: session)
+            Divider()
             if let board, let session {
                 Menu("Add to Ensemble") { CanvasAddMenuItems(board: board, session: session) }
                 terminalShellShortcutItems(board: board, session: session)

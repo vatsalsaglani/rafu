@@ -120,7 +120,34 @@ final class AntigravityMessageNudge {
         /// screen is read again after `spaceRecheck`.
         case spaceSent
         /// A check failed; nothing was sent.
-        case refused
+        case refused(DeliverProblem)
+    }
+
+    /// Why the last Deliver of a terminal typed nothing, or is not sure.
+    enum DeliverProblem: Equatable {
+        case noMessage
+        /// The agent works, asks something, or is gone.
+        case notIdle
+        case noScreen
+        /// The screen does not show the empty prompt.
+        case screen
+        case terminalRefused
+        /// The line left Rafu, and no clean answer came.
+        case uncertain
+
+        /// Short words for the user.
+        func text(agentName: String) -> String {
+            switch self {
+            case .noMessage: "No message waits any more."
+            case .notIdle: "\(agentName) works or shows a question, so Rafu typed nothing."
+            case .noScreen: "Rafu cannot read the terminal screen now, so it typed nothing."
+            case .screen:
+                "Rafu did not recognise the empty prompt of \(agentName), so it typed nothing."
+            case .terminalRefused: "The terminal did not take the line."
+            case .uncertain:
+                "Rafu cannot tell whether \(agentName) got the note. Look at the terminal."
+            }
+        }
     }
 
     /// The Ensemble switch and the Agent control of the terminal's board.
@@ -179,9 +206,9 @@ final class AntigravityMessageNudge {
         (lookup(id)?.agent ?? .antigravity).displayName
     }
 
-    /// The terminals whose last Deliver failed a check: their action reads
-    /// "Open terminal" until the state changes.
-    private(set) var deliverFailed: Set<UUID> = []
+    /// Why the last Deliver of a terminal failed: its action reads "Open
+    /// terminal" until the state changes.
+    private(set) var deliverProblems: [UUID: DeliverProblem] = [:]
 
     @ObservationIgnored private let requests: AgentRequestStore
     @ObservationIgnored private let waiting: Waiting
@@ -275,13 +302,13 @@ final class AntigravityMessageNudge {
     /// The number of waiting messages of a terminal changed.
     func waitingChanged(_ id: UUID) {
         if waiting(id) == 0 { endBatch(id) }
-        deliverFailed.remove(id)
+        deliverProblems[id] = nil
         evaluate(id)
     }
 
     /// A terminal accepted an OSC 7501 status or dropped it.
     func statusChanged(_ id: UUID) {
-        deliverFailed.remove(id)
+        deliverProblems[id] = nil
         retryCount[id] = nil
         evaluate(id)
     }
@@ -307,7 +334,14 @@ final class AntigravityMessageNudge {
     }
 
     /// Whether the Deliver action of a terminal reads "Open terminal".
-    func deliverFails(_ id: UUID) -> Bool { deliverFailed.contains(id) }
+    func deliverFails(_ id: UUID) -> Bool { deliverProblems[id] != nil }
+
+    /// Why the last Deliver of a terminal typed nothing. A Deliver to Grok Build
+    /// can fail some seconds after the click, so a view must read this and not
+    /// only the answer of `deliver(_:)`.
+    func deliverProblemText(for id: UUID) -> String? {
+        deliverProblems[id]?.text(agentName: agentName(for: id))
+    }
 
     // MARK: Deciding
 
@@ -354,7 +388,7 @@ final class AntigravityMessageNudge {
         let count = waiting(id)
         guard count > 0 else {
             endBatch(id)
-            deliverFailed.remove(id)
+            deliverProblems[id] = nil
             closeNotice(id)
             return
         }
@@ -432,20 +466,20 @@ final class AntigravityMessageNudge {
     /// scrollback focus screen it sends one Space in place of the line, once
     /// for each batch. One main-actor turn, no suspension.
     private func typeChecked(_ id: UUID, terminal: Terminal) -> Outcome {
-        guard waiting(id) > 0 else { return .refused }
+        guard waiting(id) > 0 else { return .refused(.noMessage) }
         guard let agent = Self.idleAgent(terminal) else {
             Self.note(id, "status", terminal.status.map { "\($0.status.app):\($0.status.state)" })
-            return .refused
+            return .refused(.notIdle)
         }
         guard let screen = terminal.readScreen() else {
             Self.note(id, "no-view", nil)
-            return .refused
+            return .refused(.noScreen)
         }
         switch Self.screenVerdict(screen, agent: agent) {
         case .idle:
             guard terminal.typeLine(line(for: agent)) else {
                 Self.note(id, "write-refused", nil)
-                return .refused
+                return .refused(.terminalRefused)
             }
             typedTimes[id, default: []].append(now())
             return .typed
@@ -453,7 +487,7 @@ final class AntigravityMessageNudge {
             guard agent == .grokBuild, !spaceSentInBatch.contains(id), terminal.pressSpace()
             else {
                 Self.note(id, "space", spaceSentInBatch.contains(id) ? "already-sent" : "refused")
-                return .refused
+                return .refused(.screen)
             }
             spaceSentInBatch.insert(id)
             return .spaceSent
@@ -462,7 +496,7 @@ final class AntigravityMessageNudge {
                 id, "screen",
                 agent == .grokBuild
                     ? GrokPromptScreen.shapeReport(screen) : "agy-rows=\(screen.count)")
-            return .refused
+            return .refused(.screen)
         }
     }
 
@@ -517,13 +551,13 @@ final class AntigravityMessageNudge {
         waits.removeValue(forKey: id)?.cancel()
         manualPending.remove(id)
         guard let terminal = lookup(id) else {
-            deliverFailed.insert(id)
+            deliverProblems[id] = .notIdle
             return false
         }
         if let send = terminal.sendByProtocol, waiting(id) > 0,
             Self.idleAgent(terminal) == .grokBuild
         {
-            deliverFailed.remove(id)
+            deliverProblems[id] = nil
             if protocolRuns[id] == nil { startProtocolRun(id, send: send, manual: true) }
             return true
         }
@@ -537,12 +571,12 @@ final class AntigravityMessageNudge {
             delivered(id)
             return true
         case .spaceSent:
-            deliverFailed.remove(id)
+            deliverProblems[id] = nil
             manualPending.insert(id)
             waits[id] = schedule(Self.spaceRecheck) { [weak self] in self?.finishDeliver(id) }
             return true
-        case .refused:
-            deliverFailed.insert(id)
+        case .refused(let problem):
+            deliverProblems[id] = problem
             return false
         }
     }
@@ -552,15 +586,19 @@ final class AntigravityMessageNudge {
     private func finishDeliver(_ id: UUID) {
         guard manualPending.remove(id) != nil else { return }
         waits[id] = nil
-        guard let terminal = lookup(id), typeChecked(id, terminal: terminal) == .typed else {
-            deliverFailed.insert(id)
+        guard let terminal = lookup(id) else {
+            deliverProblems[id] = .notIdle
             return
         }
-        delivered(id)
+        switch typeChecked(id, terminal: terminal) {
+        case .typed: delivered(id)
+        case .spaceSent: deliverProblems[id] = .screen
+        case .refused(let problem): deliverProblems[id] = problem
+        }
     }
 
     private func delivered(_ id: UUID) {
-        deliverFailed.remove(id)
+        deliverProblems[id] = nil
         typedInBatch.insert(id)
         closeNotice(id)
         startConfirmation(id)
@@ -616,14 +654,14 @@ final class AntigravityMessageNudge {
             typedTimes[id, default: []].append(now())
             protocolBatch.insert(id)
             typedInBatch.insert(id)
-            if manual { deliverFailed.insert(id) }
+            if manual { deliverProblems[id] = .uncertain }
             openNotice(id, count: count)
         case .unavailable(let reason) where outcome.isNotIdle:
             // The daemon says a turn or a dialog is open: the turn-end note
             // covers it, and a queued line would cost one more turn.
             Self.protocolNote(id, "fallback", reason)
             if manual {
-                deliverFailed.insert(id)
+                deliverProblems[id] = .notIdle
             } else {
                 openNotice(id, count: count)
                 scheduleRetry(id)
@@ -632,7 +670,7 @@ final class AntigravityMessageNudge {
             Self.protocolNote(id, "fallback", reason)
             if manual {
                 guard let terminal = lookup(id) else {
-                    deliverFailed.insert(id)
+                    deliverProblems[id] = .notIdle
                     return
                 }
                 _ = deliverTyped(id, terminal: terminal)

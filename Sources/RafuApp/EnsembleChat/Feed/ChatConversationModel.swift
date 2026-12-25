@@ -25,6 +25,8 @@ final class ChatConversationModel: ChatConversationViewing {
     private(set) var droppedCount = 0
     var capabilities: ChatCapabilities?
     private(set) var unreadCount = 0
+    private(set) var settings: ChatAgentSettings?
+    private(set) var sessionUsage: ChatUsage?
 
     /// Called when `readPoint` or `unreadCount` can have a new value.
     @ObservationIgnored var onReadStateChange: (@MainActor () -> Void)?
@@ -86,8 +88,19 @@ final class ChatConversationModel: ChatConversationViewing {
             let isRecorded: (ChatPendingMessage) -> Bool = {
                 if case .recorded = $0.state { true } else { false }
             }
-            pending.remove(at: pending.firstIndex(where: isRecorded) ?? 0)
+            let isHeld: (ChatPendingMessage) -> Bool = {
+                if case .held = $0.state { true } else { false }
+            }
+            pending.remove(
+                at: pending.firstIndex(where: isRecorded)
+                    ?? pending.firstIndex { !isHeld($0) } ?? 0)
         }
+        scheduleConfirmation()
+    }
+
+    func updatePending(id: ChatPendingMessage.ID, state: ChatPendingMessage.State) {
+        guard let index = pending.firstIndex(where: { $0.id == id }) else { return }
+        pending[index].setState(state, at: now())
         scheduleConfirmation()
     }
 
@@ -102,8 +115,10 @@ final class ChatConversationModel: ChatConversationViewing {
     private func scheduleConfirmation() {
         confirmation?.cancel()
         confirmation = nil
-        guard let oldest = pending.first(where: { $0.state == .waiting }) else { return }
-        let wait = oldest.sentAt.addingTimeInterval(Self.confirmationInterval)
+        guard
+            let oldest = pending.lazy.filter({ $0.state == .waiting }).map(\.typingDate).min()
+        else { return }
+        let wait = oldest.addingTimeInterval(Self.confirmationInterval)
             .timeIntervalSince(now())
         confirmation = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(wait, 0) + 1))
@@ -127,6 +142,12 @@ final class ChatConversationModel: ChatConversationViewing {
         }
     }
 
+    /// What Grok Build keeps next to its transcript. Nil: Rafu cannot tell it.
+    func setFacts(_ facts: GrokSessionFacts?) {
+        settings = facts?.settings
+        sessionUsage = facts?.usage
+    }
+
     func show(_ problem: ChatSourceProblem?) {
         if self.problem != problem { self.problem = problem }
     }
@@ -144,6 +165,7 @@ final class ChatConversationModel: ChatConversationViewing {
 
     private func append(_ new: [ChatEvent], isOld: Bool) {
         show(nil)
+        let seen = sessionID.flatMap { lastLines[$0] } ?? -1
         if let sessionID, let line = new.map(\.id.line).max() {
             let last = max(lastLines[sessionID] ?? -1, Int64(clamping: line))
             lastLines[sessionID] = last
@@ -155,14 +177,21 @@ final class ChatConversationModel: ChatConversationViewing {
                 }
             }
         }
+        // Kept apart from the events: in the log, the item limit removes it.
+        for case .settings(let settings) in new.map(\.kind) { self.settings = settings }
+        let new = new.filter { if case .settings = $0.kind { false } else { true } }
         log.append(new, arrival: isOld ? nil : now(), isUnread: isUnread)
-        confirmPending(with: new)
+        // A line with no time that is read again could confirm a later message.
+        confirmPending(
+            with: new.filter { $0.timestamp != nil || Int64(clamping: $0.id.line) > seen })
         rebuild()
     }
 
     private func begin(_ session: ChatSessionRef, _ change: ChatSessionChange) {
         let isFirst = sessionID == nil
         sessionID = session.sessionID
+        settings = nil
+        sessionUsage = nil
         show(nil)
         if isFirst {
             if isFirstVisit { readPoint = ReadPoint(sessionID: session.sessionID, line: -1) }

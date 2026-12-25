@@ -872,6 +872,33 @@ struct CanvasAgentRequestTests {
         }
     }
 
+    @Test("A Computer Use approval shows its risk level and takes an answer")
+    func computerUseApproval() throws {
+        // The keys of a live codex-cli 0.180.0 request (2026-12-23). The values
+        // are made up; only the key names and types were recorded.
+        var meta: [String: Any] = [
+            "callId": "call_1", "codex_approval_kind": "mcp_tool_call",
+            "connector_id": "computer_use", "connector_name": "Computer Use",
+            "persist": ["session", "always"], "riskLevel": "high", "subtitle": "Chrome",
+            "tool_name": "get_app_state", "tool_params": ["app": "com.google.Chrome"],
+            "tool_params_display": [["name": "app", "value": "Chrome", "display_name": "App"]],
+            "x-codex-turn-metadata": ["turn": "1"],
+        ]
+        func parse() -> (request: CanvasAgentRequest?, shape: String?) {
+            let parsed = CanvasAgentRequest.parseCodex(
+                method: elicitationMethod,
+                params: elicitationParams(server: "cua_repl", meta: meta))
+            return (parsed.request, parsed.shape)
+        }
+        let request = try #require(parse().request)
+        #expect(!request.terminalOnly)
+        #expect(parse().shape == nil)
+        #expect(request.reason?.contains("Codex risk level: high.") == true)
+
+        meta["riskLevel"] = ["level": "high"]
+        #expect(try #require(parse().request).terminalOnly)
+    }
+
     @Test("Only an unknown meta key is recorded as a shape, and the shape holds no value")
     func elicitationShapeRecord() throws {
         var meta = Self.codexAppsMeta

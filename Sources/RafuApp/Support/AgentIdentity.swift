@@ -325,10 +325,14 @@ extension TerminalSessionRow {
 struct AgentIconView: View {
     let cli: ConductorCLIID
     var size: CGFloat = 16
+    /// Nil keeps the quiet colour that the app uses outside the chat.
+    var tint: Color?
 
     var body: some View {
-        FileIconView(icon: ConductorCLIIcons.icon(for: cli), size: size, isAgentMark: true)
-            .frame(width: size, height: size)
-            .accessibilityLabel(cli.displayName)
+        FileIconView(
+            icon: ConductorCLIIcons.icon(for: cli), size: size, isAgentMark: true, tint: tint
+        )
+        .frame(width: size, height: size)
+        .accessibilityLabel(cli.displayName)
     }
 }

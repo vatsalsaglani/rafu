@@ -28,11 +28,15 @@ struct CanvasAgentCaller {
     /// The terminal controller (runtime session) behind the caller's node.
     let controllerID: UUID
     let provider: String
+    /// The user, from Rafu's own interface. Only the app sets it: `provider` comes
+    /// from a connected program, so it does not prove this.
+    var isUser = false
     /// Sends one message over the caller's live message link (like `send_message`).
     let sendMessage:
         @MainActor (_ destination: String, _ text: String) async -> CanvasBridgeResponse
 
     var agentName: String {
+        if isUser { return "You" }
         // A voice call is the user speaking through Rafu, not a terminal agent.
         if provider == "voice" { return "Rafu (voice)" }
         let vendor = CanvasAgentNoticeText.vendor(provider: provider)
@@ -817,7 +821,8 @@ enum CanvasAgentActions {
         case nil: break
         }
         let folder = try await startingFolder(call.cwd, session: session)
-        let vendor = call.agent.map { CanvasAgentKinds.displayName(agent: $0) }
+        let agent = call.agent ?? call.command.flatMap(CanvasAgentLaunch.agent(forCommand:))
+        let vendor = agent.map { CanvasAgentKinds.displayName(agent: $0) }
         let requested = call.title ?? vendor ?? "Terminal"
         guard
             let name = TerminalGroupName(String(requested.prefix(80)))
@@ -836,7 +841,6 @@ enum CanvasAgentActions {
         var placed = call
         placed.width = placed.width ?? 640
         placed.height = placed.height ?? 420
-        let agent = call.agent ?? call.command.flatMap(CanvasAgentLaunch.agent(forCommand:))
         let program = agent.flatMap(CanvasAgentStartLine.cli(forAgent:))
         let card = CanvasCard(
             title: snapshot.name.rawValue,
@@ -845,7 +849,7 @@ enum CanvasAgentActions {
             fullAccess: call.grantsFullAccess ? true : nil,
             // Voice acts for the user (ADR 0035).
             startedBy: caller.provider == CanvasAgentCaller.voiceProvider
-                ? .user(program) : .agent(caller.card.title, program))
+                ? .user(program) : .agent(caller.card.title, card: caller.card.id, program))
         try insert(card, into: board)
         if let profilePlan, let choice = profilePlan.choice {
             // A node choice of its own: a later board default never moves
@@ -877,7 +881,8 @@ enum CanvasAgentActions {
         let startsAntigravity = CanvasAgentLaunch.startsAntigravity(
             agent: call.agent, command: call.command)
         let report = try await start(
-            card, line: line, caller: caller, startsAntigravity: startsAntigravity)
+            card, line: line, caller: caller, startsAntigravity: startsAntigravity,
+            chatPrompt: call.agent == nil ? nil : chatPrompt(call.prompt, from: caller))
         // A fresh node holds no lines, so its first line is always queued. If that
         // ever changed, the node exists: report it instead of an error that
         // would promise "no node behind".
@@ -1070,7 +1075,7 @@ enum CanvasAgentActions {
     /// after the reply (`CanvasTerminalStarter`).
     static func start(
         _ card: CanvasCard, line: String?, caller: CanvasAgentCaller,
-        startsAntigravity: Bool = false
+        startsAntigravity: Bool = false, chatPrompt: ChatTypedPrompt? = nil
     ) async throws -> CanvasTerminalStartReport {
         guard case .terminal(let groupID) = card.content else {
             throw CanvasAgentToolError.invalidArgument("node_id")
@@ -1080,12 +1085,28 @@ enum CanvasAgentActions {
         let title = card.title
         return try await CanvasTerminalStarter.start(
             card: card, groupID: groupID, line: line, board: caller.board,
-            session: caller.session, lineStartsAntigravity: startsAntigravity
+            session: caller.session, lineStartsAntigravity: startsAntigravity,
+            chatPrompt: chatPrompt
         ) {
             CanvasAgentCenter.shared.record(
                 boardID, agent: agent, action: "Type into a terminal",
                 outcome: "Failed: \"\(title)\" did not start in time; the line stays queued")
         }
+    }
+
+    /// What the chat shows for the text of an agent. Voice acts for the user
+    /// (ADR 0035). Nil when there is no text.
+    static func chatPrompt(_ text: String?, from caller: CanvasAgentCaller) -> ChatTypedPrompt? {
+        guard let text, !text.allSatisfy(\.isWhitespace) else { return nil }
+        guard caller.provider != CanvasAgentCaller.voiceProvider else {
+            return ChatTypedPrompt(author: .user, text: text)
+        }
+        let title = caller.card.title
+        let name =
+            CanvasAgentStartLine.cli(forAgent: caller.provider)
+            .map { ChatAgentText.displayName(title: title, cli: $0) } ?? title
+        return ChatTypedPrompt(
+            author: .agent(cardID: caller.card.id.rawValue, name: name), text: text)
     }
 
     enum StartMessageKind { case create, start, send }
@@ -1182,6 +1203,7 @@ enum CanvasAgentActions {
             )
         }
         let line: String
+        var prompt: ChatTypedPrompt?
         if let command = call.command {
             if let refusal = CanvasAgentShell.refusal(for: command) {
                 throw CanvasAgentToolError.invalidArgumentReason(
@@ -1207,11 +1229,13 @@ enum CanvasAgentActions {
             }
             line = CanvasAgentText.singleLine(
                 text, maxBytes: CanvasAgentToolCall.maximumPromptBytes)
+            prompt = chatPrompt(line, from: caller)
         }
         let report = try await start(
             card, line: line, caller: caller,
             startsAntigravity: CanvasAgentLaunch.startsAntigravity(
-                agent: nil, command: call.command))
+                agent: nil, command: call.command),
+            chatPrompt: prompt)
         guard !report.queueFull else { return .init(error: queueFullMessage(card.title)) }
         return ok(
             startMessage(

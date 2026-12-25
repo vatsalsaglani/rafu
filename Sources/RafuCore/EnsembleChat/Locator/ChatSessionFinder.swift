@@ -37,6 +37,12 @@ public struct ChatSessionFinder: ChatSessionFinding {
         }
     }
 
+    /// The file of a session that no process has to hold now.
+    @concurrent
+    public func file(_ program: ChatProgram, sessionID: String) async -> ChatSessionLookup {
+        files.lookup(program, sessionID: sessionID)
+    }
+
     /// A start script can have the agent's name too, so try each process.
     private func first(
         _ processIDs: [Int32], _ lookup: (Int32) -> ChatSessionLookup

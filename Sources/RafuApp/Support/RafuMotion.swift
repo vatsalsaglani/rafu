@@ -46,6 +46,12 @@ enum RafuMotion {
     static let successHold: TimeInterval = 1.2
     static let guideFadeOut: Animation = .easeOut(duration: 0.15)
 
+    // The model picker, for a pointer choice only.
+    /// The effort gauge fills or empties to the chosen step.
+    static let gaugeFill: Animation = .easeOut(duration: 0.16)
+    /// The effort gauge goes to the row of another model.
+    static let gaugeMove: Animation = .easeInOut(duration: 0.18)
+
     // The voice companion (voice-presence.md). Under Reduce Motion the snap
     // and the tuck are instant, and the card and the pill only cross-fade.
     /// The orb settles into the corner picked at the end of a drag.

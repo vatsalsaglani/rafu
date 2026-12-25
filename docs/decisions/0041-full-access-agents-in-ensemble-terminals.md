@@ -80,6 +80,11 @@ deliberately left out Codex `danger-full-access`. Rafu's Codex start runs the te
   refuses that change in the remote form; a pre-existing limit).
 - The badge can stay on a node whose shell the user restarted by hand. It errs toward warning.
 
+- **Amended 2026-12-23** by the decision record about an explicit Start that resumes the last conversation
+  ([0065](0065-an-explicit-start-resumes-the-last-conversation.md)): `codex resume <thread UUID>` now attaches to the
+  launcher. The bypass flag on it needs the grant, and an `agent_configure` change to `full` uses its grant. The gap
+  stays for `resume --last`, a session name, a permission option such as `-s`, `fork`, `exec` and `review`.
+
 ## Revisit trigger
 
 A Codex release that accepts permission overrides on `--remote … resume`, a verified per-thread permission API, or

@@ -25,6 +25,7 @@ struct ChatEventTests {
             .compaction(summary: marker),
             .sessionBoundary(.cleared(previous: marker)),
             .usage(ChatUsage(tokens: 12, contextWindow: 100, limitPercent: 3)),
+            .settings(ChatAgentSettings(program: .codex, model: marker, effort: marker)),
             .notice(marker),
         ]
     }

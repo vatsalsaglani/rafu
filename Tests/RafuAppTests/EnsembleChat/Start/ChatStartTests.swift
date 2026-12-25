@@ -81,16 +81,19 @@ struct ChatStartTests {
         #expect(line.hasSuffix(" 'Review it'"))
     }
 
+    @Test("One word cannot be read as a command of the program")
+    func oneWord() throws {
+        let programs = Self.programs()
+        #expect(try form(.claudeCode, "update").launch(in: programs).line.hasSuffix("'update '"))
+        #expect(!(try form(.antigravity, "update").launch(in: programs).line.contains("update ")))
+    }
+
     @Test("Text that a program can read as an option or a command is refused")
     func refusals() {
         let programs = Self.programs()
         #expect(throws: ChatStartForm.Refusal.startsWithHyphen) {
             try form(.codex, "--yolo now").launch(in: programs)
         }
-        #expect(throws: ChatStartForm.Refusal.oneWord) {
-            try form(.claudeCode, "update").launch(in: programs)
-        }
-        #expect(throws: Never.self) { try form(.antigravity, "update").launch(in: programs) }
         #expect(throws: ChatStartForm.Refusal.tooLong) {
             try form(.claudeCode, String(repeating: "word ", count: 300)).launch(in: programs)
         }
@@ -140,9 +143,14 @@ struct ChatStartTests {
             #expect(
                 fixture.board.pendingTerminalLines[card]?.map(\.text) == ["claude 'Review it'"])
             #expect(
+                fixture.board.pendingTerminalLines[card]?.first?.chatPrompt
+                    == ChatTypedPrompt(author: .user, text: "Review it"))
+            #expect(
                 world.model.assignments.nodeChoice(
                     board: fixture.board.id, card: card, kind: .claude)
                     == .profile(Self.personal.id))
+            #expect(fixture.board.cards.last?.title == "Claude Code")
+            #expect(ChatStartRecords.shared[card]?.instruction == "Review it")
             // The chat shows no card that could type the line.
             #expect(await waitUntil { fixture.board.terminalLineDrains.contains(card) })
             // A second press does not add a second agent.

@@ -115,6 +115,7 @@ struct ChatLiveConversationsTests {
         let cardID = CanvasCardID()
         var signal: ChatTerminalSignal
         let live: ChatLiveConversations
+        let prompts = ChatTypedPrompts()
 
         init(program: ChatProgram = .grokBuild, mark: ChatIndexReadMark? = nil) {
             store = Store(mark: mark)
@@ -129,7 +130,7 @@ struct ChatLiveConversationsTests {
             parts.saveInterval = .milliseconds(1)
             live = ChatLiveConversations(
                 parts: parts, locate: { [board] _, _ in board.place },
-                peerLog: { [log] in log })
+                peerLog: { [log] in log }, prompts: prompts)
         }
 
         func model() throws -> ChatConversationModel {
@@ -159,6 +160,32 @@ struct ChatLiveConversationsTests {
     }
 
     // MARK: Tests
+
+    @Test("The facts of a Grok Build session show, and a new session starts with none")
+    func grokFacts() async throws {
+        let rig = Rig()
+        var parts = ChatFeedParts(finder: rig.finder)
+        parts.agentProcesses = { shell, _ in [shell] }
+        parts.sources = rig.sources
+        let settings = ChatAgentSettings(program: .grokBuild, model: "model-a", effort: "high")
+        let usage = ChatUsage(tokens: 5, scope: .lastTurn)
+        parts.grokFacts = { id in
+            AsyncStream {
+                if id == "a" { $0.yield(GrokSessionFacts(settings: settings, usage: usage)) }
+            }
+        }
+        let coordinator = ChatFeedCoordinator(board: rig.boardID, card: rig.cardID, parts: parts)
+        defer { coordinator.stop() }
+        rig.finder.result = .found(rig.session("a"))
+        coordinator.update(rig.signal)
+        try await until("the facts") { coordinator.model.settings == settings }
+        #expect(coordinator.model.sessionUsage == usage)
+        rig.finder.result = .found(rig.session("b"))
+        rig.signal.isProducingOutput = true
+        coordinator.update(rig.signal)
+        try await until("the second session") { rig.sources.all.count == 2 }
+        #expect(coordinator.model.settings == nil && coordinator.model.sessionUsage == nil)
+    }
 
     @Test("The conversation follows a new session of the same process, and saves the link")
     func followsClear() async throws {
@@ -201,6 +228,31 @@ struct ChatLiveConversationsTests {
         try await until("the third source") { rig.sources.all.count == 3 }
         #expect(rig.sources.all[2].startOffset == 10)
         #expect(rig.texts(model).last == "|resumed")
+    }
+
+    @Test("The prompt of an agent shows before the file has it, also in a chat that opens later")
+    func typedPrompts() async throws {
+        let rig = Rig()
+        let author = ChatPendingMessage.Author.agent(cardID: UUID(), name: "Claude Code")
+        rig.prompts.record(
+            ChatTypedPrompt(author: author, text: "Say READY"), for: rig.cardID,
+            now: rig.clock.time)
+        rig.prompts.record(
+            ChatTypedPrompt(author: .user, text: "Other"), for: CanvasCardID(),
+            now: rig.clock.time)
+        rig.show()
+        let model = try rig.model()
+        defer { model.stop() }
+        #expect(model.pending.map(\.author) == [author])
+        #expect(model.pending.map(\.text) == ["Say READY"])
+        rig.prompts.record(
+            ChatTypedPrompt(author: .user, text: "Next"), for: rig.cardID, now: rig.clock.time)
+        try await until("the second prompt") { model.pending.count == 2 }
+        // A change of the terminal does not add them again.
+        rig.signal.isProducingOutput = true
+        rig.show()
+        await Task.yield()
+        #expect(model.pending.map(\.text) == ["Say READY", "Next"])
     }
 
     @Test("Another process gives a started session, not a cleared one")

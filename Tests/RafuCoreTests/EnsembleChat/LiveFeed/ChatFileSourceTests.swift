@@ -64,6 +64,24 @@ struct ChatFileSourceTests {
         #expect(source.readOffset == Int64(try Data(contentsOf: fixture.file).count))
     }
 
+    @Test("A source that does not follow ends at the end of the file, and says how far it read")
+    func readsOneTime() async throws {
+        let fixture = try Fixture()
+        let session = ChatSessionRef(program: .grokBuild, sessionID: "s", fileURL: fixture.file)
+        let factory = ChatFileSourceFactory(follows: false)
+        // No file: nothing, and no wait for it.
+        for await update in factory.source(for: session, startOffset: 0).updates() {
+            Issue.record("Unexpected update: \(update)")
+        }
+        let lines = Self.line("a") + Self.line("b")
+        try fixture.write(lines + Self.line("c").prefix(10))
+        let source = fixture.source(limits: .init(follows: false))
+        var replies: [String] = []
+        for await update in source.updates() { replies += Self.replies(update) ?? ["?"] }
+        #expect(replies == ["0:a", "1:b"])
+        #expect(source.readOffset == Int64(lines.utf8.count))
+    }
+
     @Test("A partial last line waits for its end")
     func partialLine() async throws {
         let fixture = try Fixture()
@@ -130,6 +148,27 @@ struct ChatFileSourceTests {
         }
         #expect(step.toolName == "Bash" && step.summary == "ls" && step.result?.text == "ok")
         #expect(events[0].id.line == 1)
+    }
+
+    @Test("The model from before the start offset still comes, and the text does not")
+    func startOffsetAfterModel() async throws {
+        let fixture = try Fixture()
+        let line =
+            #"{"type":"assistant","message":{"model":"claude-opus-5-6","content":"Hi"}}"# + "\n"
+        try fixture.write(line + line)
+        let session = ChatSessionRef(program: .claudeCode, sessionID: "s", fileURL: fixture.file)
+        var updates = ChatFileSourceFactory()
+            .source(for: session, startOffset: Int64(line.utf8.count)).updates()
+            .makeAsyncIterator()
+        guard case .appended(let events) = await updates.next() else {
+            Issue.record("Expected events")
+            return
+        }
+        #expect(
+            events.map(\.kind) == [
+                .settings(ChatAgentSettings(program: .claudeCode, model: "claude-opus-5-6")),
+                .agentReply(text: "Hi"),
+            ])
     }
 
     @Test("A start offset that is not in the file, or not after a line, gives a reset")

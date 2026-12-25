@@ -1,3 +1,4 @@
+import AppKit
 import RafuCore
 import SwiftUI
 
@@ -35,6 +36,16 @@ struct ChatStartFormView: View {
                 .font(.system(size: 14))
                 .lineLimit(3...8)
                 .focused($isInstructionFocused)
+                // Return starts the agent. Shift-Return adds a line.
+                .onSubmit(start)
+                .onKeyPress(.return, phases: .down) { press in
+                    guard press.modifiers.contains(.shift) else { return .ignored }
+                    let isDone = NSApplication.shared.sendAction(
+                        #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil,
+                        from: nil)
+                    if !isDone { model.form.instruction += "\n" }
+                    return .handled
+                }
                 HStack(spacing: RafuMetrics.space2) {
                     ChatStartOptions(form: $model.form, entries: program?.entries ?? [])
                     Spacer(minLength: 0)
@@ -42,7 +53,7 @@ struct ChatStartFormView: View {
                         .buttonStyle(RafuProminentButtonStyle(quietWhenDisabled: true))
                         .keyboardShortcut(.return, modifiers: .command)
                         .disabled(program?.isReady != true)
-                        .help("Start the agent (Command-Return)")
+                        .help("Start the agent (Return)")
                 }
             }
             .padding(RafuMetrics.space3)
@@ -74,6 +85,8 @@ struct ChatStartFormView: View {
     }
 
     private func start() {
+        guard model.programs.first(where: { $0.cli == model.form.cli })?.isReady == true
+        else { return }
         if model.start(on: board, session: session) { didStart() }
     }
 }
@@ -110,9 +123,8 @@ private struct ChatStartProgramTile: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 4) {
-                AgentIconView(cli: program.cli, size: 20)
+                ChatAgentMark(cli: program.cli, size: 20)
                     .opacity(program.isReady ? 1 : 0.6)
-                    .accessibilityHidden(true)
                 Text(program.cli.displayName)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
@@ -181,17 +193,20 @@ private struct ChatStartHelp: View {
     }
 }
 
-/// The account, model and effort menus. "Default" leaves the choice to the
-/// program.
+/// The account menu, and the picker for the model and the effort. "Default"
+/// leaves the choice to the program.
 private struct ChatStartOptions: View {
     @Binding var form: ChatStartForm
     let entries: [CanvasAgentStartCatalog.Entry]
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
+    @State private var isPresented = false
+    @State private var wasKeyChange = false
 
     var body: some View {
-        let models = ConductorSettingsModel.shared.availableModels(for: form.cli)
-            .filter { CanvasAgentConfigurePlan.isValidModel($0.id) }
-        let efforts = ChatStartForm.efforts(for: form.cli)
+        let values = form.pickerValues(
+            models: ConductorSettingsModel.shared.availableModels(for: form.cli))
+        let title = form.pickerTitle(values)
         HStack(spacing: RafuMetrics.space2) {
             if entries.count > 1 {
                 Picker("Account", selection: account) {
@@ -204,31 +219,39 @@ private struct ChatStartOptions: View {
                         .selectionDisabled(!entry.isEnabled)
                     }
                 }
+                .pickerStyle(.menu)
+                .buttonStyle(.borderless)
+                .tint(theme.palette.textSecondary)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
                 .help("The account of the agent")
             }
-            if !models.isEmpty {
-                Picker("Model", selection: $form.model) {
-                    Text("Default model").tag(String?.none)
-                    ForEach(models) { Text($0.displayName).tag(Optional($0.id)) }
+            if values.rows.count > 1 || !values.efforts.isEmpty {
+                ChatModelChip(title: title, cli: form.cli, fadesChange: !wasKeyChange) {
+                    isPresented = true
                 }
-                .help("The model of the agent")
-            }
-            if !efforts.isEmpty {
-                Picker("Effort", selection: $form.effort) {
-                    Text("Default effort").tag(String?.none)
-                    ForEach(efforts, id: \.self) {
-                        Text(ChatStartForm.effortName($0)).tag(Optional($0))
+                .help("The model and the effort of the agent")
+                .accessibilityLabel("Model and effort of the agent")
+                .accessibilityValue(title)
+                .popover(isPresented: $isPresented, arrowEdge: .top) {
+                    RafuModelPickerPopover(
+                        content: .init(
+                            headline: "\(form.cli.displayName) starts with this",
+                            tint: style.tint(form.cli), values: values, actions: actions)
+                    ) {
+                        wasKeyChange = !$0.isPointer
+                        form.choose($0)
                     }
                 }
-                .help("How much the agent thinks")
+                .onChange(of: title) { wasKeyChange = false }
             }
         }
-        .pickerStyle(.menu)
-        .buttonStyle(.borderless)
-        .tint(theme.palette.textSecondary)
-        .labelsHidden()
-        .controlSize(.small)
-        .fixedSize()
+    }
+
+    private var actions: [RafuModelPickerPopover.Action] {
+        guard form.effort != nil else { return [] }
+        return [.init(title: "Default effort") { form.effort = nil }]
     }
 
     private var account: Binding<String> {

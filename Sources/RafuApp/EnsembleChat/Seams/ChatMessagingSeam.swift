@@ -5,6 +5,10 @@ nonisolated enum ChatSendResult: Equatable, Sendable {
     /// Rafu typed the line. Give the message to
     /// `ChatConversationViewing.addPending(_:)`.
     case sent(ChatPendingMessage)
+    /// Rafu types the line when the agent can take it. Give the message to
+    /// `addPending(_:)` too. The state tells why it is held; `.stopped` means that
+    /// Rafu starts the agent now.
+    case held(ChatPendingMessage)
     /// Nothing was typed. The text is the reason, for the user.
     case refused(String)
 }

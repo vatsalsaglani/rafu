@@ -1,4 +1,5 @@
 import Foundation
+import RafuCore
 
 /// Where the text in the composer goes.
 nonisolated enum ChatRoute: Equatable, Sendable {
@@ -92,6 +93,28 @@ nonisolated enum ChatRouting {
         let wanted = key(name)
         let matches = agents.filter { key($0.name) == wanted || key($0.mention) == wanted }
         return matches.count == 1 ? matches[0] : nil
+    }
+
+    /// The other agent of a message: by its card, then by its name. Nil when
+    /// more than one agent has the name.
+    static func peer(of message: ChatPeerMessage, in agents: [ChatAgentEntry]) -> ChatAgentEntry? {
+        let card = message.peerCardID ?? UUID(uuidString: message.peerName)
+        return agents.first { $0.id.rawValue == card } ?? agent(named: message.peerName, in: agents)
+    }
+
+    /// The parts of the text that name one of the agents, with the `@`.
+    static func mentions(in text: String, agents: [ChatAgentEntry]) -> [Range<String.Index>] {
+        let known = Set(agents.map { key($0.mention) })
+        var ranges: [Range<String.Index>] = []
+        var index = text.startIndex
+        while let at = text[index...].firstIndex(of: "@") {
+            let start = text.index(after: at)
+            let end = text[start...].firstIndex { !isNameCharacter($0) } ?? text.endIndex
+            let isWord = at == text.startIndex || !isNameCharacter(text[text.index(before: at)])
+            if isWord, known.contains(key(String(text[start..<end]))) { ranges.append(at..<end) }
+            index = end
+        }
+        return ranges
     }
 
     /// A mention holds letters, digits and hyphens only.

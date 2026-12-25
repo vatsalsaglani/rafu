@@ -5,7 +5,9 @@
     "appBackground": "#191919", "editorBackground": "#202020",
     "elevatedBackground": "#2C2C2C", "textPrimary": "#EBEBEB",
     "textSecondary": "#9B9B9B", "accent": "#529CCA", "focusRing": "#529CCA",
-    "borderSubtle": "#373737", "borderStrong": "#9B9B9B", "selection": "#2F4B5B"
+    "borderSubtle": "#373737", "borderStrong": "#9B9B9B", "selection": "#2F4B5B",
+    "remoteIndicator": "#4DAB9A",
+    "violet": "#A98BE0"
   },
   "editor": {
     "background": "#202020", "foreground": "#EBEBEB", "cursor": "#529CCA",

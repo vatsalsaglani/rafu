@@ -164,12 +164,21 @@ public nonisolated enum CanvasCodexSession {
 
         do {
             var terminalArguments = arguments
-            var preparedThread: String?
-            if shouldPrepareThread(arguments) {
-                phase = .control
-                let rpc = try CanvasCodexRPC(endpoint: endpoint)
-                phase = .thread
-                let thread = try rpc.createThread(cwd: workingDirectory(arguments))
+            var boundThread: String?
+            // An explicit resume continues the thread that the terminal names. It
+            // makes no thread, and the arguments stay as they are.
+            let resumedThread = CanvasCodexResume.boundThread(arguments)
+            if resumedThread != nil || shouldPrepareThread(arguments) {
+                let thread: String
+                if let resumedThread {
+                    thread = resumedThread
+                } else {
+                    phase = .control
+                    let rpc = try CanvasCodexRPC(endpoint: endpoint)
+                    phase = .thread
+                    thread = try rpc.createThread(cwd: workingDirectory(arguments))
+                    terminalArguments = ["resume", thread] + arguments
+                }
                 guard let token = environment["RAFU_CANVAS_TOKEN"],
                     environment["RAFU_CANVAS_SOCKET"] != nil
                 else { throw SessionError.launchFailed }
@@ -189,8 +198,7 @@ public nonisolated enum CanvasCodexSession {
                     bindRefusal = CanvasAgentText.singleLine(refusal, limit: 120)
                     throw SessionError.launchFailed
                 }
-                terminalArguments = ["resume", thread] + arguments
-                preparedThread = thread
+                boundThread = thread
             }
             guard let token = environment["RAFU_CANVAS_TOKEN"],
                 environment["RAFU_CANVAS_SOCKET"] != nil
@@ -199,11 +207,11 @@ public nonisolated enum CanvasCodexSession {
             }
             phase = .proxy
             let frontend = directory + "/terminal"
-            // A TUI back on the prepared thread restores a suspended link: after a
+            // A TUI back on the bound thread restores a suspended link: after a
             // reconnect, or with proof after a changed conversation. The app
             // checks the endpoint and thread again.
             var resume: (@Sendable () throws -> Void)?
-            if let thread = preparedThread {
+            if let thread = boundThread {
                 let request = CanvasBridgeRequest(
                     token: token, operation: "resume", provider: "codex", threadID: thread,
                     endpoint: endpoint)
@@ -214,13 +222,14 @@ public nonisolated enum CanvasCodexSession {
                 }
             }
             // Approvals and questions for the bound thread reach the app only
-            // for a thread Rafu prepared. An explicit resume stays unbound.
-            let approvals = preparedThread.map { thread in
+            // for a bound thread: one that Rafu made, or one that the user resumes
+            // by its id. Each other start stays unbound.
+            let approvals = boundThread.map { thread in
                 CanvasCodexApprovalSupervisor(
                     token: token, endpoint: endpoint, threadID: thread, exchange: exchange)
             }
             let proxy = try CanvasCodexProxy(
-                frontend: frontend, backend: endpoint, threadID: preparedThread ?? "",
+                frontend: frontend, backend: endpoint, threadID: boundThread ?? "",
                 resume: resume, approvals: approvals?.hooks
             ) { reason, cause in
                 let request = CanvasBridgeRequest(

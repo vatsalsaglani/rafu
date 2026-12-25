@@ -17,20 +17,26 @@ final class ChatScreenModel {
             names = ChatRouting.names(in: draft)
             partialName = ChatRouting.partialName(in: draft)
             if partialName != dismissedName { dismissedName = nil }
-            refusal = nil
+            clearRefusal()
             sentElsewhere = nil
+            startedCardID = nil
         }
     }
     /// Always empty until attachments land.
     var attachments: [ChatAttachmentRef] = []
     /// Why the last message was not sent. The text stays in the composer.
     private(set) var refusal: String?
+    /// The agent that did not get it.
+    private(set) var refusedCardID: CanvasCardID?
     /// The agent that got the last message, when it is not the open one.
     private(set) var sentElsewhere: CanvasCardID?
+    /// The agent that did not run, and that Rafu started for the last message.
+    private(set) var startedCardID: CanvasCardID?
 
     /// The rows with a hidden part that the user opened.
     private(set) var openRows: Set<ChatRow.ID> = []
-    private(set) var closedGroups: Set<ChatRow.ID> = []
+    /// The groups of steps that the user opened (true) or closed (false).
+    private(set) var groupChoices: [ChatRow.ID: Bool] = [:]
 
     private(set) var conversations: [CanvasCardID: any ChatConversationViewing] = [:]
 
@@ -49,7 +55,8 @@ final class ChatScreenModel {
     func open(_ card: CanvasCardID) {
         openCardID = card
         sentElsewhere = nil
-        refusal = nil
+        startedCardID = nil
+        clearRefusal()
     }
 
     /// Gets the conversation of each agent. Call it when the agents or their
@@ -72,8 +79,8 @@ final class ChatScreenModel {
         openRows.formSymmetricDifference([id])
     }
 
-    func toggleGroup(_ id: ChatRow.ID) {
-        closedGroups.formSymmetricDifference([id])
+    func setGroup(_ id: ChatRow.ID, isOpen: Bool) {
+        groupChoices[id] = isOpen
     }
 
     // MARK: Composer
@@ -100,6 +107,12 @@ final class ChatScreenModel {
         chosenCardID = suggestion.id
     }
 
+    /// Call it also when the reason is no longer true.
+    func clearRefusal() {
+        refusal = nil
+        refusedCardID = nil
+    }
+
     func dismissSuggestions() {
         dismissedName = partialName
     }
@@ -118,14 +131,16 @@ final class ChatScreenModel {
         switch sender.send(
             text, attachments: attachments, to: target.cardID, on: board, session: session)
         {
-        case .sent(let message):
+        case .sent(let message), .held(let message):
             conversations[target.id]?.addPending(message)
             draft = ""
             attachments = []
             chosenCardID = nil
             sentElsewhere = target.id == openAgent(in: agents)?.id ? nil : target.id
+            startedCardID = message.state == .held(.stopped) ? target.id : nil
         case .refused(let reason):
             refusal = reason
+            refusedCardID = target.id
         }
     }
 }

@@ -22,6 +22,9 @@ Labels: CHECKED = seen on this Mac. DOC = in the vendor documentation, not run. 
 - `discoverModels()` never returns `nil`: every failure gives the curated list, also on a Mac with no `agy` (the capability test needs a non-nil answer).
 - The capability test (`CapabilityMatrixTests`) runs the real `agy models` on a Mac that has `agy` installed. It therefore needs the network and a sign-in there, and its result depends on the account. A failure on such a Mac is not always a code fault; check the sign-in first.
 
+- Seen again 2026-12-23 (23 rows): the labels lost their version (`gemini-4-neon-high` is "Gemini Neon (High)"), some ids have no version (`gemini-helium-high`), and "Orchestrator (Neon)" / "Orchestrator (Carbon)" (`gemini-pro-orchestrator-neon`, `gemini-pro-orchestrator`) are models, not efforts.
+- **Grouping rule (`ModelPickerCatalog.grouped`).** The model picker shows one row for each base model. A choice joins a group only when its label is `Base (Effort)`, the word is `low`, `medium`, `high`, `xhigh` or `max`, and the id ends with `-<effort>`. All others stay alone, with no gauge. Read the list; never use a fixed table and never build an id from a base and an effort: Gemini Carbon has no `xhigh`. A curated label can be older than the live one, so a curated id takes the base name of the live ids with the same stem. Tests: `ModelPickerCatalogTests`.
+
 ### Effort and model in a running session (for `agent_configure`, later package)
 
 - `/effort <level>` applies at once: "Effort set to medium" (CHECKED).

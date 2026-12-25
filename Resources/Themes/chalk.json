@@ -52,7 +52,8 @@
     "warning": "#9A4B00",
     "info": "#1D5FBF",
     "success": "#1F733D",
-    "remoteIndicator": "#0F6E7C"
+    "remoteIndicator": "#0F6E7C",
+    "violet": "#6D4FC4"
   },
   "editor": {
     "background": "#FFFFFF",

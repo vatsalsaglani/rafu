@@ -32,6 +32,10 @@ struct AgentActivityGlyph: View {
     /// The glyph's size in the view's own units: 9 in a header, larger on a
     /// zoomed-out face so it stays 9 screen points there too.
     var size: Double = 9
+    /// Nil gives the shared colour of the status.
+    var tint: Color?
+    /// The line of the arc. Nil follows the size.
+    var lineWidth: Double?
     @State private var isSpinning = false
 
     /// Whether a `.working` arc spins. Pure, so the gate is testable.
@@ -65,7 +69,9 @@ struct AgentActivityGlyph: View {
     private var arc: some View {
         Circle()
             .trim(from: 0, to: 0.75)
-            .stroke(color, style: StrokeStyle(lineWidth: 1.4 * size / 9, lineCap: .round))
+            .stroke(
+                color, style: StrokeStyle(lineWidth: lineWidth ?? 1.4 * size / 9, lineCap: .round)
+            )
             .frame(width: size, height: size)
             .rotationEffect(.degrees(isSpinning ? 360 : 0))
             .onAppear { setSpinning(spins) }
@@ -85,7 +91,9 @@ struct AgentActivityGlyph: View {
         }
     }
 
-    private var color: Color { AgentCardStatusTint.color(for: status, palette: theme.palette) }
+    private var color: Color {
+        tint ?? AgentCardStatusTint.color(for: status, palette: theme.palette)
+    }
 }
 
 /// The header pill a terminal card with a matched agent status shows in

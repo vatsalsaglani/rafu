@@ -7,7 +7,7 @@ import RafuCore
 protocol ChatConversationViewing: AnyObject {
     /// Oldest first, with a hard limit.
     var events: [ChatEvent] { get }
-    /// The sent messages, with the state of each.
+    /// The lines that Rafu typed or holds, with the state of each.
     var pending: [ChatPendingMessage] { get }
     var problem: ChatSourceProblem? { get }
     /// How many older events the limit removed.
@@ -15,13 +15,23 @@ protocol ChatConversationViewing: AnyObject {
     /// Nil when no session is known yet.
     var capabilities: ChatCapabilities? { get }
     var unreadCount: Int { get }
+    /// The model in this session. Nil when it is not known.
+    var settings: ChatAgentSettings? { get }
+    /// The tokens, for a program that does not write them in the conversation. Nil
+    /// for the others: their figures are `.usage` events.
+    var sessionUsage: ChatUsage? { get }
 
     func markRead()
     func addPending(_ message: ChatPendingMessage)
+    /// Does nothing when the conversation does not have the message.
+    func updatePending(id: ChatPendingMessage.ID, state: ChatPendingMessage.State)
 }
 
 @MainActor
 protocol ChatConversationProviding {
     /// The same card gives the same conversation while it is live.
     func conversation(board: CanvasID, card: CanvasCardID) -> any ChatConversationViewing
+    /// The user looks at this agent. If it does not run, its last conversation
+    /// comes from its session file, one time.
+    func loadHistory(board: CanvasID, card: CanvasCardID)
 }

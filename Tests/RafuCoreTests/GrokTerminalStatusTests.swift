@@ -211,7 +211,6 @@ struct GrokPromptScreenTests {
             ("working at 60 columns", C.working60),
             ("working at 50 columns", C.working50),
             ("working at 40 columns", C.working40),
-            ("idle at 40 columns, hint cut", C.idle40),
         ]
         for (name, screen) in cases {
             #expect(!GrokPromptScreen.showsIdlePrompt(screen), "\(name)")
@@ -238,6 +237,31 @@ struct GrokPromptScreenTests {
         #expect(GrokPromptScreen.showsIdlePrompt(version))
         version[6] = "  Grok Build  beta [unified]"
         #expect(!GrokPromptScreen.showsIdlePrompt(version))
+    }
+
+    @Test("The captured idle screen at 40 columns reads idle")
+    func capturedNarrowIdle() {
+        #expect(GrokPromptScreen.classify(GrokIdleScreenCaptures.idle40) == .idle)
+    }
+
+    @Test("A narrow screen drops the second hint; its busy row still ends with [stop]")
+    func narrowScreen() {
+        // The shape of real captures of grok 2.0.25 at 40 columns.
+        func screen(above: String, width: Int = 34) -> [String] {
+            let frame = String(repeating: "─", count: width)
+            return [
+                above,
+                "  ╭" + frame + "╮",
+                "  │ ❯" + String(repeating: " ", count: width - 2) + "│",
+                "  ╰" + frame.dropLast(24) + " Auto · always-approve ─╯",
+                "  Shift+Tab:mode             [unified]",
+            ]
+        }
+        #expect(GrokPromptScreen.showsIdlePrompt(screen(above: "     Worked for 2m6s")))
+        let busy = screen(above: "   ⠙ Screen t…   1m3s ⇣47.7k [↓][stop]")
+        #expect(!GrokPromptScreen.showsIdlePrompt(busy))
+        // A wide screen must still show both hints.
+        #expect(!GrokPromptScreen.showsIdlePrompt(screen(above: "     ok", width: 60)))
     }
 
     @Test("The idle session recap and the scrollback captures read scrollback focus")
@@ -286,7 +310,6 @@ struct GrokPromptScreenTests {
             ("todo pane", C.todoPane100),
             ("folder trust", C.trust100),
             ("folder trust at 70 columns", C.trust70),
-            ("idle at 40 columns, hint cut", C.idle40),
             ("question card", GrokScreenCaptures.cQuestion),
             ("command dialog", GrokScreenCaptures.dPerm1),
         ]

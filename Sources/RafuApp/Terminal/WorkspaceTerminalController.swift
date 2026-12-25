@@ -1961,7 +1961,8 @@ final class WorkspaceTerminalController: Identifiable {
         let ui = theme.ui
         let git = theme.git
         let dark = theme.isDark
-        let black = dark ? (ui.borderStrong ?? ui.borderSubtle) : ui.textPrimary
+        let black =
+            dark ? (ui.terminalBlack ?? ui.borderStrong ?? ui.borderSubtle) : ui.textPrimary
         let white = dark ? ui.textPrimary : ui.appBackground
         let red = ui.error ?? "#E06C75"
         let green = ui.success ?? "#7CC08A"

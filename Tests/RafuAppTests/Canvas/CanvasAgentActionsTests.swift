@@ -874,6 +874,14 @@ struct CanvasTerminalStartTests {
         #expect(typed.lines.first?.contains(secretLine) == true)
         let card = try #require(fixture.board.cards.last)
         #expect(fixture.board.pendingTerminalLines[card.id] == nil)
+        // The chat shows the prompt with the agent that wrote it.
+        let prompt = try #require(ChatTypedPrompts.shared.messages(for: card.id).first)
+        #expect(prompt.text == "fix \(secretLine) now")
+        guard case .agent(let writer, _) = prompt.author else {
+            Issue.record("The prompt has the wrong author")
+            return
+        }
+        #expect(fixture.board.cards.contains { $0.id.rawValue == writer })
         #expect(fixture.board.terminalStartRequest == nil)
     }
 
@@ -1226,7 +1234,7 @@ struct CanvasFullAccessActionTests {
         #expect(response.toolResult?.message?.contains("full access") == true)
         let card = try #require(fixture.board.cards.last)
         #expect(card.fullAccess == true)
-        #expect(card.startedBy == .agent("Lead", .codex))
+        #expect(card.startedBy == .agent("Lead", card: fixture.cards[0].id, .codex))
         #expect(CanvasFullAccessBadge.badge(for: card) == .full)
         guard case .terminal(let groupID) = card.content else {
             Issue.record("not a terminal card")

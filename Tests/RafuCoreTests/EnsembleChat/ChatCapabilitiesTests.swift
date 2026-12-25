@@ -46,7 +46,7 @@ struct ChatCapabilitiesTests {
             ChatCapabilities.verified(for: .grokBuild)
                 == ChatCapabilities(
                     hasTimestamps: .no, hasToolResults: .no, thinking: .mixedIntoReply,
-                    taskList: .yes, contextWindow: .notRecorded, recordsQueuedLine: .no,
+                    taskList: .yes, contextWindow: .tokensOnly, recordsQueuedLine: .no,
                     sessionLinkAfterClear: .processID, compactionRecord: .unverified,
                     peerMessageForm: .bridgeLog, imageInFile: .no))
     }

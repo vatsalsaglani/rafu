@@ -16,16 +16,21 @@
         static let grok = agent(
             "Grok", cli: .grokBuild, program: .grokBuild, status: .doneUnread,
             by: .agent(name: "Claude"))
+        static let stopped = agent(
+            "Codex", cli: .codex, program: .codex, status: nil, runState: .stopped)
         static let agents = [claude, codex, neon, grok]
 
         static func agent(
             _ name: String, cli: ConductorCLIID, program: ChatProgram?,
-            status: AgentCardStatus? = .done, by origin: ChatAgentOrigin = .user
+            status: AgentCardStatus? = .done, by origin: ChatAgentOrigin = .user,
+            runState: ChatAgentRunState = .running
         ) -> ChatAgentEntry {
             ChatAgentEntry(
-                cardID: CanvasCardID(), controllerID: UUID(), name: name,
+                cardID: CanvasCardID(), controllerID: runState == .running ? UUID() : nil,
+                name: name,
                 mention: "@" + name.lowercased().replacing(" ", with: "-"), cli: cli,
-                program: program, status: status, startedBy: origin)
+                program: program, status: status, startedBy: origin,
+                runState: runState, startedProgram: cli, isAgentSeen: status != nil)
         }
 
         /// A time on one fixed day, in minutes after its start.

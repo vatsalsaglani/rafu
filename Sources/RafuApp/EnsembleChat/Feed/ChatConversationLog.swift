@@ -107,7 +107,9 @@ nonisolated struct ChatConversationLog {
     /// a session file also has shows one time, as the file has it.
     func content(with bridge: [ChatPeerLogEntry]) -> Content {
         let dropped = droppedBySession.values.reduce(0, +)
-        var peers = bridgeOnly(bridge).sorted { $0.date < $1.date }[...]
+        var (bridgeOnly, cards) = split(bridge)
+        bridgeOnly.sort { $0.date < $1.date }
+        var peers = bridgeOnly[...]
         if dropped > 0, let oldest = items.lazy.compactMap(\.date).first {
             // Older than what is left of the conversation.
             peers = peers.drop { $0.date < oldest }
@@ -121,13 +123,15 @@ nonisolated struct ChatConversationLog {
             events.append(
                 ChatEvent(
                     id: .init(sessionID: "bridge:\(entry.id.uuidString)", line: 0), order: order,
-                    timestamp: entry.date, kind: .peerMessage(entry.message)))
+                    timestamp: entry.date,
+                    kind: .peerMessage(
+                        entry.message.with(peerCardID: entry.peerCardID.rawValue))))
         }
         for item in items {
             if let date = item.date {
                 while let peer = peers.first, peer.date < date { appendPeer(peers.removeFirst()) }
             }
-            events.append(item.event)
+            events.append(Self.naming(item.event, from: &cards))
             order = item.event.order
         }
         peers.forEach(appendPeer)
@@ -137,16 +141,33 @@ nonisolated struct ChatConversationLog {
         return Content(events: buffer.events, droppedCount: dropped + buffer.droppedCount)
     }
 
-    private func bridgeOnly(_ entries: [ChatPeerLogEntry]) -> [ChatPeerLogEntry] {
-        guard !entries.isEmpty else { return [] }
+    /// The file has only a name for the other agent. The bridge knows its card.
+    private static func naming(_ event: ChatEvent, from cards: inout [PeerKey: [UUID]])
+        -> ChatEvent
+    {
+        guard case .peerMessage(let message) = event.kind else { return event }
+        let key = PeerKey(message)
+        guard let card = cards[key]?.first else { return event }
+        cards[key]?.removeFirst()
+        return ChatEvent(
+            id: event.id, order: event.order, timestamp: event.timestamp,
+            kind: .peerMessage(message.with(peerCardID: card)))
+    }
+
+    /// The bridge messages that no file has, and the cards of the others.
+    private func split(_ entries: [ChatPeerLogEntry])
+        -> (bridgeOnly: [ChatPeerLogEntry], cards: [PeerKey: [UUID]])
+    {
+        guard !entries.isEmpty else { return ([], [:]) }
         var inFile: [PeerKey: Int] = [:]
         for item in items {
             if case .peerMessage(let message) = item.event.kind {
                 inFile[PeerKey(message), default: 0] += 1
             }
         }
-        guard !inFile.isEmpty else { return entries }
-        return entries.filter { entry in
+        guard !inFile.isEmpty else { return (entries, [:]) }
+        var cards: [PeerKey: [UUID]] = [:]
+        let bridgeOnly = entries.filter { entry in
             let keys = [
                 PeerKey(entry.message),
                 PeerKey(entry.message, name: entry.peerCardID.rawValue.uuidString),
@@ -154,8 +175,10 @@ nonisolated struct ChatConversationLog {
             // Two equal messages need two lines in the file.
             guard let key = keys.first(where: { inFile[$0, default: 0] > 0 }) else { return true }
             inFile[key, default: 0] -= 1
+            cards[key, default: []].append(entry.peerCardID.rawValue)
             return false
         }
+        return (bridgeOnly, cards)
     }
 
     private func index(ofOrder order: UInt64) -> Int? {

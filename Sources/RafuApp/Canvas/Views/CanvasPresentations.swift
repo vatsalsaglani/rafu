@@ -70,7 +70,10 @@ struct CanvasPresentations: ViewModifier {
     private func hasTerminal(_ board: CanvasBoardState) -> Bool {
         board.cards.contains { card in
             guard board.selection.contains(card.id) else { return false }
-            if case .terminal = card.content { return true }
+            // A closed terminal leaves its card. There is nothing to close then.
+            if case .terminal(let groupID) = card.content {
+                return session.terminal.terminalGroup(groupID) != nil
+            }
             return false
         }
     }

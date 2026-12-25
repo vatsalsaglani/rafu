@@ -23,6 +23,30 @@ struct CanvasAgentConfigurePrepared {
     let terminal: CanvasAgentConfigureTerminal
 }
 
+/// What happens to a change that the user made in the chat, in order.
+enum CanvasUserConfigureEvent {
+    case refused(CanvasAgentConfigureFailure)
+    /// It waits for the end of the turn.
+    case queued
+    case started
+    case finished(CanvasAgentConfigureRunner.Outcome)
+    /// It waited, and it does not run. The text is the reason, for the user.
+    case dropped(String)
+}
+
+extension CanvasAgentCaller {
+    /// The user, who acts in the chat. As for voice, the card is synthetic.
+    static func user(session: WorkspaceSession, board: CanvasBoardState) -> CanvasAgentCaller {
+        let id = UUID()
+        return CanvasAgentCaller(
+            session: session, board: board,
+            card: CanvasCard(
+                id: CanvasCardID(rawValue: id), title: "You", content: .note(snapshot: "")),
+            controllerID: id, provider: "user", isUser: true,
+            sendMessage: { _, _ in CanvasBridgeResponse(error: "Not available.") })
+    }
+}
+
 extension CanvasAgentActions {
     static let configureCreatorMessage =
         "Change only agents in terminals you created. Ask the user to change the model in that agent."
@@ -30,7 +54,8 @@ extension CanvasAgentActions {
         "That terminal runs no claude, codex or agy agent that Rafu knows of."
 
     /// Checks one `agent_configure` call without changing anything: the node,
-    /// the creator rule for MCP callers (voice acts for the user, ADR 0035),
+    /// the creator rule for MCP callers (voice acts for the user, ADR 0035, and
+    /// the chat has the user's own choice),
     /// the agent, whether it can take the change now, and the plan.
     static func prepareConfigure(
         _ call: CanvasAgentToolCall, caller: CanvasAgentCaller,
@@ -47,7 +72,7 @@ extension CanvasAgentActions {
         else { return fail("invalid_arguments", "node_id must name a terminal node.") }
         let creator = CanvasAgentCenter.shared.creator(of: card.id)
         let isVoice = caller.provider == CanvasAgentCaller.voiceProvider
-        guard isVoice || creator?.caller == caller.controllerID else {
+        guard caller.isUser || isVoice || creator?.caller == caller.controllerID else {
             return fail("not_allowed", configureCreatorMessage)
         }
         let terminal =
@@ -191,8 +216,10 @@ extension CanvasAgentActions {
     /// Hands the change to the queue. When the turn ends, the board must
     /// still be open with Agent control not Off; the change is checked again
     /// and runs without a second question (the user already confirmed it).
+    /// Agent control is for agents, so it does not drop a change of the user.
     private static func enqueueConfigure(
-        _ prepared: CanvasAgentConfigurePrepared, caller: CanvasAgentCaller
+        _ prepared: CanvasAgentConfigurePrepared, caller: CanvasAgentCaller,
+        onEvent: @escaping @MainActor (CanvasUserConfigureEvent) -> Void = { _ in }
     ) {
         let board = caller.board
         let agentName = caller.agentName
@@ -209,16 +236,19 @@ extension CanvasAgentActions {
             prepared.card.id, state: terminal.hookState,
             run: { [weak board] in
                 guard let board, caller.session.canvas.boards[board.id] === board,
-                    board.agentControlMode != .off
+                    caller.isUser || board.agentControlMode != .off
                 else {
+                    onEvent(.dropped("The Ensemble is closed."))
                     record("Queued change for \"\(title)\" dropped: the Ensemble is closed or Off")
                     return
                 }
                 guard
                     case .success(let ready) = prepareConfigure(
                         call, caller: caller, terminal: terminal),
-                    ready.readiness == .idle
+                    ready.readiness == .idle,
+                    !caller.isUser || ready.plan.agent == prepared.plan.agent
                 else {
+                    onEvent(.dropped("The agent was not ready."))
                     record("Queued change for \"\(title)\" dropped: the agent was not ready")
                     return
                 }
@@ -228,6 +258,7 @@ extension CanvasAgentActions {
                     )
                     return
                 }
+                onEvent(.started)
                 grantFullAccess(ready)
                 let outcome = await CanvasAgentConfigureRunner.run(
                     ready.plan, request: ready.request, terminal: terminal, title: ready.card.title)
@@ -239,7 +270,61 @@ extension CanvasAgentActions {
                 record(
                     "Queued change for \"\(title)\": \(outcome.confirmed ? "confirmed" : "not confirmed")"
                 )
+                onEvent(.finished(outcome))
             },
-            drop: { reason in record("Queued change for \"\(title)\" dropped: \(reason)") })
+            drop: { reason in
+                record("Queued change for \"\(title)\" dropped: \(reason)")
+                onEvent(.dropped(reason))
+            })
+    }
+
+    /// Changes the model or effort of an agent for the user, who chose it in the
+    /// chat. No Agent control question, and any agent of the board. A busy agent
+    /// with hooks gets the change at the end of its turn.
+    ///
+    /// - Parameter agent: The program the user saw. Another one there now gets
+    ///   nothing.
+    static func userConfigure(
+        _ card: CanvasCardID, agent: CanvasAgentConfigureAgent,
+        request: CanvasAgentConfigureRequest, on board: CanvasBoardState,
+        session: WorkspaceSession,
+        onEvent: @escaping @MainActor (CanvasUserConfigureEvent) -> Void
+    ) async {
+        let caller = CanvasAgentCaller.user(session: session, board: board)
+        guard session.canvas.boards[board.id] === board else {
+            return onEvent(.dropped("The Ensemble is closed."))
+        }
+        let prepared: CanvasAgentConfigurePrepared
+        switch prepareUserConfigure(card, request: request, caller: caller) {
+        case .failure(let failure): return onEvent(.refused(failure))
+        case .success(let value): prepared = value
+        }
+        guard prepared.plan.agent == agent else {
+            return onEvent(
+                .refused(.init(code: "unknown_agent", message: configureUnknownAgentMessage)))
+        }
+        guard prepared.readiness == .idle else {
+            onEvent(.queued)
+            enqueueConfigure(prepared, caller: caller, onEvent: onEvent)
+            return
+        }
+        onEvent(.started)
+        onEvent(
+            .finished(
+                await CanvasAgentConfigureRunner.run(
+                    prepared.plan, request: prepared.request, terminal: prepared.terminal,
+                    title: prepared.card.title)))
+    }
+
+    /// The check of `userConfigure`, which changes nothing.
+    static func prepareUserConfigure(
+        _ card: CanvasCardID, request: CanvasAgentConfigureRequest, caller: CanvasAgentCaller
+    ) -> Result<CanvasAgentConfigurePrepared, CanvasAgentConfigureFailure> {
+        var call = CanvasAgentToolCall(tool: .agentConfigure)
+        call.nodeID = card.rawValue.uuidString
+        call.model = request.model
+        call.effort = request.effort
+        call.queue = true
+        return prepareConfigure(call, caller: caller)
     }
 }

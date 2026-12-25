@@ -95,6 +95,20 @@ struct ChatConversationModelTests {
         #expect(Self.isRising(model))
     }
 
+    @Test("The model stays when the item limit removes old items, and a new session has none")
+    func settings() {
+        let model = model(items: 2)
+        let settings = ChatAgentSettings(program: .codex, model: "gpt-a", effort: "low")
+        model.apply(.sessionChanged(Self.session("a"), .started))
+        model.apply(.appended([Self.event(.settings(settings), 0)]))
+        model.apply(.appended((1...5).map { Self.reply("\($0)", $0) }))
+        #expect(model.settings == settings)
+        #expect(Self.texts(model) == ["4", "5"])
+        #expect(model.droppedCount == 3)
+        model.apply(.sessionChanged(Self.session("b"), .cleared(previous: nil)))
+        #expect(model.settings == nil)
+    }
+
     @Test("A step with its result takes the place of the call")
     func stepResult() {
         let step = { (id: String, result: String?) in
@@ -278,5 +292,40 @@ struct ChatConversationModelTests {
         #expect(model.problem == .formatNotRecognized)
         model.apply(.appended([Self.reply("1", 0)]))
         #expect(model.problem == nil)
+    }
+
+    @Test("A held message waits 90 seconds from the moment Rafu types it")
+    func heldThenTyped() {
+        let model = model()
+        defer { model.stop() }
+        let held = ChatPendingMessage(text: "go", sentAt: clock.time, state: .held(.starting))
+        model.addPending(held)
+        clock.time += 300
+        model.confirmPending()
+        #expect(model.pending.map(\.state) == [.held(.starting)])
+        model.updatePending(id: held.id, state: .waiting)
+        model.updatePending(id: UUID(), state: .unconfirmed)
+        clock.time += 89
+        model.confirmPending()
+        #expect(model.pending.map(\.state) == [.waiting])
+        clock.time += 1
+        model.confirmPending()
+        #expect(model.pending.map(\.state) == [.unconfirmed])
+    }
+
+    @Test("Lines with no time that are read again do not confirm a later message")
+    func secondRead() {
+        let model = model()
+        defer { model.stop() }
+        let old = Self.event(.userMessage(text: "go", attachments: []), 0)
+        model.apply(.sessionChanged(Self.session("a"), .started))
+        model.apply(.appended([old]))
+        model.addPending(ChatPendingMessage(text: "go", sentAt: clock.time))
+        model.apply(.reset)
+        model.apply(.appended([old]))
+        #expect(model.pending.map(\.state) == [.waiting])
+        let new = Self.event(.userMessage(text: "go", attachments: []), 1)
+        model.apply(.appended([new]))
+        #expect(model.pending.map(\.state) == [.recorded(new.id)])
     }
 }

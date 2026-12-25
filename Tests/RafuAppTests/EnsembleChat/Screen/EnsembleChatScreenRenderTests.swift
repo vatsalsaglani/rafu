@@ -62,6 +62,35 @@ struct EnsembleChatScreenRenderTests {
         #expect(model.draft == "a\nb")
     }
 
+    @Test("A stopped agent shows, and a failed start takes the place of the empty state")
+    func failedStart() throws {
+        let agent = ChatFixtures.stopped
+        let board = CanvasBoardState(document: CanvasDocument(title: "Orb redesign"))
+        let conversation = ChatFixtureConversation()
+        func image(_ records: ChatStartRecords) throws -> Data {
+            let view = NSHostingView(
+                rootView: ChatConversationView(
+                    agent: agent, agents: [agent], conversation: conversation,
+                    model: ChatScreenModel(), panel: ChatPanelSelection(), board: board,
+                    session: WorkspaceSession(), records: records))
+            view.frame = CGRect(x: 0, y: 0, width: 700, height: 400)
+            let window = hiddenWindow(view)
+            defer { window.close() }
+            #expect(view.frame.size == CGSize(width: 700, height: 400))
+            let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            return try #require(bitmap.representation(using: .png, properties: [:]))
+        }
+        let failed = ChatStartRecords()
+        failed.begin(agent.id, on: board.id, cli: .codex, instruction: "Review the diff")
+        let empty = try image(ChatStartRecords())
+        let problem = try image(failed)
+        #expect(empty != problem)
+        // An item in the conversation proves that the agent did start.
+        conversation.events = ChatFixtures.events([.agentReply(text: "Hello")])
+        #expect(try image(failed) == image(ChatStartRecords()))
+    }
+
     private static func textField(in view: NSView) -> NSTextField? {
         if let field = view as? NSTextField, field.isEditable { return field }
         return view.subviews.lazy.compactMap(textField(in:)).first
