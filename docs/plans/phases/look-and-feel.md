@@ -75,6 +75,20 @@ Branch `worktree-agent-a1ef4c26427d01f53`, commit `2332b280` (throwaway; the sea
 - **Open:** the code size is fixed inside the theme and needs an environment value; usage rings read `@AppStorage`; Reduce Motion and Increase Contrast cannot be set in an environment, so the resolver passes them as values; the editor tab strip must be extracted before it can show.
 - **Order:** the seams land first, then the preview host, then the page.
 
+### Interim result: glass, bent and frost test board (2026-12-26, speed not measured yet)
+
+Branch `worktree-agent-a0a81be547bc05710`, commit `3d3423a6` (throwaway). Picture: `docs/plans/look-and-feel/comparisons/glass-test-indigo.png`.
+
+- **A mask over the terminal does not break clicks or selection:** hit test, focus, drag selection and double click pass in each style at 50, 100 and 200 % (events given to the view directly, off-screen window).
+- **Pitfall for Real frost:** a focus change must not set the terminal font again, because that clears the selection of the same drag. Change only the alpha of the background.
+- **To correct in the real cards:** inverse text on frost has low contrast; the glass highlight makes the top text paler in Khadi; Bent cuts the header corners.
+- **Layers for each card:** slab 4 and no mask; bent 12 and 16 masks; frost 2 blur layers.
+- **Next:** dry run, then the full measurement (about 14 minutes) on a quiet Mac with Rafu Lightning closed.
+
+### Release task: the shipped app is a Debug build
+
+Found 2026-12-26: `script/build_and_run.sh` builds the main app in Debug also for `--package`, so each Rafu release until now has no compiler optimisation. Only the Meetings helper is a Release build. Before the next release: build the package in Release, check the code inside `#if DEBUG`, run the tests, and test the Release app by hand.
+
 ## Shared contracts (before the fan-out; coordinator with one Opus implementor, on `main`, no lane open)
 
 | Contract | Files (new unless marked) | Content |
