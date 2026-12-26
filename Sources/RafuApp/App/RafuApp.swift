@@ -13,6 +13,11 @@ struct RafuApplication: App {
         // folder in `PATH`. They are not this app's. Drop them before any
         // probe, terminal or child process reads the environment.
         TerminalChildEnvironment.sanitizeOwnEnvironment()
+        // Before anything writes to the defaults: the sign of a new install
+        // is an empty domain.
+        AppearanceFirstLaunch.run(
+            defaults: .standard, domain: Bundle.main.bundleIdentifier,
+            supportFolder: RafuAppIdentity.current.applicationSupportRoot())
         // Before any window reads the Window background setting: a build
         // that ran the frosted-base spike keeps its frost as the real
         // setting, and the spike's debug keys go away.

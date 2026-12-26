@@ -81,27 +81,12 @@ struct ThemeSettingsSection: View {
             }
 
             Section {
-                HStack {
-                    Button("Duplicate…", systemImage: "plus.square.on.square") {
-                        newThemeName = "My Rafu Theme"
-                        themeCopyError = nil
-                        isCreating = true
-                    }
-                    .help("Create an editable copy of the active theme")
-                    Button("Import…", systemImage: "square.and.arrow.down") {
-                        isImporting = true
-                    }
-                    .help("Import a theme from a JSON file")
-                    Button("Reload Themes", systemImage: "arrow.clockwise") {
-                        Task { await reloadThemes() }
-                    }
-                    .help("Read the theme folder again")
-                    Button("Show Theme Folder", systemImage: "folder") {
-                        revealThemeFolder()
-                    }
-                    .help("Show the theme folder in Finder")
+                ViewThatFits(in: .horizontal) {
+                    HStack { manageButtons }
+                        .fixedSize(horizontal: true, vertical: false)
+                    // Beside the preview the column is narrow.
+                    VStack(alignment: .leading) { manageButtons }
                 }
-                .fixedSize(horizontal: true, vertical: false)
             } header: {
                 Text("Manage Themes")
             } footer: {
@@ -136,6 +121,28 @@ struct ThemeSettingsSection: View {
                 statusMessage = nil
             }
         }
+    }
+
+    @ViewBuilder
+    private var manageButtons: some View {
+        Button("Duplicate…", systemImage: "plus.square.on.square") {
+            newThemeName = "My Rafu Theme"
+            themeCopyError = nil
+            isCreating = true
+        }
+        .help("Create an editable copy of the active theme")
+        Button("Import…", systemImage: "square.and.arrow.down") {
+            isImporting = true
+        }
+        .help("Import a theme from a JSON file")
+        Button("Reload Themes", systemImage: "arrow.clockwise") {
+            Task { await reloadThemes() }
+        }
+        .help("Read the theme folder again")
+        Button("Show Theme Folder", systemImage: "folder") {
+            revealThemeFolder()
+        }
+        .help("Show the theme folder in Finder")
     }
 
     // MARK: Selection
