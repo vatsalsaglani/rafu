@@ -73,12 +73,19 @@ public nonisolated struct CodexSpeedCatalog: Equatable, Sendable {
     static let maximumModels = 200
 
     private let tiers: [String: [Tier]]
+    private let efforts: [String: [String]]
+
+    /// The efforts of a model that the list does not have.
+    static let commonEfforts = ["low", "medium", "high"]
 
     /// It knows no model.
     public static let empty = CodexSpeedCatalog(tiers: [:])
 
-    public init(tiers: [String: [Tier]], models: [Model] = []) {
+    public init(
+        tiers: [String: [Tier]], models: [Model] = [], efforts: [String: [String]] = [:]
+    ) {
         self.tiers = tiers
+        self.efforts = efforts
         self.models = models
     }
 
@@ -88,6 +95,7 @@ public nonisolated struct CodexSpeedCatalog: Equatable, Sendable {
         let models = AgentHistoryJSON.array(AgentHistoryJSON.object(data)?["models"]) ?? []
         var tiers: [String: [Tier]] = [:]
         var shown: [(rank: Int, model: Model)] = []
+        var efforts: [String: [String]] = [:]
         for case let model as [String: Any] in models.prefix(Self.maximumModels) {
             guard let slug = AgentHistoryJSON.nonEmptyString(model["slug"]) else { continue }
             // `hide` is for a retired model and for one that Codex uses itself.
@@ -101,6 +109,10 @@ public nonisolated struct CodexSpeedCatalog: Equatable, Sendable {
                         Model(id: slug, name: AgentHistoryText.singleLine(name, limit: 60))
                     ))
             }
+            let levels = (AgentHistoryJSON.array(model["supported_reasoning_levels"]) ?? [])
+                .prefix(16).compactMap { AgentHistoryJSON.dictionary($0)?["effort"] as? String }
+            let known = CanvasAgentConfigureAgent.codex.efforts.filter(levels.contains)
+            if !known.isEmpty { efforts[slug] = known }
             let listed = AgentHistoryJSON.array(model["service_tiers"])
             let more = AgentHistoryJSON.array(model["additional_speed_tiers"])
             guard listed != nil || more != nil else { continue }
@@ -119,6 +131,7 @@ public nonisolated struct CodexSpeedCatalog: Equatable, Sendable {
                 }
         }
         self.tiers = tiers
+        self.efforts = efforts
         self.models = shown.enumerated()
             .sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
             .map(\.element.model)
@@ -139,6 +152,27 @@ public nonisolated struct CodexSpeedCatalog: Equatable, Sendable {
             data.count <= maximumFileBytes
         else { return .empty }
         return CodexSpeedCatalog(data: data)
+    }
+
+    /// The efforts of a model, from low to high.
+    public func efforts(for model: String?) -> [String] {
+        model.flatMap { efforts[$0] } ?? Self.commonEfforts
+    }
+
+    /// The effort that `model` has for `wanted`: the same one, or the nearest
+    /// lower one. Nil when the list does not have the model.
+    public func nearestEffort(to wanted: String, for model: String?) -> String? {
+        guard let steps = model.flatMap({ efforts[$0] }) else { return nil }
+        let order = CanvasAgentConfigureAgent.codex.efforts
+        guard let rank = order.firstIndex(of: wanted) else { return nil }
+        return steps.last { (order.firstIndex(of: $0) ?? .max) <= rank }
+    }
+
+    /// Why Rafu does not use `effort` with `model`. Nil when it can, and also
+    /// when the list does not have the model.
+    public func refusal(ofEffort effort: String, for model: String?) -> String? {
+        guard let model, let steps = efforts[model], !steps.contains(effort) else { return nil }
+        return "\(model) has the efforts \(steps.joined(separator: ", "))."
     }
 
     /// The speeds to offer, with Normal first. Only Normal: there is no choice.

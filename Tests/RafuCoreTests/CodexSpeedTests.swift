@@ -39,6 +39,27 @@ struct CodexSpeedTests {
         #expect(CodexSpeedCatalog(data: Data("no".utf8)).models.isEmpty)
     }
 
+    @Test("Each model has its own efforts, and a missing one gives the nearest lower one")
+    func efforts() {
+        let catalog = CodexSpeedCatalog(
+            data: Data(
+                #"""
+                {"models":[
+                  {"slug":"m-big","supported_reasoning_levels":[
+                    {"effort":"low"},{"effort":"max"},{"effort":"ultra"},{"effort":"persistent"}]},
+                  {"slug":"m-small","supported_reasoning_levels":[
+                    {"effort":"low"},{"effort":"high"},{"effort":"max"}]}]}
+                """#.utf8))
+        #expect(catalog.efforts(for: "m-big") == ["low", "max", "ultra"])
+        #expect(catalog.efforts(for: "m-none") == ["low", "medium", "high"])
+        #expect(catalog.nearestEffort(to: "ultra", for: "m-small") == "max")
+        #expect(catalog.nearestEffort(to: "medium", for: "m-small") == "low")
+        #expect(catalog.nearestEffort(to: "ultra", for: "m-none") == nil)
+        #expect(catalog.refusal(ofEffort: "ultra", for: "m-small") != nil)
+        #expect(catalog.refusal(ofEffort: "ultra", for: "m-big") == nil)
+        #expect(catalog.refusal(ofEffort: "ultra", for: nil) == nil)
+    }
+
     @Test("The start and the resume name the speed, for Codex only")
     func argv() {
         #expect(

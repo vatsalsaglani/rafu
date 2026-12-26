@@ -69,6 +69,28 @@ struct ModelPickerSpeedTests {
         }
     }
 
+    @Test("The slider has the efforts of the Codex model, and a new model gets one that it has")
+    func efforts() throws {
+        let catalog = CodexSpeedCatalog(
+            tiers: [:],
+            efforts: ["m-fast": ["low", "max", "ultra"], "m-slow": ["low", "high", "max"]])
+        var form = ChatStartForm()
+        form.select(.codex)
+        form.choose(.init(model: .id("m-fast"), effort: "ultra"), speeds: catalog)
+        let values = form.pickerValues(models: models, speeds: catalog)
+        let fast = try #require(values.rows.first { $0.name == "m-fast" })
+        let slow = try #require(values.rows.first { $0.name == "m-slow" })
+        #expect(values.efforts(of: fast) == ["low", "max", "ultra"])
+        #expect(values.effort(of: slow, draft: nil) == "max")
+        #expect(
+            values.choice(of: slow, isPointer: true)
+                == .init(model: .id("m-slow"), effort: "max"))
+        #expect(
+            values.choice(of: fast, effort: "low", isPointer: true)
+                == .init(model: .unchanged, effort: "low"))
+        #expect(values.efforts(of: values.rows[0]) == ["low", "medium", "high"])
+    }
+
     @Test("A new model drops a speed that it does not have")
     func formSpeed() {
         var form = form("m-ultra", .ultrafast)

@@ -138,13 +138,16 @@ extension CanvasAgentActions {
             "Antigravity does not list model \(model), and an unknown model makes it quit. Known models include: \(known.prefix(6).joined(separator: ", "))."
     }
 
-    /// Why the Codex model list does not permit the speed of a call. The model is
+    /// Why the Codex model list does not permit the speed or the effort of a call
+    /// for Codex. The model is
     /// the one in the call, else the one of the conversation in `terminal`.
-    static func speedRefusal(
+    static func codexRefusal(
         _ call: CanvasAgentToolCall, terminal: CanvasAgentConfigureTerminal? = nil
     ) async -> CanvasAgentConfigureFailure? {
-        guard let speed = call.speed.flatMap(CodexSpeed.init(rawValue:)), speed != .normal
-        else { return nil }
+        let speed = call.speed.flatMap(CodexSpeed.init(rawValue:)).flatMap {
+            $0 == .normal ? nil : $0
+        }
+        guard speed != nil || call.effort != nil else { return nil }
         let store = CodexSpeedStore.current
         await store.refresh()
         var model = call.model
@@ -153,7 +156,10 @@ extension CanvasAgentActions {
         {
             model = await CodexSessionSettings.newest(in: file)?.model
         }
-        return store.catalog.refusal(of: speed, for: model).map {
+        let reason =
+            speed.flatMap { store.catalog.refusal(of: $0, for: model) }
+            ?? call.effort.flatMap { store.catalog.refusal(ofEffort: $0, for: model) }
+        return reason.map {
             CanvasAgentConfigureFailure(code: "invalid_arguments", message: $0)
         }
     }

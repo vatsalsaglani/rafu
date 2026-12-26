@@ -36,11 +36,13 @@ public nonisolated enum CanvasAgentConfigureAgent: String, CaseIterable, Sendabl
     }
 
     /// Efforts the running agent accepts. Claude `/effort` also takes `auto`.
-    /// Codex: `low`, `medium`, `high` until more are verified.
+    /// Codex: `max` and `ultra` were checked in live sessions; which ones a
+    /// model has is in `CodexSpeedCatalog`. `persistent` is left out: it keeps
+    /// a task running and is not an amount.
     public var efforts: [String] {
         switch self {
         case .claude: ["low", "medium", "high", "xhigh", "max", "auto"]
-        case .codex: ["low", "medium", "high"]
+        case .codex: ["low", "medium", "high", "xhigh", "max", "ultra"]
         case .agy: ["low", "medium", "high", "xhigh", "max"]
         }
     }

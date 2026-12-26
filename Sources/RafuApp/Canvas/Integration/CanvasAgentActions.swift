@@ -344,11 +344,15 @@ enum CanvasAgentActions {
                     return .init(error: CanvasAgentProfiles.pendingResumeMessage)
                 }
                 if prepared.plan.restartsAgent, decision == .allow { decision = .ask }
-                if let refused = await speedRefusal(call, terminal: prepared.terminal) {
+                if prepared.plan.agent == .codex,
+                    let refused = await codexRefusal(call, terminal: prepared.terminal)
+                {
                     return .init(error: refused.agentText)
                 }
             }
-        } else if !denied, let refused = await speedRefusal(call) {
+        } else if !denied, call.agent == CanvasAgentConfigureAgent.codex.rawValue,
+            let refused = await codexRefusal(call)
+        {
             return .init(error: refused.agentText)
         }
         switch decision {

@@ -1644,8 +1644,8 @@ public nonisolated enum CanvasAgentToolCatalog {
                         ),
                         "effort": property(
                             "string",
-                            "Optional effort for claude (--effort: low, medium, high, xhigh, max), codex (model_reasoning_effort: low, medium, high), agy (--effort: low, medium, high, xhigh, max) or grok (--effort: low, medium, high, xhigh).",
-                            ["enum": ["low", "medium", "high", "xhigh", "max"]]),
+                            "Optional effort for claude (--effort: low, medium, high, xhigh, max), codex (model_reasoning_effort: low, medium, high, xhigh, max, ultra; not every model has max or ultra), agy (--effort: low, medium, high, xhigh, max) or grok (--effort: low, medium, high, xhigh).",
+                            ["enum": ["low", "medium", "high", "xhigh", "max", "ultra"]]),
                         "speed": speedProperty,
                         "link": property(
                             "boolean",

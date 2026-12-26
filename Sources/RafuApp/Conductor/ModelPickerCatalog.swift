@@ -38,7 +38,7 @@ nonisolated struct ModelPickerRow: Identifiable, Equatable, Sendable {
 /// Makes the rows of the model picker from the models that Rafu knows. Pure.
 nonisolated enum ModelPickerCatalog {
     /// From low to high.
-    static let effortWords = ["low", "medium", "high", "xhigh", "max"]
+    static let effortWords = ["low", "medium", "high", "xhigh", "max", "ultra"]
     /// A longer list has a search field.
     static let searchThreshold = 10
 
@@ -213,7 +213,19 @@ nonisolated struct ModelPickerValues: Equatable, Sendable {
     }
 
     func efforts(of row: ModelPickerRow) -> [String] {
-        isGrouped && !row.isDefault ? row.efforts : efforts
+        // Each Codex model has its own efforts.
+        if let speeds { return speeds.efforts(for: codexModel(row)) }
+        return isGrouped && !row.isDefault ? row.efforts : efforts
+    }
+
+    private func codexModel(_ row: ModelPickerRow) -> String? {
+        row.isDefault ? nil : row.variants.first?.id
+    }
+
+    /// `wanted`, or the nearest lower effort that a Codex model has.
+    private func fitting(_ wanted: String, _ row: ModelPickerRow) -> String? {
+        efforts(of: row).contains(wanted)
+            ? wanted : speeds?.nearestEffort(to: wanted, for: codexModel(row))
     }
 
     /// One effort is not a choice.
@@ -233,7 +245,7 @@ nonisolated struct ModelPickerValues: Equatable, Sendable {
         if isGrouped, !row.isDefault {
             return ModelPickerCatalog.variant(of: row, effort: wanted)?.effort
         }
-        return wanted.flatMap { efforts.contains($0) ? $0 : nil }
+        return wanted.flatMap { fitting($0, row) }
     }
 
     /// The step beside the one that shows.
@@ -284,6 +296,9 @@ nonisolated struct ModelPickerValues: Equatable, Sendable {
                 ModelPickerChoice(model: .id($0.id), isPointer: isPointer)
             }
         }
+        // A model that does not have the effort of now gets the nearest one.
+        let fitted = (draft ?? knownEffort).flatMap { fitting($0, row) }
+        let draft = draft == nil && fitted == knownEffort ? nil : fitted ?? draft
         if isOnlySetting {
             return ModelPickerChoice(
                 model: .unchanged, effort: draft, speed: speed, isPointer: isPointer)

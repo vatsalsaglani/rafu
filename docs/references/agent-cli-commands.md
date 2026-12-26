@@ -50,6 +50,12 @@ Checked on 2026-12-25 with codex-cli 0.180.0 and the model `gpt-6.2-sol`, in liv
   `hide`; `hide` is for a retired model and for one that Codex uses itself) and `priority` (the order). Rafu shows the
   `list` entries in place of the models that ship in `CodexAdapter`, which are only the fallback when the file cannot be
   read. It reads the file again when a picker opens, so a new model needs no Rafu update.
+- **Efforts (checked 2026-12-26, codex-cli 0.180.0):** `-c model_reasoning_effort="ultra"` with `gpt-6.2-sol` and
+  `"max"` with `gpt-6-luna` took effect: `turn_context.effort` had the same word, and `config.toml` did not change.
+  Each entry of `models_cache.json` has `supported_reasoning_levels` (`[{"effort","description"}]`), and the picker
+  shows those. `ultra` is "Maximum reasoning with automatic task delegation". `persistent` (only `gpt-6.3-astra`, "Keep
+  working on long-running tasks") is left out. What Codex does with an effort that the model does not have is
+  **unverified**, so Rafu refuses it, or uses the nearest lower one when the user changes the model.
 - `CodexSpeed` has the three tokens and `CodexSpeedCatalog` reads the model list: read-only, at most 8 MB, away from
   the main actor, and again only when the file changed (`CodexSpeedStore`). It reads the default Codex folder, also for
   an agent of another account profile.

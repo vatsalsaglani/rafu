@@ -28,6 +28,9 @@ struct CanvasAgentConfigureTests {
         #expect(
             CanvasAgentLaunch.argv(agent: "codex", prompt: nil, model: nil, effort: "low")
                 == ["codex", "-c", "model_reasoning_effort=\"low\""])
+        #expect(
+            CanvasAgentLaunch.argv(agent: "codex", prompt: nil, model: nil, effort: "ultra")
+                == ["codex", "-c", "model_reasoning_effort=\"ultra\""])
         // The old form is unchanged.
         #expect(CanvasAgentLaunch.argv(agent: "codex", prompt: nil) == ["codex"])
     }
@@ -37,7 +40,8 @@ struct CanvasAgentConfigureTests {
         #expect(
             CanvasAgentLaunch.argv(agent: "claude", prompt: nil, model: "a b", effort: nil) == nil)
         #expect(
-            CanvasAgentLaunch.argv(agent: "codex", prompt: nil, model: nil, effort: "max") == nil)
+            CanvasAgentLaunch.argv(agent: "claude", prompt: nil, model: nil, effort: "ultra") == nil
+        )
         #expect(
             CanvasAgentLaunch.argv(agent: "claude", prompt: nil, model: nil, effort: "auto") == nil)
         #expect(
@@ -57,7 +61,7 @@ struct CanvasAgentConfigureTests {
         }
         #expect(throws: CanvasAgentToolError.self) {
             try CanvasAgentToolCall.parse(
-                tool: "terminal_create", arguments: ["agent": "codex", "effort": "xhigh"])
+                tool: "terminal_create", arguments: ["agent": "claude", "effort": "ultra"])
         }
         #expect(throws: CanvasAgentToolError.self) {
             try CanvasAgentToolCall.parse(
@@ -216,7 +220,7 @@ struct CanvasAgentConfigureTests {
     func perAgentAllowlists() {
         #expect(throws: CanvasAgentConfigureRefusal.invalidEffort(agent: .codex)) {
             try CanvasAgentConfigurePlan.make(
-                agent: .codex, request: .init(effort: "xhigh"), strategy: nil, sessionID: "t")
+                agent: .codex, request: .init(effort: "auto"), strategy: nil, sessionID: "t")
         }
         #expect(throws: CanvasAgentConfigureRefusal.invalidMode(agent: .claude)) {
             try CanvasAgentConfigurePlan.make(

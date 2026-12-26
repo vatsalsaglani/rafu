@@ -118,7 +118,9 @@ agent in a terminal you created, also in the middle of its conversation.
   `/effort <effort>`. Efforts: low, medium, high, xhigh, max, auto. A `mode`
   (default, accept_edits, plan) needs `strategy: resume`.
 - **Codex, resume (default):** Codex quits and resumes the same conversation
-  with `-c` config. Efforts: low, medium, high. Modes: read_only,
+  with `-c` config. Efforts: low, medium, high, xhigh, max, ultra (Rafu refuses
+  one that the model does not have; `ultra` lets Codex start its own subagents,
+  so use it only when the user asks for it). Modes: read_only,
   workspace_write, full (see Full access below).
 - **Codex speed:** `speed` is `default`, `fast` or `ultrafast`, on
   `terminal_create` and here (always a resume). Use it only when the user asks

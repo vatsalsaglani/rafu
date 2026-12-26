@@ -113,7 +113,7 @@ struct ChatStartTests {
         form.select(.codex)
         #expect(form.model == nil && form.effort == nil && form.entryID == nil)
         #expect(form.instruction == "Review it")
-        #expect(!ChatStartForm.efforts(for: .codex).contains("max"))
+        #expect(!ChatStartForm.efforts(for: .codex).contains("auto"))
     }
 
     // MARK: Start

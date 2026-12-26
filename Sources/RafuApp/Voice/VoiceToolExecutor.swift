@@ -426,13 +426,16 @@ enum VoiceToolExecutor {
             case .success(let prepared):
                 call = prepared.call
                 if prepared.plan.restartsAgent { decision = .confirm }
-                if let refused = await CanvasAgentActions.speedRefusal(
-                    call, terminal: prepared.terminal)
+                if prepared.plan.agent == .codex,
+                    let refused = await CanvasAgentActions.codexRefusal(
+                        call, terminal: prepared.terminal)
                 {
                     return failure(refused.code, refused.message)
                 }
             }
-        } else if let refused = await CanvasAgentActions.speedRefusal(call) {
+        } else if call.agent == CanvasAgentConfigureAgent.codex.rawValue,
+            let refused = await CanvasAgentActions.codexRefusal(call)
+        {
             return failure(refused.code, refused.message)
         }
         // A start on another account always shows the Confirm card, also in
