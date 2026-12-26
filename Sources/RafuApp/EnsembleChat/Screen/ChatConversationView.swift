@@ -17,6 +17,7 @@ struct ChatConversationView: View {
     /// Nil until the first events are mapped, so that "no messages" does not
     /// show for a moment.
     @State private var content: ChatConversationContent?
+    @State private var viewer = UUID()
     /// The rows that came while the user looks. A row leaves when it shows.
     @State private var arrivals: Set<ChatRow.ID> = []
 
@@ -27,6 +28,19 @@ struct ChatConversationView: View {
             program: conversation?.settings?.program ?? agent.program,
             groupChoices: model.groupChoices,
             sessionUsage: conversation?.sessionUsage)
+    }
+
+    /// What the conversation needs to know to read the files of subagents.
+    private struct SubagentView: Equatable {
+        let conversation: ObjectIdentifier?
+        let open: Set<ChatSubagentKey>
+    }
+
+    private var subagentView: SubagentView {
+        let rows = model.openRows.isEmpty ? [] : content?.rows ?? []
+        return SubagentView(
+            conversation: conversation.map(ObjectIdentifier.init),
+            open: Set(rows.filter { model.openRows.contains($0.id) }.compactMap(\.subagentKey)))
     }
 
     /// The conversation has no line but the first instruction, which the start
@@ -69,8 +83,9 @@ struct ChatConversationView: View {
             ChatAgentHeader(
                 agent: agent, settings: ChatAgentSettingsText.shown(conversation?.settings, agent),
                 speed: ChatAgentSettingsText.current(conversation?.settings, agent)?.speed,
-                usage: content?.usage, usageHelp: content?.usageHelp, panel: panel, board: board,
-                session: session)
+                usage: content?.usage, usageHelp: content?.usageHelp,
+                workingSubagents: conversation?.workingSubagentCount ?? 0, panel: panel,
+                board: board, session: session)
             if let notice = ChatProblemText.notice(
                 problem: visibleProblem(startProblem: startProblem), program: agent.program,
                 name: agent.name)
@@ -108,6 +123,11 @@ struct ChatConversationView: View {
         .onChange(of: conversation?.unreadCount ?? 0, initial: true) { _, count in
             if count > 0 { conversation?.markRead() }
         }
+        .onChange(of: subagentView, initial: true) { _, view in
+            conversation?.followSubagents(open: view.open, viewer: viewer)
+        }
+        .onAppear { conversation?.followSubagents(open: subagentView.open, viewer: viewer) }
+        .onDisappear { conversation?.followSubagents(open: nil, viewer: viewer) }
         .task(id: records[agent.id]?.startedAt) {
             now = Date()
             guard let end = records[agent.id]?.startedAt.addingTimeInterval(ChatStartHealth.grace),

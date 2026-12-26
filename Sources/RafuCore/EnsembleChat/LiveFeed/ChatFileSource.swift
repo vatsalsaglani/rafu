@@ -23,11 +23,14 @@ public final class ChatFileSource: ChatSource {
     private let startOffset: Int64
     private let limits: ChatFileTail.Limits
     private let position: ChatReadPosition
+    /// The file is the file of a subagent.
+    private let isSubagent: Bool
 
     init(
         session: ChatSessionRef, startOffset: Int64,
-        limits: ChatFileTail.Limits = ChatFileTail.Limits()
+        limits: ChatFileTail.Limits = ChatFileTail.Limits(), isSubagent: Bool = false
     ) {
+        self.isSubagent = isSubagent
         self.session = session
         self.startOffset = max(startOffset, 0)
         self.limits = limits
@@ -41,7 +44,8 @@ public final class ChatFileSource: ChatSource {
 
     public func updates() -> AsyncStream<ChatSourceUpdate> {
         let feed = ChatFileFeed(
-            session: session, startOffset: startOffset, limits: limits, position: position)
+            session: session, startOffset: startOffset, limits: limits, position: position,
+            isSubagent: isSubagent)
         return AsyncStream { await feed.next() }
     }
 }
@@ -78,26 +82,30 @@ private actor ChatFileFeed {
     private let session: ChatSessionRef
     private let tail: ChatFileTail
     private let position: ChatReadPosition
+    private let isSubagent: Bool
     private var reader: any ChatLineReader
     private var unknownLines = 0
     private var knowsFormat = false
 
     init(
         session: ChatSessionRef, startOffset: Int64, limits: ChatFileTail.Limits,
-        position: ChatReadPosition
+        position: ChatReadPosition, isSubagent: Bool
     ) {
+        self.isSubagent = isSubagent
         self.session = session
         self.position = position
         tail = ChatFileTail(fileURL: session.fileURL, startOffset: startOffset, limits: limits)
-        reader = Self.makeReader(for: session.program)
+        reader = Self.makeReader(for: session.program, isSubagent: isSubagent)
     }
 
-    private static func makeReader(for program: ChatProgram) -> any ChatLineReader {
+    private static func makeReader(
+        for program: ChatProgram, isSubagent: Bool
+    ) -> any ChatLineReader {
         switch program {
-        case .claudeCode: ClaudeCodeChatReader()
-        case .codex: CodexChatReader()
+        case .claudeCode: ClaudeCodeChatReader(isSubagent: isSubagent)
+        case .codex: CodexChatReader(isSubagent: isSubagent)
         case .antigravity: AntigravityChatReader()
-        case .grokBuild: GrokChatReader()
+        case .grokBuild: GrokChatReader(isSubagent: isSubagent)
         }
     }
 
@@ -105,7 +113,7 @@ private actor ChatFileFeed {
         while let output = await tail.next() {
             switch output {
             case .reset:
-                reader = Self.makeReader(for: session.program)
+                reader = Self.makeReader(for: session.program, isSubagent: isSubagent)
                 unknownLines = 0
                 knowsFormat = false
                 position.value = 0

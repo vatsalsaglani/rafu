@@ -44,7 +44,9 @@ private struct ChatAgentRailButton: View {
 
     var body: some View {
         let unreadCount = isOpen ? 0 : conversation?.unreadCount ?? 0
-        let summary = ChatAgentText.summary(agent, unreadCount: unreadCount)
+        let subagentCount = conversation?.workingSubagentCount ?? 0
+        let summary = ChatAgentText.summary(
+            agent, unreadCount: unreadCount, workingSubagents: subagentCount)
         Button {
             model.open(agent.id)
         } label: {
@@ -53,7 +55,7 @@ private struct ChatAgentRailButton: View {
         .buttonStyle(
             ChatAgentRailButtonStyle(
                 cli: agent.cli, isOpen: isOpen, status: agent.status, unreadCount: unreadCount,
-                number: number)
+                number: number, subagentCount: subagentCount)
         )
         .contextMenu {
             ChatAgentMenuItems(agent: agent, board: board, session: session)
@@ -77,6 +79,7 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
     let status: AgentCardStatus?
     let unreadCount: Int
     let number: Int?
+    let subagentCount: Int
 
     func makeBody(configuration: Configuration) -> some View {
         StyleBody(configuration: configuration, style: self)
@@ -122,6 +125,9 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
                             .offset(x: -4, y: 3)
                     }
                 }
+                .overlay(alignment: .topLeading) {
+                    if style.subagentCount > 0 { ChatRailSubagentCount(count: style.subagentCount) }
+                }
                 .contentShape(Circle())
                 .onHover { isHovering = $0 }
                 .chatFade(on: style.status)
@@ -166,6 +172,30 @@ private struct ChatRailStateRing: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// How many subagents of the agent work. The square and the mark tell it apart
+/// from the round numbers.
+private struct ChatRailSubagentCount: View {
+    let count: Int
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        HStack(spacing: 1) {
+            Image(systemName: "person.2.fill").font(.system(size: 6))
+            Text(count > 99 ? "99+" : "\(count)")
+                .font(.system(size: 9, weight: .bold).monospacedDigit())
+        }
+        .foregroundStyle(theme.palette.textPrimary)
+        .padding(.horizontal, 3)
+        .frame(minHeight: 13)
+        .background(shape.fill(theme.palette.editorBackground))
+        .overlay(shape.strokeBorder(style.subagentDot))
+        .fixedSize()
+        .offset(x: -9, y: -4)
     }
 }
 

@@ -49,7 +49,8 @@ nonisolated struct ChatConversationLog {
     private let limits: ChatConversationLimits
     private var items: [Item] = []
     private var nextOrder = 2 * gap
-    /// The place of each call that can still get its result.
+    /// The place of each call that can still get its result, and of each
+    /// subagent, which can get several reports.
     private var openCalls: [Call: UInt64] = [:]
     private var droppedBySession: [String: Int] = [:]
 
@@ -79,6 +80,10 @@ nonisolated struct ChatConversationLog {
                     continue
                 }
                 if step.result == nil { call = key }
+            } else if case .subagent(let subagent) = event.kind {
+                let key = Call(sessionID: event.id.sessionID, callID: subagent.callID)
+                if replaceSubagent(key, { subagent.merged(over: $0) }) { continue }
+                call = key
             }
             if let call { openCalls[call] = nextOrder }
             items.append(
@@ -97,6 +102,46 @@ nonisolated struct ChatConversationLog {
         items.removeAll { $0.event.id.sessionID == sessionID }
         openCalls = openCalls.filter { $0.key.sessionID != sessionID }
         droppedBySession[sessionID] = nil
+    }
+
+    // MARK: Subagents
+
+    private mutating func replaceSubagent(
+        _ call: Call, _ change: (ChatSubagent) -> ChatSubagent
+    ) -> Bool {
+        guard let index = openCalls[call].flatMap(index(ofOrder:)),
+            case .subagent(let old) = items[index].event.kind
+        else { return false }
+        replace(index, change(old))
+        return true
+    }
+
+    private mutating func replace(_ index: Int, _ subagent: ChatSubagent) {
+        let first = items[index].event
+        items[index].event = ChatEvent(
+            id: first.id, order: first.order, timestamp: first.timestamp,
+            kind: .subagent(subagent))
+    }
+
+    /// The file of the subagent says that it is done, and the session file never
+    /// will (Grok Build, in the background).
+    mutating func finishSubagent(_ key: ChatSubagentKey) {
+        _ = replaceSubagent(Call(sessionID: key.sessionID, callID: key.callID)) { old in
+            guard old.state == .working else { return old }
+            var done = old
+            done.state = .done
+            return done
+        }
+    }
+
+    /// Nothing runs any more, so nobody reports the end of these.
+    mutating func cutOffSubagents() {
+        for index in items.indices {
+            guard case .subagent(let subagent) = items[index].event.kind,
+                subagent.state == .working
+            else { continue }
+            replace(index, subagent.cutOff())
+        }
     }
 
     mutating func markRead() {

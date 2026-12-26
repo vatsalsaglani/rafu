@@ -187,6 +187,30 @@ struct ChatSessionFinderTests {
         #expect(await home.find(.codex, id: "00000000") == .fileMissing)
     }
 
+    @Test("Codex: the file of a subagent is never the session of the agent")
+    func codexSubagent() async throws {
+        // The shape of a real file: the first line names the subagent, and the
+        // second is a copy of the first line of the parent.
+        let parent =
+            #"{"type":"session_meta","payload":{"id":"\#(Self.first)","cwd":"/x","source":"cli"}}"#
+        let child =
+            #"{"type":"session_meta","payload":{"id":"\#(Self.second)","session_id":"\#(Self.first)","parent_thread_id":"\#(Self.first)","cwd":"/x","source":{"subagent":{"thread_spawn":{"parent_thread_id":"\#(Self.first)","depth":1,"agent_path":"/root/one"}}}}}"#
+        let user =
+            #"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Go"}]}}"#
+        let home = try Home()
+        let day = "codex/sessions/2026/12/26"
+        let own = "\(day)/rollout-2026-12-26T19-04-28-\(Self.first).jsonl"
+        try home.write(own, [parent, user, ""].joined(separator: "\n"), age: 60)
+        // Newer, and with the same folder.
+        try home.write(
+            "\(day)/rollout-2026-12-26T19-04-35-\(Self.second).jsonl",
+            [child, parent, user, ""].joined(separator: "\n"))
+        let result = await home.find(.codex, id: Self.first)
+        #expect(Self.found(result, in: home) == [Self.first, "/" + own])
+        let history = try await AgentHistoryScanner().scan(.init(locations: home.locations))
+        #expect(history.index.sessions.map(\.key.sessionID) == [Self.first])
+    }
+
     @Test("An id that would leave the folder, and a symbolic link, are refused")
     func unsafe() async throws {
         let home = try Home()

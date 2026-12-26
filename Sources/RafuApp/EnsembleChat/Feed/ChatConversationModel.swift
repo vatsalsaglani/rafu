@@ -27,6 +27,16 @@ final class ChatConversationModel: ChatConversationViewing {
     private(set) var unreadCount = 0
     private(set) var settings: ChatAgentSettings?
     private(set) var sessionUsage: ChatUsage?
+    private(set) var workingSubagentCount = 0
+
+    /// Called when `wantedSubagents(limit:)` can have a new value.
+    @ObservationIgnored var onSubagentsChange: (@MainActor () -> Void)?
+    /// Set by the coordinator, which owns it.
+    @ObservationIgnored var subagentSteps: ChatSubagentSteps?
+    /// The open subagent rows of each view that shows the conversation.
+    @ObservationIgnored private var subagentViewers: [UUID: Set<ChatSubagentKey>] = [:]
+    /// The agent runs, so that a report of a subagent can still come.
+    @ObservationIgnored private var isLive = false
 
     /// Called when `readPoint` or `unreadCount` can have a new value.
     @ObservationIgnored var onReadStateChange: (@MainActor () -> Void)?
@@ -128,6 +138,70 @@ final class ChatConversationModel: ChatConversationViewing {
         }
     }
 
+    // MARK: Subagents
+
+    struct WantedSubagent {
+        let key: ChatSubagentKey
+        let subagent: ChatSubagent
+        /// See `ChatSubagentRequest.rank`.
+        let rank: Int
+    }
+
+    func subagentActivity(_ key: ChatSubagentKey) -> ChatSubagentActivity? {
+        subagentSteps?.activities[key]
+    }
+
+    func followSubagents(open: Set<ChatSubagentKey>?, viewer: UUID) {
+        guard subagentViewers[viewer] != open else { return }
+        subagentViewers[viewer] = open
+        onSubagentsChange?()
+    }
+
+    /// The subagents whose file a view needs: the open rows, and the newest
+    /// `limit` that work.
+    func wantedSubagents(limit: Int) -> [WantedSubagent] {
+        guard !subagentViewers.isEmpty else { return [] }
+        let open = subagentViewers.values.reduce(into: Set()) { $0.formUnion($1) }
+        var ranks: [[String]: Int] = [:]
+        var found: [WantedSubagent] = []
+        for event in events {
+            guard case .subagent(let subagent) = event.kind else { continue }
+            var rank = 0
+            if let digest = subagent.promptDigest {
+                rank = ranks[[event.id.sessionID, digest], default: 0]
+                ranks[[event.id.sessionID, digest]] = rank + 1
+            }
+            found.append(
+                WantedSubagent(
+                    key: .init(sessionID: event.id.sessionID, callID: subagent.callID),
+                    subagent: subagent, rank: rank))
+        }
+        let working = Set(
+            found.filter { $0.subagent.state == .working }.suffix(limit).map(\.key))
+        return found.filter { open.contains($0.key) || working.contains($0.key) }
+    }
+
+    func finishSubagent(_ key: ChatSubagentKey) {
+        let isWorking = events.contains { event in
+            guard event.id.sessionID == key.sessionID, case .subagent(let subagent) = event.kind
+            else { return false }
+            return subagent.callID == key.callID && subagent.state == .working
+        }
+        guard isWorking else { return }
+        log.finishSubagent(key)
+        rebuild()
+    }
+
+    /// - Parameter isLive: False when the agent stopped, and for a conversation
+    ///   from the index.
+    func setLive(_ isLive: Bool) {
+        guard isLive != self.isLive else { return }
+        self.isLive = isLive
+        guard !isLive, workingSubagentCount > 0 else { return }
+        log.cutOffSubagents()
+        rebuild()
+    }
+
     // MARK: Updates
 
     /// - Parameter isOld: The lines were in the file before Rafu opened it.
@@ -181,6 +255,7 @@ final class ChatConversationModel: ChatConversationViewing {
         for case .settings(let settings) in new.map(\.kind) { self.settings = settings }
         let new = new.filter { if case .settings = $0.kind { false } else { true } }
         log.append(new, arrival: isOld ? nil : now(), isUnread: isUnread)
+        if !isLive { log.cutOffSubagents() }
         // A line with no time that is read again could confirm a later message.
         confirmPending(
             with: new.filter { $0.timestamp != nil || Int64(clamping: $0.id.line) > seen })
@@ -198,6 +273,7 @@ final class ChatConversationModel: ChatConversationViewing {
             return
         }
         isFirstVisit = false
+        log.cutOffSubagents()
         // No time: the new file can have lines from before Rafu saw the change.
         log.append(
             [
@@ -220,6 +296,15 @@ final class ChatConversationModel: ChatConversationViewing {
         }
         let unread = log.unreadCount + unreadBridge
         if unread != unreadCount { unreadCount = unread }
+        let working = events.count { event in
+            if case .subagent(let subagent) = event.kind {
+                subagent.state == .working
+            } else {
+                false
+            }
+        }
+        if working != workingSubagentCount { workingSubagentCount = working }
+        onSubagentsChange?()
         onReadStateChange?()
     }
 }

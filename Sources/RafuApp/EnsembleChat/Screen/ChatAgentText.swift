@@ -48,12 +48,19 @@ nonisolated enum ChatAgentText {
     }
 
     /// The tooltip and the VoiceOver value of a rail icon.
-    static func summary(_ agent: ChatAgentEntry, unreadCount: Int) -> String {
+    static func summary(
+        _ agent: ChatAgentEntry, unreadCount: Int, workingSubagents: Int = 0
+    ) -> String {
         [
-            state(agent), unreadCount > 0 ? "\(unreadCount) new" : nil, agent.cli.displayName,
-            startedBy(agent.startedBy),
+            state(agent), unreadCount > 0 ? "\(unreadCount) new" : nil,
+            workingSubagents > 0 ? self.workingSubagents(workingSubagents) : nil,
+            agent.cli.displayName, startedBy(agent.startedBy),
         ]
         .compactMap(\.self).joined(separator: ", ")
+    }
+
+    static func workingSubagents(_ count: Int) -> String {
+        "\(count) \(count == 1 ? "subagent" : "subagents") working"
     }
 
     /// A number for each agent that has the same program as another one, so

@@ -21,6 +21,15 @@ protocol ChatConversationViewing: AnyObject {
     /// for the others: their figures are `.usage` events.
     var sessionUsage: ChatUsage? { get }
 
+    /// The subagents that work now.
+    var workingSubagentCount: Int { get }
+
+    /// The steps of a subagent. Nil when its file is not read, or not there.
+    func subagentActivity(_ key: ChatSubagentKey) -> ChatSubagentActivity?
+    /// One view that shows the conversation, and the subagent rows that are open
+    /// in it. Nil when the view goes. Only then are the files of subagents read.
+    func followSubagents(open: Set<ChatSubagentKey>?, viewer: UUID)
+
     func markRead()
     func addPending(_ message: ChatPendingMessage)
     /// Does nothing when the conversation does not have the message.

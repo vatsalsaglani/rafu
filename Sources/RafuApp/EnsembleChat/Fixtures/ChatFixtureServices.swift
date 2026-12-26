@@ -27,6 +27,20 @@
         var unreadCount: Int
         var settings: ChatAgentSettings?
         var sessionUsage: ChatUsage?
+        var activities: [ChatSubagentKey: ChatSubagentActivity] = [:]
+
+        var workingSubagentCount: Int {
+            events.count {
+                if case .subagent(let subagent) = $0.kind {
+                    subagent.state == .working
+                } else {
+                    false
+                }
+            }
+        }
+
+        func subagentActivity(_ key: ChatSubagentKey) -> ChatSubagentActivity? { activities[key] }
+        func followSubagents(open: Set<ChatSubagentKey>?, viewer: UUID) {}
 
         init(
             events: [ChatEvent] = [], pending: [ChatPendingMessage] = [],

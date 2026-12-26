@@ -127,6 +127,47 @@
             .agentReply(text: "I change the width rule now."),
         ]
 
+        /// Two groups of subagents: one that ended, and one that works.
+        nonisolated static let subagentKinds: [ChatEvent.Kind] = [
+            .userMessage(text: "Check the rail and the header with subagents.", attachments: []),
+            .subagent(
+                ChatSubagent(
+                    callID: "a", agentID: "a1", name: "Fix the rail", type: "implementor",
+                    model: "claude-opus-5-6", state: .done, durationMs: 184_000, toolUseCount: 13,
+                    tokens: 72_800,
+                    result: ChatStepResult(text: "The rail keeps its width. 12 tests pass."))),
+            .subagent(
+                ChatSubagent(
+                    callID: "b", agentID: "b1", name: "Read the logs", type: "Explore",
+                    state: .failed, durationMs: 9_000)),
+            .subagent(
+                ChatSubagent(
+                    callID: "c", agentID: "c1", name: "Measure the header", state: .stopped,
+                    isCutOff: true)),
+            .agentReply(text: "One subagent failed. I start two more."),
+            .subagent(
+                ChatSubagent(
+                    callID: "d", agentID: "d1", name: "Read the logs again", type: "Explore",
+                    model: "claude-haiku-5-1", state: .working)),
+            .subagent(
+                ChatSubagent(
+                    callID: "e", agentID: "e1", name: "Write the test", type: "implementor",
+                    state: .working)),
+        ]
+
+        nonisolated static let subagentActivity = ChatSubagentActivity(
+            steps: [
+                ChatStep(
+                    callID: "1", toolName: "Read", summary: "ChatAgentRail.swift",
+                    detail: "ChatAgentRail.swift", result: ChatStepResult(text: "187 lines")),
+                ChatStep(callID: "2", toolName: "Edit", summary: "ChatAgentRail.swift"),
+                ChatStep(
+                    callID: "3", toolName: "Subagent", summary: "done",
+                    result: ChatStepResult(text: "The width is 52 pt."),
+                    subagentLabel: "Measure the rail"),
+                ChatStep(callID: "4", toolName: "Bash", summary: "swift test --filter Rail"),
+            ], earlierCount: 9)
+
         nonisolated static let codexKinds: [ChatEvent.Kind] = [
             .userMessage(text: "Run the orb tests and tell me what fails.", attachments: []),
             .step(

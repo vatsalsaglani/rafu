@@ -63,6 +63,57 @@ struct ChatOpenCalls: Sendable {
     }
 }
 
+/// The subagents that one session started, so that a later report is complete.
+struct ChatSubagentCalls: Sendable {
+    static let limit = 256
+
+    struct Call: Sendable {
+        /// Without its result: the consumer keeps that one.
+        fileprivate(set) var subagent: ChatSubagent
+        let start: Date?
+    }
+
+    private var calls: [String: Call] = [:]
+    private var callIDs: [String: String] = [:]
+    /// The call ids, the oldest first.
+    private var order: [String] = []
+
+    mutating func open(_ subagent: ChatSubagent, at start: Date?) {
+        if calls[subagent.callID] == nil { order.append(subagent.callID) }
+        calls[subagent.callID] = Call(subagent: subagent, start: start)
+        if let id = subagent.agentID { callIDs[id] = subagent.callID }
+        guard order.count > Self.limit else { return }
+        let oldest = order.removeFirst()
+        calls[oldest] = nil
+        callIDs = callIDs.filter { $0.value != oldest }
+    }
+
+    func contains(callID: String?) -> Bool { callID.map { calls[$0] != nil } ?? false }
+
+    func callID(agentID: String?) -> String? { agentID.flatMap { callIDs[$0] } }
+
+    /// The new report. Nil when the call is not known.
+    mutating func update(
+        _ callID: String?, _ change: (inout ChatSubagent, Call) -> Void
+    ) -> ChatSubagent? {
+        guard let callID, var call = calls[callID] else { return nil }
+        var subagent = call.subagent
+        change(&subagent, call)
+        if let id = subagent.agentID { callIDs[id] = callID }
+        call.subagent = subagent
+        call.subagent.result = nil
+        calls[callID] = call
+        return subagent
+    }
+}
+
+extension ChatSubagentCalls.Call {
+    func durationMs(to end: Date?) -> Int? {
+        guard let start, let end, end >= start else { return nil }
+        return Int((end.timeIntervalSince(start) * 1_000).rounded())
+    }
+}
+
 /// Builds bounded text for the readers.
 enum ChatReaderText {
     /// The UTF-8 limit of one message.
@@ -88,12 +139,22 @@ enum ChatReaderText {
     }
 
     static func step(_ call: ChatStep, output: String, isError: Bool) -> ChatStep {
-        let result = cut(output, bytes: stepBytes)
-        return ChatStep(
+        ChatStep(
             callID: call.callID, toolName: call.toolName, summary: call.summary,
-            detail: call.detail,
-            result: ChatStepResult(text: result.text, isTruncated: result.isTruncated),
+            detail: call.detail, result: result(output),
             isError: isError, subagentLabel: call.subagentLabel)
+    }
+
+    static func result(_ text: String) -> ChatStepResult {
+        let result = cut(text, bytes: stepBytes)
+        return ChatStepResult(text: result.text, isTruncated: result.isTruncated)
+    }
+
+    /// A name, a type or a model of a subagent.
+    static func label(_ value: Any?) -> String? {
+        AgentHistoryJSON.nonEmptyString(value).map {
+            AgentHistoryJSON.native(AgentHistoryText.singleLine($0, limit: 200))
+        }
     }
 
     static func task(title: String, status: String?) -> ChatTask {
