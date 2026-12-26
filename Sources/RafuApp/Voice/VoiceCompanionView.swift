@@ -183,7 +183,7 @@ private struct VoiceCompanionView: View {
     let model: VoiceCompanionModel
     let session: VoiceSession
     let reveal: (VoiceAgentLine) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.openSettings) private var openSettings
     @FocusState private var orbFocused: Bool
     @State private var dragOffset: CGSize = .zero

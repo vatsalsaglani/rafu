@@ -228,7 +228,7 @@ private struct MeetingsStartRecordingButton: View {
 private struct MeetingsRecordHeroButtonStyle: ButtonStyle {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
 
     static let ringSize: CGFloat = 92

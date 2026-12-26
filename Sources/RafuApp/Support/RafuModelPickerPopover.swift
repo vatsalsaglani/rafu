@@ -512,7 +512,7 @@ struct ModelPickerEffortSlider: View {
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @State private var isDragging = false
     @State private var isHovering = false
 
@@ -599,7 +599,7 @@ struct ModelPickerEffortSlider: View {
                     ], startPoint: .leading, endPoint: .trailing
                 )
                 .overlay {
-                    if contrast != .increased { ModelPickerSparkle(isMoving: !reduceMotion) }
+                    if contrast != .increased { ModelPickerSparkle() }
                 }
                 .mask(alignment: .leading) { Rectangle().frame(width: x) }
                 .clipShape(Self.shape)
@@ -763,13 +763,15 @@ private struct ModelPickerSpeedRow: View {
 /// Small squares on the filled part of the effort slider. There are more of them
 /// to the right, and they glow slowly. They have no meaning of their own.
 private struct ModelPickerSparkle: View {
-    /// False with Reduce Motion: the squares stay still.
-    let isMoving: Bool
+    @Environment(\.rafuReduceMotion) private var reduceMotion
+    @Environment(\.rafuMotionAllowed) private var motionAllowed
 
     private static let cell: CGFloat = 3.5
     private static let pitch: CGFloat = 5
 
     var body: some View {
+        // Still at Calm and Off, and while nobody can see the window.
+        let isMoving = motionAllowed && !reduceMotion
         // 12 frames each second are enough for a slow glow.
         TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !isMoving)) { timeline in
             let time =
@@ -827,7 +829,7 @@ struct RafuPressButtonStyle: ButtonStyle {
         @Environment(\.rafuTheme) private var theme
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.isFocused) private var isFocused
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.rafuReduceMotion) private var reduceMotion
 
         var body: some View {
             configuration.label
@@ -858,7 +860,7 @@ struct RafuModelPickerChip: View {
     let open: () -> Void
 
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @State private var isHovering = false
 
     private static let shape = Capsule(style: .circular)

@@ -1019,7 +1019,7 @@ final class RafuTextView: NSTextView {
         overlay.update(
             caretRects: rects,
             color: insertionPointColor,
-            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            reduceMotion: RafuMotionLevel.isReduced
         )
     }
 
@@ -1079,7 +1079,7 @@ final class RafuTextView: NSTextView {
 
         let popover = NSPopover()
         popover.behavior = .semitransient
-        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        popover.animates = !RafuMotionLevel.isReduced
         let tooltip = EditorHoverTooltipView(
             info: info, theme: hoverTheme ?? RafuThemeCatalog.indigo
         ) { [weak self] in
@@ -1150,7 +1150,7 @@ final class RafuTextView: NSTextView {
 
         let popover = NSPopover()
         popover.behavior = .transient
-        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        popover.animates = !RafuMotionLevel.isReduced
         hostingController.sizingOptions = [.preferredContentSize]
         popover.contentViewController = hostingController
         popover.show(relativeTo: anchorRect, of: self, preferredEdge: .maxY)

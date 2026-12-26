@@ -354,7 +354,7 @@ private struct VoiceGroupCapsule: View {
     let group: VoiceTimelineGroup
     let nowMS: Int
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @State private var isOpen: Bool
 
     init(group: VoiceTimelineGroup, nowMS: Int) {
@@ -436,7 +436,7 @@ private struct VoiceStepCapsule: View {
     let row: VoiceTimelineEvent
     let nowMS: Int
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @State private var isOpen = false
 
     private var ringPhase: VoiceRunningRing.Phase {

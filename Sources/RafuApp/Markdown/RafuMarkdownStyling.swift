@@ -12,13 +12,18 @@ import SwiftUI
 /// surface with no document needs no base directory to resolve against.
 struct RafuMarkdownStyling: ViewModifier {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTextSizes) private var sizes
+    /// True for chat replies and the document preview. Other places have
+    /// interface text beside the Markdown and keep one size.
+    let followsReadingSize: Bool
 
     func body(content: Content) -> some View {
+        let size = followsReadingSize ? sizes.reading.size(15, body: 15) : 15
         content
             .markdownTheme(.basic)
             .markdownTextStyle {
                 ForegroundColor(theme.palette.textPrimary)
-                FontSize(15)
+                FontSize(size)
             }
             .markdownTextStyle(\.link) {
                 ForegroundColor(theme.palette.accent)
@@ -47,8 +52,8 @@ struct RafuMarkdownStyling: ViewModifier {
 extension View {
     /// Applies Rafu's shared MarkdownUI presentation (see
     /// `RafuMarkdownStyling`).
-    func rafuMarkdownStyling() -> some View {
-        modifier(RafuMarkdownStyling())
+    func rafuMarkdownStyling(followsReadingSize: Bool = false) -> some View {
+        modifier(RafuMarkdownStyling(followsReadingSize: followsReadingSize))
     }
 }
 

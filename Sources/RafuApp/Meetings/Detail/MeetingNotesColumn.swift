@@ -11,7 +11,7 @@ struct MeetingNotesColumn: View {
     let searchFocusRequest: Int
 
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     static let textColumnWidth: CGFloat = 680
 
@@ -403,7 +403,7 @@ struct MeetingNameSuggestionRow: View {
 /// bright; with Reduce Motion they stand still.
 struct MeetingWorkingDots: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     var body: some View {
         if reduceMotion {

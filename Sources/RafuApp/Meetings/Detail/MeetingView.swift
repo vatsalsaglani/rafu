@@ -308,7 +308,7 @@ struct MeetingHeaderView: View {
     let onJump: (MeetingTurnID) -> Void
 
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space3) {

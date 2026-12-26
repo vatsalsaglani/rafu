@@ -195,6 +195,8 @@ nonisolated struct RafuTheme: Decodable, Sendable {
     let fonts: ThemeFonts?
     let syntax: [String: SyntaxToken]
     let palette: RafuThemePalette
+    /// The sizes that the user chose, `nil` for the size of the theme.
+    private var sizes = RafuTextSizes()
 
     private enum CodingKeys: String, CodingKey {
         case name, appearance, ui, editor, git, diff, fonts, syntax
@@ -217,9 +219,18 @@ nonisolated struct RafuTheme: Decodable, Sendable {
     var colorScheme: ColorScheme { appearance == "dark" ? .dark : .light }
     var isDark: Bool { appearance == "dark" }
 
-    var editorFontSize: CGFloat {
-        CGFloat(fonts?.editor?.size ?? 13)
+    /// The theme with the code and terminal sizes of the user.
+    func sized(_ sizes: RafuTextSizes) -> RafuTheme {
+        var theme = self
+        theme.sizes = sizes
+        return theme
     }
+
+    var editorFontSize: CGFloat {
+        sizes.code ?? CGFloat(fonts?.editor?.size ?? 13)
+    }
+
+    var terminalFontSize: CGFloat { sizes.terminal ?? editorFontSize }
 
     var editorLineHeightMultiple: CGFloat {
         CGFloat(fonts?.editor?.lineHeightMultiple ?? 1.4)

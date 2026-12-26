@@ -136,7 +136,7 @@ struct MeetingAskThread: View {
     let model: MeetingDetailModel
     let onCite: (MeetingTurnID) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @State private var followsNewest = true
 
     private static let bottomID = "meeting-ask-bottom"

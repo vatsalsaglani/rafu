@@ -133,6 +133,7 @@ private struct ChatUserRow: View {
     var putBack: (() -> Void)?
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTextSizes) private var sizes
     @Environment(\.chatStyle) private var style
 
     var body: some View {
@@ -155,8 +156,8 @@ private struct ChatUserRow: View {
                     // A message can have only files.
                     if !text.isEmpty {
                         Text(ChatMentionText.styled(text, agents: agents, color: style.mentionText))
-                            .font(.rafu(14))
-                            .lineSpacing(3)
+                            .font(.rafuReading(14))
+                            .lineSpacing(sizes.reading.size(3))
                             .foregroundStyle(theme.palette.textPrimary)
                             .textSelection(.enabled)
                     }
@@ -263,10 +264,10 @@ private struct ChatReplyRow: View {
     var body: some View {
         Group {
             if isMarkdown {
-                Markdown(text).rafuMarkdownStyling()
+                Markdown(text).rafuMarkdownStyling(followsReadingSize: true)
             } else {
                 Text(text)
-                    .font(.rafu(.body).monospaced())
+                    .font(.rafuReading(13, body: 13).monospaced())
                     .foregroundStyle(theme.palette.textPrimary)
             }
         }

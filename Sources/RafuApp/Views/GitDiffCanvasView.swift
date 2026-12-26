@@ -285,10 +285,11 @@ private struct GitSideBySideDiffRow: View {
     }
 }
 
-private struct GitDiffCell: View {
+struct GitDiffCell: View {
     enum Side { case old, new }
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     let line: GitDiffLine?
     let side: Side
     let rowKind: GitDiffRowKind
@@ -309,8 +310,9 @@ private struct GitDiffCell: View {
     @State private var isHoverPresented = false
 
     /// UTF-16-column advance for `.system(size: 12, design: .monospaced)` —
-    /// the diff cell's fixed content font — computed once via `NSFont`
-    /// metrics rather than per hover event. Pragmatic v1 column estimation
+    /// the diff cell's content font at the Standard interface text size —
+    /// computed once via `NSFont` metrics rather than per hover event; the
+    /// text scale multiplies it. Pragmatic v1 column estimation
     /// (phase brief B3): `column ≈ pointerX / monospaceAdvance`, clamped to
     /// the line's UTF-16 length. Emoji/wide-glyph drift is accepted —
     /// `IdentifierUnderCaret` snaps to the nearest word, and a miss shows no
@@ -378,7 +380,7 @@ private struct GitDiffCell: View {
             cancelHover()
             return
         }
-        let column = Self.column(forX: x, in: line.content)
+        let column = Self.column(forX: x, in: line.content, scale: typeScale)
         guard IdentifierUnderCaret.word(in: line.content, at: column) != nil else {
             cancelHover()
             return
@@ -403,10 +405,11 @@ private struct GitDiffCell: View {
         isHoverPresented = false
     }
 
-    private static func column(forX x: CGFloat, in content: String) -> Int {
+    static func column(forX x: CGFloat, in content: String, scale: CGFloat) -> Int {
         let length = (content as NSString).length
-        guard monospaceAdvance > 0 else { return 0 }
-        let raw = Int((x / monospaceAdvance).rounded())
+        let advance = monospaceAdvance * scale
+        guard advance > 0 else { return 0 }
+        let raw = Int((x / advance).rounded())
         return max(0, min(raw, length))
     }
 

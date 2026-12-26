@@ -26,7 +26,7 @@ extension View {
 private struct ChatValueMotion<Value: Equatable>: ViewModifier {
     let value: Value
     let animation: Animation
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
 
     func body(content: Content) -> some View {
@@ -39,7 +39,7 @@ private struct ChatValueMotion<Value: Equatable>: ViewModifier {
 private struct ChatRise: ViewModifier {
     let arrived: () -> Void
     @State private var isShown: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
 
     init(isNew: Bool, arrived: @escaping () -> Void) {

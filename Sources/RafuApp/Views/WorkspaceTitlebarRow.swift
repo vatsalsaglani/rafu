@@ -20,7 +20,7 @@ struct WindowTitlebarRow: View {
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTypeScale) private var typeScale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuSidebar) private var sidebar
     @Environment(\.workbenchWidestSidebar) private var widestSidebar
     @Environment(\.openWindow) private var openWindow

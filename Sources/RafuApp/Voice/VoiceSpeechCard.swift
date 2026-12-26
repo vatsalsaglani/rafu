@@ -14,7 +14,7 @@ struct VoiceSpeechCard: View {
     let reveal: (VoiceAgentLine) -> Void
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
     @State private var hiddenContent: VoiceCardPolicy.Content?
     @State private var hovering = false

@@ -37,7 +37,7 @@ struct CanvasNoteCard: View {
 
 private struct CanvasNoteSurface: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     let card: CanvasCard
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -236,6 +236,8 @@ private struct CanvasNoteReadView: View {
     let activate: () -> Void
     let copyMarkdown: () -> Void
     @State private var isHovering = false
+    @State private var inView = RafuRowsInView<Int>()
+    @Environment(\.rafuTextSizes) private var sizes
 
     private struct Row: Identifiable {
         let block: CanvasNoteMarkdown.Block
@@ -286,11 +288,19 @@ private struct CanvasNoteReadView: View {
                             .id(row.id)
                         }
                     }
+                    .scrollTargetLayout()
                     .frame(maxWidth: 540, alignment: .leading)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .textSelection(.enabled)
                 }
+            }
+            .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) {
+                inView.ids = Set($0)
+            }
+            .onChange(of: sizes.reading) {
+                guard let top = inView.ids.min(), top != blocks.first?.id else { return }
+                proxy.scrollTo(top, anchor: .top)
             }
             .onAppear { scrollToAnchor(proxy) }
             .onChange(of: blocks) { _, _ in scrollToAnchor(proxy) }
@@ -330,7 +340,7 @@ private struct CanvasNoteReadView: View {
     private var placeholder: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Empty note")
-                .font(.rafu(14, design: .serif))
+                .font(.rafuReading(14, design: .serif))
                 .foregroundStyle(theme.palette.textMuted)
             Text("Press Return or start typing.")
                 .font(.rafu(.caption))

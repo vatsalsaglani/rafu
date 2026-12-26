@@ -378,10 +378,41 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         scrollView.reflectScrolledClipView(clip)
     }
 
+    private typealias TopParagraph = (start: any NSTextLocation, hiddenPart: CGFloat)
+
+    private func topParagraph() -> TopParagraph? {
+        let top = scrollView.contentView.bounds.minY - textView.textContainerOrigin.y
+        guard top > 0,
+            let fragment = textView.textLayoutManager?.textLayoutFragment(
+                for: CGPoint(x: 0, y: top))
+        else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        let hidden = frame.height > 0 ? min(max((top - frame.minY) / frame.height, 0), 1) : 0
+        return (fragment.rangeInElement.location, hidden)
+    }
+
+    /// Lays out the whole note one time: it has 64 KiB at most.
+    private func scroll(to top: TopParagraph) {
+        guard let layout = textView.textLayoutManager else { return }
+        layout.ensureLayout(for: layout.documentRange)
+        guard let frame = layout.textLayoutFragment(for: top.start)?.layoutFragmentFrame
+        else { return }
+        textView.sizeToFit()
+        let clip = scrollView.contentView
+        let y = frame.minY + top.hiddenPart * frame.height + textView.textContainerOrigin.y
+        let last = max(0, textView.frame.height - clip.bounds.height)
+        clip.scroll(to: CGPoint(x: clip.bounds.minX, y: min(y, last)))
+        scrollView.reflectScrolledClipView(clip)
+    }
+
     // MARK: Styling
 
     func apply(style newStyle: CanvasNoteEditStyle) {
         guard newStyle != style else { return }
+        // A new text size keeps the paragraph at the top. The selection and
+        // the undo steps stay, because only attributes change.
+        let top = style.map(\.baseSize) == newStyle.baseSize ? nil : topParagraph()
+        defer { if let top { scroll(to: top) } }
         style = newStyle
         textView.font = newStyle.baseFont
         textView.textColor = newStyle.text
@@ -490,7 +521,8 @@ struct CanvasNoteEditor: NSViewRepresentable {
             return
         }
         view.mount(buffer.scrollView)
-        buffer.apply(style: CanvasNoteEditStyle(palette: theme.palette, baseSize: noteFontSize))
+        let size = context.environment.rafuTextSizes.reading.size(noteFontSize, body: noteFontSize)
+        buffer.apply(style: CanvasNoteEditStyle(palette: theme.palette, baseSize: size))
         // A note being edited is editor-like content: opaque, or clear over
         // the card's own fill when "Frost the editor and terminals" is on.
         let base = NSColor(

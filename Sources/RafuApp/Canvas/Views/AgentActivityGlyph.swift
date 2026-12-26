@@ -22,7 +22,7 @@ nonisolated enum AgentCardStatusTint {
 /// `accessibilityHidden`.
 struct AgentActivityGlyph: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
     let status: AgentCardStatus
     /// Whether a `.working` glyph spins. Pass `false` for a dense row that

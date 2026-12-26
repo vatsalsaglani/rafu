@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// How much Rafu moves. Keyboard actions never animate, at any level.
@@ -36,6 +37,19 @@ extension EnvironmentValues {
     /// The motion level of the window, with Reduce Motion in it. Set by
     /// `rafuMotionScope()`.
     @Entry var rafuMotionLevel = RafuMotionLevel.full
+
+    /// True at Calm and Off, and with Reduce Motion also in a root with no
+    /// `rafuMotionScope()`. A view reads this and not
+    /// `\.accessibilityReduceMotion`, which does not know the motion option.
+    var rafuReduceMotion: Bool { accessibilityReduceMotion || rafuMotionLevel != .full }
+}
+
+extension RafuMotionLevel {
+    /// The same answer for code outside a view. A view reads the environment.
+    @MainActor static var isReduced: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            || AppearanceSettings.shared.effective.motion != .full
+    }
 }
 
 extension View {

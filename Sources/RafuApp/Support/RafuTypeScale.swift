@@ -39,6 +39,8 @@ nonisolated struct RafuFont: Hashable, Sendable {
     private enum Base: Hashable, Sendable {
         case size(CGFloat)
         case style(Font.TextStyle)
+        /// Text of a chat or a note, with the size of the body text beside it.
+        case reading(CGFloat, body: CGFloat)
     }
 
     private enum Trait: Hashable, Sendable {
@@ -63,6 +65,15 @@ nonisolated struct RafuFont: Hashable, Sendable {
         RafuFont(base: .style(style), weight: weight, design: design)
     }
 
+    /// Text that the user reads in a chat or a note. It follows the size of
+    /// `RafuTextSizes.reading` and not the interface text size.
+    static func rafuReading(
+        _ size: CGFloat, body: CGFloat = 14, weight: Font.Weight? = nil,
+        design: Font.Design? = nil
+    ) -> RafuFont {
+        RafuFont(base: .reading(size, body: body), weight: weight, design: design)
+    }
+
     func weight(_ weight: Font.Weight) -> RafuFont { adding(.weight(weight)) }
     func monospacedDigit() -> RafuFont { adding(.monospacedDigit) }
     func monospaced() -> RafuFont { adding(.monospaced) }
@@ -77,11 +88,14 @@ nonisolated struct RafuFont: Hashable, Sendable {
 
     /// At scale 1 this is exactly the system font that the call names, so
     /// Standard draws the same pixels as `.font(.system(size:))`.
-    func resolved(scale: CGFloat) -> Font {
+    func resolved(scale: CGFloat, reading: AppearanceReadingTextSize = .standard) -> Font {
         var font: Font
         switch base {
         case .size(let size):
             font = .system(size: size * scale, weight: weight, design: design)
+        case .reading(let size, let body):
+            font = .system(
+                size: reading.size(size, body: body), weight: weight, design: design)
         case .style(let style) where scale == 1:
             font = .system(style, design: design, weight: weight)
         case .style(let style):
@@ -139,7 +153,8 @@ extension View {
         self.font(font.resolved(scale: scale))
     }
 
-    /// Sets the interface text size and the density. Apply it once at each
+    /// Sets the interface text size, the density and the sizes of code, chat
+    /// and notes. Apply it once at each
     /// window root, at each `NSHostingView` or `NSHostingController` that has
     /// its own content, and on a popover or a sheet from an Ensemble card.
     func rafuTypeScope() -> some View { modifier(RafuWindowTypeScope()) }
@@ -156,9 +171,12 @@ extension Text {
 
 private struct RafuFontModifier: ViewModifier {
     @Environment(\.rafuTypeScale) private var scale
+    @Environment(\.rafuTextSizes) private var sizes
     let font: RafuFont
 
-    func body(content: Content) -> some View { content.font(font.resolved(scale: scale)) }
+    func body(content: Content) -> some View {
+        content.font(font.resolved(scale: scale, reading: sizes.reading))
+    }
 }
 
 private struct RafuWindowTypeScope: ViewModifier {
@@ -166,6 +184,7 @@ private struct RafuWindowTypeScope: ViewModifier {
         content
             .rafuTypeScope(RafuInterfaceScale.textSize.scale)
             .environment(\.rafuDensity, RafuInterfaceScale.density)
+            .environment(\.rafuTextSizes, RafuTextSizes(AppearanceSettings.shared.effective))
     }
 }
 

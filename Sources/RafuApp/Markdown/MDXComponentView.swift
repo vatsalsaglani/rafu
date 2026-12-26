@@ -41,7 +41,7 @@ private struct MDXChildrenView: View {
                 case .markdown(let source):
                     Markdown(source, baseURL: baseURL, imageBaseURL: baseURL)
                         .markdownImageProvider(LocalFileImageProvider())
-                        .rafuMarkdownStyling()
+                        .rafuMarkdownStyling(followsReadingSize: true)
                         .textSelection(.enabled)
                 case .mermaid(let result):
                     MermaidDiagramView(result: result)

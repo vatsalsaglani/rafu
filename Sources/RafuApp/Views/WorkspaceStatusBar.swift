@@ -307,7 +307,7 @@ struct WorkspaceStatusBar: View {
 private struct TransientStatusNoticeView: View {
     let session: WorkspaceSession
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     var body: some View {
         let notice = session.transientStatusNotice

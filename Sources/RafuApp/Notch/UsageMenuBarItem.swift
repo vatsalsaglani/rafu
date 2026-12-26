@@ -191,7 +191,7 @@ final class UsageMenuBarItem: NSObject {
         else { return }
         model.refreshUsage()
         model.menuPopoverWillShow()
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         // Built fresh on each open so it picks up the current theme.
         let reveal = CompanionMenuPanelReveal(progress: reduceMotion ? 1 : 0)
         let panel = CompanionMenuPanel(contentRect: frame)
@@ -239,7 +239,7 @@ final class UsageMenuBarItem: NSObject {
         self.reveal = nil
         model?.menuPopoverDidClose()
         panel.onCancel = nil
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         if event == .removed {
             panel.orderOut(nil)
         } else {
