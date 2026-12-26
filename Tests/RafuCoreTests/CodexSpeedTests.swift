@@ -22,6 +22,23 @@ struct CodexSpeedTests {
               {"slug":"m-old"}, {"service_tiers":[]}, 7]}
             """#.utf8))
 
+    @Test("The list gives the models that Codex shows, in its order")
+    func models() {
+        let catalog = CodexSpeedCatalog(
+            data: Data(
+                #"""
+                {"models":[
+                  {"slug":"m-2","display_name":"M-2","visibility":"list","priority":2},
+                  {"slug":"m-old","display_name":"M-Old","visibility":"hide","priority":3},
+                  {"slug":"m-1","visibility":"list","priority":1},
+                  {"slug":"m 3; x","visibility":"list","priority":0},
+                  {"slug":"m-last","visibility":"list"}, {"slug":"m-none"}]}
+                """#.utf8))
+        #expect(catalog.models.map(\.id) == ["m-1", "m-2", "m-last"])
+        #expect(catalog.models.map(\.name) == ["m-1", "M-2", "m-last"])
+        #expect(CodexSpeedCatalog(data: Data("no".utf8)).models.isEmpty)
+    }
+
     @Test("The start and the resume name the speed, for Codex only")
     func argv() {
         #expect(

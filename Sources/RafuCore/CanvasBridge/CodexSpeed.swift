@@ -31,8 +31,8 @@ public nonisolated enum CodexSpeed: String, CaseIterable, Codable, Sendable {
     public var flags: [String] { ["-c", "service_tier=\"\(rawValue)\""] }
 }
 
-/// The speeds that each Codex model has, from the list that Codex keeps in
-/// `models_cache.json`. Rafu only reads it.
+/// The models of Codex and the speeds that each has, from the list that Codex
+/// keeps and updates in `models_cache.json`. Rafu only reads it.
 public nonisolated struct CodexSpeedCatalog: Equatable, Sendable {
     public struct Tier: Equatable, Sendable {
         public let id: String
@@ -54,6 +54,20 @@ public nonisolated struct CodexSpeedCatalog: Equatable, Sendable {
         }
     }
 
+    public struct Model: Equatable, Sendable {
+        public let id: String
+        public let name: String
+
+        public init(id: String, name: String) {
+            self.id = id
+            self.name = name
+        }
+    }
+
+    /// The models that Codex shows in its own picker, in the same order. Empty
+    /// when the list was not read.
+    public let models: [Model]
+
     /// 0.6 MB with 13 models on 2026-12-25: each model has its instructions.
     static let maximumFileBytes = 8 << 20
     static let maximumModels = 200
@@ -63,15 +77,30 @@ public nonisolated struct CodexSpeedCatalog: Equatable, Sendable {
     /// It knows no model.
     public static let empty = CodexSpeedCatalog(tiers: [:])
 
-    public init(tiers: [String: [Tier]]) { self.tiers = tiers }
+    public init(tiers: [String: [Tier]], models: [Model] = []) {
+        self.tiers = tiers
+        self.models = models
+    }
 
     /// `models[]` with `slug`, `service_tiers` and `additional_speed_tiers`. A
     /// model with neither list is left out: then its speeds are not known.
     public init(data: Data) {
         let models = AgentHistoryJSON.array(AgentHistoryJSON.object(data)?["models"]) ?? []
         var tiers: [String: [Tier]] = [:]
+        var shown: [(rank: Int, model: Model)] = []
         for case let model as [String: Any] in models.prefix(Self.maximumModels) {
             guard let slug = AgentHistoryJSON.nonEmptyString(model["slug"]) else { continue }
+            // `hide` is for a retired model and for one that Codex uses itself.
+            if model["visibility"] as? String == "list",
+                CanvasAgentConfigurePlan.isValidModel(slug)
+            {
+                let name = AgentHistoryJSON.nonEmptyString(model["display_name"]) ?? slug
+                shown.append(
+                    (
+                        model["priority"] as? Int ?? .max,
+                        Model(id: slug, name: AgentHistoryText.singleLine(name, limit: 60))
+                    ))
+            }
             let listed = AgentHistoryJSON.array(model["service_tiers"])
             let more = AgentHistoryJSON.array(model["additional_speed_tiers"])
             guard listed != nil || more != nil else { continue }
@@ -90,6 +119,9 @@ public nonisolated struct CodexSpeedCatalog: Equatable, Sendable {
                 }
         }
         self.tiers = tiers
+        self.models = shown.enumerated()
+            .sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
+            .map(\.element.model)
     }
 
     public static func file(in codexHome: URL) -> URL {

@@ -184,8 +184,19 @@ final class ConductorSettingsModel {
     /// anything a refresh discovered, deduplicated by id. The merge rule
     /// itself lives in `ConductorModelCatalog` because the New Ensemble
     /// canvas needs the same list for its own pickers.
+    ///
+    /// Codex keeps its own live list, so that list replaces the shipped one: a
+    /// new model shows with no Rafu update, and a retired one goes away.
     func availableModels(for id: ConductorCLIID) -> [ConductorModelChoice] {
-        ConductorModelCatalog.merge(
+        if id == .codex {
+            let live = CodexSpeedStore.current.catalog.models
+            if !live.isEmpty {
+                return live.map {
+                    ConductorModelChoice(id: $0.id, displayName: $0.name, source: .discovered)
+                }
+            }
+        }
+        return ConductorModelCatalog.merge(
             curated: rows.first { $0.id == id }?.curatedModels ?? [],
             discovered: discoveredModels.models(for: id))
     }

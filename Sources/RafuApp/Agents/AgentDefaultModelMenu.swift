@@ -55,6 +55,9 @@ struct AgentDefaultModelMenu: View {
         .accessibilityLabel("\(row.displayName) default model")
         .accessibilityValue(currentName)
         .onDisappear { refreshTask?.cancel() }
+        .task(id: isPresented) {
+            if row.id == .codex { await CodexSpeedStore.current.refresh() }
+        }
         .sheet(isPresented: $isCustomSheetPresented) {
             AgentCustomModelSheet(row: row, model: model)
         }

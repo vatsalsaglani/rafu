@@ -52,6 +52,23 @@ struct ModelPickerSpeedTests {
         #expect(other.rows.allSatisfy { other.speeds(of: $0).isEmpty })
     }
 
+    @Test("The live Codex list replaces the shipped one, and only for Codex")
+    @MainActor
+    func liveModels() {
+        let live = CodexSpeedStore(
+            catalog: .init(tiers: [:], models: [.init(id: "m-new", name: "M New")]))
+        CodexSpeedStore.$override.withValue(live) {
+            let settings = ConductorSettingsModel()
+            #expect(settings.availableModels(for: .codex).map(\.id) == ["m-new"])
+            #expect(settings.availableModels(for: .claudeCode).count > 1)
+        }
+        CodexSpeedStore.$override.withValue(CodexSpeedStore(catalog: .empty)) {
+            #expect(
+                ConductorSettingsModel().availableModels(for: .codex)
+                    == CodexAdapter().curatedModels())
+        }
+    }
+
     @Test("A new model drops a speed that it does not have")
     func formSpeed() {
         var form = form("m-ultra", .ultrafast)

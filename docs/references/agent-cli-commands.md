@@ -46,6 +46,10 @@ Checked on 2026-12-25 with codex-cli 0.180.0 and the model `gpt-6.2-sol`, in liv
 | a resume with no `service_tier` of a Fast conversation | **unverified** |
 | how soon after a resume Codex writes the settings line | **unverified**; it can wait for the first turn |
 
+- **Model list (2026-12-26):** the same file is the list of the Codex picker. Each entry also has `visibility` (`list` or
+  `hide`; `hide` is for a retired model and for one that Codex uses itself) and `priority` (the order). Rafu shows the
+  `list` entries in place of the models that ship in `CodexAdapter`, which are only the fallback when the file cannot be
+  read. It reads the file again when a picker opens, so a new model needs no Rafu update.
 - `CodexSpeed` has the three tokens and `CodexSpeedCatalog` reads the model list: read-only, at most 8 MB, away from
   the main actor, and again only when the file changed (`CodexSpeedStore`). It reads the default Codex folder, also for
   an agent of another account profile.
