@@ -18,16 +18,45 @@ public struct ChatAttachmentRef: Hashable, Sendable {
     public let kind: Kind
     public let byteCount: Int64?
 
-    /// Nil when the path is not absolute, is too long, or has a control
-    /// character. A line break in a path would end the line typed into the
-    /// agent's terminal.
+    /// Why Rafu cannot name a path in the line that it types.
+    public enum PathProblem: Hashable, Sendable {
+        case notAbsolute
+        case tooLong
+        /// A control character or a line break would end the line in the agent's
+        /// terminal. A quote or a backslash would make the end of the path
+        /// unclear. Rafu does not change such a path, because an agent can read
+        /// an escape in a wrong way.
+        case character
+    }
+
+    public static func problem(inPath path: String) -> PathProblem? {
+        guard path.hasPrefix("/") else { return .notAbsolute }
+        guard path.utf8.count <= ChatAttachmentLimits.pathBytes else { return .tooLong }
+        let isUnsafe = path.unicodeScalars.contains {
+            $0 == "\"" || $0 == "\\" || CharacterSet.controlCharacters.contains($0)
+                || CharacterSet.newlines.contains($0)
+        }
+        return isUnsafe ? .character : nil
+    }
+
+    private static let imageExtensions: Set<String> = [
+        "avif", "bmp", "gif", "heic", "heif", "jpeg", "jpg", "png", "tif", "tiff", "webp",
+    ]
+
+    /// The kind by the name of the file, with no file access.
+    public static func kind(ofPath path: String) -> Kind {
+        let name = path.split(separator: "/").last ?? ""
+        guard let dot = name.lastIndex(of: ".") else { return .file }
+        let fileExtension = name[name.index(after: dot)...].lowercased()
+        return imageExtensions.contains(fileExtension) ? .image : .file
+    }
+
+    /// The last part of the path.
+    public var name: String { String(path.split(separator: "/").last ?? "/") }
+
+    /// Nil when the path has a `PathProblem`.
     public init?(path: String, kind: Kind, byteCount: Int64? = nil) {
-        guard path.hasPrefix("/"),
-            path.utf8.count <= ChatAttachmentLimits.pathBytes,
-            !path.unicodeScalars.contains(where: {
-                CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0)
-            })
-        else { return nil }
+        guard Self.problem(inPath: path) == nil else { return nil }
         self.path = path
         self.kind = kind
         self.byteCount = byteCount

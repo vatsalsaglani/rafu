@@ -22,7 +22,7 @@ struct ChatRowView: View {
             ChatUserRow(
                 text: text, attachments: attachments, author: author, agents: agents,
                 date: row.date, delivery: delivery
-            )
+            ) { model.putBack(text, attachments: attachments) }
             .padding(.top, RafuMetrics.space5)
         case .reply(let text, let isMarkdown):
             ChatReplyRow(text: text, isMarkdown: isMarkdown, name: agent.name)
@@ -129,6 +129,8 @@ private struct ChatUserRow: View {
     let date: Date?
     /// Nil when the agent recorded the message.
     let delivery: ChatDelivery?
+    /// Puts the message in the composer again.
+    var putBack: (() -> Void)?
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
@@ -140,46 +142,63 @@ private struct ChatUserRow: View {
             bottomLeadingRadius: RafuMetrics.radiusPanel, bottomTrailingRadius: 4,
             topTrailingRadius: RafuMetrics.radiusPanel, style: .continuous)
         VStack(alignment: .trailing, spacing: RafuMetrics.space1) {
-            HStack(spacing: 5) {
-                if let cli = sender.cli { ChatAgentMark(cli: cli, size: 12) }
-                Text(sender.label)
-                    .fontWeight(.medium)
-                    .foregroundStyle(theme.palette.textSecondary)
-                if let date { ChatTime(date: date) }
+            VStack(alignment: .trailing, spacing: RafuMetrics.space1) {
+                HStack(spacing: 5) {
+                    if let cli = sender.cli { ChatAgentMark(cli: cli, size: 12) }
+                    Text(sender.label)
+                        .fontWeight(.medium)
+                        .foregroundStyle(theme.palette.textSecondary)
+                    if let date { ChatTime(date: date) }
+                }
+                .foregroundStyle(theme.palette.textMuted)
+                VStack(alignment: .leading, spacing: RafuMetrics.space2) {
+                    // A message can have only files.
+                    if !text.isEmpty {
+                        Text(ChatMentionText.styled(text, agents: agents, color: style.mentionText))
+                            .font(.system(size: 14))
+                            .lineSpacing(3)
+                            .foregroundStyle(theme.palette.textPrimary)
+                            .textSelection(.enabled)
+                    }
+                    if !attachments.isEmpty { ChatAttachmentStrip(attachments: attachments) }
+                }
+                .padding(.horizontal, 13)
+                .padding(.vertical, RafuMetrics.space2)
+                .background(shape.fill(fill(sender)))
+                .overlay(
+                    shape.strokeBorder(border(sender), lineWidth: style.lineWidth)
+                        .allowsHitTesting(false)
+                )
             }
-            .foregroundStyle(theme.palette.textMuted)
-            VStack(alignment: .leading, spacing: RafuMetrics.space2) {
-                Text(ChatMentionText.styled(text, agents: agents, color: style.mentionText))
-                    .font(.system(size: 14))
-                    .lineSpacing(3)
-                    .foregroundStyle(theme.palette.textPrimary)
-                    .textSelection(.enabled)
-                if !attachments.isEmpty { ChatAttachmentNames(attachments: attachments) }
-            }
-            .padding(.horizontal, 13)
-            .padding(.vertical, RafuMetrics.space2)
-            .background(shape.fill(fill(sender)))
-            .overlay(
-                shape.strokeBorder(border(sender), lineWidth: style.lineWidth)
-                    .allowsHitTesting(false)
-            )
+            .accessibilityElement(children: .combine)
             if let delivery {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    ChatTag(text: delivery.word, symbol: delivery.symbol, tone: delivery.tone)
-                    if let reason = delivery.reason {
-                        Text(reason)
-                            .foregroundStyle(theme.palette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        ChatTag(text: delivery.word, symbol: delivery.symbol, tone: delivery.tone)
+                        if let reason = delivery.reason {
+                            Text(reason)
+                                .foregroundStyle(theme.palette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .help(delivery.help)
+                    .accessibilityElement(children: .combine)
+                    if let putBack, case .notSent = delivery, author == .user {
+                        Button(
+                            "Put back in the message field", systemImage: "arrow.uturn.backward",
+                            action: putBack
+                        )
+                        .buttonStyle(RafuIconButtonStyle(size: 20, iconSize: 10))
+                        .help("Put back in the message field")
                     }
                 }
-                .help(delivery.help)
                 .chatFade(on: delivery)
             }
         }
         .font(.system(size: 11.5))
         .padding(.leading, 120)
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private func fill(_ sender: ChatRowAuthor) -> Color {

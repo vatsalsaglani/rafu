@@ -6,9 +6,10 @@ import RafuCore
 /// terminal cannot take yet (`ChatSendQueue`). It never logs the text.
 @MainActor
 struct ChatMessageSender: ChatMessageSending {
-    nonisolated static let maximumBytes = 4_096
+    nonisolated static let maximumBytes = ChatAttachmentLine.maximumBytes
 
-    nonisolated static let attachmentsReason = "Attachments are not available yet"
+    nonisolated static let countReason =
+        "One message can have \(ChatAttachmentLimits.countPerMessage) files."
     nonisolated static let emptyReason = "Write a message first."
     nonisolated static let lineReason = "A message cannot contain tabs or other control characters."
     nonisolated static let sizeReason = "The message is too long. The limit is 4,096 bytes."
@@ -34,22 +35,32 @@ struct ChatMessageSender: ChatMessageSending {
         _ text: String, attachments: [ChatAttachmentRef], to card: CanvasCardID,
         on board: CanvasBoardState, session: WorkspaceSession
     ) -> ChatSendResult {
-        guard attachments.isEmpty else { return .refused(Self.attachmentsReason) }
+        guard attachments.count <= ChatAttachmentLimits.countPerMessage else {
+            return .refused(Self.countReason)
+        }
         guard let target = board.cards.first(where: { $0.id == card }),
             case .terminal = target.content
         else { return .refused(Self.stoppedReason) }
         let agents = ChatBoardAgentDirectory().agents(on: board, session: session)
-        let line = Self.typedLine(
+        let words = Self.typedLine(
             text, target: CanvasBridgePeer.mention(for: target.title),
             agents: Set(agents.map(\.mention)))
-        if let reason = Self.refusal(for: line) { return .refused(reason) }
+        if let reason = Self.refusal(for: words, attachments: attachments) {
+            return .refused(reason)
+        }
+        let line = ChatAttachmentLine.make(text: words, attachments: attachments)
+        func message(_ state: ChatPendingMessage.State) -> ChatPendingMessage {
+            ChatPendingMessage(
+                text: line, displayText: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                attachments: attachments, sentAt: now(), state: state)
+        }
 
         let controller = ChatSendQueue.controller(of: card, on: board, session: session)
         let state = controller.map(readiness) ?? .stopped
         let waiting = queue.count(for: card)
         if state == .ready, waiting == 0, let controller {
             guard type(controller, line) else { return .refused(Self.stoppedReason) }
-            return .sent(message(line, text, .waiting))
+            return .sent(message(.waiting))
         }
         guard waiting < ChatSendQueue.limit else { return .refused(Self.fullReason) }
         let reason: ChatPendingMessage.HoldReason
@@ -73,17 +84,9 @@ struct ChatMessageSender: ChatMessageSending {
                 reason = .stopped
             }
         }
-        let held = message(line, text, .held(reason))
+        let held = message(.held(reason))
         queue.add(held, to: card, on: board, session: session)
         return .held(held)
-    }
-
-    private func message(
-        _ line: String, _ text: String, _ state: ChatPendingMessage.State
-    ) -> ChatPendingMessage {
-        ChatPendingMessage(
-            text: line, displayText: text.trimmingCharacters(in: .whitespacesAndNewlines),
-            sentAt: now(), state: state)
     }
 
     /// The shell runs, and the line that starts the agent waits or was just typed.
@@ -146,10 +149,14 @@ struct ChatMessageSender: ChatMessageSending {
     }
 
     /// Why the line cannot be typed, or `nil`. Format characters are allowed:
-    /// an emoji can contain one.
-    static func refusal(for text: String) -> String? {
-        guard !text.allSatisfy(\.isWhitespace) else { return emptyReason }
-        guard text.utf8.count <= maximumBytes else { return sizeReason }
+    /// an emoji can contain one. A message can have files and no text.
+    static func refusal(for text: String, attachments: [ChatAttachmentRef] = []) -> String? {
+        guard !attachments.isEmpty || !text.allSatisfy(\.isWhitespace) else { return emptyReason }
+        let byteCount = ChatAttachmentLine.make(text: text, attachments: attachments).utf8.count
+        guard byteCount <= maximumBytes else {
+            return attachments.isEmpty
+                ? sizeReason : sizeReason(byteCount, files: attachments.count)
+        }
         let hasBreak = text.unicodeScalars.contains {
             switch $0.properties.generalCategory {
             case .control, .lineSeparator, .paragraphSeparator: true
@@ -157,5 +164,12 @@ struct ChatMessageSender: ChatMessageSending {
             }
         }
         return hasBreak ? lineReason : nil
+    }
+
+    static func sizeReason(_ byteCount: Int, files: Int) -> String {
+        let bytes = byteCount.formatted(.number.locale(Locale(identifier: "en_US")))
+        let paths = files == 1 ? "its file path" : "its \(files) file paths"
+        return
+            "The message and \(paths) are \(bytes) of 4,096 bytes. Remove a file or make the text shorter."
     }
 }

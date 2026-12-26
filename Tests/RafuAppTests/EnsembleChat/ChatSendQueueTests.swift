@@ -158,6 +158,22 @@ struct ChatSendQueueTests {
         #expect(await waitUntil { world.states[id] == [.held(.approval)] })
     }
 
+    @Test("The files of a held message are in use until it is typed")
+    func files() throws {
+        let file = try #require(ChatAttachmentRef(path: "/tmp/a.png", kind: .image))
+        let line = ChatAttachmentLine.make(text: "Look", attachments: [file])
+        let message = ChatPendingMessage(
+            text: line, displayText: "Look", attachments: [file], sentAt: world.time,
+            state: .held(.starting))
+        queue.add(message, to: card, on: fixture.board, session: fixture.session)
+        #expect(queue.attachmentPaths == ["/tmp/a.png"])
+        world.readiness = .ready
+        look()
+        look(after: 1)
+        #expect(world.typed == [line])
+        #expect(queue.attachmentPaths.isEmpty)
+    }
+
     @Test("A card that is gone drops its messages")
     func removedCard() {
         _ = add("go")
