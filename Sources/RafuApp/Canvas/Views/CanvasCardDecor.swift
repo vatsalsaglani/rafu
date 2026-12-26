@@ -9,7 +9,7 @@ import SwiftUI
 /// Gradients and two lines, with no bitmap (`CanvasCardBoardTests.bitmaps`). The light behind the header is in
 /// `CanvasCardHeaderFill`.
 struct CanvasGlassSlab: View {
-    let glass: CanvasCardLook.Glass
+    let opacity: Double
     let tint: CanvasGlassTint
     let level: RafuMotionLevel
 
@@ -46,18 +46,10 @@ struct CanvasGlassSlab: View {
                 .padding(.horizontal, CanvasCardMetrics.radius)
                 .padding(.top, 1)
         }
-        .opacity(Self.opacity(glass))
-        .animation(CanvasFocusMotion.animation(level, duration: 0.14), value: glass)
+        .opacity(opacity)
+        .animation(CanvasFocusMotion.animation(level, duration: 0.14), value: opacity)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-
-    static func opacity(_ glass: CanvasCardLook.Glass) -> Double {
-        switch glass {
-        case .none: 0
-        case .slab: 1
-        case .awake: 0.45
-        }
     }
 
     private func rim(_ shade: Color, from start: UnitPoint, to end: UnitPoint) -> LinearGradient {
@@ -67,36 +59,73 @@ struct CanvasGlassSlab: View {
     }
 }
 
-/// What lies behind the text of a header: the light of the slab and the wash
+/// What lies behind the text of a header: the light of the glass and the wash
 /// of the state colour.
 struct CanvasCardHeaderFill: View {
     let look: CanvasCardLook
     let status: AgentCardStatus?
     let palette: CanvasCardPalette
     let level: RafuMotionLevel
+    var bow: CGFloat = 0
+    var width = 0.0
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [palette.glass.headerTop.color, palette.glass.headerBottom.color],
-                startPoint: .top, endPoint: .bottom
-            )
-            .opacity(CanvasGlassSlab.opacity(look.glass))
-            .animation(CanvasFocusMotion.animation(level, duration: 0.14), value: look.glass)
-            if look.tintsHeader, let status {
+        if look.glass == .bent {
+            // Each gradient has the curve by itself: a mask of the header only.
+            ZStack {
+                let tint = palette.bent
+                part([tint.headerTop.color, tint.vertical.headerBottom.color])
+                    .opacity(look.glassStrength)
                 LinearGradient(
-                    colors: [palette.state(status).opacity(0.11), .clear], startPoint: .top,
-                    endPoint: .bottom)
+                    stops: tint.stops(width: width), startPoint: .leading, endPoint: .trailing
+                )
+                .clipShape(CanvasBentOutline(bow: bow, edges: .top))
+                .opacity(look.glassStrength)
+                washes
             }
-            if look.border == .attention {
-                // The amber light at the top of a card that waits for the user.
-                LinearGradient(
-                    colors: [palette.attention.opacity(0.24), .clear], startPoint: .top,
-                    endPoint: UnitPoint(x: 0.5, y: 0.55))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        } else {
+            ZStack {
+                if look.glass.isFrost {
+                    // The header has no terminal below it: the card's own colour
+                    // over the blur is here.
+                    Rectangle().fill(palette.frostFill)
+                    part([
+                        .white.opacity(palette.frost.headerLight),
+                        .white.opacity(palette.frost.light),
+                    ])
+                    .opacity(look.frostOpacity)
+                }
+                part([palette.glass.headerTop.color, palette.glass.headerBottom.color])
+                    .opacity(look.slabOpacity)
+                    .animation(
+                        CanvasFocusMotion.animation(level, duration: 0.14), value: look.slabOpacity)
+                washes
             }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var washes: some View {
+        if look.tintsHeader, let status {
+            part([palette.state(status).opacity(0.11), .clear])
+        }
+        if look.border == .attention {
+            // The amber light at the top of a card that waits for the user.
+            part([palette.attention.opacity(0.24), .clear], end: UnitPoint(x: 0.5, y: 0.55))
+        }
+    }
+
+    @ViewBuilder
+    private func part(_ colors: [Color], end: UnitPoint = .bottom) -> some View {
+        let gradient = LinearGradient(colors: colors, startPoint: .top, endPoint: end)
+        if look.glass == .bent {
+            gradient.clipShape(CanvasBentOutline(bow: bow, edges: .top))
+        } else {
+            gradient
+        }
     }
 }
 
@@ -106,21 +135,32 @@ struct CanvasCardStateEdge: View {
     let status: AgentCardStatus
     let cli: ConductorCLIID?
     let palette: CanvasCardPalette
+    var bow: CGFloat = 0
 
     var body: some View {
+        if bow > 0 {
+            // Below the border the line follows the curve.
+            line.frame(height: bow + 3).clipShape(CanvasBentBand(bow: bow, thickness: 3))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        } else {
+            // The border covers the first point.
+            line.frame(height: 3)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var line: some View {
         let isQuiet = status == .stopped || status == .inactive
-        LinearGradient(
+        return LinearGradient(
             stops: [
                 .init(color: palette.state(status), location: 0),
                 .init(color: palette.edgeMiddle(status, cli), location: 0.45),
                 .init(color: palette.edgeMiddle(status, cli).opacity(0), location: 0.92),
             ], startPoint: .leading, endPoint: .trailing
         )
-        // The border covers the first point.
-        .frame(height: 3)
         .opacity(isQuiet ? 0.45 : 1)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -136,24 +176,31 @@ struct CanvasCardBorder: View {
     /// One screen point, in the units of the card. A far card has its line in
     /// screen points: a line of the card itself is too thin to see there.
     var unit: CGFloat = 1
+    /// Above 0 for a bent card.
+    var bow: CGFloat = 0
 
     var body: some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .strokeBorder(color, lineWidth: width * unit)
+        line(color, width: width * unit, outside: 0)
             .background {
                 if look.border == .attention, !increaseContrast {
                     // A soft ring outside the card, as light from the edge.
-                    RoundedRectangle(
-                        cornerRadius: radius + 3 * unit, style: .continuous
-                    )
-                    .strokeBorder(palette.attention.opacity(0.13), lineWidth: 3 * unit)
-                    .padding(-3 * unit)
+                    line(palette.attention.opacity(0.13), width: 3 * unit, outside: 3 * unit)
                 }
             }
             // Fun mode: one stitch when a long turn ends.
-            .canvasTurnStitch(status: status, radius: radius, unit: unit)
+            .canvasTurnStitch(status: status, radius: radius, unit: unit, bow: bow)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func line(_ color: Color, width: CGFloat, outside: CGFloat) -> some View {
+        if bow > 0 {
+            CanvasBentOutline(bow: bow).strokeBorder(color, lineWidth: width).padding(-outside)
+        } else {
+            RoundedRectangle(cornerRadius: radius + outside, style: .continuous)
+                .strokeBorder(color, lineWidth: width).padding(-outside)
+        }
     }
 
     private var width: CGFloat {
@@ -232,16 +279,25 @@ struct CanvasCardDim: View {
     @Environment(\.rafuTheme) private var theme
     let isDimmed: Bool
     let level: RafuMotionLevel
+    var bow: CGFloat = 0
     /// The part of a dimmed card that stays.
     static let kept = 0.32
 
     var body: some View {
-        RoundedRectangle(cornerRadius: CanvasCardMetrics.radius, style: .continuous)
-            .fill(theme.palette.editorBackground)
+        cover
             .opacity(isDimmed ? 1 - Self.kept : 0)
             .animation(CanvasFocusMotion.animation(level, duration: 0.20), value: isDimmed)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var cover: some View {
+        let color = theme.palette.editorBackground
+        if bow > 0 {
+            CanvasBentOutline(bow: bow).fill(color)
+        } else {
+            RoundedRectangle(cornerRadius: CanvasCardMetrics.radius, style: .continuous).fill(color)
+        }
     }
 }
 

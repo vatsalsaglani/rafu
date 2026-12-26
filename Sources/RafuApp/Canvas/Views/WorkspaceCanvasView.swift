@@ -84,6 +84,7 @@ struct WorkspaceCanvasView: View {
         .environment(\.canvasPresentationID, presentationID)
         .environment(interaction)
         .environment(field)
+        .canvasBoardMotion(board)
         .background(
             CanvasScrollBridge(
                 isEnabled: false, pan: { _, _ in }, zoom: { _, _ in },

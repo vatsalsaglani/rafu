@@ -28,6 +28,8 @@ struct PreviewTerminalText: View {
     let lines: [[Part]]
     var hasCursor = false
     @Environment(\.rafuTheme) private var theme
+    /// Below 1 on a card with Real frost, as for a live terminal.
+    @Environment(\.canvasTerminalOpacity) private var opacity
 
     var body: some View {
         let code = PreviewCodeFont(
@@ -55,7 +57,7 @@ struct PreviewTerminalText: View {
             minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
             alignment: .topLeading
         )
-        .background(theme.palette.editorBackground)
+        .background(theme.palette.editorBackground.opacity(opacity))
         .clipped()
     }
 
@@ -81,20 +83,20 @@ struct PreviewTerminalText: View {
 /// The terminal of an agent that waits for an approval.
 struct PreviewApprovalText: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.canvasTerminalOpacity) private var opacity
     private static let strip = CanvasApprovalStripContent.answer(
         command: "swift test", folder: nil,
         actions: CompanionRequestActions(
             request: CanvasAgentRequest(kind: .command, command: "swift test")))
 
     var body: some View {
-        let palette = theme.palette
         VStack(alignment: .leading, spacing: 0) {
             PreviewTerminalText(lines: [
                 [.init("•", .dim), .init(" I must run the focused tests.")]
             ])
             CanvasApprovalStripBar(content: Self.strip, openTerminal: {})
+                .background(theme.palette.editorBackground.opacity(opacity))
         }
-        .background(palette.editorBackground)
     }
 }
 

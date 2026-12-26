@@ -7,6 +7,8 @@ nonisolated struct CanvasCardAppearance: Equatable, Sendable {
     var cards = AppearanceBoardCards.quiet
     var focus = AppearanceBoardFocus.plain
     var unfocused = AppearanceUnfocusedTerminals.flat
+    /// When Real frost blurs. Not an option of the user.
+    var frostForm = CanvasFrostForm.standard
     var showsMessageField = false
     /// Never without the message field (`AppearanceResolver`).
     var showsMascot = false
@@ -70,9 +72,13 @@ nonisolated struct CanvasCardLook: Equatable, Sendable {
     }
 
     enum Glass: Equatable, Sendable {
-        case none, slab
-        /// A weaker slab: the card waits for the user and stays awake.
-        case awake
+        case none, slab, bent, frost
+        /// Real frost while the board moves: the picture of the Glass slab on
+        /// an opaque card. The terminal keeps its see-through background over
+        /// that card, so that no terminal draws again when a pan starts.
+        case movingFrost
+
+        var isFrost: Bool { self == .frost || self == .movingFrost }
     }
 
     enum FocusEffect: Equatable, Sendable {
@@ -93,10 +99,16 @@ nonisolated struct CanvasCardLook: Equatable, Sendable {
         var isAnotherCardFocused = false
         var isSelected = false
         var isHovering = false
+        /// A part of it is above another card. It is then solid, so that no
+        /// card shows through another one.
+        var liesOverACard = false
+        var movement = CanvasBoardMovement.none
     }
 
     var border = Border.rest
     var glass = Glass.none
+    /// Weaker glass: the card waits for the user and stays awake.
+    var isAwake = false
     var focusEffect = FocusEffect.none
     /// Spotlight is on another card.
     var isDimmed = false
@@ -150,10 +162,16 @@ nonisolated struct CanvasCardLook: Equatable, Sendable {
             look.glass =
                 switch appearance.unfocused {
                 case .flat: .none
-                // Bent screen and Real frost are not built. Their values
-                // cannot be stored (`AppearanceUnfocusedTerminals.built`).
-                case .glassSlab, .bentScreen, .realFrost: needsUser ? .awake : .slab
+                case .glassSlab: .slab
+                case .bentScreen: .bent
+                case .realFrost:
+                    if card.liesOverACard {
+                        .slab
+                    } else {
+                        appearance.frostForm.blurs(during: card.movement) ? .frost : .movingFrost
+                    }
                 }
+            look.isAwake = needsUser && look.glass != .none
         }
         return look
     }
@@ -202,4 +220,37 @@ nonisolated enum CanvasCardMetrics {
     }
 
     static let wideWidth = 360.0
+
+    // MARK: Bent screen
+
+    /// The left padding of a bent header. The mark of the agent starts here.
+    static let bentHeaderLeading: CGFloat = 18
+    /// The highest point of what is in a bent header (the 15 pt mark).
+    private static let bentHeaderTop: CGFloat = 8
+
+    /// How far the top and bottom edges of a bent card curve: 3.4 % of its
+    /// height, and never so far that the curve cuts the mark in the header.
+    static func bow(width: Double, height: Double) -> CGFloat {
+        guard width > 2 * bentHeaderLeading, height > 0 else { return 0 }
+        // The curve is a half ellipse. `fall` is the part of the bow that is
+        // left at the mark.
+        let side = 1 - 2 * bentHeaderLeading / width
+        let fall = 1 - (1 - side * side).squareRoot()
+        return min(height * 0.034, bentHeaderTop / fall)
+    }
+
+    /// The space below the content of a card that can bend: the straight sides
+    /// end `bow` above the lowest point, and a terminal with square corners
+    /// must stay above them. The same with and without the keyboard, so that a
+    /// click never changes the size of the text grid.
+    static func bentBodyInset(width: Double, height: Double) -> CGFloat {
+        bow(width: width, height: height).rounded(.up)
+    }
+
+    /// `terminalInset` for one style. `bentBodyInset` has the space below.
+    static func terminalInset(_ style: AppearanceUnfocusedTerminals) -> EdgeInsets {
+        var inset = terminalInset
+        if style == .bentScreen { inset.bottom = 1 }
+        return inset
+    }
 }

@@ -489,6 +489,8 @@ struct CustomizeLivePreviewTests {
             ("glow", board, { $0.boardFocus = .glow }),
             ("spotlight", board, { $0.boardFocus = .spotlight }),
             ("glass", board, { $0.boardUnfocusedTerminals = .glassSlab }),
+            ("bent", board, { $0.boardUnfocusedTerminals = .bentScreen }),
+            ("frost", board, { $0.boardUnfocusedTerminals = .realFrost }),
         ]
         let rig = PreviewRig(plain)
         func picture(_ input: PreviewInput) async throws -> [UInt32] {
@@ -511,8 +513,10 @@ struct CustomizeLivePreviewTests {
             _ = try await picture(plain)
             let before = try await picture(plain)
             // The light on the glass is weak by design.
-            let limit = name == "glass" ? 8 : 16
-            #expect(Self.share(before, try await picture(input), over: limit) > 0.0003, "\(name)")
+            // An off-screen picture has no blur, only the lighter edge.
+            let limit = ["glass": 8, "bent": 8, "frost": 3][name] ?? 16
+            let share = Self.share(before, try await picture(input), over: limit)
+            #expect(share > 0.0003, "\(name) \(share)")
             var left = 1.0
             for _ in 0..<20 where left > 0.003 {
                 left = Self.share(before, try await picture(plain), over: 80)

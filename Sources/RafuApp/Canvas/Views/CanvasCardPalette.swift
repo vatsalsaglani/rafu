@@ -16,6 +16,8 @@ nonisolated struct CanvasCardPalette: Equatable, Sendable {
     let attentionBorder: Color
     let attentionFill: Color
     let glass: CanvasGlassTint
+    let bent: CanvasBentTint
+    let frost: CanvasFrostTint
     let strip: CanvasApprovalInk
     private let tints: [ConductorCLIID: ChatTone]
     private let base: Base
@@ -45,6 +47,9 @@ nonisolated struct CanvasCardPalette: Equatable, Sendable {
         attentionBorder = border.mixed(with: attention, 0.70).color
         attentionFill = attention.color.opacity(0.20)
         glass = CanvasGlassTint(theme: theme)
+        bent = CanvasBentTint(theme: theme)
+        frost = CanvasFrostTint(theme: theme)
+        frostFill = background.color.opacity(frost.opacity)
         strip = CanvasApprovalInk(ui: ui, attention: attention)
         base = Base(
             accent: accent, border: border, strong: strong,
@@ -57,6 +62,9 @@ nonisolated struct CanvasCardPalette: Equatable, Sendable {
             uniqueKeysWithValues: [ConductorCLIID.claudeCode, .codex, .antigravity, .grokBuild]
                 .map { ($0, mark(ChatAgentTint.hex(for: $0, ui: ui, isDark: theme.isDark))) })
     }
+
+    /// The card's own colour over the blur of Real frost.
+    let frostFill: Color
 
     func agent(_ cli: ConductorCLIID?) -> Color { agentTone(cli).color }
 
@@ -161,7 +169,8 @@ nonisolated struct CanvasGlassTint: Equatable, Sendable {
 
     static let textContrast = 4.5
 
-    init(theme: RafuTheme) {
+    /// `strength` below 1 leaves room for another tint over the same text.
+    init(theme: RafuTheme, strength: Double = 1) {
         let ui = theme.ui
         let isDark = theme.isDark
         let white = ChatTone(red: 1, green: 1, blue: 1)
@@ -171,9 +180,13 @@ nonisolated struct CanvasGlassTint: Equatable, Sendable {
             isDark
             ? ChatTone(red: 0, green: 0, blue: 0)
             : ChatTone(red: 70 / 255, green: 55 / 255, blue: 25 / 255)
-        light = Self.limit(isDark ? 0.14 : 0.28, of: white, texts: texts, background: background)
-        shade = Self.limit(
-            isDark ? 0.24 : 0.09, of: shadeTone, texts: texts, background: background)
+        light =
+            strength
+            * Self.limit(isDark ? 0.14 : 0.28, of: white, texts: texts, background: background)
+        shade =
+            strength
+            * Self.limit(
+                isDark ? 0.24 : 0.09, of: shadeTone, texts: texts, background: background)
         rim = isDark ? 0.36 : 0.17
         edgeTop = isDark ? 0.20 : 1
         edgeSide = isDark ? 0.045 : 0.22

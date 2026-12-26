@@ -99,7 +99,7 @@ nonisolated extension CustomizeRow {
             case .boardFocus:
                 "Glow: a soft edge in the colour of the agent. Spotlight: the other cards go dim. Plain: a border only."
             case .boardUnfocusedTerminals:
-                "Glass slab: light from above and an edge light, the card stays solid. Flat: no light on the card."
+                "Glass slab: light from above and an edge light, the card stays solid. Bent screen: bowed top and bottom, the text stays flat. Real frost: the card shows the board behind it while the board is still. Flat: none of these."
             case .boardMessageField:
                 "Off: the board is clear, a small button brings the field back, and the mascot goes too."
             case .boardMascot:

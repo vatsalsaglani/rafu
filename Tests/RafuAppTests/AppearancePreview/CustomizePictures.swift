@@ -101,6 +101,17 @@ struct CustomizePictures {
                 name: "glass-flat", row: .option(.boardUnfocusedTerminals),
                 changes: [(.boardUnfocusedTerminals, .text("flat"))]),
             Shot(
+                name: "glass-bent", row: .option(.boardUnfocusedTerminals),
+                changes: [(.boardUnfocusedTerminals, .text("bentScreen"))]),
+            Shot(
+                name: "glass-frost", row: .option(.boardUnfocusedTerminals),
+                changes: [(.boardUnfocusedTerminals, .text("realFrost"))]),
+            Shot(
+                name: "glass-macos", row: .option(.boardUnfocusedTerminals),
+                system: .init(
+                    reduceMotion: false, reduceTransparency: true, increaseContrast: false),
+                changes: [(.boardUnfocusedTerminals, .text("realFrost"))]),
+            Shot(
                 name: "pinned", row: .option(.sidebarPinned),
                 changes: [(.sidebarPinned, .flag(true))]),
             Shot(

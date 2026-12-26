@@ -61,9 +61,12 @@ nonisolated enum CanvasStitchMotion {
 }
 
 extension View {
-    /// `unit` is one screen point in the units of the card.
-    func canvasTurnStitch(status: AgentCardStatus?, radius: CGFloat, unit: CGFloat) -> some View {
-        modifier(CanvasTurnStitch(status: status, radius: radius, unit: unit))
+    /// `unit` is one screen point in the units of the card. `bow` is above 0
+    /// for a bent card: the stitch then follows the curve of its top edge.
+    func canvasTurnStitch(
+        status: AgentCardStatus?, radius: CGFloat, unit: CGFloat, bow: CGFloat = 0
+    ) -> some View {
+        modifier(CanvasTurnStitch(status: status, radius: radius, unit: unit, bow: bow))
     }
 }
 
@@ -71,6 +74,7 @@ private struct CanvasTurnStitch: ViewModifier {
     let status: AgentCardStatus?
     let radius: CGFloat
     let unit: CGFloat
+    let bow: CGFloat
 
     @Environment(\.rafuFunMode) private var funMode
     @Environment(\.canvasStitchCard) private var card
@@ -87,7 +91,8 @@ private struct CanvasTurnStitch: ViewModifier {
                         fade: CanvasStitchMotion.fadeSeconds,
                         ended: { if sewing == turn { sewing = nil } }
                     ) { progress in
-                        CanvasStitchThread(progress: progress, radius: radius, unit: unit)
+                        CanvasStitchThread(
+                            progress: progress, radius: radius, unit: unit, bow: bow)
                     }
                     .id(turn)
                 }
@@ -117,6 +122,7 @@ struct CanvasStitchThread: View {
     let progress: Double
     let radius: CGFloat
     var unit: CGFloat = 1
+    var bow: CGFloat = 0
 
     @Environment(\.rafuTheme) private var theme
 
@@ -125,24 +131,35 @@ struct CanvasStitchThread: View {
 
     var body: some View {
         GeometryReader { box in
-            let width = max(0, box.size.width - radius * 2)
-            let middle = Self.height * unit / 2
+            let thread = Self.thread(
+                width: box.size.width, middle: Self.height * unit / 2, radius: radius, bow: bow
+            ).trimmedPath(from: 0, to: progress)
+            let end = thread.currentPoint ?? CGPoint(x: radius, y: Self.height * unit / 2 + bow)
             ZStack(alignment: .topLeading) {
-                Path { path in
-                    path.move(to: CGPoint(x: radius, y: middle))
-                    path.addLine(to: CGPoint(x: radius + width, y: middle))
-                }
-                .trim(from: 0, to: progress)
-                .stroke(
+                thread.stroke(
                     theme.palette.accent,
                     style: StrokeStyle(
                         lineWidth: 2.4 * unit, lineCap: .round, dash: [8 * unit, 6 * unit]))
                 needle
-                    .offset(x: radius + width * progress, y: middle)
+                    .offset(x: end.x, y: end.y)
             }
         }
         .frame(height: Self.height * unit)
         .offset(y: -Self.height * unit / 2)
+    }
+
+    nonisolated static func thread(width: CGFloat, middle: CGFloat, radius: CGFloat, bow: CGFloat)
+        -> Path
+    {
+        var path = Path()
+        if bow > 0 {
+            path.move(to: CGPoint(x: 0, y: middle + bow))
+            path.addBow(from: 0, to: width, y: middle + bow, height: -bow)
+        } else {
+            path.move(to: CGPoint(x: radius, y: middle))
+            path.addLine(to: CGPoint(x: max(radius, width - radius), y: middle))
+        }
+        return path
     }
 
     /// The needle of the stitches effort control, pointing out of the card.
