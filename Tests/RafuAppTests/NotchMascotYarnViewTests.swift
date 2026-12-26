@@ -136,7 +136,8 @@ struct NotchMascotYarnViewTests {
         #expect(log.acts == RafuMascotRoutine.idle)
         let moves = try #require(RafuMascotYarnAssets.shared).moves
         #expect(log.poses.last == moves.pose(.nap, at: 0))
-        #expect(try #require(log.poses.last)[.blink] < RafuMascotYarnGeometry.closedEye)
+        let last = try #require(log.poses.last)
+        #expect(RafuMascotYarnGeometry.eyesAreClosed(blink: last[.blink], height: last[.height]))
 
         #expect(RafuMascotRoutine.step(after: 0, mood: .idle) == 1)
         #expect(RafuMascotRoutine.step(after: RafuMascotRoutine.idle.count - 1, mood: .idle) == nil)
@@ -202,6 +203,114 @@ struct NotchMascotYarnViewTests {
         // 0.9 s at 20 a second. In 0.35 s, one step was 210 points and more.
         #expect(largest < 100, "\(largest)")
         #expect(abs(last) < 160)
+    }
+
+    // MARK: Travel, eyes and yarn colour
+
+    /// Half of a panel of this many points, in design points, at 88 points.
+    private static func half(_ width: Double) -> Double {
+        width / 88 * RafuMascotGeometry.designSize / 2
+    }
+
+    @Test("The walk has its full length where it fits, and the feet never slip")
+    func walkTravel() throws {
+        let moves = try #require(RafuMascotYarnAssets.shared).moves
+        let track = try #require(moves.track(.walk))
+        #expect(track.channels["x"]?.max() == RafuMascotYarnGeometry.walkTravel)
+        let times = stride(from: 0, to: track.seconds, by: 1 / moves.fps)
+        for width in [408.0, 348, 240, 130, 100, 60] {
+            let places = times.map { time in
+                let pose = moves.pose(.walk, at: time)
+                let travel = RafuMascotYarnGeometry.travel(
+                    pose, halfWidth: Self.half(width), radius: 160)
+                return (
+                    pose: pose, travel: travel,
+                    left: travel.x + pose[.leftFootX] * travel.step,
+                    right: travel.x + pose[.rightFootX] * travel.step
+                )
+            }
+            if width >= 130 {
+                #expect(places.allSatisfy { $0.travel.step == 1 && $0.travel.x == $0.pose[.x] })
+            }
+            // A foot on the ground stays where it is, in the even part of a leg.
+            var planted = 0
+            for (now, next) in zip(places, places.dropFirst()) {
+                let elapsed = Double(places.firstIndex { $0.pose == now.pose } ?? 0) / moves.fps
+                guard (0.7..<1.6).contains(elapsed) || (2.8..<5.1).contains(elapsed) else {
+                    continue
+                }
+                for (foot, height) in [
+                    (next.left - now.left, RafuMascotPose.Channel.leftFootY),
+                    (next.right - now.right, .rightFootY),
+                ] where now.pose[height] == 0 && next.pose[height] == 0 {
+                    planted += 1
+                    #expect(abs(foot) < 0.6, "\(width) pt, \(elapsed) s: \(foot)")
+                }
+            }
+            #expect(planted > 40)
+        }
+    }
+
+    @Test("A roll fits each panel, and the blend into a walk has no jump of the ball")
+    func rollIntoWalk() throws {
+        let moves = try #require(RafuMascotYarnAssets.shared).moves
+        let far = moves.pose(.roll, at: 2.3)
+        let walk = moves.pose(.walk, at: 1.9)
+        for width in [408.0, 348, 240, 100] {
+            func x(_ pose: RafuMascotPose) -> Double {
+                RafuMascotYarnGeometry.travel(pose, halfWidth: Self.half(width), radius: 160).x
+            }
+            #expect(x(far) + 210.5 < Self.half(width))
+            #expect(x(far) > 0)
+            // Even steps of the blend give even steps on the screen.
+            let steps = (0...200).map { step in
+                x(RafuMascotPose.mix(far, walk, by: Double(step) / 200))
+            }
+            let largest = zip(steps, steps.dropFirst()).map { abs($1 - $0) }.max() ?? 0
+            #expect(largest <= abs(x(far) - x(walk)) * 1.5 / 200 + 0.01, "\(width)")
+        }
+    }
+
+    @Test("Half-closed eyes show as closed ones, and a duck keeps its eyes open")
+    func eyes() throws {
+        let moves = try #require(RafuMascotYarnAssets.shared).moves
+        func closed(_ move: RafuMascotMove, _ time: Double) -> Bool {
+            let pose = moves.pose(move, at: time)
+            return RafuMascotYarnGeometry.eyesAreClosed(
+                blink: pose[.blink], height: pose[.height])
+        }
+        // The frames with a lid across the shine of the eye.
+        #expect(closed(.jump, 0.98))
+        for time in [0.24, 1.95, 4.45] { #expect(closed(.roll, time), "\(time)") }
+        // The squash alone does not close the eyes.
+        for move in RafuMascotMove.allCases where move != .nap {
+            for time in stride(from: 0, to: try #require(moves.track(move)).seconds, by: 1 / 60) {
+                guard moves.pose(move, at: time)[.blink] == 1 else { continue }
+                #expect(!closed(move, time), "\(move) \(time)")
+            }
+        }
+    }
+
+    @Test("Only yarn that is too dark takes more light, and it keeps its hue")
+    func readableYarn() throws {
+        var lifted: Set<String> = []
+        for choice in RafuThemeChoice.allCases where choice != .system {
+            let theme = RafuThemeCatalog.resolved(choice: choice, systemScheme: .dark)
+            let lit = RafuMascotLight.lit(RafuMascotColors(theme: theme).body)
+            let yarn = RafuMascotLight.readable(lit)
+            #expect(RafuMascotLight.luminance(yarn) >= RafuMascotLight.leastYarnLuminance - 0.002)
+            if yarn != lit { lifted.insert(theme.name) }
+            let turn = abs(Self.hue(yarn) - Self.hue(lit))
+            #expect(min(turn, 360 - turn) < 6, "\(theme.name): \(turn) degrees")
+        }
+        #expect(lifted == ["Khadi", "Chalk", "GitHub Dark", "GitHub Light"])
+    }
+
+    private static func hue(_ color: Color.Resolved) -> Double {
+        let plain = NSColor(
+            srgbRed: CGFloat(color.red), green: CGFloat(color.green), blue: CGFloat(color.blue),
+            alpha: 1)
+        return Double(plain.hueComponent) * 360
     }
 
     // MARK: Cost

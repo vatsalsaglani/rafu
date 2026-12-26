@@ -122,6 +122,47 @@ nonisolated enum RafuMascotLight {
             green: plain.linearGreen * boost, blue: plain.linearBlue * boost)
     }
 
+    /// The least relative luminance (WCAG) of lit yarn. The panel is black and
+    /// the eyes are almost black, so darker yarn hides the eyes on it, and its
+    /// own shaded side. This gives both a contrast of a little more than 3.
+    static let leastYarnLuminance: Double = 0.325
+
+    /// Lit yarn that is not too dark. A colour that is bright enough stays as it
+    /// is. A darker one gets more light, which keeps its hue and saturation;
+    /// when a component is at its limit, white goes in for the rest.
+    static func readable(_ lit: Color.Resolved) -> Color.Resolved {
+        let now = luminance(lit)
+        guard now > 0, now < leastYarnLuminance else { return lit }
+        let peak = max(lit.linearRed, lit.linearGreen, lit.linearBlue)
+        let light = min(Float(leastYarnLuminance / now), 1 / peak)
+        let bright = Color.Resolved(
+            colorSpace: .sRGBLinear, red: lit.linearRed * light, green: lit.linearGreen * light,
+            blue: lit.linearBlue * light)
+        // A rounding error is not a reason to mix.
+        guard luminance(bright) < leastYarnLuminance - 0.001 else { return bright }
+        // The mix is not linear, so look for the least amount of white.
+        var low = 0.0
+        var high = 1.0
+        var result = bright
+        for _ in 0..<10 {
+            let amount = (low + high) / 2
+            let mixed = Color(bright).mix(with: .white, by: amount)
+                .resolve(in: EnvironmentValues())
+            if luminance(mixed) < leastYarnLuminance {
+                low = amount
+            } else {
+                high = amount
+                result = mixed
+            }
+        }
+        return result
+    }
+
+    static func luminance(_ color: Color.Resolved) -> Double {
+        0.2126 * Double(color.linearRed) + 0.7152 * Double(color.linearGreen)
+            + 0.0722 * Double(color.linearBlue)
+    }
+
     /// A grey layer in a colour. The result keeps the transparency.
     static func tinted(_ image: CGImage, _ color: Color.Resolved) -> CGImage? {
         let width = image.width
@@ -198,7 +239,10 @@ struct RafuMascotYarnAssets {
                     case .rim: colors.rim
                     case .blush: colors.blush
                     }
-                result = RafuMascotLight.tinted(picture, RafuMascotLight.lit(color)) ?? picture
+                let lit = RafuMascotLight.lit(color)
+                result =
+                    RafuMascotLight.tinted(
+                        picture, tint == .body ? RafuMascotLight.readable(lit) : lit) ?? picture
             }
             painted[layer] = Image(decorative: result, scale: 1).interpolation(.high)
         }
@@ -255,12 +299,24 @@ final class RafuMascotYarnPaint {
 
 /// The geometry of the drawing, without any drawing. Pure, so it is testable.
 nonisolated enum RafuMascotYarnGeometry {
-    /// Room that the ball needs beside its centre at the end of a roll, in
-    /// design points.
-    static let edgeInset: Double = 190
+    /// Room that the ball needs beside its centre, in design points. It needs
+    /// 210.5 in the squash before it rolls home; the rest is one point of the
+    /// panel at 88 points.
+    static let edgeInset: Double = 217
 
-    /// Eyes that are open less than this show the closed eyes.
-    static let closedEye: Double = 0.2
+    /// How far the walk goes to each side. `WALK` in `script/mascot/moves.py`.
+    static let walkTravel: Double = 150
+
+    /// Eyes that are open less than this show the closed eyes. A flat, open eye
+    /// has a lid across its shine and looks angry. The duck, the flattest pose
+    /// with open eyes, has 0.62.
+    static let closedEye: Double = 0.6
+
+    /// `blink` is the lid, `height` the squash of the ball: both make the eye
+    /// flat.
+    static func eyesAreClosed(blink: Double, height: Double) -> Bool {
+        blink * height < closedEye
+    }
 
     /// How much of a move's `travel` fits in half of the drawing's width. A
     /// narrow panel makes the walk and the roll shorter.
@@ -268,16 +324,52 @@ nonisolated enum RafuMascotYarnGeometry {
         travel > 0 ? min(max((halfWidth - edgeInset) / travel, 0), 1) : 0
     }
 
+    /// The travel of a pose in a drawing of this width.
+    nonisolated struct Travel: Equatable, Sendable {
+        /// The place of the ball.
+        let x: Double
+        /// The length of the loose yarn, as a part of its picture.
+        let tail: Double
+        /// The size of the steps. The feet do not slip, because the walk
+        /// becomes shorter by the same amount.
+        let step: Double
+    }
+
+    /// Makes the roll and the walk shorter, each only as far as it needs. The
+    /// loose yarn tells how far the ball rolled; the rest of `x` is walked. A
+    /// blend from one to the other has both parts, so the ball does not jump.
+    static func travel(_ pose: RafuMascotPose, halfWidth: Double, radius: Double) -> Travel {
+        let turn = 2 * .pi * radius
+        let roll = reach(halfWidth: halfWidth, travel: turn)
+        let walk = reach(halfWidth: halfWidth, travel: walkTravel)
+        let rolled = pose[.tail] * turn
+        return Travel(
+            x: rolled * roll + (pose[.x] - rolled) * walk, tail: pose[.tail] * roll, step: walk)
+    }
+
+    /// Where the loose yarn ends. The ball lies on it while it rolls. When it
+    /// stands up, the end goes under the near foot, which hides it.
+    static func tailEnd(ball: Double, nearFoot: Double, feet: Double) -> Double {
+        ball + (nearFoot - ball) * min(max(feet * 2, 0), 1)
+    }
+
+    /// How much of a cheek shows. It is flat and wide, so it would stand out of
+    /// the ball near the side. `facing` is 1 at the front and 0 at the side; a
+    /// cheek at rest has 0.7.
+    static func cheekOpacity(facing: Double) -> Double {
+        min(max((facing - 0.4) / 0.15, 0), 1)
+    }
+
     /// Where a point of the ball is after the body turns, and how narrow a
     /// feature looks there. `nil` when it has gone round the side.
     static func place(
         x: Double, y: Double, radius: Double, turn: Double
-    ) -> (x: Double, narrowing: Double)? {
+    ) -> (x: Double, narrowing: Double, facing: Double)? {
         let ring = max(radius * radius - y * y, 1).squareRoot()
         let start = asin(min(max(x / ring, -1), 1))
         let facing = cos(start + turn)
         guard facing > 0.05, cos(start) > 0 else { return nil }
-        return (ring * sin(start + turn), facing / cos(start))
+        return (ring * sin(start + turn), facing / cos(start), facing)
     }
 }
 
@@ -304,38 +396,40 @@ struct RafuMascotYarnRenderer {
         context.translateBy(x: canvas.width / 2, y: canvas.height - Self.groundInset * scale)
         context.scaleBy(x: scale, y: scale)
 
-        // The roll goes furthest: one full turn of the ball.
-        let reach = RafuMascotYarnGeometry.reach(
-            halfWidth: canvas.width / scale / 2, travel: 2 * .pi * layout.radius)
-        let x = pose[.x] * reach
-        drawTail(in: context, x: x, length: pose[.tail] * reach)
-
+        let travel = RafuMascotYarnGeometry.travel(
+            pose, halfWidth: canvas.width / scale / 2, radius: layout.radius)
         let settled = layout.settled
-        let standing = CGAffineTransform(translationX: x, y: -pose[.lift])
+        let standing = CGAffineTransform(translationX: travel.x, y: -pose[.lift])
             .rotated(by: radians(pose[.lean]))
             .scaledBy(x: settled.width * pose[.width], y: settled.height * pose[.height])
         let hub = standing.translatedBy(x: 0, y: -layout.hub)
         let ball = hub.rotated(by: radians(pose[.roll]))
 
+        let feet = footPlaces(step: travel.step)
+        drawTail(in: context, travel, nearFoot: feet[0].applying(hub).x)
         drawAntenna(in: context, ball: ball)
         draw(.ball, in: context, at: ball)
         draw(.shade, in: context, at: hub)
         drawFace(in: context, ball: ball)
-        drawFeet(in: context, hub: hub)
+        drawFeet(in: context, hub: hub, at: feet)
     }
 
     // MARK: Parts
 
     /// Loose yarn on the ground, from where the roll began to the ball.
-    private func drawTail(in context: GraphicsContext, x: Double, length: Double) {
-        guard length > 0.002, let box = layout.box(.tail) else { return }
+    private func drawTail(
+        in context: GraphicsContext, _ travel: RafuMascotYarnGeometry.Travel, nearFoot: Double
+    ) {
+        guard travel.tail > 0.002, let box = layout.box(.tail) else { return }
+        let start = travel.x - box.width * travel.tail
+        let end = RafuMascotYarnGeometry.tailEnd(
+            ball: travel.x, nearFoot: nearFoot, feet: pose[.feet])
+        guard end > start else { return }
         var part = context
         part.clip(
             to: Path(
-                CGRect(
-                    x: x - box.width * length, y: box.y - 10, width: box.width * length,
-                    height: box.height + 20)))
-        draw(.tail, in: part, at: CGAffineTransform(translationX: x, y: 0))
+                CGRect(x: start, y: box.y - 10, width: end - start, height: box.height + 20)))
+        draw(.tail, in: part, at: CGAffineTransform(translationX: travel.x, y: 0))
     }
 
     private func drawAntenna(in context: GraphicsContext, ball: CGAffineTransform) {
@@ -366,9 +460,14 @@ struct RafuMascotYarnRenderer {
 
     private func drawFace(in context: GraphicsContext, ball: CGAffineTransform) {
         for layer in [RafuMascotLayer.blushLeft, .blushRight] {
-            guard let center = layout.box(layer)?.center else { continue }
+            guard let center = layout.box(layer)?.center,
+                let place = RafuMascotYarnGeometry.place(
+                    x: center.x, y: center.y, radius: layout.radius, turn: radians(pose[.turn]))
+            else { continue }
+            let shown = RafuMascotYarnGeometry.cheekOpacity(facing: place.facing)
+            guard shown > 0 else { continue }
             var part = context
-            part.opacity = 0.85
+            part.opacity = 0.85 * shown
             drawFeature(layer, in: part, ball: ball, from: center, to: center)
         }
         switch mood {
@@ -387,7 +486,9 @@ struct RafuMascotYarnRenderer {
         _ right: RafuMascotLayout.Anchor, in context: GraphicsContext, ball: CGAffineTransform
     ) {
         // An open eye that is almost flat looks angry, not closed.
-        guard pose[.blink] > RafuMascotYarnGeometry.closedEye else {
+        guard
+            !RafuMascotYarnGeometry.eyesAreClosed(blink: pose[.blink], height: pose[.height])
+        else {
             drawMiddle(.eyesAsleep, in: context, ball: ball)
             return
         }
@@ -424,23 +525,33 @@ struct RafuMascotYarnRenderer {
         draw(layer, in: context, at: feature)
     }
 
-    private func drawFeet(in context: GraphicsContext, hub: CGAffineTransform) {
+    /// The middle of each foot, from the middle of the ball. The first one is
+    /// nearer to the loose yarn.
+    private func footPlaces(step: Double) -> [CGPoint] {
+        let foot = layout.point(.foot)
+        let settled = layout.settled
+        let tucked = 30 * (1 - min(pose[.feet], 1))
+        // The feet touch the ground, so their steps are not squashed.
+        return [
+            (1.0, pose[.leftFootX], pose[.leftFootY]),
+            (-1.0, pose[.rightFootX], pose[.rightFootY]),
+        ].map { side, stepX, stepY in
+            CGPoint(
+                x: side * foot.x + stepX * step / settled.width,
+                y: foot.y - stepY / settled.height - tucked)
+        }
+    }
+
+    private func drawFeet(in context: GraphicsContext, hub: CGAffineTransform, at feet: [CGPoint]) {
         let grown = pose[.feet]
         guard grown > 0.01 else { return }
         let foot = layout.point(.foot)
-        let settled = layout.settled
-        let tucked = 30 * (1 - min(grown, 1))
-        // The feet touch the ground, so their steps are not squashed.
-        for (side, stepX, stepY) in [
-            (1.0, pose[.leftFootX], pose[.leftFootY]),
-            (-1.0, pose[.rightFootX], pose[.rightFootY]),
-        ] {
-            let x: Double = side * Double(foot.x) + stepX / settled.width
-            let y: Double = Double(foot.y) - stepY / settled.height - tucked
-            let place = hub.translatedBy(x: x, y: y)
-                .scaledBy(x: grown, y: grown)
-                .translatedBy(x: -foot.x, y: -foot.y)
-            draw(.foot, in: context, at: place)
+        for place in feet {
+            draw(
+                .foot, in: context,
+                at: hub.translatedBy(x: place.x, y: place.y)
+                    .scaledBy(x: grown, y: grown)
+                    .translatedBy(x: -foot.x, y: -foot.y))
         }
     }
 

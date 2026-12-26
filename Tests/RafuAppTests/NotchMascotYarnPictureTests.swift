@@ -79,6 +79,40 @@ private final class YarnRig {
     func pixels(_ frame: YarnFrame) async throws -> YarnPixels {
         YarnPixels(try await picture(frame))
     }
+
+    /// WCAG contrast at rest: the yarn, its darkest twentieth and the antenna
+    /// on the black panel, and the eyes on the yarn.
+    struct Contrast {
+        let yarn: Double
+        let edge: Double
+        let eyes: Double
+        let antenna: Double
+
+        var text: String {
+            String(
+                format: "yarn %.2f edge %.2f\neyes %.2f ant. %.2f", yarn, edge, eyes, antenna)
+        }
+    }
+
+    func contrast(_ theme: RafuTheme) async throws -> Contrast {
+        func only(_ layers: Set<RafuMascotLayer>) async throws -> [Double] {
+            try await pixels(
+                frame(
+                    RafuMascotPose(), .idle, theme: theme, size: 256,
+                    without: Set(RafuMascotLayer.allCases).subtracting(layers))
+            ).luminances
+        }
+        func ratio(_ a: Double, _ b: Double) -> Double {
+            (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        }
+        let yarn = try await only([.ball, .shade])
+        let ink = try await only([.eyeIdle])
+        let thread = try await only([.antenna])
+        let middle = yarn[yarn.count / 2]
+        return Contrast(
+            yarn: ratio(middle, 0), edge: ratio(yarn[yarn.count / 20], 0),
+            eyes: ratio(middle, ink[ink.count / 2]), antenna: ratio(thread[thread.count / 2], 0))
+    }
 }
 
 /// The bytes of a picture: red, green, blue, alpha, multiplied by alpha.
@@ -132,6 +166,22 @@ private struct YarnPixels {
                 }
                 if changed { found += 1 }
             }
+        }
+        return found
+    }
+
+    /// The last column where one of the two has something and the other has less.
+    func lastChangedColumn(_ other: YarnPixels) -> Int? {
+        (0..<width).last { x in
+            (0..<height).contains { abs(Int(alpha(x, $0)) - Int(other.alpha(x, $0))) > 6 }
+        }
+    }
+
+    /// Pixels that show here and not in `other`.
+    func pixels(outside other: YarnPixels) -> Int {
+        var found = 0
+        for y in 0..<height {
+            for x in 0..<width where alpha(x, y) > 60 && other.alpha(x, y) < 20 { found += 1 }
         }
         return found
     }
@@ -246,15 +296,70 @@ struct NotchMascotYarnDrawingTests {
         #expect(try await cuts(rig, .walk, stride(from: 1.7, to: 5.9, by: 0.35)) == [])
     }
 
-    /// The squashed ball needs 211 design points beside its centre, and
-    /// `RafuMascotYarnGeometry.edgeInset` gives it 190. Remove the known issue
-    /// when that number is larger.
     @Test("The roll is not cut off at the side of the panel")
     func rollIsNotCutOff() async throws {
         let rig = try YarnRig()
-        let found = try await cuts(rig, .roll, stride(from: 1.5, to: 3.1, by: 0.1))
-        withKnownIssue("edgeInset is too small for the squashed ball", isIntermittent: true) {
-            #expect(found == [])
+        #expect(try await cuts(rig, .roll, stride(from: 1.5, to: 3.1, by: 0.1)) == [])
+    }
+
+    @Test("The loose yarn ends below the near foot, or below the ball while it rolls")
+    func looseYarnEnd() async throws {
+        let rig = try YarnRig()
+        let size: CGFloat = 176
+        let scale = size / RafuMascotGeometry.designSize
+        let width: CGFloat = 860
+        for time in stride(from: 0.6, to: 4.15, by: 1.0 / 15) {
+            let pose = rig.assets.moves.pose(.roll, at: time)
+            func drawn(_ without: Set<RafuMascotLayer>) async throws -> YarnPixels {
+                try await rig.pixels(rig.frame(pose, size: size, width: width, without: without))
+            }
+            let all = try await drawn([])
+            let ball = Double(width / 2) + pose[.x] * scale
+            // The middle of the near foot, or of the ball.
+            let foot = try #require(rig.assets.layout.box(.foot))
+            let body = pose[.feet] < 0.5 ? 0 : foot.center.x * scale
+            // A short piece is all below the ball.
+            guard pose[.tail] > 0.2 else { continue }
+            let last = try #require(all.lastChangedColumn(try await drawn([.tail])), "\(time)")
+            #expect(Double(last) <= ball + body, "\(time): \(last), ball \(ball)")
+            // And it goes as far as the part that hides its end.
+            let near = ball - 90 * scale
+            #expect(Double(last) >= near, "\(time): \(last), ball \(ball)")
+        }
+    }
+
+    @Test("A cheek and an eye stay on the ball when the body turns")
+    func faceStaysOnTheBall() async throws {
+        let rig = try YarnRig()
+        for (move, times) in [
+            (RafuMascotMove.walk, stride(from: 0, to: 8.4, by: 0.1)),
+            (.shake, stride(from: 0, to: 1.7, by: 1.0 / 30)),
+        ] {
+            for time in times {
+                let pose = rig.assets.moves.pose(move, at: time)
+                let all = try await rig.pixels(rig.frame(pose, move.mood, size: 256))
+                let bare = try await rig.pixels(
+                    rig.frame(
+                        pose, move.mood, size: 256,
+                        without: [.blushLeft, .blushRight, .eyeWorking, .eyeIdle, .eyesAsleep]))
+                #expect(all.pixels(outside: bare) == 0, "\(move) \(time)")
+            }
+        }
+        // At rest both cheeks show in full.
+        for x in [-103.0, 103] {
+            let place = try #require(
+                RafuMascotYarnGeometry.place(x: x, y: 67, radius: 160, turn: 0))
+            #expect(RafuMascotYarnGeometry.cheekOpacity(facing: place.facing) == 1)
+        }
+    }
+
+    @Test("The eyes and the shaded side have a contrast of 3 or more in each theme")
+    func contrastInEachTheme() async throws {
+        let rig = try YarnRig()
+        for choice in RafuThemeChoice.allCases where choice != .system {
+            let theme = RafuThemeCatalog.resolved(choice: choice, systemScheme: .dark)
+            let contrast = try await rig.contrast(theme)
+            #expect(contrast.eyes >= 3.05 && contrast.edge >= 3.02, "\(theme.name) \(contrast)")
         }
     }
 
@@ -432,7 +537,7 @@ struct NotchMascotYarnPictureTests {
         var rows: [(theme: RafuTheme, text: String)] = []
         for choice in RafuThemeChoice.allCases where choice != .system {
             let theme = RafuThemeCatalog.resolved(choice: choice, systemScheme: .dark)
-            let text = try await contrast(rig, theme)
+            let text = try await rig.contrast(theme).text
             print("YARN contrast \(theme.name): \(text.replacing("\n", with: ", "))")
             rows.append((theme, text))
         }
@@ -452,26 +557,6 @@ struct NotchMascotYarnPictureTests {
                 }
                 .frame(width: 900)
             })
-    }
-
-    /// The yarn on the black panel, its darkest twentieth, and the eyes on it.
-    private func contrast(_ rig: YarnRig, _ theme: RafuTheme) async throws -> String {
-        func only(_ layers: Set<RafuMascotLayer>) async throws -> [Double] {
-            try await rig.pixels(
-                rig.frame(
-                    RafuMascotPose(), .idle, theme: theme, size: 256,
-                    without: Set(RafuMascotLayer.allCases).subtracting(layers))
-            ).luminances
-        }
-        func ratio(_ a: Double, _ b: Double) -> String {
-            String(format: "%.1f", (max(a, b) + 0.05) / (min(a, b) + 0.05))
-        }
-        let yarn = try await only([.ball, .shade])
-        let ink = try await only([.eyeIdle])
-        let thread = try await only([.antenna])
-        let middle = yarn[yarn.count / 2]
-        return "yarn \(ratio(middle, 0)) edge \(ratio(yarn[yarn.count / 20], 0))\n"
-            + "eyes \(ratio(middle, ink[ink.count / 2])) antenna \(ratio(thread[thread.count / 2], 0))"
     }
 
     @Test("The end of the roll and of the walk in narrow panels", .enabled(if: folder != nil))
@@ -650,12 +735,7 @@ struct NotchMascotYarnPictureTests {
             let bare = try await rig.pixels(
                 rig.frame(
                     pose, .working, size: 256, without: [.blushLeft, .blushRight, .eyeWorking]))
-            var out = 0
-            for y in 0..<all.height {
-                for x in 0..<all.width where all.alpha(x, y) > 60 && bare.alpha(x, y) < 20 {
-                    out += 1
-                }
-            }
+            let out = all.pixels(outside: bare)
             print("YARN face outside the ball, walk \(time) s at 256 pt: \(out) pixels")
         }
         for choice in RafuThemeChoice.allCases where choice != .system {

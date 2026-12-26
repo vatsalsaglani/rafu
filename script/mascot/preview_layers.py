@@ -22,6 +22,10 @@ MOVES = json.load(open(f"{LAYERS}/moves.json"))
 BOXES, ANCHORS, RADIUS = LAYOUT["layers"], LAYOUT["anchors"], LAYOUT["radius"]
 WIDE, HIGH = LAYOUT["rest"]
 LIFT = 1.35                         # RafuMascotLight.lift
+LEAST_YARN = .325                   # RafuMascotLight.leastYarnLuminance
+WALK = 150                          # RafuMascotYarnGeometry.walkTravel
+EDGE = 217                          # RafuMascotYarnGeometry.edgeInset
+CLOSED_EYE = .6                     # RafuMascotYarnGeometry.closedEye
 FACES = {"walk": "Working", "needs-you": "NeedsYou", "reply-ready": "ReplyReady"}
 SLUGS = {"Idle": "idle", "Working": "working", "NeedsYou": "needs-you", "ReplyReady": "reply-ready"}
 AT_REST = dict.fromkeys(("sx", "sz", "feet", "reel", "blink", "bead", "star"), 1)
@@ -51,10 +55,34 @@ def theme_colors(name):
             "blush": mix(base, error, .55)}
 
 
-def lit(color):
-    linear = np.where(color <= .04045, color / 12.92, ((color + .055) / 1.055) ** 2.4)
-    linear = linear * min(LIFT, 1 / linear.max())
+def to_linear(color):
+    return np.where(color <= .04045, color / 12.92, ((color + .055) / 1.055) ** 2.4)
+
+
+def from_linear(linear):
     return np.where(linear <= .0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - .055)
+
+
+def luminance(linear):
+    return float(linear @ np.array([.2126, .7152, .0722]))
+
+
+def lit(color):
+    linear = to_linear(color)
+    return from_linear(linear * min(LIFT, 1 / linear.max()))
+
+
+def readable(color):
+    """Lit yarn that is not too dark: more light, then white. The app mixes in
+    a perceptual space, so a colour that needs white differs a little here."""
+    linear = to_linear(color)
+    if luminance(linear) >= LEAST_YARN:
+        return color
+    linear = linear * min(LEAST_YARN / luminance(linear), 1 / linear.max())
+    color, amount = from_linear(linear), 0
+    while luminance(to_linear(color + (1 - color) * amount)) < LEAST_YARN - .001:
+        amount += .005
+    return color + (1 - color) * amount
 
 
 # --- poses: RafuMascotMoveTable --------------------------------------------
@@ -97,12 +125,12 @@ class Stage:
     def __init__(self, width, height, view):
         self.pixels, self.view = np.zeros((height, width, 4), np.float32), view
 
-    def draw(self, name, place, tint=None, opacity=1, left=None):
+    def draw(self, name, place, tint=None, opacity=1, left=None, right=None):
         box = BOXES[name]
         a = np.asarray(Image.open(f"{LAYERS}/{name}.png").convert("RGBA"), np.float32) / 255
         a = a.copy()
         if tint is not None:
-            a[..., :3] *= lit(tint)
+            a[..., :3] *= readable(lit(tint)) if name in ("ball", "foot", "tail") else lit(tint)
         a[..., :3] *= a[..., 3:]
         h, w = a.shape[:2]
         full = self.view @ place @ move(box["x"], box["y"]) @ grow(box["width"] / w, box["height"] / h)
@@ -112,6 +140,7 @@ class Stage:
         x0, y0 = np.maximum(np.floor(corners.min(1)).astype(int) - 1, 0)
         x1, y1 = np.ceil(corners.max(1)).astype(int) + 1
         x0 = max(x0, int(left)) if left is not None else x0
+        x1 = min(x1, int(right)) if right is not None else x1
         x1, y1 = min(x1, self.pixels.shape[1]), min(y1, self.pixels.shape[0])
         if x1 <= x0 or y1 <= y0:
             return
@@ -129,14 +158,29 @@ class Stage:
         under[:] = over + under * (1 - over[..., 3:])
 
 
-def draw(stage, face, p, colors, reach=1):
-    body, thread, x = colors["body"], colors["thread"], p["x"] * reach
-    if p["tail"] > .002:
-        start = stage.view @ np.array([x - BOXES["tail"]["width"] * p["tail"] * reach, 0, 1])
-        stage.draw("tail", move(x, 0), body, left=start[0])
+def reach(half, travel):
+    return min(max((half - EDGE) / travel, 0), 1)
+
+
+def draw(stage, face, p, colors, half=math.inf):
+    """`half` is half of the panel's width, in design points."""
+    body, thread = colors["body"], colors["thread"]
+    turn = 2 * math.pi * RADIUS
+    roll, step = reach(half, turn), reach(half, WALK)
+    x = p["tail"] * turn * roll + (p["x"] - p["tail"] * turn) * step
     standing = move(x, -p["lift"]) @ rotate(p["lean"]) @ grow(WIDE * p["sx"], HIGH * p["sz"])
     hub = standing @ move(0, -LAYOUT["hub"])
     ball = hub @ rotate(p["roll"])
+
+    fx, fy = ANCHORS["foot"]
+    feet = [(side * fx + dx * step / WIDE, fy - dy / HIGH - 30 * (1 - min(p["feet"], 1)))
+            for side, dx, dy in ((1, p["lx"], p["ly"]), (-1, p["rx"], p["ry"]))]
+    if p["tail"] > .002:
+        near = (hub @ np.array([*feet[0], 1]))[0]
+        end = x + (near - x) * min(max(p["feet"] * 2, 0), 1)
+        start = x - BOXES["tail"]["width"] * p["tail"] * roll
+        left, right = ((stage.view @ np.array([at, 0, 1]))[0] for at in (start, end))
+        stage.draw("tail", move(x, 0), body, left=left, right=right)
 
     antenna = about(ball, ANCHORS["antenna"], p["ant"], p["reel"])
     stage.draw("antenna", antenna, thread)
@@ -160,12 +204,17 @@ def draw(stage, face, p, colors, reach=1):
             stage.draw(name, place @ move(-source[0], -source[1]), tint, opacity)
 
     for name in ("blush-left", "blush-right"):
-        feature(name, middle(name), middle(name), tint=colors["blush"], opacity=.85)
+        at = middle(name)
+        ring = math.sqrt(max(RADIUS ** 2 - at[1] ** 2, 1))
+        facing = math.cos(math.asin(max(-1, min(1, at[0] / ring))) + math.radians(p["turn"]))
+        shown = min(max((facing - .4) / .15, 0), 1)     # RafuMascotYarnGeometry.cheekOpacity
+        if shown > 0:
+            feature(name, at, at, tint=colors["blush"], opacity=.85 * shown)
     slug = SLUGS[face]
     if face == "ReplyReady":
         at = (0, middle("eyes-reply-ready")[1])
         feature("eyes-reply-ready", at, at)
-    elif p["blink"] <= .2:
+    elif p["blink"] * p["sz"] < CLOSED_EYE:
         at = (0, middle("eyes-asleep")[1])
         feature("eyes-asleep", at, at)
     else:
@@ -175,17 +224,15 @@ def draw(stage, face, p, colors, reach=1):
     feature("mouth-" + slug, at, at)
 
     if p["feet"] > .01:
-        fx, fy = ANCHORS["foot"]
-        for side, dx, dy in ((1, p["lx"], p["ly"]), (-1, p["rx"], p["ry"])):
-            at = (side * fx + dx / WIDE, fy - dy / HIGH - 30 * (1 - min(p["feet"], 1)))
+        for at in feet:
             stage.draw("foot", hub @ move(*at) @ grow(p["feet"], p["feet"]) @ move(-fx, -fy), body)
 
 
-def frame(name, t, width, height, scale, theme="indigo", reach=1, middle_x=None):
+def frame(name, t, width, height, scale, theme="indigo", half=math.inf, middle_x=None):
     """One moment of a move. `scale` is pixels for each design point."""
     at = width / 2 if middle_x is None else middle_x
     stage = Stage(width, height, move(at, height - 53 * scale) @ grow(scale, scale))
-    draw(stage, FACES.get(name, "Idle"), pose(name, t), theme_colors(theme), reach)
+    draw(stage, FACES.get(name, "Idle"), pose(name, t), theme_colors(theme), half)
     return stage.pixels
 
 

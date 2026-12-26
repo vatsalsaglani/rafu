@@ -498,7 +498,7 @@ func mascotYarnMovesMove() throws {
     let walk = try samples(.walk, .x)
     #expect(walk.contains { $0 > 100 } && walk.contains { $0 < -100 })
     let eyes = try samples(.nap, .blink)
-    #expect(eyes.allSatisfy { $0 <= RafuMascotYarnGeometry.closedEye })
+    #expect(eyes.allSatisfy { RafuMascotYarnGeometry.eyesAreClosed(blink: $0, height: 1) })
 }
 
 @Test("RafuMascotPose.mix: starts at one pose and stops at the other")
@@ -539,7 +539,8 @@ func mascotYarnGeometry() throws {
     #expect(RafuMascotYarnGeometry.place(x: 60, y: 0, radius: 160, turn: 1.4) == nil)
 
     #expect(RafuMascotYarnGeometry.reach(halfWidth: 5000, travel: 1000) == 1)
-    #expect(RafuMascotYarnGeometry.reach(halfWidth: 690, travel: 1000) == 0.5)
+    let half = RafuMascotYarnGeometry.edgeInset + 500
+    #expect(RafuMascotYarnGeometry.reach(halfWidth: half, travel: 1000) == 0.5)
     #expect(RafuMascotYarnGeometry.reach(halfWidth: 100, travel: 1000) == 0)
 }
 
