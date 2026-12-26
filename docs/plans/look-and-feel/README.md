@@ -1,0 +1,22 @@
+# Look and feel: prototypes (2026-12-26)
+
+Clickable HTML prototypes for the next visual round. Open a file in a browser; it needs no server and no network. They
+are drawings, not a specification: text, model names and data are examples. The user likes all four ("I love all of
+them") and asked for a Customize page where a user can turn options on and see the result. The final set of options is
+not decided yet.
+
+| File | What it shows | Recommended |
+|---|---|---|
+| [`effort.html`](effort.html) | Effort control in the model picker: slider, vertical rail, ladder; fun mode with gearbox, dial, stitches | Ladder; gearbox in fun mode |
+| [`sidebar.html`](sidebar.html) | The icon strip as a centred pill; it opens as a floating card, grows, or docks; peek and pinned | Floating card |
+| [`notes.html`](notes.html) | Notes with a slash menu, format bar, images, and agent edits | Live Markdown, in two steps (styled Markdown first) |
+| [`board.html`](board.html) | Terminal cards, links, message field, focus with glow, spotlight or mascot, empty states | State edge, glow with mascot, pocket |
+
+Screenshots of each option are in [`screenshots/`](screenshots/), named by prototype and number.
+
+Known limits that the build must respect:
+
+- A note stays one Markdown string of at most 64 KiB, because agents read and write it.
+- No animation on the board runs without an end. An endless one in the notch used 15 % CPU.
+- The prototypes use no blur. The decision record about the frosted window base (0038) keeps cards opaque; a glass look
+  needs a change to that record.
