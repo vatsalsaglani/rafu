@@ -1,9 +1,7 @@
 # Look and feel: prototypes (2026-12-26)
 
 Clickable HTML prototypes for the next visual round. Open a file in a browser; it needs no server and no network. They
-are drawings, not a specification: text, model names and data are examples. The user likes the first four ("I love all of
-them") and asked for a Customize page where a user can turn options on and see the result. The final set of options is
-not decided yet.
+are drawings, not a specification: text, model names and data are examples. The user likes them ("love all of them") and asked for a Customize page where a user can turn options on and see the result. 
 
 | File | What it shows | Recommended |
 |---|---|---|
@@ -12,8 +10,18 @@ not decided yet.
 | [`notes.html`](notes.html) | Notes with a slash menu, format bar, images, and agent edits | Live Markdown, in two steps (styled Markdown first) |
 | [`board.html`](board.html) | Terminal cards, links, message field, focus with glow, spotlight or mascot, empty states | State edge, glow with mascot, pocket |
 | [`terminals.html`](terminals.html) | Sleeker terminal cards; out of focus as a gradient slab, a bent screen, or real frost | Gradient slab |
+| [`customize.html`](customize.html) | The Appearance settings with ready-made looks, all options, and a live preview | One large preview; changes apply at once |
 
 Screenshots of each option are in [`screenshots/`](screenshots/), named by prototype and number.
+
+## Choices of the user
+
+- All variants of the prototypes stay available as options in the Customize page.
+- The board mascot has a "Show mascot" option. It appears on a terminal only while the board's message field is shown.
+
+Not decided yet: the build order, the contents of the ready-made looks, and if interface text size is in the first
+release. A count on 2026-12-26 found about 690 fixed font sizes in the app and no shared type scale, so that option is
+large. Code, terminal, chat and note text sizes are small to medium.
 
 Known limits that the build must respect:
 
