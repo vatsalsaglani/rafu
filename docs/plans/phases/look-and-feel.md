@@ -85,6 +85,8 @@ Branch `worktree-agent-a0a81be547bc05710`, commit `3d3423a6` (throwaway). Pictur
 - **Layers for each card:** slab 4 and no mask; bent 12 and 16 masks; frost 2 blur layers.
 - **Next:** dry run, then the full measurement (about 14 minutes) on a quiet Mac with Rafu Lightning closed.
 
+**Update, same day.** The test board runs completely (commit `f00a7866` on the same branch; 12 of 12 trial runs, 12 live terminals). A locked screen gives no valid number. The trial gives a hint only: Bent was always the slowest and used about 260 to 290 MB more than Flat; Glass slab and Real frost about 90 to 110 MB more. So the real cards must avoid a bitmap for each card, and the final measurement looks at memory first. The full measurement takes about 10 minutes (`script/spike/bench_glass.sh`); its files must move to a new branch from main, connected to the real card settings.
+
 ### Order change: the speed measurement comes last (user direction, 2026-12-26)
 
 "Keep running, finish all rounds and then we check on speed." The Mac stays locked, and a locked screen draws no frames, so
