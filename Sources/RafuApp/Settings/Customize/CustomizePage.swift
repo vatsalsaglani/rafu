@@ -11,15 +11,25 @@ struct CustomizePage<Preview: CustomizePreview>: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.undoManager) private var undoManager
-    @State private var state = CustomizePreviewState()
+    @State private var state: CustomizePreviewState
     @State private var arrangement = CustomizeArrangement.sideBySide
     @State private var showsMore: Bool
-    @State private var showsThemeSettings = false
+    @State private var showsThemeSettings: Bool
 
-    init(settings: AppearanceSettings, preview: Preview.Type, showsMore: Bool = false) {
+    /// False while another Settings pane shows.
+    private let isShown: Bool
+
+    init(
+        settings: AppearanceSettings, preview: Preview.Type, isShown: Bool = true,
+        state: CustomizePreviewState = .init(), showsMore: Bool = false,
+        showsThemeSettings: Bool = false
+    ) {
         self.settings = settings
+        self.isShown = isShown
         content = CustomizeContent(built: settings.built)
+        _state = State(initialValue: state)
         _showsMore = State(initialValue: showsMore)
+        _showsThemeSettings = State(initialValue: showsThemeSettings)
     }
 
     var body: some View {
@@ -72,11 +82,20 @@ struct CustomizePage<Preview: CustomizePreview>: View {
             ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             : AnyLayout(VStackLayout(spacing: 8))
         return layout {
-            ScrollView { options }
-                .frame(width: isBeside ? CustomizeArrangement.optionsWidth(scale: typeScale) : nil)
-                .frame(minHeight: 0, maxHeight: .infinity)
+            ScrollViewReader { proxy in
+                ScrollView { options }
+                    .onChange(of: state.picked) { _, picked in
+                        guard let picked, has(picked) else { return }
+                        guard picked == .more else { return proxy.scrollTo(picked) }
+                        showsMore = true
+                        // After the group is there.
+                        Task { proxy.scrollTo(picked, anchor: .top) }
+                    }
+            }
+            .frame(width: isBeside ? CustomizeArrangement.optionsWidth(scale: typeScale) : nil)
+            .frame(minHeight: 0, maxHeight: .infinity)
             CustomizeStage(
-                state: $state, preview: Preview(values: settings.effective, state: state)
+                settings: settings, state: $state, isShown: isShown, preview: Preview.self
             )
             .frame(height: isBeside ? nil : CustomizeArrangement.stackedPreviewHeight)
         }
@@ -86,9 +105,11 @@ struct CustomizePage<Preview: CustomizePreview>: View {
     private var options: some View {
         VStack(alignment: .leading, spacing: 5) {
             ForEach(content.groups) { group in
-                CustomizeRowGroup(title: group.group.title) {
+                let pick = CustomizePick.group(group.group)
+                CustomizeRowGroup(title: group.group.title, isMarked: state.picked == pick) {
                     ForEach(group.rows, id: \.self, content: row)
                 }
+                .id(pick)
             }
             HStack {
                 CustomizeLineButton(title: "More", isOpen: showsMore) { showsMore.toggle() }
@@ -102,7 +123,10 @@ struct CustomizePage<Preview: CustomizePreview>: View {
                 )
             }
             if showsMore {
-                CustomizeRowGroup { ForEach(content.more, id: \.self, content: row) }
+                CustomizeRowGroup(isMarked: state.picked == .more) {
+                    ForEach(content.more, id: \.self, content: row)
+                }
+                .id(CustomizePick.more)
             }
             Text(
                 "The notch mascot has its own switch in General. A look does not change your theme, text sizes or density."
@@ -114,6 +138,13 @@ struct CustomizePage<Preview: CustomizePreview>: View {
         }
         .padding(.trailing, 2)
         .padding(.bottom, 4)
+    }
+
+    private func has(_ pick: CustomizePick) -> Bool {
+        switch pick {
+        case .group(let group): content.groups.contains { $0.group == group }
+        case .more: !content.more.isEmpty
+        }
     }
 
     @ViewBuilder
@@ -136,8 +167,7 @@ struct CustomizePage<Preview: CustomizePreview>: View {
             ThemeSettingsSection()
             AIThemeGeneratorSection()
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .formStyle(CustomizeFormStyle())
     }
 
     // MARK: Changes
@@ -148,7 +178,7 @@ struct CustomizePage<Preview: CustomizePreview>: View {
     ) {
         guard action() else { return }
         show(&state)
-        if let undoManager { settings.registerUndo(in: undoManager) }
+        if let undoManager { settings.registerUndo(in: undoManager) { state.undo() } }
     }
 
     private func undo() {
@@ -188,10 +218,10 @@ private struct CustomizeLineButton: View {
 extension AppearanceSettings {
     /// Puts the last change in Edit ▸ Undo. There is one level of Undo, thus
     /// an older entry goes away.
-    func registerUndo(in manager: UndoManager) {
+    func registerUndo(in manager: UndoManager, undone: @escaping @MainActor () -> Void = {}) {
         manager.removeAllActions(withTarget: self)
         manager.registerUndo(withTarget: self) { settings in
-            MainActor.assumeIsolated { _ = settings.undo() }
+            MainActor.assumeIsolated { if settings.undo() { undone() } }
         }
         manager.setActionName("Appearance Change")
     }

@@ -16,29 +16,23 @@ struct WindowSurfaceSettingsSection: View {
     var body: some View {
         Section {
             LabeledContent("Window background") {
-                Picker("Window background", selection: $style) {
-                    ForEach(WindowSurfacePreference.Style.allCases, id: \.self) { option in
-                        Text(option.title).tag(option.rawValue)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
-                .frame(
-                    minWidth: SettingsPresentationLayout.minimumPopupWidth, alignment: .trailing)
+                CustomizeSegments(
+                    title: "Window background",
+                    segments: WindowSurfacePreference.Style.allCases.map {
+                        CustomizeSegment(id: $0.rawValue, title: $0.title)
+                    }, selection: isFrostedSelected ? "frosted" : "solid"
+                ) { style = $0 }
             }
             .help("Frosted shows the desktop, blurred, through the window frame")
             LabeledContent("Frost") {
-                Picker("Frost", selection: $frostLevel) {
-                    ForEach(WindowSurfacePreference.FrostLevel.allCases, id: \.self) { option in
-                        Text(option.title).tag(option.rawValue)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
-                .frame(
-                    minWidth: SettingsPresentationLayout.minimumPopupWidth, alignment: .trailing)
+                CustomizeSegments(
+                    title: "Frost",
+                    segments: WindowSurfacePreference.FrostLevel.allCases.map {
+                        CustomizeSegment(id: $0.rawValue, title: $0.title)
+                    },
+                    selection: (WindowSurfacePreference.FrostLevel(rawValue: frostLevel)
+                        ?? .balanced).rawValue
+                ) { frostLevel = $0 }
             }
             .disabled(!isFrostedSelected || forcedSolidReason != nil)
             .help("How much of the desktop shows through the frame")

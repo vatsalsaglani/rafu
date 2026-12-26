@@ -87,9 +87,9 @@ nonisolated extension CustomizeRow {
             case .density:
                 "The row height in lists and the space between chat messages. The text size does not change."
             case .sidebarStyle:
-                "Float: the section opens as a card beside the pill. Grow: the pill grows into the panel, one surface. Dock: the sidebar is flat, and the pill is its header row."
+                "Float: the section opens as a card beside the pill. Grow: the pill grows into the panel, one surface. Dock: the rail and the sidebar are flat, at the edge of the window."
             case .sidebarPinned:
-                "On: the editor moves aside. Off: the sidebar lies over the editor and closes when you click in the editor."
+                "On: the editor moves aside. Off: the sidebar lies over the editor and closes when you click in the editor. The pin button in the sidebar does the same."
             case .sidebarMark:
                 "The mark on the icon of the open section: a solid disc, or a tint with an accent ring."
             case .sidebarChatAgents:
@@ -99,7 +99,7 @@ nonisolated extension CustomizeRow {
             case .boardFocus:
                 "Glow: a soft edge in the colour of the agent. Spotlight: the other cards go dim. Plain: a border only."
             case .boardUnfocusedTerminals:
-                "Glass slab: light from above and an edge light, the card stays solid. Bent screen: bowed top and bottom, the text stays flat. Real frost: the card shows the board behind it."
+                "Glass slab: light from above and an edge light, the card stays solid. Flat: no light on the card."
             case .boardMessageField:
                 "Off: the board is clear, a small button brings the field back, and the mascot goes too."
             case .boardMascot:
