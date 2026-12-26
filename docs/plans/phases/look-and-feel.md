@@ -122,6 +122,16 @@ Looks: **Quiet** = dock, quiet cards, plain focus, flat, calm motion. **Rafu** =
 Icons in place of button text are not an option. The user asked for them everywhere, so they change for all users. This is
 the one visible change with all defaults.
 
+### Built: settings, motion level, icon button, Customize page (2026-12-26)
+
+- `Appearance/` has the store, the three looks, the resolver, the built list and the first-launch check. The list is empty, so nothing changes for a user yet, except the theme colour behind Settings ▸ Appearance.
+- **To add an option:** add its case to `AppearanceBuiltOptions.list` and read `AppearanceSettings.shared.effective.<value>` at the window root; hosted views get it from the environment (see the live preview result).
+- **New install:** empty settings and no Application Support folder. In doubt, today's look stays. A person who installs before the first look option is built also keeps today's look.
+- **Empty board drawing:** the option gets a third value, Plain, which is today's empty board and the default. Pocket and Thread come from a look or the user's choice. Covers stay on by default, because a note with no cover does not change.
+- **For the preview lane:** add the drag of the preview, the count of cut rows, and the ring on the changed part; Edit ▸ Undo must also update the explanation line.
+- **For the text size and motion lane:** two older endless animations do not obey the motion level yet (board edges, model picker sparkle).
+- Pictures: `docs/plans/look-and-feel/comparisons/customize-indigo.png` and `customize-khadi.png`.
+
 ## Rule for all lanes: the app looks like the prototype
 
 User direction (2026-12-26): "I want the implementation output as at is in the proto". The prototypes in
