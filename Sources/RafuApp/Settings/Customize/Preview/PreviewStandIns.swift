@@ -1,18 +1,12 @@
 import SwiftUI
 
-extension EnvironmentValues {
-    /// The look of the preview, for the stand-ins of the editor and a terminal.
-    @Entry var previewValues = AppearanceValues()
-}
-
 /// The editor font at the size in effect. `points` nil: the size of the theme.
 private struct PreviewCodeFont {
     let font: NSFont
     let lineSpacing: CGFloat
 
-    init(theme: RafuTheme, points: Double?, lineHeight: CGFloat) {
-        let own = theme.resolvedEditorFont()
-        font = points.flatMap { NSFont(descriptor: own.fontDescriptor, size: $0) } ?? own
+    init(_ font: NSFont, lineHeight: CGFloat) {
+        self.font = font
         let natural = ceil(font.ascender) + ceil(-font.descender) + font.leading
         lineSpacing = max(0, (font.pointSize * lineHeight - natural).rounded())
     }
@@ -33,12 +27,10 @@ struct PreviewTerminalText: View {
     let lines: [[Part]]
     var hasCursor = false
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.previewValues) private var appearance
 
     var body: some View {
         let code = PreviewCodeFont(
-            theme: theme, points: appearance.terminalFontSize ?? appearance.codeFontSize,
-            lineHeight: 1.45)
+            WorkspaceTerminalController.terminalFont(for: theme), lineHeight: 1.45)
         VStack(alignment: .leading, spacing: code.lineSpacing) {
             ForEach(lines.indices, id: \.self) { index in
                 HStack(spacing: 0) {
@@ -118,13 +110,11 @@ struct PreviewApprovalText: View {
 /// Stands in for the live editor: sample code with the app's own highlighter.
 struct PreviewEditorText: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.previewValues) private var appearance
     @State private var lines: [AttributedString] = []
 
     var body: some View {
         let code = PreviewCodeFont(
-            theme: theme, points: appearance.codeFontSize,
-            lineHeight: theme.editorLineHeightMultiple)
+            theme.resolvedEditorFont(), lineHeight: theme.editorLineHeightMultiple)
         let size = code.font.pointSize
         VStack(alignment: .leading, spacing: 0) {
             ForEach(lines.indices, id: \.self) { index in

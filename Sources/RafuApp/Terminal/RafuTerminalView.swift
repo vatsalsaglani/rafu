@@ -27,6 +27,38 @@ final class RafuTerminalView: LocalProcessTerminalView {
         TerminalNewlineMonitor.removeRegistration(for: self)
     }
 
+    // MARK: Font
+
+    /// Sets a new font with one resize of the grid. An equal font does
+    /// nothing, because SwiftTerm clears the selection on each write.
+    ///
+    /// SwiftTerm's `font` setter also resizes the grid when the view has a
+    /// size: it counts the columns below the scroller too, so the next layout
+    /// resizes again, and it sends a soft reset, which drops the modes that a
+    /// running program set. With no size the setter only measures the cells,
+    /// and the frame change does the one correct resize.
+    func changeFont(to next: NSFont) {
+        guard font != next else { return }
+        let size = frame.size
+        guard size.width > 0, size.height > 0 else {
+            font = next
+            return
+        }
+        let position = canScroll ? scrollPosition : 1
+        let top = getTerminal().getTopVisibleRow()
+        let lines = Double(top) / max(position, .ulpOfOne) + Double(getTerminal().rows)
+        setFrameSize(.zero)
+        font = next
+        setFrameSize(size)
+        guard position < 1 else { return }
+        // The user reads older output. The number of lines changes when long
+        // lines wrap at another column.
+        scroll(toPosition: 1)
+        let last = getTerminal().getTopVisibleRow()
+        let newLines = Double(last + getTerminal().rows)
+        scrollTo(row: top == 0 ? 0 : Int((Double(top) * newLines / lines).rounded()))
+    }
+
     // MARK: Frosted margin
 
     /// Frosted deck only (ADR 0038). SwiftTerm paints whole rows, so the

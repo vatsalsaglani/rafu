@@ -10,13 +10,15 @@ import SwiftUI
 /// `Markdown` view, so every top-level block style here has zero outer margin.
 struct RafuNoteMarkdownStyling: ViewModifier {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTextSizes) private var sizes
 
     func body(content: Content) -> some View {
+        let reading = sizes.reading
         content
             .markdownTheme(.basic)
             .markdownTextStyle {
                 FontFamily(.system(.serif))
-                FontSize(14)
+                FontSize(reading.size(14))
                 ForegroundColor(theme.palette.textPrimary)
             }
             .markdownTextStyle(\.code) {
@@ -41,7 +43,7 @@ struct RafuNoteMarkdownStyling: ViewModifier {
                     .markdownMargin(top: 0, bottom: 6)
                     .markdownTextStyle {
                         FontWeight(.semibold)
-                        FontSize(20)
+                        FontSize(reading.size(20))
                     }
             }
             .markdownBlockStyle(\.heading2) { configuration in
@@ -51,7 +53,7 @@ struct RafuNoteMarkdownStyling: ViewModifier {
                     .markdownMargin(top: 0, bottom: 6)
                     .markdownTextStyle {
                         FontWeight(.semibold)
-                        FontSize(17)
+                        FontSize(reading.size(17))
                     }
             }
             .markdownBlockStyle(\.heading3) { configuration in
@@ -62,7 +64,7 @@ struct RafuNoteMarkdownStyling: ViewModifier {
                     .markdownTextStyle {
                         FontFamily(.system())
                         FontWeight(.semibold)
-                        FontSize(14)
+                        FontSize(reading.size(14))
                     }
             }
             .markdownBlockStyle(\.blockquote) { configuration in
@@ -88,16 +90,16 @@ struct RafuNoteMarkdownStyling: ViewModifier {
             }
             .markdownBlockStyle(\.bulletedListMarker) { _ in
                 Text("•")
-                    .font(.rafu(14, design: .serif))
+                    .font(.rafuReading(14, design: .serif))
                     .foregroundStyle(theme.palette.textSecondary)
-                    .frame(width: 18, alignment: .leading)
+                    .frame(width: reading.size(18), alignment: .leading)
             }
             .markdownBlockStyle(\.numberedListMarker) { configuration in
                 Text("\(configuration.itemNumber).")
-                    .font(.rafu(14, design: .serif))
+                    .font(.rafuReading(14, design: .serif))
                     .monospacedDigit()
                     .foregroundStyle(theme.palette.textSecondary)
-                    .frame(minWidth: 18, alignment: .leading)
+                    .frame(minWidth: reading.size(18), alignment: .leading)
                     .padding(.trailing, 2)
             }
             .markdownBlockStyle(\.taskListMarker) { configuration in
@@ -185,10 +187,12 @@ struct CanvasNoteTaskCheckbox: View {
     let isCompleted: Bool
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTextSizes) private var sizes
     @Environment(\.canvasNoteTasks) private var context
     @State private var identity = UUID()
 
     var body: some View {
+        let side = sizes.reading.size(12)
         ZStack {
             RoundedRectangle(cornerRadius: 3)
                 .fill(isCompleted ? theme.palette.accent : Color.clear)
@@ -197,12 +201,12 @@ struct CanvasNoteTaskCheckbox: View {
                     isCompleted ? theme.palette.accent : theme.palette.textMuted, lineWidth: 1)
             if isCompleted {
                 Image(systemName: "checkmark")
-                    .font(.rafu(8, weight: .bold))
+                    .font(.rafuReading(8, weight: .bold))
                     .foregroundStyle(theme.palette.onAccent)
             }
         }
-        .frame(width: 12, height: 12)
-        .frame(width: 18, height: 18, alignment: .leading)
+        .frame(width: side, height: side)
+        .frame(width: side * 1.5, height: side * 1.5, alignment: .leading)
         .contentShape(.rect)
         .alignmentGuide(.firstTextBaseline) { dimensions in dimensions[.bottom] - 3 }
         .onGeometryChange(for: CGRect.self) { proxy in
@@ -234,6 +238,7 @@ struct CanvasNoteCodeBlock: View {
     let configuration: CodeBlockConfiguration
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTextSizes) private var sizes
     @State private var isHovering = false
 
     private var language: String? {
@@ -248,7 +253,7 @@ struct CanvasNoteCodeBlock: View {
                 .markdownTextStyle {
                     FontFamily(.system())
                     FontFamilyVariant(.monospaced)
-                    FontSize(12)
+                    FontSize(sizes.reading.size(12))
                 }
                 .padding(10)
                 .padding(.top, language == nil ? 0 : 10)

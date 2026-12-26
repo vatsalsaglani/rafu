@@ -21,8 +21,12 @@ struct ChatMessageField: NSViewRepresentable {
     /// Files are over the field while the user writes in it.
     let dropChanged: (Bool) -> Void
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTextSizes) private var sizes
 
-    static let font = NSFont.systemFont(ofSize: 14)
+    /// The same size as the messages above the field.
+    static func font(_ size: AppearanceReadingTextSize) -> NSFont {
+        .systemFont(ofSize: size.points)
+    }
     static let lineLimit = 8
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -31,7 +35,7 @@ struct ChatMessageField: NSViewRepresentable {
         let field = ChatMessageTextField()
         field.delegate = context.coordinator
         field.coordinator = context.coordinator
-        field.font = Self.font
+        field.font = Self.font(sizes.reading)
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -48,11 +52,13 @@ struct ChatMessageField: NSViewRepresentable {
     func updateNSView(_ field: ChatMessageTextField, context: Context) {
         context.coordinator.parent = self
         handle.field = field
+        let font = Self.font(sizes.reading)
+        if field.font != font { field.setFont(font) }
         let color = NSColor(theme.palette.textPrimary)
         if field.textColor != color { field.textColor = color }
         let placeholder = NSAttributedString(
             string: prompt,
-            attributes: [.font: Self.font, .foregroundColor: NSColor(theme.palette.textMuted)])
+            attributes: [.font: font, .foregroundColor: NSColor(theme.palette.textMuted)])
         if field.placeholderAttributedString != placeholder {
             field.placeholderAttributedString = placeholder
         }
@@ -63,18 +69,21 @@ struct ChatMessageField: NSViewRepresentable {
         _ proposal: ProposedViewSize, nsView field: ChatMessageTextField, context: Context
     ) -> CGSize? {
         let width = proposal.width.map { $0.isFinite ? max($0, 0) : 400 } ?? 400
-        return CGSize(width: width, height: Self.height(of: text, width: width))
+        return CGSize(
+            width: width, height: Self.height(of: text, width: width, size: sizes.reading))
     }
 
     private static let ruler: NSTextFieldCell = {
         let cell = NSTextFieldCell(textCell: "")
-        cell.font = font
         cell.wraps = true
         cell.lineBreakMode = .byWordWrapping
         return cell
     }()
 
-    static func height(of text: String, width: CGFloat) -> CGFloat {
+    static func height(
+        of text: String, width: CGFloat, size: AppearanceReadingTextSize = .standard
+    ) -> CGFloat {
+        ruler.font = font(size)
         func height(_ text: String) -> CGFloat {
             ruler.stringValue = text
             // The cell keeps 2 pt at each side of its text, and SwiftUI makes the
@@ -164,6 +173,16 @@ final class ChatMessageTextField: NSTextField {
     override class var cellClass: AnyClass? {
         get { ChatMessageFieldCell.self }
         set {}
+    }
+
+    /// Keeps the selection and the undo steps of a text that the user writes.
+    fileprivate func setFont(_ font: NSFont) {
+        let editor = currentEditor() as? NSTextView
+        let selection = editor?.selectedRanges
+        self.font = font
+        guard let editor else { return }
+        if editor.font != font { editor.font = font }
+        if let selection, editor.selectedRanges != selection { editor.selectedRanges = selection }
     }
 
     override func becomeFirstResponder() -> Bool {

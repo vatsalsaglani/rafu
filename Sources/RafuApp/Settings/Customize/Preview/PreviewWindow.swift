@@ -162,7 +162,6 @@ struct PreviewWindow: View {
         // No loop runs in the preview.
         .environment(\.rafuMotionAllowed, false)
         .environment(\.rafuMotionLevel, values.motion)
-        .environment(\.previewValues, values)
         .environment(\.rafuSidebar, WorkbenchSidebarAppearance(values))
         .environment(
             \.workbenchWidestSidebar,
@@ -179,6 +178,9 @@ struct PreviewWindow: View {
         .defaultAppStorage(sample.defaults)
         .rafuTypeScope(values.interfaceTextSize.scale)
         .rafuTheme(input.theme)
+        // Outside the theme, which takes the code and terminal sizes from here.
+        .environment(\.rafuTextSizes, RafuTextSizes(values))
+        .rafuStopsAnimations(values.motion == .off)
         .environment(\.colorScheme, input.theme.colorScheme)
     }
 

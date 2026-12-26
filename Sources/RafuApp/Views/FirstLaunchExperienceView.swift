@@ -20,7 +20,7 @@ struct FirstLaunchExperienceView: View {
     let session: WorkspaceSession
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.rafuTheme) private var theme

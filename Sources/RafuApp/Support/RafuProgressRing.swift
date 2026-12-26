@@ -26,7 +26,7 @@ struct RafuProgressRing: View {
     let size: CGFloat
     let lineWidth: CGFloat
     let gap: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
 
     init(arcs: [Arc], size: CGFloat, lineWidth: CGFloat, gap: CGFloat) {

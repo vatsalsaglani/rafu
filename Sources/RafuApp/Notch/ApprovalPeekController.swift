@@ -430,7 +430,7 @@ final class ApprovalPeekController: NSObject {
     private func resetScroll(animated: Bool) {
         scrollRaw = 0
         guard scrollOffset != 0 else { return }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         if animated && !reduceMotion {
             withAnimation(.spring(duration: 0.25)) { scrollOffset = 0 }
         } else {
@@ -501,7 +501,7 @@ final class ApprovalPeekController: NSObject {
             hidePanel()
             return
         }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         if isShowing, let panel {
             if panel.frame != frames.panel { panel.setFrame(frames.panel, display: true) }
             panel.clickThroughRegions = ApprovalPeekGeometry.clickThroughRegions(
@@ -564,7 +564,7 @@ final class ApprovalPeekController: NSObject {
         if panel.isKeyWindow { panel.resignKey() }
         scrollTracking = false
         scrollOffset = 0
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         NSAnimationContext.runAnimationGroup(
             { context in
                 context.duration = reduceMotion ? 0.01 : 0.18

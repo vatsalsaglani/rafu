@@ -373,7 +373,9 @@ struct CanvasEdgeLayer: View {
 
 private struct CanvasEdgeView: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
+    @Environment(\.rafuMotionLevel) private var motionLevel
+    @Environment(\.rafuMotionAllowed) private var motionAllowed
     let display: CanvasEdgeDisplay
     let board: CanvasBoardState
     let tier: CanvasEdgeZoomTier
@@ -445,8 +447,8 @@ private struct CanvasEdgeView: View {
             ).post()
         }
         .onChange(of: activity.serial) { _, _ in
-            guard reduceMotion, display.isMessageLink else { return }
-            // Reduce Motion: no travelling dot; the badge border brightens 0 -> 1 -> 0 in 300 ms.
+            guard reduceMotion, motionLevel != .off, display.isMessageLink else { return }
+            // Calm: no travelling dot; the badge border brightens 0 -> 1 -> 0 in 300 ms.
             withAnimation(.easeOut(duration: 0.15), completionCriteria: .logicallyComplete) {
                 pulse = 1
             } completion: {
@@ -485,7 +487,7 @@ private struct CanvasEdgeView: View {
     @ViewBuilder
     private func dot(activity: CanvasLinkActivity) -> some View {
         let travel = RafuMotion.messageTravel
-        if !reduceMotion, display.isMessageLink,
+        if motionAllowed, !reduceMotion, display.isMessageLink,
             activity.isDotActive(at: Date(), travel: travel)
         {
             let curve = display.route.curve

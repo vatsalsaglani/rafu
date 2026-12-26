@@ -29,7 +29,7 @@ nonisolated enum AgentControlPresentation {
 struct CanvasAgentControlItem: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuWindowSurface) private var windowSurface
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     let board: CanvasBoardState
     @State private var isPresented = false
     /// Bumped when the waiting count grows; one cross-fade per bump.

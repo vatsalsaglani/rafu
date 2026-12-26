@@ -37,7 +37,7 @@ struct ChatPeerRow: View {
                 }
             }
             Text(message.text)
-                .font(.rafu(13.5))
+                .font(.rafuReading(13.5, body: 13.5))
                 .lineSpacing(3)
                 .foregroundStyle(theme.palette.textPrimary)
                 .textSelection(.enabled)

@@ -1778,10 +1778,9 @@ final class NotchCompanionModel: NSObject {
     /// changes) is a passive content/geometry refresh of whatever state is
     /// already showing and stays instant, matching
     /// `NotchHUDController.reposition(animated:)`'s own `animated: false` at
-    /// its passive call site. `NSWorkspace.shared
-    /// .accessibilityDisplayShouldReduceMotion` is the same AppKit-level
+    /// its passive call site. `RafuMotionLevel.isReduced` is the same
     /// signal `NotchHUDController` already reads (not the SwiftUI
-    /// `\.accessibilityReduceMotion` environment key, which has no
+    /// `\.rafuReduceMotion` environment key, which has no
     /// environment to live in for a window-frame resize happening outside
     /// any view's `body`).
     private func reposition(animated: Bool = false) {
@@ -1789,7 +1788,7 @@ final class NotchCompanionModel: NSObject {
         if let resting = NotchCompanionGeometry.restingFrame(for: metrics, allowsPill: allowsPill) {
             updateStripMetrics(metrics, restingFrame: resting)
         }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         let shouldAnimate = animated && !reduceMotion
         if isPanelOpen {
             let frame = NotchCompanionGeometry.peekPanelFrame(

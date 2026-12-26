@@ -400,7 +400,7 @@ struct CompanionUpNextSectionView: View {
 struct CompanionNowPlayingSectionView: View {
     let model: NotchCompanionModel
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
 
     private var player: NotchNowPlaying { model.nowPlaying }

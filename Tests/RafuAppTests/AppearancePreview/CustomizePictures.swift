@@ -103,6 +103,33 @@ struct CustomizePictures {
             Shot(
                 name: "built", scene: .editor, showsMore: true, built: AppearanceBuiltOptions.list
             ),
+            Shot(
+                name: "code-small", row: .option(.codeFontSize),
+                changes: [(.codeFontSize, .points(11))]),
+            Shot(
+                name: "code-large", row: .option(.codeFontSize),
+                changes: [(.codeFontSize, .points(20))]),
+            Shot(
+                name: "term-small", row: .option(.terminalFontSize),
+                changes: [(.terminalFontSize, .points(11))]),
+            Shot(
+                name: "term-large", row: .option(.terminalFontSize),
+                changes: [(.terminalFontSize, .points(20))]),
+            Shot(
+                name: "read-small", row: .option(.readingTextSize),
+                changes: [(.readingTextSize, .text("small"))]),
+            Shot(
+                name: "read-large", row: .option(.readingTextSize),
+                changes: [(.readingTextSize, .text("large"))]),
+            Shot(
+                name: "motion-row-calm", row: .option(.motion), changes: [(.motion, .text("calm"))]),
+            Shot(name: "motion-row-off", row: .option(.motion), changes: [(.motion, .text("off"))]),
+            Shot(
+                name: "note-small", scene: .note, zoom: .actualSize,
+                changes: [(.readingTextSize, .text("small"))]),
+            Shot(
+                name: "note-large", scene: .note, zoom: .actualSize,
+                changes: [(.readingTextSize, .text("large"))]),
             Shot(name: "more", showsMore: true, isAtEnd: true),
             Shot(name: "some-options", row: .option(.density), built: [.density, .motion]),
             Shot(name: "theme-settings", showsThemeSettings: true),

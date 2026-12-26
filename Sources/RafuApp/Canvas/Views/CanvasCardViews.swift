@@ -11,7 +11,7 @@ struct CanvasCardShell: View {
     @Environment(\.rafuMotionLevel) private var motionLevel
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.canvasPresentationID) private var presentationID
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.rafuWindowSurface) private var windowSurface
     @Environment(CanvasInteractionState.self) private var interaction

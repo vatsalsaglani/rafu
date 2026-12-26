@@ -11,7 +11,7 @@ extension EnvironmentValues {
 
 struct WorkspaceCanvasView: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(VoiceCompanionModel.self) private var voiceCompanion: VoiceCompanionModel?
     let board: CanvasBoardState

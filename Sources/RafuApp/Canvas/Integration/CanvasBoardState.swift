@@ -365,7 +365,7 @@ final class CanvasBoardState: Identifiable {
         }
         let card = CanvasCard(title: title, rect: rect, content: content)
         if animated, creationIsAnimated {
-            let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            let reduceMotion = RafuMotionLevel.isReduced
             try withAnimation(
                 RafuMotion.resolve(
                     RafuMotion.nodeCreate, reduceMotion: reduceMotion,
@@ -419,7 +419,7 @@ final class CanvasBoardState: Identifiable {
         let removing = selection
         let removingLinks = marqueeConnectionIDs
         leaveContent()
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         try withAnimation(
             RafuMotion.resolve(
                 RafuMotion.nodeRemove, reduceMotion: reduceMotion, reduced: RafuMotion.reducedFade)
@@ -582,7 +582,7 @@ final class CanvasBoardState: Identifiable {
         let placed = CanvasClusterLayout.clustered(
             nodes: nodes, edges: document.connections.map { ($0.from, $0.to) },
             attention: scores.seconds, lastFocused: scores.lastFocused, targetAspect: aspect)
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         try withAnimation(RafuMotion.resolve(RafuMotion.zoomToFit, reduceMotion: reduceMotion)) {
             try edit { value in
                 for index in value.cards.indices {
