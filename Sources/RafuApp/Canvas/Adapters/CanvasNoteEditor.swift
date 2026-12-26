@@ -30,6 +30,8 @@ final class CanvasNoteModel {
     /// Text of the first heading, if the note has one.
     private(set) var derivedTitle: String?
     private(set) var isEmpty = true
+    /// The emoji at the start of the title.
+    private(set) var titleIcon: String?
     /// First paragraph, plain text, at most 240 characters.
     private(set) var excerpt: String?
     /// Bumped each time Read mode must rebuild its rendering from the buffer.
@@ -104,12 +106,18 @@ final class CanvasNoteModel {
     func refreshSummary() {
         guard let buffer else { return }
         refreshIsEmpty()
+        refreshTitleIcon()
         let summary = CanvasNoteMarkdown.summary(of: buffer.textView.string)
         if tasksDone != summary.tasksDone { tasksDone = summary.tasksDone }
         if tasksTotal != summary.tasksTotal { tasksTotal = summary.tasksTotal }
         if derivedTitle != summary.title { derivedTitle = summary.title }
         let short = summary.excerpt.map { String($0.prefix(240)) }
         if excerpt != short { excerpt = short }
+    }
+
+    func refreshTitleIcon() {
+        let found = buffer.flatMap { CanvasNoteTitleIcon.find(inNote: $0.textView.string) }
+        if titleIcon != found { titleIcon = found }
     }
 
     func refreshIsEmpty() {
@@ -148,6 +156,13 @@ struct CanvasNoteEditStyle: Equatable {
     var chip: NSColor
     var highlight: NSColor
     var callouts: [CanvasNoteCallout: NSColor]
+    var accent: NSColor
+    var onAccent: NSColor
+    var violet: NSColor
+    var border: NSColor
+    var borderStrong: NSColor
+    var elevated: NSColor
+    var background: NSColor
 
     init(palette: RafuThemePalette, layout: CanvasNoteLayout) {
         self.layout = layout
@@ -155,6 +170,13 @@ struct CanvasNoteEditStyle: Equatable {
         secondary = NSColor(palette.textSecondary)
         muted = NSColor(palette.textMuted)
         chip = NSColor(palette.chipBackground)
+        accent = NSColor(palette.accent)
+        onAccent = NSColor(palette.onAccent)
+        violet = NSColor(palette.violet)
+        border = NSColor(palette.borderSubtle)
+        borderStrong = NSColor(palette.borderStrong)
+        elevated = NSColor(palette.elevatedBackground)
+        background = NSColor(palette.editorBackground)
         let colors = CanvasNoteColors(palette: palette)
         info = NSColor(colors.link)
         highlight = NSColor(colors.highlight)
@@ -246,6 +268,21 @@ struct CanvasNoteEditStyle: Equatable {
 
 /// Live note text belongs to TextKit, never to observable SwiftUI state.
 final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
+    /// One for each time that the note is in memory.
+    let id = UUID()
+    /// The note leaves memory with its Undo steps: its id and its last text.
+    var closed: ((UUID, String) -> Void)?
+    /// The pictures of the text, for both modes.
+    let pictures = CanvasNotePictureImages()
+    /// What agents changed, and what waits for the user.
+    private(set) lazy var agentChanges = CanvasNoteAgentChanges(buffer: self)
+    /// Where Read mode drew its rows, for a drop.
+    let rowFrames = CanvasNoteRowFrames()
+    /// The drawing of Edit mode. It never changes the text.
+    private(set) var live: CanvasNoteLiveDrawing?
+    /// Set before `apply(style:)`.
+    var hidesSigns = false
+    private var compositionWaits: [CheckedContinuation<Void, Never>] = []
     let scrollView = NSScrollView()
     let textView = CanvasNoteTextView(usingTextLayoutManager: true)
     let model = CanvasNoteModel()
@@ -296,6 +333,8 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         scrollView.hasVerticalScroller = true
         scrollView.documentView = textView
         textView.tools = tools
+        pictures.changed = { [weak self] in self?.live?.drawPicturesAgain() }
+        rememberPictures()
         model.buffer = self
         model.refreshSummary()
     }
@@ -320,6 +359,7 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         let touched = NSRange(
             location: affectedCharRange.location, length: replacementString.utf16.count)
         pendingEdit = pendingEdit.map { NSUnionRange($0, touched) } ?? touched
+        if replacementString.contains(CanvasNotePictureFiles.folder) { hasNewPicture = true }
         let isTyping = !isReplacing && !undoOwner.isUndoing && !undoOwner.isRedoing
         typedText = isTyping ? replacementString : nil
         return true
@@ -328,15 +368,36 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     func textDidChange(_ notification: Notification) {
         revision &+= 1
         restyleAfterEdit()
+        live?.textDidChange()
+        if hasNewPicture { rememberPictures() }
+        agentChanges.textChanged(isUndo: undoOwner.isUndoing)
         model.refreshIsEmpty()
         model.scheduleSummaryRefresh()
         tools.textChanged()
         if let typedText, model.isEditing { tools.typed(typedText) }
         typedText = nil
         edited?()
+        endCompositionWaits()
     }
 
-    func textViewDidChangeSelection(_ notification: Notification) { tools.selectionChanged() }
+    func textViewDidChangeSelection(_ notification: Notification) {
+        live?.refresh()
+        tools.selectionChanged()
+        endCompositionWaits()
+    }
+
+    /// Waits until the input method gives its text to the note.
+    func compositionEnds() async {
+        guard textView.hasMarkedText() else { return }
+        await withCheckedContinuation { compositionWaits.append($0) }
+    }
+
+    private func endCompositionWaits() {
+        guard !compositionWaits.isEmpty, !textView.hasMarkedText() else { return }
+        let waits = compositionWaits
+        compositionWaits = []
+        for wait in waits { wait.resume() }
+    }
 
     func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         // Return in a list starts the next item. Without a list it is a line.
@@ -393,6 +454,87 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         return replace(
             result.range, with: result.replacement, selecting: result.selection,
             actionName: actionName)
+    }
+
+    /// Runs `body` as an Undo step of its own, also when the user typed in the
+    /// same turn of the run loop.
+    func asOneStep(_ body: () -> Bool) -> Bool {
+        textView.breakUndoCoalescing()
+        while undoOwner.groupingLevel > 0 { undoOwner.endUndoGrouping() }
+        undoOwner.groupsByEvent = false
+        undoOwner.beginUndoGrouping()
+        defer {
+            textView.breakUndoCoalescing()
+            undoOwner.endUndoGrouping()
+            undoOwner.groupsByEvent = true
+        }
+        return body()
+    }
+
+    // MARK: Pictures
+
+    private var hasNewPicture = false
+
+    private func rememberPictures() {
+        hasNewPicture = false
+        CanvasNotePictureFiles.shared.noteHas(
+            CanvasNotePictureEdits.paths(
+                in: textView.string, folder: CanvasNotePictureFiles.folder), note: id)
+    }
+
+    /// One Undo step for all of them. False: the note would be too large.
+    func insert(_ pictures: [CanvasNotePicture], at place: CanvasNotePictureEdits.Place) -> Bool {
+        let made = apply(
+            CanvasNotePictureEdits.insert(pictures, at: place, in: textView.string),
+            actionName: pictures.count == 1 ? "Insert Image" : "Insert Images", beeps: false)
+        if made {
+            self.pictures.fresh = Set(pictures.map(\.path))
+            if !model.isEditing { model.invalidateReadView() }
+        }
+        return made
+    }
+
+    /// The offset between two blocks that is nearest to a point on the screen.
+    /// Nil when the note is not on the screen.
+    func dropOffset(at screenPoint: NSPoint) -> Int? { dropPlace(at: screenPoint)?.offset }
+
+    /// Shows where the picture lands. Nil hides the line.
+    func showDropLine(at screenPoint: NSPoint?) {
+        let y = screenPoint.flatMap { dropPlace(at: $0)?.y }
+        tools.showDropLine(model.isEditing ? y : nil)
+        let line = model.isEditing ? nil : y
+        if rowFrames.dropLine != line { rowFrames.dropLine = line }
+    }
+
+    private func dropPlace(at screenPoint: NSPoint) -> (offset: Int, y: CGFloat)? {
+        let outline = CanvasNoteOutline(textView.string)
+        let family = outline.blocks.indices.filter { outline.blocks[$0].parent == nil }
+        let frames: [CGRect?]
+        let y: CGFloat
+        if model.isEditing, let window = textView.window {
+            y = textView.convert(window.convertPoint(fromScreen: screenPoint), from: nil).y
+            frames = family.map { textView.frame(of: outline.blocks[$0].range) }
+        } else if let anchor = rowFrames.anchor, let window = anchor.window {
+            y = anchor.convert(window.convertPoint(fromScreen: screenPoint), from: nil).y
+            frames = family.map { rowFrames.rows[$0] }
+        } else {
+            return nil
+        }
+        // Rows out of view have no frame.
+        let shown = family.indices.filter { frames[$0] != nil }
+        guard let first = shown.first, let last = shown.last else { return nil }
+        let gap =
+            first
+            + CanvasNoteDrop.gap(
+                at: y,
+                frames: shown.map {
+                    let frame = frames[$0] ?? .zero
+                    return frame.minY...max(frame.minY, frame.maxY)
+                })
+        if gap <= last {
+            return (outline.blocks[family[gap]].range.location, frames[gap]?.minY ?? 0)
+        }
+        return (NSMaxRange(outline.blocks[family[last]].range), frames[last]?.maxY ?? 0)
     }
 
     /// Starts an empty note with a block.
@@ -524,6 +666,7 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     // MARK: Styling
 
     func apply(style newStyle: CanvasNoteEditStyle) {
+        defer { draw(newStyle) }
         guard newStyle != style else { return }
         // A new text size keeps the paragraph at the top. The selection and
         // the undo steps stay, because only attributes change.
@@ -536,6 +679,19 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         textView.typingAttributes = newStyle.baseAttributes
         fenceSignature = CanvasNoteSyntax.fenceSignature(of: textView.string)
         restyle(range: nil)
+    }
+
+    /// Makes or changes the drawing. The styles of the text come first.
+    private func draw(_ style: CanvasNoteEditStyle) {
+        if let live {
+            live.update(style: style, hidesSigns: hidesSigns)
+        } else {
+            let made = CanvasNoteLiveDrawing(
+                textView: textView, style: style, hidesSigns: hidesSigns)
+            made.picture = { [weak self] in self?.pictures.image(for: $0, isNeeded: true) }
+            live = made
+            textView.live = made
+        }
     }
 
     private func restyleAfterEdit() {
@@ -660,6 +816,9 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         textView.delegate = nil
         undoOwner.removeAllActions()
+        for wait in compositionWaits { wait.resume() }
+        agentChanges.closeAll()
+        closed?(id, textView.string)
     }
 }
 
@@ -673,6 +832,8 @@ struct CanvasNoteEditor: NSViewRepresentable {
     let presentationID: UUID?
     let isCurrentPresentation: Bool
     let layout: CanvasNoteLayout
+    let header: CanvasNoteHeaderLook
+    let headerActions: CanvasNoteHeaderActions
 
     func makeNSView(context: Context) -> NativeContentMount { NativeContentMount() }
     func updateNSView(_ view: NativeContentMount, context: Context) {
@@ -684,8 +845,17 @@ struct CanvasNoteEditor: NSViewRepresentable {
             return
         }
         view.mount(buffer.scrollView)
-        buffer.apply(style: CanvasNoteEditStyle(palette: theme.palette, layout: layout))
         buffer.tools.theme = theme
+        buffer.hidesSigns = context.environment.canvasNoteLiveMarkdown
+        buffer.textView.headerHeight = header.space
+        buffer.apply(style: CanvasNoteEditStyle(palette: theme.palette, layout: layout))
+        buffer.live?.hidesTitleIcon = header.showsIcon
+        buffer.textView.showHeader(
+            header.space > 0
+                ? AnyView(
+                    CanvasNoteHeader(look: header, layout: layout, actions: headerActions)
+                        .rafuTheme(theme).rafuMotionScope())
+                : nil)
         buffer.tools.showsFormatBar = context.environment.canvasNoteFormatBar
         // A note being edited is editor-like content: opaque, or clear over
         // the card's own fill when "Frost the editor and terminals" is on.

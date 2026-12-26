@@ -1,10 +1,42 @@
 import AppKit
+import SwiftUI
 
 /// The text view of a note. It gives the text the space of `CanvasNoteLayout`
 /// and tells `CanvasNoteTools` where the pointer is. The text itself, its
 /// undo steps and its styles belong to `CanvasNoteBuffer`.
 final class CanvasNoteTextView: NSTextView {
     weak var tools: CanvasNoteTools?
+    weak var live: CanvasNoteLiveDrawing?
+    /// Pictures from the pasteboard. Nil: this note takes none.
+    var addPictures: ((CanvasNotePasteboard.Content) -> Void)?
+    private var header: NSHostingView<AnyView>?
+
+    /// The cover and the icon above the text.
+    var headerHeight: CGFloat = 0 {
+        didSet { if headerHeight != oldValue { fitContainer() } }
+    }
+
+    func showHeader(_ content: AnyView?) {
+        guard let content else {
+            header?.removeFromSuperview()
+            header = nil
+            return
+        }
+        if let header {
+            header.rootView = content
+        } else {
+            let made = NSHostingView(rootView: content)
+            made.sizingOptions = []
+            addSubview(made)
+            header = made
+        }
+        placeHeader()
+    }
+
+    private func placeHeader() {
+        header?.frame = NSRect(
+            x: 0, y: 0, width: frame.width, height: headerHeight + noteLayout.top)
+    }
 
     var noteLayout = CanvasNoteLayout(.card) {
         didSet { if noteLayout != oldValue { fitContainer() } }
@@ -15,16 +47,29 @@ final class CanvasNoteTextView: NSTextView {
     }
 
     override var textContainerOrigin: NSPoint {
-        NSPoint(x: sideSpace + noteLayout.leading, y: noteLayout.top)
+        NSPoint(x: sideSpace + noteLayout.leading, y: noteLayout.top + headerHeight)
     }
 
     /// The text container has its own width: the space at the left has the
     /// block handle, and the text stays at most 720 points wide.
     func fitContainer() {
-        textContainerInset = NSSize(width: 0, height: (noteLayout.top + noteLayout.bottom) / 2)
+        textContainerInset = NSSize(
+            width: 0, height: (noteLayout.top + headerHeight + noteLayout.bottom) / 2)
         let width = frame.width - 2 * sideSpace - noteLayout.leading - noteLayout.trailing
         let size = NSSize(width: max(20, width), height: .greatestFiniteMagnitude)
-        if textContainer?.size != size { textContainer?.size = size }
+        if textContainer?.size != size {
+            let isOtherWidth = textContainer?.size.width != size.width
+            textContainer?.size = size
+            if isOtherWidth { live?.drawPicturesAgain() }
+        }
+        placeHeader()
+    }
+
+    /// The last check before the lines are drawn. It also covers scrolling.
+    override func layout() {
+        super.layout()
+        if live?.checkVisibleLines() == true { super.layout() }
+        tools?.placeWidgets()
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -111,8 +156,117 @@ final class CanvasNoteTextView: NSTextView {
 
     /// `super` returns when the button goes up, so the selection is complete.
     override func mouseDown(with event: NSEvent) {
+        if tools?.click(at: convert(event.locationInWindow, from: nil)) == true { return }
+        live?.isFrozen = true
         super.mouseDown(with: event)
+        live?.isFrozen = false
+        live?.refresh()
         tools?.refreshBar()
+    }
+
+    // MARK: Pictures
+
+    override func paste(_ sender: Any?) {
+        guard !hasMarkedText(), isEditable, let addPictures,
+            let pictures = CanvasNotePasteboard.pictures(.general)
+        else {
+            isPasting = true
+            super.paste(sender)
+            isPasting = false
+            return
+        }
+        addPictures(pictures)
+    }
+
+    private var takesPicture: Bool {
+        isEditable && !hasMarkedText() && addPictures != nil
+            && CanvasNotePasteboard.decision(.general) != .defaultPaste
+    }
+
+    /// A text view turns Paste off when the pasteboard has only a picture.
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        item.action == #selector(paste(_:)) && takesPicture
+            || super.validateUserInterfaceItem(item)
+    }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem.action == #selector(paste(_:)) && takesPicture || super.validateMenuItem(menuItem)
+    }
+
+    // MARK: Accessibility
+
+    private(set) var isPasting = false
+
+    /// Live Markdown gives a silent sign for each hidden character. A client
+    /// that writes the text back gets the source in place of those signs, so
+    /// no such sign comes into the note.
+    private func restored(_ value: Any?, in range: NSRange) -> Any? {
+        guard let live else { return value }
+        return switch value {
+        case let text as String: live.restored(text, in: range)
+        case let text as NSAttributedString: live.restored(text.string, in: range)
+        default: value
+        }
+    }
+
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        let range = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
+        super.insertText(restored(string, in: range) ?? string, replacementRange: replacementRange)
+    }
+
+    override func setAccessibilityValue(_ accessibilityValue: Any?) {
+        let all = NSRange(location: 0, length: (string as NSString).length)
+        super.setAccessibilityValue(restored(accessibilityValue, in: all))
+    }
+
+    override func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
+        super.setAccessibilitySelectedText(
+            restored(accessibilitySelectedText, in: selectedRange()) as? String)
+    }
+
+    override func accessibilityString(for range: NSRange) -> String? {
+        guard let live, live.hidesSigns else { return super.accessibilityString(for: range) }
+        return live.spokenText(in: range)
+    }
+
+    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
+        let original = super.accessibilityAttributedString(for: range)
+        guard let live, live.hidesSigns, let original, original.length == range.length else {
+            return original
+        }
+        let result = NSMutableAttributedString(attributedString: original)
+        result.replaceCharacters(
+            in: NSRange(location: 0, length: result.length), with: live.spokenText(in: range))
+        return result
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard let live else { return super.accessibilityChildren() }
+        return (super.accessibilityChildren() ?? [])
+            + live.visibleWidgets().map { widget in
+                let element = CanvasNoteWidgetElement()
+                element.setAccessibilityParent(self)
+                element.setAccessibilityFrameInParentSpace(widget.frame)
+                let place = CGPoint(x: widget.frame.midX, y: widget.frame.midY)
+                element.press = { [weak self] in _ = self?.tools?.click(at: place) }
+                switch widget.kind {
+                case .picture(let picture):
+                    element.setAccessibilityRole(.image)
+                    element.setAccessibilityLabel(
+                        picture.caption.isEmpty ? "Picture" : picture.caption)
+                case .checkbox(let isDone, let label):
+                    element.setAccessibilityRole(.checkBox)
+                    element.setAccessibilityLabel(label)
+                    element.setAccessibilityValue(isDone ? 1 : 0)
+                case .callout(let kind):
+                    element.setAccessibilityRole(.button)
+                    element.setAccessibilityLabel("Callout, \(kind.rawValue.lowercased())")
+                case .emptyFrame:
+                    element.setAccessibilityRole(.button)
+                    element.setAccessibilityLabel("Choose an image")
+                }
+                return element
+            }
     }
 
     override func resignFirstResponder() -> Bool {
@@ -124,6 +278,18 @@ final class CanvasNoteTextView: NSTextView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window == nil { tools?.closeAll() }
+    }
+}
+
+/// A thing in the text that VoiceOver finds and presses.
+nonisolated final class CanvasNoteWidgetElement: NSAccessibilityElement {
+    var press: (@MainActor () -> Void)?
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let press else { return false }
+        // AppKit sends accessibility actions on the main thread.
+        MainActor.assumeIsolated { press() }
+        return true
     }
 }
 

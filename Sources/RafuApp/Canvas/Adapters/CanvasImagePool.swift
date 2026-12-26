@@ -3,7 +3,7 @@ import AppKit
 /// Counts live image leases, including overlapping presentations during moves.
 /// There is no unbounded thumbnail cache behind offscreen cards.
 final class CanvasImagePool {
-    static let byteLimit = 8 * 1_024 * 1_024
+    static let byteLimit = 16 * 1_024 * 1_024
     private(set) var reservedBytes = 0
 
     func load(path: String, root: URL, pixels: Int) async throws -> Lease {
@@ -14,7 +14,11 @@ final class CanvasImagePool {
         do {
             let image = try await CanvasPreviewLoader.image(path: path, root: root, pixels: pixels)
             try Task.checkCancellation()
-            return Lease(image: NSImage(cgImage: image, size: .zero), pool: self, cost: cost)
+            // A wide or a small picture has fewer bytes than the square that
+            // was reserved for it.
+            let used = min(cost, image.height * image.bytesPerRow)
+            reservedBytes -= cost - used
+            return Lease(image: NSImage(cgImage: image, size: .zero), pool: self, cost: used)
         } catch {
             reservedBytes -= cost
             throw error

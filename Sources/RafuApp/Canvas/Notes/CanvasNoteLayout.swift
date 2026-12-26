@@ -23,6 +23,9 @@ nonisolated struct CanvasNoteLayout: Equatable, Sendable {
 
     static let maximumWidth: CGFloat = 720
 
+    /// The card on the board. It has no room for the tools of the panel.
+    var isCard: Bool { gutter < 20 }
+
     init(_ place: Place, reading: AppearanceReadingTextSize = .standard) {
         switch place {
         case .panel:
@@ -166,6 +169,16 @@ struct CanvasNoteColors {
 extension EnvironmentValues {
     /// Whether the format bar shows over a selection. The window root sets it.
     @Entry var canvasNoteFormatBar = true
+    /// Covers and icons on notes.
+    @Entry var canvasNoteCovers = true
+    /// Live Markdown: Edit mode hides the signs away from the caret.
+    @Entry var canvasNoteLiveMarkdown = false
+    /// A drawn picture in place of each picture file. Only the live preview on
+    /// the Customize page sets it, because the preview reads no file.
+    @Entry var canvasNoteSamplePicture: NSImage?
+    /// The note looks as in Edit mode, with no keys. Only the live preview on
+    /// the Customize page sets it.
+    @Entry var canvasNoteSampleEditing = false
     /// Words that a note draws as selected, with the format bar over them. Only
     /// the live preview on the Customize page sets it.
     @Entry var canvasNoteSampleSelection: String?
@@ -178,7 +191,9 @@ extension View {
 
 private struct CanvasNoteOptionsScope: ViewModifier {
     func body(content: Content) -> some View {
-        content.environment(
-            \.canvasNoteFormatBar, AppearanceSettings.shared.effective.notesFormatBar)
+        let values = AppearanceSettings.shared.effective
+        content.environment(\.canvasNoteFormatBar, values.notesFormatBar)
+            .environment(\.canvasNoteCovers, values.notesCovers)
+            .environment(\.canvasNoteLiveMarkdown, values.notesLiveMarkdown)
     }
 }

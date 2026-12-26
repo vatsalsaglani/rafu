@@ -28,7 +28,7 @@ extension WorkspaceSession {
         }
     }
 
-    private func canvasNoteProgram(of card: CanvasCard) -> ConductorCLIID? {
+    func canvasNoteProgram(of card: CanvasCard) -> ConductorCLIID? {
         guard case .terminal = card.content else { return nil }
         let name = canvasSearchTerminalInfo(for: card)?.providerName
         return ConductorCLIID.allCases.first { $0.displayName == name } ?? card.startedBy?.cli

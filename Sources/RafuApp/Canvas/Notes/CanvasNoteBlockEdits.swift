@@ -4,6 +4,8 @@ import Foundation
 nonisolated enum CanvasNoteBlockKind: String, CaseIterable, Sendable {
     case text, heading1, heading2, heading3, quote, callout, code, divider
     case task, bullets, numbers, table, diagram
+    /// The frame that asks for a picture: `![]()`.
+    case image
 
     var isListItem: Bool { self == .task || self == .bullets || self == .numbers }
 }
@@ -279,6 +281,7 @@ nonisolated enum CanvasNoteBlockEdits {
         case .bullets: return line("- ", .bullet)
         case .numbers: return line("1. ", .ordered)
         case .divider: return line("---", .rule)
+        case .image: return (CanvasNotePicture().markdown, .paragraph, 0, 5)
         case .code: return ("```\n\n```", .code(isClosed: true), 4, 0)
         case .diagram:
             return (

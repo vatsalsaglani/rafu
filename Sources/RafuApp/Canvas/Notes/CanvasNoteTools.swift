@@ -12,6 +12,8 @@ final class CanvasNoteTools: NSObject {
     var theme: RafuTheme?
     var showsFormatBar = true { didSet { if !showsFormatBar { closeBar() } } }
     var targets: () -> [CanvasNoteMentionTarget] = { [] }
+    /// Opens the panel that chooses a picture for the place of the caret.
+    var choosePicture: () -> Void = {}
     /// Calls back one time when the board moves or zooms.
     var watchBoard: (@escaping @MainActor () -> Void) -> Void = { _ in }
 
@@ -31,6 +33,8 @@ final class CanvasNoteTools: NSObject {
     private var gripBlock: Int?
     private var outline: (revision: UInt64, value: CanvasNoteOutline)?
     private var dragPlace: Int?
+    private var pictureTools: CanvasNotePictureToolsHost?
+    private var fresh: CanvasNoteFreshView?
 
     init(buffer: CanvasNoteBuffer) {
         self.buffer = buffer
@@ -49,8 +53,10 @@ final class CanvasNoteTools: NSObject {
     isolated deinit {
         NotificationCenter.default.removeObserver(self)
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        if let iconMonitor { NSEvent.removeMonitor(iconMonitor) }
         menuPanel?.dismiss()
         barPanel?.dismiss()
+        iconPanel?.dismiss()
     }
 
     private var currentOutline: CanvasNoteOutline {
@@ -72,6 +78,7 @@ final class CanvasNoteTools: NSObject {
     func textChanged() {
         if menu?.kind == .block { closeMenu() }
         hideGrip()
+        hidePictureTools()
     }
 
     func selectionChanged() {
@@ -82,6 +89,7 @@ final class CanvasNoteTools: NSObject {
 
     @objc private func scrolled() {
         hideGrip()
+        hidePictureTools()
         placeMenu()
         placeBar()
     }
@@ -90,6 +98,7 @@ final class CanvasNoteTools: NSObject {
         closeMenu()
         closeBar()
         hideGrip()
+        hidePictureTools()
     }
 
     /// Keys for an open menu. True when the menu took the key.
@@ -164,6 +173,53 @@ final class CanvasNoteTools: NSObject {
             range, with: text,
             selecting: NSRange(location: range.location + text.utf16.count, length: 0),
             actionName: name)
+    }
+
+    // MARK: The icon of the note
+
+    private var iconPanel: CanvasNotePanel?
+    private var iconMonitor: Any?
+
+    /// The list of icons below `anchor`, in screen points.
+    func showIcons(anchor: CGRect, over window: NSWindow?, title: String) {
+        closeIcons()
+        guard let theme, let parent = window ?? NSApp.keyWindow else { return }
+        let panel = CanvasNotePanel(
+            CanvasNoteIconPicker { [weak self] in
+                self?.closeIcons()
+                self?.setIcon($0, title: title)
+            }, theme: theme, title: "Icons")
+        iconPanel = panel
+        let screen = (parent.screen ?? NSScreen.main)?.visibleFrame ?? .infinite
+        panel.show(over: parent) {
+            CanvasNotePanelPlace.menu($0, anchor: anchor, screen: screen)
+        }
+        iconMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .keyDown]
+        ) { [weak self] event in
+            guard let self, let iconPanel, event.window !== iconPanel else { return event }
+            closeIcons()
+            // Escape closes the list and nothing else.
+            return event.type == .keyDown && event.keyCode == 53 ? nil : event
+        }
+    }
+
+    @discardableResult
+    func setIcon(_ emoji: String?, title: String) -> Bool {
+        guard
+            let change = CanvasNoteTitleIcon.set(
+                emoji, in: textView.string, title: title, selection: textView.selectedRange())
+        else { return false }
+        let made = buffer.apply(change, actionName: emoji == nil ? "Remove Icon" : "Change Icon")
+        if made, !buffer.model.isEditing { buffer.model.invalidateReadView() }
+        return made
+    }
+
+    func closeIcons() {
+        iconPanel?.dismiss()
+        iconPanel = nil
+        if let iconMonitor { NSEvent.removeMonitor(iconMonitor) }
+        iconMonitor = nil
     }
 
     // MARK: Block menu
@@ -320,7 +376,8 @@ final class CanvasNoteTools: NSObject {
             selection.length > 0,
             textView.window.map({ $0.firstResponder === textView }) ?? true,
             !(textView.string as NSString).substring(with: selection)
-                .allSatisfy(\.isWhitespace), !isCode(selection.location)
+                .allSatisfy(\.isWhitespace), !isCode(selection.location),
+            !isEmptyFrame(selection)
         else {
             closeBar()
             return
@@ -339,6 +396,10 @@ final class CanvasNoteTools: NSObject {
             watchBoard { [weak self] in self?.closeAll() }
         }
         placeBar()
+    }
+
+    private func isEmptyFrame(_ selection: NSRange) -> Bool {
+        (textView.string as NSString).substring(with: selection) == CanvasNotePicture().markdown
     }
 
     private func isCode(_ offset: Int) -> Bool {
@@ -395,6 +456,7 @@ final class CanvasNoteTools: NSObject {
     // MARK: Block handle in Edit mode
 
     func pointerMoved(to point: CGPoint) {
+        showPictureTools(at: point)
         guard dragPlace == nil, buffer.model.isEditing, textView.isEditable,
             let offset = textView.offset(atHeight: point.y),
             let block = currentOutline.index(at: offset)
@@ -424,7 +486,126 @@ final class CanvasNoteTools: NSObject {
         let point = textView.window.map {
             textView.convert($0.mouseLocationOutsideOfEventStream, from: nil)
         }
-        if point.map({ !textView.visibleRect.contains($0) }) ?? true { hideGrip() }
+        if point.map({ !textView.visibleRect.contains($0) }) ?? true {
+            hideGrip()
+            hidePictureTools()
+        }
+    }
+
+    // MARK: Things drawn in the text
+
+    /// A check box, the icon of a callout, or the frame that asks for a
+    /// picture. False: the click sets the caret.
+    func click(at point: CGPoint) -> Bool {
+        guard buffer.model.isEditing, textView.isEditable, !textView.hasMarkedText(),
+            let widget = textView.live?.widget(at: point)
+        else { return false }
+        switch widget.kind {
+        case .checkbox: return buffer.toggleCheck(at: widget.offset + 1)
+        case .callout:
+            let outline = currentOutline
+            guard let block = outline.index(at: widget.offset) else { return false }
+            // The caret of the user stays: a kind has its own length.
+            let caret = textView.selectedRange()
+            guard
+                let change = CanvasNoteBlockEdits.nextCallout(
+                    outline.blocks[block], in: textView.string)
+            else { return false }
+            let growth =
+                caret.location >= NSMaxRange(change.range)
+                ? change.replacement.utf16.count - change.range.length : 0
+            return buffer.replace(
+                change.range, with: change.replacement,
+                selecting: NSRange(location: caret.location + growth, length: caret.length),
+                actionName: "Change Callout")
+        case .emptyFrame:
+            textView.setSelectedRange(NSRange(location: widget.offset, length: 0))
+            choosePicture()
+            return true
+        case .picture: return false
+        }
+    }
+
+    private func showPictureTools(at point: CGPoint) {
+        if pictureTools?.isDragging == true { return }
+        guard buffer.model.isEditing, textView.isEditable, let theme,
+            !textView.noteLayout.isCard,
+            let widget = textView.live?.visibleWidgets().first(where: {
+                if case .picture = $0.kind {
+                    $0.frame.insetBy(dx: -6, dy: 0).contains(point)
+                } else {
+                    false
+                }
+            }), case .picture(let picture) = widget.kind
+        else {
+            hidePictureTools()
+            return
+        }
+        let host = pictureTools ?? CanvasNotePictureToolsHost()
+        if pictureTools == nil {
+            textView.addSubview(host)
+            pictureTools = host
+        }
+        host.show(
+            picture, frame: widget.frame, offset: widget.offset,
+            width: textView.textContainer?.size.width ?? widget.frame.width, theme: theme
+        ) { [weak self] in self?.change($0, at: widget.offset) }
+    }
+
+    /// Changes the picture of the line at `offset`.
+    func change(_ change: CanvasNotePictureEdits.Change, at offset: Int) {
+        hidePictureTools()
+        let outline = currentOutline
+        guard let block = outline.index(at: offset) else { return }
+        let isRemoval = change == .remove
+        buffer.apply(
+            CanvasNotePictureEdits.change(
+                change, of: block, in: textView.string, outline: outline),
+            actionName: isRemoval ? "Remove Image" : "Change Image")
+    }
+
+    private func hidePictureTools() {
+        guard pictureTools?.isDragging != true else { return }
+        pictureTools?.removeFromSuperview()
+        pictureTools = nil
+    }
+
+    // MARK: The change of an agent
+
+    /// Marks the new lines in Edit mode. Read mode marks its rows itself.
+    func showFresh() {
+        hideFresh()
+        guard buffer.model.isEditing else { return }
+        let view = CanvasNoteFreshView()
+        textView.addSubview(view, positioned: .below, relativeTo: grip)
+        fresh = view
+        placeWidgets()
+        view.appear(buffer.agentChanges.motion)
+    }
+
+    func fadeFresh() { fresh?.fade() }
+
+    func hideFresh() {
+        fresh?.removeFromSuperview()
+        fresh = nil
+    }
+
+    func placeWidgets() {
+        guard let fresh, let theme else { return }
+        let source = textView.string
+        let left = textView.textContainerOrigin.x - textView.noteLayout.gutter
+        let width = textView.noteLayout.gutter + (textView.textContainer?.size.width ?? 0)
+        fresh.frame = textView.bounds
+        fresh.show(
+            buffer.agentChanges.freshLines.rangeView.compactMap { lines in
+                let start = CanvasNoteMarkdown.offset(ofLine: lines.lowerBound, in: source)
+                let end = CanvasNoteMarkdown.offset(ofLine: lines.upperBound, in: source)
+                guard
+                    let frame = textView.frame(
+                        of: NSRange(location: start, length: max(0, end - start)))
+                else { return nil }
+                return CGRect(x: left, y: frame.minY, width: width, height: frame.height)
+            }, color: NSColor(theme.palette.violet))
     }
 
     private func hideGrip() {
@@ -452,13 +633,20 @@ final class CanvasNoteTools: NSObject {
         else { return }
         let gap = CanvasNoteDrop.gap(at: y, frames: frames.map { $0.minY...max($0.minY, $0.maxY) })
         dragPlace = CanvasNoteDrop.place(gap: gap, from: from)
-        let palette = theme?.palette
-        let origin = textView.textContainerOrigin
+        showDropLine(gap < frames.count ? frames[gap].minY : last.maxY)
+    }
+
+    /// Nil hides it.
+    func showDropLine(_ y: CGFloat?) {
+        guard let y else {
+            dropLine.isHidden = true
+            return
+        }
         dropLine.show(
             at: NSRect(
-                x: origin.x, y: (gap < frames.count ? frames[gap].minY : last.maxY) - 1,
+                x: textView.textContainerOrigin.x, y: y - 1,
                 width: textView.textContainer?.size.width ?? 100, height: 2),
-            colors: palette.map { [NSColor($0.accent), NSColor($0.violet)] }
+            colors: theme.map { [NSColor($0.palette.accent), NSColor($0.palette.violet)] }
                 ?? [.labelColor, .labelColor])
     }
 

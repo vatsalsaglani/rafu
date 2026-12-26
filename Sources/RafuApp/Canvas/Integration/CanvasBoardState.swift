@@ -210,6 +210,13 @@ final class CanvasBoardState: Identifiable {
             })
     }
 
+    /// The saved text of the notes in the Undo and Redo steps.
+    var historyNoteTexts: [String] {
+        (undo + redo).flatMap(\.cards).compactMap { card in
+            if case .note(let text) = card.content { text } else { nil }
+        }
+    }
+
     func snapshot() throws -> CanvasDocument {
         var value = document
         for index in value.cards.indices {
