@@ -150,7 +150,7 @@ struct AgentsPanelView: View {
             title: "Agents",
             context: {
                 Text(AgentsPanelModel.contextLine(rows: rows, isChecking: isChecking))
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
             },
@@ -279,7 +279,7 @@ struct AgentsPanelView: View {
                     if running.more > 0 {
                         Button("Show All in Terminals") { session.showNavigator(.terminals) }
                             .buttonStyle(.link)
-                            .font(.caption)
+                            .font(.rafu(.caption))
                             .selectionDisabled()
                     }
                 }
@@ -377,7 +377,7 @@ struct AgentsPanelView: View {
                 profileSheets.openCreate(AgentProfileCreatePrefill(kind: kind))
             }
             .buttonStyle(.link)
-            .font(.callout)
+            .font(.rafu(.callout))
             .help(
                 "Add an account profile for \(kind.displayName). \(AgentProfileScopeCopy.changes) \(AgentProfileScopeCopy.doesNotChange)"
             )
@@ -403,7 +403,7 @@ struct AgentsPanelView: View {
                         .accessibilityHidden(true)
                     Text(AgentSetupPresentation.word(state))
                 }
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize()
             }
@@ -959,7 +959,7 @@ private struct AgentRunningListRow: View {
                 // A profile session says its limit in place of the agent name
                 // (the title already has it); two lines so it stays readable.
                 Text(row.limit ?? row.detail)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(row.limit == nil ? 1 : 2)
                     .truncationMode(.tail)
@@ -970,7 +970,7 @@ private struct AgentRunningListRow: View {
                 Image(systemName: row.symbol).accessibilityHidden(true)
                 Text(row.stateWord).lineLimit(1)
             }
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(theme.palette.textSecondary)
             .fixedSize()
         }

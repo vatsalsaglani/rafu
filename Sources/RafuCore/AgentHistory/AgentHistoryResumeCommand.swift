@@ -27,21 +27,24 @@ public enum AgentHistoryResumeCommand {
         }
     }
 
-    /// `arguments(for:)` plus model, effort and mode flags, so History
+    /// `arguments(for:)` plus model, effort, mode and speed flags, so History
     /// "Resume" and `agent_configure` build the same argument vector. `nil`
     /// when the session id is not safe or a value fails its allowlist
     /// (`CanvasAgentConfigurePlan.validate`). Claude: `--model`, `--effort`,
     /// `--permission-mode`. Codex: `-c model="…"`,
     /// `-c model_reasoning_effort="…"`, `-c sandbox_mode="…"` after
-    /// `resume <id>`. Antigravity: `--model`, `--effort` after
+    /// `resume <id>`, and `-c service_tier="…"` for the speed, which only Codex
+    /// has. Antigravity: `--model`, `--effort` after
     /// `--conversation=<id>`; it has no mode, so a mode gives `nil`. Grok
     /// Build offers plain Resume only: that `--model` and `--effort` apply to
     /// a resumed session is not verified, so any option gives `nil`.
     public static func arguments(
-        for key: AgentHistorySessionKey, model: String?, effort: String?, mode: String?
+        for key: AgentHistorySessionKey, model: String?, effort: String?, mode: String?,
+        speed: CodexSpeed? = nil
     ) -> [String]? {
         guard var arguments = arguments(for: key) else { return nil }
-        let request = CanvasAgentConfigureRequest(model: model, effort: effort, mode: mode)
+        let request = CanvasAgentConfigureRequest(
+            model: model, effort: effort, mode: mode, speed: speed)
         guard let agent = CanvasAgentConfigureAgent(historyProvider: key.provider) else {
             return request.isEmpty ? arguments : nil
         }
@@ -53,6 +56,7 @@ public enum AgentHistoryResumeCommand {
             }
         }
         arguments += agent.flags(model: model, effort: effort, resume: true)
+        arguments += speed?.flags ?? []
         arguments += agent.modeFlags(mode)
         return arguments
     }

@@ -35,7 +35,7 @@ outside the workspace stays as it is.
 
 - An addition goes in and is marked as new.
 - A replacement is one Undo step and shows a diff.
-- While the user edits, the change waits for the user's "Keep mine" or "Apply".
+- While the user edits, a replacement waits for the user's "Keep mine" or "Apply".
   After 5 s the agent gets `pending_approval` with a `request_id`, so it can ask
   `action_status` later instead of blocking.
 

@@ -13,7 +13,7 @@ private final class CanvasAgentScratchFolder: Sendable {
 }
 
 @MainActor
-private struct CanvasAgentFixture {
+struct CanvasAgentFixture {
     let session: WorkspaceSession
     let board: CanvasBoardState
     let cards: [CanvasCard]
@@ -105,6 +105,34 @@ struct CanvasAgentActionsTests {
         let reloaded = try JSONDecoder().decode(
             CanvasDocument.self, from: JSONEncoder().encode(document))
         #expect(reloaded.agentControl?.mode == .off)
+    }
+
+    @Test("An agent makes web cards for this Mac only, and never sees a typed address")
+    func webCardsStayLocalForAgents() async throws {
+        let fixture = try await CanvasAgentFixture()
+        fixture.board.setAgentControlMode(.allow)
+        let refused = try await fixture.call(
+            "node_create", ["kind": "web", "url": "https://example.com/"])
+        #expect(refused.error != nil)
+        #expect(!fixture.board.cards.contains { $0.content.symbol == "globe" })
+
+        let made = try await fixture.call(
+            "node_create", ["kind": "web", "url": "http://localhost:3000/app?token=x"])
+        #expect(made.error == nil)
+        let local = try #require(fixture.board.cards.last)
+        #expect(
+            local.content
+                == .web(destination: try CanvasWebDestination("http://localhost:3000/app")))
+
+        let typed = try CanvasWebDestination(typed: "https://example.com/private?key=secret")
+        try fixture.board.add(title: typed.siteLabel, content: .web(destination: typed))
+        let described = try await fixture.call("ensemble_describe")
+        let paths = described.toolResult?.nodes?.compactMap(\.path) ?? []
+        #expect(paths.contains("https://example.com"))
+        #expect(paths.contains("http://localhost:3000/app"))
+        let text = String(decoding: try JSONEncoder().encode(described), as: UTF8.self)
+        #expect(!text.contains("secret"))
+        #expect(!text.contains("private?"))
     }
 
     @Test("link_set_state live names the real reason when the link does not turn Live")
@@ -874,6 +902,14 @@ struct CanvasTerminalStartTests {
         #expect(typed.lines.first?.contains(secretLine) == true)
         let card = try #require(fixture.board.cards.last)
         #expect(fixture.board.pendingTerminalLines[card.id] == nil)
+        // The chat shows the prompt with the agent that wrote it.
+        let prompt = try #require(ChatTypedPrompts.shared.messages(for: card.id).first)
+        #expect(prompt.text == "fix \(secretLine) now")
+        guard case .agent(let writer, _) = prompt.author else {
+            Issue.record("The prompt has the wrong author")
+            return
+        }
+        #expect(fixture.board.cards.contains { $0.id.rawValue == writer })
         #expect(fixture.board.terminalStartRequest == nil)
     }
 
@@ -1226,6 +1262,7 @@ struct CanvasFullAccessActionTests {
         #expect(response.toolResult?.message?.contains("full access") == true)
         let card = try #require(fixture.board.cards.last)
         #expect(card.fullAccess == true)
+        #expect(card.startedBy == .agent("Lead", card: fixture.cards[0].id, .codex))
         #expect(CanvasFullAccessBadge.badge(for: card) == .full)
         guard case .terminal(let groupID) = card.content else {
             Issue.record("not a terminal card")

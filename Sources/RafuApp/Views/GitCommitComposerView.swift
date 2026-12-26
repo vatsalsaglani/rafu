@@ -16,6 +16,7 @@ struct GitCommitComposerView: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.rafuFunMode) private var funMode
     @Bindable var session: WorkspaceSession
 
     private enum Part: Hashable {
@@ -29,6 +30,8 @@ struct GitCommitComposerView: View {
     @State private var isHygieneWarningExpanded = false
     /// Set by Stop, so the end of the draft is announced as stopped.
     @State private var didStopDraft = false
+    /// The commit whose check mark is being sewn (Fun mode).
+    @State private var sewnCommit: Int?
 
     var body: some View {
         // The stack stays (empty) on a clean tree so that a draft started
@@ -41,12 +44,36 @@ struct GitCommitComposerView: View {
                 composer(presentation)
             }
         }
+        .frame(maxWidth: .infinity)
+        // Above the composer, or above the bottom edge of the panel when a
+        // commit leaves a clean tree. It takes no room and no click.
+        .overlay(alignment: .top) { sewnCheck }
+        .onChange(of: session.gitCommitSuccessCount) { old, new in
+            if CommitStitch.sews(funMode: funMode, oldCount: old, newCount: new) {
+                sewnCommit = new
+            }
+        }
         .onChange(of: session.isGeneratingAICommitMessage) { _, isDrafting in
             announceDraftChange(isDrafting: isDrafting)
         }
         // The Commit menu item takes ⌘Return only while a message field has
         // focus, so ⌘Return in a terminal or the editor never commits.
         .focusedValue(\.commitComposerFocused, focusedPart != nil ? true : nil)
+    }
+
+    @ViewBuilder
+    private var sewnCheck: some View {
+        if funMode, let commit = sewnCommit {
+            FunThread(
+                draw: CommitStitch.drawSeconds, hold: CommitStitch.holdSeconds,
+                fade: CommitStitch.fadeSeconds,
+                ended: { if sewnCommit == commit { sewnCommit = nil } }
+            ) { progress in
+                CommitSewnCheck(progress: progress)
+            }
+            .id(commit)
+            .offset(y: -(CommitStitch.size + 8))
+        }
     }
 
     private func composer(_ presentation: GitCommitComposerPresentation) -> some View {
@@ -119,10 +146,10 @@ struct GitCommitComposerView: View {
                 if presentation.isSummaryTooLong {
                     // The glyph says "too long" without colour alone.
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 9))
+                        .font(.rafu(9))
                 }
                 Text("\(count)")
-                    .font(.system(size: 10.5).monospacedDigit())
+                    .font(.rafu(10.5).monospacedDigit())
             }
             .foregroundStyle(
                 presentation.isSummaryTooLong ? theme.palette.warning : theme.palette.textMuted
@@ -190,7 +217,7 @@ struct GitCommitComposerView: View {
     private func errorRow(_ error: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Label(error, systemImage: "exclamationmark.triangle")
-                .font(.caption2)
+                .font(.rafu(.caption2))
                 .foregroundStyle(theme.palette.error)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Open AI Settings…") {
@@ -198,7 +225,7 @@ struct GitCommitComposerView: View {
                 openSettings()
             }
             .buttonStyle(.link)
-            .font(.caption2)
+            .font(.rafu(.caption2))
         }
         .accessibilityElement(children: .contain)
     }
@@ -273,11 +300,11 @@ struct GitCommitComposerView: View {
                         "\(findings.count) staged \(findings.count == 1 ? "file" : "files") may not belong in a commit",
                         systemImage: "exclamationmark.triangle"
                     )
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(theme.palette.warning)
                     Spacer()
                     Image(systemName: isHygieneWarningExpanded ? "chevron.up" : "chevron.down")
-                        .font(.caption2)
+                        .font(.rafu(.caption2))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
                 .contentShape(.rect)
@@ -292,12 +319,12 @@ struct GitCommitComposerView: View {
                         HStack(alignment: .top, spacing: 6) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(finding.path)
-                                    .font(.caption2)
+                                    .font(.rafu(.caption2))
                                     .foregroundStyle(theme.palette.textPrimary)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                                 Text(finding.reason)
-                                    .font(.caption2)
+                                    .font(.rafu(.caption2))
                                     .foregroundStyle(theme.palette.textSecondary)
                             }
                             Spacer(minLength: 4)

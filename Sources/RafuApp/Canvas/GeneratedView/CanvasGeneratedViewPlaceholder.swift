@@ -4,7 +4,7 @@ import SwiftUI
 struct CanvasGeneratedViewPlaceholder: View {
     var body: some View {
         Text("View")
-            .font(.callout)
+            .font(.rafu(.callout))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityLabel("Generated view")

@@ -27,9 +27,9 @@
 
 ## Why it matters
 
-Each of the four was a visible defect: text that did not come back after an
-Undo, an app that stopped, word joiners in a note an agent then read, and a
-scroll that stopped short of the caret.
+Each one gives a fault that is hard to see in a review: state that is out of step
+after an Undo, an app that stops, word joiners in a note that an agent then
+reads, and a scroll that stops short of the caret.
 
 ## Reproduction or evidence
 

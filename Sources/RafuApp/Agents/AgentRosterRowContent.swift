@@ -39,7 +39,7 @@ struct AgentRosterRowContent<Trailing: View>: View {
             Spacer(minLength: RafuMetrics.space1)
             if needsSetup {
                 Image(systemName: "circle.dashed")
-                    .font(.caption2.weight(.semibold))
+                    .font(.rafu(.caption2).weight(.semibold))
                     .foregroundStyle(theme.palette.warning)
                     .help("Setup: not connected")
                     .accessibilityHidden(true)
@@ -47,7 +47,7 @@ struct AgentRosterRowContent<Trailing: View>: View {
             statusIndicator
             if showsStateWord || !row.isLaunchable {
                 Text(row.stateLabel)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .fixedSize()
@@ -68,12 +68,12 @@ struct AgentRosterRowContent<Trailing: View>: View {
                 .accessibilityHidden(true)
         case .ready:
             Image(systemName: "checkmark")
-                .font(.caption2.weight(.bold))
+                .font(.rafu(.caption2).weight(.bold))
                 .foregroundStyle(theme.palette.success)
                 .accessibilityHidden(true)
         case .unavailable:
             Image(systemName: row.isNotInstalled ? "minus.circle" : "exclamationmark.triangle")
-                .font(.caption2.weight(.semibold))
+                .font(.rafu(.caption2).weight(.semibold))
                 .foregroundStyle(
                     row.isNotInstalled ? theme.palette.textMuted : theme.palette.warning
                 )

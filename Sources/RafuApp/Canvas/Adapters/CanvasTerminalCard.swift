@@ -3,11 +3,14 @@ import SwiftUI
 /// Who shows a running terminal's one SwiftTerm view now (ADR 0025 lease).
 /// `.editorTab` is only when no board holds the lease and the group's editor
 /// tab is the selected tab of an editor group (after Transfer Here).
+/// `.chatPanel`: this board holds the lease and the panel of Ensemble Chat
+/// presents the board, so the view is in the panel and not on a card.
 nonisolated enum CanvasTerminalLeaseHolder: Equatable, Sendable {
     case none
     case thisBoard
     case otherBoard
     case editorTab
+    case chatPanel
 }
 
 /// Which block a terminal card's body shows. The lease follows the card: a
@@ -34,7 +37,7 @@ nonisolated enum CanvasTerminalCardBlock: Equatable, Sendable {
         switch holder {
         case .thisBoard: return boardCanPresent ? .live : .heldElsewhere(.thisBoard)
         case .none: return boardCanPresent ? .claim : .heldElsewhere(.none)
-        case .otherBoard, .editorTab: return .heldElsewhere(holder)
+        case .otherBoard, .editorTab, .chatPanel: return .heldElsewhere(holder)
         }
     }
 }
@@ -73,6 +76,8 @@ struct CanvasTerminalCard: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuWindowSurface) private var windowSurface
     @Environment(\.canvasPresentationID) private var presentationID
+    @Environment(\.canvasCardAppearance) private var appearance
+    @Environment(\.canvasTerminalOpacity) private var opacity
     let card: CanvasCard
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -86,14 +91,14 @@ struct CanvasTerminalCard: View {
             let controller = session.terminal.terminalController(for: pane.id)
             let block = CanvasTerminalCardBlock.decide(
                 isRunning: controller != nil,
-                holder: session.canvasTerminalLeaseHolder(id, board: board.id),
+                holder: session.canvasTerminalLeaseHolder(
+                    id, board: board.id, presentationID: presentationID),
                 boardCanPresent: boardCanPresent)
+            let inset = CanvasCardMetrics.terminalInset(appearance.unfocused)
             VStack(spacing: 0) {
-                if pane.status == .exited, pane.runtimeKind == .ordinaryShell {
-                    exitedStrip(pane, id: id)
-                }
                 if let controller, block == .live {
                     AgentConnectNoticeStrip(terminalID: controller.id)
+                        .background(frostBase)
                 }
                 switch block {
                 case .live:
@@ -105,15 +110,34 @@ struct CanvasTerminalCard: View {
                             onDidBecomeFirstResponder: { paneID in
                                 if !active { board.focus(card.id) }
                                 session.performTerminalGroupViewAction(.focus(paneID))
-                            }
+                            },
+                            keepsExitedContent: true
                         )
                         .environment(
                             \.terminalSurfaceCanMount,
                             { [weak session] in
-                                session?.canvasTerminalOwners[id] == board.id
+                                // A mount starts the shell. After an exit only
+                                // the user starts one, with Restart.
+                                session?.terminal.terminalGroup(id)?.panes.first?.status != .exited
+                                    && session?.canvasTerminalOwners[id] == board.id
                                     && session?.canvasResources[board.id]?.canPresent(
                                         owner: presentationID) == true
-                            })
+                            }
+                        )
+                        // Real frost: only the terminal's own background gets
+                        // this opacity (`terminalBackgroundAlpha`).
+                        .environment(\.rafuWindowSurface, surface)
+                        // The same for a card with and without the keyboard, so
+                        // the program never sees a size change from a click.
+                        .padding(inset)
+                        .background {
+                            // The terminal paints its own part. Two paints
+                            // over each other would show a frame.
+                            if opacity < 1 {
+                                CanvasMarginShape(insets: inset)
+                                    .fill(frostBase, style: FillStyle(eoFill: true))
+                            }
+                        }
                     }
                 case .claim:
                     // The claim lands in `onChange(of: block)` below; until
@@ -122,8 +146,21 @@ struct CanvasTerminalCard: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .heldElsewhere(let holder):
                     heldElsewhereBlock(holder, id: id)
+                        .environment(\.rafuWindowSurface, surface)
+                        .background(frostBase)
                 case .notRunning:
                     notRunningBlock(pane, id: id)
+                        .environment(\.rafuWindowSurface, surface)
+                        .background(frostBase)
+                }
+                if let controller, block == .live, pane.status != .exited {
+                    CanvasApprovalStrip(
+                        controllerID: controller.id, card: card, board: board, session: session
+                    )
+                    .background(frostBase)
+                }
+                if controller != nil, pane.status == .exited, pane.runtimeKind == .ordinaryShell {
+                    exitedStrip(pane, controller: controller, id: id).background(frostBase)
                 }
             }
             // Level-triggered: whenever the terminal runs and its lease is
@@ -157,20 +194,36 @@ struct CanvasTerminalCard: View {
             // board reopened with ADR 0025 inert restore, before any process
             // started). Offer to create a fresh stopped group for this same
             // card — same id and frame — rather than a dead end.
-            VStack(spacing: 10) {
-                Image(systemName: "apple.terminal")
-                    .font(.system(size: 28)).foregroundStyle(theme.palette.textSecondary)
-                    .accessibilityHidden(true)
-                Text("No terminal yet").font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(theme.palette.textPrimary)
-                Button("Start Terminal Here") { session.startTerminalHere(card.id, on: board.id) }
-                    .buttonStyle(RafuProminentButtonStyle())
-                    .help("Create a terminal for this card and start its shell.")
+            CanvasCardFace(
+                art: startFailure == nil ? .pocket : .warning,
+                title: startFailure == nil ? "No terminal yet" : Self.didNotStart,
+                detail: startFailure, lines: 4
+            ) {
+                CanvasAgentStartButtons(
+                    card: card, board: board, session: session,
+                    shellHelp: "Create a terminal for this card and start its shell."
+                ) { session.startTerminalHere(card.id, on: board.id) }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environment(\.rafuWindowSurface, surface)
+            .background(frostBase)
         }
     }
+
+    /// The card's own colour over the blur of Real frost. Clear on each other
+    /// card, where the shell paints the opaque fill.
+    private var frostBase: Color {
+        opacity < 1 ? CanvasCardPalette.of(theme).frostFill : .clear
+    }
+
+    /// `windowSurface` is Solid in a card.
+    private var surface: WindowSurfacePreference.Resolved {
+        opacity < 1 ? WindowSurfacePreference.frostedCard(opacity: opacity) : windowSurface
+    }
+
+    static let didNotStart = "Did not start"
+
+    /// Why the last start of the agent did not work.
+    private var startFailure: String? { ChatStartRecords.shared[card.id]?.giveUpReason }
 
     /// This board view is the visible presenter of the board, in a visible window.
     private var boardCanPresent: Bool {
@@ -179,81 +232,95 @@ struct CanvasTerminalCard: View {
         } == true
     }
 
+    /// The chat panel of another view presents this board. The user can take
+    /// the presentation back here.
+    private var chatPanelPresents: Bool {
+        guard let resources = session.canvasResources[board.id], let presentationID else {
+            return false
+        }
+        return resources.isWindowAvailable
+            && resources.standing(of: presentationID) == .other(.chatPanel)
+    }
+
     /// A running terminal that another surface shows. "Show Here" moves the
     /// one view to this card; the other surface then shows its own notice.
     private func heldElsewhereBlock(_ holder: CanvasTerminalLeaseHolder, id: TerminalGroupID)
         -> some View
     {
-        VStack(spacing: 8) {
-            Text(Self.heldElsewhereMessage(holder)).font(.caption)
-                .foregroundStyle(theme.palette.textSecondary)
-                .multilineTextAlignment(.center)
-            if boardCanPresent {
-                Button("Show Here") {
+        CanvasCardFace(
+            art: .pocket, title: Self.heldElsewhereMessage(holder),
+            detail: "A terminal shows in one place at a time."
+        ) {
+            if boardCanPresent || chatPanelPresents {
+                CanvasCardMainButton(
+                    title: "Show Here", symbol: nil,
+                    name: "Show Here", help: "Show this terminal on this card."
+                ) {
+                    if chatPanelPresents, let presentationID {
+                        session.canvasResources[board.id]?.present(owner: presentationID)
+                    }
                     session.canvasTerminalOwners[id] = board.id
                     focus(id)
                 }
-                .help("Show this terminal on this card.")
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     static func heldElsewhereMessage(_ holder: CanvasTerminalLeaseHolder) -> String {
         switch holder {
-        case .editorTab: "This terminal is shown in an editor tab."
-        case .otherBoard: "This terminal is shown on another Ensemble."
-        case .none, .thisBoard: "This terminal is shown in another view."
+        case .editorTab: "Shown in an editor tab"
+        case .otherBoard: "Shown on another Ensemble"
+        case .chatPanel: "Shown in the chat panel"
+        case .none, .thisBoard: "Shown in another view"
         }
     }
 
     /// Not running: one centred block with the next step (review C6).
     private func notRunningBlock(_ pane: TerminalPaneSnapshot, id: TerminalGroupID) -> some View {
-        let shell = pane.launchProfile.map { CanvasCardPresentation.shellName($0.shell) }
-        // The folder Start Shell uses: the last working folder, else the
-        // starting folder (restoration already dropped a missing one), else
-        // the workspace folder when both are gone.
-        let fallback = session.terminalPanesStartingInWorkspaceFolder.contains(pane.id)
-        let folder = pane.launchProfile.map {
-            CanvasCardPresentation.terminalStartFolderLine($0, startsInWorkspaceFolder: fallback)
-        }
-        return VStack(spacing: 10) {
-            Image(systemName: "apple.terminal")
-                .font(.system(size: 28)).foregroundStyle(theme.palette.textSecondary)
-                .accessibilityHidden(true)
-            if let shell {
-                Text(shell).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(theme.palette.textPrimary)
-            }
-            if let folder {
-                Text(folder).font(.system(size: 12)).foregroundStyle(theme.palette.textSecondary)
-                    .lineLimit(fallback ? 2 : 1)
-                    .multilineTextAlignment(.center)
-            }
-            if pane.status == .stopped, pane.startAvailability == .available {
-                Button("Start Shell") { startOrRestart(id) }
-                    .buttonStyle(RafuProminentButtonStyle())
-                    .help("Start a shell in this card. Nothing runs until you start it.")
-            } else {
-                Text("Terminal unavailable").font(.callout)
-                    .foregroundStyle(theme.palette.textSecondary)
+        let isStopped = pane.status == .stopped && pane.startAvailability == .available
+        return CanvasCardFace(
+            art: startFailure == nil ? .pocket : .warning,
+            title: startFailure != nil
+                ? Self.didNotStart : isStopped ? "Stopped" : "Terminal unavailable",
+            detail: startFailure ?? stoppedDetail(pane), lines: startFailure == nil ? 2 : 4
+        ) {
+            if isStopped {
+                CanvasAgentStartButtons(
+                    card: card, board: board, session: session,
+                    shellHelp: "Start a shell in this card. Nothing runs until you start it."
+                ) { startOrRestart(id) }
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func exitedStrip(_ pane: TerminalPaneSnapshot, id: TerminalGroupID) -> some View {
-        HStack {
-            Text("The shell has exited.").font(.system(size: 12))
-                .foregroundStyle(theme.palette.textSecondary)
-            Spacer()
-            Button("Restart Shell") { startOrRestart(id) }
-                .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+    /// "zsh, Workspace folder": the folder that a start uses. It is the last
+    /// working folder, else the starting folder (restoration already dropped a
+    /// missing one), else the workspace folder when both are gone.
+    private func stoppedDetail(_ pane: TerminalPaneSnapshot) -> String? {
+        pane.launchProfile.map { profile in
+            let fallback = session.terminalPanesStartingInWorkspaceFolder.contains(pane.id)
+            let folder = CanvasCardPresentation.terminalStartFolderLine(
+                profile, startsInWorkspaceFolder: fallback)
+            return fallback
+                ? folder : "\(CanvasCardPresentation.shellName(profile.shell)), \(folder)"
         }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(theme.palette.cardBackground)
+    }
+
+    private func exitedStrip(
+        _ pane: TerminalPaneSnapshot, controller: WorkspaceTerminalController?,
+        id: TerminalGroupID
+    ) -> some View {
+        CanvasCardStrip(
+            symbol: "stop.circle", text: Self.exitedText(code: controller?.shellExitCode)
+        ) {
+            CanvasCardMainButton(
+                title: "Restart", symbol: "arrow.clockwise", name: "Restart Shell"
+            ) { startOrRestart(id) }
+        }
+    }
+
+    nonisolated static func exitedText(code: Int32?) -> String {
+        code.map { "Shell exited, exit code \($0)" } ?? "Shell exited"
     }
 
     /// Start Shell and Restart Shell are explicit user actions: the button,
@@ -363,7 +430,7 @@ extension WorkspaceSession {
             let pane = terminal.terminalGroup(groupID)?.panes.first,
             pane.status == .stopped, pane.startAvailability == .available
         else { return }
-        let permits = canvasResources[boardID]?.permitsLiveContent == true
+        let permits = canvasResources[boardID]?.hostsBoardCards == true
         if permits { claimCanvasTerminalLease(groupID, for: boardID) }
         let mode = CanvasTerminalAddStart.mode(
             permitsLiveContent: permits,
@@ -393,7 +460,10 @@ extension WorkspaceSession {
     /// construction, but updates the existing card in place instead of
     /// adding a new one. The button is an explicit user action, so the
     /// shell then starts (`startCanvasTerminalCard`).
-    func startTerminalHere(_ cardID: CanvasCardID, on boardID: CanvasID) {
+    func startTerminalHere(
+        _ cardID: CanvasCardID, on boardID: CanvasID,
+        startingIn folder: TerminalWorkspaceRelativePath = .root
+    ) {
         guard let board = canvas.boards[boardID],
             let name = TerminalGroupName("Terminal")
         else { return }
@@ -402,7 +472,8 @@ extension WorkspaceSession {
             let pane = try SavedTerminalPaneRecord(
                 id: paneID, explicitUserName: nil, themeColor: nil,
                 kind: .ordinaryShell,
-                launchProfile: newOrdinaryShellLaunchProfile(shell: nil))
+                launchProfile: newOrdinaryShellLaunchProfile(
+                    shell: nil, startingFolder: folder))
             let record = try SavedTerminalGroupRecord(
                 id: SavedTerminalGroupID(), name: name,
                 root: .pane(paneID), focusedPaneID: paneID, panes: [pane])
@@ -420,12 +491,19 @@ extension WorkspaceSession {
         startCanvasTerminalCard(cardID, on: boardID)
     }
 
-    /// Who shows `groupID`'s terminal view now, seen from `board`.
-    func canvasTerminalLeaseHolder(_ groupID: TerminalGroupID, board: CanvasID)
-        -> CanvasTerminalLeaseHolder
-    {
+    /// Who shows `groupID`'s terminal view now, seen from `board`. The view
+    /// that presents the board gives its `presentationID`, so the chat panel
+    /// sees its own lease as `.thisBoard`.
+    func canvasTerminalLeaseHolder(
+        _ groupID: TerminalGroupID, board: CanvasID, presentationID: UUID? = nil
+    ) -> CanvasTerminalLeaseHolder {
         if let owner = canvasTerminalOwners[groupID] {
-            return owner == board ? .thisBoard : .otherBoard
+            guard owner == board else { return .otherBoard }
+            guard let resources = canvasResources[board], resources.isPresented,
+                resources.presenter == .chatPanel,
+                !resources.canPresent(owner: presentationID)
+            else { return .thisBoard }
+            return .chatPanel
         }
         let resource = EditorTabResource.terminalGroup(groupID: groupID)
         let shownInTab = editorLayout.groupIDs.contains { editorGroupID in

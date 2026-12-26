@@ -83,7 +83,9 @@ nonisolated enum WindowSurfacePreference {
         case card
         /// An Ensemble card or a floating board control. Always opaque:
         /// cards and controls lie over other cards, and any alpha below 1
-        /// lets the card below show through.
+        /// lets the card below show through. The one exception is a terminal
+        /// card with Real frost that lies over no other card
+        /// (`CanvasCardFrost`); it does not paint this layer.
         case boardCard
         /// Editor-like content inside a card (a note being edited, a
         /// code view), painted over the card's own fill: clear when frosted,
@@ -256,6 +258,21 @@ nonisolated enum WindowSurfacePreference {
     /// theme's, so dim text (SGR 2) still mixes toward it.
     static func terminalBackgroundAlpha(_ surface: Resolved) -> Double {
         surface.contentOpacity
+    }
+
+    /// The surface of a terminal on an Ensemble card with Real frost: the
+    /// blurred board shows through the terminal's own background at
+    /// `1 - opacity`. It does not depend on the window style, because the card
+    /// blurs the board and not the desktop. `boardCard` stays opaque, and
+    /// `cardContent` is clear: the card paints the base.
+    ///
+    /// Reduce Transparency and Increase Contrast never get here: the option
+    /// itself is then Flat (`AppearanceResolver`).
+    static func frostedCard(opacity: Double) -> Resolved {
+        guard opacity < 1 else { return .solid }
+        return .frosted(
+            Frost(
+                tintOpacity: opacity, deckOpacity: opacity, cardOpacity: 1, frostsContent: true))
     }
 
     // MARK: Spike migration

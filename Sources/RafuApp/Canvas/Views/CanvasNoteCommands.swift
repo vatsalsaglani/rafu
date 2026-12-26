@@ -34,6 +34,8 @@ struct CanvasNoteCommands: Commands {
             Divider()
             item(.bold, key: "b", modifiers: .command, enabled: isEditing)
             item(.italic, key: "i", modifiers: .command, enabled: isEditing)
+            plain(.strikethrough, enabled: isEditing)
+            plain(.highlight, enabled: isEditing)
             item(.code, key: "e", modifiers: .command, enabled: isEditing)
             item(.link, key: "k", modifiers: .command, enabled: isEditing)
             Divider()
@@ -45,7 +47,22 @@ struct CanvasNoteCommands: Commands {
             item(.heading2, key: "2", modifiers: [.command, .option], enabled: isEditing)
             item(.heading3, key: "3", modifiers: [.command, .option], enabled: isEditing)
             item(.body, key: "0", modifiers: [.command, .option], enabled: isEditing)
+            Divider()
+            move("Move Block Up", -1, .upArrow, enabled: isEditing)
+            move("Move Block Down", 1, .downArrow, enabled: isEditing)
         }
+    }
+
+    private func plain(_ command: CanvasNoteFormatCommand, enabled: Bool) -> some View {
+        Button(command.title) { editing?.perform(command) }.disabled(!enabled)
+    }
+
+    private func move(_ title: String, _ step: Int, _ key: KeyEquivalent, enabled: Bool)
+        -> some View
+    {
+        Button(title) { editing?.buffer?.tools.moveSelection(step) }
+            .disabled(!enabled)
+            .modifier(CanvasNoteShortcutModifier(key: key, modifiers: .option, isEnabled: enabled))
     }
 
     private func item(
@@ -78,7 +95,9 @@ private struct CanvasNoteShortcutModifier: ViewModifier {
 
 /// Five icon buttons (Bold, Italic, Code, Link, Task) when the card is at least
 /// 320 pt wide, otherwise one "Aa" pull-down with every command. For the note
-/// card's header (W6a) or, until then, the top of the note body.
+/// card's header (W6a) and the top of a note in the side panel. It shows only
+/// when the bar over the selection is off (Customize, "Format bar on selected
+/// text").
 struct CanvasNoteFormatBar: View {
     let model: CanvasNoteModel
     /// Card width in card points (not screen points).
@@ -86,8 +105,18 @@ struct CanvasNoteFormatBar: View {
     var showsEditingLabel = false
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
+    @Environment(\.canvasNoteFormatBar) private var showsBarOnSelection
 
     var body: some View {
+        if showsBarOnSelection {
+            Spacer(minLength: 0)
+        } else {
+            buttons
+        }
+    }
+
+    private var buttons: some View {
         HStack(spacing: 2) {
             if availableWidth >= 320 {
                 ForEach(CanvasNoteFormatCommand.compactBar, id: \.self) { command in
@@ -106,7 +135,7 @@ struct CanvasNoteFormatBar: View {
                         Button(command.title) { model.perform(command) }
                     }
                 } label: {
-                    Text("Aa").font(.system(size: 13, weight: .medium))
+                    Text("Aa").font(.rafu(13, weight: .medium), scale: typeScale)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -116,7 +145,7 @@ struct CanvasNoteFormatBar: View {
             Spacer(minLength: 0)
             if showsEditingLabel {
                 Text("Editing")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
             }
         }

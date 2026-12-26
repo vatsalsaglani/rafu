@@ -301,7 +301,7 @@ struct RafuWorkbenchStyleContractTests {
         #expect(tabSection.contains("!isSelected && isHovering"))
         #expect(tabSection.contains("theme.palette.hover"))
         // Weight marks the selected tab for every tab kind, not colour alone.
-        #expect(tabSection.contains("size: RafuMetrics.tabLabelFontSize"))
+        #expect(tabSection.contains("RafuMetrics.tabLabelFontSize,"))
         #expect(tabSection.contains("weight: isSelected ? .semibold : .medium"))
     }
 
@@ -310,8 +310,6 @@ struct RafuWorkbenchStyleContractTests {
         #expect(WorkbenchTextHeightPolicy.attachedTabHeight(for: 24) == 28)
         #expect(WorkbenchTextHeightPolicy.attachedTabHeight(for: 31) == 31)
         #expect(WorkbenchTextHeightPolicy.attachedTabHeight(for: 40) == 34)
-        #expect(WorkbenchTextHeightPolicy.minimumHeight(base: 34, scaledHeight: 30) == 34)
-        #expect(WorkbenchTextHeightPolicy.minimumHeight(base: 34, scaledHeight: 42) == 42)
         #expect(WorkbenchTextHeightPolicy.attachedTabCloseTarget(for: 18) == 22)
         #expect(WorkbenchTextHeightPolicy.attachedTabCloseTarget(for: 26) == 26)
         #expect(WorkbenchTextHeightPolicy.attachedTabCloseTarget(for: 34) == 28)
@@ -563,7 +561,8 @@ struct RafuWorkbenchStyleContractTests {
         #expect(source.contains(".accessibilityAddTraits(.isHeader)"))
         #expect(source.contains(".accessibilityElement(children: .contain)"))
         #expect(source.contains("struct RafuSettingsRow<Content: View>"))
-        #expect(source.contains("minHeight: RafuMetrics.settingsRowMinHeight"))
+        #expect(source.contains("@RafuRowHeight(.settings) private var rowHeight"))
+        #expect(source.contains("minHeight: rowHeight,\n                alignment: .leading"))
     }
 
     @Test("Rail style exposes every interaction state without decorative motion")
@@ -593,7 +592,7 @@ struct RafuWorkbenchStyleContractTests {
         #expect(railSource.contains("cornerRadius: RafuMetrics.radiusField"))
         #expect(!railSource.contains("radiusDenseSelection"))
         #expect(railSource.contains("return theme.palette.selection"))
-        #expect(railSource.contains(".font(.system(size: 15, weight: .regular))"))
+        #expect(railSource.contains(".font(.rafu(15, weight: .regular))"))
     }
 
     @Test("The sidebar seam draws nothing at rest and a grab bar only on hover or drag")

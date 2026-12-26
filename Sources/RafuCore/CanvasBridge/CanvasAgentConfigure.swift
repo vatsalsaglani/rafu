@@ -1,6 +1,6 @@
 import Foundation
 
-// `agent_configure`: change the model, effort or mode of a Claude Code, Codex
+// `agent_configure`: change the model, effort, mode or speed of a Claude Code, Codex
 // or Antigravity (`agy`) agent that runs in an Ensemble terminal, also in the middle of a
 // conversation. Everything here is pure: allowlists, the ordered steps of each
 // strategy, and the readback matcher. Every typed line is a fixed template
@@ -36,11 +36,13 @@ public nonisolated enum CanvasAgentConfigureAgent: String, CaseIterable, Sendabl
     }
 
     /// Efforts the running agent accepts. Claude `/effort` also takes `auto`.
-    /// Codex: `low`, `medium`, `high` until more are verified.
+    /// Codex: `max` and `ultra` were checked in live sessions; which ones a
+    /// model has is in `CodexSpeedCatalog`. `persistent` is left out: it keeps
+    /// a task running and is not an amount.
     public var efforts: [String] {
         switch self {
         case .claude: ["low", "medium", "high", "xhigh", "max", "auto"]
-        case .codex: ["low", "medium", "high"]
+        case .codex: ["low", "medium", "high", "xhigh", "max", "ultra"]
         case .agy: ["low", "medium", "high", "xhigh", "max"]
         }
     }
@@ -111,14 +113,19 @@ public nonisolated struct CanvasAgentConfigureRequest: Equatable, Sendable {
     public var model: String?
     public var effort: String?
     public var mode: String?
+    /// Codex only.
+    public var speed: CodexSpeed?
 
-    public init(model: String? = nil, effort: String? = nil, mode: String? = nil) {
+    public init(
+        model: String? = nil, effort: String? = nil, mode: String? = nil, speed: CodexSpeed? = nil
+    ) {
         self.model = model
         self.effort = effort
         self.mode = mode
+        self.speed = speed
     }
 
-    public var isEmpty: Bool { model == nil && effort == nil && mode == nil }
+    public var isEmpty: Bool { model == nil && effort == nil && mode == nil && speed == nil }
 }
 
 /// Matches the agent's answer in the viewport. A line counts only when it is
@@ -212,6 +219,8 @@ public nonisolated enum CanvasAgentConfigureStep: Equatable, Sendable {
     case waitForAgent
     /// Read the viewport and match the agent's answer.
     case readback(CanvasAgentReadbackMatcher)
+    /// Look for this speed in the new lines of the Codex session file.
+    case speedReadback(CodexSpeed)
     /// Antigravity with no known conversation id: read the resume hint that
     /// `agy` printed when it quit (`CanvasAgentExitHint`) from the lines that
     /// are new since the exit step, then type
@@ -225,12 +234,16 @@ public nonisolated enum CanvasAgentConfigureRefusal: Error, Equatable, Sendable 
     case invalidModel
     case invalidEffort(agent: CanvasAgentConfigureAgent)
     case invalidMode(agent: CanvasAgentConfigureAgent)
+    case speedNeedsCodex
     case unsupportedInPlace(agent: CanvasAgentConfigureAgent)
     case noSession(agent: CanvasAgentConfigureAgent)
 
+    static let speedNeedsCodexReason = "Only Codex has a speed setting in Rafu."
+
     public var code: String {
         switch self {
-        case .nothingToChange, .invalidModel, .invalidEffort, .invalidMode: "invalid_arguments"
+        case .nothingToChange, .invalidModel, .invalidEffort, .invalidMode, .speedNeedsCodex:
+            "invalid_arguments"
         case .unsupportedInPlace: "unsupported_in_place"
         case .noSession: "no_session"
         }
@@ -238,7 +251,8 @@ public nonisolated enum CanvasAgentConfigureRefusal: Error, Equatable, Sendable 
 
     public var message: String {
         switch self {
-        case .nothingToChange: return "Give model, effort or mode."
+        case .nothingToChange: return "Give model, effort, mode or speed."
+        case .speedNeedsCodex: return Self.speedNeedsCodexReason
         case .invalidModel:
             return
                 "model must be lowercase letters, digits, '.', '-' or '_', start with a letter or digit, and hold at most 64 characters."
@@ -274,6 +288,8 @@ public nonisolated struct CanvasAgentConfigurePlan: Equatable, Sendable {
     public let agent: CanvasAgentConfigureAgent
     public let strategy: CanvasAgentConfigureStrategy
     public let steps: [CanvasAgentConfigureStep]
+    /// The conversation that a resume continues.
+    public private(set) var sessionID: String?
 
     /// Quits and restarts the agent process; the Confirm is destructive.
     public var restartsAgent: Bool { strategy == .resume }
@@ -313,6 +329,7 @@ public nonisolated struct CanvasAgentConfigurePlan: Equatable, Sendable {
         if let mode = request.mode, !agent.modes.contains(mode) {
             throw .invalidMode(agent: agent)
         }
+        if request.speed != nil, agent != .codex { throw .speedNeedsCodex }
     }
 
     /// The strategy a call runs: the requested one, else the agent's default.
@@ -376,7 +393,8 @@ public nonisolated struct CanvasAgentConfigurePlan: Equatable, Sendable {
                 let argv = AgentHistoryResumeCommand.arguments(
                     for: AgentHistorySessionKey(
                         provider: agent.historyProvider, sessionID: sessionID),
-                    model: request.model, effort: request.effort, mode: request.mode)
+                    model: request.model, effort: request.effort, mode: request.mode,
+                    speed: request.speed)
             else { throw .noSession(agent: agent) }
             var steps: [CanvasAgentConfigureStep] = [
                 .exitAgent(agent.exitLine), .shellCommand(argv),
@@ -398,8 +416,13 @@ public nonisolated struct CanvasAgentConfigurePlan: Equatable, Sendable {
                                 ignoredLineMarkers: ["/status", "codex resume", "model="])),
                     ]
                 }
+                if let speed = request.speed {
+                    if tokens.isEmpty { steps.append(.waitForAgent) }
+                    steps.append(.speedReadback(speed))
+                }
             }
-            return CanvasAgentConfigurePlan(agent: agent, strategy: strategy, steps: steps)
+            return CanvasAgentConfigurePlan(
+                agent: agent, strategy: strategy, steps: steps, sessionID: sessionID)
         }
     }
 }

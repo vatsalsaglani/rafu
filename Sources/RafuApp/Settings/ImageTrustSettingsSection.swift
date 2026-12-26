@@ -84,7 +84,7 @@ struct ImageTrustSettingsSection: View {
             }
             if let message = addState.message {
                 Text(message)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Cannot add: \(message)")
             }
@@ -163,10 +163,10 @@ private struct ImageTrustEntryRow: View {
                 .truncationMode(.middle)
             Spacer(minLength: 8)
             Text(entry.addedAt.formatted(.dateTime.day().month().year()))
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
             Text(entry.source == .confirm ? "From a prompt" : "Added here")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
             Button("Remove", role: .destructive, action: remove)
                 .accessibilityLabel("Remove \(pattern.spoken)")

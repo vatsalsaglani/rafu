@@ -46,7 +46,7 @@ struct MarkdownFrontmatterCard: View {
                 let description = metadata.description
             {
                 Text(description)
-                    .font(.system(size: 13.5))
+                    .font(.rafu(13.5))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 520, alignment: .leading)
@@ -66,7 +66,7 @@ struct MarkdownFrontmatterCard: View {
             if case .parsed(let metadata) = result {
                 if let title = metadata.title {
                     Text(title)
-                        .font(.system(size: 19, weight: .bold))
+                        .font(.rafu(19, weight: .bold))
                         .tracking(-0.19)
                         .foregroundStyle(theme.palette.textPrimary)
                 }
@@ -74,7 +74,7 @@ struct MarkdownFrontmatterCard: View {
                     rowCount: metadata.fields.count)
                 {
                     Text(count)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.rafu(11, weight: .medium))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
             }
@@ -124,7 +124,7 @@ struct MarkdownFrontmatterCard: View {
 
         case .unparsed(let raw):
             Text(verbatim: raw)
-                .font(.system(size: 12.5, design: .monospaced))
+                .font(.rafu(12.5, design: .monospaced))
                 .foregroundStyle(theme.palette.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -168,7 +168,7 @@ private struct MarkdownFrontmatterFieldRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
             Text(field.key)
-                .font(.system(size: 11.5, design: .monospaced))
+                .font(.rafu(11.5, design: .monospaced))
                 .foregroundStyle(theme.palette.textMuted)
                 .frame(width: 150, alignment: .leading)
 
@@ -206,7 +206,7 @@ private struct MarkdownFrontmatterFieldRow: View {
             ) {
                 ForEach(tokenItems(from: values)) { item in
                     Text(item.value)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.rafu(11, design: .monospaced))
                         .foregroundStyle(theme.palette.textSecondary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 1)
@@ -231,7 +231,7 @@ private struct MarkdownFrontmatterFieldRow: View {
 
     private func valueText(_ value: String) -> some View {
         Text(value)
-            .font(.system(size: 12.5, design: .monospaced))
+            .font(.rafu(12.5, design: .monospaced))
             .monospacedDigit()
             .foregroundStyle(theme.palette.textPrimary)
             .fixedSize(horizontal: false, vertical: true)

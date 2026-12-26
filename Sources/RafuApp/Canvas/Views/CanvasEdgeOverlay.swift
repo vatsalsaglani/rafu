@@ -10,7 +10,7 @@ import SwiftUI
 /// the end handles.
 struct CanvasEdgeOverlay: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     let board: CanvasBoardState
     let session: WorkspaceSession
     let drag: CanvasConnectionDrag
@@ -441,7 +441,7 @@ private struct CanvasEdgeLabelEditor: View {
                         ? "Starts Paused. Resume it from the link menu or the Ensemble bar."
                         : "A visual relationship. No messages pass."
                 )
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.rafu(.caption)).foregroundStyle(.secondary)
             }
         }
         .padding(12)
@@ -472,7 +472,7 @@ private struct CanvasConnectToNewPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Connect to new…").font(.headline)
+            Text("Connect to new…").font(.rafu(.headline))
             Button("Note") { choose(.note) }
             Button("Terminal") { choose(.terminal) }
         }

@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension EnvironmentValues {
+    /// False in a test: the page then draws and does not read or make the
+    /// folder with the user's themes.
+    @Entry var readsThemeFolder = true
+}
+
 /// Settings > Appearance: Follow System with a light/dark theme pair, or one
 /// fixed theme; theme cards that act as radio buttons; and theme file
 /// commands as labelled buttons. The persistence rules live in
@@ -14,6 +20,7 @@ struct ThemeSettingsSection: View {
         ThemeAppearancePreference.defaultDarkIdentifier
     @AppStorage("themeRevision") private var themeRevision = 0
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.readsThemeFolder) private var readsThemeFolder
     @State private var userThemes: [UserThemeDescriptor] = []
     @State private var customOptions: [ThemeOption] = []
     @State private var isImporting = false
@@ -81,27 +88,12 @@ struct ThemeSettingsSection: View {
             }
 
             Section {
-                HStack {
-                    Button("Duplicate…", systemImage: "plus.square.on.square") {
-                        newThemeName = "My Rafu Theme"
-                        themeCopyError = nil
-                        isCreating = true
-                    }
-                    .help("Create an editable copy of the active theme")
-                    Button("Import…", systemImage: "square.and.arrow.down") {
-                        isImporting = true
-                    }
-                    .help("Import a theme from a JSON file")
-                    Button("Reload Themes", systemImage: "arrow.clockwise") {
-                        Task { await reloadThemes() }
-                    }
-                    .help("Read the theme folder again")
-                    Button("Show Theme Folder", systemImage: "folder") {
-                        revealThemeFolder()
-                    }
-                    .help("Show the theme folder in Finder")
+                ViewThatFits(in: .horizontal) {
+                    HStack { manageButtons }
+                        .fixedSize(horizontal: true, vertical: false)
+                    // Beside the preview the column is narrow.
+                    VStack(alignment: .leading) { manageButtons }
                 }
-                .fixedSize(horizontal: true, vertical: false)
             } header: {
                 Text("Manage Themes")
             } footer: {
@@ -111,7 +103,7 @@ struct ThemeSettingsSection: View {
                 )
             }
         }
-        .task { await reloadThemes() }
+        .task { if readsThemeFolder { await reloadThemes() } }
         .fileImporter(
             isPresented: $isImporting,
             allowedContentTypes: [.json],
@@ -136,6 +128,28 @@ struct ThemeSettingsSection: View {
                 statusMessage = nil
             }
         }
+    }
+
+    @ViewBuilder
+    private var manageButtons: some View {
+        Button("Duplicate…", systemImage: "plus.square.on.square") {
+            newThemeName = "My Rafu Theme"
+            themeCopyError = nil
+            isCreating = true
+        }
+        .help("Create an editable copy of the active theme")
+        Button("Import…", systemImage: "square.and.arrow.down") {
+            isImporting = true
+        }
+        .help("Import a theme from a JSON file")
+        Button("Reload Themes", systemImage: "arrow.clockwise") {
+            Task { await reloadThemes() }
+        }
+        .help("Read the theme folder again")
+        Button("Show Theme Folder", systemImage: "folder") {
+            revealThemeFolder()
+        }
+        .help("Show the theme folder in Finder")
     }
 
     // MARK: Selection
@@ -197,15 +211,11 @@ struct ThemeSettingsSection: View {
         options: [ThemeOption],
         selection: Binding<String>
     ) -> some View {
-        Picker(title, selection: selection) {
-            ForEach(options) { option in
-                Text(option.name).tag(option.id)
-            }
-        }
-        .labelsHidden()
-        .pickerStyle(.menu)
-        .fixedSize()
-        .frame(minWidth: SettingsPresentationLayout.minimumPopupWidth, alignment: .trailing)
+        CustomizeMenu(
+            title: title,
+            items: options.map { AppearanceChoiceItem(raw: $0.id, title: $0.name) },
+            selection: selection.wrappedValue
+        ) { selection.wrappedValue = $0 }
     }
 
     // MARK: Options
@@ -332,7 +342,7 @@ private struct ThemeSettingsCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Circle().fill(Color(rafuHex: theme.ui.accent)).frame(width: 10, height: 10)
-                Text(theme.name).font(.callout.weight(.medium)).lineLimit(1)
+                Text(theme.name).font(.rafu(.callout).weight(.medium)).lineLimit(1)
                     .foregroundStyle(Color(rafuHex: theme.ui.textPrimary))
                 Spacer(minLength: 0)
                 if selected {
@@ -351,7 +361,7 @@ private struct ThemeSettingsCard: View {
             }
             if let badge {
                 Text(badge)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(Color(rafuHex: theme.ui.textSecondary))
             }
         }

@@ -31,6 +31,24 @@ struct WorkspaceWindowView: View {
     /// This window's hold-⌘ badge timer and Escape tap.
     @State private var shortcutHints = NavigatorShortcutHintMonitor()
 
+    /// The sidebar options. The app has one store; a preview brings its own.
+    @Environment(AppearanceSettings.self) private var givenSettings: AppearanceSettings?
+    /// The widest sidebar that this window can hold beside the editor.
+    @State private var widestSidebar = Double.infinity
+    /// Closes a sidebar that lies over the editor of this window.
+    @State private var sidebarPeek = WorkbenchSidebarPeek()
+
+    private var sidebarSettings: AppearanceSettings { givenSettings ?? .shared }
+
+    private var sidebarAppearance: WorkbenchSidebarAppearance {
+        WorkbenchSidebarAppearance(sidebarSettings.effective)
+    }
+
+    private var sidebarLayout: WorkbenchSidebarLayout {
+        WorkbenchSidebarLayout(
+            session: session, appearance: sidebarAppearance, widestPinned: widestSidebar)
+    }
+
     private var sidebarEdge: WorkbenchSidebarEdge {
         WorkbenchSidebarEdge.resolve(raw: sidebarEdgeRaw)
     }
@@ -129,6 +147,17 @@ struct WorkspaceWindowView: View {
         // Board cards report their drags, so the orb tucks away.
         .environment(voiceCompanion)
         .environment(\.rafuWindowSurface, windowSurface)
+        .environment(\.rafuSidebar, sidebarAppearance)
+        .environment(\.workbenchWidestSidebar, widestSidebar)
+        .environment(sidebarPeek)
+        .onChange(of: sidebarLayout.presentation == .peek && !showsWelcome, initial: true) {
+            [session] _, isPeek in
+            sidebarPeek.update(isPeek: isPeek, edge: sidebarEdge) { [weak session] in
+                session?.isSidebarCollapsed = true
+            }
+        }
+        .onChange(of: sidebarEdge) { _, edge in sidebarPeek.edge = edge }
+        .onDisappear { sidebarPeek.stop() }
     }
 
     private var showsWelcome: Bool {
@@ -215,8 +244,9 @@ struct WorkspaceWindowView: View {
                 .padding(
                     WorkbenchDeckLane.padding(
                         // Zen mode has no rail, so no collapsed-rail strip.
+                        // The pill's column has its own gap.
                         isSidebarCollapsed: session.isSidebarCollapsed
-                            && session.showsNavigatorRail,
+                            && session.showsNavigatorRail && sidebarAppearance.style == .dock,
                         railDeckSideInset: WorkspaceActivityRail.deckSideInset,
                         edge: sidebarEdge
                     )
@@ -228,6 +258,11 @@ struct WorkspaceWindowView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .onGeometryChange(for: Double.self) { [style = sidebarAppearance.style] proxy in
+                WorkbenchSidebarLayout.widestPinned(rowWidth: proxy.size.width, style: style)
+            } action: {
+                widestSidebar = $0
+            }
             // One `.app` frame fill under the rail and the deck lane both, so
             // the deck's shadow shows under the rail's empty strip (the rail
             // has no fill of its own). The opaque sidebar still covers it.
@@ -274,25 +309,50 @@ struct WorkspaceWindowView: View {
     private var sidebarSplitHandle: some View {
         if session.showsNavigatorRail {
             let isCollapsed = session.isSidebarCollapsed
-            let hitArea = WorkbenchDeckLane.handleHitArea(
-                isSidebarCollapsed: isCollapsed,
-                railDeckSideInset: WorkspaceActivityRail.deckSideInset,
-                edge: sidebarEdge
-            )
+            let layout = sidebarLayout
+            let isDocked = layout.style == .dock
+            let hitArea =
+                isDocked
+                ? WorkbenchDeckLane.handleHitArea(
+                    isSidebarCollapsed: isCollapsed,
+                    railDeckSideInset: WorkspaceActivityRail.deckSideInset,
+                    edge: sidebarEdge)
+                : .init(x: 0, width: layout.handleWidth)
             let paneEdge =
-                WorkspaceActivityRail.width
-                + (isCollapsed ? 0 : CGFloat(WorkbenchSidebarResize.clamp(session.sidebarWidth)))
+                isDocked
+                ? WorkspaceActivityRail.width + (isCollapsed ? 0 : layout.paneWidth)
+                : layout.openEdge
             WorkbenchSplitHandle(session: session, hitAreaWidth: hitArea.width, edge: sidebarEdge)
                 .offset(x: sidebarEdge.seamOffset(distance: paneEdge + hitArea.x))
         }
     }
 
     private func installShortcutHints(in window: NSWindow) {
-        shortcutHints.escapeHandler = { [weak session = self.session] window in
+        shortcutHints.escapeHandler = { [weak session = self.session, sidebarPeek] window in
             guard let session else { return false }
+            if sidebarPeek.closeOnEscape(
+                in: window, isTabSwitcherOpen: session.editorTabSwitcherState != nil)
+            {
+                return true
+            }
             return Self.leaveZenOnEscape(session: session, window: window)
         }
         shortcutHints.install(in: window)
+        sidebarPeek.window = window
+        // The session keeps this closure, so it must not hold the session.
+        session.keepSidebarOpen = {
+            [weak session = self.session, settings = sidebarSettings, widest = $widestSidebar] in
+            guard let session else { return false }
+            let layout = WorkbenchSidebarLayout(
+                session: session, appearance: .init(settings.effective),
+                widestPinned: widest.wrappedValue)
+            guard layout.style != .dock, layout.presentation != .pinned, layout.canPin,
+                !session.isZenMode
+            else { return false }
+            settings.set(.sidebarPinned, to: .flag(true))
+            session.isSidebarCollapsed = false
+            return true
+        }
     }
 
     /// Escape leaves Zen mode, but only when nothing else could want the key:

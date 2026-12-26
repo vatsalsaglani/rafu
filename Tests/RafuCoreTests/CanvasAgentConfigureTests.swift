@@ -28,6 +28,9 @@ struct CanvasAgentConfigureTests {
         #expect(
             CanvasAgentLaunch.argv(agent: "codex", prompt: nil, model: nil, effort: "low")
                 == ["codex", "-c", "model_reasoning_effort=\"low\""])
+        #expect(
+            CanvasAgentLaunch.argv(agent: "codex", prompt: nil, model: nil, effort: "ultra")
+                == ["codex", "-c", "model_reasoning_effort=\"ultra\""])
         // The old form is unchanged.
         #expect(CanvasAgentLaunch.argv(agent: "codex", prompt: nil) == ["codex"])
     }
@@ -37,7 +40,8 @@ struct CanvasAgentConfigureTests {
         #expect(
             CanvasAgentLaunch.argv(agent: "claude", prompt: nil, model: "a b", effort: nil) == nil)
         #expect(
-            CanvasAgentLaunch.argv(agent: "codex", prompt: nil, model: nil, effort: "max") == nil)
+            CanvasAgentLaunch.argv(agent: "claude", prompt: nil, model: nil, effort: "ultra") == nil
+        )
         #expect(
             CanvasAgentLaunch.argv(agent: "claude", prompt: nil, model: nil, effort: "auto") == nil)
         #expect(
@@ -57,7 +61,7 @@ struct CanvasAgentConfigureTests {
         }
         #expect(throws: CanvasAgentToolError.self) {
             try CanvasAgentToolCall.parse(
-                tool: "terminal_create", arguments: ["agent": "codex", "effort": "xhigh"])
+                tool: "terminal_create", arguments: ["agent": "claude", "effort": "ultra"])
         }
         #expect(throws: CanvasAgentToolError.self) {
             try CanvasAgentToolCall.parse(
@@ -216,7 +220,7 @@ struct CanvasAgentConfigureTests {
     func perAgentAllowlists() {
         #expect(throws: CanvasAgentConfigureRefusal.invalidEffort(agent: .codex)) {
             try CanvasAgentConfigurePlan.make(
-                agent: .codex, request: .init(effort: "xhigh"), strategy: nil, sessionID: "t")
+                agent: .codex, request: .init(effort: "auto"), strategy: nil, sessionID: "t")
         }
         #expect(throws: CanvasAgentConfigureRefusal.invalidMode(agent: .claude)) {
             try CanvasAgentConfigurePlan.make(
@@ -253,7 +257,7 @@ struct CanvasAgentConfigureTests {
                         #expect(argv.allSatisfy { !$0.contains(" ") && !$0.contains(";") })
                     case .resumeFromExitHint(let flags):
                         #expect(CanvasAgentShell.refusal(for: ["agy"] + flags) == nil)
-                    case .waitForAgent, .readback: break
+                    case .waitForAgent, .readback, .speedReadback: break
                     }
                 }
             }
@@ -341,7 +345,9 @@ struct CanvasAgentConfigureTests {
         let schema = try #require(definition["inputSchema"] as? [String: Any])
         let properties = try #require(schema["properties"] as? [String: Any])
         #expect(
-            Set(properties.keys) == ["node_id", "model", "effort", "mode", "strategy", "queue"])
+            Set(properties.keys) == [
+                "node_id", "model", "effort", "mode", "speed", "strategy", "queue",
+            ])
         #expect(schema["required"] as? [String] == ["node_id"])
     }
 
@@ -465,7 +471,7 @@ struct CanvasAgentConfigureTests {
                         case .agentLine(let line), .exitAgent(let line): words = [line]
                         case .shellCommand(let argv): words = argv
                         case .resumeFromExitHint(let flags): words = flags
-                        case .waitForAgent, .readback: words = []
+                        case .waitForAgent, .readback, .speedReadback: words = []
                         }
                         for word in words {
                             #expect(!forbidden.contains { word == $0 || word.hasPrefix($0 + "=") })

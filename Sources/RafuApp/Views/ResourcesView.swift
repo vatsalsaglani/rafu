@@ -331,7 +331,7 @@ struct ResourcesView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Label("Resources", systemImage: "memorychip")
-                    .font(.headline)
+                    .font(.rafu(.headline))
                 Spacer(minLength: 0)
                 Button {
                     showsExplanation.toggle()
@@ -344,20 +344,20 @@ struct ResourcesView: View {
                 .accessibilityValue(showsExplanation ? "Shown" : "Hidden")
             }
             Text(summaryLine)
-                .font(.caption.monospacedDigit())
+                .font(.rafu(.caption).monospacedDigit())
                 .foregroundStyle(theme.palette.textSecondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Summary: \(summaryLine)")
             if let note = DebugBuildNote.current {
                 Text(note)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(theme.palette.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if showsExplanation {
                 Text(tab == .composition ? compositionExplanationText : Self.timelineExplanation)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(theme.palette.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -379,7 +379,7 @@ struct ResourcesView: View {
 
         if groups.isEmpty {
             Text("No other Rafu-spawned processes.")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textMuted)
         } else {
             ForEach(groups) { group in
@@ -407,7 +407,7 @@ struct ResourcesView: View {
         sectionHeader("Language Servers — All Windows", trailing: nil)
         if serverStatuses.isEmpty {
             Text("No language servers running.")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textMuted)
         } else {
             ForEach(serverStatuses, id: \.languageID) { status in
@@ -432,12 +432,12 @@ struct ResourcesView: View {
     private func sectionHeader(_ title: String, trailing: String?) -> some View {
         HStack {
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(.rafu(.caption).weight(.semibold))
                 .foregroundStyle(theme.palette.textMuted)
             Spacer()
             if let trailing {
                 Text(trailing)
-                    .font(.caption2.monospacedDigit())
+                    .font(.rafu(.caption2).monospacedDigit())
                     .foregroundStyle(theme.palette.textMuted)
             }
         }
@@ -471,7 +471,7 @@ struct ResourcesView: View {
                 Spacer()
                 if !row.note.isEmpty {
                     Text(row.note)
-                        .font(.caption2)
+                        .font(.rafu(.caption2))
                         .foregroundStyle(theme.palette.textMuted)
                         .lineLimit(1)
                 }
@@ -521,7 +521,7 @@ struct ResourcesView: View {
 
         if timeline.recentEvents.isEmpty {
             Text("No activity recorded yet.")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textMuted)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
@@ -545,7 +545,7 @@ struct ResourcesView: View {
                     Text(entry.kind.title).lineLimit(1)
                     if !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.caption2)
+                            .font(.rafu(.caption2))
                             .foregroundStyle(theme.palette.textMuted)
                             .lineLimit(1)
                     }
@@ -555,10 +555,10 @@ struct ResourcesView: View {
                     // Direction is carried by the arrow glyph as well as the
                     // sign, so the row never depends on color alone.
                     Label(delta, systemImage: direction)
-                        .font(.caption.monospacedDigit())
+                        .font(.rafu(.caption).monospacedDigit())
                         .foregroundStyle(deltaColor(entry.deltaBytes))
                     Text(total)
-                        .font(.caption2.monospacedDigit())
+                        .font(.rafu(.caption2).monospacedDigit())
                         .foregroundStyle(theme.palette.textMuted)
                 }
             }
@@ -579,7 +579,7 @@ struct ResourcesView: View {
 
     private func resourceRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
-            .font(.caption)
+            .font(.rafu(.caption))
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -614,7 +614,7 @@ private struct MemorySparkline: View {
                         .padding(.horizontal, 8)
                 } else {
                     Text("Collecting readings…")
-                        .font(.caption2)
+                        .font(.rafu(.caption2))
                         .foregroundStyle(theme.palette.textMuted)
                 }
             }
@@ -674,11 +674,12 @@ enum WorkspaceContentAdapter {
         }
         let imageBytes = UInt64(max(0, session.canvasImages.reservedBytes))
         return boards.enumerated().map { index, board in
-            let liveWebs =
-                session.canvasResources[board.id]?.webs.values.count { $0.webView != nil } ?? 0
+            let webs = session.canvasResources[board.id]?.webs ?? [:]
             return EnsembleContentMetric(
                 id: board.id.rawValue.uuidString, title: board.title,
-                contents: board.cards.map(\.content), liveWebSurfaces: liveWebs,
+                contents: board.cards.map(\.content),
+                liveWebSurfaces: webs.values.count { $0.phase == .live },
+                sleepingWebSurfaces: webs.values.count { $0.phase == .sleeping },
                 reservedImageBytes: index == 0 ? imageBytes : 0,
                 imagePoolIsShared: index == 0 && boards.count > 1)
         }

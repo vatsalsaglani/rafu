@@ -25,13 +25,13 @@ struct CanvasBoardNoticeView: View {
     private func capsule(_ notice: CanvasBoardNotice) -> some View {
         HStack(spacing: 6) {
             Image(systemName: notice.tone == .warn ? "exclamationmark.triangle" : "info.circle")
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(
                     notice.tone == .warn ? theme.palette.warning : theme.palette.textSecondary
                 )
                 .accessibilityHidden(true)
             Text(notice.message)
-                .font(.system(size: 12, weight: .medium))
+                .font(.rafu(12, weight: .medium))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -46,7 +46,7 @@ struct CanvasBoardNoticeView: View {
                     board.dismissNotice()
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(isEnabled ? theme.palette.textPrimary : theme.palette.textMuted)
                 .disabled(!isEnabled)
             }

@@ -147,6 +147,58 @@ struct CanvasCodexSessionTests {
         #expect(probe.lines.withLock { $0.isEmpty })
     }
 
+    @Test("A resumed thread id is bound, and Rafu makes no thread")
+    func resumedThreadIsBound() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let probe = BridgeProbe()
+        let id = "0199f0a1-0000-7000-8000-00000000000a"
+        // A model change by Rafu types this line too.
+        let arguments = ["resume", id, "-c", "model=\"m\""]
+        #expect(probe.run(fixture, arguments: arguments) == 23)
+        let requests = probe.requests.withLock { $0 }
+        #expect(requests.map(\.operation) == ["bind", "release"])
+        #expect(requests[0].threadID == id)
+        let terminal = try #require(fixture.read("terminal.json")["arguments"] as? [String])
+        #expect(Array(terminal.dropFirst(2)) == arguments)
+        // No control connection asked the server for a thread.
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: fixture.root.appendingPathComponent("requests.json").path))
+        #expect(probe.lines.withLock { $0.isEmpty })
+    }
+
+    @Test("A refused bind of a resumed thread starts no Codex")
+    func resumedThreadNeedsItsLink() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let probe = BridgeProbe()
+        probe.bindReply.withLock { $0 = CanvasBridgeResponse(error: "No.") }
+        #expect(probe.run(fixture, arguments: ["resume", UUID().uuidString]) == 126)
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: fixture.root.appendingPathComponent("terminal.json").path))
+    }
+
+    @Test("Full access on a resumed thread needs the grant of the app")
+    func resumedThreadAsksForTheGrant() throws {
+        let bypass = CanvasAgentFullAccess.codexBypassFlag
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let probe = BridgeProbe()
+        probe.grantReply.withLock {
+            $0 = CanvasBridgeResponse(error: CanvasAgentFullAccess.noGrantNotice)
+        }
+        #expect(probe.run(fixture, arguments: ["resume", UUID().uuidString, bypass]) == 23)
+        let server = try #require(fixture.read("server.json")["arguments"] as? [String])
+        let terminal = try #require(fixture.read("terminal.json")["arguments"] as? [String])
+        #expect(!terminal.contains(bypass))
+        #expect(!server.contains(where: { $0.contains("danger-full-access") }))
+        #expect(
+            probe.requests.withLock { $0.map(\.operation) }
+                == [CanvasAgentFullAccess.grantOperation, "bind", "release"])
+    }
+
     @Test func fullAccessReachesTheServerOnlyWithTheAppsGrant() throws {
         let bypass = CanvasAgentFullAccess.codexBypassFlag
         for granted in [true, false] {
@@ -992,6 +1044,61 @@ struct CanvasCodexSessionTests {
             Proxy.linkEffect(.boundRequest(proof: false), facts(.lostInTransport))
                 .restoreTransport)
         #expect(Proxy.linkEffect(.boundRequest(proof: true), facts(.live)) == Proxy.LinkEffect())
+    }
+
+    /// The order that Codex 0.180.0 sent on 2026-12-26: the item of the parent
+    /// first, then the events of the subagent, with no `thread/started`.
+    @Test func subagentsOfTheConversationKeepTheLink() {
+        typealias Proxy = CanvasCodexProxy
+        let bound = UUID().uuidString
+        let child = UUID().uuidString
+        let grandchild = UUID().uuidString
+        let stranger = UUID().uuidString
+        var others: [String] = []
+        func effect(_ object: [String: Any], outgoing: Bool = false) -> Proxy.LinkEffect {
+            let effect = Proxy.linkEffect(
+                Proxy.linkEvent(object, threadID: bound, outgoing: outgoing),
+                Proxy.LinkFacts(
+                    link: .live, navigated: false, otherThreads: others, pendingStarts: [],
+                    active: true, threadID: bound))
+            if let thread = effect.addOtherThread { others.append(thread) }
+            return effect
+        }
+        func activity(of thread: String, in parent: String, kind: String) -> [String: Any] {
+            [
+                "method": "item/started",
+                "params": [
+                    "threadId": parent,
+                    "item": [
+                        "type": "subAgentActivity", "id": "call_1", "kind": kind,
+                        "agentThreadId": thread, "agentPath": "/root/one",
+                    ],
+                ],
+            ]
+        }
+        func status(_ thread: String) -> [String: Any] {
+            ["method": "thread/status/changed", "params": ["threadId": thread]]
+        }
+
+        // Without the item, the same event is another conversation.
+        #expect(effect(status(child)).suspend == .foreignEvent)
+        #expect(effect(activity(of: child, in: bound, kind: "started")).suspend == nil)
+        #expect(others == [child])
+        #expect(effect(status(child)) == Proxy.LinkEffect())
+        #expect(effect(activity(of: grandchild, in: child, kind: "started")).suspend == nil)
+        #expect(effect(status(grandchild)) == Proxy.LinkEffect())
+        #expect(effect(activity(of: child, in: bound, kind: "completed")).suspend == nil)
+
+        // An item of an unknown conversation proves nothing.
+        #expect(
+            effect(activity(of: UUID().uuidString, in: stranger, kind: "started")).suspend
+                == .foreignEvent)
+        #expect(!others.contains(stranger))
+        // The user writes to the subagent in the terminal: another conversation.
+        let turn: [String: Any] = [
+            "id": 7, "method": "turn/start", "params": ["threadId": child],
+        ]
+        #expect(effect(turn, outgoing: true).suspend == .foreignRequest)
     }
 
     @Test func startupMetadataReadDoesNotSelectAnotherConversation() {

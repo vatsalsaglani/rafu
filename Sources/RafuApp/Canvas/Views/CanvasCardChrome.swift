@@ -57,13 +57,16 @@ struct CanvasCardCommands {
             return nil
         case .web:
             guard let web = resources?.web(for: card) else { return nil }
-            if web.webView == nil {
-                return Action(id: "load", title: "Load", symbol: "play.fill") { load() }
+            if web.destination.isBlank {
+                return Action(
+                    id: "address", title: "Enter Address", symbol: "character.cursor.ibeam"
+                ) { session.focusCanvasWebAddress(card.id, on: board) }
             }
-            return Action(id: "reload", title: "Reload", symbol: "arrow.clockwise") {
-                web.stop()
-                load()
+            if web.phase != .live {
+                let title = web.phase == .sleeping ? "Wake Page" : "Load"
+                return Action(id: "load", title: title, symbol: "play.fill") { load() }
             }
+            return Action(id: "reload", title: "Reload", symbol: "arrow.clockwise") { web.reload() }
         case .mermaid, .shape, .text:  // X5 whiteboard
             return Action(
                 id: "edit", title: CanvasWhiteboardEditing.editTitle(card.content),
@@ -117,11 +120,11 @@ struct CanvasCardCommands {
         case .web:
             guard let web = resources?.web(for: card) else { return [] }
             var items: [Action] = []
-            if web.webView != nil {
+            if web.phase == .live {
                 items.append(
-                    Action(id: "stop", title: "Stop Loading", symbol: "stop.fill") { web.stop() })
+                    Action(id: "unload", title: "Unload Page", symbol: "stop.fill") { web.stop() })
             }
-            if let url = web.destination.url {
+            if let url = web.location {
                 items.append(
                     Action(
                         id: "browser", title: "Open in Browser", symbol: "safari"
@@ -151,16 +154,10 @@ struct CanvasCardCommands {
                 return "No terminal yet"
             }
             if let status = agentCardStatus(pane: pane) { return status.word }
-            var code: Int32?
-            if case .exited(let reported)? = session.terminal.terminalController(for: pane.id)?
-                .status
-            {
-                code = reported
-            }
+            let code = session.terminal.terminalController(for: pane.id)?.shellExitCode
             return CanvasCardPresentation.terminalState(status: pane.status, exitCode: code)
         case .web:
-            guard let web = resources?.web(for: card) else { return nil }
-            return web.webView == nil ? "Not loaded" : web.status
+            return resources?.web(for: card)?.stateWord
         case .note(let text):
             if let model = noteModel {
                 return model.isEditing ? "Editing" : model.progressText
@@ -266,6 +263,7 @@ struct CanvasCardMenuContent: View {
         if let primary = commands.primary {
             Button(primary.title, systemImage: primary.symbol, action: primary.perform)
         }
+        CanvasAgentStartMenuItems(card: card, board: board, session: session)
         ForEach(commands.secondary) { item in
             Button(item.title, systemImage: item.symbol, action: item.perform)
         }
@@ -374,7 +372,7 @@ struct CanvasCardRenameField: View {
     var body: some View {
         TextField("Card name", text: $text)
             .textFieldStyle(.plain)
-            .font(.system(size: fontSize, weight: .semibold))
+            .font(.rafu(fontSize, weight: .semibold))
             .foregroundStyle(theme.palette.textPrimary)
             .focused($focused)
             .padding(.horizontal, 4).padding(.vertical, 1)
@@ -422,87 +420,27 @@ struct CanvasCardRenameField: View {
     }
 }
 
-/// "Return to Board ⌃⇥", shown only while this card's content has focus.
+/// Return to Board, shown only while this card's content has focus. An icon;
+/// the tooltip has the name and the shortcut.
 struct CanvasReturnToBoardButton: View {
-    @Environment(\.rafuTheme) private var theme
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            // One line always: the full label when the header has room,
-            // else the shortcut alone (the help and the accessibility label
-            // keep the full name).
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
-                    Text("Return to Board")
-                    Text("⌃⇥").foregroundStyle(theme.palette.textMuted)
-                }
-                .lineLimit(1)
-                .fixedSize()
-                Text("⌃⇥")
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(theme.palette.textPrimary)
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(Capsule().fill(theme.palette.chipBackground))
-            .overlay(Capsule().strokeBorder(theme.palette.accent.opacity(0.6), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .help("Return to Board (Control-Tab)")
-        .accessibilityLabel("Return to Board")
+        RafuIconButton(
+            "Return to Board", icon: "rectangle.portrait.and.arrow.right",
+            tooltip: "Return to Board",
+            shortcut: "⌃⇥", size: 22, iconSize: 12, action: action
+        )
         .accessibilityHint("Moves keyboard focus out of the card. The card stays selected.")
     }
 }
 
-/// "1 message waits · Deliver" on a terminal node whose Antigravity or Grok
-/// Build agent has
-/// Ensemble messages that wait on a live link. Words, not colour alone. The
-/// button reads "Open terminal" after a Deliver that failed a check.
-struct CanvasAntigravityMessagesBadge: View {
-    let commands: CanvasCardCommands
-
-    var body: some View {
-        let count = commands.antigravityWaitingCount
-        let fails =
-            commands.terminalControllerID.map(AntigravityMessageNudge.shared.deliverFails) ?? false
-        if count > 0, let action = commands.deliverMessages {
-            let agent =
-                commands.terminalControllerID.map(AntigravityMessageNudge.shared.agentName)
-                ?? "Antigravity"
-            HStack(spacing: 4) {
-                CanvasHeaderBadge(
-                    text: AntigravityMessageNudge.badgeText(count: count), symbol: "tray"
-                )
-                .accessibilityHidden(true)
-                Button(
-                    fails
-                        ? AntigravityMessageNudge.openTerminalTitle
-                        : AntigravityMessageNudge.deliverTitle,
-                    action: action.perform
-                )
-                .buttonStyle(RafuSecondaryButtonStyle(compact: true))
-                .help(
-                    "Type one line in this terminal that tells \(agent) to read its Ensemble messages. Rafu types it only when \(agent) waits at an empty prompt."
-                )
-                .accessibilityLabel(
-                    fails
-                        ? "Open the \(agent) terminal"
-                        : AntigravityMessageNudge.deliverAccessibilityLabel(agentName: agent)
-                )
-                .accessibilityValue(AntigravityMessageNudge.badgeText(count: count))
-            }
-            .fixedSize()
-        }
-    }
-}
-
-/// Header chip: "Modified", "Preview", or an agent's name with its vendor
-/// mark. Shape and word, not colour alone.
+/// Header chip: "3/5", "Full access", or the mark of an agent. Shape and word,
+/// not colour alone.
 struct CanvasHeaderBadge: View {
     @Environment(\.rafuTheme) private var theme
-    let text: String
+    /// Nil draws the mark alone; the caller then gives a tooltip.
+    var text: String?
     var symbol: String?
     /// A vendor mark in place of the symbol.
     var icon: ConductorCLIID?
@@ -512,20 +450,21 @@ struct CanvasHeaderBadge: View {
             if let icon {
                 AgentIconView(cli: icon, size: 12).accessibilityHidden(true)
             } else if let symbol {
-                Image(systemName: symbol).font(.system(size: 9))
+                Image(systemName: symbol).font(.rafu(9))
             }
-            Text(text)
+            if let text { Text(text) }
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.rafu(11, weight: .medium))
         .foregroundStyle(theme.palette.textSecondary)
-        .padding(.horizontal, 6).padding(.vertical, 1)
+        .padding(.horizontal, text == nil ? 4 : 6).padding(.vertical, 1)
         .background(Capsule().fill(theme.palette.chipBackground))
         .fixedSize()
     }
 }
 
-/// Eight 8 pt hit zones around the card with the matching resize cursors, and
-/// four corner handles while the card is selected.
+/// Eight 8 pt hit zones around the card with the matching resize cursors. A
+/// selected card has a small arc at each corner; the zone under the pointer
+/// shows an arc (corner) or a short line (edge).
 struct CanvasResizeZones: View {
     @Environment(\.rafuTheme) private var theme
     let size: CGSize
@@ -533,6 +472,7 @@ struct CanvasResizeZones: View {
     let showsHandles: Bool
     let changed: (CanvasResizeEdges, DragGesture.Value) -> Void
     let ended: () -> Void
+    @State private var hovered: CanvasResizeEdges?
 
     /// 8 screen points, never smaller than 8 board units.
     private var zone: CGFloat { CGFloat(min(40, max(8, 8 / max(scale, 0.01)))) }
@@ -544,12 +484,43 @@ struct CanvasResizeZones: View {
             }
         }
         .frame(width: size.width, height: size.height)
+        .overlay { marks }
+    }
+
+    private var marks: some View {
+        ZStack {
+            ForEach(CanvasResizeEdges.all, id: \.rawValue) { edges in
+                if Self.isCorner(edges) {
+                    if showsHandles || hovered == edges {
+                        CanvasCornerMark(edges: edges)
+                            .stroke(
+                                theme.palette.accent.opacity(0.9),
+                                style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
+                            )
+                            .padding(-CanvasCornerMark.gap)
+                    }
+                } else if hovered == edges {
+                    let isUpright = edges == .left || edges == .right
+                    Capsule().fill(theme.palette.accent.opacity(0.9))
+                        .frame(width: isUpright ? 3 : 28, height: isUpright ? 28 : 3)
+                        .frame(
+                            maxWidth: .infinity, maxHeight: .infinity,
+                            alignment: Self.alignment(for: edges)
+                        )
+                        .padding(-1)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private static func isCorner(_ edges: CanvasResizeEdges) -> Bool {
+        edges.rawValue.nonzeroBitCount == 2
     }
 
     private func zoneView(_ edges: CanvasResizeEdges) -> some View {
-        let isCorner =
-            [CanvasResizeEdges.left, .right, .top, .bottom]
-            .filter { edges.contains($0) }.count == 2
+        let isCorner = Self.isCorner(edges)
         let horizontal = edges.contains(.left) || edges.contains(.right)
         let vertical = edges.contains(.top) || edges.contains(.bottom)
         let width: CGFloat =
@@ -558,20 +529,15 @@ struct CanvasResizeZones: View {
             isCorner ? zone * 1.5 : (vertical ? zone : max(0, size.height - zone * 3))
         return Color.clear
             .frame(width: width, height: height)
-            .overlay {
-                if isCorner, showsHandles {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(theme.palette.elevatedBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 2)
-                                .strokeBorder(theme.palette.accent, lineWidth: 1)
-                        )
-                        .frame(width: 8, height: 8)
-                        .allowsHitTesting(false)
-                }
-            }
             .contentShape(.rect)
             .pointerStyle(Self.pointer(for: edges))
+            .onHover { inside in
+                if inside {
+                    hovered = edges
+                } else if hovered == edges {
+                    hovered = nil
+                }
+            }
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { changed(edges, $0) }
@@ -623,7 +589,7 @@ struct CanvasAgentProvenanceBadge: View {
     let record: CanvasAgentProvenanceRecord
 
     var body: some View {
-        CanvasHeaderBadge(text: record.agentName, symbol: record.symbol, icon: record.cli)
+        CanvasHeaderBadge(symbol: record.symbol, icon: record.cli)
             .help(
                 "\(record.byline) · \(record.date.formatted(date: .omitted, time: .shortened))"
             )

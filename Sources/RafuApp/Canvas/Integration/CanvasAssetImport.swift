@@ -88,6 +88,8 @@ nonisolated struct CanvasAssetImportRequest: Identifiable, Equatable, Sendable {
     let location: CGPoint
     /// The workspace-relative folder the images go to.
     let folder: String
+    /// The note that gets the images. Nil: each one becomes a card.
+    var note: CanvasNotePictureTarget?
 
     var imageCount: Int { plan.externalImages.count }
 
@@ -219,7 +221,7 @@ nonisolated enum CanvasAssetImporter {
     /// Creates `folder` under `base` and returns it resolved. The deepest
     /// folder that already exists must resolve inside the workspace, so no
     /// folder is created through a symlink that points elsewhere.
-    private static func preparedFolder(_ folder: String, base: URL) throws -> URL {
+    static func preparedFolder(_ folder: String, base: URL) throws -> URL {
         let requested = base.appending(path: folder)
         var existing = requested
         while !FileManager.default.fileExists(atPath: existing.path),

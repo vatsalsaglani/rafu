@@ -72,7 +72,7 @@ struct TerminalGroupSaveSheet: View {
                 subtitle: "Save a named Terminal Group layout for this workspace."
             )
             Text(layoutSummary)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(theme.palette.textSecondary)
             TextField("Saved layout name", text: $name)
                 .textFieldStyle(.roundedBorder)
@@ -82,12 +82,12 @@ struct TerminalGroupSaveSheet: View {
             Text(
                 "Only layout metadata and ordinary shell profiles are saved. Restore is stopped and does not save terminal output."
             )
-            .font(.callout)
+            .font(.rafu(.callout))
             .foregroundStyle(theme.palette.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             if let error = validationMessage ?? session.terminalGroupStoreError {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.error)
             }
             HStack {
@@ -160,7 +160,7 @@ struct TerminalGroupRenameSheet: View {
                 .onSubmit(rename)
             if let validationMessage {
                 Label(validationMessage, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.red)
             }
             HStack {

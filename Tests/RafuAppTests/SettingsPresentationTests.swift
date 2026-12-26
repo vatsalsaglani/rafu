@@ -125,11 +125,11 @@ struct SettingsPresentationTests {
         let source = try Self.source("Sources/RafuApp/Agents/AgentDefaultModelMenu.swift")
         let menu = try #require(
             source.components(separatedBy: "struct AgentDefaultModelMenu: View").last)
-        #expect(menu.contains(".pickerStyle(.inline)"))
+        #expect(menu.contains("RafuModelPickerPopover("))
         #expect(menu.contains(".truncationMode(.middle)"))
         #expect(menu.contains(".frame(minWidth: 0)"))
-        #expect(menu.contains(#"Button("Refresh List")"#))
-        #expect(menu.contains(#"Button("Custom…")"#))
+        #expect(menu.contains(#"title: "Refresh List""#))
+        #expect(menu.contains(#"title: "Custom…""#))
     }
 
     private static func source(_ path: String, file: StaticString = #filePath) throws -> String {

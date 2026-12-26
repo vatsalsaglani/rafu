@@ -224,6 +224,8 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
     public var model: String?
     /// `agent_configure` and `terminal_create`: an allowlisted effort token.
     public var effort: String?
+    /// `agent_configure` and `terminal_create`: a `CodexSpeed` token (Codex only).
+    public var speed: String?
     /// `agent_configure`: `in_place` or `resume`. The app fills in the
     /// agent's default before it asks the user, so the question names it.
     public var strategy: String?
@@ -352,6 +354,13 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         }
         add("Model", model)
         add("Effort", effort)
+        if let speed = speed.flatMap(CodexSpeed.init(rawValue:)) {
+            add(
+                "Speed",
+                speed == .normal
+                    ? speed.displayName
+                    : "\(speed.displayName) (uses more of your Codex usage)")
+        }
         if grantsFullAccess {
             lines.append(
                 "Full access: Codex runs commands with no approval prompts and no sandbox")
@@ -414,7 +423,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         case .terminalCreate:
             return placement.union([
                 "title", "cwd", "agent", "command", "prompt", "link", "model", "effort",
-                "access", "profile",
+                "access", "profile", "speed",
             ])
         case .terminalSend: return ["node_id", "text", "command"]
         case .edgeCreate: return ["from", "to", "kind", "label"]
@@ -428,7 +437,8 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         case .diagramBuild: return placement.union(["spec"])
         case .viewRender: return placement.union(["title", "spec"])
         case .viewUpdate: return ["node_id", "spec", "patches", "reset"]
-        case .agentConfigure: return ["node_id", "model", "effort", "mode", "strategy", "queue"]
+        case .agentConfigure:
+            return ["node_id", "model", "effort", "mode", "speed", "strategy", "queue"]
         case .meetingAccess: return []
         case .meetingSearch: return ["query", "limit"]
         case .meetingRead: return ["meeting_id", "after", "limit"]
@@ -540,6 +550,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         }
         call.model = try string("model")?.lowercased()
         call.effort = try string("effort")?.lowercased()
+        call.speed = try string("speed")?.lowercased()
         call.strategy = try string("strategy")?.lowercased()
         call.access = try string("access")?.lowercased()
         call.profile = try string("profile")?.trimmingCharacters(in: .whitespaces)
@@ -663,6 +674,11 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         if let effort, !CanvasAgentConfigurePlan.allEfforts.contains(effort) {
             throw .invalidArgument("effort")
         }
+        if let speed, CodexSpeed(rawValue: speed) == nil {
+            throw .invalidArgumentReason(
+                key: "speed",
+                reason: "use " + CodexSpeed.allCases.map(\.rawValue).joined(separator: ", "))
+        }
         if let strategy, CanvasAgentConfigureStrategy(rawValue: strategy) == nil {
             throw .invalidArgument("strategy")
         }
@@ -754,6 +770,10 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
                 throw .invalidArgumentReason(
                     key: "access", reason: CanvasAgentFullAccess.onlyCodexReason)
             }
+            if speed != nil, agent != CanvasAgentConfigureAgent.codex.rawValue {
+                throw .invalidArgumentReason(
+                    key: "speed", reason: CanvasAgentConfigureRefusal.speedNeedsCodex.message)
+            }
             if profile != nil {
                 guard command == nil else {
                     throw .invalidArgumentReason(key: "profile", reason: Self.profileCommandReason)
@@ -784,6 +804,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
             if let agent, prompt != nil,
                 let argv = CanvasAgentLaunch.argv(
                     agent: agent, prompt: prompt, model: model, effort: effort,
+                    speed: speed.flatMap(CodexSpeed.init(rawValue:)),
                     fullAccess: grantsFullAccess),
                 let refusal = CanvasAgentShell.refusal(for: argv)
             {
@@ -830,7 +851,9 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         case .viewRender: try require(viewSpec, "spec")
         case .agentConfigure:
             try require(nodeID, "node_id")
-            if model == nil, effort == nil, mode == nil { throw .missingArgument("model") }
+            if model == nil, effort == nil, mode == nil, speed == nil {
+                throw .missingArgument("model")
+            }
         case .viewUpdate:
             try require(nodeID, "node_id")
             let given = [viewSpec != nil, viewPatches != nil, reset == true].filter { $0 }.count
@@ -1208,10 +1231,11 @@ public nonisolated enum CanvasAgentLaunch {
     /// Antigravity `--model X --effort Y` (its task follows as `-i <task>`).
     /// `fullAccess` adds Codex's bypass flag first (Codex only). nil when
     /// model, effort or full access is given for another agent or fails its
-    /// allowlist; `auto` is not a launch effort.
+    /// allowlist; `auto` is not a launch effort. `speed` adds Codex's
+    /// `-c service_tier="…"` (Codex only).
     public static func argv(
         agent: String, prompt: String?, model: String?, effort: String?,
-        fullAccess: Bool = false
+        speed: CodexSpeed? = nil, fullAccess: Bool = false
     ) -> [String]? {
         guard let executable = executable(for: agent) else { return nil }
         var head = [executable]
@@ -1234,6 +1258,10 @@ public nonisolated enum CanvasAgentLaunch {
             if let model, !CanvasAgentConfigurePlan.isValidModel(model) { return nil }
             if let effort, !known.efforts.contains(effort) || effort == "auto" { return nil }
             head += known.flags(model: model, effort: effort, resume: false)
+        }
+        if let speed {
+            guard agent == CanvasAgentConfigureAgent.codex.rawValue else { return nil }
+            head += speed.flags
         }
         guard let prompt else { return head }
         guard acceptsPrompt(agent) else { return nil }
@@ -1616,8 +1644,9 @@ public nonisolated enum CanvasAgentToolCatalog {
                         ),
                         "effort": property(
                             "string",
-                            "Optional effort for claude (--effort: low, medium, high, xhigh, max), codex (model_reasoning_effort: low, medium, high), agy (--effort: low, medium, high, xhigh, max) or grok (--effort: low, medium, high, xhigh).",
-                            ["enum": ["low", "medium", "high", "xhigh", "max"]]),
+                            "Optional effort for claude (--effort: low, medium, high, xhigh, max), codex (model_reasoning_effort: low, medium, high, xhigh, max, ultra; not every model has max or ultra), agy (--effort: low, medium, high, xhigh, max) or grok (--effort: low, medium, high, xhigh).",
+                            ["enum": ["low", "medium", "high", "xhigh", "max", "ultra"]]),
+                        "speed": speedProperty,
                         "link": property(
                             "boolean",
                             "Also add a message link from your node to the new terminal, Paused until you call link_set_state live. Do this for a claude, codex, agy or grok peer; the link turns Live when both run an agent."
@@ -1679,7 +1708,7 @@ public nonisolated enum CanvasAgentToolCatalog {
             )
         case .linkSetState:
             return (
-                "Set a message link Live (messages pass) or Paused (nothing passes).",
+                "Set a message link Live (messages pass) or Paused (new messages wait for Live).",
                 schema(
                     [
                         "edge_id": property("string", "A message edge ID."),
@@ -1710,6 +1739,13 @@ public nonisolated enum CanvasAgentToolCatalog {
         }
     }
 
+    private static var speedProperty: [String: Any] {
+        property(
+            "string",
+            "Codex only. Use it only when the user asks for a speed: fast uses more of the user's Codex usage. Words such as \"turbo\", \"fast mode\" and \"fastest\" mean fast, unless the user says ultra fast (ultrafast). default is normal speed. ultrafast is refused when the Codex model list does not have it for the model: tell the user, and do not use another speed on your own.",
+            ["enum": CodexSpeed.allCases.map(\.rawValue)])
+    }
+
     private static func configureDefinition() -> (String, [String: Any]) {
         let efforts = CanvasAgentConfigureAgent.allCases.map {
             "\($0.rawValue): \($0.efforts.joined(separator: ", "))"
@@ -1718,7 +1754,7 @@ public nonisolated enum CanvasAgentToolCatalog {
             "\($0.rawValue): \($0.modes.joined(separator: ", "))"
         }.joined(separator: "; ")
         return (
-            "Change the model, effort or mode of a claude, codex or agy agent running in a terminal node, also in the middle of its conversation. Claude Code changes model and effort in place (Rafu types /model and /effort); a mode change, and every Codex change, uses strategy resume: the agent quits and resumes the same conversation with the new flags. Antigravity (agy) changes effort in place (/effort) and its model by resume in the same folder; Rafu does not change the agy mode. Refused with agent_busy while the agent is mid-turn; pass queue true to run the change when the turn ends. The result has strategy (in_place, resume or queued), confirmed (the terminal showed the new value) and readback (the newest terminal lines, scrubbed). Say whether it was confirmed; never retry on your own. Only a terminal you created. Asks the user unless Agent control is Allow; a resume always asks. Codex mode full removes approval prompts and the sandbox: it is refused until the user turns on Settings > Ensemble > Allow Full access agents.",
+            "Change the model, effort, mode or speed (Codex only) of a claude, codex or agy agent running in a terminal node, also in the middle of its conversation. Claude Code changes model and effort in place (Rafu types /model and /effort); a mode change, and every Codex change, uses strategy resume: the agent quits and resumes the same conversation with the new flags. Antigravity (agy) changes effort in place (/effort) and its model by resume in the same folder; Rafu does not change the agy mode. Refused with agent_busy while the agent is mid-turn; pass queue true to run the change when the turn ends. The result has strategy (in_place, resume or queued), confirmed (the terminal, or for a speed the Codex session file, showed the new value) and readback (the newest terminal lines, scrubbed). Say whether it was confirmed; never retry on your own. Only a terminal you created. Asks the user unless Agent control is Allow; a resume always asks. Codex mode full removes approval prompts and the sandbox: it is refused until the user turns on Settings > Ensemble > Allow Full access agents.",
             schema(
                 [
                     "node_id": nodeID,
@@ -1732,6 +1768,7 @@ public nonisolated enum CanvasAgentToolCatalog {
                     "mode": property(
                         "string", "Permission or sandbox mode (resume only). \(modes).",
                         ["enum": CanvasAgentConfigurePlan.allModes.sorted()]),
+                    "speed": speedProperty,
                     "strategy": property(
                         "string",
                         "in_place (Claude Code, and agy for effort only) or resume. Default: in_place for Claude Code, resume for Codex; for agy, resume with a model, else in_place.",

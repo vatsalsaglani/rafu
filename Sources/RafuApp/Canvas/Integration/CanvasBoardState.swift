@@ -57,12 +57,15 @@ final class CanvasBoardState: Identifiable {
     /// External images that wait for the user's consent before Rafu copies
     /// them into the workspace. The board view shows the confirmation.
     var pendingAssetImport: CanvasAssetImportRequest?
-    /// A non-empty card selection always clears the edge selection, by any
-    /// path (a marquee, Select All, an agent), so Delete never acts on a
-    /// stale edge and a cleared selection never brings an old edge back.
+    /// A non-empty card selection always clears the clicked edge, and every
+    /// write clears the marquee's links, by any path (a click, Select All, an
+    /// agent), so Delete never acts on a stale edge and a cleared selection
+    /// never brings an old edge back. Only the user's own marquee selects
+    /// links together with cards (`selectByMarquee`).
     var selection: Set<CanvasCardID> = [] {
         didSet {
             if !selection.isEmpty, selectedConnectionID != nil { selectedConnectionID = nil }
+            if !marqueeConnectionIDs.isEmpty { marqueeConnectionIDs = [] }
         }
     }
     var focusedCardID: CanvasCardID?
@@ -205,6 +208,13 @@ final class CanvasBoardState: Identifiable {
                     if case .note = card.content { card.id } else { nil }
                 }
             })
+    }
+
+    /// The saved text of the notes in the Undo and Redo steps.
+    var historyNoteTexts: [String] {
+        (undo + redo).flatMap(\.cards).compactMap { card in
+            if case .note(let text) = card.content { text } else { nil }
+        }
     }
 
     func snapshot() throws -> CanvasDocument {
@@ -362,7 +372,7 @@ final class CanvasBoardState: Identifiable {
         }
         let card = CanvasCard(title: title, rect: rect, content: content)
         if animated, creationIsAnimated {
-            let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            let reduceMotion = RafuMotionLevel.isReduced
             try withAnimation(
                 RafuMotion.resolve(
                     RafuMotion.nodeCreate, reduceMotion: reduceMotion,
@@ -414,15 +424,19 @@ final class CanvasBoardState: Identifiable {
 
     func removeSelection() throws {
         let removing = selection
+        let removingLinks = marqueeConnectionIDs
         leaveContent()
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         try withAnimation(
             RafuMotion.resolve(
                 RafuMotion.nodeRemove, reduceMotion: reduceMotion, reduced: RafuMotion.reducedFade)
         ) {
             try edit {
                 $0.cards.removeAll { removing.contains($0.id) }
-                $0.connections.removeAll { removing.contains($0.from) || removing.contains($0.to) }
+                $0.connections.removeAll {
+                    removing.contains($0.from) || removing.contains($0.to)
+                        || removingLinks.contains($0.id)
+                }
             }
         }
         if let focusedCardID, removing.contains(focusedCardID) { self.focusedCardID = nil }
@@ -575,7 +589,7 @@ final class CanvasBoardState: Identifiable {
         let placed = CanvasClusterLayout.clustered(
             nodes: nodes, edges: document.connections.map { ($0.from, $0.to) },
             attention: scores.seconds, lastFocused: scores.lastFocused, targetAspect: aspect)
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         try withAnimation(RafuMotion.resolve(RafuMotion.zoomToFit, reduceMotion: reduceMotion)) {
             try edit { value in
                 for index in value.cards.indices {
@@ -694,6 +708,37 @@ final class CanvasBoardState: Identifiable {
     func select(_ ids: Set<CanvasCardID>) {
         if selection != ids { selection = ids }
         if !ids.isEmpty { clearConnectionSelection() }
+    }
+
+    /// Selects exactly what the user's marquee covers: cards and links as one
+    /// selection. The only path that selects links beside cards.
+    func selectByMarquee(cards: Set<CanvasCardID>, links: Set<UUID>) {
+        if selection != cards { selection = cards }
+        clearClickedConnection()
+        if marqueeConnectionIDs != links { marqueeConnectionIDs = links }
+    }
+
+    /// Keeps what a "Remove from Ensemble?" question is about.
+    func holdSelectionForRemoval() {
+        removalSelection = (selection, marqueeConnectionIDs)
+    }
+
+    /// The cards of the open question that still exist.
+    var removalCards: Set<CanvasCardID> {
+        (removalSelection?.cards ?? selection).intersection(cards.map(\.id))
+    }
+
+    /// The answer acts on the items of the question. An agent can change the
+    /// selection while the question is open.
+    func restoreSelectionForRemoval() {
+        guard let held = removalSelection else { return }
+        let cards = removalCards
+        removalSelection = nil
+        selectByMarquee(cards: cards, links: held.links)
+    }
+
+    func clearMarqueeConnections() {
+        if !marqueeConnectionIDs.isEmpty { marqueeConnectionIDs = [] }
     }
 
     func moveSelection(dx: Double, dy: Double) throws {
@@ -866,6 +911,12 @@ final class CanvasBoardState: Identifiable {
     // MARK: Edge interaction (W6b)
     /// The selected edge. Selecting a card clears it (`clearConnectionSelection()`).
     var selectedConnectionID: UUID?
+    /// The links the user's marquee selected, with or without cards. Written
+    /// only by `selectByMarquee`; every other selection change clears it, so
+    /// no agent and no menu can put a link here for Delete to remove.
+    fileprivate(set) var marqueeConnectionIDs: Set<UUID> = []
+    /// See `holdSelectionForRemoval`.
+    private var removalSelection: (cards: Set<CanvasCardID>, links: Set<UUID>)?
     /// The edge under the pointer; drawn emphasized, still below every card.
     var hoveredConnectionID: UUID?
     /// The edge whose label popover is open, and whether it was just created.

@@ -46,6 +46,9 @@ limit before Ramer–Douglas–Peucker, because RDP is quadratic on a zigzag
 
 ### File format
 
+A web card is saved with its full address, also in an exported file. An address
+that the user typed can have a query with private values.
+
 See the header comment of `CanvasEnsembleFile`. Key points: `format` is
 `dev.rafu.ensemble`, `formatVersion` 1, a newer version is refused from the
 header before the body is decoded; paths are workspace-relative; terminal

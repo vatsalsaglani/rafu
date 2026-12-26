@@ -567,6 +567,11 @@ cat >"$INFO_PLIST" <<PLIST
   <string>Rafu records the sound that this Mac plays only while you record a meeting that you started.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Rafu sends Apple Events to Music and Spotify when you use Now Playing in the notch, and when a program that runs in a Rafu terminal controls another app.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+  </dict>
   <key>LSMinimumSystemVersion</key>
   <string>$MIN_SYSTEM_VERSION</string>
   <key>NSPrincipalClass</key>
@@ -887,6 +892,9 @@ test "$(plutil -extract UTExportedTypeDeclarations.3.UTTypeIdentifier raw "$INFO
 test "$(plutil -extract UTExportedTypeDeclarations.3.UTTypeConformsTo.0 raw "$INFO_PLIST")" = "public.item"
 test -f "$APP_RESOURCES/Themes/indigo.json"
 test -f "$APP_RESOURCES/Themes/khadi.json"
+test -f "$APP_RESOURCES/Themes/moss.json"
+test -f "$APP_RESOURCES/Themes/slate.json"
+test -f "$APP_RESOURCES/Themes/chalk.json"
 test -f "$APP_RESOURCES/Themes/dracula.json"
 test -f "$APP_RESOURCES/Themes/notion-light.json"
 test -f "$APP_RESOURCES/Themes/notion-dark.json"

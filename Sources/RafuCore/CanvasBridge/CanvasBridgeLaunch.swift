@@ -406,6 +406,9 @@ public nonisolated enum CanvasBridgeLaunch {
                 provider: provider, arguments: arguments, environment: environment)
             announceClaudeLaunch(
                 provider: provider, arguments: arguments, environment: environment)
+            if provider == "codex", CanvasCodexResume.runsWithoutBridge(arguments) {
+                writeStandardError(CanvasCodexResume.withoutBridgeNotice)
+            }
             if provider == "codex", shouldAttach(provider: provider, arguments: arguments) {
                 return CanvasCodexSession.run(
                     executable: launch.executable, arguments: arguments,
@@ -511,6 +514,7 @@ public nonisolated enum CanvasBridgeLaunch {
             "completion", "sandbox", "debug", "apply", "a", "cloud", "features", "help", "app",
             "resume", "fork", "agents",
         ]
+        if CanvasCodexResume.boundThread(arguments) != nil { return true }
         return !subcommands.contains(firstPositionalArgument(arguments, provider: provider) ?? "")
     }
 

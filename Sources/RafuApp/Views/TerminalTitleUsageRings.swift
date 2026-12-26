@@ -117,6 +117,7 @@ struct TerminalTitleUsageRings: View {
     let layout: TerminalTitleRingsLayout
     let ink: UsageCardInk
     var action: (() -> Void)? = nil
+    @Environment(\.rafuFunMode) private var funMode
 
     private static let lineWidth: CGFloat = 2
     private static let markSpacing: CGFloat = 4
@@ -143,18 +144,19 @@ struct TerminalTitleUsageRings: View {
     private var marks: some View {
         HStack(spacing: Self.markSpacing) {
             if value.hasTerminalRing {
-                RafuProgressRing(
-                    arcs: [
+                mark(
+                    [
                         .init(
                             fraction: UsageRingLevel.fraction(percent: value.terminalSharePercent),
                             color: ink.color(for: .tertiary))
                     ],
-                    size: TerminalTitleRingsLayout.terminalRingSize, lineWidth: Self.lineWidth,
-                    gap: 0)
+                    size: TerminalTitleRingsLayout.terminalRingSize, gap: 0,
+                    // A share of the tokens is not a limit.
+                    showsRedZone: false)
             }
             if value.hasAccountRings {
-                RafuProgressRing(
-                    arcs: [
+                mark(
+                    [
                         .init(
                             fraction: UsageRingLevel.fraction(percent: value.fiveHourUsedPercent),
                             color: ink.color(for: .primary), track: ink.trackColor),
@@ -162,14 +164,25 @@ struct TerminalTitleUsageRings: View {
                             fraction: UsageRingLevel.fraction(percent: value.weeklyUsedPercent),
                             color: ink.color(for: .secondary), track: ink.trackColor),
                     ],
-                    size: TerminalTitleRingsLayout.accountRingSize, lineWidth: Self.lineWidth,
-                    gap: 1)
+                    size: TerminalTitleRingsLayout.accountRingSize, gap: 1,
+                    showsRedZone: true)
             }
             if layout == .ringsAndText, let warning = value.warningPercent {
                 warningMark(percent: warning)
             }
         }
         .fixedSize()
+    }
+
+    @ViewBuilder
+    private func mark(
+        _ arcs: [RafuProgressRing.Arc], size: Double, gap: CGFloat, showsRedZone: Bool
+    ) -> some View {
+        if funMode {
+            UsageRevCounter(arcs: arcs, size: size, showsRedZone: showsRedZone)
+        } else {
+            RafuProgressRing(arcs: arcs, size: size, lineWidth: Self.lineWidth, gap: gap)
+        }
     }
 
     /// A shape and text, never colour alone.
@@ -182,6 +195,6 @@ struct TerminalTitleUsageRings: View {
             Text("\(TerminalTitleRingsLayout.whole(percent))%")
                 .foregroundStyle(ink.secondary)
         }
-        .font(.caption2.monospacedDigit())
+        .font(.rafu(.caption2).monospacedDigit())
     }
 }

@@ -10,6 +10,7 @@ struct UsageRingClusterView: View {
     let cluster: UsageRingCluster
     let ink: UsageCardInk
     let compact: Bool
+    @Environment(\.rafuFunMode) private var funMode
 
     private var ringSize: CGFloat { compact ? 56 : 92 }
     private var lineWidth: CGFloat { compact ? 7 : 11 }
@@ -32,24 +33,38 @@ struct UsageRingClusterView: View {
     }
 
     private var ring: some View {
-        RafuProgressRing(
-            arcs: cluster.arcs.map { arc in
-                RafuProgressRing.Arc(
-                    fraction: arc.fraction, color: ink.color(for: arc.tone), track: ink.trackColor)
-            },
-            size: ringSize, lineWidth: lineWidth, gap: gap
-        )
-        .overlay {
-            // Activity shows no centre text once rings nest; one ring still
-            // gets its percent, since there is nothing else to nest it against.
-            if cluster.arcs.count == 1 {
-                Text(cluster.centerText)
-                    .font(.system(size: compact ? 15 : 22, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(ink.primary)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
+        drawing
+            // In Fun mode the needle has the centre, so the percent goes into
+            // the open bottom of the scale.
+            .overlay(alignment: funMode ? .bottom : .center) {
+                // Activity shows no centre text once rings nest; one ring still
+                // gets its percent, since there is nothing else to nest it against.
+                if cluster.arcs.count == 1 {
+                    Text(cluster.centerText)
+                        .font(.rafu(percentSize, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(ink.primary)
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                }
             }
+    }
+
+    private var percentSize: CGFloat {
+        if funMode { return compact ? 11 : 17 }
+        return compact ? 15 : 22
+    }
+
+    @ViewBuilder
+    private var drawing: some View {
+        let arcs = cluster.arcs.map { arc in
+            RafuProgressRing.Arc(
+                fraction: arc.fraction, color: ink.color(for: arc.tone), track: ink.trackColor)
+        }
+        if funMode {
+            UsageRevCounter(arcs: arcs, size: ringSize)
+        } else {
+            RafuProgressRing(arcs: arcs, size: ringSize, lineWidth: lineWidth, gap: gap)
         }
     }
 
@@ -85,23 +100,23 @@ private struct UsageRingLegendRow: View {
                 .frame(width: 7, height: 7)
                 .accessibilityHidden(true)
             Text(arc.shortLabel)
-                .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                .font(.rafu(compact ? 10 : 12, weight: .semibold))
                 .foregroundStyle(ink.primary)
                 .lineLimit(1)
             Text(arc.percentText)
-                .font(.system(size: compact ? 10 : 12, design: .monospaced))
+                .font(.rafu(compact ? 10 : 12, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(ink.secondary)
                 .gridColumnAlignment(.trailing)
             HStack(spacing: 4) {
                 Text(arc.resetText)
-                    .font(.system(size: compact ? 9 : 11))
+                    .font(.rafu(compact ? 9 : 11))
                     .foregroundStyle(ink.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
                 if arc.level != .normal {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: compact ? 8 : 10, weight: .bold))
+                        .font(.rafu(compact ? 8 : 10, weight: .bold))
                         .foregroundStyle(ink.warningTint(for: arc.level))
                         .accessibilityHidden(true)
                 }
@@ -118,7 +133,7 @@ private struct UsageRingLegendRow: View {
             if let hourly = arc.pace.hourlyPercent {
                 GridRow {
                     Text(UsageWindowPresentation.hourlyAverageText(hourly))
-                        .font(.caption2)
+                        .font(.rafu(.caption2))
                         .foregroundStyle(ink.secondary)
                         .gridCellColumns(4)
                 }

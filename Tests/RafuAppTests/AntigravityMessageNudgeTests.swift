@@ -281,10 +281,13 @@ struct AntigravityMessageNudgeTests {
         world.screen = busyScreen
         #expect(!world.nudge.deliver(world.id))
         #expect(world.nudge.deliverFails(world.id))
+        #expect(
+            world.nudge.deliverProblemText(for: world.id)?.contains("did not recognise") == true)
         #expect(world.typed.count == 1)
         // The next change of state offers Deliver again.
         world.nudge.statusChanged(world.id)
         #expect(!world.nudge.deliverFails(world.id))
+        #expect(world.nudge.deliverProblemText(for: world.id) == nil)
     }
 
     @Test("Deliver needs a waiting message and an idle agy")
@@ -782,13 +785,15 @@ struct GrokProtocolNudgeTests {
         await busy.finishProtocol()
         #expect(busy.typed.isEmpty)
         #expect(busy.nudge.deliverFails(busy.id))
+        // The answer comes after the click, so the view needs the reason later.
+        #expect(busy.nudge.deliverProblemText(for: busy.id)?.hasPrefix("Grok Build works") == true)
 
         let unsure = grokWorld(.uncertain("http2"))
         unsure.setting = .init(tellsIdleAgent: false, mode: .ask)
         #expect(unsure.nudge.deliver(unsure.id))
         await unsure.finishProtocol()
         #expect(unsure.typed.isEmpty)
-        #expect(unsure.nudge.deliverFails(unsure.id))
+        #expect(unsure.nudge.deliverProblems[unsure.id] == .uncertain)
         #expect(unsure.notice != nil)
     }
 

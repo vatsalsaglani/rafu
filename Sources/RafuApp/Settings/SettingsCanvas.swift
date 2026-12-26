@@ -14,7 +14,7 @@ struct SettingsCanvas: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: "gearshape")
-                .font(.system(size: 28))
+                .font(.rafu(28))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text("Settings opens in its own window.")

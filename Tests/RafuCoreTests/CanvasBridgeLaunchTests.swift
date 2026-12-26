@@ -43,6 +43,45 @@ struct CanvasBridgeLaunchTests {
         }
     }
 
+    @Test("Codex attaches for one resumed thread id and for no other resume")
+    func codexResumeOfAThreadIDAttaches() {
+        let id = "0199F0A1-0000-7000-8000-00000000000A"
+        for arguments in [
+            ["resume", id],
+            ["resume", id, "-c", "model=\"m\"", "-c", "model_reasoning_effort=\"low\""],
+            ["-m", "m", "resume", id], ["resume", "-C", "/work", id, "go on"],
+            ["resume", id, "--", "--last"], ["resume", id, "-c", "model=\"sandbox\""],
+        ] {
+            #expect(CanvasCodexResume.boundThread(arguments) == id.lowercased(), "\(arguments)")
+            #expect(CanvasBridgeLaunch.shouldAttach(provider: "codex", arguments: arguments))
+            #expect(!CanvasCodexResume.runsWithoutBridge(arguments))
+        }
+        for arguments in [
+            ["resume"], ["resume", "--last"], ["resume", "a name"], ["resume", id, "--last"],
+            ["resume", "--remote", "unix:///tmp/x", id], ["resume", "--cloud", id], ["fork", id],
+            ["resume", id, "--help"], ["resume", "--cd", id], ["exec", "resume", id],
+        ] {
+            #expect(CanvasCodexResume.boundThread(arguments) == nil, "\(arguments)")
+            #expect(!CanvasBridgeLaunch.shouldAttach(provider: "codex", arguments: arguments))
+            #expect(!CanvasCodexResume.runsWithoutBridge(arguments))
+        }
+    }
+
+    @Test("A permission option keeps a resumed thread off the bridge, and Rafu says so")
+    func codexResumeWithAPermissionOption() {
+        let id = "0199f0a1-0000-7000-8000-00000000000a"
+        for option in [
+            ["-c", "sandbox_mode=\"read-only\""], ["--config=approval_policy=\"never\""],
+            ["-csandbox_mode=\"read-only\""], ["-s", "read-only"], ["--sandbox=read-only"],
+            ["--ask-for-approval", "never"], ["--approve-for-me"],
+        ] {
+            let arguments = ["resume", id] + option
+            #expect(CanvasCodexResume.boundThread(arguments) == nil, "\(arguments)")
+            #expect(CanvasCodexResume.runsWithoutBridge(arguments))
+            #expect(!CanvasBridgeLaunch.shouldAttach(provider: "codex", arguments: arguments))
+        }
+    }
+
     @Test func launchSkipsWrapperAndPreservesArgumentBoundaries() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

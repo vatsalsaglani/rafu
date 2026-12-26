@@ -195,7 +195,8 @@ struct TerminalManagerSourceContractTests {
         // `List(selection:)`; the rows keep their 40 pt two-line anatomy.
         #expect(!panel.contains("LazyVStack"))
         #expect(panel.contains("List(selection: $listSelection)"))
-        #expect(panel.contains("static let twoLineHeight: CGFloat = 40"))
+        #expect(panel.contains("@RafuRowHeight(.twoLine) private var rowHeight"))
+        #expect(RafuDensity.compact.height(.twoLine, scale: 1) == 40)
         #expect(!panel.contains("base: 48"))
         #expect(!panel.contains("cardBackground"))
         #expect(!panel.contains(".truncationMode(.middle)"))

@@ -126,7 +126,7 @@ struct TerminalShellPickerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Choose Shell")
-                .font(.callout.weight(.semibold))
+                .font(.rafu(.callout).weight(.semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .padding(.horizontal, RafuMetrics.space3)
                 .frame(minHeight: 36)
@@ -186,11 +186,11 @@ struct TerminalShellPickerView: View {
             HStack(alignment: .center, spacing: RafuMetrics.space2) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shell.name)
-                        .font(.callout.weight(.medium))
+                        .font(.rafu(.callout).weight(.medium))
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(1)
                     Text(verbatim: shell.path)
-                        .font(.caption.monospaced())
+                        .font(.rafu(.caption).monospaced())
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)

@@ -318,7 +318,7 @@ private struct CompanionGlowBorder<Stroke: Shape, Clip: Shape>: ViewModifier {
     @State private var sweepUntil: Date?
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuMotionAllowed) private var motionAllowed
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 

@@ -30,7 +30,7 @@ struct MeetingTranscriptBar: View {
             }
             if model.searchHitLimit, !model.searchQuery.isEmpty {
                 Text(MeetingDetailPresentation.searchLimitNote)
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textMuted)
             }
         }
@@ -57,12 +57,12 @@ struct MeetingTranscriptBar: View {
     private var searchField: some View {
         HStack(spacing: RafuMetrics.space1) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .foregroundStyle(theme.palette.textMuted)
                 .accessibilityHidden(true)
             TextField("Search the transcript", text: $model.searchQuery)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .focused($searchFocused)
                 .onSubmit { model.nextMatch() }
                 .onKeyPress(.escape) {
@@ -82,7 +82,7 @@ struct MeetingTranscriptBar: View {
                 MeetingDetailPresentation.searchCountText(
                     current: model.searchIndex, total: model.searchMatches.count)
             )
-            .font(.system(size: 11).monospacedDigit())
+            .font(.rafu(11).monospacedDigit())
             .foregroundStyle(theme.palette.textMuted)
             .fixedSize()
             Button("Previous Match", systemImage: "chevron.up") { model.previousMatch() }
@@ -165,7 +165,7 @@ private struct MeetingTranscriptEmptyNote: View {
             Image(systemName: "text.badge.xmark")
                 .foregroundStyle(theme.palette.textMuted)
         }
-        .font(.system(size: 13))
+        .font(.rafu(13))
     }
 }
 
@@ -195,7 +195,7 @@ struct MeetingTurnGroupView: View {
                         isRenaming = true
                     } label: {
                         Text(badge.name)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.rafu(13, weight: .semibold))
                             .foregroundStyle(MeetingSpeakerInk.color(badge.tone, theme: theme))
                     }
                     .buttonStyle(.plain)
@@ -207,7 +207,7 @@ struct MeetingTurnGroupView: View {
                         }
                     }
                     Text(MeetingsFormat.clock(group.start))
-                        .font(.system(size: 11).monospacedDigit())
+                        .font(.rafu(11).monospacedDigit())
                         .foregroundStyle(theme.palette.textMuted)
                         .accessibilityLabel(MeetingsFormat.spokenDuration(group.start))
                 }
@@ -252,7 +252,7 @@ private struct MeetingTurnLine: View {
         HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
             VStack(alignment: .leading, spacing: RafuMetrics.space1) {
                 Text(attributedText)
-                    .font(.system(size: 14))
+                    .font(.rafu(14))
                     .lineSpacing(5)
                     .foregroundStyle(
                         turn.isEcho ? theme.palette.textSecondary : theme.palette.textPrimary
@@ -265,7 +265,7 @@ private struct MeetingTurnLine: View {
                 }
             }
             Text(MeetingsFormat.clock(turn.start))
-                .font(.system(size: 11).monospacedDigit())
+                .font(.rafu(11).monospacedDigit())
                 .foregroundStyle(theme.palette.textMuted)
                 .opacity(isHovering || isMarked ? 1 : 0)
                 .frame(width: Self.timeWidth, alignment: .trailing)

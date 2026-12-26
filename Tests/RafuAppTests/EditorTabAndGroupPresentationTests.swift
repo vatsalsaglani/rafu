@@ -99,7 +99,7 @@ struct EditorTabAndGroupPresentationTests {
         // is drawn only when no breadcrumb (which has its own) follows.
         #expect(shelf.contains("if showsBottomHairline {"))
         let bar = try Self.section(
-            named: "private struct EditorGroupTabBar: View",
+            named: "struct EditorGroupTabBar: View",
             until: "private struct GitStandaloneBlameCanvas: View",
             in: source
         )
@@ -117,7 +117,7 @@ struct EditorTabAndGroupPresentationTests {
     func tabStripRevealsSelectedTab() throws {
         let source = try Self.editorCanvasSource()
         let bar = try Self.section(
-            named: "private struct EditorGroupTabBar: View",
+            named: "struct EditorGroupTabBar: View",
             until: "private struct GitStandaloneBlameCanvas: View",
             in: source
         )

@@ -1,0 +1,177 @@
+{
+ "anchors": {
+  "antenna": [
+   5.52,
+   -157.84
+  ],
+  "eyeIdle": [
+   -58.79,
+   7.97
+  ],
+  "eyeNeedsYou": [
+   -58.79,
+   1.14
+  ],
+  "eyeRightIdle": [
+   58.79,
+   7.97
+  ],
+  "eyeRightNeedsYou": [
+   58.79,
+   1.14
+  ],
+  "eyeRightWorking": [
+   64.48,
+   17.07
+  ],
+  "eyeWorking": [
+   -53.1,
+   17.07
+  ],
+  "foot": [
+   -44.14,
+   162.25
+  ],
+  "loop": [
+   32.18,
+   -268.21
+  ],
+  "sparkleBig": [
+   79.08,
+   -277.04
+  ],
+  "sparkleSmall": [
+   -22.07,
+   -270.42
+  ]
+ },
+ "hub": 181.02,
+ "layers": {
+  "antenna": {
+   "height": 174.0,
+   "width": 66.0,
+   "x": -6.0,
+   "y": -304.0
+  },
+  "ball": {
+   "height": 334.0,
+   "width": 334.0,
+   "x": -168.0,
+   "y": -166.0
+  },
+  "bead": {
+   "height": 32.0,
+   "width": 32.0,
+   "x": 16.0,
+   "y": -284.0
+  },
+  "blush-left": {
+   "height": 38.0,
+   "width": 54.0,
+   "x": -130.0,
+   "y": 48.0
+  },
+  "blush-right": {
+   "height": 38.0,
+   "width": 54.0,
+   "x": 76.0,
+   "y": 48.0
+  },
+  "eye-idle": {
+   "height": 122.0,
+   "width": 78.0,
+   "x": -94.0,
+   "y": -38.0
+  },
+  "eye-needs-you": {
+   "height": 130.0,
+   "width": 78.0,
+   "x": -94.0,
+   "y": -48.0
+  },
+  "eye-working": {
+   "height": 108.0,
+   "width": 80.0,
+   "x": -90.0,
+   "y": -22.0
+  },
+  "eyes-asleep": {
+   "height": 70.0,
+   "width": 198.0,
+   "x": -94.0,
+   "y": -14.0
+  },
+  "eyes-reply-ready": {
+   "height": 74.0,
+   "width": 196.0,
+   "x": -94.0,
+   "y": -22.0
+  },
+  "foot": {
+   "height": 40.0,
+   "width": 64.0,
+   "x": -76.0,
+   "y": 142.0
+  },
+  "mouth-idle": {
+   "height": 44.0,
+   "width": 68.0,
+   "x": -34.0,
+   "y": 58.0
+  },
+  "mouth-needs-you": {
+   "height": 46.0,
+   "width": 44.0,
+   "x": -22.0,
+   "y": 58.0
+  },
+  "mouth-reply-ready": {
+   "height": 52.0,
+   "width": 64.0,
+   "x": -32.0,
+   "y": 54.0
+  },
+  "mouth-working": {
+   "height": 40.0,
+   "width": 54.0,
+   "x": -26.0,
+   "y": 62.0
+  },
+  "shade": {
+   "height": 328.0,
+   "width": 328.0,
+   "x": -164.0,
+   "y": -164.0
+  },
+  "sparkle-big": {
+   "height": 54.0,
+   "width": 54.0,
+   "x": 52.0,
+   "y": -304.0
+  },
+  "sparkle-small": {
+   "height": 30.0,
+   "width": 32.0,
+   "x": -38.0,
+   "y": -286.0
+  },
+  "tail": {
+   "height": 18.0,
+   "width": 1012.0,
+   "x": -1012.0,
+   "y": -18.0
+  },
+  "trail": {
+   "height": 42.0,
+   "width": 96.0,
+   "x": -16.0,
+   "y": -320.0
+  }
+ },
+ "radius": 160.0,
+ "rest": [
+  1.0875,
+  0.906
+ ],
+ "tuck": -19
+}

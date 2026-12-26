@@ -9,7 +9,6 @@ nonisolated enum CanvasDialog: Identifiable {
     case deleteSaved(CanvasSummary)
     case renameBoard(CanvasID)
     case renameCard(CanvasID, CanvasCardID)
-    case web(CanvasID)
     case connection(CanvasID, CanvasCardID, CanvasCardID?)
     case connectionLabel(CanvasID, UUID)
     case reload(CanvasID)
@@ -22,7 +21,6 @@ nonisolated enum CanvasDialog: Identifiable {
         case .deleteSaved(let item): "delete-\(item.id.rawValue)"
         case .renameBoard(let id): "rename-\(id.rawValue)"
         case .renameCard(let board, let card): "rename-\(board.rawValue)-\(card.rawValue)"
-        case .web(let id): "web-\(id.rawValue)"
         case .connection(let id, let a, let b):
             "connect-\(id.rawValue)-\(a.rawValue)-\(b?.rawValue.uuidString ?? "choose")"
         case .connectionLabel(let id, let edge): "label-\(id.rawValue)-\(edge)"
@@ -263,7 +261,8 @@ extension WorkspaceSession {
     }
 
     func requestCanvasCardRemoval(_ id: CanvasID) {
-        guard let board = canvas.boards[id], !board.selection.isEmpty else { return }
+        guard let board = canvas.boards[id], board.hasSelectedItems else { return }
+        board.holdSelectionForRemoval()
         pendingCanvasRemoval = id
     }
 
@@ -301,7 +300,7 @@ extension WorkspaceSession {
     }
 
     var canCloseSelectedCanvasNodes: Bool {
-        selectedCanvas?.selection.isEmpty == false && !isTerminalGroupModalInputBlocked
+        selectedCanvas?.hasSelectedItems == true && !isTerminalGroupModalInputBlocked
     }
 
     func closeSelectedCanvasNodes() {
@@ -337,6 +336,10 @@ extension WorkspaceSession {
     ) async {
         canvas.boards[id]?.clearDropPreview()
         guard let root = rootURL, let board = canvas.boards[id], !urls.isEmpty else { return }
+        if let note = canvasNote(at: location, on: board, for: urls) {
+            await dropNotePictures(urls, on: note, board: board)
+            return
+        }
         guard urls.count <= CanvasLimits.cards - board.cards.count else {
             board.showNotice(CanvasError.capacity.localizedDescription)
             return
@@ -397,6 +400,10 @@ extension WorkspaceSession {
     /// Copies the request's external images into the workspace, then adds
     /// the whole batch in drop order as one undoable edit.
     private func importCanvasAssets(_ request: CanvasAssetImportRequest) async {
+        guard request.note == nil else {
+            await importNotePictures(request)
+            return
+        }
         guard let root = rootURL, let board = canvas.boards[request.boardID] else { return }
         let id = request.boardID
         guard request.plan.items.count <= CanvasLimits.cards - board.cards.count else {

@@ -22,7 +22,7 @@ nonisolated enum CanvasSearchCategory: String, CaseIterable, Sendable {
         case .file: "File"
         case .image: "Image"
         case .diagram: "Diagram"
-        case .web: "Local Web App"
+        case .web: "Web Page"
         case .frame: "Frame"
         case .drawing: "Shape & Text"
         case .view: "View"

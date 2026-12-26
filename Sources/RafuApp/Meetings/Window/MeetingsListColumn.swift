@@ -127,7 +127,7 @@ private struct MeetingsListSectionLabel: View {
 
     var body: some View {
         Text(title.uppercased())
-            .font(.system(size: 11, weight: .semibold))
+            .font(.rafu(11, weight: .semibold))
             .foregroundStyle(theme.palette.textMuted)
             .padding(.horizontal, RafuMetrics.space2)
             .padding(.top, RafuMetrics.space3)
@@ -150,12 +150,12 @@ private struct MeetingsNewRecordingRow: View {
             Button(action: action) {
                 HStack(spacing: RafuMetrics.space2) {
                     Image(systemName: "plus.circle")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.rafu(13, weight: .medium))
                         .foregroundStyle(isBusy ? theme.palette.textMuted : theme.palette.accent)
                         .frame(width: 16, height: 16)
                         .accessibilityHidden(true)
                     Text("New Recording")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.rafu(13, weight: .semibold))
                         .foregroundStyle(isBusy ? theme.palette.textMuted : theme.palette.accent)
                     Spacer(minLength: 0)
                 }

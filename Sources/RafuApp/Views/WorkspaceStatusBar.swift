@@ -10,8 +10,13 @@ struct WorkspaceStatusBar: View {
     private var memory = ResidentMemoryMonitor.shared
     private var motionGate = RafuMotionGate.shared
 
-    init(session: WorkspaceSession) {
+    /// False in the live preview: only the items that read `session` show. The
+    /// others (voice, GitHub, Live Activity, update, memory) read app-wide stores.
+    let showsAppItems: Bool
+
+    init(session: WorkspaceSession, showsAppItems: Bool = true) {
         self.session = session
+        self.showsAppItems = showsAppItems
     }
 
     private var descriptor: WorkspaceDescriptor? { session.descriptor }
@@ -56,13 +61,17 @@ struct WorkspaceStatusBar: View {
 
             agentActivity
 
-            VoiceStatusItem(session: VoiceSession.shared)
+            if showsAppItems {
+                VoiceStatusItem(session: VoiceSession.shared)
 
-            GitHubAccountStatusView(session: session)
+                GitHubAccountStatusView(session: session)
 
-            AppUpdateStatusItem()
+                LiveActivityStartAgainStatusItem()
 
-            if showsProcessMemory, let sample = memory.sample {
+                AppUpdateStatusItem()
+            }
+
+            if showsAppItems, showsProcessMemory, let sample = memory.sample {
                 // Round B (R1): the settled median, a trend arrow only for a
                 // sustained change, and live/peak/settled in the tooltip.
                 // The colour never changes.
@@ -73,7 +82,7 @@ struct WorkspaceStatusBar: View {
                         systemImage: "memorychip")
                     if let arrow = MemoryChipPresentation.trendSymbol(settling.trend) {
                         Image(systemName: arrow)
-                            .font(.system(size: 8, weight: .semibold))
+                            .font(.rafu(8, weight: .semibold))
                             .accessibilityHidden(true)
                     }
                 }
@@ -123,7 +132,7 @@ struct WorkspaceStatusBar: View {
             .accessibilityLabel("Open Settings")
             .help("Open Settings")
         }
-        .font(.system(size: 11))
+        .font(.rafu(11))
         .foregroundStyle(theme.palette.textSecondary)
         .padding(.horizontal, 12)
         .frame(height: RafuMetrics.statusBarHeight)
@@ -131,8 +140,8 @@ struct WorkspaceStatusBar: View {
         .overlay(alignment: .top) { Divider().overlay(theme.palette.borderSubtle) }
         // Pauses while the screen is locked or the displays sleep; the task
         // restarts, and reads at once, when they come back.
-        .task(id: showsProcessMemory && motionGate.isScreenActive) {
-            guard showsProcessMemory, motionGate.isScreenActive else { return }
+        .task(id: showsAppItems && showsProcessMemory && motionGate.isScreenActive) {
+            guard showsAppItems, showsProcessMemory, motionGate.isScreenActive else { return }
             while !Task.isCancelled {
                 memory.refresh()
                 do {
@@ -164,7 +173,7 @@ struct WorkspaceStatusBar: View {
                         .lineLimit(1)
                     if summary.attentionLabel != nil {
                         Image(systemName: "bell.fill")
-                            .font(.system(size: 10))
+                            .font(.rafu(10))
                             .accessibilityHidden(true)
                     }
                 }
@@ -256,7 +265,7 @@ struct WorkspaceStatusBar: View {
                 .truncationMode(.middle)
             if presentation.isDetached {
                 Text("detached")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.rafu(9.5, weight: .semibold))
                     .foregroundStyle(theme.palette.textMuted)
             }
             if let aheadText = presentation.aheadText {
@@ -298,7 +307,7 @@ struct WorkspaceStatusBar: View {
 private struct TransientStatusNoticeView: View {
     let session: WorkspaceSession
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     var body: some View {
         let notice = session.transientStatusNotice

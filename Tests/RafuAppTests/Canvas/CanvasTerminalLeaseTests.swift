@@ -11,7 +11,9 @@ import Testing
 struct CanvasTerminalLeaseTests {
     @Test("decide: stopped first, then holder, then whether this board view can present")
     func decideTable() {
-        let holders: [CanvasTerminalLeaseHolder] = [.none, .thisBoard, .otherBoard, .editorTab]
+        let holders: [CanvasTerminalLeaseHolder] = [
+            .none, .thisBoard, .otherBoard, .editorTab, .chatPanel,
+        ]
         for holder in holders {
             for canPresent in [false, true] {
                 #expect(
@@ -34,6 +36,8 @@ struct CanvasTerminalLeaseTests {
         #expect(running(.none, false) == .heldElsewhere(.none))
         #expect(running(.otherBoard, false) == .heldElsewhere(.otherBoard))
         #expect(running(.editorTab, false) == .heldElsewhere(.editorTab))
+        #expect(running(.chatPanel, true) == .heldElsewhere(.chatPanel))
+        #expect(running(.chatPanel, false) == .heldElsewhere(.chatPanel))
     }
 
     @Test("A focused terminal stays live down to 25 %; an unfocused one below 50 % does not")

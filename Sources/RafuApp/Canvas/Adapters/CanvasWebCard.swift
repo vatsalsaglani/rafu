@@ -1,230 +1,277 @@
 import AppKit
-import Observation
 import SwiftUI
-import WebKit
 
-@Observable
-final class CanvasWebPreviewController: NSObject, WKNavigationDelegate, WKUIDelegate {
-    let destination: CanvasWebDestination
-    private(set) var status = "Not connected"
-    private(set) var blockedNavigation: URL?
-    @ObservationIgnored private(set) var webView: WKWebView?
-
-    init(destination: CanvasWebDestination) { self.destination = destination }
-
-    func connect() {
-        guard webView == nil, let url = destination.url else { return }
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        configuration.mediaTypesRequiringUserActionForPlayback = .all
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        view.navigationDelegate = self
-        view.uiDelegate = self
-        webView = view
-        blockedNavigation = nil
-        status = "Connecting"
-        view.load(URLRequest(url: url))
-    }
-
-    func stop() {
-        webView?.stopLoading()
-        webView?.navigationDelegate = nil
-        webView?.uiDelegate = nil
-        webView?.removeFromSuperview()
-        webView = nil
-        status = "Paused — choose Load to resume"
-    }
-
-    func webView(
-        _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-        decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
-    ) {
-        guard !action.shouldPerformDownload, action.targetFrame != nil else {
-            blockedNavigation = action.request.url.flatMap(Self.browserURL)
-            status = "New windows and downloads are disabled"
-            decisionHandler(.cancel)
-            return
-        }
-        if action.targetFrame?.isMainFrame == true {
-            guard let url = action.request.url, destination.permitsNavigation(to: url) else {
-                blockedNavigation = action.request.url.flatMap(Self.browserURL)
-                status = "Navigation left the selected app origin"
-                decisionHandler(.cancel)
-                return
-            }
-        }
-        decisionHandler(.allow)
-    }
-
-    func webView(
-        _ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
-        decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void
-    ) {
-        guard response.canShowMIMEType else {
-            status = "Downloads are disabled"
-            decisionHandler(.cancel)
-            return
-        }
-        if response.isForMainFrame,
-            response.response.url.map({ !destination.permitsNavigation(to: $0) }) ?? true
-        {
-            status = "The redirect left the selected app origin"
-            blockedNavigation = response.response.url.flatMap(Self.browserURL)
-            decisionHandler(.cancel)
-            return
-        }
-        decisionHandler(.allow)
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { status = "Connected" }
-    func webView(
-        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
-        withError error: any Error
-    ) {
-        status = "The app could not be loaded. Check that its server is running."
-    }
-    func webView(
-        _ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error
-    ) {
-        status = "The app load failed"
-    }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        stop()
-        status = "The web process stopped"
-    }
-    func webView(
-        _ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
-        completionHandler:
-            @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) ->
-            Void
-    ) {
-        // Use system trust evaluation. Never bypass a certificate error or
-        // inject credentials. Interactive HTTP authentication is not supported.
-        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
-            completionHandler(.performDefaultHandling, nil)
-        } else {
-            status = "Browser authentication is required"
-            completionHandler(.cancelAuthenticationChallenge, nil)
-        }
-    }
-    func webView(
-        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-        for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
-    ) -> WKWebView? {
-        blockedNavigation = navigationAction.request.url.flatMap(Self.browserURL)
-        status = "New windows are disabled"
-        return nil
-    }
-    func webView(
-        _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-        initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-        decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
-    ) {
-        status = "Camera and microphone access are disabled"
-        decisionHandler(.deny)
-    }
-
-    private static func browserURL(_ url: URL) -> URL? {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-            ["http", "https"].contains(parts.scheme?.lowercased() ?? ""),
-            parts.user == nil, parts.password == nil
-        else { return nil }
-        return url
-    }
-}
-
+/// The face of a web card, on the board and in the side panel of the chat:
+/// the address bar, then the page or what stands in for it.
 struct CanvasWebCard: View {
-    @Environment(\.rafuTheme) private var theme
     @Environment(\.canvasPresentationID) private var presentationID
     let card: CanvasCard
     let board: CanvasBoardState
     let session: WorkspaceSession
+
     var body: some View {
         if let resources = session.canvasResources[board.id], resources.board === board,
             let controller = resources.web(for: card)
         {
             let isCurrent = resources.canPresent(owner: presentationID)
+            let isActive = board.contentIsActive && board.focusedCardID == card.id
             VStack(spacing: 0) {
-                if let url = controller.blockedNavigation {
-                    HStack {
-                        Text(controller.status).font(.system(size: 12))
-                            .foregroundStyle(theme.palette.textSecondary).lineLimit(1)
-                        Spacer()
-                        Button("Open \(url.host() ?? "Link") in Browser") {
-                            NSWorkspace.shared.open(url)
-                        }
-                        .buttonStyle(RafuSecondaryButtonStyle(compact: true))
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 6)
+                CanvasWebAddressBar(
+                    controller: controller, card: card, board: board, session: session)
+                if let notice = controller.notice {
+                    CanvasWebNoticeRow(notice: notice, dismiss: controller.dismissNotice)
                 }
-                if controller.webView != nil {
-                    CanvasWebHost(
-                        controller: controller, acceptsInput: true,
-                        isCurrentPresentation: isCurrent,
-                        onInput: {
-                            if board.focusedCardID != card.id || !board.contentIsActive {
-                                board.focus(card.id)
-                            }
-                        },
-                        canMount: { [weak resources] in
-                            resources?.canPresent(owner: presentationID) == true
-                        })
-                } else {
-                    VStack(spacing: 10) {
-                        Image(systemName: "globe").font(.system(size: 28))
-                            .foregroundStyle(theme.palette.textSecondary)
-                            .accessibilityHidden(true)
-                        Text(
-                            CanvasCardPresentation.displayTitle(
-                                title: controller.destination.address, content: card.content)
-                        )
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(theme.palette.textPrimary)
-                        Button("Load") {
-                            board.focus(card.id)
-                            session.connectCanvasWeb(card.id, board: board.id)
-                        }
-                        .buttonStyle(RafuProminentButtonStyle())
-                        .help("Load the page. Rafu does not start your server.")
-                        Text(
-                            "Rafu does not start your server. The page can contact external services once it loads."
-                        )
-                        .font(.system(size: 11)).foregroundStyle(theme.palette.textSecondary)
-                        .multilineTextAlignment(.center)
-                        if controller.status != "Not connected",
-                            !controller.status.hasPrefix("Paused")
-                        {
-                            Text(controller.status).font(.system(size: 11))
-                                .foregroundStyle(theme.palette.textSecondary)
-                        }
+                content(controller, resources: resources, isCurrent: isCurrent)
+                    .canvasCardFill(alignment: .center)
+                    .clipped()
+            }
+            .canvasCardFill(alignment: .top)
+            .allowsHitTesting(isCurrent)
+            .chatStyled()
+            // A click on a sleeping page, or Return on its tab, wakes it.
+            .onChange(of: isActive) { _, isActive in
+                if isActive, controller.phase == .sleeping { load() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func content(
+        _ controller: CanvasWebPreviewController, resources: CanvasBoardResources, isCurrent: Bool
+    ) -> some View {
+        switch controller.phase {
+        case .live:
+            CanvasWebHost(
+                controller: controller, isCurrentPresentation: isCurrent,
+                onInput: {
+                    controller.touch()
+                    if board.focusedCardID != card.id || !board.contentIsActive {
+                        board.focus(card.id)
                     }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                },
+                canMount: { [weak resources] in
+                    resources?.canPresent(owner: presentationID) == true
+                }
+            )
+            .overlay {
+                if let failure = controller.failure {
+                    CanvasWebStart(
+                        controller: controller, message: failure, actionTitle: "Try Again",
+                        action: controller.reload)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .allowsHitTesting(isCurrent)
+        case .sleeping:
+            CanvasWebSleepingFace(controller: controller, wake: load)
+        case .unloaded:
+            if controller.destination.isBlank {
+                CanvasWebStart(
+                    controller: controller, message: "Type an address in the bar above.")
+            } else {
+                CanvasWebStart(
+                    controller: controller, message: controller.failure, actionTitle: "Load",
+                    action: load)
+            }
         }
+    }
+
+    private func load() {
+        board.focus(card.id)
+        session.connectCanvasWeb(card.id, board: board.id)
+    }
+}
+
+/// The compact centred state of a card with no page: the mark of the site, its
+/// name and one button.
+private struct CanvasWebStart: View {
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
+    let controller: CanvasWebPreviewController
+    var message: String?
+    var actionTitle: String?
+    var action: (() -> Void)?
+
+    var body: some View {
+        let isLocal = controller.destination.url.map(CanvasWebDestination.isLoopback) == true
+        VStack(spacing: 12) {
+            CanvasWebSiteTile(mark: controller.siteMark, size: 44)
+            VStack(spacing: 4) {
+                if !controller.destination.isBlank {
+                    Text(
+                        controller.location.flatMap(CanvasWebDestination.siteLabel)
+                            ?? controller.destination.siteLabel
+                    )
+                    .font(.rafu(13, weight: .semibold))
+                    .foregroundStyle(theme.palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                }
+                if let message {
+                    Text(message)
+                        .font(.rafu(12))
+                        .foregroundStyle(theme.palette.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(RafuProminentButtonStyle())
+                    .help(
+                        isLocal
+                            ? "Load the page. Rafu does not start your server." : "Load the page.")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 340)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.palette.editorBackground)
+    }
+}
+
+/// The last look of a sleeping page. A click loads the page again.
+private struct CanvasWebSleepingFace: View {
+    @Environment(\.rafuTheme) private var theme
+    let controller: CanvasWebPreviewController
+    let wake: () -> Void
+
+    var body: some View {
+        Button(action: wake) {
+            ZStack {
+                theme.palette.editorBackground
+                if let picture = controller.picture {
+                    // The page fills the card from its top edge, as it did live.
+                    Color.clear.overlay(alignment: .top) {
+                        Image(nsImage: picture).resizable().scaledToFill().opacity(0.45)
+                    }
+                    .clipped()
+                }
+                VStack(spacing: 10) {
+                    if controller.picture == nil {
+                        CanvasWebSiteTile(mark: controller.siteMark, size: 44)
+                    }
+                    ChatTag(text: "Sleeping", symbol: "moon.zzz")
+                    Text("Click to load the page again")
+                        .font(.rafu(12))
+                        .foregroundStyle(theme.palette.textPrimary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(theme.palette.cardBackground))
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help("This page sleeps to save memory. Click to load it again.")
+        .accessibilityLabel(
+            "Sleeping page, \(controller.location.flatMap(CanvasWebDestination.siteLabel) ?? "")"
+        )
+        .accessibilityHint("Loads the page again")
+    }
+}
+
+/// What Rafu did not do for the page, with a way out in the browser.
+private struct CanvasWebNoticeRow: View {
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
+    let notice: CanvasWebPreviewController.Notice
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "hand.raised")
+                .foregroundStyle(style.mark(.warning))
+                .accessibilityHidden(true)
+            Text(notice.text)
+                .foregroundStyle(theme.palette.textPrimary)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let url = notice.url {
+                Button("Open in Browser") { NSWorkspace.shared.open(url) }
+                    .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+                    .help("Open \(url.host() ?? "the link") in your browser")
+            }
+            Button("Dismiss", systemImage: "xmark", action: dismiss)
+                .buttonStyle(RafuIconButtonStyle(size: 22, iconSize: 10))
+                .help("Dismiss")
+        }
+        .font(.rafu(12))
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 4)
+        .background(style.fill(style.mark(.warning), ChatStyle.cardFill))
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(style.mark(.warning).opacity(style.isFlat ? 1 : 0.35))
+                .frame(height: style.lineWidth)
+                .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The mark of a site in a rounded tile. The site's name always stands beside
+/// it or in its tooltip.
+struct CanvasWebSiteTile: View {
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
+    let mark: CanvasWebSiteMark
+    var size: CGFloat = 18
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        // In a tab, only the open tab has the accent line.
+        let isLarge = size > 30
+        Group {
+            switch mark {
+            case .letter(let letter):
+                Text(letter).font(.rafu(size * 0.6, weight: .semibold, design: .rounded))
+            case .port(let port):
+                Text(port)
+                    .font(.rafu(max(9, size * 0.32), weight: .semibold))
+                    .monospacedDigit()
+                    .padding(.horizontal, 4)
+            case .none:
+                Image(systemName: "globe").font(.rafu(size * 0.6))
+            }
+        }
+        .foregroundStyle(theme.palette.textPrimary)
+        .fixedSize()
+        .frame(minWidth: size, minHeight: size)
+        .background(shape.fill(theme.palette.chipBackground))
+        .overlay(
+            shape.strokeBorder(
+                style.line(
+                    isLarge ? theme.palette.accent : theme.palette.borderStrong,
+                    theme.palette.borderStrong), lineWidth: style.lineWidth
+            )
+            .opacity(style.isFlat ? 1 : 0.6)
+        )
+        .accessibilityHidden(true)
     }
 }
 
 private struct CanvasWebHost: NSViewRepresentable {
     let controller: CanvasWebPreviewController
-    let acceptsInput: Bool
     let isCurrentPresentation: Bool
     let onInput: () -> Void
     let canMount: @MainActor () -> Bool
+
+    func makeCoordinator() -> CanvasWebPreviewController { controller }
     func makeNSView(context: Context) -> NativeContentMount { NativeContentMount() }
     func updateNSView(_ view: NativeContentMount, context: Context) {
         guard isCurrentPresentation, canMount(), let web = controller.webView else {
             view.detach()
             return
         }
+        if view.hosted !== web { controller.touch() }
         view.mount(web)
         view.onContentMouseDown = onInput
         view.isHidden = false
-        view.acceptsContentInput = acceptsInput
     }
-    static func dismantleNSView(_ view: NativeContentMount, coordinator: ()) { view.detach() }
+    static func dismantleNSView(
+        _ view: NativeContentMount, coordinator: CanvasWebPreviewController
+    ) {
+        // The 20 minutes start when the page leaves the screen.
+        coordinator.touch()
+        view.detach()
+    }
 }

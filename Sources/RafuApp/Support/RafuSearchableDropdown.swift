@@ -128,11 +128,11 @@ struct RafuSearchableDropdown<Item: Identifiable, Label: View, Trailing: View>: 
         VStack(spacing: 0) {
             HStack(spacing: RafuMetrics.space2) {
                 Image(systemName: "magnifyingglass")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textMuted)
                 TextField(searchPrompt, text: $query)
                     .textFieldStyle(.plain)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .focused($searchFocused)
                     .onSubmit { chooseHighlightedOrFirst() }
                     .frame(minHeight: RafuSearchableDropdownGeometry.searchFieldMinimumHeight)
@@ -142,7 +142,7 @@ struct RafuSearchableDropdown<Item: Identifiable, Label: View, Trailing: View>: 
             Divider().overlay(theme.palette.borderSubtle)
             if filtered.isEmpty {
                 Text("No matching branches")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(RafuMetrics.space3)
@@ -208,7 +208,7 @@ struct RafuSearchableDropdown<Item: Identifiable, Label: View, Trailing: View>: 
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.caption2.weight(.semibold))
+            .font(.rafu(.caption2).weight(.semibold))
             .foregroundStyle(theme.palette.textMuted)
             .textCase(.uppercase)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -228,12 +228,12 @@ struct RafuSearchableDropdown<Item: Identifiable, Label: View, Trailing: View>: 
         } label: {
             HStack(spacing: RafuMetrics.space2) {
                 Image(systemName: "checkmark")
-                    .font(.caption2.weight(.semibold))
+                    .font(.rafu(.caption2).weight(.semibold))
                     .foregroundStyle(theme.palette.accent)
                     .frame(width: 14)
                     .opacity(presentation.showsCurrentCheckmark ? 1 : 0)
                 Text(text(item))
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)

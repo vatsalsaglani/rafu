@@ -25,6 +25,8 @@ struct CanvasAgentConfigureTerminal {
     var type: (String) async throws -> Bool
     /// No queued line waits and no Return is owed.
     var isTypingDone: () -> Bool
+    /// The session file of a Codex conversation, by its id.
+    var codexSessionFile: (String) async -> URL? = { _ in nil }
     /// One wait step. Tests make it a yield.
     var sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 }
@@ -67,10 +69,18 @@ extension CanvasAgentConfigureTerminal {
             secondsSinceOutput: { controller()?.secondsSinceLastOutput },
             agentInFront: {
                 switch controller()?.observedAgentProvider {
-                case .claudeCode?: .claude
-                case .codex?: .codex
-                case .antigravity?: .agy
-                default: nil
+                case .claudeCode?: return .claude
+                case .codex?: return .codex
+                case .antigravity?: return .agy
+                default:
+                    // A linked Codex runs behind Rafu's launcher, so the process
+                    // in front is not Codex. Its message bridge names it.
+                    guard let controller = controller(),
+                        controller.agentIdentity.foreground != .shell,
+                        CanvasLiveBridge.shared.connectedProvider(controllerID: controller.id)
+                            == "codex"
+                    else { return nil }
+                    return .codex
                 }
             },
             viewport: {
@@ -83,6 +93,12 @@ extension CanvasAgentConfigureTerminal {
             isTypingDone: { [weak board] in
                 (board?.pendingTerminalLineCount(for: card.id) ?? 0) == 0
                     && controller()?.isReturnPending != true
+            },
+            codexSessionFile: { [weak board] id in
+                guard let board else { return nil }
+                return await CanvasAgentResumes.current.codexFile(
+                    of: id,
+                    at: CanvasAgentProfilePlace(board: board, card: card.id, session: session))
             })
     }
 }
@@ -110,6 +126,7 @@ enum CanvasAgentConfigureRunner {
     static let typingSteps = 60
     /// The readback window after the last line: 2 s.
     static let readbackSteps = 20
+    static let speedStepsAfterStatus = 5
     /// The agent must quit within 6 s of its exit line.
     static let exitSteps = 60
     /// The shell must be quiet this long before the resume line.
@@ -146,6 +163,9 @@ enum CanvasAgentConfigureRunner {
         // The viewport just before the exit line: only lines new since then
         // can hold the resume hint the agent prints when it quits.
         var beforeExit: [String] = []
+        var sessionFile: URL?
+        var sessionEnd: Int64 = 0
+        var speedIsConfirmed: Bool?
         for item in plan.steps {
             switch item {
             case .agentLine(let line):
@@ -164,7 +184,16 @@ enum CanvasAgentConfigureRunner {
                             "\(name) did not quit within 6 seconds, so Rafu did not type the resume line. The agent may still run; ask the user to check the terminal. Do not retry."
                     )
                 }
-            case .shellCommand(let argv):
+            case .shellCommand(var argv):
+                if plan.agent == .codex, let id = plan.sessionID {
+                    sessionFile = await terminal.codexSessionFile(id)
+                    if let sessionFile {
+                        sessionEnd = await CodexSessionSettings.end(of: sessionFile) ?? 0
+                    }
+                    if request.speed == nil {
+                        argv += await keptSpeed(in: sessionFile, model: request.model)?.flags ?? []
+                    }
+                }
                 guard let line = CanvasAgentShell.commandLine(argv) else {
                     return Outcome(
                         completed: false, confirmed: false, readback: nil,
@@ -210,23 +239,64 @@ enum CanvasAgentConfigureRunner {
                     matched = matcher.matches(before: before, after: after)
                 }
                 readback = (matched, matcher.readback(before: before, after: after))
+            case .speedReadback(let speed):
+                speedIsConfirmed = false
+                guard let sessionFile else { continue }
+                // The bridge call has a time limit, and `/status` used a part of it.
+                for attempt in 0...(readback == nil ? readbackSteps : speedStepsAfterStatus) {
+                    if attempt > 0 {
+                        do { try await terminal.sleep(step) } catch { break }
+                    }
+                    // Only a line that Codex wrote after the resume line counts.
+                    let new = await CodexSessionSettings.newest(in: sessionFile, after: sessionEnd)
+                    if new?.speed == speed {
+                        speedIsConfirmed = true
+                        break
+                    }
+                }
             }
         }
+        let checks = [readback?.confirmed, speedIsConfirmed].compactMap(\.self)
+        let confirmed = checks.isEmpty ? nil : checks.allSatisfy(\.self)
         return Outcome(
-            completed: true, confirmed: readback?.confirmed ?? false, readback: readback?.text,
-            message: message(plan: plan, request: request, name: name, readback: readback))
+            completed: true, confirmed: confirmed ?? false, readback: readback?.text,
+            message: message(
+                plan: plan, request: request, name: name, confirmed: confirmed,
+                speedIsConfirmed: speedIsConfirmed))
+    }
+
+    /// The speed that a restart for another change must name. What a resume with
+    /// no speed does to a Fast conversation was not checked.
+    static func keptSpeed(in file: URL?, model: String?) async -> CodexSpeed? {
+        guard let file, let last = await CodexSessionSettings.newest(in: file),
+            let speed = last.speed, speed != .normal
+        else { return nil }
+        let store = CodexSpeedStore.current
+        await store.refresh()
+        return store.catalog.refusal(of: speed, for: model ?? last.model) == nil ? speed : nil
     }
 
     private static func message(
         plan: CanvasAgentConfigurePlan, request: CanvasAgentConfigureRequest, name: String,
-        readback: (confirmed: Bool, text: String)?
+        confirmed: Bool?, speedIsConfirmed: Bool?
     ) -> String {
         var values: [String] = []
         if let model = request.model { values.append("model \(model)") }
         if let effort = request.effort { values.append("effort \(effort)") }
         if let mode = request.mode { values.append("mode \(mode)") }
+        if let speed = request.speed { values.append("speed \(speed.rawValue)") }
         let change = values.joined(separator: ", ")
-        switch (plan.strategy, readback?.confirmed) {
+        // The launcher cannot link this resume (`CanvasCodexResume`).
+        let link =
+            plan.agent == .codex && plan.strategy == .resume && request.mode != nil
+                && request.mode != CanvasAgentFullAccess.fullAccess
+            ? " This Codex session has no Ensemble tools or message links; tell the user." : ""
+        let place =
+            speedIsConfirmed == nil
+            ? "status"
+            : request.model == nil && request.effort == nil
+                ? "session file" : "status or session file"
+        switch (plan.strategy, confirmed) {
         case (.inPlace, true?):
             return "\(name) shows the change: \(change)."
         case (.inPlace, _):
@@ -234,13 +304,13 @@ enum CanvasAgentConfigureRunner {
                 "Rafu typed the change (\(change)) into \(name), but the terminal did not show it within 2 seconds. Tell the user it is not confirmed; readback has the newest lines. Do not retry."
         case (.resume, true?):
             return
-                "\(name) quit and resumed the same conversation with \(change); its status shows the change."
+                "\(name) quit and resumed the same conversation with \(change); its \(place) shows the change.\(link)"
         case (.resume, false?):
             return
-                "\(name) quit and resumed the same conversation with \(change), but its status did not show the change within 2 seconds. Tell the user it is not confirmed. Do not retry."
+                "\(name) quit and resumed the same conversation with \(change), but its \(place) did not show the change within 2 seconds. Tell the user it is not confirmed. Do not retry.\(link)"
         case (.resume, nil):
             return
-                "\(name) quit and Rafu typed the resume line with \(change). Rafu does not read the change back after a resume; ask the user to check the terminal."
+                "\(name) quit and Rafu typed the resume line with \(change). Rafu does not read the change back after a resume; ask the user to check the terminal.\(link)"
         }
     }
 

@@ -1,0 +1,120 @@
+{
+  "$schema": "https://rafu.dev/schemas/theme/v1.json",
+  "version": 1,
+  "name": "Chalk",
+  "id": "dev.rafu.theme.chalk",
+  "appearance": "light",
+  "author": "Rafu",
+  "description": "White paper and cool grey, mended with ink-blue thread. Rafu's bundled cool light theme.",
+  "fonts": {
+    "editor": {
+      "family": "SF Mono",
+      "fallback": ["JetBrains Mono", "Menlo"],
+      "size": 13,
+      "weight": "regular",
+      "lineHeightMultiple": 1.5,
+      "ligatures": false
+    },
+    "ui": {
+      "family": "system",
+      "size": 13
+    },
+    "markdownPreview": {
+      "prose": {
+        "family": "New York",
+        "fallback": ["Georgia"],
+        "size": 15,
+        "lineHeightMultiple": 1.6
+      },
+      "code": "editor"
+    }
+  },
+  "ui": {
+    "appBackground": "#EEF1F5",
+    "sidebarBackground": "#EEF1F5",
+    "editorBackground": "#FFFFFF",
+    "elevatedBackground": "#F5F7FA",
+    "statusBarBackground": "#EEF1F5",
+    "tabBarBackground": "#F5F7FA",
+    "tabActiveBackground": "#FFFFFF",
+    "selection": "#DCE3EE",
+    "hover": "#E6EBF2",
+    "borderSubtle": "#DDE2EA",
+    "borderStrong": "#5A6474",
+    "textPrimary": "#1B2230",
+    "textSecondary": "#4C5667",
+    "textMuted": "#5C6574",
+    "accent": "#4338CA",
+    "accentHover": "#3730A3",
+    "onAccent": "#FFFFFF",
+    "focusRing": "#4338CA",
+    "error": "#B4232A",
+    "warning": "#9A4B00",
+    "info": "#1D5FBF",
+    "success": "#1F733D",
+    "remoteIndicator": "#0F6E7C",
+    "violet": "#6D4FC4"
+  },
+  "editor": {
+    "background": "#FFFFFF",
+    "foreground": "#1B2230",
+    "cursor": "#4338CA",
+    "selectionBackground": "#D3E0F6",
+    "inactiveSelectionBackground": "#E6EAF1",
+    "lineHighlight": "#F3F5F9",
+    "gutterBackground": "#FFFFFF",
+    "gutterForeground": "#A6AEBB",
+    "gutterActiveForeground": "#4C5667",
+    "indentGuide": "#E4E8EF",
+    "indentGuideActive": "#C3CAD6",
+    "matchingBracketBorder": "#4338CA",
+    "findMatchBackground": "#4338CA26",
+    "findMatchActiveBackground": "#4338CA47",
+    "whitespace": "#D5DAE3",
+    "rulerBorder": "#DDE2EA"
+  },
+  "git": {
+    "added": "#1F733D",
+    "modified": "#7A5800",
+    "deleted": "#B4232A",
+    "renamed": "#0F6E7C",
+    "untracked": "#17607F",
+    "ignored": "#5C6574",
+    "conflict": "#8A2F9E",
+    "staged": "#1F733D"
+  },
+  "diff": {
+    "addedBackground": "#E1F3E6",
+    "removedBackground": "#FBE4E4",
+    "addedGutter": "#1F733D",
+    "removedGutter": "#B4232A",
+    "addedWordBackground": "#C3E7CD",
+    "removedWordBackground": "#F5CBCB"
+  },
+  "syntax": {
+    "comment": { "color": "#7D8796", "fontStyle": "italic" },
+    "docComment": { "color": "#6F7989", "fontStyle": "italic" },
+    "string": { "color": "#2F7A3E" },
+    "escape": { "color": "#0F6E7C" },
+    "number": { "color": "#96560A" },
+    "constant": { "color": "#4338CA" },
+    "keyword": { "color": "#6D4FC4" },
+    "operator": { "color": "#4F5B70" },
+    "punctuation": { "color": "#737D8E" },
+    "function": { "color": "#0F6E7C" },
+    "type": { "color": "#1D5FBF" },
+    "variable": { "color": "#1B2230" },
+    "parameter": { "color": "#3F4A5E" },
+    "property": { "color": "#46568A" },
+    "tag": { "color": "#B4232A" },
+    "attribute": { "color": "#7A5800" },
+    "namespace": { "color": "#556074" },
+    "markup.heading": { "color": "#4338CA", "fontStyle": "bold" },
+    "markup.bold": { "fontStyle": "bold" },
+    "markup.italic": { "fontStyle": "italic" },
+    "markup.link": { "color": "#0F6E7C", "underline": true },
+    "markup.code": { "color": "#2F7A3E", "background": "#F2F4F8" },
+    "markup.quote": { "color": "#4C5667", "fontStyle": "italic" },
+    "markup.list": { "color": "#4F5B70" }
+  }
+}

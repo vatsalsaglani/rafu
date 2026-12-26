@@ -133,7 +133,7 @@ private struct AgentHistoryControls: View {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.rafu(11, weight: .medium))
                         .foregroundStyle(theme.palette.textMuted)
                         .accessibilityHidden(true)
                     TextField("Search history", text: $state.query)
@@ -167,7 +167,7 @@ private struct AgentHistoryControls: View {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
                 Text("Searching message text…")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                 Spacer()
                 Button("Stop") { state.clearMessageSearch() }
@@ -176,7 +176,7 @@ private struct AgentHistoryControls: View {
         } else if state.messageMatchesQuery != nil {
             HStack(spacing: 6) {
                 Text(messageMatchSummary)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                 Spacer()
                 Button("Clear") { state.clearMessageSearch() }
@@ -265,11 +265,11 @@ private struct AgentHistoryProjectLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: project.path == nil ? "questionmark.folder" : "folder")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(project.displayName)
-                .font(.caption.weight(.semibold))
+                .font(.rafu(.caption).weight(.semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -304,7 +304,7 @@ private struct AgentHistorySessionRow: View {
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.title)
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -371,7 +371,7 @@ struct AgentHistorySessionMetadata: View {
             Text(messageCountText)
                 .monospacedDigit()
         }
-        .font(.caption)
+        .font(.rafu(.caption))
         .foregroundStyle(theme.palette.textSecondary)
         .lineLimit(1)
     }

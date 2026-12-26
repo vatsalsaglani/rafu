@@ -39,7 +39,7 @@ struct GitHunkPeekCard: View {
     private var header: some View {
         HStack(spacing: RafuMetrics.space2) {
             Text(GitDiffHeaderPresentation.comparisonLabel(for: .workingTree))
-                .font(.system(size: 11, weight: .semibold))
+                .font(.rafu(11, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
             Spacer(minLength: RafuMetrics.space2)
             RafuChip(text: hunk.header)
@@ -62,7 +62,7 @@ struct GitHunkPeekCard: View {
         Text(
             "This hunk has more than \(HunkPeekSlice.maximumRows) lines — too large to peek. Open the full diff to review it."
         )
-        .font(.caption)
+        .font(.rafu(.caption))
         .foregroundStyle(theme.palette.textSecondary)
         .padding(RafuMetrics.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -138,11 +138,11 @@ struct GitHunkPeekCard: View {
         var body: some View {
             HStack(spacing: 6) {
                 Text(marker)
-                    .font(.caption.monospaced().weight(.semibold))
+                    .font(.rafu(.caption).monospaced().weight(.semibold))
                     .foregroundStyle(markerColor)
                     .frame(width: 14, alignment: .center)
                 Text(line.content)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.rafu(11, design: .monospaced))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)

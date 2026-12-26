@@ -23,11 +23,11 @@ struct MeetingsStartView: View {
                 VStack(alignment: .center, spacing: RafuMetrics.space5) {
                     VStack(spacing: RafuMetrics.space1) {
                         Text("New recording")
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(.rafu(22, weight: .semibold))
                             .foregroundStyle(theme.palette.textPrimary)
                             .accessibilityAddTraits(.isHeader)
                         Text("Rafu records your microphone and the sound of this Mac.")
-                            .font(.system(size: 13))
+                            .font(.rafu(13))
                             .foregroundStyle(theme.palette.textSecondary)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -41,7 +41,7 @@ struct MeetingsStartView: View {
                     Text(
                         "Headphones are best. Rafu uses the Mac microphone when a headset is in call mode."
                     )
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textMuted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -90,7 +90,7 @@ private struct MeetingsStartChecklistCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("BEFORE YOU START")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.rafu(11, weight: .semibold))
                 .kerning(0.4)
                 .foregroundStyle(theme.palette.textMuted)
                 .accessibilityAddTraits(.isHeader)
@@ -134,16 +134,16 @@ private struct MeetingsStartCheckRowView: View {
     var body: some View {
         HStack(alignment: .top, spacing: RafuMetrics.space3) {
             Image(systemName: row.symbol)
-                .font(.system(size: 13))
+                .font(.rafu(13))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 16, height: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.rafu(13, weight: .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                 Text(row.detail)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let note = row.note {
@@ -155,7 +155,7 @@ private struct MeetingsStartCheckRowView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(theme.palette.warning)
                     }
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .padding(.top, 2)
                 }
             }
@@ -203,7 +203,7 @@ private struct MeetingsStartRecordingButton: View {
             .accessibilityHint(reason ?? "Starts a new recording")
             HStack(spacing: RafuMetrics.space2) {
                 Text("Start Recording")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold))
                     .foregroundStyle(
                         isEnabled ? theme.palette.textPrimary : theme.palette.textMuted)
                 if isEnabled {
@@ -213,7 +213,7 @@ private struct MeetingsStartRecordingButton: View {
             .accessibilityHidden(true)
             if let reason {
                 Text(reason)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -228,7 +228,7 @@ private struct MeetingsStartRecordingButton: View {
 private struct MeetingsRecordHeroButtonStyle: ButtonStyle {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
 
     static let ringSize: CGFloat = 92
@@ -269,7 +269,7 @@ private struct MeetingsRecordHeroButtonBody<Label: View>: View {
                     .frame(width: disc, height: disc)
             }
             label
-                .font(.system(size: 26, weight: .medium))
+                .font(.rafu(26, weight: .medium))
                 .foregroundStyle(isEnabled ? theme.palette.onAccent : theme.palette.textMuted)
         }
         .frame(width: ring, height: ring)

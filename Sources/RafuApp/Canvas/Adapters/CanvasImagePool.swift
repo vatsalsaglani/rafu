@@ -14,7 +14,11 @@ final class CanvasImagePool {
         do {
             let image = try await CanvasPreviewLoader.image(path: path, root: root, pixels: pixels)
             try Task.checkCancellation()
-            return Lease(image: NSImage(cgImage: image, size: .zero), pool: self, cost: cost)
+            // A wide or a small picture has fewer bytes than the square that
+            // was reserved for it.
+            let used = min(cost, image.height * image.bytesPerRow)
+            reservedBytes -= cost - used
+            return Lease(image: NSImage(cgImage: image, size: .zero), pool: self, cost: used)
         } catch {
             reservedBytes -= cost
             throw error

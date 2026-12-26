@@ -238,14 +238,14 @@ private struct WorkspaceTrustApprovalRow: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.workspaceDisplayName)
-                    .font(.body.weight(.medium))
+                    .font(.rafu(.body).weight(.medium))
                 Text(row.workspaceKey)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(row.serverID)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(.secondary)
             }
             Spacer()

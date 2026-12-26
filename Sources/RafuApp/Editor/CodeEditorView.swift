@@ -252,6 +252,7 @@ struct CodeEditorView: NSViewRepresentable {
         coordinator.gitLineChangesProvider = gitLineChangesProvider
         coordinator.requestGitRefresh = requestGitRefresh
         coordinator.gitPeekActions = gitPeekActions
+        coordinator.applyFont(in: scrollView)
         coordinator.updateSyntaxPipeline()
         coordinator.updateFindState(findState)
         coordinator.applyThemeDecorations()
@@ -443,6 +444,8 @@ struct CodeEditorView: NSViewRepresentable {
 
         private(set) weak var document: EditorDocument?
         var theme: RafuTheme
+        /// The font in the text view. A SwiftUI update compares it.
+        private var appliedFont: NSFont
         /// The frosted deck's content opacity (1 when opaque), read from the
         /// environment in `updateNSView`. Only the editor's base takes it.
         var backgroundAlpha: Double = 1
@@ -517,6 +520,7 @@ struct CodeEditorView: NSViewRepresentable {
         init(document: EditorDocument, theme: RafuTheme, findState: DocumentFindState?) {
             self.document = document
             self.theme = theme
+            appliedFont = theme.resolvedEditorFont()
             self.findState = findState
         }
 
@@ -834,6 +838,19 @@ struct CodeEditorView: NSViewRepresentable {
         func tearDownSyntaxPipeline() {
             syntaxPipeline?.tearDown()
             syntaxPipeline = nil
+        }
+
+        /// Applies a new text size at once. The line at the top, the selection
+        /// and the undo steps stay: only attributes change.
+        func applyFont(in scrollView: NSScrollView) {
+            let font = theme.resolvedEditorFont()
+            guard let textView, font != appliedFont else { return }
+            appliedFont = font
+            let anchor = EditorTopLine(of: textView, in: scrollView)
+            textView.font = font
+            // The new base style and the bold and italic fonts of the tokens.
+            updateSyntaxPipeline()
+            anchor?.restore(in: textView, scrollView)
         }
 
         func updateSyntaxPipeline() {
@@ -1311,7 +1328,7 @@ struct CodeEditorView: NSViewRepresentable {
                         self?.textView?.closePeekPopover()
                     }
                 )
-                let hostingController = NSHostingController(rootView: card)
+                let hostingController = NSHostingController(rootView: card.rafuTypeScope())
                 hostingController.sizingOptions = [.preferredContentSize]
                 self.textView?.presentPeekPopover(hostingController, atLine: line)
             }
@@ -1346,7 +1363,7 @@ struct CodeEditorView: NSViewRepresentable {
                 showInHistory: { gitPeekActions.showCommitInHistory(line) },
                 openBlameCanvas: { gitPeekActions.openBlameCanvas() }
             )
-            let hostingController = NSHostingController(rootView: card)
+            let hostingController = NSHostingController(rootView: card.rafuTypeScope())
             hostingController.sizingOptions = [.preferredContentSize]
             textView.presentPeekPopover(hostingController, atLine: annotationLine)
         }

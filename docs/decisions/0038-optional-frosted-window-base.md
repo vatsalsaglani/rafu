@@ -212,6 +212,32 @@ no longer covers Ensemble cards and board controls; `boardCard` does.
 Nuances (a `dirtyRect` larger than the bounds, and the clip view opaque base):
 [`frosted-window-base.md`](../references/frosted-window-base.md).
 
+## Amendment 2026-12-26: the sidebar pill and the Glass slab stay on an opaque card
+
+Round 1 of the look-and-feel plan built the sidebar pill and the first two card
+styles. Neither decision text above changes, and the solid-card rule of the
+2026-11-15 amendment still stands in full.
+
+What the amendment records:
+
+- **The sidebar pill and its card are opaque.** In the Float and Grow styles the
+  pill and the panel card paint their layer at 1, in Frosted as in Solid, by the
+  same reason as the Ensemble card: a layer at alpha `a` always shows `(1 - a)`
+  of the editor or board under it, and the sidebar lies over live text.
+- **Glass slab is a drawing on an opaque card, not translucency.** The style
+  draws light and shade over a card that has no keyboard focus with gradient
+  **fills** and two one-colour lines. It adds no blur layer, no mask and no
+  bitmap — `CanvasCardBoardTests` fails if it does — so it needs no change to
+  this decision. A border stroked with a gradient would rasterise the whole
+  card; see
+  [`canvas-card-draw-cost.md`](../references/canvas-card-draw-cost.md).
+- **Real frost and Bent screen are still outside this amendment.** They are a
+  later wave, and Real frost is the only card style that will need a change to
+  this decision (frost at rest only, Glass slab while the board moves, a solid
+  card where cards overlap).
+- Reduce Transparency and Increase Contrast keep forcing the solid window
+  surface; `WindowSurfacePreference` is unchanged.
+
 ## Amendment 2026-12-27: a terminal card with Real frost is not opaque
 
 Round 3 of the look and feel work adds the card look "Real frost" (the
@@ -239,7 +265,7 @@ card with Real frost that lies over no other card blurs the board behind it.
   dark theme and 0.58 in a light theme and rises in steps of 0.01 until every
   terminal text, the primary interface text and SwiftTerm's inverse text keep
   4.5:1, or the contrast they have on the solid background when that is lower
-  (`CanvasFrostTint`). The handoff reports a top of 0.87 over the themes.
+  (`CanvasFrostTint`). The ten bundled themes give 0.50 to 0.87.
 - The blurred fill sits outside the clip of the card and casts **no shadow**: a
   shadow under a card that is not opaque shows through it, and cutting it out
   costs a mask for each card.

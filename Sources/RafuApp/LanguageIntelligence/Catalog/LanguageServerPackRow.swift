@@ -12,12 +12,12 @@ struct LanguageServerPackRow: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(pack.pack.displayName)
-                    .font(.body.weight(.medium))
+                    .font(.rafu(.body).weight(.medium))
                 Text(pack.pack.serverIDs.joined(separator: ", "))
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                 Text(summaryText)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(.secondary)
             }
             Spacer()

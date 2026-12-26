@@ -87,7 +87,7 @@ private struct UsageProviderCardContent: View {
                     compact: compact, ink: ink, connect: connect, now: now)
             } else {
                 Text(isRefreshing ? "Reading usage…" : "No usage yet")
-                    .font(compact ? .system(size: 10) : .caption)
+                    .font(compact ? .rafu(10) : .rafu(.caption))
                     .foregroundStyle(ink.secondary)
             }
         }
@@ -121,7 +121,7 @@ private struct UsageCardHeader: View {
         HStack(spacing: 7) {
             UsageProviderBrandIcon(providerID: providerID, size: compact ? 16 : 22, ink: ink)
             Text(displayName)
-                .font(compact ? .system(size: 11, weight: .semibold) : .headline)
+                .font(compact ? .rafu(11, weight: .semibold) : .rafu(.headline))
                 .foregroundStyle(ink.primary)
                 .lineLimit(1)
                 .layoutPriority(1)
@@ -131,7 +131,7 @@ private struct UsageCardHeader: View {
                         AgentProfileIconView(icon, size: compact ? 12 : 16)
                     }
                     Text(account.label)
-                        .font(compact ? .system(size: 11) : .body)
+                        .font(compact ? .rafu(11) : .rafu(.body))
                         .foregroundStyle(ink.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -144,7 +144,7 @@ private struct UsageCardHeader: View {
                     .accessibilityLabel("Refreshing \(displayName) usage")
             } else if let observedAt {
                 Text(UsageWindowPresentation.ageLabel(observedAt: observedAt, now: now))
-                    .font(.system(size: compact ? 9 : 11))
+                    .font(.rafu(compact ? 9 : 11))
                     .foregroundStyle(ink.muted)
                     .monospacedDigit()
             }
@@ -166,7 +166,7 @@ private struct UsageProviderBrandIcon: View {
                 FileIconView(icon: ConductorCLIIcons.cursorEditor, size: size, isAgentMark: true)
             } else {
                 Image(systemName: "gauge.medium")
-                    .font(.system(size: size * 0.8))
+                    .font(.rafu(size * 0.8))
                     .foregroundStyle(ink.secondary)
                     .frame(width: size, height: size)
             }
@@ -212,14 +212,14 @@ private struct UsageCardBody: View {
             }
             if let tokenLine = UsageCardPresentation.tokenLine(snapshot) {
                 Text(tokenLine)
-                    .font(.system(size: compact ? 10.5 : 12, design: .monospaced))
+                    .font(.rafu(compact ? 10.5 : 12, design: .monospaced))
                     .foregroundStyle(ink.secondary)
                     .lineLimit(compact ? 1 : 2)
                     .accessibilityLabel("\(displayName) tokens: \(tokenLine)")
             }
             if let costLine = snapshot.costLine {
                 Text(costLine)
-                    .font(.system(size: compact ? 10.5 : 12, design: .monospaced))
+                    .font(.rafu(compact ? 10.5 : 12, design: .monospaced))
                     .foregroundStyle(ink.secondary)
             }
             if compact, cluster != nil,
@@ -243,7 +243,7 @@ private struct UsageCardBody: View {
                     Text(
                         "Estimates use each window's average so far and assume the same pace until reset. Model limits are separate; they are not extra capacity."
                     )
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -251,13 +251,13 @@ private struct UsageCardBody: View {
                     for: snapshot, displayName: displayName)
                 {
                     Text(source)
-                        .font(.caption2)
+                        .font(.rafu(.caption2))
                         .foregroundStyle(ink.secondary)
                 }
             }
             if card.isStale {
                 Label("Showing the last successful update", systemImage: "clock.arrow.circlepath")
-                    .font(compact ? .system(size: 9.5) : .caption2)
+                    .font(compact ? .rafu(9.5) : .rafu(.caption2))
                     .foregroundStyle(ink.secondary)
             }
             if let prompt = UsageCardPresentation.connectPrompt(
@@ -292,7 +292,7 @@ struct UsagePaceLine: View {
             Text(text)
                 .lineLimit(compact ? 1 : 2)
         }
-        .font(compact ? .system(size: 9.5) : .caption)
+        .font(compact ? .rafu(9.5) : .rafu(.caption))
         .foregroundStyle(warning ? ink.warning : ink.secondary)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(warning ? "Warning: \(text)" : text)
@@ -319,7 +319,7 @@ private struct UsageConnectPromptRow: View {
         VStack(alignment: .leading, spacing: 4) {
             if compact || prompt == .reconnect {
                 Text(detail)
-                    .font(compact ? .system(size: 9.5) : .caption)
+                    .font(compact ? .rafu(9.5) : .rafu(.caption))
                     .foregroundStyle(ink.secondary)
                     .lineLimit(compact ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)

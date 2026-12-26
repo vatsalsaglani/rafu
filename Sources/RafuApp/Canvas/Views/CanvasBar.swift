@@ -7,17 +7,21 @@ nonisolated enum CanvasBarLayout {
     /// The expanded tool palette (about 450 pt) plus the right-hand cluster
     /// (at most about 530 pt). From this width the palette sits in the bar.
     static let paletteHostWidth: CGFloat = 980
+    /// The Board and Chat switch at the leading edge, with its spacing. The
+    /// palette needs `paletteHostWidth` beside it.
+    static let viewSwitchWidth: CGFloat = 90
 
     static func hostsPalette(barWidth: CGFloat) -> Bool { barWidth >= paletteHostWidth }
 }
 
-/// The one 30 pt Ensemble bar: the tool palette when the bar is wide enough
-/// (`CanvasBarLayout`), then the link status, the agent summary, Find, Add,
+/// The one 30 pt Ensemble bar: the Board and Chat switch, the tool palette
+/// when the bar is wide enough (`CanvasBarLayout`), then the link status, the agent summary, Find, Add,
 /// Arrange and Export. The board's name is on its tab only: rename,
 /// duplicate, recents, Open Ensemble… and Close are in the tab's context menu
 /// and the menu bar's Ensemble menu. There is no overflow menu.
 struct CanvasBar: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     let board: CanvasBoardState
     let session: WorkspaceSession
     let interaction: CanvasInteractionState
@@ -26,6 +30,7 @@ struct CanvasBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            EnsembleViewSwitch(board: board)
             // A plain `if`, never animated: the placement only follows the
             // window width (Reduce Motion needs nothing more).
             if interaction.paletteHostedInBar {
@@ -44,7 +49,8 @@ struct CanvasBar: View {
         .padding(.horizontal, 12)
         .frame(height: CanvasBarLayout.height)
         .onGeometryChange(for: Bool.self) {
-            CanvasBarLayout.hostsPalette(barWidth: $0.size.width)
+            CanvasBarLayout.hostsPalette(
+                barWidth: $0.size.width - CanvasBarLayout.viewSwitchWidth)
         } action: { hosts in
             // Only a change writes, so a resize near the threshold does not
             // invalidate the board on every frame.
@@ -52,6 +58,7 @@ struct CanvasBar: View {
         }
         // The tab's context menu and the Ensemble menu list recents.
         .task { await session.prepareCanvasLibrary() }
+        .previewPart(.boardBar)
     }
 
     /// Find in Ensemble. The same state as the menu bar's Find in Ensemble…
@@ -114,7 +121,7 @@ struct CanvasBar: View {
             .disabled(board.selection.isEmpty)
         } label: {
             Image(systemName: "rectangle.3.group")
-                .font(.system(size: 13, weight: .medium))
+                .font(.rafu(13, weight: .medium), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 24, height: 24)
         }
@@ -139,6 +146,7 @@ struct CanvasBar: View {
 /// shows only while a card is out of view.
 struct CanvasZoomCapsule: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @AppStorage(CanvasOverviewPreference.pinnedKey) private var overviewPinned = false
     let board: CanvasBoardState
 
@@ -171,10 +179,10 @@ struct CanvasZoomCapsule: View {
                     Text(board.viewport.scale, format: .percent.precision(.fractionLength(0)))
                         .monospacedDigit()
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 7, weight: .bold))
+                        .font(.rafu(7, weight: .bold), scale: typeScale)
                         .foregroundStyle(theme.palette.textSecondary)
                 }
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium), scale: typeScale)
                 .foregroundStyle(theme.palette.textPrimary)
                 .frame(minWidth: 50, minHeight: 24)
                 .contentShape(.rect)
@@ -197,7 +205,7 @@ struct CanvasZoomCapsule: View {
             if showsFit {
                 Button("Fit") { board.fitAll() }
                     .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                     .padding(.horizontal, 8)
                     .frame(minHeight: 24)

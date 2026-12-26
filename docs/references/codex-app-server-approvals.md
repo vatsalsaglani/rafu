@@ -268,6 +268,11 @@ Four keys keep the request terminal-only, whatever their value, because they cha
 `codex_strict_auto_review`, `approvals_reviewer`. Any other unknown key also makes it terminal-only, and the shape
 recorder names the key.
 
+**Changed 2026-12-23 (codex-cli 0.180.0, live record).** A Computer Use approval (server `cua_repl`) also carries
+`callId`, `riskLevel`, `subtitle` and `x-codex-turn-metadata`, so its card offered "Open terminal" only. These four
+keys are now known. The card adds "Codex risk level: <word>." A `riskLevel` that is not one short word keeps the
+terminal. The values of `riskLevel` were not recorded, and an answer to this request from Rafu is not yet run live.
+
 **`persist`** is absent, the string `"session"` or `"always"`, or the array of both. It decides which remember
 choices Codex offers. Rafu models them, but `PersistPolicy.current` keeps both off (pending the user's decision), so
 no `persist` goes out today.

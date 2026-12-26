@@ -30,6 +30,10 @@ struct CanvasNavigationShortcutsTests {
         KeyboardShortcut(.tab, modifiers: [.control]),
         KeyboardShortcut("`", modifiers: [.control]),
         KeyboardShortcut("t", modifiers: .command),
+        KeyboardShortcut("k", modifiers: [.command, .shift]),
+        KeyboardShortcut("b", modifiers: [.control, .command]),
+        KeyboardShortcut("m", modifiers: [.control, .command]),
+        KeyboardShortcut("z", modifiers: [.control, .command]),
     ]
 
     @Test("Every shortcut this feature adds is pairwise unique")
@@ -63,11 +67,11 @@ struct CanvasNavigationShortcutsTests {
         #expect(CanvasNavigationShortcuts.shellShortcut(forPosition: 10) == nil)
     }
 
-    @Test("There are exactly nine shell shortcuts and six card-navigation shortcuts")
+    @Test("There are nine shell shortcuts, six card-navigation shortcuts and the message field")
     func countsMatchTheMenu() {
         #expect(
             (1...9).compactMap(CanvasNavigationShortcuts.shellShortcut(forPosition:)).count == 9)
         #expect(CanvasNavigationShortcuts.cardNavigation.count == 6)
-        #expect(CanvasNavigationShortcuts.all.count == 15)
+        #expect(CanvasNavigationShortcuts.all.count == 16)
     }
 }

@@ -49,7 +49,7 @@ struct RafuDocQuestionsView: View {
                 ForEach(Array(questions.enumerated()), id: \.offset) { index, question in
                     VStack(alignment: .leading, spacing: RafuMetrics.space1) {
                         Text("\(index + 1). \(question.text)")
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.rafu(13.5, weight: .medium))
                             .foregroundStyle(theme.palette.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(Array(question.options.enumerated()), id: \.offset) { _, option in
@@ -60,7 +60,7 @@ struct RafuDocQuestionsView: View {
                                 Image(systemName: "circle")
                                     .accessibilityHidden(true)
                             }
-                            .font(.system(size: 13))
+                            .font(.rafu(13))
                             .foregroundStyle(theme.palette.textSecondary)
                             .padding(.leading, RafuMetrics.space3)
                         }

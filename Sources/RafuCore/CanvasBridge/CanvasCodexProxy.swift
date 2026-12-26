@@ -108,7 +108,7 @@ final class CanvasCodexProxy: Sendable {
     /// more makes the outcome of the starts unknown (`navigated`).
     static let maximumPendingStarts = 4
     /// The most started thread ids the proxy remembers. The oldest goes first.
-    static let maximumOtherThreads = 8
+    static let maximumOtherThreads = 64
     /// The bound-thread requests that prove the terminal shows the bound thread.
     static let proofMethods: Set<String> = ["turn/start", "thread/resume"]
 
@@ -833,6 +833,8 @@ final class CanvasCodexProxy: Sendable {
         case navigation(CanvasRelayCause)
         /// A server frame names these threads, and none is the bound one.
         case foreignEvent([String])
+        /// The conversation `parent` names its subagent `thread`.
+        case subagent(thread: String, parent: String)
         /// A server answer. `refused`: it has an `error`. `thread`: the
         /// `result.thread.id` of a thread-start answer.
         case answer(id: String, refused: Bool, thread: String?)
@@ -874,6 +876,20 @@ final class CanvasCodexProxy: Sendable {
     /// shape that cannot select a visible thread.
     static func isSideThreadStart(_ params: [String: Any]) -> Bool { false }
 
+    /// Codex names a subagent in an item of its parent before the subagent
+    /// sends an event of its own, and it sends no `thread/started` for it
+    /// (recorded with Codex 0.180.0 on 2026-12-26). The terminal keeps showing
+    /// the parent.
+    private static func subagentEvent(_ method: String?, _ params: [String: Any]) -> LinkEvent? {
+        guard method == "item/started" || method == "item/completed",
+            let parent = params["threadId"] as? String,
+            let item = params["item"] as? [String: Any],
+            item["type"] as? String == "subAgentActivity",
+            let thread = item["agentThreadId"] as? String, UUID(uuidString: thread) != nil
+        else { return nil }
+        return .subagent(thread: thread, parent: parent)
+    }
+
     /// Classifies a complete JSON-RPC message. Pure.
     static func linkEvent(_ object: [String: Any], threadID: String, outgoing: Bool) -> LinkEvent {
         let method = object["method"] as? String
@@ -894,6 +910,7 @@ final class CanvasCodexProxy: Sendable {
             }
             return .none
         }
+        if let subagent = subagentEvent(method, params) { return subagent }
         if requiresSuspension(object, threadID: threadID, outgoing: false) {
             var threads: [String] = []
             if let target = params["threadId"] as? String, target != threadID {
@@ -939,6 +956,12 @@ final class CanvasCodexProxy: Sendable {
             }
             effect.suspend = .foreignEvent
             effect.navigated = true
+        case .subagent(let thread, let parent):
+            // A subagent of a subagent is expected too. An unknown parent is not.
+            guard parent == facts.threadID || facts.otherThreads.contains(parent) else {
+                return linkEffect(.foreignEvent([parent]), facts)
+            }
+            if thread != facts.threadID { effect.addOtherThread = thread }
         case .answer(let identifier, let refused, let thread):
             guard facts.pendingStarts.contains(identifier) else { break }
             effect.removeStart = identifier

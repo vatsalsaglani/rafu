@@ -17,7 +17,7 @@ struct MeetingsWelcomeCardView: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             if let reason = feature.availability.unavailableReason {
                 Text(reason)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textMuted)
             } else {
                 HStack(spacing: RafuMetrics.space2) {

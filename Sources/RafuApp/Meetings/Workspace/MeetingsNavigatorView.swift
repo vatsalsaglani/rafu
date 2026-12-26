@@ -14,18 +14,18 @@ struct MeetingsListRowLabel: View {
     var body: some View {
         HStack(alignment: .top, spacing: RafuMetrics.space2) {
             Image(systemName: display.symbol)
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(iconColor)
                 .frame(width: 16, height: 16)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Text(display.subtitle)
-                    .font(.system(size: 11).monospacedDigit())
+                    .font(.rafu(11).monospacedDigit())
                     // On the selection fill the muted tone is too faint.
                     .foregroundStyle(
                         isSelected ? theme.palette.textSecondary : theme.palette.textMuted
@@ -222,7 +222,7 @@ struct MeetingsNavigatorView: View {
     private var notice: some View {
         if let text = feature.availability.unavailableReason ?? session.startFailure?.message {
             Text(text)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

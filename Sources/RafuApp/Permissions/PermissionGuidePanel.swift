@@ -46,6 +46,7 @@ final class PermissionGuidePanelController: NSObject, NSWindowDelegate {
             onClose: { [weak self] in self?.close() }
         )
         .rafuTheme(RafuThemeCatalog.resolvedForCurrentAppearance())
+        .rafuTypeScope()
 
         if let panel {
             panel.title = "\(permission.title) Guide"
@@ -204,7 +205,7 @@ struct PermissionGuidePanelView: View {
                         noticeRow(PermissionActionNotice(message: restartError, isError: true))
                     }
                     Text(PermissionGuidePolicy.helperAppNote)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -256,12 +257,12 @@ struct PermissionGuidePanelView: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space1) {
             HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
                 Text(permission.title)
-                    .font(.headline)
+                    .font(.rafu(.headline))
                 Spacer(minLength: RafuMetrics.space2)
                 PermissionStatusBadge(presentation: presentation)
             }
             Text(permission.purposeText)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -273,7 +274,7 @@ struct PermissionGuidePanelView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(PermissionGuidePolicy.terminalRiskNotice)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(RafuMetrics.space2)
@@ -292,15 +293,15 @@ struct PermissionGuidePanelView: View {
     private func stepsCard(steps: [PermissionGuideStep]) -> some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             Text("Steps")
-                .font(.subheadline.weight(.semibold))
+                .font(.rafu(.subheadline).weight(.semibold))
             ForEach(steps) { step in
                 HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
                     Text("\(step.number).")
-                        .font(.callout.weight(.semibold).monospacedDigit())
+                        .font(.rafu(.callout).weight(.semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .frame(width: 18, alignment: .trailing)
                     Text(step.text)
-                        .font(.callout)
+                        .font(.rafu(.callout))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
@@ -340,7 +341,7 @@ struct PermissionGuidePanelView: View {
             .foregroundStyle(notice.isError ? .orange : .secondary)
             .accessibilityHidden(true)
             Text(notice.message)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

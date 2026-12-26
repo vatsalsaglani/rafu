@@ -341,20 +341,27 @@ struct CanvasEdgeLayer: View {
             arrowheads(displays)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .canvasSpotlightDim(board)
         .onChange(of: board.connections.map(\.id)) { _, ids in knownEdges.formUnion(ids) }
+        // The layer fills the board; the part is only the lines.
+        .previewPart(.links) {
+            displays.reduce(CGRect.null) {
+                $0.union(CanvasEdgeCurveShape(curve: $1.route.curve).path(in: .zero).boundingRect)
+            }.insetBy(dx: -CanvasEdgeGeometry.hitTolerance, dy: -CanvasEdgeGeometry.hitTolerance)
+        }
     }
 
     /// The arrowheads and port stubs of every edge, in one canvas. Below the
     /// cards like the strokes: a card that covers a port hides its arrowhead.
     private func arrowheads(_ displays: [CanvasEdgeDisplay]) -> some View {
-        let selected = board.selectedConnection?.id
+        let selected = board.selectedLinkIDs
         let hovered = board.hoveredConnectionID
         let specs = displays.flatMap { display in
             CanvasArrowSpec.specs(
                 for: display,
                 style: CanvasEdgeStyle(
                     display: display, palette: theme.palette,
-                    isHovered: display.id == hovered || display.id == selected))
+                    isHovered: display.id == hovered || selected.contains(display.id)))
         }
         return Canvas { context, _ in
             for spec in specs { CanvasArrowDrawing.draw(spec, in: &context) }
@@ -366,7 +373,9 @@ struct CanvasEdgeLayer: View {
 
 private struct CanvasEdgeView: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
+    @Environment(\.rafuMotionLevel) private var motionLevel
+    @Environment(\.rafuMotionAllowed) private var motionAllowed
     let display: CanvasEdgeDisplay
     let board: CanvasBoardState
     let tier: CanvasEdgeZoomTier
@@ -390,7 +399,7 @@ private struct CanvasEdgeView: View {
     }
 
     private var isHovered: Bool { board.hoveredConnectionID == display.id }
-    private var isSelected: Bool { board.selectedConnection?.id == display.id }
+    private var isSelected: Bool { board.selectedLinkIDs.contains(display.id) }
     /// The two ends run one agent kind on different accounts (words, not colour).
     private var differentAccounts: Bool {
         display.isMessageLink
@@ -438,8 +447,8 @@ private struct CanvasEdgeView: View {
             ).post()
         }
         .onChange(of: activity.serial) { _, _ in
-            guard reduceMotion, display.isMessageLink else { return }
-            // Reduce Motion: no travelling dot; the badge border brightens 0 -> 1 -> 0 in 300 ms.
+            guard reduceMotion, motionLevel != .off, display.isMessageLink else { return }
+            // Calm: no travelling dot; the badge border brightens 0 -> 1 -> 0 in 300 ms.
             withAnimation(.easeOut(duration: 0.15), completionCriteria: .logicallyComplete) {
                 pulse = 1
             } completion: {
@@ -478,7 +487,7 @@ private struct CanvasEdgeView: View {
     @ViewBuilder
     private func dot(activity: CanvasLinkActivity) -> some View {
         let travel = RafuMotion.messageTravel
-        if !reduceMotion, display.isMessageLink,
+        if motionAllowed, !reduceMotion, display.isMessageLink,
             activity.isDotActive(at: Date(), travel: travel)
         {
             let curve = display.route.curve
@@ -574,7 +583,7 @@ private struct CanvasEdgeView: View {
                 maximumWidth: isHovered ? 480 : CGFloat(display.label.maximumWidth)
             ) {
                 Text(text)
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .foregroundStyle(pillForeground)
@@ -590,7 +599,7 @@ private struct CanvasEdgeView: View {
             .position(display.label.center)
         case .glyph(let glyph):
             Text(glyph)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.rafu(10, weight: .semibold))
                 .foregroundStyle(pillForeground)
                 .frame(width: 16, height: 16)
                 .rafuDeckFill(theme.palette.elevatedBackground, .boardCard, in: Circle())
@@ -663,7 +672,7 @@ private struct CanvasEdgeInteraction: ViewModifier {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityAddTraits(
-                board.selectedConnection?.id == display.id ? [.isButton, .isSelected] : .isButton
+                board.selectedLinkIDs.contains(display.id) ? [.isButton, .isSelected] : .isButton
             )
             .accessibilityAction(.default, select)
             .accessibilityActions {

@@ -11,7 +11,7 @@ struct MeetingNotesColumn: View {
     let searchFocusRequest: Int
 
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     static let textColumnWidth: CGFloat = 680
 
@@ -85,7 +85,7 @@ struct MeetingSectionLabel: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.rafu(11, weight: .semibold))
             .kerning(0.4)
             .foregroundStyle(theme.palette.textMuted)
             .accessibilityAddTraits(.isHeader)
@@ -132,7 +132,7 @@ struct MeetingSpeakerStrip: View {
                 }
                 if let error = model.renameError {
                     Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.system(size: 12))
+                        .font(.rafu(12))
                         .foregroundStyle(theme.palette.textPrimary)
                 }
             }
@@ -150,7 +150,7 @@ struct MeetingSpeakerStrip: View {
                 Button("Cancel") { model.cancelSuggestions() }
                     .buttonStyle(RafuSecondaryButtonStyle(compact: true))
             }
-            .font(.system(size: 12))
+            .font(.rafu(12))
         case .failed(let message):
             Label {
                 Text(message).foregroundStyle(theme.palette.textPrimary)
@@ -158,10 +158,10 @@ struct MeetingSpeakerStrip: View {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(theme.palette.warning)
             }
-            .font(.system(size: 12))
+            .font(.rafu(12))
         case .busy:
             Text(MeetingAgentError.busy.message)
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
         case .idle:
             if case .noNamesFound(let cli) = model.suggestOutcome {
@@ -171,7 +171,7 @@ struct MeetingSpeakerStrip: View {
                     Button("Dismiss") { model.dismissSuggestOutcome() }
                         .buttonStyle(RafuSecondaryButtonStyle(compact: true))
                 }
-                .font(.system(size: 12))
+                .font(.rafu(12))
             }
         }
     }
@@ -197,11 +197,11 @@ private struct MeetingSpeakerPill: View {
             HStack(spacing: RafuMetrics.space2) {
                 MeetingSpeakerAvatar(badge: badge, size: 22)
                 Text(badge.name)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                 Text(MeetingDetailPresentation.shareText(speaker.share))
-                    .font(.system(size: 11).monospacedDigit())
+                    .font(.rafu(11).monospacedDigit())
                     .foregroundStyle(theme.palette.textMuted)
             }
             .padding(.leading, 3)
@@ -254,7 +254,7 @@ struct MeetingSpeakerRenamePopover: View {
             HStack(spacing: RafuMetrics.space2) {
                 MeetingSpeakerAvatar(badge: model.badge(for: label), size: 28)
                 Text("Name for \(defaultName)")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
             }
             TextField("Name", text: $text)
@@ -282,12 +282,12 @@ struct MeetingSpeakerRenamePopover: View {
             }
             if let error = model.renameError {
                 Text(error)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
             }
             HStack(spacing: RafuMetrics.space2) {
                 Text("An empty name clears it.")
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textMuted)
                 Spacer()
                 Button("Cancel", action: onClose)
@@ -332,7 +332,7 @@ private struct MeetingNameSuggestionList: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             HStack(spacing: RafuMetrics.space2) {
                 Text("Suggested names")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.rafu(12, weight: .semibold))
                     .foregroundStyle(theme.palette.textSecondary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: RafuMetrics.space2)
@@ -379,7 +379,7 @@ struct MeetingNameSuggestionRow: View {
                 .foregroundStyle(theme.palette.textSecondary)
                 .lineLimit(1)
             Image(systemName: "arrow.right")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.rafu(9, weight: .semibold))
                 .foregroundStyle(theme.palette.textMuted)
                 .accessibilityHidden(true)
             Text(suggestion.name)
@@ -394,7 +394,7 @@ struct MeetingNameSuggestionRow: View {
                 .buttonStyle(RafuSecondaryButtonStyle(compact: true))
                 .accessibilityLabel("Dismiss \(suggestion.name) for \(badge.name)")
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .accessibilityElement(children: .contain)
     }
 }
@@ -403,7 +403,7 @@ struct MeetingNameSuggestionRow: View {
 /// bright; with Reduce Motion they stand still.
 struct MeetingWorkingDots: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     var body: some View {
         if reduceMotion {

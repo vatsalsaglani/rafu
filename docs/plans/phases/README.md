@@ -26,6 +26,15 @@ Bootstrap itself did **not** claim TextKit editing, Tree-sitter, SSH, launcher I
 
 ## Status and sequence
 
+[Look and feel](look-and-feel.md) is a plan that the user approved on
+2026-12-26: one fan-out for all six visual prototypes (Customize page, sidebar
+pill, board and terminals, notes, effort controls, text sizes), with spikes first.
+
+[Ensemble Chat](ensemble-chat.md) is a chat view of an Ensemble (design saved
+2026-12-23, with a prototype). The chat is on `main`; subagent rows and
+attachments were added on 2026-12-26. Frames in the side panel, the Grok Build
+model change and the hand tests are open.
+
 [Workspace Canvas and app cards](workspace-canvas.md) is a planning-only proposal
 from 2026-10-17. It includes terminals, files, local web app previews, and optional
 native macOS window previews. It does not authorize implementation or supersede

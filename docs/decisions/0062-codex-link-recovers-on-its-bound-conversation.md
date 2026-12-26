@@ -78,3 +78,10 @@ does not occur (the link stays stopped, which is safe). `thread/resume` is verif
 ## Revisit trigger
 
 A capture of the Codex 0.178 recap frames, or a Codex release that changes the terminal's thread methods.
+
+## Amendment 2026-12-26: subagents
+
+Codex names a subagent in a `subAgentActivity` item of its parent before the subagent sends an event of its own. The
+relay now remembers that thread as expected, so a subagent no longer suspends the link. The limit of remembered threads
+is 64, not 8. A request of the terminal for the subagent (for example a turn that the user writes to it) still suspends
+the link. See [the note about live sessions](../references/canvas-live-sessions.md).

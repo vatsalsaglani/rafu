@@ -7,6 +7,8 @@ struct PendingTerminalLine: Equatable {
     /// The line starts `agy`, built by Rafu from an Ensemble tool call. Typing
     /// it is the launch record for the `agy` folder-trust watch.
     var startsAntigravity = false
+    /// The text for the agent in the line. The chat shows it when Rafu typed it.
+    var chatPrompt: ChatTypedPrompt?
 }
 
 extension CanvasBoardState {
@@ -20,13 +22,16 @@ extension CanvasBoardState {
     /// Adds a line behind the ones already waiting. False when the node
     /// already holds `pendingTerminalLineLimit` lines.
     func queueTerminalLine(
-        _ text: String, for card: CanvasCardID, now: Date = Date(), startsAntigravity: Bool = false
+        _ text: String, for card: CanvasCardID, now: Date = Date(),
+        startsAntigravity: Bool = false, chatPrompt: ChatTypedPrompt? = nil
     ) -> Bool {
         dropExpiredTerminalLines(now: now)
         var lines = pendingTerminalLines[card] ?? []
         guard lines.count < Self.pendingTerminalLineLimit else { return false }
         lines.append(
-            PendingTerminalLine(text: text, queuedAt: now, startsAntigravity: startsAntigravity))
+            PendingTerminalLine(
+                text: text, queuedAt: now, startsAntigravity: startsAntigravity,
+                chatPrompt: chatPrompt))
         pendingTerminalLines[card] = lines
         return true
     }
@@ -151,13 +156,15 @@ enum CanvasTerminalStarter {
     static func start(
         card: CanvasCard, groupID: TerminalGroupID, line: String?, board: CanvasBoardState,
         session: WorkspaceSession, lineStartsAntigravity: Bool = false,
+        chatPrompt: ChatTypedPrompt? = nil,
         onGiveUp: @escaping @MainActor () -> Void
     ) async throws -> CanvasTerminalStartReport {
         guard let first = pane(groupID, session) else { throw CanvasError.unavailable }
         var report = CanvasTerminalStartReport()
         if let line,
             !board.queueTerminalLine(
-                line, for: card.id, startsAntigravity: lineStartsAntigravity)
+                line, for: card.id, startsAntigravity: lineStartsAntigravity,
+                chatPrompt: chatPrompt)
         {
             report.queueFull = true
             report.running = first.status == .live
@@ -212,7 +219,8 @@ enum CanvasTerminalStarter {
     /// owed (`isReturnPending`): `sendReply` writes the Return 250 ms after the
     /// text, so the next line's text never comes right after an early Return.
     /// A typed line that starts `agy` calls `antigravityLaunched` for the
-    /// terminal (the launch record for the `agy` folder-trust watch).
+    /// terminal (the launch record for the `agy` folder-trust watch). The prompt
+    /// of a typed line goes to `ChatTypedPrompts`.
     @discardableResult
     static func drain(
         card: CanvasCardID, groupID: TerminalGroupID, board: CanvasBoardState,
@@ -250,7 +258,12 @@ enum CanvasTerminalStarter {
                 if running >= quietWait || (running >= settle && isQuiet(controller)) {
                     board.drainPendingTerminalLines(
                         for: card, limit: 1, send: { send(controller, $0) },
-                        typed: { if $0.startsAntigravity { antigravityLaunched(controller) } })
+                        typed: {
+                            if $0.startsAntigravity { antigravityLaunched(controller) }
+                            if let prompt = $0.chatPrompt {
+                                ChatTypedPrompts.shared.record(prompt, for: card)
+                            }
+                        })
                     if board.pendingTerminalLines[card] == nil { return true }
                 }
             } else {
@@ -317,11 +330,12 @@ enum CanvasTerminalStarter {
 
     /// True when a mounted card can start the node and show its view: the board
     /// is the visible tab and its window is not hidden. Otherwise no card view
-    /// exists to consume a start request.
+    /// exists to consume a start request. The chat panel mounts only one card,
+    /// so it does not count.
     private static func canHostView(_ board: CanvasBoardState, _ session: WorkspaceSession)
         -> Bool
     {
-        session.canvasResources[board.id]?.permitsLiveContent == true
+        session.canvasResources[board.id]?.hostsBoardCards == true
     }
 
     /// Starts the pane without a card: the terminal view is created but not
@@ -371,7 +385,7 @@ enum CanvasTerminalStarter {
             && session.terminal.terminalController(for: pane.id)?.isProcessRunning == true
     }
 
-    private static func canStart(_ pane: TerminalPaneSnapshot) -> Bool {
+    static func canStart(_ pane: TerminalPaneSnapshot) -> Bool {
         (pane.status == .stopped && pane.startAvailability == .available)
             || (pane.status == .exited && pane.runtimeKind == .ordinaryShell)
     }

@@ -11,17 +11,18 @@ extension EnvironmentValues {
 
 struct WorkspaceCanvasView: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.canvasCardAppearance) private var appearance
     @Environment(VoiceCompanionModel.self) private var voiceCompanion: VoiceCompanionModel?
     let board: CanvasBoardState
     let session: WorkspaceSession
+    var services: EnsembleChatServices = .shared
     @State private var connectionDrag = CanvasConnectionDrag()
     @State private var interaction = CanvasInteractionState()
     @State private var pan = CanvasBoardPan()
     @State private var magnifyStart: CanvasViewport?
     @State private var magnifyLastScale = 1.0
-    @State private var marqueeStart: CGPoint?
     @State private var dragOrigin: CGPoint?
     @State private var presentationID = UUID()
     @State private var spaceIsDown = false
@@ -43,6 +44,9 @@ struct WorkspaceCanvasView: View {
     /// "Cards" rotor gives VoiceOver the list-like path the List view had.
     @Namespace private var cardRotorNamespace
 
+    /// The message field of this board (`CanvasMessageField`).
+    private var field: CanvasMessageFieldState { CanvasMessageFieldStates.shared.state(for: board) }
+
     private var pausedLinkCount: Int {
         CanvasLiveBridge.shared.linkStates(in: board).values.count { $0.kind == .paused }
     }
@@ -53,7 +57,7 @@ struct WorkspaceCanvasView: View {
             // under the tool palette (`CanvasBoardNoticeView`).
             if let message = board.saveFailureMessage {
                 HStack {
-                    Text(message).font(.callout)
+                    Text(message).font(.rafu(.callout))
                     Spacer()
                     Button("Save Again") { session.saveCanvas(board.id) }
                     Button("Save Copy") { session.saveCanvasCopy(board.id) }
@@ -79,6 +83,8 @@ struct WorkspaceCanvasView: View {
         .rafuDeckFill(theme.palette.editorBackground, .deck)
         .environment(\.canvasPresentationID, presentationID)
         .environment(interaction)
+        .environment(field)
+        .canvasBoardMotion(board)
         .background(
             CanvasScrollBridge(
                 isEnabled: false, pan: { _, _ in }, zoom: { _, _ in },
@@ -98,9 +104,21 @@ struct WorkspaceCanvasView: View {
         )
         .onChange(of: board.changeStamp) { _, _ in session.canvasResources[board.id]?.prune() }
         .onChange(of: board.contentIsActive) { wasActive, isActive in
-            // Leaving content by any route (menu, palette, button) returns keys to the board.
-            if wasActive, !isActive { boardHasKeyboardFocus = true }
+            // Leaving content by any route (menu, palette, button) returns keys to
+            // the board. The message field keeps the keys that it just took.
+            if wasActive, !isActive, !field.hasKeys, !field.wantsKeys {
+                boardHasKeyboardFocus = true
+            }
+            // The card with the keyboard has the focus look now.
+            if isActive { field.clearFocus() }
             board.attentionFocusChanged()
+        }
+        .onChange(of: field.boardRequest) { _, _ in boardHasKeyboardFocus = true }
+        .onChange(of: appearance.showsMessageField) { _, isShown in
+            guard !isShown else { return }
+            // A hidden field gives the keyboard back.
+            if !board.contentIsActive { boardHasKeyboardFocus = true }
+            field.clearFocus()
         }
         // Tidy Up reads focus time. Only these coarse transitions feed it.
         .onChange(of: board.focusedCardID) { _, _ in board.attentionFocusChanged() }
@@ -204,7 +222,7 @@ struct WorkspaceCanvasView: View {
             // a plain drag, or the board's high-priority gesture while Space
             // is held or the Hand tool is on (see `boardChrome`). The masks
             // never enable both.
-            grid
+            CanvasDotGrid(viewport: board.viewport)
                 .contentShape(.rect)
                 .gesture(
                     backgroundDrag(live: $gridDragIsLive),
@@ -212,6 +230,7 @@ struct WorkspaceCanvasView: View {
                 )
                 .onTapGesture {
                     board.backToBoard()
+                    field.clearFocus()
                     boardHasKeyboardFocus = true
                     board.selection = []
                     board.clearConnectionSelection()
@@ -226,7 +245,9 @@ struct WorkspaceCanvasView: View {
             // An empty board's first moves, on the board itself. After the
             // grid, so pan and double-click still work around the seeds.
             if board.cards.isEmpty, board.dropPreview == nil {
-                CanvasSeedLayer(board: board, session: session, interaction: interaction)
+                CanvasEmptyBoard(board: board, session: session, interaction: interaction) {
+                    CanvasSeedLayer(board: board, session: session, interaction: interaction)
+                }
             }
             CanvasEdgeLayer(
                 board: board, session: session, focusBoard: { boardHasKeyboardFocus = true })
@@ -264,6 +285,10 @@ struct WorkspaceCanvasView: View {
                 .accessibilityRotorEntry(id: card.id, in: cardRotorNamespace)
             }
             CanvasSetDownRing(board: board)
+            if appearance.showsMascot {
+                CanvasMascotLayer(
+                    board: board, session: session, field: field, services: services)
+            }
             CanvasEdgeOverlay(board: board, session: session, drag: connectionDrag)
             // X5 whiteboard
             CanvasWhiteboardCreationLayer(
@@ -272,13 +297,7 @@ struct WorkspaceCanvasView: View {
             // Its own view: guides change on many drag frames, and only this
             // layer reads them, so the board body does not re-run with them.
             CanvasSnapGuideLayer(interaction: interaction, viewport: board.viewport)
-            if let marquee = interaction.marquee {
-                Rectangle().stroke(theme.palette.accent, lineWidth: 1)
-                    .background(theme.palette.accent.opacity(0.08))
-                    .frame(width: marquee.width, height: marquee.height)
-                    .offset(x: marquee.minX, y: marquee.minY)
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
+            CanvasMarqueeLayer(interaction: interaction)
             if let dropPreview = board.dropPreview {
                 dropPreviewOverlay(dropPreview, in: geometry.size)
                     .animation(
@@ -410,7 +429,17 @@ struct WorkspaceCanvasView: View {
                         anchor: value.startLocation)
                 }.onEnded { _ in magnifyStart = nil }
             )
-            .overlay(alignment: .bottomTrailing) { zoomCorner }
+            .overlay(alignment: .bottom) {
+                CanvasSelectHintView(interaction: interaction)
+                    .padding(.bottom, appearance.showsMessageField ? CanvasMessageField.reserve : 0)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                // A narrow board has no room for both in one line.
+                zoomCorner.padding(
+                    .bottom,
+                    appearance.showsMessageField && geometry.size.width < 980
+                        ? CanvasMessageField.reserve : 0)
+            }
             // Above every board layer and outside every board gesture, in
             // every tool. A wide bar hosts the palette instead (UX Round C).
             .overlay(alignment: .top) { boardTopOverlay }
@@ -419,8 +448,9 @@ struct WorkspaceCanvasView: View {
             // monitor reads the board's own focus state, never `isFocused`.
             .background(
                 CanvasToolKeyMonitor(
-                    isActive: CanvasToolKeyHandler.keysActive(
-                        boardFocused: boardHasKeyboardFocus, board: board)
+                    isActive: !field.hasKeys
+                        && CanvasToolKeyHandler.keysActive(
+                            boardFocused: boardHasKeyboardFocus, board: board)
                 ) { key in
                     CanvasToolKeyHandler.handle(
                         key, tool: .forBoard(board.id), board: board, session: session)
@@ -437,6 +467,9 @@ struct WorkspaceCanvasView: View {
             .focused($boardHasKeyboardFocus)
             .onChange(of: boardHasKeyboardFocus) { _, focused in if !focused { spaceIsDown = false }
             }
+            // Outside `.focusable()`: the keys of the field do not go through the
+            // board, and its buttons draw no focus ring for the board.
+            .overlay(alignment: .bottom) { messageField }
             // The space the overlays above report their frames in. Its origin
             // is the board surface's, like the click monitor's points.
             .coordinateSpace(.named(CanvasBodyClick.coordinateSpaceName))
@@ -489,13 +522,14 @@ struct WorkspaceCanvasView: View {
     private var boardTakesKeys: Bool {
         // A terminal card waiting to get the keys back after a hidden window
         // counts as active content, so N or T never reaches the board first.
-        CanvasInlineRename.boardTakesKeys(
-            contentIsActive: CanvasContentFocusRestore.contentHoldsKeys(
-                contentIsActive: board.contentIsActive, pending: board.contentFocusToRestore),
-            renamingCardID: board.renamingCardID,
-            isFindPresented: board.isFindPresented,
-            isEditingLinkLabel: board.labelEditorConnectionID != nil
-                || TerminalTitleUsageStore.shared.presentedCard != nil)
+        !field.hasKeys
+            && CanvasInlineRename.boardTakesKeys(
+                contentIsActive: CanvasContentFocusRestore.contentHoldsKeys(
+                    contentIsActive: board.contentIsActive, pending: board.contentFocusToRestore),
+                renamingCardID: board.renamingCardID,
+                isFindPresented: board.isFindPresented,
+                isEditingLinkLabel: board.labelEditorConnectionID != nil
+                    || TerminalTitleUsageStore.shared.presentedCard != nil)
     }
 
     /// Delete reaches a selected edge even when the board has no keyboard
@@ -600,6 +634,25 @@ struct WorkspaceCanvasView: View {
             }
     }
 
+    /// The floating message field, or the button that brings a hidden one back.
+    /// The board's gestures do not reach it, and a click on it is not a click
+    /// on the card below.
+    @ViewBuilder private var messageField: some View {
+        Group {
+            if appearance.showsMessageField {
+                CanvasMessageField(
+                    board: board, session: session, state: field, services: services
+                )
+                .frame(maxWidth: CanvasMessageField.width)
+                .padding(.horizontal, CanvasMessageField.margin)
+            } else if appearance.offersMessageField || field.wasHidden {
+                CanvasMessageFieldButton(board: board)
+            }
+        }
+        .canvasBodyClickExclusion("field", in: bodyClickExclusions)
+        .padding(.bottom, CanvasMessageField.bottomInset)
+    }
+
     /// The X5 whiteboard tool palette and, below it, the paused-links notice.
     /// Both are top-centre overlays; one stack keeps the notice under the
     /// palette at every board width, so they never overlap. A wide bar hosts
@@ -628,11 +681,11 @@ struct WorkspaceCanvasView: View {
     private var pausedLinksNotice: some View {
         HStack(spacing: 6) {
             Image(systemName: "pause.circle")
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(pausedLinkCount == 1 ? "1 link paused" : "\(pausedLinkCount) links paused")
-                .font(.system(size: 12, weight: .medium))
+                .font(.rafu(12, weight: .medium))
                 .foregroundStyle(theme.palette.textPrimary)
             Text("·").foregroundStyle(theme.palette.textMuted).accessibilityHidden(true)
             Button("Resume Links") {
@@ -640,7 +693,7 @@ struct WorkspaceCanvasView: View {
                 showsRestoredLinksNotice = false
             }
             .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.rafu(12, weight: .semibold))
             .foregroundStyle(theme.palette.textPrimary)
             .help("Resume every paused link on this Ensemble")
             Button {
@@ -753,12 +806,12 @@ struct WorkspaceCanvasView: View {
                 VStack(spacing: 6) {
                     if let glyph = preview.glyph, height >= 36 {
                         Image(systemName: glyph)
-                            .font(.system(size: 20))
+                            .font(.rafu(20))
                             .foregroundStyle(theme.palette.textSecondary)
                     }
                     if let name {
                         Text(name)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.rafu(12, weight: .medium))
                             .foregroundStyle(theme.palette.textPrimary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -779,7 +832,7 @@ struct WorkspaceCanvasView: View {
     /// The accept label: the accent capsule.
     private func dropPreviewLabel(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.rafu(11, weight: .semibold))
             .foregroundStyle(theme.palette.onAccent)
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(Capsule().fill(theme.palette.accent))
@@ -791,10 +844,10 @@ struct WorkspaceCanvasView: View {
     private func dropRefusalPill(_ text: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "xmark.octagon")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.warning)
             Text(text)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
@@ -929,28 +982,6 @@ struct WorkspaceCanvasView: View {
         board.clearConnectionSelection()
     }
 
-    /// The dot grid is the only thing that moves when an empty board pans.
-    /// Read the viewport here, in `body`, not inside the `Canvas` renderer:
-    /// the renderer runs outside Observation tracking, so a viewport read
-    /// only there never re-renders the grid and an empty board looked frozen.
-    private var grid: some View {
-        let viewport = board.viewport
-        let dot = theme.palette.textSecondary.opacity(0.25)
-        return Canvas { context, size in
-            let spacing = max(12, 24 * viewport.scale)
-            let ox = viewport.x.truncatingRemainder(dividingBy: spacing)
-            let oy = viewport.y.truncatingRemainder(dividingBy: spacing)
-            for x in stride(from: ox - spacing, through: size.width, by: spacing) {
-                for y in stride(from: oy - spacing, through: size.height, by: spacing) {
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: x, y: y, width: 1.5, height: 1.5)),
-                        with: .color(dot))
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
     private var toolKind: CanvasWhiteboardToolKind { CanvasWhiteboardTool.forBoard(board.id).kind }
 
     /// Space held or the Hand tool on: the board's pan wins over cards.
@@ -971,12 +1002,12 @@ struct WorkspaceCanvasView: View {
                 if dragOrigin != value.startLocation {
                     dragOrigin = value.startLocation
                     pan.end()
-                    marqueeStart = nil
+                    interaction.marqueeDrag = nil
                     interaction.marquee = nil
                 }
-                if !pan.isPanning && marqueeStart == nil {
+                if !pan.isPanning && interaction.marqueeDrag == nil {
                     if NSEvent.modifierFlags.contains(.shift) && !panOverridesCards {
-                        marqueeStart = value.startLocation
+                        beginMarquee(at: value.startLocation)
                     } else {
                         pan.begin(from: board.viewport)
                         // A Hand pan that starts over a card keeps the keys
@@ -984,34 +1015,54 @@ struct WorkspaceCanvasView: View {
                         if panOverridesCards { boardHasKeyboardFocus = true }
                     }
                 }
-                if let start = marqueeStart {
-                    let marquee = CGRect(
-                        x: min(start.x, value.location.x), y: min(start.y, value.location.y),
-                        width: abs(start.x - value.location.x),
-                        height: abs(start.y - value.location.y))
-                    interaction.marquee = marquee
-                    let hits = Set(
-                        board.cards.filter { card in
-                            marquee.intersects(
-                                CGRect(
-                                    origin: project(CGPoint(x: card.rect.x, y: card.rect.y)),
-                                    size: CGSize(
-                                        width: card.rect.width * board.viewport.scale,
-                                        height: card.rect.height * board.viewport.scale)))
-                        }.map(\.id))
-                    if hits != board.selection { board.select(hits) }
+                if interaction.marqueeDrag != nil {
+                    interaction.marquee = interaction.marqueeDrag?.update(
+                        to: value.location, on: board
+                    ) {
+                        CanvasEdgeScene.displays(board: board, bridge: .shared).map {
+                            ($0.id, $0.route.curve)
+                        }
+                    }
                 } else if let next = pan.viewport(for: value.translation) {
                     board.setViewport(next)
+                    interaction.notePan(
+                        CanvasSelectHint.Pan(
+                            isPlainPointerDrag: toolKind == .select && !spaceIsDown,
+                            // Only the type is read: other properties raise for
+                            // a touch (`direct-touch-events.md`).
+                            isDirectTouch: NSApp.currentEvent?.type == .directTouch,
+                            boardHasCards: !board.cards.isEmpty,
+                            distance: hypot(value.translation.width, value.translation.height)))
                 }
             }
             .onEnded { _ in endBackgroundDrag() }
     }
 
+    /// The board takes the keys from a terminal, a web page or a note, so
+    /// Delete works at once after the marquee. Leaving content resigns the
+    /// first responder in this turn; ask again on the next one, as an edge
+    /// click does.
+    private func beginMarquee(at start: CGPoint) {
+        interaction.marqueeDrag = CanvasMarqueeDrag(start: start)
+        interaction.hideSelectHint()
+        board.backToBoard()
+        boardHasKeyboardFocus = true
+        Task { @MainActor in boardHasKeyboardFocus = true }
+    }
+
     /// Ends a pan or marquee. Runs on mouse-up (`onEnded`), and also when
     /// SwiftUI cancels the drag without `onEnded` (both drag states reset), so a pan and the grab pointer never stay stuck.
     private func endBackgroundDrag() {
+        if interaction.marqueeDrag != nil,
+            CanvasSelectHint.isLearned(
+                selectedCards: board.selection.count,
+                selectedLinks: board.marqueeConnectionIDs.count)
+        {
+            CanvasSelectHint.recordLearned()
+        }
         interaction.marquee = nil
-        marqueeStart = nil
+        interaction.marqueeDrag = nil
+        interaction.panEnded()
         // The overview stays a moment after a pan (B3).
         if pan.isPanning { interaction.holdOverviewAfterPan() }
         pan.end()
@@ -1069,6 +1120,11 @@ struct CanvasCardPlacement: ViewModifier {
     func body(content: Content) -> some View {
         let shown = live.rect(for: id) ?? rect
         content
+            // The board zoom scales the card text, and the file holds the
+            // card's rect: the interface text size must not scale it again.
+            // A popover or a sheet from a card uses `rafuTypeScope()`.
+            .rafuTypeScope(1)
+            .environment(\.canvasStitchCard, id)
             .frame(width: shown.width, height: shown.height, alignment: .topLeading)
             .scaleEffect(viewport.scale, anchor: .topLeading)
             .offset(

@@ -78,7 +78,7 @@ struct ApprovalPeekCardView: View {
     /// The drag started vertically, or during the quiet interval: ignored.
     @State private var dragRejected = false
     @State private var dragStarted = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     var body: some View {
         let content = controller.content(for: entry)
@@ -159,7 +159,7 @@ struct ApprovalPeekDepartingCard: View {
 
     @State private var offset: CGFloat
     @State private var opacity: Double = 1
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     init(controller: ApprovalPeekController, flash: ApprovalPeekFlash) {
         self.controller = controller

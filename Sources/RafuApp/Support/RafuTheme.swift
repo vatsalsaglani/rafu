@@ -5,6 +5,9 @@ enum RafuThemeChoice: String, CaseIterable, Identifiable {
     case system
     case indigo
     case khadi
+    case moss
+    case slate
+    case chalk
     case dracula
     case notionLight
     case notionDark
@@ -17,6 +20,9 @@ enum RafuThemeChoice: String, CaseIterable, Identifiable {
         case .system: "System"
         case .indigo: "Indigo"
         case .khadi: "Khadi"
+        case .moss: "Moss"
+        case .slate: "Slate"
+        case .chalk: "Chalk"
         case .dracula: "Dracula"
         case .notionLight: "Notion Light"
         case .notionDark: "Notion Dark"
@@ -60,6 +66,8 @@ nonisolated struct RafuThemePalette: Sendable {
     let info: Color
     let success: Color
     let remoteIndicator: Color
+    /// A second cool colour, for marks only: Grok Build and subagents in the chat.
+    let violet: Color
 
     // editor extras used by chrome
     let gutterForeground: Color
@@ -103,6 +111,9 @@ nonisolated struct RafuTheme: Decodable, Sendable {
         let tabActiveBackground: String?
         let hover: String?
         let borderStrong: String?
+        /// ANSI black in the terminal. Only for dark themes whose strong
+        /// border is too light to hold white text.
+        let terminalBlack: String?
         let cardBackground: String?
         let fieldBackground: String?
         let chipBackground: String?
@@ -116,6 +127,7 @@ nonisolated struct RafuTheme: Decodable, Sendable {
         let info: String?
         let success: String?
         let remoteIndicator: String?
+        let violet: String?
     }
 
     nonisolated struct EditorColors: Decodable, Sendable {
@@ -183,6 +195,8 @@ nonisolated struct RafuTheme: Decodable, Sendable {
     let fonts: ThemeFonts?
     let syntax: [String: SyntaxToken]
     let palette: RafuThemePalette
+    /// The sizes that the user chose, `nil` for the size of the theme.
+    private var sizes = RafuTextSizes()
 
     private enum CodingKeys: String, CodingKey {
         case name, appearance, ui, editor, git, diff, fonts, syntax
@@ -198,15 +212,25 @@ nonisolated struct RafuTheme: Decodable, Sendable {
         diff = try container.decodeIfPresent(DiffColors.self, forKey: .diff)
         fonts = try? container.decodeIfPresent(ThemeFonts.self, forKey: .fonts)
         syntax = try container.decode([String: SyntaxToken].self, forKey: .syntax)
-        palette = Self.makePalette(ui: ui, editor: editor, git: git, diff: diff)
+        palette = Self.makePalette(
+            ui: ui, editor: editor, git: git, diff: diff, isDark: appearance == "dark")
     }
 
     var colorScheme: ColorScheme { appearance == "dark" ? .dark : .light }
     var isDark: Bool { appearance == "dark" }
 
-    var editorFontSize: CGFloat {
-        CGFloat(fonts?.editor?.size ?? 13)
+    /// The theme with the code and terminal sizes of the user.
+    func sized(_ sizes: RafuTextSizes) -> RafuTheme {
+        var theme = self
+        theme.sizes = sizes
+        return theme
     }
+
+    var editorFontSize: CGFloat {
+        sizes.code ?? CGFloat(fonts?.editor?.size ?? 13)
+    }
+
+    var terminalFontSize: CGFloat { sizes.terminal ?? editorFontSize }
 
     var editorLineHeightMultiple: CGFloat {
         CGFloat(fonts?.editor?.lineHeightMultiple ?? 1.4)
@@ -222,7 +246,7 @@ nonisolated struct RafuTheme: Decodable, Sendable {
         {
             return font
         }
-        return .monospacedSystemFont(ofSize: size, weight: weight)
+        return .rafuMonospaced(ofSize: size, weight: weight)
     }
 
     /// Status colours for a theme that does not set them.
@@ -230,6 +254,7 @@ nonisolated struct RafuTheme: Decodable, Sendable {
     static let defaultWarningHex = "#E8894A"
     static let defaultInfoHex = "#82A7F0"
     static let defaultSuccessHex = "#7CC08A"
+    static func defaultVioletHex(isDark: Bool) -> String { isDark ? "#9D8CE8" : "#6B55C9" }
 
     /// The usage ring and warning colours as hex, for the widget snapshot
     /// (the extension never parses theme JSON). The same tokens and
@@ -246,7 +271,8 @@ nonisolated struct RafuTheme: Decodable, Sendable {
         ui: UIColors,
         editor: EditorColors,
         git: GitColors?,
-        diff: DiffColors?
+        diff: DiffColors?,
+        isDark: Bool
     ) -> RafuThemePalette {
         func color(_ hex: String) -> Color { Color(rafuHex: hex) }
         func color(_ hex: String?, fallback: String) -> Color {
@@ -292,6 +318,7 @@ nonisolated struct RafuTheme: Decodable, Sendable {
             info: color(infoHex),
             success: color(successHex),
             remoteIndicator: color(ui.remoteIndicator, fallback: infoHex),
+            violet: color(ui.violet, fallback: defaultVioletHex(isDark: isDark)),
             gutterForeground: color(
                 editor.gutterForeground, fallback: ui.textMuted ?? ui.textSecondary),
             gutterActiveForeground: color(
@@ -318,6 +345,9 @@ nonisolated struct RafuTheme: Decodable, Sendable {
 enum RafuThemeCatalog {
     static let indigo = load(named: "indigo")
     static let khadi = load(named: "khadi")
+    static let moss = load(named: "moss")
+    static let slate = load(named: "slate")
+    static let chalk = load(named: "chalk")
     static let dracula = load(named: "dracula")
     static let notionLight = load(named: "notion-light")
     static let notionDark = load(named: "notion-dark")
@@ -329,6 +359,9 @@ enum RafuThemeCatalog {
         case .system: systemPairTheme(systemScheme: systemScheme)
         case .indigo: indigo
         case .khadi: khadi
+        case .moss: moss
+        case .slate: slate
+        case .chalk: chalk
         case .dracula: dracula
         case .notionLight: notionLight
         case .notionDark: notionDark
@@ -377,6 +410,9 @@ enum RafuThemeCatalog {
             case .system: ""
             case .indigo: "indigo"
             case .khadi: "khadi"
+            case .moss: "moss"
+            case .slate: "slate"
+            case .chalk: "chalk"
             case .dracula: "dracula"
             case .notionLight: "notion-light"
             case .notionDark: "notion-dark"

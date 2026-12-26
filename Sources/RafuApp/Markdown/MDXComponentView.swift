@@ -41,7 +41,7 @@ private struct MDXChildrenView: View {
                 case .markdown(let source):
                     Markdown(source, baseURL: baseURL, imageBaseURL: baseURL)
                         .markdownImageProvider(LocalFileImageProvider())
-                        .rafuMarkdownStyling()
+                        .rafuMarkdownStyling(followsReadingSize: true)
                         .textSelection(.enabled)
                 case .mermaid(let result):
                     MermaidDiagramView(result: result)
@@ -67,11 +67,11 @@ struct MDXFallbackBlock: View {
         RafuDocumentFrame {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: "<\(block.name)>")
-                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                    .font(.rafu(12.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(theme.palette.textSecondary)
                 if !block.propsLine.isEmpty {
                     Text(verbatim: block.propsLine)
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .font(.rafu(11.5, design: .monospaced))
                         .foregroundStyle(theme.palette.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -85,7 +85,7 @@ struct MDXFallbackBlock: View {
         } content: {
             if block.children.isEmpty {
                 Text("No content")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textMuted)
             } else {
                 MDXChildrenView(children: block.children, baseURL: baseURL)
@@ -111,7 +111,7 @@ struct MDXRegistryWarningsView: View {
             Image(systemName: "exclamationmark.triangle")
                 .accessibilityHidden(true)
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .foregroundStyle(theme.palette.textSecondary)
         .accessibilityLabel("Component registry problems: \(warnings.joined(separator: " "))")
     }

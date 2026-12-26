@@ -19,11 +19,24 @@ final class WorkspaceCanvasStore {
     @ObservationIgnored var prepareResourceSnapshot: ((inout CanvasDocument) -> Void)?
     @ObservationIgnored var onBoardHidden: ((CanvasID) -> Void)?
 
+    /// False for the sample workspace of the live preview: the store never gets
+    /// a workspace, so it makes no folder and no lock file, and saves nothing.
+    @ObservationIgnored private let usesDisk: Bool
+
     init(
-        persistence: CanvasPersistenceStore = .shared, files: CanvasEnsembleFileStore = .shared
+        persistence: CanvasPersistenceStore = .shared, files: CanvasEnsembleFileStore = .shared,
+        usesDisk: Bool = true
     ) {
+        self.usesDisk = usesDisk
         self.persistence = persistence
         self.files = files
+    }
+
+    /// Puts a board of the live preview in a store with no disk, so that the
+    /// tab strip finds it. It never saves.
+    func showSample(_ board: CanvasBoardState) {
+        guard !usesDisk else { return }
+        boards[board.id] = board
     }
 
     var hasPendingWrites: Bool {
@@ -32,6 +45,7 @@ final class WorkspaceCanvasStore {
     var savedIDs: [CanvasID] { boards.values.filter { $0.revision > 0 }.map(\.id) }
 
     func configure(root: URL) async -> Bool {
+        guard usesDisk else { return false }
         let key = TerminalGroupWorkspaceKey(standardizedRoot: root)
         if workspace == key { return true }
         guard await flushAll() else { return false }
@@ -181,6 +195,7 @@ final class WorkspaceCanvasStore {
             snapshot.id = CanvasID()
             snapshot.revision = 1
             snapshot.terminalGroups = nil
+            CanvasNotePictureFiles.shared.keep(in: Self.noteTexts(snapshot))
             guard
                 let binding = try await files.write(
                     snapshot, to: url, root: root, embedImagesFrom: nil)
@@ -205,12 +220,39 @@ final class WorkspaceCanvasStore {
             var snapshot = try board.snapshot()
             prepareResourceSnapshot?(&snapshot)
             snapshot.terminalGroups = nil
+            CanvasNotePictureFiles.shared.keep(in: Self.noteTexts(snapshot))
             _ = try await files.write(snapshot, to: url, root: nil, embedImagesFrom: root)
             return true
         } catch {
             board.showNotice(error.localizedDescription)
             return false
         }
+    }
+
+    private static func noteTexts(_ document: CanvasDocument) -> [String] {
+        document.cards.compactMap { card in
+            if case .note(let text) = card.content { text } else { nil }
+        }
+    }
+
+    /// The text of each note of the open and the saved boards of the workspace,
+    /// also of the steps that Undo and Redo hold. Nil when a board cannot be
+    /// read. The clean-up of pictures asks it.
+    func allNoteTexts() async -> [String]? {
+        guard let workspace, let library = try? await persistence.list(workspace: workspace),
+            library.unavailableCount == 0
+        else { return nil }
+        var texts: [String] = []
+        for summary in library.boards {
+            guard let loaded = try? await persistence.load(summary.id, workspace: workspace)
+            else { return nil }
+            texts += Self.noteTexts(loaded)
+        }
+        for board in boards.values {
+            guard let live = try? board.snapshot() else { return nil }
+            texts += Self.noteTexts(live) + board.historyNoteTexts
+        }
+        return texts
     }
 
     /// Writes embedded images that a file carried to their workspace paths.

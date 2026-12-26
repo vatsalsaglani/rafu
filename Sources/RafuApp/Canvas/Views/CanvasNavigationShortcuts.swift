@@ -26,9 +26,12 @@ nonisolated enum CanvasNavigationShortcuts {
         KeyboardShortcut("[", modifiers: [.control, .command]),
     ]
 
+    /// ⌃⌘K shows or hides the message field of the board.
+    static let messageField = KeyboardShortcut("k", modifiers: [.control, .command])
+
     /// Every shortcut this feature adds: the (at most) nine shell shortcuts,
-    /// then the six navigation shortcuts.
+    /// the six navigation shortcuts, then the message field.
     static var all: [KeyboardShortcut] {
-        (1...9).compactMap(shellShortcut(forPosition:)) + cardNavigation
+        (1...9).compactMap(shellShortcut(forPosition:)) + cardNavigation + [messageField]
     }
 }

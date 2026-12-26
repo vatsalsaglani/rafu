@@ -31,12 +31,17 @@ struct CanvasSeedLayer: View {
             }
             if !frames.isEmpty {
                 Text("Double-click the board for more")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize()
                     .frame(width: 320)
                     .offset(x: union.midX - 160, y: union.maxY + 14)
             }
+        }
+        // The offsets move the seeds out of the frame of the stack. The line of
+        // text is below them.
+        .previewPart(.emptyBoard) {
+            CGRect(x: union.minX, y: union.minY, width: union.width, height: union.height + 32)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Empty Ensemble")
@@ -74,12 +79,12 @@ private struct CanvasSeedButton: View {
             VStack(spacing: 8) {
                 if !compact {
                     Image(systemName: symbol)
-                        .font(.system(size: 22, weight: .light))
+                        .font(.rafu(22, weight: .light))
                         .foregroundStyle(theme.palette.textSecondary)
                         .accessibilityHidden(true)
                 }
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)

@@ -47,13 +47,13 @@ struct EnsembleSettingsSection: View {
         Section {
             VStack(alignment: .leading, spacing: 3) {
                 Text(model.skillNames.joined(separator: ", "))
-                    .font(.body.weight(.medium))
+                    .font(.rafu(.body).weight(.medium))
                 Text(
                     model.loadState == .ready
                         ? EnsembleSkillCopy.summary
                         : "Loading the bundled agent skill…"
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
             }
 
@@ -179,7 +179,7 @@ private struct EnsembleSettingsNotice: View {
                 .accessibilityHidden(true)
             Text(message)
         }
-        .font(.caption)
+        .font(.rafu(.caption))
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)
     }

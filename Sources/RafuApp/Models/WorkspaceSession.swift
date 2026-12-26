@@ -213,6 +213,7 @@ final class WorkspaceSession {
     var pendingCanvasDelete: CanvasSummary?
     var canvasTerminalOwners: [TerminalGroupID: CanvasID] = [:]
     @ObservationIgnored var canvasResources: [CanvasID: CanvasBoardResources] = [:]
+    @ObservationIgnored let canvasWebSleeper = CanvasWebSleeper()
     @ObservationIgnored var pendingCanvasTerminalRemoval: (CanvasID, CanvasCardID, TerminalGroupID)?
     /// The editor group a Terminal Group's tab was dragged out of, recorded
     /// by `moveTerminalGroupToEnsemble` so an undo of that move's board card
@@ -336,6 +337,8 @@ final class WorkspaceSession {
     /// its own; Rafu never fetches automatically.
     var gitLastFetchedAt: Date?
     var gitCommitMessage = ""
+    /// Grows by one for each commit that Git made. The composer watches it.
+    private(set) var gitCommitSuccessCount = 0
     var isGeneratingAICommitMessage = false
     var aiCommitGenerationError: String?
     /// Explicit "Publish to GitHub" flow (a repository with no `origin`
@@ -650,9 +653,14 @@ final class WorkspaceSession {
         didSet { persistWorkspaceState() }
     }
 
+    /// Set by the window. When the sidebar is closed or lies over the editor
+    /// and can stand beside it, this keeps it open there and returns true.
+    @ObservationIgnored var keepSidebarOpen: (() -> Bool)?
+
     /// ⌘B and the title bar toggle. In Zen mode they leave Zen and show the
     /// sidebar: a toggle that left the pane hidden would look broken.
     func toggleSidebar() {
+        if keepSidebarOpen?() == true { return }
         if isZenMode {
             exitZenMode()
             isSidebarCollapsed = false
@@ -1441,12 +1449,16 @@ final class WorkspaceSession {
     /// `newTerminalGroup(shell:)` above: the shell choice persists the same
     /// way whether the shell was picked for an editor Terminal Group or an
     /// Ensemble card.
-    func newOrdinaryShellLaunchProfile(shell: TerminalShell?) -> TerminalPaneLaunchProfile {
+    /// The one other folder is the folder of a conversation that an agent node
+    /// continues.
+    func newOrdinaryShellLaunchProfile(
+        shell: TerminalShell?, startingFolder: TerminalWorkspaceRelativePath = .root
+    ) -> TerminalPaneLaunchProfile {
         if let shell { preferredShellStore.record(shell) }
         let resolved = shell ?? preferredTerminalShell()
         return TerminalPaneLaunchProfile(
             shell: TerminalPaneShellChoice(approvedShellPath: resolved.path) ?? .preferredShell,
-            startingFolder: .root)
+            startingFolder: startingFolder)
     }
 
     /// Source-compatible entry point that creates a one-pane Terminal Group.
@@ -2123,6 +2135,25 @@ final class WorkspaceSession {
                 terminalFolder(for: resolvedTerminalDirectory(folder, rootURL: rootURL)) != nil
             },
             isMissing: { TerminalWorkspaceFolder.isMissing($0, root: rootURL) })
+    }
+
+    /// The folder of a new terminal that continues work in `path`. `nil` when
+    /// it is not a folder inside this workspace now.
+    func workspaceTerminalFolder(_ path: String) -> TerminalWorkspaceRelativePath? {
+        terminalFolder(for: path)
+    }
+
+    /// The absolute folder that the next start of a group's first pane uses:
+    /// an exited shell starts again where it started before.
+    func nextTerminalStartFolder(_ groupID: TerminalGroupID) -> String? {
+        guard let rootURL, let pane = terminal.terminalGroup(groupID)?.panes.first else {
+            return nil
+        }
+        if pane.status == .exited {
+            return terminal.terminalController(for: pane.id)?.startingDirectory
+        }
+        return pane.launchProfile.flatMap { terminalStartFolder(for: $0, rootURL: rootURL) }
+            .map { resolvedTerminalDirectory($0, rootURL: rootURL) }
     }
 
     private func resolvedTerminalDirectory(
@@ -2814,6 +2845,7 @@ final class WorkspaceSession {
     /// rebuild storm on its own.
     func respondToMemoryPressure() {
         updateHibernationStates(bypassNewestGrace: true)
+        canvasWebSleeper.respondToMemoryPressure()
 
         indexRebuildTask?.cancel()
         indexRebuildTask = nil
@@ -4876,6 +4908,7 @@ final class WorkspaceSession {
         do {
             _ = try await gitService.commit(message: gitCommitMessage, at: rootURL)
             gitCommitMessage = ""
+            gitCommitSuccessCount += 1
             await refreshGit()
         } catch { reportGitError(error) }
     }

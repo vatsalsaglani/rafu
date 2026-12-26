@@ -35,8 +35,22 @@ struct TerminalAnsiPaletteTests {
         expectYellow(RafuThemeCatalog.indigo, equals: "#D2B958")
     }
 
-    @Test("Khadi ANSI yellow keeps its previous value")
+    @Test("Khadi ANSI yellow is the git-modified yellow, readable on every surface")
     func khadiYellow() {
-        expectYellow(RafuThemeCatalog.khadi, equals: "#8F6A10")
+        expectYellow(RafuThemeCatalog.khadi, equals: "#75570D")
+    }
+
+    @Test("Slate ANSI black is its terminal black, not the light strong border")
+    func slateBlack() {
+        let black = WorkspaceTerminalController.ansiPalette(for: RafuThemeCatalog.slate)[0]
+        let expected = components("#5C6578")
+        #expect((black.red, black.green, black.blue) == expected)
+    }
+
+    @Test("Moss, Slate and Chalk ANSI yellow is each theme's git-modified yellow")
+    func newThemeYellows() {
+        expectYellow(RafuThemeCatalog.moss, equals: "#D9C566")
+        expectYellow(RafuThemeCatalog.slate, equals: "#EBD57A")
+        expectYellow(RafuThemeCatalog.chalk, equals: "#7A5800")
     }
 }

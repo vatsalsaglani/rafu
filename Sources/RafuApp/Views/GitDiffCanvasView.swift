@@ -98,13 +98,13 @@ struct GitSideBySideDiffView: View {
                 ForEach(Array(components.enumerated()), id: \.offset) { item in
                     if item.offset > 0 {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 8, weight: .semibold))
+                            .font(.rafu(8, weight: .semibold))
                             .foregroundStyle(theme.palette.textMuted)
                             .accessibilityHidden(true)
                     }
                     let isLast = item.offset == components.count - 1
                     Text(item.element)
-                        .font(.system(size: 12, weight: isLast ? .semibold : .regular))
+                        .font(.rafu(12, weight: isLast ? .semibold : .regular))
                         .foregroundStyle(
                             isLast ? theme.palette.textPrimary : theme.palette.textSecondary
                         )
@@ -115,7 +115,7 @@ struct GitSideBySideDiffView: View {
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
                 Text(GitDiffHeaderPresentation.comparisonLabel(for: openDiff.scope))
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .fixedSize()
@@ -181,7 +181,7 @@ struct GitSideBySideDiffView: View {
             // G8: no decorative "···" — the diff model has a fixed context
             // size, so there is no real "Show More Context" action to offer.
             Text(hunk.header)
-                .font(.caption.monospaced())
+                .font(.rafu(.caption).monospaced())
                 .foregroundStyle(theme.palette.textSecondary)
             Spacer(minLength: 12)
             if let action = hunkAction {
@@ -244,7 +244,7 @@ struct GitSideBySideDiffView: View {
 
     private func diffColumnTitle(_ title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol)
-            .font(.caption.weight(.semibold))
+            .font(.rafu(.caption).weight(.semibold))
             .foregroundStyle(theme.palette.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
@@ -285,10 +285,11 @@ private struct GitSideBySideDiffRow: View {
     }
 }
 
-private struct GitDiffCell: View {
+struct GitDiffCell: View {
     enum Side { case old, new }
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     let line: GitDiffLine?
     let side: Side
     let rowKind: GitDiffRowKind
@@ -309,14 +310,15 @@ private struct GitDiffCell: View {
     @State private var isHoverPresented = false
 
     /// UTF-16-column advance for `.system(size: 12, design: .monospaced)` —
-    /// the diff cell's fixed content font — computed once via `NSFont`
-    /// metrics rather than per hover event. Pragmatic v1 column estimation
+    /// the diff cell's content font at the Standard interface text size —
+    /// computed once via `NSFont` metrics rather than per hover event; the
+    /// text scale multiplies it. Pragmatic v1 column estimation
     /// (phase brief B3): `column ≈ pointerX / monospaceAdvance`, clamped to
     /// the line's UTF-16 length. Emoji/wide-glyph drift is accepted —
     /// `IdentifierUnderCaret` snaps to the nearest word, and a miss shows no
     /// card rather than a wrong one.
     private static let monospaceAdvance: CGFloat = {
-        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let font = NSFont.rafuMonospaced(ofSize: 12, weight: .regular)
         return ("0" as NSString).size(withAttributes: [.font: font]).width
     }()
 
@@ -328,18 +330,18 @@ private struct GitDiffCell: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(line.map { String($0.number) } ?? "")
-                .font(.caption2.monospacedDigit())
+                .font(.rafu(.caption2).monospacedDigit())
                 .foregroundStyle(gutterColor)
                 .frame(width: 42, alignment: .trailing)
                 .padding(.trailing, 6)
                 .frame(maxHeight: .infinity)
                 .background(gutterBackground)
             Text(marker)
-                .font(.caption.monospaced().weight(.semibold))
+                .font(.rafu(.caption).monospaced().weight(.semibold))
                 .foregroundStyle(markerColor)
                 .frame(width: 16)
             Text(attributedContent)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.rafu(12, design: .monospaced))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 8)
@@ -378,7 +380,7 @@ private struct GitDiffCell: View {
             cancelHover()
             return
         }
-        let column = Self.column(forX: x, in: line.content)
+        let column = Self.column(forX: x, in: line.content, scale: typeScale)
         guard IdentifierUnderCaret.word(in: line.content, at: column) != nil else {
             cancelHover()
             return
@@ -403,10 +405,11 @@ private struct GitDiffCell: View {
         isHoverPresented = false
     }
 
-    private static func column(forX x: CGFloat, in content: String) -> Int {
+    static func column(forX x: CGFloat, in content: String, scale: CGFloat) -> Int {
         let length = (content as NSString).length
-        guard monospaceAdvance > 0 else { return 0 }
-        let raw = Int((x / monospaceAdvance).rounded())
+        let advance = monospaceAdvance * scale
+        guard advance > 0 else { return 0 }
+        let raw = Int((x / advance).rounded())
         return max(0, min(raw, length))
     }
 

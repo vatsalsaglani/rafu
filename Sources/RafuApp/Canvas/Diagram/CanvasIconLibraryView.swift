@@ -194,7 +194,7 @@ private struct CanvasIconLibraryTile: View {
                         width: CanvasIconLibraryMetrics.icon, height: CanvasIconLibraryMetrics.icon)
                 // Weight, not colour, marks the match.
                 Text(CanvasIconNameHighlight.attributed(match.entry.name, query: query))
-                    .font(.system(size: CanvasIconLibraryMetrics.label))
+                    .font(.rafu(CanvasIconLibraryMetrics.label))
                     .foregroundStyle(theme.palette.textPrimary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -279,19 +279,19 @@ struct CanvasIconPackImportView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Import Icon Pack")
-                .font(.headline)
+                .font(.rafu(.headline))
                 .foregroundStyle(theme.palette.textPrimary)
             Text(
                 "Download an official icon set with one click, or download it yourself and choose the ZIP file or its folder. Rafu copies SVG and PNG icons into its own support folder; nothing is uploaded. Use each vendor's icons under its terms."
             )
-            .font(.callout)
+            .font(.rafu(.callout))
             .foregroundStyle(theme.palette.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             sources
             installed
             if let notice = library.notice {
                 Text(notice)
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -299,7 +299,7 @@ struct CanvasIconPackImportView: View {
             HStack {
                 if library.isImporting {
                     ProgressView().controlSize(.small)
-                    Text("Importing…").font(.callout)
+                    Text("Importing…").font(.rafu(.callout))
                 }
                 Spacer()
                 Button("Done", action: dismiss)
@@ -328,7 +328,7 @@ struct CanvasIconPackImportView: View {
                     } else {
                         ProgressView().controlSize(.small)
                     }
-                    Text("Downloading \(download.vendor.title) icons…").font(.callout)
+                    Text("Downloading \(download.vendor.title) icons…").font(.rafu(.callout))
                     Button("Cancel") { library.cancelDownload() }
                         .controlSize(.small)
                         .accessibilityLabel("Cancel download")
@@ -342,7 +342,7 @@ struct CanvasIconPackImportView: View {
         if !imported.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Installed")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.rafu(.subheadline).weight(.semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 ForEach(imported) { pack in
                     HStack {

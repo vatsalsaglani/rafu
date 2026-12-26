@@ -52,16 +52,16 @@ struct GitCommitHoverCard: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Text(commit.authorName)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.rafu(12, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 Text("<\(commit.authorEmail)>")
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textSecondary)
                     .truncationMode(.middle)
             }
             .lineLimit(1)
             Text(GitCommitDateText.hoverLine(for: commit.authoredAt))
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .foregroundStyle(theme.palette.textSecondary)
         }
         .padding(RafuMetrics.space3)
@@ -72,19 +72,19 @@ struct GitCommitHoverCard: View {
     private var message: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(commit.subject)
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.rafu(12.5, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             if case .loaded(let loaded) = detail {
                 if !loaded.displayBody.isEmpty {
                     Text(loaded.displayBody)
-                        .font(.system(size: 11.5))
+                        .font(.rafu(11.5))
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(Self.maximumBodyLines)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 GitCommitStatsText(detail: loaded)
-                    .font(.system(size: 11.5))
+                    .font(.rafu(11.5))
             } else if detail == .loading {
                 ProgressView()
                     .controlSize(.small)
@@ -99,7 +99,7 @@ struct GitCommitHoverCard: View {
     private var footer: some View {
         HStack(spacing: RafuMetrics.space2) {
             Text(commit.shortID)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.rafu(11, design: .monospaced))
                 .foregroundStyle(theme.palette.textPrimary)
                 .textSelection(.enabled)
                 .accessibilityLabel("Short hash")
@@ -121,7 +121,7 @@ struct GitCommitHoverCard: View {
                 }
                 .buttonStyle(.link)
                 .controlSize(.small)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .tint(theme.palette.accent)
                 .help("Open this commit on GitHub in the browser")
             }
@@ -189,12 +189,12 @@ struct GitRefPill: View {
         let tint = label.kind == .head ? theme.palette.accent : laneColor
         HStack(spacing: 3) {
             Image(systemName: Self.symbolName(for: label.kind))
-                .font(.system(size: 8.5, weight: .semibold))
+                .font(.rafu(8.5, weight: .semibold))
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             if density != .iconOnly {
                 Text(label.name)
-                    .font(.system(size: 10.5, weight: label.kind == .head ? .semibold : .medium))
+                    .font(.rafu(10.5, weight: label.kind == .head ? .semibold : .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)

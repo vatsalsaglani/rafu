@@ -44,7 +44,7 @@ struct AgentTerminalSheet: View {
 
             if let validationMessage {
                 Label(validationMessage, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.warning)
                     .accessibilityLabel("Cannot launch: \(validationMessage)")
             }
@@ -77,7 +77,7 @@ struct AgentTerminalSheet: View {
     private var agentPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Agent")
-                .font(.headline)
+                .font(.rafu(.headline))
             ForEach(options) { option in
                 AgentTerminalPickerRow(
                     option: option,
@@ -122,7 +122,7 @@ struct AgentTerminalSheet: View {
         .overlay(alignment: .bottomLeading) {
             if let note = selectedOption?.launchVerificationNote {
                 Text(note)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(theme.palette.textMuted)
                     .padding(.horizontal, 10)
                     .offset(y: 13)
@@ -216,7 +216,7 @@ private struct AgentTerminalPickerRow: View {
                         .foregroundStyle(theme.palette.textPrimary)
                     if let reason = option.availability.reason {
                         Text(reason)
-                            .font(.caption2)
+                            .font(.rafu(.caption2))
                             .foregroundStyle(theme.palette.textMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }

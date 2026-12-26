@@ -27,8 +27,8 @@ struct CanvasDialogView: View {
     }
 }
 
-/// New Ensemble, Rename Ensemble, Rename Card and Add Web App: one field in
-/// the Rafu popup language (ADR 0033). Return saves; Escape cancels.
+/// New Ensemble, Rename Ensemble and Rename Card: one field in the Rafu popup
+/// language (ADR 0033). Return saves; Escape cancels.
 struct CanvasBasicDialogView: View {
     @Environment(\.rafuTheme) private var theme
     let dialog: CanvasDialog
@@ -44,7 +44,7 @@ struct CanvasBasicDialogView: View {
             VStack(alignment: .leading, spacing: 10) {
                 TextField(placeholder, text: $text)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .focused($fieldFocused)
                     .rafuField(isFocused: fieldFocused)
                     .accessibilityLabel(placeholder)
@@ -56,23 +56,13 @@ struct CanvasBasicDialogView: View {
                     case .terminal = card.content
                 {
                     Text("Mention: \(CanvasBridgePeer.mention(for: text))")
-                        .font(.callout.monospaced()).textSelection(.enabled)
+                        .font(.rafu(.callout).monospaced()).textSelection(.enabled)
                         .foregroundStyle(theme.palette.textPrimary)
                     note(
                         "Use this name in a prompt to a connected agent. Each connected terminal needs a different name."
                     )
                 }
-                if case .web = dialog {
-                    note(
-                        "Use a loopback URL. Credentials are not allowed. Query strings and fragments are removed before saving. The app can contact external services after you connect."
-                    )
-                }
-                if let error {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .foregroundStyle(theme.palette.error)
-                        .textSelection(.enabled)
-                }
+                if let error { RafuPopupProblem(error) }
             }
             .padding(16)
             RafuPopupFooter(hints: [("↩", actionTitle), ("esc", "Cancel")]) {
@@ -95,7 +85,7 @@ struct CanvasBasicDialogView: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.callout)
+            .font(.rafu(.callout))
             .foregroundStyle(theme.palette.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -107,7 +97,6 @@ struct CanvasBasicDialogView: View {
         case .deleteSaved: "Delete Ensemble"
         case .renameBoard: "Rename Ensemble"
         case .renameCard: "Rename Card"
-        case .web: "Add Web App"
         case .connection: "Connect Cards"
         case .connectionLabel: "Edit Link"
         case .reload: "Reload Ensemble?"
@@ -118,18 +107,14 @@ struct CanvasBasicDialogView: View {
     private var symbol: String {
         switch dialog {
         case .newBoard: "plus.rectangle.on.rectangle"
-        case .web: "globe"
         default: "pencil"
         }
     }
 
-    private var placeholder: String {
-        if case .web = dialog { "http://localhost:3000" } else { "Name" }
-    }
+    private var placeholder: String { "Name" }
     private var actionTitle: String {
         switch dialog {
         case .newBoard: "Create"
-        case .web: "Add"
         default: "Save"
         }
     }
@@ -168,11 +153,6 @@ struct CanvasBasicDialogView: View {
                             value.cards[index].title = text
                         }
                     }
-                case .web(let id):
-                    let destination = try CanvasWebDestination(text)
-                    try session.canvas.boards[id]?.add(
-                        title: String(destination.address.prefix(120)),
-                        content: .web(destination: destination))
                 case .connection(let id, let from, let to):
                     guard let to else { throw CanvasError.unavailable }
                     try session.canvas.boards[id]?.edit {
@@ -303,7 +283,7 @@ struct CanvasLibrarySheet: View {
             .padding(.vertical, 10)
             if let notice = session.canvas.libraryNotice {
                 Text(notice)
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .foregroundStyle(theme.palette.textSecondary)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
@@ -447,6 +427,7 @@ private struct CanvasDeleteConfirmation: View {
                         if await session.canvas.deleteSaved(item) {
                             // Its agent profile choices on this Mac go too.
                             CanvasAgentProfiles.current.assignments.removeBoard(item.id)
+                            await CanvasAgentResumes.current.removeBoard(item.id)
                         }
                     }
                 }
@@ -483,6 +464,7 @@ struct CanvasShortcutsSheet: View {
         ("⌃⌥1…⌃⌥9", "Add a terminal with that shell (when the machine has more than one)"),
         ("⌃⌘←↑→↓", "Focus the card in that direction"),
         ("⌃⌘], ⌃⌘[", "Focus the next or previous card"),
+        ("⌃⌘K", "Show or hide the message field. Esc in the field returns to the board"),
     ]
 
     /// Tool letters, in tool bar order, then the extra tool bar items.
@@ -545,7 +527,7 @@ struct CanvasShortcutsSheet: View {
     {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.rafu(11, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 5) {
@@ -555,11 +537,11 @@ struct CanvasShortcutsSheet: View {
                             RafuKeyHint(row.0)
                         } else {
                             Text(row.0)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.rafu(12, weight: .medium))
                                 .foregroundStyle(theme.palette.textPrimary)
                         }
                         Text(row.1)
-                            .font(.system(size: 12))
+                            .font(.rafu(12))
                             .foregroundStyle(theme.palette.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }

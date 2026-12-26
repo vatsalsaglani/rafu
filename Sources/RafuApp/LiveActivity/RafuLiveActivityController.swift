@@ -57,6 +57,19 @@ nonisolated enum RafuLiveActivityStatus: Equatable, Hashable, Sendable {
         case .off, .unsupported, .notStaged, .allStatesOff, .idle, .active: false
         }
     }
+
+    /// The status bar shows "Start again". Narrower than `canStartAgain`:
+    /// not while Rafu starts the activity by itself the next time it
+    /// becomes the front app.
+    var showsStartAgainInWindow: Bool {
+        switch self {
+        case .ended, .endedAtQuit: true
+        case .notAccepted(.visibility, retryFailed: false): false
+        case .notAccepted: true
+        case .waitingForRafu: false
+        case .off, .unsupported, .notStaged, .allStatesOff, .idle, .active: false
+        }
+    }
 }
 
 /// The single writer of Rafu's one Live Activity.
@@ -257,8 +270,8 @@ final class RafuLiveActivityController: RafuActivityIntentHandling {
         }
     }
 
-    /// "Start Again" in Settings: clears the end of this session and starts
-    /// (Settings is the front app).
+    /// "Start Again" in Settings, the status bar or the menu: clears the end
+    /// of this session and starts (Rafu is the front app).
     func startAgain() {
         endedThisSession = false
         isQuitting = false

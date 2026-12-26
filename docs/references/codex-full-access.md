@@ -30,11 +30,12 @@ the live probes below).
    when it resumes on a default server, and on a server with `-c sandbox_mode="read-only"`. Server configuration
    only fills in a thread with no stored permissions. Consequences: `agent_configure` mode `full` works (resume on
    a full-access server). A later `read_only` or `workspace_write` change cannot lower it: Rafu types `codex resume
-   <id> -c sandbox_mode="…"`. Not verified on the real path: `resume` does not attach to the Rafu launcher (see
-   observation 4), so it is a plain local Codex start, not the `--remote … resume` form of observation 1. Treat
+   <id> -c sandbox_mode="…"`. Not verified on the real path: a resume with a permission option does not attach to the
+   Rafu launcher (see observation 6), so it is a plain local Codex start, not the `--remote … resume` form of observation 1. Treat
    "a later change cannot lower it" as unverified. Rafu never clears the badge. A model-only
    change, an Agent History Resume, or a restart of that conversation also keeps full access, with no new question.
-4. **`resume`, `fork`, `exec` and `review` skip the launcher.** `CanvasBridgeLaunch.shouldAttach` returns false for
+4. **`resume` with no thread UUID, `fork`, `exec` and `review` skip the launcher** (a resume of a thread UUID: see
+   observation 6). `CanvasBridgeLaunch.shouldAttach` returns false for
    these subcommands, and the shim calls the real Codex with the arguments unchanged
    (`Tests/RafuCoreTests/CanvasBridgeLaunchTests.swift` asserts this). So the grant check never runs for them: any
    full-access spelling works with the switch Off and with no badge, for example `codex resume --last --yolo` or
@@ -44,6 +45,17 @@ the live probes below).
    still holds the terminal's bridge route is refused by the app. Rafu builds the line itself (`terminal_create`
    `access: full`); agents must not type the flag.
 
+6. **`codex resume <thread UUID>` attaches (codex-cli 0.180.0, 2026-12-23).** `codex resume --help`: `[SESSION_ID]` is
+   a "Session id (UUID) or session name", and a UUID takes precedence. Probe with a temporary `CODEX_HOME` and a local
+   fake model provider: a thread made on private server A (then stopped) and `codex --remote <server B> resume <id>`
+   shows the old history, sends `thread/resume` for that id only, and takes `codex queue --thread <id>` messages with
+   the old history as context. `-c model="…"` and `-c model_reasoning_effort="…"` reach the provider; `-m` works too in
+   0.180.0. `-c sandbox_mode="…"` still exits with "Permission overrides are not supported when resuming a remote
+   task." An unknown id prints "No saved session found with ID …" and exits; it makes no new conversation.
+   So the launcher binds the thread (`CanvasCodexResume.boundThread`) and makes none. A resume with a permission option
+   stays a plain local start with no Ensemble tools or links, and the launcher prints one line that says so.
+   Not proven by the probe: approval cards and Rafu tools in the real app.
+
 ## Rules
 
 - **The boundary is the launcher's grant.** The launcher always removes the bypass flag and `--yolo` from the
@@ -51,9 +63,11 @@ the live probes below).
   The app answers yes only once per approved request for that node (`terminal_create` `access: full`, or an
   `agent_configure` mode `full` that is about to run), within 15 minutes, with the switch on and Agent control not
   Off; the answer consumes the grant. Only then does the server get `serverOverrides`. With no grant the launcher
-  prints one stderr line (`noGrantNotice`) and starts the default server. This covers only a new Codex session
-  that attaches to the launcher. A flag typed on `codex resume`, `fork`, `exec` or `review` gives full access
-  (observation 4, accepted gap).
+  prints one stderr line (`noGrantNotice`) and starts the default server. This covers a Codex
+  session that attaches to the launcher: a new one, or a resume of a thread UUID. A flag typed on `codex resume --last`,
+  `fork`, `exec` or `review` gives full access (observation 4, accepted gap).
+- **Rafu never puts an access option on the line of an explicit Start** (observation 3: the conversation keeps its
+  own access). The badge stays, and the board button says "Resume Codex (Full access)".
 - Off by default: Settings > Ensemble > "Allow Full access agents" (`ensemble.allowFullAccessAgents`). Off refuses
   every full request with the switch's name, before any question or node, and the activity log says "Blocked:
   Allow Full access agents is off".

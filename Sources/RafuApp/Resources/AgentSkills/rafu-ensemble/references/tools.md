@@ -20,8 +20,8 @@ Off blocks edit and sensitive tools.
 | `node_create` | edit | `kind` (note, terminal, file, image, web, mermaid, shape, text, service_icon, frame) and per kind: `text`, `path`, `url`, `shape`, `pack_id`+`icon_id`+`label`, `member_ids`; `title`?, `width`?, `height`?, `near`?, `x`?, `y`? |
 | `node_update` | edit | `node_id`, `title`?, `x`?, `y`?, `width`? (96–2000), `height`? (64–2000) |
 | `node_remove` | sensitive | `node_id` (not your own node) |
-| `terminal_create` | edit; sensitive with `agent` or `command` | `title`?, `cwd`? (workspace-relative folder), `agent`?, `command`? (argument array, ≤ 32 items, ≤ 1,024 bytes each), `prompt`? (claude, codex, agy or grok, ≤ 1,024 bytes; claude, codex, agy and grok join message links; agy and grok only after the user connects them in the Agents pane), `model`? and `effort`? (claude, codex, agy or grok), `access`? (codex only: `default` or `full`), `profile`? (claude or codex: the name of one of the user's account profiles, not Codex's `--profile`; without it a new agent of your kind uses your own profile; a different profile always asks the user, also in Allow; `ensemble_describe` lists the names), `link`? (true adds a message link, returns `edge_id` and `mention`), `near`?, `x`?, `y`? |
-| `agent_configure` | sensitive; a resume always asks | `node_id` (a terminal you created), and `model`?, `effort`?, `mode`?; `strategy`? (`in_place` for Claude Code and for an agy effort, `resume`), `queue`? |
+| `terminal_create` | edit; sensitive with `agent` or `command` | `title`?, `cwd`? (workspace-relative folder), `agent`?, `command`? (argument array, ≤ 32 items, ≤ 1,024 bytes each), `prompt`? (claude, codex, agy or grok, ≤ 1,024 bytes; claude, codex, agy and grok join message links; agy and grok only after the user connects them in the Agents pane), `model`? and `effort`? (claude, codex, agy or grok), `speed`? (codex only: `default`, `fast` or `ultrafast`, only when the user asks for it), `access`? (codex only: `default` or `full`), `profile`? (claude or codex: the name of one of the user's account profiles, not Codex's `--profile`; without it a new agent of your kind uses your own profile; a different profile always asks the user, also in Allow; `ensemble_describe` lists the names), `link`? (true adds a message link, returns `edge_id` and `mention`), `near`?, `x`?, `y`? |
+| `agent_configure` | sensitive; a resume always asks | `node_id` (a terminal you created), and `model`?, `effort`?, `mode`?, `speed`? (codex only); `strategy`? (`in_place` for Claude Code and for an agy effort, `resume`), `queue`? |
 | `terminal_start` | sensitive | `node_id` |
 | `terminal_send` | Live link, else sensitive | `node_id`, and `text` (≤ 4 KiB) or `command` (argument array) |
 | `edge_create` | edit | `from`, `to`, `kind` (relationship, message), `label`? |
@@ -111,15 +111,23 @@ work, send the result to the sender, unless the message says not to reply.
 
 ## Changing a running agent
 
-`agent_configure` changes the model, effort or mode of a claude, codex or agy
+`agent_configure` changes the model, effort, mode or Codex speed of a claude, codex or agy
 agent in a terminal you created, also in the middle of its conversation.
 
 - **Claude Code, in place (default):** Rafu types `/model <model>` and
   `/effort <effort>`. Efforts: low, medium, high, xhigh, max, auto. A `mode`
   (default, accept_edits, plan) needs `strategy: resume`.
 - **Codex, resume (default):** Codex quits and resumes the same conversation
-  with `-c` config. Efforts: low, medium, high. Modes: read_only,
+  with `-c` config. Efforts: low, medium, high, xhigh, max, ultra (Rafu refuses
+  one that the model does not have; `ultra` lets Codex start its own subagents,
+  so use it only when the user asks for it). Modes: read_only,
   workspace_write, full (see Full access below).
+- **Codex speed:** `speed` is `default`, `fast` or `ultrafast`, on
+  `terminal_create` and here (always a resume). Use it only when the user asks
+  for it: `fast` uses more of the user's Codex usage. "Turbo", "fast mode" and
+  "fastest" mean `fast`. `ultrafast` is refused when the Codex model list does
+  not have it for the model. Another change keeps a Fast conversation fast.
+  Never type `/fast`: it can change the user's Codex settings.
 - **Antigravity (`agy`):** an effort change runs in place (Rafu types
   `/effort <effort>`). A model change uses `strategy: resume`: Antigravity
   quits with `/exit` and resumes the same conversation in the same folder with
@@ -129,7 +137,7 @@ agent in a terminal you created, also in the middle of its conversation.
   question, the call fails with `agent_busy`. Pass `queue: true` to run it
   when the turn ends (needs agent hooks; one change per node; 15 minutes).
 - **Result:** `strategy` (`in_place`, `resume`, `queued`), `confirmed` (the
-  terminal showed the new value), `readback` (the newest lines, scrubbed, at
+  terminal, or for a speed the Codex session file, showed the new value), `readback` (the newest lines, scrubbed, at
   most 200 characters). `confirmed: false` means not seen; report it and do
   not retry.
 - To start an agent with a model, use `terminal_create` with `model` and

@@ -18,7 +18,17 @@ extension View {
     /// `rafuTheme` environment key, because such a root would theme the
     /// custom chrome while leaving the stock controls system-blue.
     func rafuTheme(_ theme: RafuTheme) -> some View {
-        environment(\.rafuTheme, theme)  // themed-control-scan:allow
+        modifier(RafuThemeRoot(theme: theme))
+    }
+}
+
+private struct RafuThemeRoot: ViewModifier {
+    @Environment(\.rafuTextSizes) private var sizes
+    let theme: RafuTheme
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.rafuTheme, theme.sized(sizes))  // themed-control-scan:allow
             .tint(theme.palette.accent)
     }
 }
@@ -55,7 +65,7 @@ struct RafuIconButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .labelStyle(.iconOnly)
-                .font(.system(size: iconSize, weight: .medium))
+                .font(.rafu(iconSize, weight: .medium))
                 .foregroundStyle(foreground)
                 .frame(width: size, height: size)
                 .background(
@@ -87,6 +97,72 @@ struct RafuIconButtonStyle: ButtonStyle {
             if isActive { return theme.palette.selection }
             if isHovering { return theme.palette.hover }
             return .clear
+        }
+    }
+}
+
+/// The icon button for new code: `RafuIconButtonStyle` with a VoiceOver name
+/// and a tooltip that the compiler asks for, and a hit area of at least 24 pt.
+/// Use it when the icon alone is clear. A word stays on a button that commits,
+/// asks the user to act, or is a safety notice.
+///
+///     RafuIconButton("Undo", icon: "arrow.uturn.backward",
+///         tooltip: "Undo the last change", shortcut: "⌘Z") { undo() }
+struct RafuIconButton: View {
+    nonisolated static let minimumHitSize: CGFloat = 24
+
+    private let name: String
+    private let icon: RafuGlyph
+    private let tooltip: String
+    private let isActive: Bool?
+    private let size: CGFloat
+    private let iconSize: CGFloat
+    private let action: () -> Void
+
+    /// - Parameters:
+    ///   - name: the VoiceOver name, for example "Undo".
+    ///   - shortcut: text for the tooltip, for example "⌘Z". It does not make
+    ///     the shortcut work.
+    ///   - isActive: for a toggle, its state. `nil` for a plain action.
+    ///   - size: the size of the drawn button. The hit area can be larger.
+    init(
+        _ name: String, icon: RafuGlyph, tooltip: String, shortcut: String? = nil,
+        isActive: Bool? = nil, size: CGFloat = 26, iconSize: CGFloat = 12,
+        action: @escaping () -> Void
+    ) {
+        self.name = name
+        self.icon = icon
+        self.tooltip = Self.tooltipText(tooltip, shortcut: shortcut)
+        self.isActive = isActive
+        self.size = size
+        self.iconSize = iconSize
+        self.action = action
+    }
+
+    nonisolated static func tooltipText(_ tooltip: String, shortcut: String?) -> String {
+        guard let shortcut, !shortcut.isEmpty else { return tooltip }
+        return "\(tooltip) (\(shortcut))"
+    }
+
+    var body: some View {
+        Button(action: action) { RafuGlyphImage(icon) }
+            .buttonStyle(
+                HitAreaStyle(
+                    base: RafuIconButtonStyle(
+                        isActive: isActive ?? false, size: size, iconSize: iconSize))
+            )
+            .help(tooltip)
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(isActive == true ? .isSelected : [])
+    }
+
+    private struct HitAreaStyle: ButtonStyle {
+        let base: RafuIconButtonStyle
+
+        func makeBody(configuration: Configuration) -> some View {
+            base.makeBody(configuration: configuration)
+                .frame(minWidth: minimumHitSize, minHeight: minimumHitSize)
+                .contentShape(Rectangle())
         }
     }
 }
@@ -126,7 +202,7 @@ struct RafuRailButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .labelStyle(.iconOnly)
-                .font(.system(size: 15, weight: .regular))
+                .font(.rafu(15, weight: .regular))
                 .foregroundStyle(foreground)
                 .frame(width: 30, height: 30)
                 .background {
@@ -144,7 +220,7 @@ struct RafuRailButtonStyle: ButtonStyle {
                 .overlay(alignment: .topTrailing) {
                     if let badge, badge > 0 {
                         Text(badge > 99 ? "99+" : "\(badge)")
-                            .font(.caption2.weight(.semibold))
+                            .font(.rafu(.caption2).weight(.semibold))
                             .foregroundStyle(theme.palette.appBackground)
                             .padding(.horizontal, 3)
                             .frame(minWidth: 12, minHeight: 12)
@@ -219,7 +295,7 @@ struct RafuProminentButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
+                .font(.rafu(compact ? 11.5 : 12.5, weight: .semibold))
                 .foregroundStyle(isQuiet ? theme.palette.textMuted : theme.palette.onAccent)
                 .padding(.horizontal, compact ? 10 : 14)
                 .padding(.vertical, compact ? 4 : 6)
@@ -268,7 +344,7 @@ struct RafuSecondaryButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: compact ? 11.5 : 12.5, weight: .medium))
+                .font(.rafu(compact ? 11.5 : 12.5, weight: .medium))
                 .foregroundStyle(theme.palette.textPrimary)
                 .padding(.horizontal, compact ? 10 : 14)
                 .padding(.vertical, compact ? 4 : 6)
@@ -391,11 +467,11 @@ struct RafuSegmentedPicker<Item: Hashable>: View {
                     fixed.opacity(isSelected ? 1 : 0.7)
                 } else if usesIcons, let symbol {
                     Image(systemName: symbol(item))
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .font(.rafu(12, weight: isSelected ? .semibold : .regular))
                 } else {
                     Text(label)
                         .rafuNoWrapSegmentLabel()
-                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                        .font(.rafu(11.5, weight: isSelected ? .semibold : .regular))
                 }
             }
             .foregroundStyle(
@@ -516,8 +592,8 @@ struct RafuOptionToggle: View {
             case .text(let text, let monospaced, let underlined):
                 Text(text)
                     .font(
-                        .system(
-                            size: 11.5, weight: .semibold,
+                        .rafu(
+                            11.5, weight: .semibold,
                             design: monospaced ? .monospaced : .default)
                     )
                     .underline(underlined)
@@ -526,7 +602,7 @@ struct RafuOptionToggle: View {
                     .fixedSize()
             case .symbol(let name):
                 Image(systemName: name)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(foreground)
             }
         }
@@ -571,7 +647,7 @@ struct RafuChip: View {
 
     var body: some View {
         label
-            .font(.system(size: 10.5, weight: .medium))
+            .font(.rafu(10.5, weight: .medium))
             .modifier(MonospacedDigitIfNeeded(enabled: monospacedDigit))
             .foregroundStyle(foreground ?? theme.palette.textSecondary)
             .lineLimit(1)
@@ -682,17 +758,14 @@ struct RafuSheetHeader: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: RafuMetrics.space2) {
-            RafuGlyphImage(icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 20)
+            RafuGlyphImage(icon).rafuPopupSymbolTile()
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.rafu(.title3).weight(.semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.callout)
+                        .font(.rafu(.callout))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
             }

@@ -1,0 +1,393 @@
+import Foundation
+import RafuCore
+import Testing
+
+@testable import RafuApp
+
+@MainActor
+private final class TypedLines {
+    var lines: [String] = []
+    var succeeds = true
+    var canStart = true
+    var started: [CanvasCardID] = []
+}
+
+/// A board with one live shell terminal, one stopped agent node and a note.
+@MainActor
+private struct ChatMessagingFixture {
+    let session: WorkspaceSession
+    let board: CanvasBoardState
+    let live: CanvasCardID
+    let stopped: CanvasCardID
+    let typed = TypedLines()
+    let records = ChatStartRecords()
+    let queue = ChatSendQueue()
+
+    init() throws {
+        session = WorkspaceSession(
+            restorationStore: WorkspaceRestorationStore(
+                defaultsSuiteName: TestDefaultsSuite.name("dev.rafu.chat-messaging-tests"),
+                bookmarkMaker: { _ in throw CancellationError() }),
+            closeSaveTracker: WorkspaceCloseSaveTracker())
+        board = CanvasBoardState(document: CanvasDocument(title: "Chat"))
+        let group = try session.terminal.createLiveGroup(
+            instantiation: .ordinaryShell(
+                startingDirectory: "/tmp",
+                shell: TerminalShell(path: "/bin/zsh", name: "zsh", isDefault: true),
+                profile: TerminalPaneLaunchProfile(
+                    shell: .preferredShell, startingFolder: .root)))
+        let liveCard = CanvasCard(title: "Lead", content: .terminal(groupID: group.id))
+        // Its terminal does not exist, as after a board from a file was opened.
+        let stoppedCard = CanvasCard(
+            title: "Code Reviewer", content: .terminal(groupID: TerminalGroupID()),
+            startedBy: .agent("Lead", .codex))
+        try board.edit {
+            $0.cards = [
+                liveCard, stoppedCard, CanvasCard(title: "Plan", content: .note(snapshot: "")),
+            ]
+        }
+        live = liveCard.id
+        stopped = stoppedCard.id
+    }
+
+    func send(
+        _ text: String, attachments: [ChatAttachmentRef] = [], to card: CanvasCardID? = nil,
+        readiness: ChatTerminalReadiness.State = .ready
+    ) -> ChatSendResult {
+        let typed = typed
+        let sender = ChatMessageSender(
+            now: { Date(timeIntervalSince1970: 5) }, readiness: { _ in readiness },
+            type: { _, line in
+                guard typed.succeeds else { return false }
+                typed.lines.append(line)
+                return true
+            },
+            start: { agent, _, _ in
+                typed.started.append(agent.id)
+                return typed.canStart
+            }, records: records, queue: queue)
+        return sender.send(
+            text, attachments: attachments, to: card ?? live, on: board, session: session)
+    }
+}
+
+@Suite("Chat send, directory and origin record")
+@MainActor
+struct ChatMessagingTests {
+    @Test("A sent line is typed as it is and gives a pending message")
+    func sends() throws {
+        let fixture = try ChatMessagingFixture()
+        guard case .sent(let pending) = fixture.send("Fix it 👩‍💻") else {
+            Issue.record("The message was refused")
+            return
+        }
+        #expect(pending.text == "Fix it 👩‍💻")
+        #expect(pending.sentAt == Date(timeIntervalSince1970: 5))
+        #expect(pending.state == .waiting)
+        #expect(fixture.typed.lines == ["Fix it 👩‍💻"])
+    }
+
+    @Test(
+        "Empty text, control characters and long text are refused",
+        arguments: [
+            ("", ChatMessageSender.emptyReason), (" \n ", ChatMessageSender.emptyReason),
+            ("a\tb", ChatMessageSender.lineReason), ("@lead", ChatMessageSender.emptyReason),
+            ("a\u{1B}[201~", ChatMessageSender.lineReason),
+            ("a\u{0}b", ChatMessageSender.lineReason),
+            (String(repeating: "é", count: 2_049), ChatMessageSender.sizeReason),
+        ])
+    func refusesText(text: String, reason: String) throws {
+        let fixture = try ChatMessagingFixture()
+        #expect(fixture.send(text) == .refused(reason))
+        #expect(fixture.typed.lines.isEmpty)
+    }
+
+    @Test(
+        "Lines are joined, and mentions of agents lose their @",
+        arguments: [
+            ("a\n\n  b\r\nc\u{2028}d\n", "a b c d"),
+            ("@lead fix it", "fix it"), ("@Lead: fix it", "fix it"), ("@lead\nfix it", "fix it"),
+            ("@code-reviewer look", "code-reviewer look"),
+            ("ask @code-reviewer, then @lead.", "ask code-reviewer, then lead."),
+            ("(@code-reviewer)", "(code-reviewer)"),
+            ("read @Sources/a.swift and @plan", "read @Sources/a.swift and @plan"),
+            ("@lead/a @lead.swift me@lead.com @leader", "@lead/a @lead.swift me@lead.com @leader"),
+            ("mail me@lead", "mail me@lead"), ("a @ b @", "a @ b @"),
+        ])
+    func typedLine(text: String, typed: String) throws {
+        let fixture = try ChatMessagingFixture()
+        guard case .sent(let pending) = fixture.send(text) else {
+            Issue.record("The message was refused")
+            return
+        }
+        #expect(fixture.typed.lines == [typed])
+        // The session file records the typed line, so the chat must match it.
+        #expect(pending.text == typed)
+        // The chat shows what the user wrote.
+        #expect(
+            pending.displayText == text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    @Test("4,096 bytes is allowed")
+    func limitIsInclusive() {
+        #expect(ChatMessageSender.refusal(for: String(repeating: "x", count: 4_096)) == nil)
+    }
+
+    @Test("Files go in the same line, and stay with the message that is held")
+    func files() throws {
+        let fixture = try ChatMessagingFixture()
+        let files = try [("/tmp/a b.png", ChatAttachmentRef.Kind.image), ("/x/@lead/c.pdf", .file)]
+            .map { try #require(ChatAttachmentRef(path: $0.0, kind: $0.1)) }
+        guard case .sent(let sent) = fixture.send("@lead what\nis this?", attachments: files) else {
+            Issue.record("The message was refused")
+            return
+        }
+        let line = #"what is this? Read these files first: "/tmp/a b.png", "/x/@lead/c.pdf""#
+        #expect(fixture.typed.lines == [line])
+        #expect(sent.text == line && sent.displayText == "@lead what\nis this?")
+        #expect(sent.attachments == files)
+        #expect(ChatAttachmentLine.parse(sent.text)?.attachments == files)
+        // A message can have only files.
+        guard case .held(let held) = fixture.send("", attachments: files, to: fixture.stopped)
+        else {
+            Issue.record("The message was not held")
+            return
+        }
+        #expect(held.state == .held(.stopped) && held.displayText.isEmpty)
+        #expect(held.text == #"Read these files first: "/tmp/a b.png", "/x/@lead/c.pdf""#)
+        #expect(held.attachments == files)
+        #expect(fixture.typed.started == [fixture.stopped])
+        #expect(fixture.queue.attachmentPaths == Set(files.map(\.path)))
+    }
+
+    @Test("A line that is too long with its files, and an eleventh file, type nothing")
+    func tooLongWithFiles() throws {
+        let fixture = try ChatMessagingFixture()
+        let files = try (0..<11).map {
+            try #require(ChatAttachmentRef(path: "/tmp/\($0)", kind: .file))
+        }
+        #expect(
+            fixture.send("x", attachments: files) == .refused("One message can have 10 files."))
+        let empty = ChatAttachmentLine.make(text: "", attachments: Array(files.prefix(2)))
+        let room = 4_096 - empty.utf8.count - 1
+        #expect(
+            ChatMessageSender.refusal(
+                for: String(repeating: "x", count: room), attachments: Array(files.prefix(2)))
+                == nil)
+        #expect(
+            fixture.send(
+                String(repeating: "x", count: room + 1_115), attachments: Array(files.prefix(2)))
+                == .refused(
+                    "The message and its 2 file paths are 5,211 of 4,096 bytes. Remove a file or make the text shorter."
+                ))
+        #expect(fixture.typed.lines.isEmpty)
+    }
+
+    @Test("A shell prompt and a program that cannot start are refused")
+    func refusesState() throws {
+        let fixture = try ChatMessagingFixture()
+        #expect(
+            fixture.send("x", readiness: .noAgent) == .refused(ChatMessageSender.noAgentReason))
+        // The live card was not added for an agent, so there is nothing to start.
+        #expect(
+            fixture.send("x", readiness: .stopped) == .refused(ChatMessageSender.stoppedReason))
+        fixture.typed.canStart = false
+        #expect(
+            fixture.send("x", to: fixture.stopped) == .refused(ChatAgentActions.startFailed))
+        #expect(fixture.typed.lines.isEmpty)
+        #expect(fixture.queue.count(for: fixture.stopped) == 0)
+        fixture.typed.succeeds = false
+        #expect(fixture.send("x") == .refused(ChatMessageSender.stoppedReason))
+    }
+
+    @Test("A message to a stopped agent starts it one time and is held, up to the limit")
+    func holdsForStart() {
+        guard let fixture = try? ChatMessagingFixture(),
+            case .held(let first) = fixture.send("a\nb", to: fixture.stopped)
+        else {
+            Issue.record("The message was not held")
+            return
+        }
+        #expect(first.state == .held(.stopped))
+        #expect(first.text == "a b" && first.displayText == "a\nb")
+        #expect(fixture.typed.started == [fixture.stopped])
+        fixture.records.setStarting(fixture.stopped, true)
+        for _ in 1..<ChatSendQueue.limit {
+            guard case .held(let next) = fixture.send("c", to: fixture.stopped) else {
+                Issue.record("The message was not held")
+                return
+            }
+            #expect(next.state == .held(.starting))
+        }
+        #expect(
+            fixture.send("d", to: fixture.stopped) == .refused(ChatMessageSender.fullReason))
+        #expect(fixture.typed.started.count == 1)
+        #expect(fixture.typed.lines.isEmpty)
+    }
+
+    @Test("A question and a start hold the message, and a later one stays behind it")
+    func holdsForState() throws {
+        let fixture = try ChatMessagingFixture()
+        func reason(_ state: ChatTerminalReadiness.State) -> ChatPendingMessage.State? {
+            guard case .held(let message) = fixture.send("x", readiness: state) else { return nil }
+            return message.state
+        }
+        #expect(reason(.approval) == .held(.approval))
+        #expect(reason(.starting) == .held(.starting))
+        #expect(reason(.ready) == .held(.starting))
+        // A shell prompt with a start on its way.
+        fixture.records.begin(
+            fixture.live, on: fixture.board.id, cli: .codex, instruction: nil,
+            now: Date(timeIntervalSince1970: 0))
+        #expect(reason(.noAgent) == .held(.starting))
+        #expect(fixture.typed.lines.isEmpty)
+    }
+
+    @Test("Readiness: when Rafu is not sure, the terminal is not ready")
+    func readiness() {
+        func state(_ change: (inout ChatTerminalReadiness.Facts) -> Void)
+            -> ChatTerminalReadiness.State
+        {
+            var facts = ChatTerminalReadiness.Facts(hasStartSign: true)
+            change(&facts)
+            return ChatTerminalReadiness.state(for: facts)
+        }
+        #expect(state { _ in } == .ready)
+        #expect(state { $0.isLive = false } == .stopped)
+        #expect(state { $0.runsAgent = false } == .noAgent)
+        // An old session of an agent that ended must not hide the shell.
+        #expect(state { $0.isShellInFront = true } == .noAgent)
+        #expect(state { $0.asks = true } == .approval)
+        #expect(state { $0.isWatched = true } == .starting)
+        // The folder question can be on the screen for any time.
+        #expect(
+            state {
+                $0.hasStartSign = false
+                $0.secondsSeen = 9_999
+            } == .starting)
+        func plain(_ seconds: TimeInterval) -> ChatTerminalReadiness.State {
+            state {
+                $0.hasStartSign = false
+                $0.canGiveStartSign = false
+                $0.secondsSeen = seconds
+            }
+        }
+        #expect(plain(29) == .starting)
+        #expect(plain(30) == .ready)
+    }
+
+    @Test("Antigravity: a report at its start is no proof, a turn is")
+    func antigravityStatus() {
+        func hadTurn(_ state: AntigravityTerminalStatus.State, _ sequence: Int) -> Bool {
+            ChatTerminalReadiness.hadTurn(
+                AntigravityStatusSnapshot(
+                    status: AntigravityTerminalStatus(state: state), sequence: sequence,
+                    receivedAt: Date()))
+        }
+        #expect(!hadTurn(.idle, 2))
+        #expect(hadTurn(.idle, 5))
+        #expect(hadTurn(.working, 1))
+        #expect(!hadTurn(.blocked, 5))
+    }
+
+    @Test("The directory lists agent nodes only, with mention, program and origin")
+    func directory() throws {
+        let fixture = try ChatMessagingFixture()
+        let directory = ChatBoardAgentDirectory()
+        // The live shell runs no agent and was not added for one.
+        #expect(
+            directory.agents(on: fixture.board, session: fixture.session) == [
+                ChatAgentEntry(
+                    cardID: fixture.stopped, controllerID: nil, name: "Code Reviewer",
+                    mention: "@code-reviewer", cli: .codex, program: .codex, status: nil,
+                    startedBy: .agent(name: "Lead"), runState: .noTerminal,
+                    startedProgram: .codex, isAgentSeen: false)
+            ])
+        fixture.board.refreshResources { $0.cards[0].startedBy = .user(.cline) }
+        let lead = try #require(
+            directory.agents(on: fixture.board, session: fixture.session).first)
+        #expect(lead.controllerID != nil)
+        #expect(lead.cli == .cline)
+        #expect(lead.program == nil)
+        #expect(lead.startedBy == .user)
+        #expect(lead.runState == .running)
+        // The shell is live, but no agent is in it.
+        #expect(!lead.isAgentSeen)
+        #expect(ChatBoardAgentDirectory.origin(nil, cards: [], agents: []) == .unknown)
+        // The starter has the name that the chat shows for it now.
+        #expect(
+            directory.agents(on: fixture.board, session: fixture.session).last?.startedBy
+                == .agent(name: "Lead"))
+    }
+
+    @Test("The starter is found by its card, then by a title that one node has")
+    func starterName() {
+        func card(_ title: String) -> CanvasCard {
+            CanvasCard(title: title, content: .terminal(groupID: TerminalGroupID()))
+        }
+        let cards = [card("Terminal"), card("Terminal"), card("Lead")]
+        let agents = cards.map { card in
+            ChatAgentEntry(
+                cardID: card.id, controllerID: nil,
+                name: ChatAgentText.displayName(title: card.title, cli: .claudeCode),
+                mention: "@terminal", cli: .claudeCode, program: .claudeCode, status: nil,
+                startedBy: .user, runState: .running, startedProgram: nil, isAgentSeen: true)
+        }
+        func name(_ origin: CanvasTerminalOrigin) -> ChatAgentOrigin {
+            ChatBoardAgentDirectory.origin(origin, cards: cards, agents: agents)
+        }
+        #expect(name(.agent("Terminal", card: cards[1].id, .codex)) == .agent(name: "Claude Code"))
+        // An older board: two nodes have the title, so nobody knows which one.
+        #expect(name(.agent("Terminal", .codex)) == .agent(name: "another agent"))
+        #expect(name(.agent("Lead", .codex)) == .agent(name: "Lead"))
+        #expect(name(.agent("Gone", .codex)) == .agent(name: "Gone"))
+
+        func message(_ peer: String, _ card: UUID?) -> ChatPeerMessage {
+            ChatPeerMessage(
+                direction: .sent, peerName: peer, text: "Hi", state: .delivered, form: .bridgeLog,
+                peerCardID: card)
+        }
+        #expect(
+            ChatRouting.peer(of: message("@terminal", cards[1].id.rawValue), in: agents)?.id
+                == cards[1].id)
+        #expect(ChatRouting.peer(of: message("@terminal", nil), in: agents) == nil)
+        #expect(ChatAgentText.peerName("@terminal", peer: nil) == "another agent")
+    }
+
+    @Test("The origin record round-trips, and an older or newer file still opens")
+    func documentRoundTrip() throws {
+        var document = CanvasDocument(title: "Board")
+        document.cards = [
+            CanvasCard(title: "Old", content: .terminal(groupID: TerminalGroupID())),
+            CanvasCard(
+                title: "By user", content: .terminal(groupID: TerminalGroupID()),
+                startedBy: .user(.antigravity)),
+            CanvasCard(
+                title: "By agent", content: .terminal(groupID: TerminalGroupID()),
+                startedBy: .agent("Lead", nil)),
+            CanvasCard(
+                title: "Newer", content: .terminal(groupID: TerminalGroupID()),
+                startedBy: CanvasTerminalOrigin(program: "futureAgent")),
+        ]
+        let data = try JSONEncoder().encode(document)
+        let decoded = try JSONDecoder().decode(CanvasDocument.self, from: data)
+        #expect(decoded == document)
+        #expect(decoded.cards[1].startedBy?.cli == .antigravity)
+        #expect(decoded.cards[3].startedBy?.cli == nil)
+        let old = try JSONEncoder().encode(document.cards[0])
+        #expect(!String(decoding: old, as: UTF8.self).contains("startedBy"))
+
+        document.cards[2].startedBy = .agent("a\nb", nil)
+        #expect(throws: CanvasError.invalidDocument) { try document.validate() }
+    }
+
+    @Test("The install sets the three parts")
+    func install() {
+        let services = EnsembleChatServices(installs: [])
+        ChatMessagingInstall.install(into: services)
+        #expect(services.directory != nil)
+        #expect(services.sender != nil)
+        #expect(services.peerLog != nil)
+        #expect(services.conversations == nil)
+    }
+}

@@ -960,7 +960,19 @@ extension CanvasAgentRequest {
         "codex_approval_kind", "persist", "tool_name", "tool_annotations", "tool_title",
         "tool_description", "source", "connector_id", "link_id", "link_is_implicit",
         "connector_name", "connector_description", "tool_params", "tool_params_display",
+        // Captured live on 2026-12-23 (codex-cli 0.180.0, Computer Use).
+        "callId", "riskLevel", "subtitle", "x-codex-turn-metadata",
     ]
+
+    /// The word Codex gives for the risk of a tool call, or nil when it is not
+    /// one short word. The card shows it, so the user never allows a call
+    /// without it.
+    static func riskWord(_ value: Any?) -> String? {
+        guard let word = value as? String, !word.isEmpty, word.utf8.count <= 16,
+            word.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "_" || $0 == "-") })
+        else { return nil }
+        return word
+    }
 
     /// The `_meta` keys that change what an approval means
     /// (`mcp_approval_meta.rs`). A request with one of them is terminal-only,
@@ -1265,10 +1277,14 @@ extension CanvasAgentRequest {
             remember.append(
                 PersistChoice(kind: .always, line: "Always allow \(tool) of \(server) in Codex"))
         }
+        let risk = riskWord(meta["riskLevel"])
         let request = CanvasAgentRequest(
-            key: key, kind: .toolCall, command: call.arguments, reason: call.reasonLine,
+            key: key, kind: .toolCall, command: call.arguments,
+            reason: risk.map { "\(call.reasonLine) Codex risk level: \($0)." } ?? call.reasonLine,
             persistChoices: remember, stopsTurnOnCancel: false,
-            terminalOnly: !summary.isComplete || hasUnknownMeta || forced,
+            // A risk level that Rafu cannot show keeps the terminal.
+            terminalOnly: !summary.isComplete || hasUnknownMeta || forced
+                || (meta["riskLevel"] != nil && risk == nil),
             offersSessionAllow: false, receivedAt: receivedAt)
         return (request, hasUnknownMeta)
     }

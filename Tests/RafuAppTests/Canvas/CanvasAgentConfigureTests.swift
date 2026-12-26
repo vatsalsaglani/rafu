@@ -16,6 +16,7 @@ private final class FakeAgentTerminal {
     var secondsSinceOutput: TimeInterval? = 10
     var sessionID: String? = "s-1"
     @ObservationIgnored var typed: [String] = []
+    @ObservationIgnored var codexFile: URL?
     /// What the agent prints for a typed line.
     @ObservationIgnored var answer: (FakeAgentTerminal, String) -> Void = { _, _ in }
 
@@ -34,7 +35,29 @@ private final class FakeAgentTerminal {
                 return true
             },
             isTypingDone: { true },
+            codexSessionFile: { [self] _ in codexFile },
             sleep: { _ in await Task.yield() })
+    }
+
+    /// Codex quits and comes back. Then it writes `tier` in its session file.
+    func actsAsCodex(writing tier: String? = nil) {
+        front = .codex
+        answer = { fake, line in
+            if line == "/quit" {
+                fake.front = nil
+            } else if line.hasPrefix("codex resume") {
+                fake.front = .codex
+                if let tier, let file = fake.codexFile { fake.write(tier, to: file) }
+            }
+        }
+    }
+
+    func write(_ tier: String, to file: URL) {
+        let line =
+            #"{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"model":"m-fast","service_tier":"\#(tier)"}}}"#
+        let old = (try? Data(contentsOf: file)) ?? Data()
+        try? (old + Data((line + "\n").utf8)).write(to: file)
+        codexFile = file
     }
 
     /// Claude Code's answers to `/model` and `/effort`.
@@ -260,6 +283,374 @@ struct CanvasAgentConfigureAppTests {
         let response = try await fixture.handle(["model": "sonnet"])
         #expect(response.error?.hasPrefix("agent_not_running") == true)
         #expect(fixture.fake.typed.isEmpty)
+    }
+}
+
+// MARK: The speed of Codex
+
+@Suite("agent_configure and the Codex speed")
+@MainActor
+struct CodexSpeedConfigureTests {
+    private static let resume = "codex resume s-1"
+    private let speeds = CodexSpeedStore(catalog: ModelPickerSpeedTests.catalog)
+
+    /// A Codex node in Allow whose session file says `tier`. A resume always
+    /// asks, so the test runs the approved call.
+    private func perform(
+        _ arguments: [String: Any], from tier: String, to new: String? = nil
+    ) async throws -> (CanvasBridgeResponse, [String]) {
+        let fixture = try await ConfigureFixture(title: "Tests", agent: "codex")
+        let file = FileManager.default.temporaryDirectory.appending(
+            path: "rafu-speed-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let fake = fixture.fake
+        fake.write(tier, to: file)
+        fake.actsAsCodex(writing: new)
+        let call = try fixture.call(arguments)
+        let override: @MainActor @Sendable (CanvasCard) -> CanvasAgentConfigureTerminal? = { _ in
+            fake.terminal
+        }
+        let response = await CodexSpeedStore.$override.withValue(speeds) {
+            await CanvasAgentConfigureRunner.$terminalOverride.withValue(override) {
+                await CanvasAgentActions.perform(call, caller: fixture.caller())
+            }
+        }
+        return (response, fake.typed)
+    }
+
+    @Test("A new line of the session file confirms the speed, and an old one does not")
+    func confirmed() async throws {
+        let (done, typed) = try await perform(
+            ["speed": "fast"], from: "default", to: "priority")
+        #expect(typed == ["/quit", Self.resume + #" -c 'service_tier="fast"'"#])
+        #expect(done.toolResult?.confirmed == true)
+        #expect(done.toolResult?.message?.contains("session file shows") == true)
+        let (old, _) = try await perform(["speed": "fast"], from: "priority")
+        #expect(old.toolResult?.confirmed == false)
+        // Codex went back to normal speed by itself.
+        let (other, _) = try await perform(["speed": "fast"], from: "default", to: "default")
+        #expect(other.toolResult?.confirmed == false)
+    }
+
+    @Test("Another change keeps a Fast conversation fast, when the model has Fast")
+    func keepsSpeed() async throws {
+        let effort = #" -c 'model_reasoning_effort="low"'"#
+        let (_, fast) = try await perform(["effort": "low"], from: "priority")
+        #expect(fast.contains(Self.resume + effort + #" -c 'service_tier="fast"'"#))
+        let (_, normal) = try await perform(["effort": "low"], from: "default")
+        #expect(normal.contains(Self.resume + effort))
+        let (_, slow) = try await perform(["model": "m-slow"], from: "priority")
+        #expect(slow.contains(Self.resume + #" -c 'model="m-slow"'"#))
+    }
+
+    @Test("A refused speed asks nothing and types nothing")
+    func refused() async throws {
+        let codex = try await ConfigureFixture(title: "Tests", agent: "codex")
+        codex.board.setAgentControlMode(.allow)
+        codex.fake.actsAsCodex()
+        let claude = try await ConfigureFixture()
+        claude.board.setAgentControlMode(.allow)
+        try await CodexSpeedStore.$override.withValue(speeds) {
+            let ultra = try await codex.handle(["model": "m-fast", "speed": "ultrafast"])
+            #expect(ultra.error?.contains("silently use normal speed") == true)
+            let slow = try await codex.handle(["model": "m-slow", "speed": "fast"])
+            #expect(slow.error?.contains("no Fast speed") == true)
+            let other = try await claude.handle(["speed": "fast"])
+            #expect(other.error?.contains("Only Codex has a speed setting") == true)
+            var create = try CanvasAgentToolCall.parse(
+                tool: "terminal_create", arguments: ["agent": "codex", "speed": "ultrafast"])
+            create.model = "m-fast"
+            let count = codex.board.cards.count
+            let made = await CanvasAgentActions.handle(create, caller: codex.caller())
+            #expect(made.error?.contains("silently use normal speed") == true)
+            #expect(codex.board.cards.count == count)
+        }
+        #expect(codex.fake.typed.isEmpty && claude.fake.typed.isEmpty)
+    }
+
+    @Test("Spoken words for a speed")
+    func spoken() {
+        for (word, token) in [
+            ("Turbo", "fast"), ("fast mode", "fast"), ("Ultra fast", "ultrafast"),
+            ("ultra_fast", "ultrafast"), ("normal", "default"), ("fast", "fast"),
+        ] {
+            let cleaned = VoiceToolExecutor.cleanedArguments(["speed": word], workspaceRoot: nil)
+            #expect(cleaned["speed"] as? String == token)
+        }
+    }
+}
+
+// MARK: The user, in the chat
+
+@Suite("Model and effort from the chat")
+@MainActor
+struct ChatAgentSettingsActionsTests {
+    private let store = ChatAgentSettingsStore()
+
+    private func actions(
+        _ fixture: ConfigureFixture, cli: ConductorCLIID = .claudeCode,
+        settings: ChatAgentSettings? = nil, isRunning: Bool = true
+    ) -> ChatAgentSettingsActions {
+        ChatAgentSettingsActions(
+            agent: ChatAgentEntry(
+                cardID: fixture.card.id, controllerID: nil, name: "Build", mention: "@build",
+                cli: cli, program: AgentHookProvider(cli: cli).map(ChatProgram.init), status: nil,
+                startedBy: .agent(name: "Lead"), runState: isRunning ? .running : .stopped,
+                startedProgram: cli, isAgentSeen: true),
+            settings: settings, board: fixture.board, session: fixture.session, store: store)
+    }
+
+    /// A child task keeps the fake terminal too.
+    private func withFake<Result>(
+        _ fixture: ConfigureFixture, _ body: @MainActor () async throws -> Result
+    ) async rethrows -> Result {
+        let fake = fixture.fake
+        let override: @MainActor @Sendable (CanvasCard) -> CanvasAgentConfigureTerminal? = { _ in
+            fake.terminal
+        }
+        return try await CanvasAgentConfigureRunner.$terminalOverride.withValue(override) {
+            try await body()
+        }
+    }
+
+    @Test("The user changes an agent that another agent started, also with Agent control Off")
+    func inPlace() async throws {
+        let fixture = try await ConfigureFixture()
+        fixture.board.setAgentControlMode(.off)
+        fixture.fake.answer = FakeAgentTerminal.claudeAnswers
+        let opus = ChatAgentSettings(program: .claudeCode, model: "claude-opus-5-6")
+        await withFake(fixture) {
+            let actions = actions(fixture, settings: opus)
+            #expect(actions.availability() == .ready)
+            #expect(actions.choose(model: "sonnet") == .done)
+            #expect(await eventually { store.change(for: fixture.card.id) == nil })
+        }
+        #expect(fixture.fake.typed == ["/model sonnet"])
+        let notice = store.notice(for: fixture.card.id, settings: opus)
+        #expect(notice?.isProblem == false)
+        #expect(notice?.text.contains("Build changed to Sonnet") == true)
+        // The next answer has the new model, so the notice is old.
+        let sonnet = ChatAgentSettings(program: .claudeCode, model: "claude-sonnet-5-6")
+        #expect(store.notice(for: fixture.card.id, settings: sonnet) == nil)
+    }
+
+    @Test("Two choices while the agent works are one change, and Off does not drop it")
+    func queued() async throws {
+        let fixture = try await ConfigureFixture()
+        fixture.fake.state = .working
+        fixture.fake.answer = FakeAgentTerminal.claudeAnswers
+        await withFake(fixture) {
+            let actions = actions(fixture)
+            #expect(actions.availability() == .atTurnEnd)
+            #expect(actions.choose(model: "sonnet") == .done)
+            #expect(await eventually { store.change(for: fixture.card.id)?.isWaiting == true })
+            #expect(actions.choose(effort: "low") == .done)
+            #expect(
+                await eventually {
+                    let change = store.change(for: fixture.card.id)
+                    return change?.isWaiting == true && change?.title == "Sonnet · Low"
+                })
+            #expect(store.notice(for: fixture.card.id, settings: nil) == nil)
+            fixture.board.setAgentControlMode(.off)
+            fixture.fake.state = .finished
+            #expect(await eventually { store.change(for: fixture.card.id) == nil })
+        }
+        #expect(fixture.fake.typed == ["/model sonnet", "/effort low"])
+    }
+
+    @Test("Cancel takes back a change that waits")
+    func cancel() async throws {
+        let fixture = try await ConfigureFixture()
+        fixture.fake.state = .working
+        await withFake(fixture) {
+            let actions = actions(fixture)
+            #expect(actions.choose(model: "opus") == .done)
+            #expect(await eventually { store.change(for: fixture.card.id)?.isWaiting == true })
+            actions.cancel()
+        }
+        #expect(store.change(for: fixture.card.id) == nil)
+        #expect(!CanvasAgentConfigureQueue.shared.isPending(fixture.card.id))
+        #expect(store.notice(for: fixture.card.id, settings: nil) == nil)
+    }
+
+    @Test("A change that waits is dropped with a reason when the agent stops")
+    func dropped() async throws {
+        let fixture = try await ConfigureFixture()
+        fixture.fake.state = .working
+        await withFake(fixture) {
+            _ = actions(fixture).choose(model: "opus")
+            #expect(await eventually { store.change(for: fixture.card.id)?.isWaiting == true })
+            fixture.fake.state = .ended
+            #expect(await eventually { store.change(for: fixture.card.id) == nil })
+        }
+        #expect(store.notice(for: fixture.card.id, settings: nil)?.isProblem == true)
+        #expect(fixture.fake.typed.isEmpty)
+    }
+
+    @Test("A change of Codex asks first, and types nothing before the answer")
+    func codexConfirms() async throws {
+        let fixture = try await ConfigureFixture(title: "Tests", agent: "codex")
+        fixture.fake.front = .codex
+        fixture.board.markFullAccess(fixture.card.id)
+        await withFake(fixture) {
+            let actions = actions(fixture, cli: .codex)
+            guard case .needsConfirmation(let question) = actions.choose(effort: "low") else {
+                Issue.record("Expected a question")
+                return
+            }
+            #expect(question.title == "Restart Build?")
+            #expect(question.message.contains("Low effort"))
+            #expect(question.message.contains(CanvasAgentFullAccess.keepsFullAccessLine))
+            #expect(store.change(for: fixture.card.id) == nil)
+            #expect(fixture.fake.typed.isEmpty)
+            actions.apply(question.request)
+            #expect(await eventually { store.change(for: fixture.card.id) == nil })
+        }
+        // This fake does not quit, so the resume line is not typed.
+        #expect(fixture.fake.typed == ["/quit"])
+        #expect(store.notice(for: fixture.card.id, settings: nil)?.isProblem == true)
+    }
+
+    @Test("The speed joins a choice for the next start, and goes with a model without it")
+    func speedForNextStart() async throws {
+        let fixture = try await ConfigureFixture(title: "Tests", agent: "codex")
+        await CodexSpeedStore.$override.withValue(
+            CodexSpeedStore(catalog: ModelPickerSpeedTests.catalog)
+        ) {
+            await withFake(fixture) {
+                let actions = actions(fixture, cli: .codex, isRunning: false)
+                #expect(actions.choose(model: "m-fast") == .done)
+                #expect(actions.choose(speed: .fast) == .done)
+                #expect(actions.nextStart == .init(model: "m-fast", speed: .fast))
+                #expect(actions.choose(speed: .ultrafast) == .refused)
+                #expect(actions.nextStart?.speed == .fast)
+                #expect(actions.choose(model: "m-slow") == .done)
+                #expect(actions.nextStart == .init(model: "m-slow"))
+            }
+        }
+    }
+
+    @Test("Another program in the terminal gets nothing")
+    func otherProgram() async throws {
+        let fixture = try await ConfigureFixture()
+        fixture.fake.front = .codex
+        await withFake(fixture) {
+            let actions = actions(fixture)
+            #expect(actions.choose(model: "opus") == .refused)
+            actions.apply(.init(model: "opus"))
+        }
+        #expect(fixture.fake.typed.isEmpty)
+    }
+
+    @Test("The menu is off with a reason")
+    func blocked() async throws {
+        let fixture = try await ConfigureFixture()
+        func reason(_ actions: ChatAgentSettingsActions) -> (text: String, isBrief: Bool)? {
+            if case .blocked(let text, let isBrief) = actions.availability() {
+                return (text, isBrief)
+            }
+            return nil
+        }
+        await withFake(fixture) {
+            #expect(
+                reason(actions(fixture, cli: .grokBuild))?.text
+                    == ChatAgentSettingsActions.grokReason)
+            #expect(
+                reason(actions(fixture, cli: .grokBuild, isRunning: false))?.text
+                    == ChatAgentSettingsActions.grokReason)
+            fixture.fake.state = nil
+            fixture.fake.secondsSinceOutput = 1
+            let busy = reason(actions(fixture))
+            #expect(busy?.isBrief == true && busy?.text.contains("activity hooks") == true)
+            fixture.fake.secondsSinceOutput = 10
+            fixture.fake.front = .codex
+            fixture.fake.sessionID = nil
+            #expect(
+                reason(actions(fixture, cli: .codex))?.text.contains("conversation") == true)
+        }
+    }
+
+    @Test("A stopped agent keeps one choice for its next start, and nothing is typed")
+    func nextStart() async throws {
+        let fixture = try await ConfigureFixture()
+        let card = fixture.card.id
+        try await withFake(fixture) {
+            for cli in [ConductorCLIID.claudeCode, .codex, .antigravity] {
+                #expect(actions(fixture, cli: cli, isRunning: false).availability() == .atNextStart)
+            }
+            let stopped = actions(fixture, isRunning: false)
+            #expect(stopped.choose(model: "sonnet") == .done)
+            #expect(stopped.choose(effort: "high") == .done)
+            let choice = try #require(stopped.nextStart)
+            #expect(choice == .init(model: "sonnet", effort: "high"))
+            #expect(
+                ChatAgentSettingsText.nextStart(
+                    choice, choices: ChatAgentSettingsActions.models(for: .claudeCode))
+                    == "Sonnet · High at next start")
+            // Another program in the card does not get it, and a running agent
+            // does not show it.
+            #expect(actions(fixture, cli: .codex, isRunning: false).nextStart == nil)
+            #expect(actions(fixture).nextStart == nil)
+            // A start took an older choice, so this one stays.
+            store.endNextStart(.init(model: "opus"), for: card)
+            #expect(stopped.nextStart == choice)
+            store.clearNextStart(for: card)
+            #expect(stopped.nextStart == nil)
+
+            // Antigravity quits when it does not know the model.
+            let antigravity = actions(fixture, cli: .antigravity, isRunning: false)
+            #expect(antigravity.choose(model: "not-a-listed-model") == .refused)
+            #expect(antigravity.nextStart == nil)
+            #expect(store.notice(for: card, settings: nil)?.isProblem == true)
+        }
+        #expect(store.change(for: card) == nil)
+        #expect(fixture.fake.typed.isEmpty)
+        // A start line cannot have `auto`.
+        let efforts = ChatAgentSettingsActions.nextStartEfforts(for: .claudeCode)
+        #expect(efforts.contains("high") && !efforts.contains("auto"))
+        #expect(ChatAgentSettingsActions.nextStartEfforts(for: .antigravity).isEmpty)
+    }
+
+    @Test("A choice of a removed card is forgotten, and other boards keep theirs")
+    func pruneNextStart() async throws {
+        let fixture = try await ConfigureFixture()
+        let (removed, other) = (CanvasCardID(), CanvasCardID())
+        let request = CanvasAgentConfigureRequest(model: "opus")
+        for (card, board) in [
+            (fixture.card.id, fixture.board.id), (removed, fixture.board.id), (other, CanvasID()),
+        ] {
+            store.setNextStart(request, for: card, on: board, cli: .claudeCode)
+        }
+        store.prune(fixture.board)
+        #expect(store.nextStart(for: fixture.card.id, cli: .claudeCode) == request)
+        #expect(store.nextStart(for: removed, cli: .claudeCode) == nil)
+        #expect(store.nextStart(for: other, cli: .claudeCode) == request)
+    }
+
+    @Test("Names of models, and lists for each program")
+    func texts() async throws {
+        #expect(ChatAgentSettingsText.modelName("claude-opus-5-6") == "Opus 5.6")
+        #expect(ChatAgentSettingsText.modelName("claude-haiku-5-1-20260101") == "Haiku 5.1")
+        #expect(ChatAgentSettingsText.modelName("claude-fable-5") == "Fable 5")
+        #expect(ChatAgentSettingsText.modelName("gpt-6.2-sol") == "gpt-6.2-sol")
+        let agent = actions(try await ConfigureFixture()).agent
+        let claude = ChatAgentSettings(
+            program: .claudeCode, model: "claude-opus-5-6", effort: "xhigh")
+        let shown = ChatAgentSettingsText.shown(claude, agent)
+        #expect(shown == "Opus 5.6 · Extra high")
+        #expect(
+            ChatAgentText.subtitle(agent, settings: shown)
+                == "Claude Code · Opus 5.6 · Extra high · started by Lead")
+        // The card ran another program before.
+        #expect(
+            ChatAgentSettingsText.shown(ChatAgentSettings(program: .codex, model: "a"), agent)
+                == nil)
+        #expect(ChatAgentSettingsActions.efforts(for: .antigravity).isEmpty)
+        #expect(ChatAgentSettingsActions.efforts(for: .grokBuild).isEmpty)
+        #expect(ChatAgentSettingsActions.hasMenu(.grokBuild))
+        #expect(!ChatAgentSettingsActions.restarts(.claudeCode))
+        #expect(ChatAgentSettingsActions.restarts(.codex))
+        #expect(ChatAgentSettingsActions.restarts(.antigravity))
     }
 }
 

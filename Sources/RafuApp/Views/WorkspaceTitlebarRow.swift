@@ -19,15 +19,26 @@ struct WindowTitlebarRow: View {
     let isFullScreen: Bool
 
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuTypeScale) private var typeScale
+    @Environment(\.rafuReduceMotion) private var reduceMotion
+    @Environment(\.rafuSidebar) private var sidebar
+    @Environment(\.workbenchWidestSidebar) private var widestSidebar
     @Environment(\.openWindow) private var openWindow
 
     /// Explicit init: private stored properties would otherwise make the
     /// synthesized memberwise init private (Swift 6.3).
-    init(session: WorkspaceSession, isFullScreen: Bool) {
+    init(
+        session: WorkspaceSession, isFullScreen: Bool,
+        workspaces: SavedWorkspacesModel? = .shared
+    ) {
         self.session = session
         self.isFullScreen = isFullScreen
+        self.workspaces = workspaces
     }
+
+    /// The lists of the workspace menu. Nil in the live preview: the menu has no
+    /// list, and the row reads nothing from the disk.
+    let workspaces: SavedWorkspacesModel?
 
     /// Height of the standard titlebar, so the system buttons and the toggle
     /// share one centre line.
@@ -38,8 +49,6 @@ struct WindowTitlebarRow: View {
     /// same room on both sides so the title stays centred in the window.
     nonisolated static let sideReserve: CGFloat = 200
     nonisolated static let searchButtonWidth: CGFloat = 176
-
-    private var workspaces: SavedWorkspacesModel { .shared }
 
     var body: some View {
         ZStack {
@@ -62,7 +71,8 @@ struct WindowTitlebarRow: View {
         // `FlatWindowChrome`'s `NSWindow.backgroundColor` and the deck
         // lane's gutter — not the Files sidebar's own tone.
         .rafuFrameSurface(.app)
-        .task(id: session.rootURL) { workspaces.reload() }
+        .task(id: session.rootURL) { workspaces?.reload() }
+        .previewPart(.titleRow)
     }
 
     // MARK: - Leading
@@ -81,10 +91,20 @@ struct WindowTitlebarRow: View {
                 }
             }
             .buttonStyle(RafuIconButtonStyle(size: 24, iconSize: 13))
-            .help(session.isSidebarCollapsed ? "Show Sidebar (⌘B)" : "Hide Sidebar (⌘B)")
+            .help("\(toggleTitle) (⌘B)")
             .accessibilityLabel("Toggle Sidebar")
             .accessibilityValue(session.isSidebarCollapsed ? "Hidden" : "Shown")
         }
+    }
+
+    /// The toggle can also turn a sidebar over the editor into a pinned one.
+    private var toggleTitle: String {
+        guard sidebar.style != .dock else {
+            return session.isSidebarCollapsed ? "Show Sidebar" : "Hide Sidebar"
+        }
+        return WorkbenchSidebarLayout(
+            session: session, appearance: sidebar, widestPinned: widestSidebar
+        ).toggleTitle
     }
 
     // MARK: - Centre
@@ -149,12 +169,12 @@ struct WindowTitlebarRow: View {
         } label: {
             HStack(spacing: 4) {
                 Text(workspaceName)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold), scale: typeScale)
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.rafu(8, weight: .bold), scale: typeScale)
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
             }
@@ -169,15 +189,19 @@ struct WindowTitlebarRow: View {
     }
 
     private var otherRecents: [RecentWorkspaceEntry] {
-        Array(workspaces.recentFolders.filter { $0.rootPath != session.rootURL?.path }.prefix(5))
+        guard let workspaces else { return [] }
+        return Array(
+            workspaces.recentFolders.filter { $0.rootPath != session.rootURL?.path }.prefix(5))
     }
 
     private var otherSavedWorkspaces: [SavedWorkspaceEntry] {
+        guard let workspaces else { return [] }
         let current = session.workspaceFileURL?.standardizedFileURL.path
         return Array(workspaces.savedWorkspaces.filter { $0.filePath != current }.prefix(5))
     }
 
     private func open(_ entry: RecentWorkspaceEntry) {
+        guard let workspaces else { return }
         guard let url = workspaces.resolve(entry) else {
             workspaces.remove(entry)
             return
@@ -186,6 +210,7 @@ struct WindowTitlebarRow: View {
     }
 
     private func open(_ entry: SavedWorkspaceEntry) {
+        guard let workspaces else { return }
         Task {
             guard let url = await workspaces.resolve(entry) else {
                 return workspaces.presentMissing(entry.displayName)
@@ -215,10 +240,10 @@ struct WindowTitlebarRow: View {
                     }
                     .accessibilityHidden(true)
                     Text(summary.label)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.rafu(11, weight: .medium))
                     if let attention = summary.attentionLabel {
                         Text("· \(attention)")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.rafu(11, weight: .medium))
                     }
                 }
                 .foregroundStyle(theme.palette.textSecondary)
@@ -242,15 +267,15 @@ struct WindowTitlebarRow: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .accessibilityHidden(true)
                 Text("Search \(workspaceName)")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
                 Text("⌘P")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.rafu(10.5, weight: .medium))
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
             }

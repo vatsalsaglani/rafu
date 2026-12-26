@@ -224,7 +224,7 @@ struct AgentSetupRow<Trailing: View>: View {
                         }
                         Text(word).lineLimit(1)
                     }
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize()
                 }
@@ -234,13 +234,13 @@ struct AgentSetupRow<Trailing: View>: View {
                 // Selectable: a message can hold a command to copy (the Grok
                 // Build tool entry by hand).
                 Text(message)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
         }
-        .font(.callout)
+        .font(.rafu(.callout))
         .frame(minHeight: 22)
         .help(help ?? "")
         .accessibilityElement(children: .contain)
@@ -432,7 +432,7 @@ struct AgentSetupHelpButton: View {
         .popover(isPresented: $isPresented, arrowEdge: .trailing) {
             ScrollView {
                 Text(AgentSetupPresentation.helpText(AgentSetupTarget.target(for: cli)))
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .padding(RafuMetrics.space3)

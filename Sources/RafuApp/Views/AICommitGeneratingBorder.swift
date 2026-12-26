@@ -11,7 +11,7 @@ import SwiftUI
 /// locked (`\.rafuMotionAllowed`).
 struct AICommitGeneratingBorder: ViewModifier {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
 
     let isActive: Bool

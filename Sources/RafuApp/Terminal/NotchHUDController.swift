@@ -161,7 +161,7 @@ final class NotchHUDController: NSObject, NotchHUDPresenting {
         guard let panel else { return }
         panel.allowsKeyStatus = false
         if panel.isKeyWindow { panel.resignKey() }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         NSAnimationContext.runAnimationGroup(
             { context in
                 context.duration = reduceMotion ? 0.01 : 0.18
@@ -277,7 +277,7 @@ final class NotchHUDController: NSObject, NotchHUDPresenting {
         bandInset = NotchHUDGeometry.bandInset(for: metrics)
         let target = NotchHUDGeometry.hudFrame(
             for: metrics, contentSize: contentSize(for: state), state: state)
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         if let panel {
             // Already visible: a newer event replaced the shown one — keep
             // the top edge pinned (the geometry does that).
@@ -338,7 +338,7 @@ final class NotchHUDController: NSObject, NotchHUDPresenting {
         bandInset = NotchHUDGeometry.bandInset(for: metrics)
         let target = NotchHUDGeometry.hudFrame(
             for: metrics, contentSize: contentSize(for: state), state: state)
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = RafuMotionLevel.isReduced
         panel.setFrame(target, display: true, animate: animated && !reduceMotion)
         panel.hitOutline = hitOutline
     }

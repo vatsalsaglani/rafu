@@ -51,7 +51,7 @@ struct GitHubAccountStatusView: View {
                 EmptyView()
             }
         }
-        .font(.caption)
+        .font(.rafu(.caption))
         .task { await model.refresh() }
     }
 

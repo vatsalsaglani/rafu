@@ -90,7 +90,7 @@ private struct AgentSessionHeader: View {
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
                 Text(summary.title)
-                    .font(.headline)
+                    .font(.rafu(.headline))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(2)
                     .textSelection(.enabled)
@@ -129,7 +129,7 @@ private struct AgentSessionHeaderDetails: View {
                 Text(started, format: .dateTime.day().month().year().hour().minute())
             }
         }
-        .font(.caption)
+        .font(.rafu(.caption))
         .foregroundStyle(theme.palette.textSecondary)
     }
 }
@@ -189,7 +189,7 @@ private struct AgentSessionFindBar: View {
                 .onExitCommand { model.dismissFind() }
                 .frame(maxWidth: 320)
             Text(matchText)
-                .font(.caption.monospacedDigit())
+                .font(.rafu(.caption).monospacedDigit())
                 .foregroundStyle(theme.palette.textSecondary)
             Button("Previous Match", systemImage: "chevron.up") { model.previousMatch() }
                 .buttonStyle(RafuIconButtonStyle(size: 24))
@@ -266,7 +266,7 @@ private struct AgentTranscriptTruncationNotice: View {
 
     var body: some View {
         Label(text, systemImage: "info.circle")
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(theme.palette.textSecondary)
             .padding(RafuMetrics.space2)
             .frame(maxWidth: .infinity, alignment: .leading)

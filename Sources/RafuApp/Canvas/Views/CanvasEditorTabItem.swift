@@ -15,7 +15,7 @@ struct CanvasEditorTabItem: View {
     /// An autosaving board shows no dirty dot.
     @State private var showsSavedTick = false
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     /// Window redesign phase 4b: this board-level tab shows one activity
     /// dot for the whole Ensemble, not per card — warning, and only when
@@ -79,7 +79,7 @@ struct CanvasEditorTabItem: View {
                 if showsSavedTick {
                     // Redundant with the label's "Saved" value.
                     Image(systemName: "checkmark.circle")
-                        .font(.system(size: 10))
+                        .font(.rafu(10))
                         .foregroundStyle(theme.palette.textSecondary)
                         .transition(.opacity)
                         .accessibilityHidden(true)

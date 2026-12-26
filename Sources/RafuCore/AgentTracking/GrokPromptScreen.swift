@@ -38,9 +38,8 @@ import Foundation
 ///      screen under 80 columns).
 ///
 /// The rule is strict on purpose: an unknown screen reads "not idle", and
-/// Rafu then offers "Open terminal" instead of typing. Under 50 columns the
-/// idle hint row loses `Ctrl+x:shortcuts`, so the idle prompt reads "not
-/// idle" there. Screens that were not captured: the tasks pane with a task in
+/// Rafu then offers "Open terminal" instead of typing. A narrow terminal
+/// shows a shorter idle hint row (`isNarrowIdleHint`). Screens that were not captured: the tasks pane with a task in
 /// it (Ctrl+g with no task changes nothing on the screen), the prompt queue,
 /// vim keys (only a setting in `~/.grok/config.toml` turns them on), and
 /// other `grok` versions. The frame row's model and mode words are not read:
@@ -129,7 +128,8 @@ public nonisolated enum GrokPromptScreen {
         if isEmptyInputRow(input) {
             guard below.count <= 1 else { return .other }
             guard let hint = below.first else { return .idle }
-            return isBracketTag(hint) || isIdleHint(hint) || isVersionRow(hint) ? .idle : .other
+            return isBracketTag(hint) || isIdleHint(hint) || isVersionRow(hint)
+                || isNarrowIdleHint(hint, frameTop: rows[top]) ? .idle : .other
         }
         if inputRowText(input) == scrollbackPlaceholder, below.count == 1,
             isScrollbackHint(below[0])
@@ -169,6 +169,17 @@ public nonisolated enum GrokPromptScreen {
     static func isIdleHint(_ row: String) -> Bool {
         hintParts(row) == idleHints
     }
+
+    /// A narrow terminal drops the second hint: only `Shift+Tab:mode` stays.
+    /// A busy narrow screen shows the same row (captured at 30 and 40
+    /// columns), but its spinner row ends with `[stop]`, which `classify`
+    /// refuses first. A wide screen must still show both hints.
+    static func isNarrowIdleHint(_ row: String, frameTop: String) -> Bool {
+        frameTop.count < narrowFrameWidth && hintParts(row) == [idleHint]
+    }
+
+    /// Captured: one hint up to 45 columns, both hints from 60 columns.
+    static let narrowFrameWidth = 56
 
     /// Exactly one of the scrollback hint lists split by `│`; the last one
     /// may carry the bracket tag after spaces.

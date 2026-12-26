@@ -2,17 +2,27 @@ import AppKit
 import RafuCore
 import SwiftUI
 
-/// One card: a 32 pt header that moves it, a body that uses its content, no
-/// footer (review 7.1). The header drags; the body never does.
+/// One card: a 30 pt header that moves it, a body that uses its content, no
+/// footer and no line between them. The header drags; the body never does.
 struct CanvasCardShell: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
+    @Environment(\.canvasCardAppearance) private var appearance
+    @Environment(\.rafuMotionLevel) private var motionLevel
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.canvasPresentationID) private var presentationID
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.rafuWindowSurface) private var windowSurface
     @Environment(CanvasInteractionState.self) private var interaction
     /// The window's voice companion tucks away while a card is dragged over it.
     @Environment(VoiceCompanionModel.self) private var voiceCompanion: VoiceCompanionModel?
+    /// Only the live preview sets it: values in place of a live terminal.
+    @Environment(CanvasCardStandIns.self) private var standIns: CanvasCardStandIns?
+    /// The message field of the board gives its agent the focus look.
+    @Environment(CanvasMessageFieldState.self) private var field: CanvasMessageFieldState?
+    /// Only the board of a window has it: nothing moves in the live preview.
+    @Environment(CanvasBoardMotion.self) private var motion: CanvasBoardMotion?
     let card: CanvasCard
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -34,9 +44,11 @@ struct CanvasCardShell: View {
     @State private var titleFrame = CGRect.zero
     @State private var isDraggingPort = false
     @State private var isPortHovered = false
+    @FocusState private var focusedAction: HeaderAction?
 
-    private let cornerRadius: CGFloat = 8
-    private let headerHeight: CGFloat = 32
+    private enum HeaderAction: Hashable { case leave, primary, zoom, menu }
+
+    private let bodyTop = CanvasCardMetrics.bodyTop
     /// Below this on-screen header width, the agent status pill drops its
     /// elapsed-time suffix first, before the title itself has to truncate.
     private static let minimumAgentElapsedWidth = CanvasHeaderMarkPlan.minimumElapsedWidth
@@ -45,12 +57,42 @@ struct CanvasCardShell: View {
         CanvasCardCommands(card: card, board: board, session: session)
     }
 
-    var body: some View {
-        if isWhiteboardItem {
-            whiteboardItem
-        } else {
-            standardCard
+    private var standIn: CanvasCardStandIn? { standIns?[card.id] }
+    private var showsHover: Bool { isHovering || standIn?.isHovered == true }
+
+    private var agentCardStatus: AgentCardStatus? {
+        if let standIn { standIn.status } else { commands.agentCardStatus }
+    }
+
+    private var previewPart: RafuPreviewPart {
+        switch card.content {
+        case .note: .noteCard
+        case .terminal where board.focusedCardID == card.id: .terminalCard
+        default: .otherCard
         }
+    }
+
+    #if DEBUG
+        /// How many times the cards of a board ran. Only tests read it.
+        static var bodyRuns: [CanvasID: Int] = [:]
+
+        private static func countRun(_ id: CanvasID) {
+            bodyRuns[id, default: 0] += 1
+        }
+    #endif
+
+    var body: some View {
+        #if DEBUG
+            let _ = Self.countRun(board.id)
+        #endif
+        Group {
+            if isWhiteboardItem {
+                whiteboardItem
+            } else {
+                standardCard
+            }
+        }
+        .previewPart(previewPart)
     }
 
     private var standardCard: some View {
@@ -59,27 +101,108 @@ struct CanvasCardShell: View {
         let selected = board.selection.contains(card.id)
         let contentFocused = board.contentIsActive && board.focusedCardID == card.id
         let live = showsLiveFace(face, scale: scale, contentFocused: contentFocused)
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        // The card with the keyboard, else the card that the message field
+        // writes to. The keyboard then stays in the field.
+        let focusLook =
+            board.contentIsActive
+            ? board.focusedCardID : appearance.showsMessageField ? field?.focusCard : nil
+        let palette = CanvasCardPalette.of(theme)
+        let status = agentCardStatus
+        let isFar = status != nil && face == .silhouette && !live
+        // The corners of a far card are ones that a person can see.
+        let radius = CanvasCardMetrics.radius(scale: scale, isFar: isFar)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        // Only then does the card read what the board does.
+        let mayFrost = appearance.unfocused == .realFrost && isTerminal && live
+        let look = CanvasCardLook.resolve(
+            appearance,
+            card: .init(
+                isTerminal: isTerminal, isLive: live, status: status, isFar: isFar,
+                isFocused: focusLook == card.id,
+                isAnotherCardFocused: focusLook != nil && focusLook != card.id,
+                isSelected: selected, isHovering: showsHover,
+                liesOverACard: mayFrost && CanvasCardOverlap.liesOverACard(card, in: board.cards),
+                movement: mayFrost ? motion?.movement ?? .none : .none),
+            reduceTransparency: reduceTransparency, increaseContrast: contrast == .increased)
+        let size = shownRect
+        let bow =
+            look.glass == .bent
+            ? CanvasCardMetrics.bow(width: size.width, height: size.height) : 0
         // Exactly the stored rect, whatever the body asks for: the surface,
         // border, ring and ports must sit where edges are computed.
         return faceContent(
-            face, live: live, scale: scale, selected: selected, contentFocused: contentFocused
+            face, live: live, scale: scale, selected: selected, contentFocused: contentFocused,
+            look: look, palette: palette, bow: bow
         )
         // The face resolves as Solid (ADR 0038): the card is opaque, so each
         // kind (note, file, view, Mermaid, image, web app, terminal) uses its
         // opaque path, and a terminal composites an opaque layer. The shell
         // keeps the window's own surface value.
         .environment(\.rafuWindowSurface, .solid)
+        .environment(\.canvasTerminalOpacity, look.glass.isFrost ? palette.frost.opacity : 1)
         .canvasCardFill()
+        .overlay {
+            // Nothing that is below a click or the text: only light and shade.
+            if isTerminal, live {
+                CanvasCardGlass(
+                    look: look, style: appearance.unfocused, palette: palette, bow: bow,
+                    width: size.width, level: motionLevel)
+            }
+        }
+        .overlay(alignment: .top) {
+            if look.showsStateEdge, let status {
+                CanvasCardStateEdge(status: status, cli: agentCLI, palette: palette, bow: bow)
+            }
+        }
         // Every node kind's one card fill (ADR 0038): opaque in Solid and in
         // Frosted, because a card lies over other cards and any alpha below
         // 1 lets the card below show through. The board stays frosted.
-        .background(windowSurface.fill(theme.palette.elevatedBackground, .boardCard))
-        .clipShape(shape)
-        .background { surface(shape) }
-        .overlay { border(shape, contentFocused: contentFocused) }
-        .overlay { selectionRing(isOn: selected || isConnectionTarget) }
-        .overlay { resizeOverlay(live: live, scale: scale, selected: selected) }
+        // Two cards have it in another place: a bent one in its outline, and
+        // one with Real frost in `CanvasCardFrost`, only where it lies over no
+        // other card.
+        .background {
+            if look.glass != .bent, !look.glass.isFrost {
+                // A terminal and its header are one surface.
+                Color.clear
+                    .background(isTerminal && live ? theme.palette.editorBackground : Color.clear)
+                    .background(windowSurface.fill(theme.palette.elevatedBackground, .boardCard))
+            }
+        }
+        .clipShape(CanvasCardClip(radius: radius, isBent: look.glass == .bent))
+        .background {
+            if look.glass.isFrost {
+                CanvasCardFrost(isMoving: look.glass == .movingFrost, level: motionLevel)
+            } else if look.glass == .bent {
+                surface(CanvasBentOutline(bow: bow), theme.palette.editorBackground)
+            } else {
+                surface(shape, theme.palette.elevatedBackground)
+            }
+        }
+        .background {
+            if appearance.focus != .plain {
+                CanvasCardFocusEffect(
+                    effect: look.focusEffect, cli: agentCLI, palette: palette, level: motionLevel)
+            }
+        }
+        .overlay {
+            CanvasCardBorder(
+                look: look, status: status, cli: agentCLI, palette: palette,
+                increaseContrast: contrast == .increased, strongBorder: theme.palette.borderStrong,
+                radius: radius, unit: isFar ? 1 / max(scale, 0.05) : 1, bow: bow)
+        }
+        .overlay {
+            if appearance.focus == .spotlight {
+                CanvasCardDim(isDimmed: look.isDimmed, level: motionLevel, bow: bow)
+            }
+        }
+        .overlay { selectionRing(isOn: isConnectionTarget, radius: radius, bow: bow) }
+        .overlay {
+            // A bent card has no corners to mark; its border says "selected".
+            // A corner still shows its mark under the pointer.
+            resizeOverlay(
+                live: live, scale: scale,
+                selected: selected && !contentFocused, showsMarks: look.glass != .bent)
+        }
         .overlay { portsOverlay(scale: scale) }
         .onHover { inside in hoverChanged(inside) }
         .onDisappear { disappeared() }
@@ -130,7 +253,7 @@ struct CanvasCardShell: View {
     private var accessibilityValue: String {
         let provenance = CanvasAgentProvenanceStore.shared.record(for: card.id, now: Date())?
             .byline
-        guard let status = commands.agentCardStatus else {
+        guard let status = agentCardStatus else {
             return [headerState, provenance].compactMap(\.self).filter { !$0.isEmpty }
                 .joined(separator: ", ")
         }
@@ -162,29 +285,48 @@ struct CanvasCardShell: View {
 
     @ViewBuilder
     private func faceContent(
-        _ face: CanvasZoomFace, live: Bool, scale: Double, selected: Bool, contentFocused: Bool
+        _ face: CanvasZoomFace, live: Bool, scale: Double, selected: Bool, contentFocused: Bool,
+        look: CanvasCardLook, palette: CanvasCardPalette, bow: CGFloat
     ) -> some View {
         if live {
-            liveFace(scale: scale, selected: selected, contentFocused: contentFocused)
+            liveFace(
+                scale: scale, selected: selected, contentFocused: contentFocused, look: look,
+                palette: palette, bow: bow)
         } else {
             compactFace(face, scale: scale)
         }
     }
 
-    /// The gold ring for a selected card or a valid connection target.
-    private func selectionRing(isOn: Bool) -> some View {
-        RoundedRectangle(cornerRadius: cornerRadius + 2, style: .continuous)
-            .strokeBorder(theme.palette.accent, lineWidth: contrast == .increased ? 2.5 : 1.5)
-            .padding(-2)
-            .opacity(isOn ? 1 : 0)
-            .animation(RafuMotion.selection, value: isOn)
-            .allowsHitTesting(false)
+    private var isTerminal: Bool {
+        if case .terminal = card.content { true } else { false }
+    }
+
+    /// The gold ring for a valid connection target, and for a selected
+    /// whiteboard item, which has no border of its own.
+    private func selectionRing(
+        isOn: Bool, radius: CGFloat = CanvasCardMetrics.radius, bow: CGFloat = 0
+    ) -> some View {
+        let width: CGFloat = contrast == .increased ? 2.5 : 1.5
+        return Group {
+            if bow > 0 {
+                CanvasBentOutline(bow: bow).strokeBorder(theme.palette.accent, lineWidth: width)
+            } else {
+                RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
+                    .strokeBorder(theme.palette.accent, lineWidth: width)
+            }
+        }
+        .padding(-2)
+        .opacity(isOn ? 1 : 0)
+        .animation(RafuMotion.selection, value: isOn)
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder
-    private func resizeOverlay(live: Bool, scale: Double, selected: Bool) -> some View {
+    private func resizeOverlay(live: Bool, scale: Double, selected: Bool, showsMarks: Bool)
+        -> some View
+    {
         if live {
-            resizeZones(scale: scale, selected: selected)
+            resizeZones(scale: scale, selected: selected, showsMarks: showsMarks)
         }
     }
 
@@ -192,12 +334,12 @@ struct CanvasCardShell: View {
     /// zones exist only on the hovered, selected or resizing card, so the
     /// pointer does not hit-test them on every other card of the board.
     @ViewBuilder
-    private func resizeZones(scale: Double, selected: Bool) -> some View {
+    private func resizeZones(scale: Double, selected: Bool, showsMarks: Bool = true) -> some View {
         if !card.content.hasDerivedSize, isHovering || selected || resizeStart != nil {
             let rect = shownRect
             CanvasResizeZones(
                 size: CGSize(width: rect.width, height: rect.height),
-                scale: scale, showsHandles: selected,
+                scale: scale, showsHandles: selected && showsMarks,
                 changed: { edges, value in resizeChanged(edges, value) },
                 ended: { resizeEnded() })
         }
@@ -245,10 +387,14 @@ struct CanvasCardShell: View {
 
     // MARK: Faces
 
-    private func liveFace(scale: Double, selected: Bool, contentFocused: Bool) -> some View {
+    private func liveFace(
+        scale: Double, selected: Bool, contentFocused: Bool, look: CanvasCardLook,
+        palette: CanvasCardPalette, bow: CGFloat
+    ) -> some View {
         VStack(spacing: 0) {
-            header(scale: scale, selected: selected, contentFocused: contentFocused)
-            Rectangle().fill(theme.palette.borderSubtle).frame(height: 1)
+            header(
+                scale: scale, selected: selected, contentFocused: contentFocused, look: look,
+                palette: palette, bow: bow)
             sizedBody
         }
     }
@@ -259,7 +405,7 @@ struct CanvasCardShell: View {
         if let frozen = frozenBodySize {
             let rect = shownRect
             let width = CGFloat(rect.width)
-            let height = max(1, CGFloat(rect.height) - headerHeight - 1)
+            let height = max(1, CGFloat(rect.height) - bodyTop)
             cardBody
                 .frame(width: frozen.width, height: frozen.height)
                 .scaleEffect(
@@ -300,15 +446,15 @@ struct CanvasCardShell: View {
             HStack(spacing: metrics.padding / 2) {
                 kindGlyph(size: metrics.glyph)
                 Text(displayTitle)
-                    .font(.system(size: metrics.titleFont, weight: .semibold))
+                    .font(.rafu(metrics.titleFont, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
             }
-            if let status = commands.agentCardStatus {
+            if let status = agentCardStatus {
                 AgentStatusPill(status: status, elapsed: nil, fontSize: metrics.pillFont)
             } else if let state = headerState {
                 Text(state)
-                    .font(.system(size: metrics.pillFont, weight: .medium))
+                    .font(.rafu(metrics.pillFont, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary).lineLimit(1)
             }
             let line =
@@ -317,36 +463,36 @@ struct CanvasCardShell: View {
                     for: card.content, terminalTitle: terminalReportedTitle)
             if !line.isEmpty {
                 Text(line)
-                    .font(.system(size: metrics.pillFont))
+                    .font(.rafu(metrics.pillFont))
                     .foregroundStyle(theme.palette.textMuted).lineLimit(1)
             }
         }
         .padding(metrics.padding)
     }
 
-    /// A centred glyph, the title under it only when the card is wide enough
-    /// on screen, and an agent's status dot in the top-trailing corner. A
-    /// plain terminal shows no dot.
+    /// A centred glyph, and the title under it when the card is wide enough on
+    /// screen. An agent has its state in place of the title.
+    @ViewBuilder
     private func silhouetteFace(_ metrics: CanvasCompactFaceMetrics, scale: Double) -> some View {
-        let showsTitle = CanvasCompactFaceMetrics.showsTitle(
-            face: .silhouette, onScreenWidth: card.rect.width * scale)
-        let glyph = CanvasCompactFaceMetrics.fittedGlyph(
-            metrics.glyph, cardWidth: card.rect.width, cardHeight: card.rect.height)
-        return ZStack(alignment: .topTrailing) {
+        if let status = agentCardStatus {
+            CanvasFarAgentFace(
+                cli: agentCLI, status: status, palette: .of(theme), title: displayTitle,
+                size: CGSize(width: card.rect.width, height: card.rect.height), scale: scale)
+        } else {
             VStack(spacing: metrics.padding / 2) {
-                kindGlyph(size: glyph)
-                if showsTitle {
+                kindGlyph(
+                    size: CanvasCompactFaceMetrics.fittedGlyph(
+                        metrics.glyph, cardWidth: card.rect.width, cardHeight: card.rect.height))
+                if CanvasCompactFaceMetrics.showsTitle(
+                    face: .silhouette, onScreenWidth: card.rect.width * scale)
+                {
                     Text(displayTitle)
-                        .font(.system(size: metrics.titleFont, weight: .semibold))
+                        .font(.rafu(metrics.titleFont, weight: .semibold))
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if let status = commands.agentCardStatus {
-                AgentStatusDot(status: status, size: metrics.dot)
-                    .padding(metrics.padding / 2)
-            }
         }
     }
 
@@ -355,37 +501,50 @@ struct CanvasCardShell: View {
     /// The vendor mark of the agent CLI a terminal runs, or the card type's
     /// symbol. Vendor SVGs render through `AgentIconView` (SwiftUI only).
     @ViewBuilder
-    private func kindGlyph(size: Double) -> some View {
+    private func kindGlyph(size: Double, tint: Color? = nil) -> some View {
         if let cli = agentCLI {
-            AgentIconView(cli: cli, size: CGFloat(size) + 2)
+            AgentIconView(cli: cli, size: CGFloat(size) + 2, tint: tint)
                 .help(cli.displayName)
                 .accessibilityHidden(true)
         } else {
             Image(systemName: card.content.symbol)
-                .font(.system(size: size, weight: .medium))
+                .font(.rafu(size, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
         }
     }
 
-    private func header(scale: Double, selected: Bool, contentFocused: Bool) -> some View {
-        let showsActions = isHovering || selected || board.focusedCardID == card.id
-        // 12 pt semibold, never below 11 screen points while zoomed out.
+    private func header(
+        scale: Double, selected: Bool, contentFocused: Bool, look: CanvasCardLook,
+        palette: CanvasCardPalette, bow: CGFloat
+    ) -> some View {
+        let isBent = look.glass == .bent
+        let isInUse = showsHover || selected || contentFocused
+        let showsActions =
+            isInUse || board.focusedCardID == card.id || focusedAction != nil
+        // 12.5 pt semibold, never below 11 screen points while zoomed out.
         let titleSize = max(
-            12,
+            12.5,
             CanvasZoomMetrics.minimumTitleScreenPoints / max(scale, CanvasZoomMetrics.minimumScale))
-        let agentStatus = commands.agentCardStatus
-        return HStack(spacing: 7) {
-            kindGlyph(size: 12)
-                .frame(width: 16, height: 16)
+        let agentStatus = agentCardStatus
+        let isBold = agentStatus?.readsTitleBold == true || agentStatus?.needsUser == true
+        return HStack(spacing: 8) {
+            kindGlyph(size: 13, tint: palette.agent(agentCLI))
+                .frame(width: 15, height: 15)
+                .background {
+                    if look.showsStateEdge, agentCLI != nil {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(palette.agent(agentCLI).opacity(0.16))
+                            .padding(-2.5)
+                    }
+                }
             if board.renamingCardID == card.id {
                 CanvasCardRenameField(
                     card: card, board: board, session: session, fontSize: titleSize,
                     shownTitle: terminalPane == nil ? nil : displayTitle)
             } else {
                 Text(displayTitle)
-                    .font(.system(size: titleSize, weight: .semibold))
-                    .fontWeight(agentStatus?.readsTitleBold == true ? .bold : nil)
+                    .font(.rafu(titleSize, weight: isBold ? .bold : .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .onGeometryChange(for: CGRect.self) {
@@ -394,60 +553,98 @@ struct CanvasCardShell: View {
                         titleFrame = $0
                     }
             }
+            if isDirtyFile { CanvasModifiedDot().padding(.leading, -5) }
+            modelText(scale: scale, isInUse: isInUse)
             if let provenance = CanvasAgentProvenanceStore.shared.record(
                 for: card.id, now: Date())
             {
                 CanvasAgentProvenanceBadge(record: provenance)
             }
-            if let fullAccess = CanvasFullAccessBadge.badge(for: card) {
-                CanvasHeaderBadge(text: fullAccess.text, symbol: fullAccess.symbol)
-                    .help(fullAccess.help)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(fullAccess.accessibilityLabel)
-            }
-            if case .terminal = card.content {
-                agentProfileBadge(scale: scale)
-                CanvasAntigravityMessagesBadge(commands: commands)
-            }
-            if let agentStatus {
-                AgentStatusPill(
-                    status: agentStatus, elapsed: agentElapsedLabel(for: agentStatus, scale: scale))
-            } else if let state = headerState {
-                if case .note = card.content, state != "Editing" {
-                    CanvasHeaderBadge(text: state)
-                } else {
-                    Text(state)
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.palette.textSecondary)
-                        .lineLimit(1)
-                        .monospacedDigit()
-                        .layoutPriority(-1)
-                }
-            }
-            if isDirtyFile { CanvasHeaderBadge(text: "Modified") }
             if let model = commands.noteModel, model.isEditing {
                 CanvasNoteFormatBar(
                     model: model, availableWidth: CGFloat(card.rect.width), showsEditingLabel: false
                 )
             } else {
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
             }
-            if case .terminal = card.content {
+            if let fullAccess = CanvasFullAccessBadge.badge(for: card) {
+                // Words: it is a safety notice.
+                CanvasHeaderBadge(text: fullAccess.text, symbol: fullAccess.symbol)
+                    .help(fullAccess.help)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(fullAccess.accessibilityLabel)
+            }
+            if standIn == nil, isTerminal {
+                agentProfileBadge(scale: scale)
                 CanvasHeaderUsageMark(
                     card: card, session: session, board: board, showsReturnToBoard: contentFocused)
+                CanvasWaitingMessagesButton(commands: commands)
             }
-            if contentFocused {
-                CanvasReturnToBoardButton { returnToBoard() }
+            if let agentStatus {
+                CanvasCardStatePill(
+                    status: agentStatus, elapsed: agentElapsedLabel(for: agentStatus, scale: scale),
+                    look: look, palette: palette
+                )
+                .layoutPriority(1)
+            } else {
+                stateMark
             }
-            actionCluster(visible: showsActions)
+            actionCluster(visible: showsActions, contentFocused: contentFocused)
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 6)
-        .frame(height: headerHeight)
-        .background(contentFocused ? theme.palette.accent.opacity(0.06) : Color.clear)
+        // A bent header is 3 pt lower and narrower, so that its curve cuts
+        // nothing. The body stays where it is.
+        .padding(.leading, isBent ? CanvasCardMetrics.bentHeaderLeading : 12)
+        .padding(.trailing, isBent ? 12 : 6)
+        .frame(height: CanvasCardMetrics.headerHeight)
+        .frame(height: bodyTop, alignment: isBent ? .bottom : .top)
+        .background {
+            if isTerminal {
+                CanvasCardHeaderFill(
+                    look: look, status: agentStatus, palette: palette, level: motionLevel,
+                    bow: bow, width: card.rect.width)
+            }
+        }
         .contentShape(.rect)
         .gesture(headerGesture)
         .contextMenu { CanvasCardMenuContent(card: card, board: board, session: session) }
+    }
+
+    /// The model and the effort of the agent. It gives way before the title.
+    @ViewBuilder
+    private func modelText(scale: Double, isInUse: Bool) -> some View {
+        let text = CanvasCardMetrics.modelText(
+            width: card.rect.width, scale: scale, isActive: isInUse)
+        if isTerminal, text != .absent, agentCLI != nil {
+            CanvasCardModelText(
+                card: card, board: board,
+                controller: standIn == nil
+                    ? terminalPane.flatMap { session.terminal.terminalController(for: $0.id) }
+                    : nil,
+                session: session, standIn: standIn?.settings, isShown: text == .shown
+            )
+            .layoutPriority(-1)
+        }
+    }
+
+    /// The state of a card with no agent: a glyph for a shell, else the word.
+    @ViewBuilder private var stateMark: some View {
+        if let pane = terminalPane {
+            let code = session.terminal.terminalController(for: pane.id)?.shellExitCode
+            if let mark = CanvasShellStateMark.Mark.resolve(status: pane.status, exitCode: code) {
+                CanvasShellStateMark(word: headerState ?? "", mark: mark)
+            }
+        } else if !isTerminal, let state = headerState {
+            if case .note = card.content, state != "Editing" {
+                CanvasHeaderBadge(text: state)
+            } else {
+                Text(state)
+                    .font(.rafu(11))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .lineLimit(1)
+                    .monospacedDigit()
+                    .layoutPriority(-1)
+            }
+        }
     }
 
     /// The agent profile badge, when the node uses a profile or a change
@@ -465,61 +662,71 @@ struct CanvasCardShell: View {
                 runningKind: profiles.runningKind(of: card, in: session))
         {
             CanvasAgentProfileBadgeButton(
-                badge: badge, fit: fit, card: card, board: board, session: session)
+                badge: badge, fit: .markOnly, card: card, board: board, session: session)
         }
     }
 
-    private func actionCluster(visible: Bool) -> some View {
-        HStack(spacing: 2) {
-            headerButton(
-                title: "Zoom to Card", symbol: "arrow.up.left.and.arrow.down.right"
-            ) { commands.zoomToCard() }
-            if let primary = commands.primary {
-                headerButton(title: primary.title, symbol: primary.symbol, action: primary.perform)
+    /// The actions show with the pointer, the selection or the keyboard. Their
+    /// place stays, so that nothing moves; a narrow card gives it to the title.
+    @ViewBuilder
+    private func actionCluster(visible: Bool, contentFocused: Bool) -> some View {
+        if visible || card.rect.width >= 300 {
+            HStack(spacing: 0) {
+                if contentFocused {
+                    CanvasReturnToBoardButton { returnToBoard() }
+                        .focused($focusedAction, equals: .leave)
+                }
+                if !isTerminal, let primary = commands.primary {
+                    headerButton(
+                        title: primary.title, symbol: primary.symbol, action: primary.perform
+                    )
+                    .focused($focusedAction, equals: .primary)
+                }
+                headerButton(
+                    title: "Zoom to Card", symbol: "arrow.up.left.and.arrow.down.right"
+                ) { commands.zoomToCard() }
+                .focused($focusedAction, equals: .zoom)
+                Menu {
+                    CanvasCardMenuContent(card: card, board: board, session: session)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.rafu(12, weight: .medium), scale: typeScale)
+                        .foregroundStyle(theme.palette.textSecondary)
+                        .frame(width: 24, height: 24)
+                }
+                .menuStyle(.borderlessButton)
+                .tint(theme.palette.textSecondary)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .focused($focusedAction, equals: .menu)
+                .help("More actions")
+                .accessibilityLabel("\(card.title) actions")
             }
-            Menu {
-                CanvasCardMenuContent(card: card, board: board, session: session)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(theme.palette.textSecondary)
-                    .frame(width: 24, height: 24)
-            }
-            .menuStyle(.borderlessButton)
-            .tint(theme.palette.textSecondary)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("\(card.title) actions")
-            .accessibilityLabel("\(card.title) actions")
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
         }
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible)
     }
 
     private func headerButton(title: String, symbol: String, action: @escaping () -> Void)
         -> some View
     {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-        }
-        .buttonStyle(RafuIconButtonStyle(size: 24, iconSize: 13))
-        .help(title)
-        .accessibilityLabel(title)
+        RafuIconButton(
+            title, icon: .system(symbol), tooltip: title, size: 22, iconSize: 12, action: action)
     }
 
     // MARK: Surface
 
-    private func surface(_ shape: RoundedRectangle) -> some View {
+    private func surface(_ shape: some Shape, _ color: Color) -> some View {
         let dark = theme.isDark
         // Two quiet layers: a contact hairline and a soft ambient shadow.
         let rest: [(Double, CGFloat, CGFloat)] =
-            dark ? [(0.26, 1, 0.5), (0.16, 8, 4)] : [(0.06, 1, 0.5), (0.06, 8, 4)]
+            dark ? [(0.24, 1, 0.5), (0.22, 8, 6)] : [(0.07, 1, 0.5), (0.08, 8, 6)]
         // While lifted, one blurred shadow: the contact hairline drops to a
         // clear, unblurred no-op, so a drag pays for one blur pass, not two.
         let dragged: [(Double, CGFloat, CGFloat)] =
             dark ? [(0, 0, 0), (0.30, 14, 10)] : [(0, 0, 0), (0.14, 14, 10)]
         let values = isLifted ? dragged : rest
-        return shape.fill(theme.palette.elevatedBackground)
+        return shape.fill(color)
             .shadow(color: Color.black.opacity(values[0].0), radius: values[0].1, y: values[0].2)
             .shadow(color: Color.black.opacity(values[1].0), radius: values[1].1, y: values[1].2)
             .animation(
@@ -527,26 +734,23 @@ struct CanvasCardShell: View {
                 value: isLifted)
     }
 
-    private func border(_ shape: RoundedRectangle, contentFocused: Bool) -> some View {
-        ZStack {
-            shape.strokeBorder(
-                contrast == .increased
-                    ? theme.palette.borderStrong
-                    : (isHovering
-                        ? theme.palette.borderStrong.opacity(0.5) : theme.palette.borderSubtle),
-                lineWidth: 1)
-            if contentFocused {
-                shape.strokeBorder(
-                    theme.palette.accent, lineWidth: contrast == .increased ? 2.5 : 1.5)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
     // MARK: Card body
 
-    @ViewBuilder private var cardBody: some View {
-        if case .terminal = card.content {
+    /// The space is the same with and without the keyboard. It has the size of
+    /// the stored rect, thus a resize changes the text grid one time, at its end.
+    private var cardBody: some View {
+        cardContent
+            .padding(
+                .bottom,
+                isTerminal && appearance.unfocused == .bentScreen
+                    ? CanvasCardMetrics.bentBodyInset(
+                        width: card.rect.width, height: card.rect.height) : 0)
+    }
+
+    @ViewBuilder private var cardContent: some View {
+        if let standIn {
+            standIn.content
+        } else if case .terminal = card.content {
             CanvasTerminalCard(card: card, board: board, session: session)
         } else if case .web = card.content {
             CanvasWebCard(card: card, board: board, session: session)
@@ -599,6 +803,11 @@ struct CanvasCardShell: View {
                 storedName: card.title, paneUserName: terminalPane?.explicitUserName?.rawValue,
                 agentTitle: agentTitle)
         }
+        if case .web(let destination) = card.content {
+            return CanvasCardPresentation.webTitle(
+                cardTitle: card.title, destination: destination,
+                pageTitle: session.canvasResources[board.id]?.web(for: card)?.pageTitle)
+        }
         return CanvasCardPresentation.displayTitle(title: card.title, content: card.content)
     }
 
@@ -617,9 +826,16 @@ struct CanvasCardShell: View {
     /// The agent CLI this terminal runs: a direct agent terminal names its
     /// provider; a live shell asks its controller (the Rafu-launched provider,
     /// else detection from the terminal title).
+    /// A stopped card keeps the mark of the agent that its start button names.
     private var agentCLI: ConductorCLIID? {
-        guard let pane = terminalPane else { return nil }
-        if case .directAgentTerminal(let provider) = pane.runtimeKind { return provider }
+        if let standIn { return standIn.cli }
+        guard isTerminal else { return nil }
+        if case .directAgentTerminal(let provider)? = terminalPane?.runtimeKind { return provider }
+        guard let pane = terminalPane, pane.status != .stopped else {
+            return card.startedBy?.cli
+                ?? CanvasAgentResumes.current.lastProgram(board: board.id, card: card.id)?
+                .hookProvider.cli
+        }
         guard pane.status == .live,
             let controller = session.terminal.terminalController(for: pane.id)
         else { return nil }
@@ -650,9 +866,9 @@ struct CanvasCardShell: View {
     /// `minimumAgentElapsedWidth` — the suffix collapses before the title
     /// has to truncate.
     private func agentElapsedLabel(for status: AgentCardStatus, scale: Double) -> String? {
-        guard let date = commands.agentCardStatusDate,
-            card.rect.width * scale >= Self.minimumAgentElapsedWidth
-        else { return nil }
+        guard card.rect.width * scale >= Self.minimumAgentElapsedWidth else { return nil }
+        if let standIn { return standIn.elapsed }
+        guard let date = commands.agentCardStatusDate else { return nil }
         return AgentCardElapsed.label(since: date, now: AgentActivityStore.shared.now)
     }
 
@@ -858,7 +1074,7 @@ struct CanvasCardShell: View {
             case .terminal, .web:
                 frozenBodySize = CGSize(
                     width: CGFloat(card.rect.width),
-                    height: CGFloat(card.rect.height) - headerHeight - 1)
+                    height: CGFloat(card.rect.height) - bodyTop)
             default: break
             }
         }

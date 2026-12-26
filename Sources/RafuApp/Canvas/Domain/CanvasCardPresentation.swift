@@ -16,12 +16,22 @@ nonisolated enum CanvasCardPresentation {
 
     /// A web card made from the default title shows `host:port`.
     static func displayTitle(title: String, content: CanvasCardContent) -> String {
-        guard case .web(let destination) = content, title == destination.address,
-            let url = destination.url, let host = url.host(percentEncoded: false)
-        else { return title }
-        let name = host.contains(":") ? "[\(host)]" : host
-        if let port = url.port { return "\(name):\(port)" }
-        return name
+        guard case .web(let destination) = content, title == destination.address else {
+            return title
+        }
+        return destination.siteLabel
+    }
+
+    /// The name of a web card. A name that the user or an agent gave wins; else
+    /// the title of the loaded page, else the site. The page title is never
+    /// saved and never given to an agent.
+    static func webTitle(
+        cardTitle: String, destination: CanvasWebDestination, pageTitle: String?
+    ) -> String {
+        guard destination.isAutomaticTitle(cardTitle) else { return cardTitle }
+        let words = (pageTitle ?? "").split(whereSeparator: \.isWhitespace)
+        let title = String(words.joined(separator: " ").prefix(80))
+        return title.isEmpty ? destination.siteLabel : title
     }
 
     static func shellName(_ shell: TerminalPaneShellChoice) -> String {

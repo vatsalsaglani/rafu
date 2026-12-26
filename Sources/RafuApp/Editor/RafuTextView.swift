@@ -1019,7 +1019,7 @@ final class RafuTextView: NSTextView {
         overlay.update(
             caretRects: rects,
             color: insertionPointColor,
-            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            reduceMotion: RafuMotionLevel.isReduced
         )
     }
 
@@ -1079,13 +1079,13 @@ final class RafuTextView: NSTextView {
 
         let popover = NSPopover()
         popover.behavior = .semitransient
-        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        popover.animates = !RafuMotionLevel.isReduced
         let tooltip = EditorHoverTooltipView(
             info: info, theme: hoverTheme ?? RafuThemeCatalog.indigo
         ) { [weak self] in
             self?.goToDeclarationFromHover(at: offset)
         }
-        let hostingController = NSHostingController(rootView: tooltip)
+        let hostingController = NSHostingController(rootView: tooltip.rafuTypeScope())
         // Track the SwiftUI view's ideal size so the popover sizes itself to
         // content (small for a short signature, capped by the tooltip's own
         // scroll-when-long layout for a long one) instead of inflating to
@@ -1150,7 +1150,7 @@ final class RafuTextView: NSTextView {
 
         let popover = NSPopover()
         popover.behavior = .transient
-        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        popover.animates = !RafuMotionLevel.isReduced
         hostingController.sizingOptions = [.preferredContentSize]
         popover.contentViewController = hostingController
         popover.show(relativeTo: anchorRect, of: self, preferredEdge: .maxY)
@@ -1336,7 +1336,7 @@ final class RafuTextView: NSTextView {
         let hasMore = ghost.contains("\n")
         let label = (firstLine + (hasMore ? " ⋯" : "")) as NSString
         let ghostFont =
-            font ?? .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            font ?? .rafuMonospaced(ofSize: NSFont.systemFontSize, weight: .regular)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: ghostFont, .foregroundColor: color,
         ]
@@ -1374,10 +1374,10 @@ final class RafuTextView: NSTextView {
         else { return }
 
         let baseFont =
-            font ?? .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            font ?? .rafuMonospaced(ofSize: NSFont.systemFontSize, weight: .regular)
         let annotationFont =
             NSFont(descriptor: baseFont.fontDescriptor, size: baseFont.pointSize * 0.85)
-            ?? .monospacedSystemFont(ofSize: baseFont.pointSize * 0.85, weight: .regular)
+            ?? .rafuMonospaced(ofSize: baseFont.pointSize * 0.85, weight: .regular)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: annotationFont, .foregroundColor: inlineBlameColor,
         ]
@@ -1408,10 +1408,10 @@ final class RafuTextView: NSTextView {
         let charRange = viewport.characterRange
 
         let baseFont =
-            font ?? .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            font ?? .rafuMonospaced(ofSize: NSFont.systemFontSize, weight: .regular)
         let annotationFont =
             NSFont(descriptor: baseFont.fontDescriptor, size: baseFont.pointSize * 0.85)
-            ?? .monospacedSystemFont(ofSize: baseFont.pointSize * 0.85, weight: .regular)
+            ?? .rafuMonospaced(ofSize: baseFont.pointSize * 0.85, weight: .regular)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: annotationFont, .foregroundColor: fileBlameColor,
         ]

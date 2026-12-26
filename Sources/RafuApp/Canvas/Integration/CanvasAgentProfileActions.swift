@@ -85,6 +85,7 @@ extension CanvasAgentProfiles {
             board.showNotice(Self.fullBoardNotice)
             return nil
         }
+        recordUserStart(kind.cli, card: card, board: board)
         assignments.setNodeChoice(
             profile.map { .profile($0.id) } ?? .default, board: board.id, card: card, kind: kind)
         _ = board.queueTerminalLine(kind.rawValue, for: card)
@@ -116,10 +117,25 @@ extension CanvasAgentProfiles {
             board.showNotice(Self.fullBoardNotice)
             return nil
         }
+        recordUserStart(cli, card: card, board: board)
         _ = board.queueTerminalLine(
             line, for: card, startsAntigravity: CanvasAgentStartLine.startsAntigravity(cli))
         session.startCanvasTerminalCard(card, on: board.id)
         return card
+    }
+
+    /// Records the user as the one who added the node, and gives the node the
+    /// name of its program, so that its `@name` is not `@terminal`. Part of the
+    /// add, so it makes no undo step of its own.
+    private func recordUserStart(
+        _ cli: ConductorCLIID, card: CanvasCardID, board: CanvasBoardState
+    ) {
+        board.refreshResources { document in
+            guard let index = document.cards.firstIndex(where: { $0.id == card }) else { return }
+            document.cards[index].startedBy = .user(cli)
+            document.cards[index].title = cli.displayName
+        }
+        board.requestSave?()
     }
 
     /// Starts one catalogue entry; a disabled entry starts nothing.

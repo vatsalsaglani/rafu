@@ -19,10 +19,10 @@ struct AgentSetupUpdateCard: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(AgentSetupUpdatePolicy.cardTitle)
-                    .font(.callout.weight(.semibold))
+                    .font(.rafu(.callout).weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Text(AgentSetupUpdatePolicy.cardMessage)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -32,7 +32,7 @@ struct AgentSetupUpdateCard: View {
                         .frame(width: 16, height: 16)
                         .accessibilityHidden(true)
                     Text(line.text)
-                        .font(.callout)
+                        .font(.rafu(.callout))
                         .lineLimit(2)
                         .truncationMode(.tail)
                     Spacer(minLength: RafuMetrics.space1)
@@ -83,7 +83,7 @@ struct AgentSetupUpdatePopup: View {
         VStack(alignment: .leading, spacing: 0) {
             RafuPopupHeader(symbol: "arrow.triangle.2.circlepath", title: title)
             Text(message)
-                .font(.system(size: 13))
+                .font(.rafu(13))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

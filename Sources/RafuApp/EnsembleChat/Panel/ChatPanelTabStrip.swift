@@ -1,0 +1,257 @@
+import SwiftUI
+
+/// What one tab of the panel shows.
+struct ChatPanelTabLabel: Equatable {
+    let title: String
+    let symbol: String
+    /// Set for a web card: the mark of its site takes the place of the symbol.
+    var site: CanvasWebSiteMark?
+    /// "127.0.0.1:8777", for the tooltip, when the title does not say it.
+    var detail: String?
+    var isAsleep = false
+
+    var hasSiteMark: Bool { site.map { $0 != .none } ?? false }
+
+    /// The tooltip and the VoiceOver name.
+    var spoken: String {
+        [title, detail, isAsleep ? "Sleeping" : nil].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+/// The top row of the panel: the tabs, then Add, full size and Close. The open
+/// tab always shows its name. The others do while there is space; the web tabs
+/// lose theirs first, because a site has its own mark. In a narrow panel the
+/// tabs scroll, and a menu lists all of them by name.
+struct ChatPanelTabStrip: View {
+    /// More tabs than this never fit with their names.
+    private static let namedTabs = 12
+
+    private enum Names { case all, unmarked, openOnly }
+
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
+    let board: CanvasBoardState
+    let selection: ChatPanelSelection
+    let item: ChatPanelItem
+    let items: [ChatPanelItem]
+    let label: (ChatPanelItem) -> ChatPanelTabLabel
+    var isFocused: FocusState<Bool>.Binding
+    let choose: (ChatPanelItem) -> Void
+    let add: (CanvasAddKind) -> Void
+    /// Return on the focused strip gives the keyboard to the open card.
+    let enterContent: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            tabs
+            addMenu
+            iconButton(
+                selection.isFullSize ? "Side Panel Size" : "Full Size",
+                symbol: selection.isFullSize
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right"
+            ) { selection.isFullSize.toggle() }
+            iconButton("Close Side Panel", symbol: "xmark") {
+                selection.isFullSize = false
+                selection.item = nil
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 38)
+        .background(
+            LinearGradient(
+                colors: [
+                    theme.palette.accent.opacity(style.isFlat ? 0 : ChatStyle.washFill),
+                    theme.palette.accent.opacity(0),
+                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+        )
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(
+                    style.line(
+                        style.isFlat
+                            ? theme.palette.borderStrong : theme.palette.accent.opacity(0.5),
+                        theme.palette.borderSubtle)
+                )
+                .frame(height: style.lineWidth)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var tabs: some View {
+        let labels = items.map { (item: $0, label: label($0)) }
+        return ViewThatFits(in: .horizontal) {
+            if items.count <= Self.namedTabs {
+                row(labels, names: .all)
+                row(labels, names: .unmarked)
+            }
+            HStack(spacing: 2) {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) { row(labels, names: .openOnly) }
+                        .scrollIndicators(.never)
+                        .onChange(of: item, initial: true) { _, item in proxy.scrollTo(item) }
+                }
+                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity)
+                allTabsMenu(labels)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .focusable()
+        .focusEffectDisabled()
+        .focused(isFocused)
+        .onKeyPress(.leftArrow) { move(forward: false) }
+        .onKeyPress(.rightArrow) { move(forward: true) }
+        .onKeyPress(.return) {
+            enterContent()
+            return .handled
+        }
+        .overlay {
+            if isFocused.wrappedValue {
+                RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
+                    .strokeBorder(theme.palette.focusRing, lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Side panel tabs")
+    }
+
+    private func row(
+        _ labels: [(item: ChatPanelItem, label: ChatPanelTabLabel)], names: Names
+    ) -> some View {
+        HStack(spacing: 3) {
+            ForEach(labels, id: \.item) { tab in
+                ChatPanelTab(
+                    label: tab.label, isOpen: tab.item == item,
+                    // The links have an icon that no other tab has.
+                    showsName: tab.item != .links
+                        && (names == .all || names == .unmarked && !tab.label.hasSiteMark)
+                ) { choose(tab.item) }
+                .id(tab.item)
+            }
+        }
+        .padding(.vertical, 5)
+    }
+
+    private func allTabsMenu(_ labels: [(item: ChatPanelItem, label: ChatPanelTabLabel)])
+        -> some View
+    {
+        Menu {
+            ForEach(labels, id: \.item) { tab in
+                Toggle(
+                    isOn: Binding(get: { tab.item == item }, set: { _ in choose(tab.item) })
+                ) {
+                    Label(
+                        tab.label.spoken,
+                        systemImage: tab.label.isAsleep ? "moon.zzz" : tab.label.symbol)
+                }
+            }
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.rafu(11, weight: .medium))
+                .foregroundStyle(theme.palette.textSecondary)
+                .frame(width: 24, height: 26)
+                .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        // `RafuIconButtonStyle` would draw a second focus ring here: inside a
+        // focused `.focusable()` container each button reads as focused.
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("All Tabs")
+        .accessibilityLabel("All tabs")
+    }
+
+    /// The arrow keys change the tab at once and wake no page.
+    private func move(forward: Bool) -> KeyPress.Result {
+        if let next = ChatPanelTabs.neighbour(of: item, in: items, forward: forward) {
+            selection.item = next
+        }
+        return .handled
+    }
+
+    private var addMenu: some View {
+        Menu {
+            ForEach(ChatPanelAddWatch.kinds) { kind in
+                Button(kind.title, systemImage: kind.symbol) { add(kind) }
+            }
+        } label: {
+            Image(systemName: "plus")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(RafuIconButtonStyle(size: 26, iconSize: 12))
+        .fixedSize()
+        .disabled(board.cards.count >= CanvasLimits.cards)
+        .help("Add a Card")
+        .accessibilityLabel("Add a card")
+    }
+
+    private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void)
+        -> some View
+    {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(RafuIconButtonStyle(size: 26, iconSize: 12))
+            .help(title)
+            .accessibilityLabel(title)
+    }
+}
+
+private struct ChatPanelTab: View {
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
+    let label: ChatPanelTabLabel
+    let isOpen: Bool
+    let showsName: Bool
+    let open: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
+        Button(action: open) {
+            HStack(spacing: 6) {
+                if let site = label.site, label.hasSiteMark {
+                    CanvasWebSiteTile(mark: site)
+                } else {
+                    Image(systemName: label.symbol).font(.rafu(12))
+                }
+                if label.isAsleep {
+                    Image(systemName: "moon.zzz").font(.rafu(9))
+                        .foregroundStyle(theme.palette.textSecondary)
+                }
+                if isOpen || showsName {
+                    Text(label.title)
+                        .font(.rafu(12, weight: isOpen ? .semibold : .regular))
+                        .lineLimit(1)
+                        .frame(maxWidth: isOpen ? 150 : 96, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            .foregroundStyle(isOpen ? theme.palette.textPrimary : theme.palette.textSecondary)
+            .padding(.horizontal, 7)
+            .frame(minWidth: 28)
+            .frame(height: 28)
+            .background(shape.fill(fill))
+            .overlay {
+                if isOpen {
+                    shape.strokeBorder(
+                        style.line(theme.palette.accent, theme.palette.borderStrong),
+                        lineWidth: style.lineWidth)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .chatMotion(isHovering ? RafuMotion.hoverIn : RafuMotion.hoverOut, on: isHovering)
+        .help(label.spoken)
+        .accessibilityLabel(label.spoken)
+        .accessibilityAddTraits(isOpen ? .isSelected : [])
+    }
+
+    private var fill: Color {
+        if isOpen { return style.fill(theme.palette.accent, ChatStyle.markFill) }
+        return isHovering ? theme.palette.hover : .clear
+    }
+}

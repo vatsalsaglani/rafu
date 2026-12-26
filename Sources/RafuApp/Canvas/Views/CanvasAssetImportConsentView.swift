@@ -47,12 +47,12 @@ struct CanvasAssetImportConsentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(request.title)
-                .font(.headline)
+                .font(.rafu(.headline))
                 .fixedSize(horizontal: false, vertical: true)
             Text(
                 request.imageCount == 1
-                    ? "The image comes from outside this workspace. The copy becomes part of this workspace, and the card shows the copy."
-                    : "The images come from outside this workspace. The copies become part of this workspace, and the cards show the copies."
+                    ? "The image comes from outside this workspace. The copy becomes part of this workspace, and the \(request.note == nil ? "card" : "note") shows the copy."
+                    : "The images come from outside this workspace. The copies become part of this workspace, and the \(request.note == nil ? "cards show" : "note shows") the copies."
             )
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

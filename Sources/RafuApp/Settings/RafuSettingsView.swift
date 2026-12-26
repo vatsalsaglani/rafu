@@ -54,7 +54,13 @@ struct RafuSettingsView: View {
     @ViewBuilder
     private func paneHost(_ candidate: SettingsPane) -> some View {
         if visitedPanes.contains(candidate) {
-            form(for: candidate)
+            if candidate == .appearance {
+                CustomizePage(
+                    settings: .shared, preview: CustomizeLivePreview.self,
+                    isShown: pane == .appearance)
+            } else {
+                form(for: candidate)
+            }
         } else {
             Color.clear
         }
@@ -67,8 +73,8 @@ struct RafuSettingsView: View {
             case .general:
                 generalSections
             case .appearance:
-                ThemeSettingsSection()
-                AIThemeGeneratorSection()
+                // `CustomizePage` has its own form.
+                EmptyView()
             case .ai:
                 AIProviderSettingsSection()
             case .voice:
@@ -104,8 +110,8 @@ struct RafuSettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(RafuBuildInformation.appName)
-                            .font(.title2.weight(.semibold))
-                        Text("રફૂ").font(.title3).foregroundStyle(.secondary)
+                            .font(.rafu(.title2).weight(.semibold))
+                        Text("રફૂ").font(.rafu(.title3)).foregroundStyle(.secondary)
                     }
                     Text("Focused repository mending, native to macOS.")
                         .foregroundStyle(.secondary)

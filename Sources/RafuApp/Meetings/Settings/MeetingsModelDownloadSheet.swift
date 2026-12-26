@@ -20,11 +20,11 @@ struct MeetingsModelDownloadSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Choose a speech model").font(.title3.weight(.semibold))
+            Text("Choose a speech model").font(.rafu(.title3).weight(.semibold))
             Text(
                 "Rafu writes the text on this Mac. Apple speech is used until a model is installed."
             )
-            .font(.callout).foregroundStyle(.secondary)
+            .font(.rafu(.callout)).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
                 RafuChip(text: "Recommended")

@@ -16,7 +16,7 @@
    A rectangle cut with a mask does not. Rule for this code: a gradient is
    always a rectangle plus a mask, and a path always has one flat colour. The
    first bent version broke the rule and a board with twelve terminals used 260
-   to 290 MB.
+   to 290 MB more memory than with Flat cards.
 2. **The live terminal has no mask.** A curve as a mask over the terminal is a
    mask pass on every frame. The terminal ends above the curve instead
    (`CanvasCardMetrics.bentBodyInset`), and `CanvasCardClip` gives a bent card
@@ -40,9 +40,10 @@ Item 4 is a visible seam at the bottom of every frosted terminal.
 
 ## Reproduction or evidence
 
-- The 260 to 290 MB figure is from the first bent version with twelve terminal
-  cards, before the gradient rule. The measurement after the rule is not
-  recorded here.
+- The 260 to 290 MB more is from the first bent version with twelve terminal
+  cards, before the gradient rule. With the rule, a test counts the bitmaps with
+  6 and 12 terminals at 50, 100 and 200 %: no style adds one compared to Flat.
+  The memory of the merged version is not measured yet.
 - The darker band: `CanvasCardBoardTests.frostPaint`.
 - Items 1 to 4 are stated in the source comments of the files above.
 

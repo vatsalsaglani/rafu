@@ -154,7 +154,7 @@ struct CanvasDiagramEdgeLabel: View {
     var body: some View {
         CanvasEdgeLabelWidthLayout(maximumWidth: CGFloat(maximumWidth)) {
             Text(text)
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -197,7 +197,7 @@ struct CanvasDiagramStaticCard: View {
             }
         case .web(let destination):
             CanvasDiagramStaticChrome(card: card) {
-                CanvasDiagramSummaryText(text: destination.address, lines: 2)
+                CanvasDiagramSummaryText(text: destination.sharedAddress, lines: 2)
             }
         case .mermaid:
             CanvasDiagramStaticChrome(card: card) {
@@ -230,10 +230,10 @@ struct CanvasDiagramStaticChrome<Content: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: card.content.symbol)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary)
                 Text(card.title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.rafu(12, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -257,7 +257,7 @@ struct CanvasDiagramSummaryText: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12))
+            .font(.rafu(12))
             .foregroundStyle(theme.palette.textSecondary)
             .lineLimit(lines)
             .padding(12)
@@ -280,7 +280,7 @@ struct CanvasDiagramStaticImage: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Image(systemName: "photo")
-                .font(.system(size: 28))
+                .font(.rafu(28))
                 .foregroundStyle(theme.palette.textMuted)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

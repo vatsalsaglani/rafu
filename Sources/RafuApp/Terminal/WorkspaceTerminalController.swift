@@ -1684,26 +1684,41 @@ final class WorkspaceTerminalController: Identifiable {
     func applyTheme(
         _ theme: RafuTheme, backgroundAlpha: Double = 1, to view: LocalProcessTerminalView
     ) {
-        let signature =
-            "\(theme.name)|\(theme.editor.background)|\(theme.editorFontSize)|\(backgroundAlpha)"
+        let style = "\(theme.name)|\(theme.editor.background)|\(theme.terminalFontSize)"
+        let signature = "\(style)|\(backgroundAlpha)"
         guard signature != appliedStyleSignature else { return }
+        // A card with Real frost changes only the alpha when it gets or loses
+        // the keyboard. The font and the palette stay: a write of the font can
+        // clear the selection of the drag that gave the card the keyboard, and
+        // a write of the palette drops the colours that a program set. Its
+        // background colour stays too.
+        let changesOnlyAlpha = appliedStyleSignature.hasPrefix(style + "|")
         appliedStyleSignature = signature
-        let background = NSColor(rafuHex: theme.editor.background)
+        let background =
+            changesOnlyAlpha
+            ? view.nativeBackgroundColor.withAlphaComponent(1)
+            : NSColor(rafuHex: theme.editor.background)
         let nativeBackground = Self.terminalBackground(background, alpha: backgroundAlpha)
         view.nativeBackgroundColor = nativeBackground
-        view.nativeForegroundColor = NSColor(rafuHex: theme.editor.foreground)
-        view.caretColor = NSColor(rafuHex: theme.editor.cursor)
-        view.font = Self.terminalFont(for: theme)
-        view.installColors(Self.ansiPalette(for: theme))
-        // After the font: the margin strip depends on the cell height.
+        if !changesOnlyAlpha {
+            view.nativeForegroundColor = NSColor(rafuHex: theme.editor.foreground)
+            view.caretColor = NSColor(rafuHex: theme.editor.cursor)
+            let font = Self.terminalFont(for: theme)
+            if let view = view as? RafuTerminalView {
+                view.changeFont(to: font)
+            } else if view.font != font {
+                view.font = font
+            }
+            view.installColors(Self.ansiPalette(for: theme))
+        }
+        // SwiftTerm paints the strip below the last row itself. A second paint
+        // there makes a darker band (`CanvasCardBoardTests.frostPaint`).
         if backgroundAlpha < 1 {
             view.layer?.backgroundColor = NSColor.clear.cgColor
-            (view as? RafuTerminalView)?.setMarginFill(nativeBackground)
         } else if let layer = view.layer, layer.backgroundColor?.alpha == 0 {
             // Back from frosted: an opaque layer colour again (the theme's,
             // not the system colour SwiftTerm first set).
             layer.backgroundColor = background.cgColor
-            (view as? RafuTerminalView)?.setMarginFill(nil)
         }
         view.needsDisplay = true
     }
@@ -1718,8 +1733,8 @@ final class WorkspaceTerminalController: Identifiable {
     /// Shell prompts (powerlevel10k, starship) rely on Nerd Font glyphs the
     /// system mono font lacks. When the theme does not name an explicit
     /// editor family, prefer an installed patched font before falling back.
-    private static func terminalFont(for theme: RafuTheme) -> NSFont {
-        let size = theme.editorFontSize
+    static func terminalFont(for theme: RafuTheme) -> NSFont {
+        let size = theme.terminalFontSize
         if let family = theme.fonts?.editor?.family,
             !["system", "SF Mono", ""].contains(family),
             let themed = NSFont(name: family, size: size)
@@ -1738,7 +1753,7 @@ final class WorkspaceTerminalController: Identifiable {
                 return font
             }
         }
-        return .monospacedSystemFont(ofSize: size, weight: .regular)
+        return .rafuMonospaced(ofSize: size, weight: .regular)
     }
 
     /// Natural process exit (SwiftTerm's delegate callback, not an explicit
@@ -1961,7 +1976,8 @@ final class WorkspaceTerminalController: Identifiable {
         let ui = theme.ui
         let git = theme.git
         let dark = theme.isDark
-        let black = dark ? (ui.borderStrong ?? ui.borderSubtle) : ui.textPrimary
+        let black =
+            dark ? (ui.terminalBlack ?? ui.borderStrong ?? ui.borderSubtle) : ui.textPrimary
         let white = dark ? ui.textPrimary : ui.appBackground
         let red = ui.error ?? "#E06C75"
         let green = ui.success ?? "#7CC08A"

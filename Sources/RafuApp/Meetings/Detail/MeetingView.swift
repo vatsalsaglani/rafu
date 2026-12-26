@@ -308,14 +308,14 @@ struct MeetingHeaderView: View {
     let onJump: (MeetingTurnID) -> Void
 
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space3) {
             HStack(alignment: .top, spacing: RafuMetrics.space3) {
                 VStack(alignment: .leading, spacing: RafuMetrics.space1) {
                     Text(title)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.rafu(22, weight: .semibold))
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(2)
                         .textSelection(.enabled)
@@ -330,7 +330,7 @@ struct MeetingHeaderView: View {
                                     .foregroundStyle(theme.palette.textSecondary)
                             }
                         }
-                        .font(.system(size: 12).monospacedDigit())
+                        .font(.rafu(12).monospacedDigit())
                         .foregroundStyle(theme.palette.textMuted)
                     }
                 }

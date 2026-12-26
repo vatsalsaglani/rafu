@@ -20,7 +20,7 @@ struct VoiceStatusItem: View {
             menu
             if state.isOpen {
                 Text(status.word)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize()
                     .accessibilityHidden(true)

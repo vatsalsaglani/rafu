@@ -1,0 +1,121 @@
+{
+  "$schema": "https://rafu.dev/schemas/theme/v1.json",
+  "version": 1,
+  "name": "Slate",
+  "id": "dev.rafu.theme.slate",
+  "appearance": "dark",
+  "author": "Rafu",
+  "description": "Wet slate and chalk text, mended with brass thread. Rafu's bundled medium theme.",
+  "fonts": {
+    "editor": {
+      "family": "SF Mono",
+      "fallback": ["JetBrains Mono", "Menlo"],
+      "size": 13,
+      "weight": "regular",
+      "lineHeightMultiple": 1.5,
+      "ligatures": false
+    },
+    "ui": {
+      "family": "system",
+      "size": 13
+    },
+    "markdownPreview": {
+      "prose": {
+        "family": "New York",
+        "fallback": ["Georgia"],
+        "size": 15,
+        "lineHeightMultiple": 1.6
+      },
+      "code": "editor"
+    }
+  },
+  "ui": {
+    "appBackground": "#2F3541",
+    "sidebarBackground": "#2F3541",
+    "editorBackground": "#383F4C",
+    "elevatedBackground": "#414958",
+    "statusBarBackground": "#2F3541",
+    "tabBarBackground": "#383F4C",
+    "tabActiveBackground": "#414958",
+    "selection": "#4A5364",
+    "hover": "#3E4654",
+    "borderSubtle": "#485163",
+    "borderStrong": "#AEB7C6",
+    "terminalBlack": "#5C6578",
+    "textPrimary": "#F4F6FA",
+    "textSecondary": "#C9D0DC",
+    "textMuted": "#C2C8D3",
+    "accent": "#FFCF7A",
+    "accentHover": "#FFDB98",
+    "onAccent": "#2A1E05",
+    "focusRing": "#FFCF7A",
+    "error": "#FDB4AE",
+    "warning": "#FFB87C",
+    "info": "#A9CBFF",
+    "success": "#A5E3B2",
+    "remoteIndicator": "#9FE0EA",
+    "violet": "#CDBFFF"
+  },
+  "editor": {
+    "background": "#383F4C",
+    "foreground": "#F4F6FA",
+    "cursor": "#FFCF7A",
+    "selectionBackground": "#56627B",
+    "inactiveSelectionBackground": "#495164",
+    "lineHighlight": "#3D4452",
+    "gutterBackground": "#383F4C",
+    "gutterForeground": "#7C879B",
+    "gutterActiveForeground": "#C9D0DC",
+    "indentGuide": "#464E5E",
+    "indentGuideActive": "#646F84",
+    "matchingBracketBorder": "#FFCF7A",
+    "findMatchBackground": "#FFCF7A33",
+    "findMatchActiveBackground": "#FFCF7A52",
+    "whitespace": "#525B6D",
+    "rulerBorder": "#485163"
+  },
+  "git": {
+    "added": "#A5E3B2",
+    "modified": "#EBD57A",
+    "deleted": "#FDB4AE",
+    "renamed": "#9FE0EA",
+    "untracked": "#95D5F2",
+    "ignored": "#C2C8D3",
+    "conflict": "#E8B6F5",
+    "staged": "#A5E3B2"
+  },
+  "diff": {
+    "addedBackground": "#35503F",
+    "removedBackground": "#573C45",
+    "addedGutter": "#A5E3B2",
+    "removedGutter": "#FDB4AE",
+    "addedWordBackground": "#42634D",
+    "removedWordBackground": "#704A55"
+  },
+  "syntax": {
+    "comment": { "color": "#9AA4B6", "fontStyle": "italic" },
+    "docComment": { "color": "#A5AFC0", "fontStyle": "italic" },
+    "string": { "color": "#BDE0A8" },
+    "escape": { "color": "#9FE0EA" },
+    "number": { "color": "#F2C98A" },
+    "constant": { "color": "#FFCF7A" },
+    "keyword": { "color": "#CDBFFF" },
+    "operator": { "color": "#C3CCDE" },
+    "punctuation": { "color": "#A2ACBF" },
+    "function": { "color": "#9FE0EA" },
+    "type": { "color": "#A9CBFF" },
+    "variable": { "color": "#F4F6FA" },
+    "parameter": { "color": "#DDE3F0" },
+    "property": { "color": "#CBD5EC" },
+    "tag": { "color": "#FFB0AA" },
+    "attribute": { "color": "#EBD57A" },
+    "namespace": { "color": "#BEC8DC" },
+    "markup.heading": { "color": "#FFCF7A", "fontStyle": "bold" },
+    "markup.bold": { "fontStyle": "bold" },
+    "markup.italic": { "fontStyle": "italic" },
+    "markup.link": { "color": "#9FE0EA", "underline": true },
+    "markup.code": { "color": "#BDE0A8", "background": "#414958" },
+    "markup.quote": { "color": "#C9D0DC", "fontStyle": "italic" },
+    "markup.list": { "color": "#C3CCDE" }
+  }
+}

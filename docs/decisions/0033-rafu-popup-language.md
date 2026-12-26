@@ -5,6 +5,10 @@
   [ADR 0025](0025-workspace-canvas-and-app-previews.md)
 - Phase: [`../plans/phases/issues-2026-11-06-fanout.md`](../plans/phases/issues-2026-11-06-fanout.md) (G5)
 - Reference: [`../references/ui-design-language.md`](../references/ui-design-language.md) ("Popups")
+- Amended, 2026-12-26: popups use the chat's gradient hairline, header wash and
+  symbol tile. The rules for buttons, Return and Escape did not change. The web
+  address popup is gone
+  ([0066](0066-web-cards-open-any-site-and-sleep.md)).
 
 ## Context
 

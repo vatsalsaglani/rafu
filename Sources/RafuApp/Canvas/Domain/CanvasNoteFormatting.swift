@@ -2,7 +2,7 @@ import Foundation
 
 /// Markdown formatting actions for a Canvas note in Edit mode (review 7.8).
 nonisolated enum CanvasNoteFormatCommand: Hashable, CaseIterable, Sendable {
-    case bold, italic, code, link
+    case bold, italic, strikethrough, highlight, code, link
     case bullets, numbers, task
     case heading1, heading2, heading3, body
 
@@ -10,6 +10,8 @@ nonisolated enum CanvasNoteFormatCommand: Hashable, CaseIterable, Sendable {
         switch self {
         case .bold: "Bold"
         case .italic: "Italic"
+        case .strikethrough: "Strikethrough"
+        case .highlight: "Highlight"
         case .code: "Code"
         case .link: "Link"
         case .bullets: "Bulleted List"
@@ -26,6 +28,8 @@ nonisolated enum CanvasNoteFormatCommand: Hashable, CaseIterable, Sendable {
         switch self {
         case .bold: "bold"
         case .italic: "italic"
+        case .strikethrough: "strikethrough"
+        case .highlight: "highlighter"
         case .code: "chevron.left.forwardslash.chevron.right"
         case .link: "link"
         case .bullets: "list.bullet"
@@ -64,6 +68,14 @@ nonisolated enum CanvasNoteShortcuts {
         }
     }
 
+    /// Option-Up and Option-Down move the block with the caret.
+    static func move(
+        keyCode: UInt16, command: Bool, shift: Bool, option: Bool, control: Bool
+    ) -> Int? {
+        guard option, !command, !shift, !control else { return nil }
+        return keyCode == 126 ? -1 : (keyCode == 125 ? 1 : nil)
+    }
+
     /// Escape, or Command-Return (main or keypad), leaves Edit mode.
     static func exitsEditing(
         keyCode: UInt16, command: Bool, shift: Bool, option: Bool, control: Bool
@@ -95,6 +107,8 @@ nonisolated enum CanvasNoteFormatting {
         switch command {
         case .bold: return wrapInline("**", in: text, selection: selection, italic: false)
         case .italic: return wrapInline("*", in: text, selection: selection, italic: true)
+        case .strikethrough: return wrapInline("~~", in: text, selection: selection, italic: false)
+        case .highlight: return wrapInline("==", in: text, selection: selection, italic: false)
         case .code: return wrapInline("`", in: text, selection: selection, italic: false)
         case .link: return link(in: text, selection: selection)
         case .bullets: return restyleLines(.bullets, in: text, selection: selection)

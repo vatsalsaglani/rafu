@@ -62,7 +62,7 @@ struct ImagePreviewView: View {
             Text(loaded.formattedFileSize)
                 .foregroundStyle(theme.palette.textMuted)
         }
-        .font(.caption.monospacedDigit())
+        .font(.rafu(.caption).monospacedDigit())
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
         .background(theme.palette.tabBarBackground.opacity(0.92))

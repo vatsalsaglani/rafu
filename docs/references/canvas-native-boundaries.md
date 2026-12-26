@@ -175,13 +175,7 @@ environment, or process identity enters the Canvas record.
 Images reserve an 8 MiB window budget before decode. Thumbnail and focus decode
 dimensions are bounded. There is no persistent offscreen image cache.
 
-Web controllers are created as metadata, with WKWebView created only by Connect.
-Each uses a nonpersistent store. Main-frame navigation and response redirects
-must remain on the selected origin. External links need Open Link in Browser.
-Downloads, popups, auth injection, certificate bypass and native bridges are not
-provided. Media playback needs a user action. Web subresources can contact
-external services; Connect explains this. Hiding the board destroys its web
-views. Restoring a board makes no web request.
+Web cards: see "Web cards" below. Restoring a board makes no web request.
 
 (SUPERSEDED for capture, see "Native app node: docking replaces capture".
 Bundle-identifier references and Open App still apply.)
@@ -367,12 +361,12 @@ in the earlier evidence. Terminals, local web apps, and active notes now mount
 inside board cards. New terminal cards are single terminals. One-pane internal
 group records retain the existing process/restoration boundary; Canvas adds no
 new runtime owner. Group splits are disabled from Canvas. Four terminal surface
-leases and two loaded web views remain the per-window limits.
+leases remain the per-window limit. (Web pages: see "Web cards" below.)
 
 Focus changes and Return to Board (formerly "Leave Content", ⌃⇥ since the
 macOS redesign) now release keyboard focus without unloading
-other visible cards. Hiding/closing the Canvas still stops web/capture resources
-and parks terminals. A native web mount uses a window-scoped mouse-down observer
+other visible cards. Hiding the Canvas stops capture and parks terminals; its web
+pages stay live until they sleep. Closing it destroys them. A native web mount uses a window-scoped mouse-down observer
 to update card focus while leaving the event intact for WebKit. Its observer is
 removed on detach. No synthetic input or cross-process event forwarding is used.
 
@@ -432,3 +426,37 @@ Check with `./script/test.sh --filter CanvasNodeInteractionTests`, then drag a
 sidebar file onto the running Canvas and close it with Command-Shift-W. Check
 that the node disappears and the source stays in the sidebar. These additions
 change input routing, not the existing native capture or performance claims.
+
+## Web cards (2026-12-26)
+
+- Applies to: `Canvas/Adapters/CanvasWeb*.swift`, `Canvas/Domain/CanvasWeb*.swift`,
+  `Canvas/Integration/CanvasWebSleeper.swift`.
+- Decision: web cards open any site for the user and sleep when unused
+  ([0066](../decisions/0066-web-cards-open-any-site-and-sleep.md)).
+- Verified: macOS 27.3, Swift 6.2 mode, with a small probe app and a local
+  server. Not verified on macOS 15.
+
+Rules:
+
+- `CanvasWebDestination(_:)` is for agents and old boards (loopback only).
+  `CanvasWebDestination(typed:)` is for the address bar only. Never call it for
+  text that came from an agent or a page.
+- Give agents and picture exports `sharedAddress`, never `address`.
+- `CanvasWebHibernationPolicy` has the rules and no clock. `CanvasWebSleeper`
+  has the clock, and its timer runs only while a page is live. Tests set `now`
+  and call `sweep()`.
+- Do not add a script bridge. `CanvasWebPolicyTests.noScriptBridge` fails on one.
+
+Observed WebKit behavior:
+
+| Observation | Effect in Rafu |
+|---|---|
+| A nonpersistent `WKWebsiteDataStore` that Rafu keeps holds cookies and `localStorage` after its web view is gone (checked for 60 s) | The card keeps the store while the page sleeps |
+| `requestMediaPlaybackState` answers `playing` for a page with sound, also when its view has no window; `none` with no media | Used to put a page with sound to sleep last |
+| `takeSnapshot` works on a view with no window (about 0.4 s) | A hidden page gets a picture before it sleeps. A page that does not answer sleeps with none at the next sweep |
+| `WKWebView.url` is already the new address while a load waits; `backForwardList.currentItem.url` is the page that shows, also after `pushState` | The bar shows the current item |
+| `canShowMIMEType` is true for `text/plain` sent as an attachment | Rafu also reads `Content-Disposition` |
+| A script click on a `target=_blank` link reports `linkActivated` | "A user click" cannot be proved. The link opens in the same card, which the page could do itself |
+| `http` to another host fails with -1022 without `NSAllowsArbitraryLoadsInWebContent`; loopback works | `script/build_and_run.sh` writes the key |
+
+`swift test --filter CanvasWeb` runs the address, policy and sleep tests.

@@ -53,9 +53,14 @@ struct WorkbenchNavigatorColumn: View {
     let edge: WorkbenchSidebarEdge
     let showsShortcutHints: Bool
 
+    @Environment(\.rafuSidebar) private var appearance
+
     var body: some View {
         HStack(spacing: 0) {
-            if edge == .leading {
+            if appearance.style != .dock {
+                WorkbenchPillSidebar(
+                    session: session, edge: edge, showsShortcutHints: showsShortcutHints)
+            } else if edge == .leading {
                 rail
                 sidebar
             } else {
@@ -71,7 +76,9 @@ struct WorkbenchNavigatorColumn: View {
     private var rail: some View {
         if session.showsNavigatorRail {
             WorkspaceActivityRail(
-                session: session, edge: edge, showsShortcutHints: showsShortcutHints)
+                session: session, edge: edge, showsShortcutHints: showsShortcutHints
+            )
+            .previewPart(.rail)
         }
     }
 
@@ -90,6 +97,7 @@ struct WorkbenchNavigatorColumn: View {
                 )
                 .clipped()
                 .frame(maxHeight: .infinity)
+                .previewPart(.sidebar)
         }
     }
 }
@@ -418,7 +426,7 @@ private struct WorkspaceSearchContent: View {
             // recent-searches menu and the Replace toggle are header actions.
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
                 TextField("Search workspace", text: $search.query)
@@ -447,7 +455,7 @@ private struct WorkspaceSearchContent: View {
                 }
                 .padding(.top, RafuMetrics.space1)
             }
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(theme.palette.textSecondary)
             HStack(spacing: 4) {
                 RafuOptionToggle(
@@ -463,7 +471,7 @@ private struct WorkspaceSearchContent: View {
                 if search.isSearching { ProgressView().controlSize(.small) }
                 if let result = search.result {
                     Text("\(result.totalMatchCount) matches")
-                        .font(.caption.monospacedDigit())
+                        .font(.rafu(.caption).monospacedDigit())
                         .foregroundStyle(theme.palette.textSecondary)
                 }
             }
@@ -502,15 +510,15 @@ private struct WorkspaceSearchContent: View {
                                 session.openSearchLocation(fileURL: file.fileURL, range: edit.range)
                             } label: {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text("Line \(edit.line)").font(.caption2)
+                                    Text("Line \(edit.line)").font(.rafu(.caption2))
                                         .foregroundStyle(theme.palette.textSecondary)
-                                    Text(edit.originalPreview).font(.caption.monospaced())
+                                    Text(edit.originalPreview).font(.rafu(.caption).monospaced())
                                         .foregroundStyle(theme.palette.error)
                                         .strikethrough(
                                             true, color: theme.palette.error.opacity(0.5)
                                         )
                                         .lineLimit(1)
-                                    Text(edit.replacementPreview).font(.caption.monospaced())
+                                    Text(edit.replacementPreview).font(.rafu(.caption).monospaced())
                                         .foregroundStyle(theme.palette.success).lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -536,11 +544,11 @@ private struct WorkspaceSearchContent: View {
                             } label: {
                                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                                     Text("\(match.line)")
-                                        .font(.caption2.monospacedDigit())
+                                        .font(.rafu(.caption2).monospacedDigit())
                                         .foregroundStyle(theme.palette.textMuted)
                                         .frame(width: 32, alignment: .trailing)
                                     Text(snippetText(for: match))
-                                        .font(.caption.monospaced())
+                                        .font(.rafu(.caption).monospaced())
                                         .lineLimit(1)
                                         .truncationMode(.tail)
                                 }
@@ -652,14 +660,14 @@ private struct WorkspaceSearchContent: View {
             FileIconView(icon: icon, size: 12)
                 .accessibilityHidden(true)
             Text(parts.name)
-                .font(.caption.weight(.semibold))
+                .font(.rafu(.caption).weight(.semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .layoutPriority(1)
             if !parts.folder.isEmpty {
                 Text(parts.folder)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.head)

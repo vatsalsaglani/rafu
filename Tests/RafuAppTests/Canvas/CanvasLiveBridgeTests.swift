@@ -122,7 +122,7 @@ private struct CanvasLiveBridgeFixture {
         self.codex = codex
         board.revokeSessionLinks = { [weak bridge, weak board] edges in
             guard let board else { return }
-            for edge in edges { bridge?.disable(edge, in: board, cause: .userPause) }
+            for edge in edges { bridge?.disable(edge, in: board, cause: .boardEdit) }
         }
         self.session = session
         self.board = board
@@ -230,9 +230,8 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
         #expect(await fixture.bridge.handle(fixture.request(1, "register")).error == nil)
         #expect(await fixture.bridge.handle(fixture.request(2, "register")).error == nil)
-        #expect(
-            await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "blocked"))
-                .error != nil)
+        let before = await fixture.bridge.handle(fixture.request(0, "list"))
+        #expect(before.peers.first?.connected == false)
         fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         try fixture.board.addConnection(
             from: fixture.cards[0].id, to: fixture.cards[2].id, behavior: .related)
@@ -254,7 +253,7 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(fixture.request(1, "receive")).messages.isEmpty)
     }
 
-    @Test("A queued send reports delivery; a paused link still errors by name")
+    @Test("A queued send reports delivery; a paused link holds the message and says so")
     func sendReportsDelivery() async throws {
         let fixture = try CanvasLiveBridgeFixture()
         await fixture.registerPair()
@@ -266,8 +265,11 @@ struct CanvasLiveBridgeTests {
         fixture.bridge.disable(fixture.edge, in: fixture.board, cause: .userPause)
         let blocked = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "blocked"))
-        #expect(blocked.toolResult == nil)
-        #expect(blocked.error?.contains("paused") == true)
+        #expect(blocked.error == nil)
+        #expect(blocked.toolResult?.delivered == false)
+        #expect(
+            blocked.toolResult?.message?.hasPrefix(
+                "Held: the link is paused. Rafu sends it when the user resumes the link.") == true)
     }
 
     @Test("Removing an enabled edge drops pending messages")
@@ -489,7 +491,7 @@ struct CanvasLiveBridgeTests {
         #expect(!fixture.bridge.isEnabled(fixture.edge, in: fixture.board))
         #expect(
             await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "blocked"))
-                .error != nil)
+                .toolResult?.delivered == false)
         fixture.board.performRedo()
         fixture.board.performUndo()
         #expect(!fixture.bridge.isEnabled(fixture.edge, in: fixture.board))
@@ -513,13 +515,13 @@ struct CanvasLiveBridgeTests {
         #expect(!fixture.bridge.isEnabled(fixture.edge, in: fixture.board))
         #expect(
             await fixture.bridge.handle(fixture.request(0, "send", destination: 2, text: "blocked"))
-                .error != nil)
+                .toolResult?.delivered == false)
         fixture.board.performUndo()
         #expect(!fixture.bridge.isEnabled(fixture.edge, in: fixture.board))
         #expect(
             await fixture.bridge.handle(
                 fixture.request(0, "send", destination: 1, text: "still blocked")
-            ).error != nil)
+            ).toolResult?.delivered == false)
     }
 
     @Test("Changing an edge label keeps its existing session permission")
@@ -660,7 +662,7 @@ struct CanvasLiveBridgeTests {
         #expect(!fixture.bridge.isEnabled(fixture.edge, in: fixture.board))
         #expect(
             await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "blocked"))
-                .error != nil)
+                .toolResult?.delivered == false)
 
         fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         fixture.bridge.disable(fixture.edge, in: otherWindow, cause: .userPause)
@@ -956,9 +958,6 @@ struct CanvasLiveBridgeTests {
         #expect(paused.peers.first?.provider == nil)
         #expect(paused.peers.first?.connected == false)
         #expect(paused.peers.first?.linkState == "paused")
-        let denied = await fixture.bridge.handle(
-            fixture.request(0, "send", destination: 1, text: "blocked"))
-        #expect(denied.error?.contains("Resume it in Rafu Ensemble") == true)
         fixture.bridge.enable(fixture.edge, in: fixture.board, cause: .userResume)
         fixture.controllers[1].restart()
         let stopped = await fixture.bridge.handle(fixture.request(0, "list"))
@@ -1038,7 +1037,7 @@ struct CanvasLiveBridgeTests {
         #expect(await fixture.bridge.handle(fixture.request(2, "receive")).messages.isEmpty)
     }
 
-    @Test("Unknown, unrelated, and paused mentions do not grant access")
+    @Test("Unknown and unrelated mentions do not grant access; a paused mention only holds")
     func mentionsRequireAuthorizedConnection() async throws {
         let fixture = try CanvasLiveBridgeFixture()
         await fixture.registerPair()
@@ -1063,7 +1062,7 @@ struct CanvasLiveBridgeTests {
         fixture.bridge.disable(fixture.edge, in: fixture.board, cause: .userPause)
         var paused = fixture.request(0, "send", text: "blocked")
         paused.destination = "@terminal-1"
-        #expect(await fixture.bridge.handle(paused).error != nil)
+        #expect(await fixture.bridge.handle(paused).toolResult?.delivered == false)
         #expect(await fixture.bridge.handle(fixture.request(1, "receive")).messages.isEmpty)
         #expect(await fixture.bridge.handle(fixture.request(2, "receive")).messages.isEmpty)
     }
@@ -1352,7 +1351,7 @@ struct CanvasLiveBridgeTests {
         #expect(fixture.bridge.linkState(of: edge, in: fixture.board) == .paused)
         #expect(
             await fixture.bridge.handle(fixture.request(0, "send", destination: 1, text: "held"))
-                .error != nil)
+                .toolResult?.delivered == false)
 
         try fixture.board.addConnection(
             from: fixture.cards[0].id, to: fixture.cards[2].id, behavior: .session)
@@ -1850,8 +1849,8 @@ struct CanvasHeldMessageTests {
         #expect(held(fixture, 1) == 0)
     }
 
-    @Test("Held messages are bounded and a paused link drops them")
-    func heldMessagesAreBoundedAndPauseDropsThem() async throws {
+    @Test("Held messages are bounded, and a pause keeps them for the resume")
+    func heldMessagesAreBoundedAndPauseKeepsThem() async throws {
         let fixture = try CanvasLiveBridgeFixture()
         fixture.hints.cards = [fixture.cards[1].id]
         #expect(await fixture.bridge.handle(fixture.request(0, "register")).error == nil)
@@ -1868,11 +1867,141 @@ struct CanvasHeldMessageTests {
         #expect(try state(fixture).kind != .failed)
 
         fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
-        #expect(held(fixture, 1) == 0)
-        fixture.bridge.resume(fixture.edge, in: fixture.board, cause: .userResume)
+        #expect(held(fixture, 1) == CanvasLiveBridge.heldLimit)
         #expect(await fixture.bridge.handle(fixture.request(1, "register")).error == nil)
         await quiet()
         #expect(await fixture.bridge.handle(fixture.request(1, "receive")).messages.isEmpty)
+
+        fixture.bridge.resume(fixture.edge, in: fixture.board, cause: .userResume)
+        await settle { held(fixture, 1) == 0 }
+        let first = await fixture.bridge.handle(fixture.request(1, "receive"))
+        #expect(first.messages.map(\.text) == ["m0"])
+    }
+
+    // MARK: Paused link
+
+    private func pausedPair() async throws -> CanvasLiveBridgeFixture {
+        let fixture = try CanvasLiveBridgeFixture()
+        await fixture.registerPair()
+        fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
+        return fixture
+    }
+
+    private func send(_ text: String, _ fixture: CanvasLiveBridgeFixture, from: Int = 0) async
+        -> CanvasBridgeResponse
+    {
+        await fixture.bridge.handle(fixture.request(from, "send", destination: 1, text: text))
+    }
+
+    private func log(_ fixture: CanvasLiveBridgeFixture, _ index: Int) -> [ChatPeerLogEntry] {
+        fixture.bridge.peerLog.entries(controllerID: fixture.controllers[index].id)
+    }
+
+    @Test("Messages on a paused link wait, then arrive in order after the resume")
+    func pausedLinkHoldsThenDelivers() async throws {
+        let fixture = try await pausedPair()
+        #expect(await send("first", fixture).toolResult?.delivered == false)
+        #expect(await send("second", fixture).toolResult?.delivered == false)
+        await quiet()
+        #expect(await fixture.bridge.handle(fixture.request(1, "receive")).messages.isEmpty)
+        let listed = await fixture.bridge.handle(fixture.request(0, "list"))
+        #expect(listed.peers.first?.linkState == "paused")
+        #expect(listed.peers.first?.pending == 2)
+        #expect(log(fixture, 0).map(\.message.state) == [.held, .held])
+        let ids = log(fixture, 1).map(\.id)
+
+        fixture.bridge.resumeAll(in: fixture.board)
+        #expect(await send("third", fixture).toolResult?.delivered == false)
+        await settle { held(fixture, 1) == 0 }
+        var texts: [String] = []
+        for _ in 0..<3 {
+            texts += await fixture.bridge.handle(fixture.request(1, "receive")).messages.map(\.text)
+        }
+        #expect(texts == ["first", "second", "third"])
+        #expect(log(fixture, 0).map(\.message.state) == [.delivered, .delivered, .delivered])
+        #expect(Array(log(fixture, 1).map(\.id).prefix(2)) == ids)
+    }
+
+    @Test("A message that waits on a paused link holds back no other sender")
+    func pausedLinkBlocksOnlyItself() async throws {
+        let fixture = try await pausedPair()
+        #expect(await fixture.bridge.handle(fixture.request(2, "register")).error == nil)
+        try fixture.board.addConnection(
+            from: fixture.cards[2].id, to: fixture.cards[1].id, behavior: .session)
+        fixture.bridge.resume(
+            try #require(fixture.board.connections.last?.id), in: fixture.board, cause: .userResume)
+        _ = await send("waits", fixture)
+        #expect(await send("goes", fixture, from: 2).toolResult?.delivered == true)
+        #expect(
+            await fixture.bridge.handle(fixture.request(1, "receive")).messages.map(\.text)
+                == ["goes"])
+        #expect(held(fixture, 1) == 1)
+    }
+
+    @Test("A held message never goes out after its link was removed, also after Undo and Resume")
+    func removedLinkDropsHeld() async throws {
+        let fixture = try await pausedPair()
+        _ = await send("secret", fixture)
+        #expect(held(fixture, 1) == 1)
+        try fixture.board.edit { $0.connections.removeAll { $0.id == fixture.edge } }
+        #expect(held(fixture, 1) == 0)
+        #expect(log(fixture, 0).isEmpty)
+        #expect(log(fixture, 1).isEmpty)
+
+        fixture.board.performUndo()
+        #expect(fixture.board.connections.map(\.id) == [fixture.edge])
+        fixture.bridge.resume(fixture.edge, in: fixture.board, cause: .userResume)
+        await quiet()
+        #expect(await fixture.bridge.handle(fixture.request(1, "receive")).messages.isEmpty)
+    }
+
+    @Test("A message on a link that stays paused expires, and the sender can see it")
+    func pausedMessageExpires() async throws {
+        let fixture = try await pausedPair()
+        _ = await send("late", fixture)
+        fixture.clock.date.addTimeInterval(CanvasLiveBridge.heldLifetime + 1)
+        fixture.bridge.expireHeldMessages()
+        #expect(held(fixture, 1) == 0)
+        #expect(log(fixture, 0).isEmpty)
+        #expect(try state(fixture) == .paused)
+        let listed = await fixture.bridge.handle(fixture.request(0, "list"))
+        #expect(listed.peers.first?.pending == 0)
+        #expect(listed.peers.first?.lastDelivery == "expired")
+    }
+
+    @Test("A paused link to a node with no agent holds nothing; the limit has its own words")
+    func pausedLinkRefusals() async throws {
+        let fixture = try await pausedPair()
+        for index in 0..<CanvasLiveBridge.heldLimit { _ = await send("m\(index)", fixture) }
+        #expect(await send("over", fixture).error?.contains("resume the link") == true)
+
+        let empty = try await pausedPair()
+        #expect(await empty.bridge.handle(empty.request(1, "unregister")).error == nil)
+        #expect(await send("hello", empty).error?.contains("no agent is connected") == true)
+        #expect(held(empty, 1) == 0)
+    }
+
+    @Test("Both terminals log a message; a terminal that goes away loses its log")
+    func messagesAreLogged() async throws {
+        let fixture = try CanvasLiveBridgeFixture()
+        await fixture.registerPair()
+        #expect(await send("hello", fixture).toolResult?.delivered == true)
+        let sent = try #require(log(fixture, 0).first)
+        let received = try #require(log(fixture, 1).first)
+        #expect(sent.id == received.id)
+        #expect(sent.message.direction == .sent)
+        #expect(sent.message.peerName == "@terminal-1")
+        #expect(received.message.peerName == "@terminal-0")
+        #expect(sent.peerCardID == fixture.cards[1].id)
+        #expect(sent.message.text == "hello")
+        #expect(sent.message.state == .delivered)
+        #expect(sent.message.form == .bridgeLog)
+        #expect(received.message.direction == .received)
+        #expect(received.peerCardID == fixture.cards[0].id)
+
+        fixture.bridge.remove(fixture.controllers[1])
+        #expect(log(fixture, 1).isEmpty)
+        #expect(log(fixture, 0).count == 1)
     }
 }
 
@@ -2060,7 +2189,7 @@ struct CanvasAntigravityMessageNoteTests {
         fixture.bridge.pause(fixture.edge, in: fixture.board, cause: .userPause)
         let sent = await fixture.bridge.handle(
             fixture.request(0, "send", destination: 1, text: "x"))
-        #expect(sent.error != nil)
+        #expect(sent.toolResult?.delivered == false)
         #expect(probe.all.isEmpty)
     }
 

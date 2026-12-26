@@ -99,8 +99,11 @@
     the same row as the idle prompt at 40 columns (which lost `Ctrl+x:shortcuts`). The old rule ("starts with
     `Shift+Tab:mode` and has no busy hint") read that running turn as idle. The rule now asks for exactly
     `Shift+Tab:mode │ Ctrl+x:shortcuts` (and an optional bracket tag at the end), and any row that ends with `[stop]`
-    (the spinner row of a running turn) rules out the idle prompt. Under 50 columns the idle prompt therefore reads
-    "not idle": Rafu offers "Open terminal".
+    (the spinner row of a running turn) rules out the idle prompt. **Changed 2026-12-23 (`grok` 2.0.25):** a frame
+    under 56 columns also reads idle with `Shift+Tab:mode` alone, after the `[stop]` check. Captured again: idle at
+    30, 40 and 45 columns shows the short row, 60 and 100 show both hints, and a running turn at 30, 40 and 60
+    columns ends its spinner row with `[stop]`. Before this, "Deliver" typed nothing in a narrow side panel.
+    A terminal that was wider keeps old cells past its edge, so screen reads stop at the current column count.
 19. **The Agent Dashboard reports `state=idle`** when it opens, and closing it with Escape leaves the keyboard focus in
     the scrollback with no new report. The status alone never shows where the keys go; the screen rule does.
 20. **Ctrl+g (tasks pane) with no task changes nothing on the screen.** The tasks pane with a task, the prompt queue
@@ -196,6 +199,26 @@ this Mac. The interface and the lease files are private to `grok` and have no co
 16. **`"\r\n"` is one `Character` in Swift.** A line splitter that compares a `Character` with `"\n"` or `"\r"` never
     splits a CRLF pair. This was a real bug in the line splitter of this work and was fixed. Split on the UTF-8 bytes or
     on unicode scalars when a CRLF may occur, and add a test with a CRLF input.
+
+**Model, effort and tokens of a session (2026-12-23, `grok` 2.0.25)**
+
+29. **`<grok home>/agent-host/sessions/<id>/` has the facts that the transcript does not have.** `grok-session-model`
+    has the model, or `default`, which names none. `grok-session-effort` has the model on line one and the effort on
+    line two; line two is empty when the user chose none. `usage.json` has `sessionId`, and `turns[]` with
+    `inputTokens`, `cachedReadTokens` (inside the input), `outputTokens` and `totalTokens`. Do not use
+    `session.primaryModelId`: it keeps the first model. Rafu shows them only when the id is safe, the folder exists
+    and `usage.json` names the same id (`GrokSessionFacts`). It reads these files and never writes them.
+30. **Never pass `-m` or `--reasoning-effort` with a Grok resume.** One test of `grok -r <id> -m …` changed the user's
+    saved default in `~/.grok/config.toml`. So Rafu does not change the model of a Grok session, and
+    `AgentHistoryResumeCommand` gives nil for each option (`GrokSessionFactsTests` pins this). An explicit Start of a
+    Grok Build node types exactly three words, `grok --resume <id>` (`CanvasAgentResumePlanTests` pins this). The id is
+    the session whose lease file the process holds open.
+    **Open question:** nobody checked if a new session, `grok -m <id>`, also writes that default. The start form of a
+    new agent types this line. Hand check: copy `~/.grok/config.toml`, start one new session with `-m`, quit, and
+    compare the two files. Until then the Model menu in Chat stays off for a stopped Grok Build agent too.
+    **Parked:** after Rafu starts again, a stopped Grok Build agent with a row in the chat index and no resume pointer
+    shows its last conversation, but Start is a new one. The transcript does not have the folder. Grok's own index has
+    it (`projectPath`), and this needs a lookup by session id.
 
 ## Why it matters
 
