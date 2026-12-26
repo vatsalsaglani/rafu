@@ -181,10 +181,12 @@ nonisolated enum AppearanceUnfocusedTerminals: String, AppearanceChoice {
 }
 
 nonisolated enum AppearanceBoardEmptyState: String, AppearanceChoice {
-    case pocket, thread
+    /// Plain is the empty board with three dashed places for cards.
+    case plain, pocket, thread
 
     var title: String {
         switch self {
+        case .plain: "Plain"
         case .pocket: "Pocket"
         case .thread: "Thread"
         }
@@ -235,7 +237,7 @@ nonisolated struct AppearanceValues: Equatable, Sendable {
     var boardUnfocusedTerminals = AppearanceUnfocusedTerminals.flat
     var boardMessageField = false
     var boardMascot = false
-    var boardEmptyState = AppearanceBoardEmptyState.pocket
+    var boardEmptyState = AppearanceBoardEmptyState.plain
     var effortControl = AppearanceEffortControl.slider
     var funMode = false
     var effortFunControl = AppearanceEffortFunControl.gearLever

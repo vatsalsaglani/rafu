@@ -464,6 +464,7 @@ struct CanvasShortcutsSheet: View {
         ("⌃⌥1…⌃⌥9", "Add a terminal with that shell (when the machine has more than one)"),
         ("⌃⌘←↑→↓", "Focus the card in that direction"),
         ("⌃⌘], ⌃⌘[", "Focus the next or previous card"),
+        ("⌃⌘K", "Show or hide the message field. Esc in the field returns to the board"),
     ]
 
     /// Tool letters, in tool bar order, then the extra tool bar items.

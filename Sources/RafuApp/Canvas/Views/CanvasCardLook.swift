@@ -1,26 +1,38 @@
 import SwiftUI
 
-/// The three card options of the Customize page. A window root puts them in
-/// the environment one time, so that the live preview can show other values
-/// with the same card.
+/// The options of the Customize page for an Ensemble. A window root puts them
+/// in the environment one time, so that the live preview can show other values
+/// with the same views.
 nonisolated struct CanvasCardAppearance: Equatable, Sendable {
     var cards = AppearanceBoardCards.quiet
     var focus = AppearanceBoardFocus.plain
     var unfocused = AppearanceUnfocusedTerminals.flat
+    var showsMessageField = false
+    /// Never without the message field (`AppearanceResolver`).
+    var showsMascot = false
+    var emptyState = AppearanceBoardEmptyState.plain
+    /// The look has the field and the user hid it: a small button brings it back.
+    var offersMessageField = false
 
     init(
         cards: AppearanceBoardCards = .quiet, focus: AppearanceBoardFocus = .plain,
-        unfocused: AppearanceUnfocusedTerminals = .flat
+        unfocused: AppearanceUnfocusedTerminals = .flat, showsMessageField: Bool = false,
+        showsMascot: Bool = false, emptyState: AppearanceBoardEmptyState = .plain
     ) {
         self.cards = cards
         self.focus = focus
         self.unfocused = unfocused
+        self.showsMessageField = showsMessageField
+        self.showsMascot = showsMascot
+        self.emptyState = emptyState
     }
 
     init(_ values: AppearanceValues) {
         self.init(
             cards: values.boardCards, focus: values.boardFocus,
-            unfocused: values.boardUnfocusedTerminals)
+            unfocused: values.boardUnfocusedTerminals,
+            showsMessageField: values.boardMessageField, showsMascot: values.boardMascot,
+            emptyState: values.boardEmptyState)
     }
 }
 
@@ -39,7 +51,10 @@ private struct CanvasCardAppearanceScope: ViewModifier {
     private let settings = AppearanceSettings.shared
 
     func body(content: Content) -> some View {
-        content.environment(\.canvasCardAppearance, CanvasCardAppearance(settings.effective))
+        var appearance = CanvasCardAppearance(settings.effective)
+        appearance.offersMessageField =
+            !appearance.showsMessageField && settings.changed.contains(.boardMessageField)
+        return content.environment(\.canvasCardAppearance, appearance)
     }
 }
 
@@ -70,9 +85,11 @@ nonisolated struct CanvasCardLook: Equatable, Sendable {
         /// It shows its content, not the zoomed-out face.
         var isLive = true
         var status: AgentCardStatus?
-        /// The keyboard is in this card.
+        /// It shows only its icon and its state (`CanvasZoomFace.silhouette`).
+        var isFar = false
+        /// The keyboard is in this card, or the message field talks to it.
         var isFocused = false
-        /// The keyboard is in another card of the board.
+        /// The same for another card of the board.
         var isAnotherCardFocused = false
         var isSelected = false
         var isHovering = false
@@ -106,7 +123,7 @@ nonisolated struct CanvasCardLook: Equatable, Sendable {
                 .attention
             } else if card.isSelected {
                 .selected
-            } else if edge {
+            } else if edge || (card.isFar && card.status != nil) {
                 .state
             } else {
                 card.isHovering ? .hover : .rest
@@ -152,6 +169,11 @@ nonisolated extension AgentCardStatus {
 /// Sizes of the card, in board points.
 nonisolated enum CanvasCardMetrics {
     static let radius: CGFloat = 12
+    /// In the far zoom the corners grow with the glyph, to a limit.
+    static func radius(scale: Double, isFar: Bool) -> CGFloat {
+        isFar ? radius * min(1 / max(scale, 0.05), 2.2) : radius
+    }
+
     static let headerHeight: CGFloat = 30
     /// The body starts here. The 3 pt below the header belong to it, so the
     /// rules for a click and a scroll in the body did not change

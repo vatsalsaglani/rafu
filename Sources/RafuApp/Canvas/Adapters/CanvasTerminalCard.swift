@@ -134,6 +134,10 @@ struct CanvasTerminalCard: View {
                 case .notRunning:
                     notRunningBlock(pane, id: id)
                 }
+                if let controller, block == .live, pane.status != .exited {
+                    CanvasApprovalStrip(
+                        controllerID: controller.id, card: card, board: board, session: session)
+                }
                 if controller != nil, pane.status == .exited, pane.runtimeKind == .ordinaryShell {
                     exitedStrip(pane, controller: controller, id: id)
                 }

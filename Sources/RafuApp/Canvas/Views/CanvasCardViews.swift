@@ -19,6 +19,8 @@ struct CanvasCardShell: View {
     @Environment(VoiceCompanionModel.self) private var voiceCompanion: VoiceCompanionModel?
     /// Only the live preview sets it: values in place of a live terminal.
     @Environment(CanvasCardStandIns.self) private var standIns: CanvasCardStandIns?
+    /// The message field of the board gives its agent the focus look.
+    @Environment(CanvasMessageFieldState.self) private var field: CanvasMessageFieldState?
     let card: CanvasCard
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -44,7 +46,6 @@ struct CanvasCardShell: View {
 
     private enum HeaderAction: Hashable { case leave, primary, zoom, menu }
 
-    private let cornerRadius = CanvasCardMetrics.radius
     private let bodyTop = CanvasCardMetrics.bodyTop
     /// Below this on-screen header width, the agent status pill drops its
     /// elapsed-time suffix first, before the title itself has to truncate.
@@ -69,7 +70,15 @@ struct CanvasCardShell: View {
         }
     }
 
+    #if DEBUG
+        /// How many times a card ran. Only tests read it.
+        static var bodyRuns = 0
+    #endif
+
     var body: some View {
+        #if DEBUG
+            let _ = Self.bodyRuns += 1
+        #endif
         Group {
             if isWhiteboardItem {
                 whiteboardItem
@@ -86,15 +95,23 @@ struct CanvasCardShell: View {
         let selected = board.selection.contains(card.id)
         let contentFocused = board.contentIsActive && board.focusedCardID == card.id
         let live = showsLiveFace(face, scale: scale, contentFocused: contentFocused)
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        // The card with the keyboard, else the card that the message field
+        // writes to. The keyboard then stays in the field.
+        let focusLook =
+            board.contentIsActive
+            ? board.focusedCardID : appearance.showsMessageField ? field?.focusCard : nil
         let palette = CanvasCardPalette.of(theme)
         let status = agentCardStatus
+        let isFar = status != nil && face == .silhouette && !live
+        // The corners of a far card are ones that a person can see.
+        let radius = CanvasCardMetrics.radius(scale: scale, isFar: isFar)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let look = CanvasCardLook.resolve(
             appearance,
             card: .init(
-                isTerminal: isTerminal, isLive: live, status: status, isFocused: contentFocused,
-                isAnotherCardFocused: board.contentIsActive && board.focusedCardID != nil
-                    && board.focusedCardID != card.id,
+                isTerminal: isTerminal, isLive: live, status: status, isFar: isFar,
+                isFocused: focusLook == card.id,
+                isAnotherCardFocused: focusLook != nil && focusLook != card.id,
                 isSelected: selected, isHovering: showsHover),
             reduceTransparency: reduceTransparency, increaseContrast: contrast == .increased)
         // Exactly the stored rect, whatever the body asks for: the surface,
@@ -137,14 +154,15 @@ struct CanvasCardShell: View {
         .overlay {
             CanvasCardBorder(
                 look: look, status: status, cli: agentCLI, palette: palette,
-                increaseContrast: contrast == .increased, strongBorder: theme.palette.borderStrong)
+                increaseContrast: contrast == .increased, strongBorder: theme.palette.borderStrong,
+                radius: radius, unit: isFar ? 1 / max(scale, 0.05) : 1)
         }
         .overlay {
             if appearance.focus == .spotlight {
                 CanvasCardDim(isDimmed: look.isDimmed, level: motionLevel)
             }
         }
-        .overlay { selectionRing(isOn: isConnectionTarget) }
+        .overlay { selectionRing(isOn: isConnectionTarget, radius: radius) }
         .overlay {
             resizeOverlay(live: live, scale: scale, selected: selected && !contentFocused)
         }
@@ -248,8 +266,10 @@ struct CanvasCardShell: View {
 
     /// The gold ring for a valid connection target, and for a selected
     /// whiteboard item, which has no border of its own.
-    private func selectionRing(isOn: Bool) -> some View {
-        RoundedRectangle(cornerRadius: cornerRadius + 2, style: .continuous)
+    private func selectionRing(isOn: Bool, radius: CGFloat = CanvasCardMetrics.radius)
+        -> some View
+    {
+        RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
             .strokeBorder(theme.palette.accent, lineWidth: contrast == .increased ? 2.5 : 1.5)
             .padding(-2)
             .opacity(isOn ? 1 : 0)
@@ -404,18 +424,22 @@ struct CanvasCardShell: View {
         .padding(metrics.padding)
     }
 
-    /// A centred glyph, the title under it only when the card is wide enough
-    /// on screen, and an agent's status dot in the top-trailing corner. A
-    /// plain terminal shows no dot.
+    /// A centred glyph, and the title under it when the card is wide enough on
+    /// screen. An agent has its state in place of the title.
+    @ViewBuilder
     private func silhouetteFace(_ metrics: CanvasCompactFaceMetrics, scale: Double) -> some View {
-        let showsTitle = CanvasCompactFaceMetrics.showsTitle(
-            face: .silhouette, onScreenWidth: card.rect.width * scale)
-        let glyph = CanvasCompactFaceMetrics.fittedGlyph(
-            metrics.glyph, cardWidth: card.rect.width, cardHeight: card.rect.height)
-        return ZStack(alignment: .topTrailing) {
+        if let status = agentCardStatus {
+            CanvasFarAgentFace(
+                cli: agentCLI, status: status, palette: .of(theme), title: displayTitle,
+                size: CGSize(width: card.rect.width, height: card.rect.height), scale: scale)
+        } else {
             VStack(spacing: metrics.padding / 2) {
-                kindGlyph(size: glyph)
-                if showsTitle {
+                kindGlyph(
+                    size: CanvasCompactFaceMetrics.fittedGlyph(
+                        metrics.glyph, cardWidth: card.rect.width, cardHeight: card.rect.height))
+                if CanvasCompactFaceMetrics.showsTitle(
+                    face: .silhouette, onScreenWidth: card.rect.width * scale)
+                {
                     Text(displayTitle)
                         .font(.rafu(metrics.titleFont, weight: .semibold))
                         .foregroundStyle(theme.palette.textPrimary)
@@ -423,10 +447,6 @@ struct CanvasCardShell: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if let status = agentCardStatus {
-                AgentStatusDot(status: status, size: metrics.dot)
-                    .padding(metrics.padding / 2)
-            }
         }
     }
 

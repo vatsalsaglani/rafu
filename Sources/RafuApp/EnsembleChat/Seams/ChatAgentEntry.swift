@@ -40,6 +40,9 @@ nonisolated struct ChatAgentEntry: Identifiable, Equatable, Sendable {
     let isAgentSeen: Bool
     /// The agent runs or its start line waits, and it cannot take a message yet.
     var isStarting = false
+    /// It has no card yet: the first message from the board adds it. A choice of
+    /// a model is then for that start.
+    var isNew = false
 
     var id: CanvasCardID { cardID }
 
@@ -47,7 +50,8 @@ nonisolated struct ChatAgentEntry: Identifiable, Equatable, Sendable {
         ChatAgentEntry(
             cardID: cardID, controllerID: controllerID, name: name, mention: mention, cli: cli,
             program: program, status: status, startedBy: origin, runState: runState,
-            startedProgram: startedProgram, isAgentSeen: isAgentSeen, isStarting: isStarting)
+            startedProgram: startedProgram, isAgentSeen: isAgentSeen, isStarting: isStarting,
+            isNew: isNew)
     }
 }
 
