@@ -552,7 +552,9 @@ struct WorkspaceCanvasView: View {
                 spaceIsDown = event.phase != .up
                 return .handled
             }
-            .onKeyPress("z", phases: .down) { event in
+            // With Shift (and with Caps Lock) the event has the character "Z",
+            // and a handler for "z" alone does not get it.
+            .onKeyPress(keys: ["z", "Z"], phases: .down) { event in
                 guard boardTakesKeys, event.modifiers.contains(.command) else {
                     return .ignored
                 }

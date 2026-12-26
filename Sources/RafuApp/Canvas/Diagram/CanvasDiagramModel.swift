@@ -299,6 +299,16 @@ nonisolated extension CanvasCardContent {
     /// resize handles or resize commands. The title stays editable.
     var hasDerivedSize: Bool { diagramFrame != nil }
 
+    /// Whether a link bends around this card. A frame lies behind its members.
+    /// A stroke is a line in a large empty rect: a link that goes around that
+    /// rect goes around nothing.
+    var isEdgeObstacle: Bool {
+        switch self {
+        case .frame, .stroke: false
+        default: true
+        }
+    }
+
     /// The icon value of a `.serviceIcon` card.
     var diagramServiceIcon: CanvasServiceIcon? {
         if case .serviceIcon(let icon) = self { return icon }

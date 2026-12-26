@@ -34,7 +34,7 @@ struct ChatPanelModelTests {
         #expect(ChatPanelWidth.stored(in: defaults) == ChatPanelWidth.maximum)
     }
 
-    @Test("Each card kind has its face; a frame is on the board only; a lost card is missing")
+    @Test("Each card kind has its face; loose items are on the board only; a lost card is missing")
     func faces() throws {
         func face(_ content: CanvasCardContent) -> ChatPanelFace {
             let card = CanvasCard(title: "Card", content: content)
@@ -47,7 +47,8 @@ struct ChatPanelModelTests {
         #expect(face(.mermaid(source: "graph TD")) == .mermaid)
         #expect(face(.generatedView(Self.generated)) == .generatedView(Self.generated))
         #expect(face(.terminal(groupID: TerminalGroupID())) == .terminal)
-        #expect(face(.frame(CanvasFrame(title: "F"))) == .boardOnly)
+        #expect(face(.frame(CanvasFrame(title: "F"))) == .frame)
+        #expect(face(.shape(CanvasShape(kind: .ellipse))) == .boardOnly)
         #expect(ChatPanelFace.resolve(.links, card: nil) == .links)
         #expect(ChatPanelFace.resolve(.card(CanvasCardID()), card: nil) == .missing)
     }

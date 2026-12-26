@@ -37,7 +37,7 @@ struct ChatPanelCardBody: View {
         case .generatedView(let view):
             GeneratedViewCard(card: card, content: view, board: board, session: session)
         case .terminal: CanvasTerminalCard(card: card, board: board, session: session)
-        case .links, .boardOnly, .missing: EmptyView()
+        case .links, .frame, .boardOnly, .missing: EmptyView()
         }
     }
 

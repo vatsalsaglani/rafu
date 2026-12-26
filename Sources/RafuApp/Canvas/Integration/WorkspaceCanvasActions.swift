@@ -305,22 +305,38 @@ extension WorkspaceSession {
 
     func closeSelectedCanvasNodes() {
         guard canCloseSelectedCanvasNodes, let board = selectedCanvas else { return }
-        guard let snapshot = try? board.snapshot() else {
+        if asksBeforeRemoval(of: board.selection, on: board) {
             requestCanvasCardRemoval(board.id)
-            return
+        } else {
+            removeCanvasCards(board.id)
         }
-        let needsConfirmation = snapshot.cards.contains { card in
-            guard board.selection.contains(card.id) else { return false }
+    }
+
+    /// Removes `ids`, whatever the board has selected (the side panel of the
+    /// chat has its own selection). The question is the same as on the board,
+    /// and the board keeps its selection.
+    func closeCanvasCards(_ ids: Set<CanvasCardID>, on board: CanvasBoardState) {
+        let ids = ids.intersection(board.cards.map(\.id))
+        guard !ids.isEmpty, !isTerminalGroupModalInputBlocked else { return }
+        if asksBeforeRemoval(of: ids, on: board) {
+            board.holdForRemoval(ids)
+            pendingCanvasRemoval = board.id
+        } else {
+            performCanvasEdit(board) { try board.removeFromBoard(ids) }
+            canvasResources[board.id]?.stop(cards: ids)
+        }
+    }
+
+    /// A terminal, and a note with text.
+    private func asksBeforeRemoval(of ids: Set<CanvasCardID>, on board: CanvasBoardState) -> Bool {
+        guard let snapshot = try? board.snapshot() else { return true }
+        return snapshot.cards.contains { card in
+            guard ids.contains(card.id) else { return false }
             switch card.content {
             case .terminal: return true
             case .note(let text): return !text.isEmpty
             default: return false
             }
-        }
-        if needsConfirmation {
-            requestCanvasCardRemoval(board.id)
-        } else {
-            removeCanvasCards(board.id)
         }
     }
 
@@ -494,7 +510,12 @@ extension WorkspaceSession {
         return try CanvasAssetImportPlan.resolve(urls: urls, root: root)
     }
 
-    func chooseCanvasFile(_ id: CanvasID, imageOnly: Bool) {
+    /// `place` puts the card somewhere other than in the middle of the board
+    /// (a frame in the side panel of the chat).
+    func chooseCanvasFile(
+        _ id: CanvasID, imageOnly: Bool,
+        place: ((String, CanvasCardContent) throws -> Void)? = nil
+    ) {
         guard let rootURL, let board = canvas.boards[id] else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
@@ -510,9 +531,13 @@ extension WorkspaceSession {
                 do {
                     let path = try await CanvasPreviewLoader.relativePath(for: url, root: rootURL)
                     guard self.rootURL == rootURL, self.canvas.boards[id] === board else { return }
-                    try board.add(
-                        title: url.lastPathComponent,
-                        content: imageOnly ? .image(path: path) : .file(path: path))
+                    let content: CanvasCardContent =
+                        imageOnly ? .image(path: path) : .file(path: path)
+                    if let place {
+                        try place(url.lastPathComponent, content)
+                    } else {
+                        try board.add(title: url.lastPathComponent, content: content)
+                    }
                 } catch { board.showNotice(error.localizedDescription) }
             }
         }

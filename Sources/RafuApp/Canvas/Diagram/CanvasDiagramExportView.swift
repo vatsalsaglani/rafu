@@ -32,16 +32,16 @@ struct CanvasDiagramExportScene {
         let dy = -Double(bounds.minY)
         var rects: [CanvasCardID: CGRect] = [:]
         var items: [Item] = []
-        var frames: Set<CanvasCardID> = []
+        var background: Set<CanvasCardID> = []
         var obstacles: [CGRect] = []
         for card in cards {
             let rect = CanvasFrameLayout.moved(card.rect, dx: dx, dy: dy).cgRect
             rects[card.id] = rect
             items.append(Item(card: card, rect: rect))
-            if card.content.hasDerivedSize {
-                frames.insert(card.id)
-            } else {
+            if card.content.isEdgeObstacle {
                 obstacles.append(rect)
+            } else {
+                background.insert(card.id)
             }
         }
         let connections = document.connections.filter {
@@ -49,7 +49,7 @@ struct CanvasDiagramExportScene {
         }
         let routes = CanvasEdgeGeometry.routes(
             for: connections.map { CanvasEdgeInput(id: $0.id, from: $0.from, to: $0.to) },
-            rects: rects, background: frames)
+            rects: rects, background: background)
         let byID = Dictionary(
             connections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         edges = routes.compactMap { route in

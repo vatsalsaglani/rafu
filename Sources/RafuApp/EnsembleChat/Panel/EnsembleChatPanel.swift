@@ -105,7 +105,11 @@ private struct ChatPanelContainer: View {
             if handOver == .take { present() }
         }
         .onChange(of: ObjectIdentifier(board)) { _, _ in present() }
-        .onChange(of: board.changeStamp) { _, _ in resources?.prune() }
+        .onChange(of: board.changeStamp) { _, _ in
+            resources?.prune()
+            EnsembleChatViewStates.shared.state(for: board).frames.prune(
+                keeping: Set(board.cards.map(\.id)))
+        }
         .onChange(of: board.cards.map(\.id)) { _, _ in openAddedCard() }
         .onChange(of: item, initial: true) { _, item in
             if case .terminal(let id) = item { lastTerminal = id }
@@ -137,6 +141,15 @@ private struct ChatPanelContainer: View {
     {
         if face == .links {
             ChatPanelLinksView(board: board, session: session)
+        } else if let card, face == .frame {
+            // It shows no live terminal or web page, so it needs no turn to
+            // present the board.
+            ChatFramePane(
+                card: card, board: board, session: session, panel: selection,
+                state: EnsembleChatViewStates.shared.state(for: board).frames.state(for: card.id),
+                open: { choose(ChatPanelTabs.normalized(.card($0.id), cards: board.cards)) }
+            )
+            .id(card.id)
         } else if let card, face == .boardOnly {
             ChatPanelNotice(
                 symbol: card.content.symbol, title: "Open on the board",
@@ -237,9 +250,26 @@ private struct ChatPanelContainer: View {
         board.focus(id)
     }
 
-    private func add(_ kind: CanvasAddKind) {
-        addWatch = ChatPanelAddWatch(kind: kind, cards: board.cards)
-        kind.perform(on: board, session: session)
+    private func add(_ choice: ChatPanelAddChoice) {
+        switch choice {
+        case .card(let kind):
+            addWatch = ChatPanelAddWatch(kind: kind, cards: board.cards)
+            kind.perform(on: board, session: session)
+        case .frame:
+            session.performCanvasEdit(board) {
+                let id = try board.addFrameForPanel()
+                EnsembleChatViewStates.shared.state(for: board).frames.state(for: id).wantsName =
+                    true
+                selection.item = .frame(id)
+            }
+        case .diagram:
+            session.performCanvasEdit(board) {
+                let id = try board.addDiagramForPanel()
+                // The new diagram opens with its source.
+                CanvasWhiteboardEditing.shared.request(id)
+                selection.item = .card(id)
+            }
+        }
     }
 
     private func openAddedCard() {

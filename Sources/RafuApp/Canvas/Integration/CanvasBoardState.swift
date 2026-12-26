@@ -441,6 +441,10 @@ final class CanvasBoardState: Identifiable {
         }
         if let focusedCardID, removing.contains(focusedCardID) { self.focusedCardID = nil }
         selection = []
+        if let kept = selectionAfterRemoval, kept.removing == removing {
+            selection = kept.selection.intersection(cards.map(\.id))
+        }
+        selectionAfterRemoval = nil
     }
 
     func connect(to id: CanvasCardID, label: String = "Related to") throws {
@@ -721,6 +725,14 @@ final class CanvasBoardState: Identifiable {
     /// Keeps what a "Remove from Ensemble?" question is about.
     func holdSelectionForRemoval() {
         removalSelection = (selection, marqueeConnectionIDs)
+        selectionAfterRemoval = nil
+    }
+
+    /// The same question about `ids`, from a view with its own selection. The
+    /// board has its own selection again after the removal.
+    func holdForRemoval(_ ids: Set<CanvasCardID>) {
+        removalSelection = (ids, [])
+        selectionAfterRemoval = (ids, selection)
     }
 
     /// The cards of the open question that still exist.
@@ -917,6 +929,8 @@ final class CanvasBoardState: Identifiable {
     fileprivate(set) var marqueeConnectionIDs: Set<UUID> = []
     /// See `holdSelectionForRemoval`.
     private var removalSelection: (cards: Set<CanvasCardID>, links: Set<UUID>)?
+    @ObservationIgnored private var selectionAfterRemoval:
+        (removing: Set<CanvasCardID>, selection: Set<CanvasCardID>)?
     /// The edge under the pointer; drawn emphasized, still below every card.
     var hoveredConnectionID: UUID?
     /// The edge whose label popover is open, and whether it was just created.

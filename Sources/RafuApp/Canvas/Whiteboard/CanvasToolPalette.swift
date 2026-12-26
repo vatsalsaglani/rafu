@@ -293,19 +293,7 @@ struct CanvasWhiteboardStyleMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Colour", selection: binding(\.ink)) {
-                ForEach(CanvasInk.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            Picker("Fill", selection: binding(\.fill)) {
-                ForEach(CanvasFill.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            Picker("Line", selection: binding(\.weight)) {
-                ForEach(CanvasLineWeight.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            Toggle("Dashed", isOn: binding(\.dashed))
-            Picker("Text Size", selection: binding(\.textSize)) {
-                ForEach(CanvasTextSize.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
+            CanvasWhiteboardStyleItems(board: board, tool: tool, selection: board.selection)
         } label: {
             // A borderless menu keeps only the text and image of its label:
             // the old ink-circle label drew nothing and left an empty slot
@@ -333,6 +321,37 @@ struct CanvasWhiteboardStyleMenu: View {
         .accessibilityLabel("Style")
         .accessibilityValue(tool.ink.title)
     }
+}
+
+/// The contents of a style menu: the style of the next item. A choice also
+/// restyles the items of `selected`, the selection of the surface that has
+/// the menu.
+struct CanvasWhiteboardStyleItems: View {
+    let board: CanvasBoardState
+    let tool: CanvasWhiteboardTool
+    let selected: Set<CanvasCardID>
+
+    init(board: CanvasBoardState, tool: CanvasWhiteboardTool, selection: Set<CanvasCardID>) {
+        self.board = board
+        self.tool = tool
+        selected = selection
+    }
+
+    var body: some View {
+        Picker("Colour", selection: binding(\.ink)) {
+            ForEach(CanvasInk.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        Picker("Fill", selection: binding(\.fill)) {
+            ForEach(CanvasFill.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        Picker("Line", selection: binding(\.weight)) {
+            ForEach(CanvasLineWeight.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        Toggle("Dashed", isOn: binding(\.dashed))
+        Picker("Text Size", selection: binding(\.textSize)) {
+            ForEach(CanvasTextSize.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+    }
 
     private func binding<Value: Equatable>(
         _ keyPath: ReferenceWritableKeyPath<CanvasWhiteboardTool, Value>
@@ -347,7 +366,6 @@ struct CanvasWhiteboardStyleMenu: View {
 
     /// Applies the tool's style to every selected shape, stroke and text.
     private func restyleSelection() {
-        let selected = board.selection
         guard !selected.isEmpty else { return }
         do {
             try board.edit { document in
