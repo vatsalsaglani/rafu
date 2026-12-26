@@ -71,7 +71,9 @@ struct WorkbenchNavigatorColumn: View {
     private var rail: some View {
         if session.showsNavigatorRail {
             WorkspaceActivityRail(
-                session: session, edge: edge, showsShortcutHints: showsShortcutHints)
+                session: session, edge: edge, showsShortcutHints: showsShortcutHints
+            )
+            .previewPart(.rail)
         }
     }
 
@@ -90,6 +92,7 @@ struct WorkbenchNavigatorColumn: View {
                 )
                 .clipped()
                 .frame(maxHeight: .infinity)
+                .previewPart(.sidebar)
         }
     }
 }

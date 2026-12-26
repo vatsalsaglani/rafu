@@ -39,6 +39,8 @@ struct RafuModelPickerPopover: View {
     }
 
     let content: Content
+    /// False in the live preview: it must not take the keys.
+    var takesFocus = true
     let choose: (ModelPickerChoice) -> Void
 
     @Environment(\.rafuTheme) private var theme
@@ -78,7 +80,7 @@ struct RafuModelPickerPopover: View {
             header
                 // It takes the keys when there is no search field. It has no
                 // button in it: a button reads the focus of its container as its own.
-                .focusable(!values.hasSearch)
+                .focusable(takesFocus && !values.hasSearch)
                 .focused($isListFocused)
                 // The highlight shows where the keys are.
                 .focusEffectDisabled()
@@ -130,6 +132,7 @@ struct RafuModelPickerPopover: View {
         // The arrow takes the same surface as the content.
         .presentationBackground(theme.palette.cardBackground)
         .onAppear {
+            guard takesFocus else { return }
             if values.hasSearch { isSearchFocused = true } else { isListFocused = true }
         }
         .onChange(of: query) {
@@ -149,6 +152,7 @@ struct RafuModelPickerPopover: View {
         .onExitCommand { dismiss() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(values.speeds == nil ? "Model and effort" : "Model, effort and speed")
+        .previewPart(.modelPicker)
     }
 
     // MARK: Parts
