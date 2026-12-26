@@ -694,7 +694,7 @@ struct FileTreeDisclosureChevron: View {
     var toggle: (() -> Void)?
     @Environment(\.rafuTheme) private var theme
     @RafuRowHeight(.fileTree) private var rowHeight
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     var body: some View {
         Image(systemName: "chevron.right")

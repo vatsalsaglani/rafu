@@ -68,12 +68,10 @@ struct RafuMotionLevelTests {
         let root = AppearanceSource.root()
         let files = try #require(
             FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-        // The level itself, the settings, and two views that take the change
-        // with the next edit of their owner.
+        // The level itself, and the settings.
         let known: Set = [
             "Support/RafuMotionLevel.swift", "Support/RafuMotionGate.swift",
-            "Appearance/AppearanceResolver.swift", "Canvas/Views/CanvasCardViews.swift",
-            "Views/WorkspaceSidebarView.swift",
+            "Appearance/AppearanceResolver.swift",
         ]
         let reader = try Regex(
             #"\\\.accessibilityReduceMotion\)|accessibilityDisplayShouldReduceMotion"#)

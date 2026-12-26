@@ -29,6 +29,7 @@ struct WorkspaceSceneRoot: View {
         .rafuTheme(theme)
         .rafuTypeScope()
         .rafuMotionScope()
+        .canvasCardAppearanceScope()
         .preferredColorScheme(preferredColorScheme)
         .background(
             WindowAccessor { window in

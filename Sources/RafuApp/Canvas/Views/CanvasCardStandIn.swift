@@ -3,10 +3,15 @@ import SwiftUI
 
 /// Values for a terminal card that has no terminal.
 struct CanvasCardStandIn {
-    let cli: ConductorCLIID
-    let status: AgentCardStatus
+    /// Nil for a plain shell.
+    let cli: ConductorCLIID?
+    let status: AgentCardStatus?
     /// "2m". The header hides it on a narrow card, as for a live terminal.
     var elapsed: String?
+    /// "Opus 5.6 · High". Nil draws none.
+    var settings: String?
+    /// Draws the card as with the pointer on it.
+    var isHovered = false
     let content: AnyView
 }
 
