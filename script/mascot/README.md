@@ -29,6 +29,21 @@ second and does not start Blender:
 python3 script/mascot/moves.py Resources/Mascot/3D/moves.json
 ```
 
+`swift test` runs `moves.py` and compares its table with the file in
+`Resources`, so a change to only one of the two fails. It skips the comparison
+when the Mac has no `python3`.
+
+To see what macOS draws, write the labelled sheets. `preview_layers.py` is a
+copy of the drawing code; the sheets come from the drawing code itself:
+
+```bash
+RAFU_YARN_PICS="$PWD/docs/plans/look-and-feel/comparisons" \
+  ./script/test.sh --filter NotchMascotYarnPictureTests
+```
+
+This writes `yarn-mascot-*.png` and prints the contrast in each theme and the
+cost of one frame. Without the variable the tests write no file.
+
 Do not add the `.blend`, USDZ or GLB files to `Resources/`: the app bundle copies
 that whole folder, and the app does not read them.
 
