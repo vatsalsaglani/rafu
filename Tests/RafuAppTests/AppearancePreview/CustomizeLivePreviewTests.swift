@@ -528,17 +528,8 @@ struct CustomizeLivePreviewTests {
             theme: RafuThemeCatalog.indigo, scene: .ensemble, zoom: .actualSize,
             target: .option(.effortControl))
         let rig = PreviewRig(slider)
-        /// The picture when two in a row are equal: the camera is still.
         func picture(_ input: PreviewInput) async throws -> [UInt32] {
-            rig.show(input)
-            var last: [UInt32] = []
-            for _ in 0..<40 {
-                await rig.settle(4)
-                let next = try Self.pixels(try #require(rig.draw(rig.preview)))
-                if Self.share(last, next, over: 16) == 0 { return next }
-                last = next
-            }
-            return last
+            try await Self.stillPicture(rig, input)
         }
         let changes: [(String, (inout AppearanceValues) -> Void)] = [
             ("rail", { $0.effortControl = .rail }),
@@ -559,6 +550,34 @@ struct CustomizeLivePreviewTests {
             seen.append(after)
         }
         #expect(Self.share(before, try await picture(slider), over: 80) <= 0.003)
+    }
+
+    @Test("The format bar of a note shows in the picture, and goes with its option")
+    func noteFormatBar() async throws {
+        let note = PreviewInput(
+            theme: RafuThemeCatalog.indigo, scene: .note, zoom: .actualSize,
+            target: .option(.notesFormatBar))
+        var off = note
+        off.look.values.notesFormatBar = false
+        let rig = PreviewRig(note)
+        let before = try await Self.stillPicture(rig, note)
+        #expect(Self.share(before, try await Self.stillPicture(rig, off), over: 16) > 0.0003)
+        #expect(Self.share(before, try await Self.stillPicture(rig, note), over: 80) <= 0.003)
+    }
+
+    /// The picture when two in a row are equal: the camera is still.
+    private static func stillPicture(_ rig: PreviewRig, _ input: PreviewInput) async throws
+        -> [UInt32]
+    {
+        rig.show(input)
+        var last: [UInt32] = []
+        for _ in 0..<40 {
+            await rig.settle(4)
+            let next = try pixels(try #require(rig.draw(rig.preview)))
+            if share(last, next, over: 16) == 0 { return next }
+            last = next
+        }
+        return last
     }
 
     private static func pixels(_ bitmap: NSBitmapImageRep) throws -> [UInt32] {

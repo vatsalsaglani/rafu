@@ -30,6 +30,7 @@ struct WorkspaceSceneRoot: View {
         .rafuTypeScope()
         .rafuMotionScope()
         .canvasCardAppearanceScope()
+        .canvasNoteOptionsScope()
         .effortControlScope()
         .preferredColorScheme(preferredColorScheme)
         .background(

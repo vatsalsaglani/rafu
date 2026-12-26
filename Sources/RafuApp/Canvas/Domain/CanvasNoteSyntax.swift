@@ -14,6 +14,15 @@ nonisolated enum CanvasNoteSyntax {
         case fencedCode
         case link
         case quote
+        /// The indent, the marker and the box of a list item.
+        case listMarker
+        /// The text of a task that is done.
+        case doneTask
+        case strikethrough
+        case highlight
+        case table
+        /// `> [!NOTE]`. The lines below it are normal text.
+        case calloutLabel(CanvasNoteCallout)
     }
 
     struct Run: Equatable, Sendable {
@@ -51,6 +60,12 @@ nonisolated enum CanvasNoteSyntax {
             first = lines.firstIndex { range.location < $0.end } ?? lines.count - 1
             last = lines.firstIndex { probeEnd < $0.end } ?? lines.count - 1
             last = max(first, last)
+            // The label of a callout decides how the lines below it look.
+            while isQuote(text, lines[last]), last + 1 < lines.count,
+                isQuote(text, lines[last + 1])
+            {
+                last += 1
+            }
         }
         var runs: [Run] = []
         for index in first...last {
@@ -62,7 +77,7 @@ nonisolated enum CanvasNoteSyntax {
             case .body:
                 if whole.length > 0 { runs.append(Run(range: whole, style: .fencedCode)) }
             case .none:
-                runs.append(contentsOf: lineRuns(text, line))
+                runs.append(contentsOf: lineRuns(text, lines, index))
             }
         }
         let covered = NSRange(
@@ -72,7 +87,33 @@ nonisolated enum CanvasNoteSyntax {
 
     // MARK: One line
 
-    private static func lineRuns(_ text: [UInt16], _ line: CanvasNoteMarkdown.Line) -> [Run] {
+    private static func isQuote(_ text: [UInt16], _ line: CanvasNoteMarkdown.Line) -> Bool {
+        let start = CanvasNoteLineMarker.indentEnd(text, line)
+        return start < line.contentEnd && text[start] == 62
+    }
+
+    /// Whether the quote with this line starts with `> [!NOTE]`.
+    private static func isInCallout(
+        _ text: [UInt16], _ lines: [CanvasNoteMarkdown.Line], _ index: Int
+    ) -> Bool {
+        var first = index
+        while first > 0, isQuote(text, lines[first - 1]) { first -= 1 }
+        return CanvasNoteOutline.callout(text, lines[first]) != nil
+    }
+
+    /// `---`, `***` or `___`, also with spaces.
+    private static func isRule(_ units: ArraySlice<UInt16>) -> Bool {
+        let signs = units.filter { $0 != 32 && $0 != 9 }
+        guard signs.count >= 3, let first = signs.first, [45, 42, 95].contains(first) else {
+            return false
+        }
+        return signs.allSatisfy { $0 == first }
+    }
+
+    private static func lineRuns(
+        _ text: [UInt16], _ lines: [CanvasNoteMarkdown.Line], _ index: Int
+    ) -> [Run] {
+        let line = lines[index]
         var runs: [Run] = []
         var position = line.start
         let end = line.contentEnd
@@ -95,8 +136,32 @@ nonisolated enum CanvasNoteSyntax {
                 isHeading = true
             }
         } else if text[position] == 62 {
+            let whole = NSRange(location: position, length: end - position)
+            if let name = CanvasNoteOutline.callout(text, line),
+                index == 0 || !isQuote(text, lines[index - 1])
+            {
+                return [Run(range: whole, style: .calloutLabel(CanvasNoteCallout(name)))]
+            }
+            if !isInCallout(text, lines, index) { runs.append(Run(range: whole, style: .quote)) }
+            runs.append(Run(range: NSRange(location: position, length: 1), style: .marker))
+        } else if isRule(text[position..<end]) {
+            return [Run(range: NSRange(location: position, length: end - position), style: .marker)]
+        } else if text[position] == 124 {
+            return [Run(range: NSRange(location: position, length: end - position), style: .table)]
+        } else if let marker = CanvasNoteLineMarker(text, line) {
             runs.append(
-                Run(range: NSRange(location: position, length: end - position), style: .quote))
+                Run(
+                    range: NSRange(
+                        location: line.start, length: marker.contentStart - line.start),
+                    style: .listMarker))
+            inlineStart = marker.contentStart
+            if marker.kind == .task(isDone: true), marker.contentStart < end {
+                runs.append(
+                    Run(
+                        range: NSRange(
+                            location: marker.contentStart, length: end - marker.contentStart),
+                        style: .doneTask))
+            }
         }
         let inline = inlineRuns(text, from: inlineStart, to: end)
         if isHeading {
@@ -150,10 +215,36 @@ nonisolated enum CanvasNoteSyntax {
                 } else {
                     index += width
                 }
+            } else if unit == 126 || unit == 61 {
+                // `~~text~~` and `==text==`. A longer row of signs is text.
+                var width = 0
+                while index + width < end, text[index + width] == unit { width += 1 }
+                let contentStart = index + width
+                guard width == 2, contentStart < end, text[contentStart] != 32,
+                    let close = findRun(text, of: unit, length: 2, from: contentStart, to: end),
+                    text[close - 1] != 32
+                else {
+                    index += width
+                    continue
+                }
+                let content = NSRange(location: contentStart, length: close - contentStart)
+                runs.append(Run(range: NSRange(location: index, length: 2), style: .marker))
+                runs.append(
+                    Run(range: content, style: unit == 126 ? .strikethrough : .highlight))
+                runs.append(contentsOf: inlineRuns(text, from: contentStart, to: close))
+                runs.append(Run(range: NSRange(location: close, length: 2), style: .marker))
+                index = close + 2
             } else if unit == 91 {
                 if let finish = linkEnd(text, from: index, to: end) {
                     runs.append(
                         Run(range: NSRange(location: index, length: finish - index), style: .link))
+                    // The words keep the colour of a link; the rest is a sign.
+                    if let close = text[index..<finish].firstIndex(of: 93) {
+                        runs.append(
+                            Run(
+                                range: NSRange(location: close, length: finish - close),
+                                style: .marker))
+                    }
                     index = finish
                 } else {
                     index += 1
