@@ -170,6 +170,10 @@ struct PreviewWindow: View {
         )
         .environment(\.canvasCardAppearance, CanvasCardAppearance(values))
         .environment(\.canvasNoteFormatBar, values.notesFormatBar)
+        .environment(\.canvasNoteCovers, values.notesCovers)
+        .environment(\.canvasNoteLiveMarkdown, values.notesLiveMarkdown)
+        // No file is read here.
+        .environment(\.canvasNoteSamplePicture, CanvasNoteSamplePicture.image)
         .environment(\.effortControlStyle, EffortControlStyle(values))
         .environment(\.rafuDensity, values.density)
         .environment(\.canvasPresentationID, sample.presentationID)
@@ -258,6 +262,9 @@ struct PreviewWindow: View {
                 )
                 // The place where the format bar shows.
                 .environment(\.canvasNoteSampleSelection, PreviewText.selected)
+                .environment(
+                    \.canvasNoteSampleEditing, input.target?.showsNoteEditing == true
+                )
                 .previewPart(.noteCard)
                 .rafuDeckFill(input.theme.palette.editorBackground, .deck)
             }

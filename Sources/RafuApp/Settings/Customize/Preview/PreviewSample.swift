@@ -51,6 +51,7 @@ final class PreviewSample {
                 title: "Design brief", rect: .init(x: 0, y: 0, width: 640, height: 400),
                 content: .note(snapshot: PreviewText.brief))
         ]
+        noteDocument.cards[0].noteCover = CanvasNoteCover.thread.rawValue
         noteBoard = CanvasBoardState(document: noteDocument)
         for board in [board, noteBoard] {
             // Not `installCanvasResources`: it also cleans the stored agent profiles.
@@ -332,12 +333,14 @@ nonisolated enum PreviewText {
         """
     static let selected = "Keep it small and lean"
     static let brief = """
-        # Design brief
+        # 🧵 Design brief
 
         One page for the look of Rafu. Keep it small and lean, with some life from the theme.
 
         - [x] Sidebar pill
         - [ ] Effort ladder
+
+        ![The board](board.png "width=medium")
 
         /he
         """
