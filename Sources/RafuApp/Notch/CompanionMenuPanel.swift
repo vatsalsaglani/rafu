@@ -267,7 +267,7 @@ struct CompanionMenuPanelView: View {
     let theme: RafuTheme
     let reveal: CompanionMenuPanelReveal
     let close: @MainActor () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     var body: some View {
         let surface = CompanionMenuRevealShape(progress: reveal.progress)

@@ -34,7 +34,7 @@ struct NotchInk {
 /// the environment manually, mirroring `NotchHUDView`.
 struct NotchCompanionView: View {
     let model: NotchCompanionModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var theme: RafuTheme { model.theme }

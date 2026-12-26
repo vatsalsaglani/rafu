@@ -7,7 +7,7 @@ import SwiftUI
 /// clears `landing` shortly after, so it reads cards and the viewport only
 /// while a ring shows.
 struct CanvasSetDownRing: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     let board: CanvasBoardState
 
     var body: some View {

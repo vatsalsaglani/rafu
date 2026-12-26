@@ -160,6 +160,8 @@ private struct ChatColumn: View {
 
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var isAtEnd = true
+    @State private var inView = RafuRowsInView<ChatRow.ID>()
+    @Environment(\.rafuTextSizes) private var sizes
 
     var body: some View {
         ScrollView {
@@ -171,8 +173,19 @@ private struct ChatColumn: View {
                 }
                 if agent.status == .working { ChatWorkingLine(name: agent.name) }
             }
+            .scrollTargetLayout()
             .chatColumnWidth()
             .padding(.bottom, RafuMetrics.space4)
+        }
+        .onScrollTargetVisibilityChange(idType: ChatRow.ID.self, threshold: 0.01) {
+            inView.ids = Set($0)
+        }
+        .onChange(of: sizes.reading) {
+            // At the end, the scroll anchor keeps the end.
+            guard !isAtEnd, let top = rows.first(where: { inView.ids.contains($0.id) }) else {
+                return
+            }
+            position.scrollTo(id: top.id, anchor: .top)
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         // The end stays in view when a row or the part below the column grows.

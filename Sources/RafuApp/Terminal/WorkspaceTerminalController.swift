@@ -1685,7 +1685,7 @@ final class WorkspaceTerminalController: Identifiable {
         _ theme: RafuTheme, backgroundAlpha: Double = 1, to view: LocalProcessTerminalView
     ) {
         let signature =
-            "\(theme.name)|\(theme.editor.background)|\(theme.editorFontSize)|\(backgroundAlpha)"
+            "\(theme.name)|\(theme.editor.background)|\(theme.terminalFontSize)|\(backgroundAlpha)"
         guard signature != appliedStyleSignature else { return }
         appliedStyleSignature = signature
         let background = NSColor(rafuHex: theme.editor.background)
@@ -1693,7 +1693,12 @@ final class WorkspaceTerminalController: Identifiable {
         view.nativeBackgroundColor = nativeBackground
         view.nativeForegroundColor = NSColor(rafuHex: theme.editor.foreground)
         view.caretColor = NSColor(rafuHex: theme.editor.cursor)
-        view.font = Self.terminalFont(for: theme)
+        let font = Self.terminalFont(for: theme)
+        if let view = view as? RafuTerminalView {
+            view.changeFont(to: font)
+        } else if view.font != font {
+            view.font = font
+        }
         view.installColors(Self.ansiPalette(for: theme))
         // After the font: the margin strip depends on the cell height.
         if backgroundAlpha < 1 {
@@ -1718,8 +1723,8 @@ final class WorkspaceTerminalController: Identifiable {
     /// Shell prompts (powerlevel10k, starship) rely on Nerd Font glyphs the
     /// system mono font lacks. When the theme does not name an explicit
     /// editor family, prefer an installed patched font before falling back.
-    private static func terminalFont(for theme: RafuTheme) -> NSFont {
-        let size = theme.editorFontSize
+    static func terminalFont(for theme: RafuTheme) -> NSFont {
+        let size = theme.terminalFontSize
         if let family = theme.fonts?.editor?.family,
             !["system", "SF Mono", ""].contains(family),
             let themed = NSFont(name: family, size: size)

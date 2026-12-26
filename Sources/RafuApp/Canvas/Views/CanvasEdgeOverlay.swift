@@ -10,7 +10,7 @@ import SwiftUI
 /// the end handles.
 struct CanvasEdgeOverlay: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     let board: CanvasBoardState
     let session: WorkspaceSession
     let drag: CanvasConnectionDrag

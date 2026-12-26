@@ -18,7 +18,17 @@ extension View {
     /// `rafuTheme` environment key, because such a root would theme the
     /// custom chrome while leaving the stock controls system-blue.
     func rafuTheme(_ theme: RafuTheme) -> some View {
-        environment(\.rafuTheme, theme)  // themed-control-scan:allow
+        modifier(RafuThemeRoot(theme: theme))
+    }
+}
+
+private struct RafuThemeRoot: ViewModifier {
+    @Environment(\.rafuTextSizes) private var sizes
+    let theme: RafuTheme
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.rafuTheme, theme.sized(sizes))  // themed-control-scan:allow
             .tint(theme.palette.accent)
     }
 }

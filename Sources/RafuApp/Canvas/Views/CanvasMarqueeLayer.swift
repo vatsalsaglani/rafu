@@ -23,7 +23,7 @@ struct CanvasMarqueeLayer: View {
 /// drag, and the Ensemble Shortcuts sheet says the same.
 struct CanvasSelectHintView: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     let interaction: CanvasInteractionState
 
     var body: some View {

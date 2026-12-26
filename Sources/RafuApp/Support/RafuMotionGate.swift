@@ -128,6 +128,15 @@ extension View {
     func rafuMotionScope() -> some View {
         modifier(RafuMotionScope())
     }
+
+    /// Off: stops each animation below, also one that reads no level.
+    func rafuStopsAnimations(_ isOff: Bool) -> some View {
+        transaction { transaction in
+            guard isOff else { return }
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
+    }
 }
 
 private struct RafuMotionScope: ViewModifier {
@@ -145,6 +154,7 @@ private struct RafuMotionScope: ViewModifier {
                     gateOpen: gate.conditions.allowsMotion(windowVisible: windowVisible))
             )
             .environment(\.rafuMotionLevel, level.limited(reduceMotion: reduceMotion))
+            .rafuStopsAnimations(level == .off)
             .background(
                 WindowOcclusionReader { visible in
                     if windowVisible != visible { windowVisible = visible }

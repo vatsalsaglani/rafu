@@ -250,7 +250,7 @@ struct CanvasConnectionPorts: View {
 
 private struct CanvasConnectionPortDot: View {
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     let side: CanvasPortSide
     let title: String
     let isVisible: Bool

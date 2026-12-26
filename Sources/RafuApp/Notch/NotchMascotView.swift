@@ -269,7 +269,7 @@ struct RafuMascotView: View {
     var engaged = false
     var size: CGFloat = 22
     let claimBounce: (UUID) -> Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.rafuTheme) private var theme
@@ -590,7 +590,7 @@ nonisolated enum RafuMascotWorkingMotion {
 /// `TimelineView`: in the notch panel's `NSHostingView` a `TimelineView`
 /// re-rendered about 240 times a second with any schedule.
 struct NotchPlaybackIndicator: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
     @Environment(\.rafuTheme) private var theme
     @State private var time: TimeInterval = 0

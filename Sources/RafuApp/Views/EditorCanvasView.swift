@@ -161,7 +161,7 @@ private struct EditorLayoutTreeView: View {
 }
 
 private struct EditorGroupView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuTheme) private var theme
     @State private var hoveredDropEdge: EditorSplitEdge?
     @State private var isDropTargeted = false
@@ -971,7 +971,7 @@ private struct TabStripReorderDropDelegate: DropDelegate {
 /// Translucent preview of the pane a dragged tab would occupy — the current
 /// content visually yields half the group instead of showing arrow buttons.
 private struct EditorSplitPreviewOverlay: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuTheme) private var theme
     let edge: EditorSplitEdge?
     /// Whether the hovering drag is a tab (vs. a Files-tree/Finder file), so
@@ -1203,7 +1203,7 @@ struct EditorGroupTabBar: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.rafuWindowSurface) private var windowSurface
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @State private var stripGeometry = TabStripGeometry()
     @State private var hoveredInsertion: TabStripInsertion?
     /// Visible width of the scrolling strip inside its horizontal content

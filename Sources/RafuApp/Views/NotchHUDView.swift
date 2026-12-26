@@ -10,7 +10,7 @@ import SwiftUI
 /// is injected into the environment manually for the shared control styles.
 struct NotchHUDView: View {
     @Bindable var controller: NotchHUDController
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @FocusState private var replyFocused: Bool
 
     private var theme: RafuTheme { controller.theme }

@@ -11,7 +11,7 @@ struct VoicePixelLoader: View {
     var isRunning = true
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuMotionAllowed) private var motionAllowed
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @State private var step = 0
 
     static let frameInterval: Duration = .milliseconds(125)
@@ -87,7 +87,7 @@ struct VoiceRunningRing: View {
     let phase: Phase
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuMotionAllowed) private var motionAllowed
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @State private var angle = 0.0
 
     static let size: CGFloat = 20

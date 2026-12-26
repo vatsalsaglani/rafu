@@ -133,7 +133,7 @@ private struct RafuPopupSymbolTile: ViewModifier {
 }
 
 private struct RafuPopupEntrance: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @State private var isShown = false
 
     func body(content: Content) -> some View {

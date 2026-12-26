@@ -197,7 +197,7 @@ struct MeetingLiveBody: View {
 private struct MeetingLiveStateBadge: View {
     let header: MeetingsLiveHeader
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuTheme) private var theme
 
     var body: some View {
@@ -229,7 +229,7 @@ private struct MeetingLiveLane: View {
     /// True while the recording runs (not paused): the lane moves.
     let isRunning: Bool
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuTheme) private var theme
     @State private var history = MeetingLevelHistory()
 
@@ -559,7 +559,7 @@ private struct MeetingProcessingStageMark: View {
     let stage: MeetingsProcessingStage
 
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     var body: some View {
         Image(systemName: stage.symbol)

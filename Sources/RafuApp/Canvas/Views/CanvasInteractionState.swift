@@ -78,7 +78,7 @@ final class CanvasInteractionState {
         if showsSelectHint { showsSelectHint = false }
     }
 
-    var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    var reduceMotion: Bool { RafuMotionLevel.isReduced }
 
     /// Shows the current guides. A haptic plays once for each newly entered guide.
     func show(guides next: [CanvasSnapGuide]) {
@@ -109,7 +109,7 @@ final class CanvasInteractionState {
 
 /// Reduce Motion aware animation helpers for board changes made outside views.
 enum CanvasMotion {
-    static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var reduceMotion: Bool { RafuMotionLevel.isReduced }
 
     static func animateThrowing(
         _ animation: Animation, reduced: Animation? = RafuMotion.reducedFade,

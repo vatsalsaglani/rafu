@@ -53,7 +53,7 @@ extension CanvasBoardState {
     // MARK: Zoom
 
     private var reduceMotion: Bool {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        RafuMotionLevel.isReduced
     }
 
     /// Button, menu and shortcut zoom animates; pinch and scroll set the

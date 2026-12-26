@@ -44,7 +44,7 @@ struct MarkdownPreviewView: View {
                             source, baseURL: documentDirectory, imageBaseURL: documentDirectory
                         )
                         .markdownImageProvider(LocalFileImageProvider())
-                        .rafuMarkdownStyling()
+                        .rafuMarkdownStyling(followsReadingSize: true)
                         .textSelection(.enabled)
 
                     case .mermaid(let result):
@@ -63,6 +63,7 @@ struct MarkdownPreviewView: View {
             .padding(.vertical, 30)
             .frame(maxWidth: .infinity, alignment: .center)
         }
+        .rafuKeepsReadingPlace()
         .rafuDeckFill(Color(rafuHex: theme.editor.background), .content)
         .task(id: "\(document.url.path)#\(document.revision)") {
             do {
