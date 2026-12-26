@@ -108,9 +108,14 @@
   at alpha 0 the text would vanish. Contrast of inverse text still drops at
   Strong.
 - SwiftTerm fills cells with `NSRect.fill()` (copy mode), so the alpha is exact.
-  It leaves the strip below the last row unpainted, so Rafu adds
-  `TerminalMarginFillView` (no clicks, hidden from accessibility). It must fill
-  only `bounds.intersection(dirtyRect)` (rule 14).
+  **Corrected 2026-12-27:** SwiftTerm paints the strip below the last row
+  itself, and a second paint there makes a darker band
+  (`CanvasCardBoardTests.frostPaint`). `TerminalMarginFillView` and
+  `setMarginFill` stay in `RafuTerminalView.swift` but no code calls them. The
+  earlier text said the strip is unpainted and that Rafu adds that view; that is
+  no longer true. Rule 14 (fill only `bounds.intersection(dirtyRect)`) still
+  holds for any custom view that must stay inside its frame. See
+  [`glass-terminal-cards.md`](glass-terminal-cards.md).
 - SwiftTerm `draw(_:)` is `public` but not `open`; Rafu cannot override it.
 
 ## TextKit editor alpha

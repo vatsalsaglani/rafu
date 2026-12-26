@@ -22,6 +22,9 @@
 - **Amended 2026-11-15 (second):** Ensemble cards and board controls are opaque
   (`DeckLayer.boardCard`); only the board is frosted. See "Amendment 2026-11-15:
   Ensemble cards and board controls are opaque".
+- **Amended 2026-12-27:** one exception to that rule — a terminal card with the
+  Real frost look that lies over no other card blurs the board behind it. See
+  "Amendment 2026-12-27: a terminal card with Real frost is not opaque".
 
 ## Context
 
@@ -208,6 +211,41 @@ no longer covers Ensemble cards and board controls; `boardCard` does.
 
 Nuances (a `dirtyRect` larger than the bounds, and the clip view opaque base):
 [`frosted-window-base.md`](../references/frosted-window-base.md).
+
+## Amendment 2026-12-27: a terminal card with Real frost is not opaque
+
+Round 3 of the look and feel work adds the card look "Real frost" (the
+Appearance option for unfocused terminals; see the decision record about the
+appearance options and the three looks, ADR 0068). It is one named exception to
+the amendment above ("Ensemble cards and board controls are opaque"): a terminal
+card with Real frost that lies over no other card blurs the board behind it.
+
+**Rules.**
+
+- **Experimental.** Real frost is one of the looks a user can pick. Every other
+  card and every board control keeps `DeckLayer.boardCard`, which paints 1.
+- **Only while the board is still.** The blur shows at rest and returns 0.32 s
+  after the last movement (`CanvasBoardMotion.restDelay`, 320 ms, longer than
+  the zoom-to-fit animation). `CanvasFrostForm.standard` is `atRest`; the form
+  `always` (blur during a pan and a zoom) exists in the code and is not in use
+  until the speed of twelve blurs on a moving board is measured
+  (`Sources/RafuApp/Canvas/Views/CanvasBoardMotion.swift`).
+- **A card over a card is solid.** `CanvasCardOverlap.liesOverACard` decides it;
+  a frame does not count, because it lies behind its members.
+- **While the pointer moves or resizes a card, every card is solid.** Which card
+  lies over which is known only when the pointer lets go.
+- **Reduce Transparency and Increase Contrast give Flat.** No blur and no slab.
+- **Opacity per theme.** The card's own colour over the blur starts at 0.50 in a
+  dark theme and 0.58 in a light theme and rises in steps of 0.01 until every
+  terminal text, the primary interface text and SwiftTerm's inverse text keep
+  4.5:1, or the contrast they have on the solid background when that is lower
+  (`CanvasFrostTint`). The handoff reports a top of 0.87 over the themes.
+- The blurred fill sits outside the clip of the card and casts **no shadow**: a
+  shadow under a card that is not opaque shows through it, and cutting it out
+  costs a mask for each card.
+
+**Not measured.** The WindowServer and frame cost of the per-card
+`.ultraThinMaterial` blur has no number yet.
 
 ## Alternatives considered
 

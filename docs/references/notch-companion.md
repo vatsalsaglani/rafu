@@ -289,6 +289,45 @@ two tiny feet.
 - Preview the SVGs without a browser: `cairosvg` does not resolve CSS `var()`,
   so replace each `var(--name, #hex)` with its fallback before you render.
 
+### Mascot: the yarn ball as merged (2026-12-27)
+
+Last verified: built and tested on macOS 27.3, Round 3 of the look and feel
+work, merged on `main` 2026-12-27. Checked through the picture sheets only; not
+yet seen in the running panel, and its CPU is not measured. A user request.
+Code: `Sources/RafuApp/Notch/NotchMascotYarnView.swift`,
+`NotchMascotMoves.swift`; render and move scripts in `script/mascot/`.
+
+- **The idle routine plays one time and ends asleep.** The last act is a nap
+  (`NotchMascotMoves`), and when it ends the mascot stays asleep: no task runs
+  and nothing is written. It wakes on the pointer, on a mood change, when the
+  panel is opened again, or when a window becomes visible.
+- **Writes a second** per move: nap 8, idle breathing 15, walk 20, a trick
+  (jump, duck, roll, shake, Needs you, Reply ready) 30 — a quarter of the frames
+  of a 120 Hz display.
+- Motion follows `\.rafuReduceMotion`.
+- **Paint cache of two themes** (`RafuMascotYarnPaint.capacity = 2`, the dark
+  and the light theme of a Mac that changes with the day), keyed on the four
+  resolved tints (body, thread, rim, blush — `RafuMascotTints`), about 0.3 MB
+  for each theme.
+- **`RafuMascotLight.readable(_:)` gives the yarn a least relative luminance**
+  (`leastYarnLuminance` 0.325) by adding light that keeps the hue and, only when
+  a component is at its limit, white. The panel is black and the eyes are almost
+  black, so eyes on yarn and yarn on black reach 3.0 in all ten themes.
+- `RafuMascotYarnGeometry.edgeInset` is 217 design points: the ball needs 210.5
+  beside its centre in the squash before it rolls home, and the rest is one point
+  of the panel at 88 points.
+- In a narrow panel the roll and the walk become shorter **separately**.
+- The user's `.blend` file is not in the repository; the committed artifacts are
+  the rendered layers and the move tables.
+- First load 12 to 20 ms, and the first tint 2 to 6 ms, in an optimised copy.
+- Picture sheets: set `RAFU_YARN_PICS=<folder>` and run
+  `NotchMascotYarnPictureTests`; it writes the labelled sheets of
+  `docs/plans/look-and-feel/comparisons/yarn-mascot-*.png` and prints the
+  measurements. It writes nothing in a normal run.
+- **Limits still to measure** (no number yet): 3 % of one core for breathing,
+  the nap and the walk; 6 % for a trick; 0.0 % asleep, with the motion gate
+  closed, under Reduce Motion, in Calm and when the mascot is Off.
+
 ## Companion chrome: glow border, open outline, tabs, cards (2026-11-15)
 
 Last verified: Swift 6.4.2, Xcode with macOS 27.2 SDK (26B118), Darwin 27.2.0,
