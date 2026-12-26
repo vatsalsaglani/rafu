@@ -92,9 +92,12 @@
             if let hold {
                 return .held(
                     ChatPendingMessage(
-                        text: text, sentAt: ChatFixtures.time(99), state: .held(hold)))
+                        text: text, attachments: attachments, sentAt: ChatFixtures.time(99),
+                        state: .held(hold)))
             }
-            return .sent(ChatPendingMessage(text: text, sentAt: ChatFixtures.time(99)))
+            return .sent(
+                ChatPendingMessage(
+                    text: text, attachments: attachments, sentAt: ChatFixtures.time(99)))
         }
     }
 

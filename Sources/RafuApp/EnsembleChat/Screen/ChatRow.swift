@@ -16,11 +16,15 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
             author: ChatPendingMessage.Author = .user)
         /// A line that the session file does not show yet.
         case pending(
-            text: String, author: ChatPendingMessage.Author = .user, delivery: ChatDelivery)
+            text: String, attachments: [ChatAttachmentRef] = [],
+            author: ChatPendingMessage.Author = .user, delivery: ChatDelivery)
         case reply(text: String, isMarkdown: Bool)
         case thinking(text: String)
         case activity(stepCount: Int, isClosed: Bool)
         case step(ChatStep, result: ChatStepResultDisplay)
+        case subagent(ChatSubagent)
+        /// The header of subagents that follow each other.
+        case subagentGroup(working: Int, total: Int, isClosed: Bool)
         case tasks([ChatTask], doneCount: Int)
         case peer(ChatPeerMessage)
         case separator(title: String, detail: String?)
@@ -206,7 +210,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     /// Shows a thing only when the program is known to record it.
     private func isShown(_ event: ChatEvent, lastTaskList: ChatEvent.ID?) -> Bool {
         switch event.kind {
-        case .userMessage, .agentReply, .step, .peerMessage, .sessionBoundary, .notice: true
+        case .userMessage, .agentReply, .step, .subagent, .peerMessage, .sessionBoundary, .notice:
+            true
         // An empty block tells the user nothing.
         case .thinking(let text):
             text?.allSatisfy(\.isWhitespace) == false
@@ -289,7 +294,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
             ChatRow(
                 id: .pending(message.id), date: message.sentAt,
                 content: .pending(
-                    text: message.displayText, author: message.author, delivery: $0))
+                    text: message.displayText, attachments: message.attachments,
+                    author: message.author, delivery: $0))
         }
     }
 
@@ -297,9 +303,9 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         for event: ChatEvent, typed: ChatPendingMessage? = nil, isInGroup: Bool = false
     ) -> ChatRow {
         var content = rowContent(event.kind)
-        if let typed, case .user(_, let attachments, _) = content {
+        if let typed, case .user = content {
             content = .user(
-                text: typed.displayText, attachments: attachments, author: typed.author)
+                text: typed.displayText, attachments: typed.attachments, author: typed.author)
         }
         return ChatRow(
             id: .event(event.id), date: event.timestamp, content: content, isInGroup: isInGroup)
@@ -308,11 +314,12 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     private func rowContent(_ kind: ChatEvent.Kind) -> ChatRow.Content {
         switch kind {
         case .userMessage(let text, let attachments):
-            .user(text: text, attachments: attachments)
+            userContent(text, attachments: attachments)
         case .agentReply(let text):
             .reply(text: text, isMarkdown: text.utf8.count <= Self.markdownByteLimit)
         case .thinking(let text): .thinking(text: text ?? "")
         case .step(let step): .step(shown(step), result: result(of: step))
+        case .subagent(let subagent): .subagent(subagent)
         case .taskList(let tasks):
             .tasks(tasks, doneCount: tasks.count { $0.state == .completed })
         case .peerMessage(let message): .peer(message)
@@ -323,6 +330,12 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         // `isShown` removes it.
         case .usage, .settings: .notice("")
         }
+    }
+
+    /// A line that names files shows the words of the user and the files.
+    private func userContent(_ text: String, attachments: [ChatAttachmentRef]) -> ChatRow.Content {
+        let line = ChatAttachmentLine.parse(text)
+        return .user(text: line?.text ?? text, attachments: line?.attachments ?? attachments)
     }
 
     /// The step with words that a person can read: `~` for the home folder, and

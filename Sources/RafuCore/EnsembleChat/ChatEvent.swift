@@ -30,6 +30,8 @@ public struct ChatEvent: Identifiable, Equatable, Sendable {
         /// `text` is nil when the program records an empty thinking block.
         case thinking(text: String?)
         case step(ChatStep)
+        /// A report about a subagent of the same program.
+        case subagent(ChatSubagent)
         case taskList([ChatTask])
         case peerMessage(ChatPeerMessage)
         case compaction(summary: String?)
@@ -72,6 +74,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .agentReply(let text), .notice(let text): text.utf8.count
         case .thinking(let text), .compaction(let text): text?.utf8.count ?? 0
         case .step(let step): step.textByteCount
+        case .subagent(let subagent): subagent.textByteCount
         case .taskList(let tasks): tasks.reduce(0) { $0 + $1.title.utf8.count }
         case .peerMessage(let message): message.textByteCount
         case .sessionBoundary, .usage, .settings: 0
@@ -85,6 +88,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .agentReply: "agentReply, \(textByteCount) bytes"
         case .thinking: "thinking, \(textByteCount) bytes"
         case .step: "step, \(textByteCount) bytes"
+        case .subagent: "subagent, \(textByteCount) bytes"
         case .taskList(let tasks): "taskList, \(tasks.count) tasks"
         case .peerMessage: "peerMessage, \(textByteCount) bytes"
         case .compaction: "compaction, \(textByteCount) bytes"

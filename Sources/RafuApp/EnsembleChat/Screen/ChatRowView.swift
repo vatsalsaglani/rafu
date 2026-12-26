@@ -18,10 +18,10 @@ struct ChatRowView: View {
                 date: row.date, delivery: nil
             )
             .padding(.top, RafuMetrics.space5)
-        case .pending(let text, let author, let delivery):
+        case .pending(let text, let attachments, let author, let delivery):
             ChatUserRow(
-                text: text, attachments: [], author: author, agents: agents, date: row.date,
-                delivery: delivery
+                text: text, attachments: attachments, author: author, agents: agents,
+                date: row.date, delivery: delivery
             )
             .padding(.top, RafuMetrics.space5)
         case .reply(let text, let isMarkdown):
@@ -38,6 +38,10 @@ struct ChatRowView: View {
         case .step(let step, let result):
             ChatStepRow(step: step, result: result, isOpen: isOpen, toggle: toggle)
                 .padding(.top, row.isInGroup ? RafuMetrics.space1 : RafuMetrics.space4)
+        case .subagent(let subagent):
+            ChatSubagentRow(row: row, subagent: subagent, agent: agent, model: model)
+        case .subagentGroup:
+            ChatSubagentGroupHeader(row: row, model: model)
         case .tasks(let tasks, let doneCount):
             ChatTasksRow(tasks: tasks, doneCount: doneCount, isOpen: isOpen, toggle: toggle)
                 .padding(.top, RafuMetrics.space4)
@@ -228,24 +232,6 @@ enum ChatMentionText {
             if let color { styled[part].foregroundColor = color }
         }
         return styled
-    }
-}
-
-private struct ChatAttachmentNames: View {
-    let attachments: [ChatAttachmentRef]
-    @Environment(\.rafuTheme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: RafuMetrics.space1) {
-            ForEach(attachments, id: \.self) { attachment in
-                Label(
-                    (attachment.path as NSString).lastPathComponent,
-                    systemImage: attachment.kind == .image ? "photo" : "doc"
-                )
-                .help(attachment.path)
-            }
-        }
-        .foregroundStyle(theme.palette.textSecondary)
     }
 }
 
