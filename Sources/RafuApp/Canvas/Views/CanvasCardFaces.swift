@@ -104,14 +104,28 @@ struct CanvasCardMainButton: View {
 /// The pocket of a card that stopped: a paper with a square, the thread
 /// sprite asleep, and a stitched pocket. A still picture in theme colours,
 /// drawn in the 240 by 180 space of its design.
+///
+/// The pocket of an empty Ensemble has a terminal, a note and a web page.
 struct CanvasPocketArt: View {
+    enum Papers { case terminal, board }
+
     let theme: RafuTheme
+    var papers = Papers.terminal
+    /// The papers of a board rise one time, 0 to 1 for each one.
+    var rise: [Double] = [1, 1, 1]
 
     var body: some View {
         GeometryReader { proxy in
             let scale = min(proxy.size.width / 240, proxy.size.height / 180)
             ZStack(alignment: .topLeading) {
                 Canvas { context, _ in back(context) }
+                if papers == .board {
+                    ForEach(0..<3, id: \.self) { index in
+                        Canvas { context, _ in paper(index, context) }
+                            .opacity(rise[index])
+                            .offset(y: 16 * (1 - rise[index]))
+                    }
+                }
                 sprite.offset(x: 30, y: 37)
                 Canvas { context, _ in front(context) }
             }
@@ -122,26 +136,13 @@ struct CanvasPocketArt: View {
         .allowsHitTesting(false)
     }
 
-    /// The sprite of the app with its eyes shut.
+    /// The sprite of the app. With a card that stopped it sleeps.
     private var sprite: some View {
         RafuMascotArtwork(
-            mood: .idle, colors: RafuMascotColors(theme: theme), size: 42, blink: 0.001
+            mood: .idle, colors: RafuMascotColors(theme: theme), size: 42,
+            blink: papers == .terminal ? 0.001 : 1
         )
-        .overlay {
-            Canvas { context, _ in
-                context.scaleBy(x: 42 / 512, y: 42 / 512)
-                for x in [170.0, 294] {
-                    var eye = Path()
-                    eye.move(to: CGPoint(x: x, y: 300))
-                    eye.addCurve(
-                        to: CGPoint(x: x + 48, y: 300), control1: CGPoint(x: x + 6, y: 318),
-                        control2: CGPoint(x: x + 42, y: 318))
-                    context.stroke(
-                        eye, with: .color(RafuMascotColors.inkMid),
-                        style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                }
-            }
-        }
+        .overlay { if papers == .terminal { CanvasMascotShutEyes(size: 42) } }
     }
 
     private func back(_ context: GraphicsContext) {
@@ -154,6 +155,7 @@ struct CanvasPocketArt: View {
             roundedRect: CGRect(x: 38, y: 40, width: 164, height: 116), cornerRadius: 13)
         context.fill(board, with: .color(palette.appBackground.mix(with: .black, by: 0.2)))
         context.stroke(board, with: .color(palette.borderSubtle))
+        guard papers == .terminal else { return }
 
         var paper = context
         paper.translateBy(x: 112, y: 86)
@@ -174,6 +176,79 @@ struct CanvasPocketArt: View {
             paper.fill(
                 Path(roundedRect: CGRect(x: x, y: y, width: width, height: 3.2), cornerRadius: 1.6),
                 with: .color(palette.borderSubtle))
+        }
+    }
+
+    /// One paper of an empty Ensemble.
+    private func paper(_ index: Int, _ context: GraphicsContext) {
+        let palette = theme.palette
+        let cards = CanvasCardPalette.of(theme)
+        let edge = palette.borderSubtle.mix(with: palette.borderStrong, by: 0.55)
+        var context = context
+        func turn(_ degrees: Double, _ x: Double, _ y: Double) {
+            context.translateBy(x: x, y: y)
+            context.rotate(by: .degrees(degrees))
+            context.translateBy(x: -x, y: -y)
+        }
+        func bar(_ x: Double, _ y: Double, _ width: Double, _ color: Color? = nil) {
+            context.fill(
+                Path(roundedRect: CGRect(x: x, y: y, width: width, height: 3.2), cornerRadius: 1.6),
+                with: .color(color ?? palette.borderSubtle))
+        }
+        func sheet(_ rect: CGRect, _ radius: Double, _ fill: Color) {
+            let path = Path(roundedRect: rect, cornerRadius: radius)
+            context.fill(path, with: .color(fill))
+            context.stroke(path, with: .color(edge))
+        }
+        switch index {
+        case 0:
+            turn(-7, 100, 76)
+            sheet(CGRect(x: 60, y: 22, width: 80, height: 94), 7, palette.elevatedBackground)
+            context.fill(
+                UnevenRoundedRectangle(topLeadingRadius: 7, topTrailingRadius: 7)
+                    .path(in: CGRect(x: 60, y: 22, width: 80, height: 14)),
+                with: .color(palette.hover))
+            context.fill(
+                Path(ellipseIn: CGRect(x: 65.8, y: 25.8, width: 6.4, height: 6.4)),
+                with: .color(cards.agent(.claudeCode)))
+            bar(76, 27.5, 34)
+            var prompt = Path()
+            prompt.addLines([CGPoint(x: 68, y: 47), CGPoint(x: 73, y: 51), CGPoint(x: 68, y: 55)])
+            context.stroke(
+                prompt, with: .color(palette.accent),
+                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+            bar(78, 49.5, 40, palette.borderStrong)
+            bar(68, 60, 58)
+            bar(68, 68, 46)
+        case 1:
+            turn(4, 142, 76)
+            sheet(CGRect(x: 108, y: 28, width: 66, height: 88), 7, palette.editorBackground)
+            for (y, width, isDone) in [(38.0, 36.0, true), (50, 30, true), (62, 38, false)] {
+                let box = Path(
+                    roundedRect: CGRect(x: 116, y: y, width: 7, height: 7), cornerRadius: 2)
+                if isDone {
+                    context.fill(box, with: .color(palette.accent))
+                } else {
+                    context.stroke(box, with: .color(palette.borderStrong))
+                }
+                bar(127, y + 2, width)
+            }
+        default:
+            turn(11, 176, 84)
+            sheet(CGRect(x: 150, y: 46, width: 52, height: 70), 6, palette.elevatedBackground)
+            var globe = Path()
+            globe.move(to: CGPoint(x: 167, y: 66))
+            globe.addLine(to: CGPoint(x: 185, y: 66))
+            for side in [1.0, -1] {
+                globe.move(to: CGPoint(x: 176, y: 57))
+                globe.addCurve(
+                    to: CGPoint(x: 176, y: 75), control1: CGPoint(x: 176 + 4 * side, y: 61),
+                    control2: CGPoint(x: 176 + 4 * side, y: 71))
+            }
+            context.stroke(
+                Path(ellipseIn: CGRect(x: 167, y: 57, width: 18, height: 18)),
+                with: .color(palette.info), lineWidth: 1.6)
+            context.stroke(globe, with: .color(palette.info), lineWidth: 1.3)
         }
     }
 

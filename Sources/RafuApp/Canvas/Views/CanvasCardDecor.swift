@@ -132,18 +132,22 @@ struct CanvasCardBorder: View {
     let palette: CanvasCardPalette
     let increaseContrast: Bool
     let strongBorder: Color
+    var radius = CanvasCardMetrics.radius
+    /// One screen point, in the units of the card. A far card has its line in
+    /// screen points: a line of the card itself is too thin to see there.
+    var unit: CGFloat = 1
 
     var body: some View {
-        RoundedRectangle(cornerRadius: CanvasCardMetrics.radius, style: .continuous)
-            .strokeBorder(color, lineWidth: width)
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .strokeBorder(color, lineWidth: width * unit)
             .background {
                 if look.border == .attention, !increaseContrast {
                     // A soft ring outside the card, as light from the edge.
                     RoundedRectangle(
-                        cornerRadius: CanvasCardMetrics.radius + 3, style: .continuous
+                        cornerRadius: radius + 3 * unit, style: .continuous
                     )
-                    .strokeBorder(palette.attention.opacity(0.13), lineWidth: 3)
-                    .padding(-3)
+                    .strokeBorder(palette.attention.opacity(0.13), lineWidth: 3 * unit)
+                    .padding(-3 * unit)
                 }
             }
             .allowsHitTesting(false)
@@ -152,7 +156,8 @@ struct CanvasCardBorder: View {
 
     private var width: CGFloat {
         switch look.border {
-        case .rest, .hover, .state: CanvasCardMetrics.line
+        case .rest, .hover, .state:
+            unit == 1 ? CanvasCardMetrics.line : CanvasCardMetrics.strongLine
         case .selected, .focused, .attention:
             increaseContrast ? 2.5 : CanvasCardMetrics.strongLine
         }
@@ -168,7 +173,7 @@ struct CanvasCardBorder: View {
             }
         case .selected: palette.accent
         case .attention: increaseContrast ? palette.attention : palette.attentionBorder
-        case .state: increaseContrast ? strongBorder : palette.border(of: status)
+        case .state: increaseContrast ? strongBorder : palette.border(of: status, isFar: unit != 1)
         case .hover: increaseContrast ? strongBorder : palette.hoverBorder
         case .rest: increaseContrast ? strongBorder : palette.restBorder
         }

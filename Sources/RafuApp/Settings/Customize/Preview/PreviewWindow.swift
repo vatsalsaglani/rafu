@@ -323,6 +323,7 @@ private struct PreviewBoard: View {
     let board: CanvasBoardState
     let showsPicker: Bool
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.canvasCardAppearance) private var appearance
     @Environment(\.effortControlStyle) private var effortStyle
 
     var body: some View {
@@ -334,15 +335,41 @@ private struct PreviewBoard: View {
             ZStack(alignment: .topLeading) {
                 CanvasDotGrid(viewport: board.viewport)
                 if board.cards.isEmpty {
-                    CanvasSeedLayer(
-                        board: board, session: sample.session, interaction: sample.interaction)
+                    CanvasEmptyBoard(
+                        board: board, session: sample.session, interaction: sample.interaction
+                    ) {
+                        CanvasSeedLayer(
+                            board: board, session: sample.session, interaction: sample.interaction)
+                    }
                 }
                 cards
+                if appearance.showsMascot, !board.cards.isEmpty {
+                    CanvasMascotLayer(
+                        board: board, session: sample.session, field: field,
+                        services: sample.services)
+                }
             }
             .frame(
                 minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
                 alignment: .topLeading
             )
+            .overlay(alignment: .bottom) {
+                if appearance.showsMessageField {
+                    CanvasMessageField(
+                        board: board, session: sample.session, state: field,
+                        services: sample.services, keptModel: sample.chat
+                    )
+                    .frame(maxWidth: 520)
+                    .padding(.horizontal, CanvasMessageField.margin)
+                    .padding(.bottom, 10)
+                }
+            }
+            .onChange(of: appearance.showsMessageField, initial: true) { _, isShown in
+                // The cards stay above the field in this small window.
+                var viewport = CanvasViewport()
+                if isShown { viewport.scale = 0.78 }
+                board.setViewport(viewport)
+            }
             .overlay(alignment: .bottom) {
                 if showsPicker {
                     RafuModelPickerPopover(content: PreviewSample.picker, takesFocus: false) { _ in
@@ -368,6 +395,8 @@ private struct PreviewBoard: View {
         }
         .rafuDeckFill(theme.palette.editorBackground, .deck)
     }
+
+    private var field: CanvasMessageFieldState { CanvasMessageFieldStates.shared.state(for: board) }
 
     private var cards: some View {
         ZStack(alignment: .topLeading) {

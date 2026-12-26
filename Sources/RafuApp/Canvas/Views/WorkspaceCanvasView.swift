@@ -13,9 +13,11 @@ struct WorkspaceCanvasView: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.canvasCardAppearance) private var appearance
     @Environment(VoiceCompanionModel.self) private var voiceCompanion: VoiceCompanionModel?
     let board: CanvasBoardState
     let session: WorkspaceSession
+    var services: EnsembleChatServices = .shared
     @State private var connectionDrag = CanvasConnectionDrag()
     @State private var interaction = CanvasInteractionState()
     @State private var pan = CanvasBoardPan()
@@ -41,6 +43,9 @@ struct WorkspaceCanvasView: View {
     /// Rotor targets: every rendered card shell registers here, so the
     /// "Cards" rotor gives VoiceOver the list-like path the List view had.
     @Namespace private var cardRotorNamespace
+
+    /// The message field of this board (`CanvasMessageField`).
+    private var field: CanvasMessageFieldState { CanvasMessageFieldStates.shared.state(for: board) }
 
     private var pausedLinkCount: Int {
         CanvasLiveBridge.shared.linkStates(in: board).values.count { $0.kind == .paused }
@@ -78,6 +83,7 @@ struct WorkspaceCanvasView: View {
         .rafuDeckFill(theme.palette.editorBackground, .deck)
         .environment(\.canvasPresentationID, presentationID)
         .environment(interaction)
+        .environment(field)
         .background(
             CanvasScrollBridge(
                 isEnabled: false, pan: { _, _ in }, zoom: { _, _ in },
@@ -97,9 +103,21 @@ struct WorkspaceCanvasView: View {
         )
         .onChange(of: board.changeStamp) { _, _ in session.canvasResources[board.id]?.prune() }
         .onChange(of: board.contentIsActive) { wasActive, isActive in
-            // Leaving content by any route (menu, palette, button) returns keys to the board.
-            if wasActive, !isActive { boardHasKeyboardFocus = true }
+            // Leaving content by any route (menu, palette, button) returns keys to
+            // the board. The message field keeps the keys that it just took.
+            if wasActive, !isActive, !field.hasKeys, !field.wantsKeys {
+                boardHasKeyboardFocus = true
+            }
+            // The card with the keyboard has the focus look now.
+            if isActive { field.clearFocus() }
             board.attentionFocusChanged()
+        }
+        .onChange(of: field.boardRequest) { _, _ in boardHasKeyboardFocus = true }
+        .onChange(of: appearance.showsMessageField) { _, isShown in
+            guard !isShown else { return }
+            // A hidden field gives the keyboard back.
+            if !board.contentIsActive { boardHasKeyboardFocus = true }
+            field.clearFocus()
         }
         // Tidy Up reads focus time. Only these coarse transitions feed it.
         .onChange(of: board.focusedCardID) { _, _ in board.attentionFocusChanged() }
@@ -211,6 +229,7 @@ struct WorkspaceCanvasView: View {
                 )
                 .onTapGesture {
                     board.backToBoard()
+                    field.clearFocus()
                     boardHasKeyboardFocus = true
                     board.selection = []
                     board.clearConnectionSelection()
@@ -225,7 +244,9 @@ struct WorkspaceCanvasView: View {
             // An empty board's first moves, on the board itself. After the
             // grid, so pan and double-click still work around the seeds.
             if board.cards.isEmpty, board.dropPreview == nil {
-                CanvasSeedLayer(board: board, session: session, interaction: interaction)
+                CanvasEmptyBoard(board: board, session: session, interaction: interaction) {
+                    CanvasSeedLayer(board: board, session: session, interaction: interaction)
+                }
             }
             CanvasEdgeLayer(
                 board: board, session: session, focusBoard: { boardHasKeyboardFocus = true })
@@ -263,6 +284,10 @@ struct WorkspaceCanvasView: View {
                 .accessibilityRotorEntry(id: card.id, in: cardRotorNamespace)
             }
             CanvasSetDownRing(board: board)
+            if appearance.showsMascot {
+                CanvasMascotLayer(
+                    board: board, session: session, field: field, services: services)
+            }
             CanvasEdgeOverlay(board: board, session: session, drag: connectionDrag)
             // X5 whiteboard
             CanvasWhiteboardCreationLayer(
@@ -403,8 +428,17 @@ struct WorkspaceCanvasView: View {
                         anchor: value.startLocation)
                 }.onEnded { _ in magnifyStart = nil }
             )
-            .overlay(alignment: .bottom) { CanvasSelectHintView(interaction: interaction) }
-            .overlay(alignment: .bottomTrailing) { zoomCorner }
+            .overlay(alignment: .bottom) {
+                CanvasSelectHintView(interaction: interaction)
+                    .padding(.bottom, appearance.showsMessageField ? CanvasMessageField.reserve : 0)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                // A narrow board has no room for both in one line.
+                zoomCorner.padding(
+                    .bottom,
+                    appearance.showsMessageField && geometry.size.width < 980
+                        ? CanvasMessageField.reserve : 0)
+            }
             // Above every board layer and outside every board gesture, in
             // every tool. A wide bar hosts the palette instead (UX Round C).
             .overlay(alignment: .top) { boardTopOverlay }
@@ -413,8 +447,9 @@ struct WorkspaceCanvasView: View {
             // monitor reads the board's own focus state, never `isFocused`.
             .background(
                 CanvasToolKeyMonitor(
-                    isActive: CanvasToolKeyHandler.keysActive(
-                        boardFocused: boardHasKeyboardFocus, board: board)
+                    isActive: !field.hasKeys
+                        && CanvasToolKeyHandler.keysActive(
+                            boardFocused: boardHasKeyboardFocus, board: board)
                 ) { key in
                     CanvasToolKeyHandler.handle(
                         key, tool: .forBoard(board.id), board: board, session: session)
@@ -431,6 +466,9 @@ struct WorkspaceCanvasView: View {
             .focused($boardHasKeyboardFocus)
             .onChange(of: boardHasKeyboardFocus) { _, focused in if !focused { spaceIsDown = false }
             }
+            // Outside `.focusable()`: the keys of the field do not go through the
+            // board, and its buttons draw no focus ring for the board.
+            .overlay(alignment: .bottom) { messageField }
             // The space the overlays above report their frames in. Its origin
             // is the board surface's, like the click monitor's points.
             .coordinateSpace(.named(CanvasBodyClick.coordinateSpaceName))
@@ -483,13 +521,14 @@ struct WorkspaceCanvasView: View {
     private var boardTakesKeys: Bool {
         // A terminal card waiting to get the keys back after a hidden window
         // counts as active content, so N or T never reaches the board first.
-        CanvasInlineRename.boardTakesKeys(
-            contentIsActive: CanvasContentFocusRestore.contentHoldsKeys(
-                contentIsActive: board.contentIsActive, pending: board.contentFocusToRestore),
-            renamingCardID: board.renamingCardID,
-            isFindPresented: board.isFindPresented,
-            isEditingLinkLabel: board.labelEditorConnectionID != nil
-                || TerminalTitleUsageStore.shared.presentedCard != nil)
+        !field.hasKeys
+            && CanvasInlineRename.boardTakesKeys(
+                contentIsActive: CanvasContentFocusRestore.contentHoldsKeys(
+                    contentIsActive: board.contentIsActive, pending: board.contentFocusToRestore),
+                renamingCardID: board.renamingCardID,
+                isFindPresented: board.isFindPresented,
+                isEditingLinkLabel: board.labelEditorConnectionID != nil
+                    || TerminalTitleUsageStore.shared.presentedCard != nil)
     }
 
     /// Delete reaches a selected edge even when the board has no keyboard
@@ -592,6 +631,25 @@ struct WorkspaceCanvasView: View {
                 board.connectingFrom = nil
                 return .handled
             }
+    }
+
+    /// The floating message field, or the button that brings a hidden one back.
+    /// The board's gestures do not reach it, and a click on it is not a click
+    /// on the card below.
+    @ViewBuilder private var messageField: some View {
+        Group {
+            if appearance.showsMessageField {
+                CanvasMessageField(
+                    board: board, session: session, state: field, services: services
+                )
+                .frame(maxWidth: CanvasMessageField.width)
+                .padding(.horizontal, CanvasMessageField.margin)
+            } else if appearance.offersMessageField || field.wasHidden {
+                CanvasMessageFieldButton(board: board)
+            }
+        }
+        .canvasBodyClickExclusion("field", in: bodyClickExclusions)
+        .padding(.bottom, CanvasMessageField.bottomInset)
     }
 
     /// The X5 whiteboard tool palette and, below it, the paused-links notice.

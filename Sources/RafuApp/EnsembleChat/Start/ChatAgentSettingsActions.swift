@@ -255,7 +255,7 @@ struct ChatAgentSettingsActions {
     private var waitsForStart: Bool {
         agent.cli != .grokBuild && Self.program(agent.cli) != nil
             && ChatAgentActions.offersStart(agent)
-            && board.cards.contains { $0.id == agent.id }
+            && (agent.isNew || board.cards.contains { $0.id == agent.id })
     }
 
     /// What the next start uses, while the agent does not run.

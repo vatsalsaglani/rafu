@@ -67,6 +67,11 @@ struct CanvasCommands: Commands {
                     // disabled then: no document is selected).
                     Button("Find in Ensemble…") { board.isFindPresented = true }
                         .keyboardShortcut("f", modifiers: .command)
+                    Button(
+                        CanvasMessageFieldState.menuTitle(
+                            isShown: AppearanceSettings.shared.effective.boardMessageField)
+                    ) { CanvasMessageFieldState.toggle(on: board) }
+                    .keyboardShortcut(CanvasNavigationShortcuts.messageField)
                 }
             }
             Divider()

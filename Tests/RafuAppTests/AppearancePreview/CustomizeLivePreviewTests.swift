@@ -524,9 +524,10 @@ struct CustomizeLivePreviewTests {
     @Test("Each effort control shows in the picture, and goes away again")
     func effortControls() async throws {
         // The model picker shows only while one of its rows changes.
-        let slider = PreviewInput(
+        var slider = PreviewInput(
             theme: RafuThemeCatalog.indigo, scene: .ensemble, zoom: .actualSize,
             target: .option(.effortControl))
+        slider.look.values.motion = .calm
         let rig = PreviewRig(slider)
         func picture(_ input: PreviewInput) async throws -> [UInt32] {
             try await Self.stillPicture(rig, input)
@@ -554,9 +555,10 @@ struct CustomizeLivePreviewTests {
 
     @Test("The format bar of a note shows in the picture, and goes with its option")
     func noteFormatBar() async throws {
-        let note = PreviewInput(
+        var note = PreviewInput(
             theme: RafuThemeCatalog.indigo, scene: .note, zoom: .actualSize,
             target: .option(.notesFormatBar))
+        note.look.values.motion = .calm
         var off = note
         off.look.values.notesFormatBar = false
         let rig = PreviewRig(note)
@@ -565,7 +567,8 @@ struct CustomizeLivePreviewTests {
         #expect(Self.share(before, try await Self.stillPicture(rig, note), over: 80) <= 0.003)
     }
 
-    /// The picture when two in a row are equal: the camera is still.
+    /// The picture when two in a row are equal: the camera is still. The input
+    /// needs calm motion: with full motion the ring rests, and only then fades.
     private static func stillPicture(_ rig: PreviewRig, _ input: PreviewInput) async throws
         -> [UInt32]
     {

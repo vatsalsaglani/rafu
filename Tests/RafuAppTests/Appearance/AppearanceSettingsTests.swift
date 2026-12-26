@@ -51,7 +51,7 @@ struct AppearanceSettingsTests {
             .sidebarChatAgents: .text("ownRail"), .boardCards: .text("quiet"),
             .boardFocus: .text("plain"), .boardUnfocusedTerminals: .text("flat"),
             .boardMessageField: .flag(false), .boardMascot: .flag(false),
-            .boardEmptyState: .text("pocket"), .effortControl: .text("slider"),
+            .boardEmptyState: .text("plain"), .effortControl: .text("slider"),
             .funMode: .flag(false), .effortFunControl: .text("gearLever"),
             .notesLiveMarkdown: .flag(false), .notesFormatBar: .flag(true),
             .notesCovers: .flag(true),
@@ -125,6 +125,8 @@ struct AppearanceSettingsTests {
     func looks() {
         var quiet = AppearanceValues()
         quiet.motion = .calm
+        quiet.boardMessageField = true
+        quiet.boardEmptyState = .thread
         var rafu = AppearanceValues()
         rafu.sidebarStyle = .float
         rafu.boardCards = .stateEdge
@@ -132,6 +134,7 @@ struct AppearanceSettingsTests {
         rafu.boardUnfocusedTerminals = .glassSlab
         rafu.boardMessageField = true
         rafu.boardMascot = true
+        rafu.boardEmptyState = .pocket
         rafu.effortControl = .ladder
         var playful = rafu
         playful.boardFocus = .spotlight

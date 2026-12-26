@@ -34,6 +34,8 @@ nonisolated enum AppearanceLook: String, CaseIterable, Sendable {
             break
         case .quiet:
             values.motion = .calm
+            values.boardMessageField = true
+            values.boardEmptyState = .thread
         case .rafu, .playful:
             values.sidebarStyle = .float
             values.boardCards = .stateEdge
@@ -41,6 +43,7 @@ nonisolated enum AppearanceLook: String, CaseIterable, Sendable {
             values.boardUnfocusedTerminals = .glassSlab
             values.boardMessageField = true
             values.boardMascot = true
+            values.boardEmptyState = .pocket
             values.effortControl = .ladder
             values.funMode = self == .playful
         }

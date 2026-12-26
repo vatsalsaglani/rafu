@@ -32,14 +32,26 @@ struct CanvasCardModelText: View {
         }
     }
 
+    /// The model and the effort, else the model alone, else nothing: a cut
+    /// name ("S…") says nothing.
     private func label(_ text: String) -> some View {
-        Text(text)
-            .font(.rafu(11))
-            .foregroundStyle(theme.palette.textSecondary)
-            .lineLimit(1)
-            .help("Model and effort: \(text)")
-            .opacity(isShown ? 1 : 0)
-            .accessibilityHidden(!isShown)
+        ViewThatFits(in: .horizontal) {
+            Text(text)
+            Text(Self.short(text))
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .font(.rafu(11))
+        .foregroundStyle(theme.palette.textSecondary)
+        .lineLimit(1)
+        .help("Model and effort: \(text)")
+        .opacity(isShown ? 1 : 0)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityHidden(!isShown)
+    }
+
+    nonisolated static func short(_ text: String) -> String {
+        text.components(separatedBy: " · ").first ?? text
     }
 }
 

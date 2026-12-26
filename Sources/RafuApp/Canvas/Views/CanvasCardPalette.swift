@@ -16,6 +16,7 @@ nonisolated struct CanvasCardPalette: Equatable, Sendable {
     let attentionBorder: Color
     let attentionFill: Color
     let glass: CanvasGlassTint
+    let strip: CanvasApprovalInk
     private let tints: [ConductorCLIID: ChatTone]
     private let base: Base
 
@@ -44,6 +45,7 @@ nonisolated struct CanvasCardPalette: Equatable, Sendable {
         attentionBorder = border.mixed(with: attention, 0.70).color
         attentionFill = attention.color.opacity(0.20)
         glass = CanvasGlassTint(theme: theme)
+        strip = CanvasApprovalInk(ui: ui, attention: attention)
         base = Base(
             accent: accent, border: border, strong: strong,
             secondary: mark(ui.textSecondary), working: mark(ui.info ?? RafuTheme.defaultInfoHex),
@@ -60,8 +62,8 @@ nonisolated struct CanvasCardPalette: Equatable, Sendable {
 
     func state(_ status: AgentCardStatus) -> Color { stateTone(status).color }
 
-    func border(of status: AgentCardStatus?) -> Color {
-        base.border.mixed(with: status.map(stateTone) ?? base.strong, 0.30).color
+    func border(of status: AgentCardStatus?, isFar: Bool = false) -> Color {
+        base.border.mixed(with: status.map(stateTone) ?? base.strong, isFar ? 0.70 : 0.30).color
     }
 
     /// The border of a card with the glow: the accent, with some of the agent.
