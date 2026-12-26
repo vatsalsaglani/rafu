@@ -1046,6 +1046,61 @@ struct CanvasCodexSessionTests {
         #expect(Proxy.linkEffect(.boundRequest(proof: true), facts(.live)) == Proxy.LinkEffect())
     }
 
+    /// The order that Codex 0.180.0 sent on 2026-12-26: the item of the parent
+    /// first, then the events of the subagent, with no `thread/started`.
+    @Test func subagentsOfTheConversationKeepTheLink() {
+        typealias Proxy = CanvasCodexProxy
+        let bound = UUID().uuidString
+        let child = UUID().uuidString
+        let grandchild = UUID().uuidString
+        let stranger = UUID().uuidString
+        var others: [String] = []
+        func effect(_ object: [String: Any], outgoing: Bool = false) -> Proxy.LinkEffect {
+            let effect = Proxy.linkEffect(
+                Proxy.linkEvent(object, threadID: bound, outgoing: outgoing),
+                Proxy.LinkFacts(
+                    link: .live, navigated: false, otherThreads: others, pendingStarts: [],
+                    active: true, threadID: bound))
+            if let thread = effect.addOtherThread { others.append(thread) }
+            return effect
+        }
+        func activity(of thread: String, in parent: String, kind: String) -> [String: Any] {
+            [
+                "method": "item/started",
+                "params": [
+                    "threadId": parent,
+                    "item": [
+                        "type": "subAgentActivity", "id": "call_1", "kind": kind,
+                        "agentThreadId": thread, "agentPath": "/root/one",
+                    ],
+                ],
+            ]
+        }
+        func status(_ thread: String) -> [String: Any] {
+            ["method": "thread/status/changed", "params": ["threadId": thread]]
+        }
+
+        // Without the item, the same event is another conversation.
+        #expect(effect(status(child)).suspend == .foreignEvent)
+        #expect(effect(activity(of: child, in: bound, kind: "started")).suspend == nil)
+        #expect(others == [child])
+        #expect(effect(status(child)) == Proxy.LinkEffect())
+        #expect(effect(activity(of: grandchild, in: child, kind: "started")).suspend == nil)
+        #expect(effect(status(grandchild)) == Proxy.LinkEffect())
+        #expect(effect(activity(of: child, in: bound, kind: "completed")).suspend == nil)
+
+        // An item of an unknown conversation proves nothing.
+        #expect(
+            effect(activity(of: UUID().uuidString, in: stranger, kind: "started")).suspend
+                == .foreignEvent)
+        #expect(!others.contains(stranger))
+        // The user writes to the subagent in the terminal: another conversation.
+        let turn: [String: Any] = [
+            "id": 7, "method": "turn/start", "params": ["threadId": child],
+        ]
+        #expect(effect(turn, outgoing: true).suspend == .foreignRequest)
+    }
+
     @Test func startupMetadataReadDoesNotSelectAnotherConversation() {
         let expected = UUID().uuidString
         let other = UUID().uuidString
