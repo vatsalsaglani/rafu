@@ -62,6 +62,19 @@ Branch `worktree-agent-ae01aed64edc12c2f`, commit `bdc08f9d` (throwaway; about 8
 - **Decision:** build it as planned (size L). `notes.liveMarkdown` stays off by default, and today's styled Markdown stays as the fallback on the same text view.
 - **Tooling:** a Release test build needs `-Xswiftc -DDEBUG`, because chat tests use `ChatFixtures`, which is in Debug builds only.
 
+### Result: one live preview from real views (2026-12-26, passed)
+
+Branch `worktree-agent-a1ef4c26427d01f53`, commit `2332b280` (throwaway; the seams and the sandbox test are a base for the real code).
+
+- **Limits:** first draw 54 ms with a Rafu window open (170 to 196 ms in an almost empty process); +7 to +10 MB while open; session, board, sample and view are released at close. Release build, measured while other builds ran.
+- **Real views as they are:** activity rail, file tree, note card, connection lines, Ensemble bar, chat rows, composer.
+- **Real views with a small seam:** board store (`usesDisk: false`; without it the bar makes a folder and a lock file), card shell (values from the environment in place of a terminal controller), model picker (`takesFocus: false`), title row (`workspaces: nil`), dot grid (its own view).
+- **Stand-ins:** live terminal, live editor, status bar. They share fonts and colours with the real views.
+- **Host:** a separate `NSHostingView` that takes no click and no focus and is hidden from VoiceOver. One camera (scale and offset) draws the window, moves to a part and places the mark. Make the preview after the page shows.
+- **Rules for each lane:** read a new option from the environment, never from a global store, so that the preview can show it; add `.previewPart(...)` to the view; add one line to the values test. A file read or a process in a hosted view makes the sandbox test fail.
+- **Open:** the code size is fixed inside the theme and needs an environment value; usage rings read `@AppStorage`; Reduce Motion and Increase Contrast cannot be set in an environment, so the resolver passes them as values; the editor tab strip must be extracted before it can show.
+- **Order:** the seams land first, then the preview host, then the page.
+
 ## Shared contracts (before the fan-out; coordinator with one Opus implementor, on `main`, no lane open)
 
 | Contract | Files (new unless marked) | Content |
