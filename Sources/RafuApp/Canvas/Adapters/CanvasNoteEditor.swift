@@ -29,6 +29,7 @@ final class CanvasNoteModel {
     private(set) var tasksTotal = 0
     /// Text of the first heading, if the note has one.
     private(set) var derivedTitle: String?
+    private(set) var isEmpty = true
     /// First paragraph, plain text, at most 240 characters.
     private(set) var excerpt: String?
     /// Bumped each time Read mode must rebuild its rendering from the buffer.
@@ -76,6 +77,7 @@ final class CanvasNoteModel {
         guard mode == .edit else { return }
         exitAnchor = buffer?.exitAnchor()
         buffer?.setKeyHandling(false)
+        buffer?.tools.closeAll()
         mode = .read
         readRevision &+= 1
         refreshSummary()
@@ -101,12 +103,18 @@ final class CanvasNoteModel {
 
     func refreshSummary() {
         guard let buffer else { return }
+        refreshIsEmpty()
         let summary = CanvasNoteMarkdown.summary(of: buffer.textView.string)
         if tasksDone != summary.tasksDone { tasksDone = summary.tasksDone }
         if tasksTotal != summary.tasksTotal { tasksTotal = summary.tasksTotal }
         if derivedTitle != summary.title { derivedTitle = summary.title }
         let short = summary.excerpt.map { String($0.prefix(240)) }
         if excerpt != short { excerpt = short }
+    }
+
+    func refreshIsEmpty() {
+        let empty = buffer?.isEmpty ?? true
+        if isEmpty != empty { isEmpty = empty }
     }
 
     /// Typing path: summary work waits for a pause.
@@ -132,62 +140,102 @@ extension WorkspaceSession {
 /// Colours and sizes for Edit mode. Equatable so a theme or size change is the
 /// only thing that restyles the whole note.
 struct CanvasNoteEditStyle: Equatable {
-    var baseSize: CGFloat
+    var layout: CanvasNoteLayout
     var text: NSColor
     var secondary: NSColor
     var muted: NSColor
     var info: NSColor
     var chip: NSColor
+    var highlight: NSColor
+    var callouts: [CanvasNoteCallout: NSColor]
 
-    init(palette: RafuThemePalette, baseSize: CGFloat) {
-        self.baseSize = baseSize
+    init(palette: RafuThemePalette, layout: CanvasNoteLayout) {
+        self.layout = layout
         text = NSColor(palette.textPrimary)
         secondary = NSColor(palette.textSecondary)
         muted = NSColor(palette.textMuted)
         info = NSColor(palette.info)
         chip = NSColor(palette.chipBackground)
+        let colors = CanvasNoteColors(palette: palette)
+        highlight = NSColor(colors.highlight)
+        callouts = Dictionary(
+            uniqueKeysWithValues: CanvasNoteCallout.allCases.map { ($0, NSColor(colors.callout($0))) })
     }
 
-    var baseFont: NSFont { .systemFont(ofSize: baseSize, weight: .regular) }
+    init(palette: RafuThemePalette, baseSize: CGFloat) {
+        var layout = CanvasNoteLayout(.panel)
+        layout.body = baseSize
+        self.init(palette: palette, layout: layout)
+    }
 
-    private var paragraph: NSParagraphStyle {
+    var baseSize: CGFloat { layout.body }
+    var baseFont: NSFont { layout.font() }
+
+    /// `hanging` is the width of a list marker: wrapped lines start below the
+    /// text of the item.
+    func paragraph(
+        _ font: NSFont, height: CGFloat? = nil, before: CGFloat = 0, hanging: CGFloat = 0
+    ) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
-        let font = baseFont
-        let natural = font.ascender - font.descender + font.leading
-        style.lineSpacing = max(0, baseSize * 20 / 13 - natural)
+        style.lineSpacing = CanvasNoteLayout.extraLine(font, height: height ?? layout.lineHeight)
+        style.paragraphSpacing = 2
+        style.paragraphSpacingBefore = before
+        style.headIndent = hanging
         return style
     }
 
     var baseAttributes: [NSAttributedString.Key: Any] {
         [
-            .font: baseFont, .foregroundColor: text, .paragraphStyle: paragraph,
+            .font: baseFont, .foregroundColor: text, .paragraphStyle: paragraph(baseFont),
             .backgroundColor: NSColor.clear,
         ]
     }
 
-    func attributes(for style: CanvasNoteSyntax.Style) -> [NSAttributedString.Key: Any] {
+    func attributes(for style: CanvasNoteSyntax.Style, isTitle: Bool = false)
+        -> [NSAttributedString.Key: Any]
+    {
         switch style {
         case .heading(let level):
-            let scale: CGFloat = level == 1 ? 1.4 : (level == 2 ? 1.25 : 1.1)
-            return [.font: NSFont.systemFont(ofSize: baseSize * scale, weight: .semibold)]
+            let font = layout.headingFont(level, isTitle: isTitle)
+            return [
+                .font: font,
+                .paragraphStyle: paragraph(
+                    font, height: layout.headingLineHeight(level, isTitle: isTitle),
+                    before: isTitle ? 0 : layout.space(above: level)),
+            ]
         case .marker:
             return [.foregroundColor: muted]
+        case .listMarker:
+            return [.foregroundColor: secondary]
         case .strong:
-            return [.font: NSFont.systemFont(ofSize: baseSize, weight: .semibold)]
+            return [.font: layout.font(isBold: true)]
         case .emphasis:
-            let italic = NSFontManager.shared.convert(baseFont, toHaveTrait: .italicFontMask)
-            return [.font: italic]
-        case .code:
+            return [.font: layout.font(isItalic: true)]
+        case .strikethrough:
+            return [.strikethroughStyle: NSUnderlineStyle.single.rawValue]
+        case .doneTask:
             return [
-                .font: NSFont.monospacedSystemFont(ofSize: baseSize * 0.92, weight: .regular),
-                .backgroundColor: chip,
+                .foregroundColor: muted,
+                .strikethroughStyle: NSUnderlineStyle.single.rawValue,
             ]
+        case .highlight:
+            return [.backgroundColor: highlight]
+        case .code:
+            return [.font: layout.mono(), .backgroundColor: chip]
         case .fencedCode:
-            return [.font: NSFont.monospacedSystemFont(ofSize: baseSize * 0.92, weight: .regular)]
+            return [.font: layout.mono(0.88)]
+        case .table:
+            return [.font: layout.mono(0.84), .foregroundColor: secondary]
         case .link:
             return [.foregroundColor: info]
         case .quote:
-            return [.foregroundColor: secondary]
+            return [
+                .foregroundColor: secondary, .font: layout.font(isItalic: true, isSerif: true),
+            ]
+        case .calloutLabel(let kind):
+            return [
+                .foregroundColor: callouts[kind] ?? info, .font: layout.mono(0.86),
+            ]
         }
     }
 }
@@ -197,8 +245,9 @@ struct CanvasNoteEditStyle: Equatable {
 /// Live note text belongs to TextKit, never to observable SwiftUI state.
 final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     let scrollView = NSScrollView()
-    let textView = NSTextView(usingTextLayoutManager: true)
+    let textView = CanvasNoteTextView(usingTextLayoutManager: true)
     let model = CanvasNoteModel()
+    private(set) lazy var tools = CanvasNoteTools(buffer: self)
     private let undoOwner = UndoManager()
     var edited: (() -> Void)?
     private(set) var revision: UInt64 = 0
@@ -206,6 +255,9 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     private var pendingEdit: NSRange?
     private var fenceSignature: [Int] = []
     private var keyMonitor: Any?
+    /// The text that the user types now; nil for a command, undo or an agent.
+    private var typedText: String?
+    private var isReplacing = false
 
     init(snapshot: String) {
         super.init()
@@ -221,8 +273,9 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
-        textView.textContainer?.widthTracksTextView = true
-        textView.textContainerInset = NSSize(width: 16, height: 16)
+        textView.textContainer?.widthTracksTextView = false
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.fitContainer()
         textView.font = .systemFont(ofSize: 13)
         textView.delegate = self
         // `NSTextView` registers AppKit's default drag-destination types,
@@ -240,6 +293,7 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         textView.unregisterDraggedTypes()
         scrollView.hasVerticalScroller = true
         scrollView.documentView = textView
+        textView.tools = tools
         model.buffer = self
         model.refreshSummary()
     }
@@ -264,14 +318,33 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         let touched = NSRange(
             location: affectedCharRange.location, length: replacementString.utf16.count)
         pendingEdit = pendingEdit.map { NSUnionRange($0, touched) } ?? touched
+        let isTyping = !isReplacing && !undoOwner.isUndoing && !undoOwner.isRedoing
+        typedText = isTyping ? replacementString : nil
         return true
     }
 
     func textDidChange(_ notification: Notification) {
         revision &+= 1
         restyleAfterEdit()
+        model.refreshIsEmpty()
         model.scheduleSummaryRefresh()
+        tools.textChanged()
+        if let typedText, model.isEditing { tools.typed(typedText) }
+        typedText = nil
         edited?()
+    }
+
+    func textViewDidChangeSelection(_ notification: Notification) { tools.selectionChanged() }
+
+    func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        // Return in a list starts the next item. Without a list it is a line.
+        guard selector == #selector(NSResponder.insertNewline(_:)), model.isEditing,
+            !textView.hasMarkedText()
+        else { return false }
+        return apply(
+            CanvasNoteBlockEdits.newline(
+                in: textView.string, selection: textView.selectedRange()), actionName: "Typing",
+            beeps: false)
     }
 
     func undoManager(for view: NSTextView) -> UndoManager? { undoOwner }
@@ -290,6 +363,9 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         let wasEditable = textView.isEditable
         textView.isEditable = true
         defer { textView.isEditable = wasEditable }
+        isReplacing = true
+        defer { isReplacing = false }
+        textView.breakUndoCoalescing()
         guard NSMaxRange(range) <= (textView.string as NSString).length,
             textView.shouldChangeText(in: range, replacementString: string)
         else { return false }
@@ -298,6 +374,45 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         textView.didChangeText()
         if let actionName { undoOwner.setActionName(actionName) }
         return true
+    }
+
+    /// Applies the result of a text command as one undo step. A command that
+    /// does not fit here (nil) gives a sound.
+    @discardableResult
+    func apply(_ result: CanvasNoteFormatResult?, actionName: String, beeps: Bool = true) -> Bool {
+        guard let result, !textView.hasMarkedText() else {
+            if beeps { NSSound.beep() }
+            return false
+        }
+        guard result.range.length > 0 || !result.replacement.isEmpty else {
+            textView.setSelectedRange(result.selection)
+            return true
+        }
+        return replace(
+            result.range, with: result.replacement, selecting: result.selection,
+            actionName: actionName)
+    }
+
+    /// Starts an empty note with a block.
+    func start(_ kind: CanvasNoteBlockKind) {
+        guard isEmpty else { return }
+        let made = CanvasNoteBlockEdits.new(kind)
+        let all = NSRange(location: 0, length: (textView.string as NSString).length)
+        replace(
+            all, with: made.text,
+            selecting: NSRange(location: made.caret, length: made.selected),
+            actionName: "Insert Block")
+    }
+
+    /// Changes the task whose box holds the character at `offset`. A box that
+    /// is not there any more changes nothing.
+    @discardableResult
+    func toggleCheck(at offset: Int) -> Bool {
+        let block = CanvasNoteOutline(textView.string).blocks.first { $0.checkOffset == offset }
+        guard case .task(let isDone)? = block?.kind else { return false }
+        return replace(
+            NSRange(location: offset, length: 1), with: isDone ? " " : "x",
+            actionName: "Toggle Task")
     }
 
     /// Flips the `index`th task marker in the source (Read mode checkbox).
@@ -309,22 +424,21 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     }
 
     func perform(_ command: CanvasNoteFormatCommand) {
-        guard
-            let result = CanvasNoteFormatting.apply(
-                command, to: textView.string, selection: textView.selectedRange())
-        else { return }
-        replace(
-            result.range, with: result.replacement, selecting: result.selection,
+        apply(
+            CanvasNoteFormatting.apply(
+                command, to: textView.string, selection: textView.selectedRange()),
             actionName: command.title)
     }
 
     /// Typing on an empty selected note starts the note with that text.
     func insertInitialText(_ text: String) {
-        replace(NSRange(location: 0, length: 0), with: text, selecting: nil)
-        textView.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
+        replace(
+            NSRange(location: 0, length: 0), with: text,
+            selecting: NSRange(location: text.utf16.count, length: 0))
+        tools.typed(text)
     }
 
-    var isEmpty: Bool { textView.string.isEmpty }
+    var isEmpty: Bool { textView.string.allSatisfy(\.isWhitespace) }
 
     var markdown: String { textView.string }
 
@@ -414,6 +528,7 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         let top = style.map(\.baseSize) == newStyle.baseSize ? nil : topParagraph()
         defer { if let top { scroll(to: top) } }
         style = newStyle
+        textView.noteLayout = newStyle.layout
         textView.font = newStyle.baseFont
         textView.textColor = newStyle.text
         textView.typingAttributes = newStyle.baseAttributes
@@ -446,10 +561,26 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         storage.beginEditing()
         storage.setAttributes(style.baseAttributes, range: result.covered)
         for run in result.runs where NSMaxRange(run.range) <= length {
-            storage.addAttributes(style.attributes(for: run.style), range: run.range)
+            add(run, style, to: storage)
         }
         storage.endEditing()
         textView.typingAttributes = style.baseAttributes
+    }
+
+    private func add(
+        _ run: CanvasNoteSyntax.Run, _ style: CanvasNoteEditStyle, to storage: NSTextStorage
+    ) {
+        let text = storage.string as NSString
+        let isTitle =
+            run.style == .heading(1)
+            && text.substring(to: run.range.location).allSatisfy(\.isWhitespace)
+        storage.addAttributes(style.attributes(for: run.style, isTitle: isTitle), range: run.range)
+        if run.style == .listMarker {
+            let width = storage.attributedSubstring(from: run.range).size().width
+            storage.addAttribute(
+                .paragraphStyle, value: style.paragraph(style.baseFont, hanging: width),
+                range: run.range)
+        }
     }
 
     // MARK: Keyboard
@@ -476,6 +607,18 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         let shift = flags.contains(.shift)
         let option = flags.contains(.option)
         let control = flags.contains(.control)
+        if tools.handleKey(
+            event.keyCode, hasModifiers: command || shift || option || control)
+        {
+            return true
+        }
+        if let step = CanvasNoteShortcuts.move(
+            keyCode: event.keyCode, command: command, shift: shift, option: option,
+            control: control)
+        {
+            tools.moveSelection(step)
+            return true
+        }
         if CanvasNoteShortcuts.exitsEditing(
             keyCode: event.keyCode, command: command, shift: shift, option: option,
             control: control)
@@ -504,12 +647,12 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
 
 struct CanvasNoteEditor: NSViewRepresentable {
     @Environment(\.rafuTheme) private var theme
-    @ScaledMetric(relativeTo: .body) private var noteFontSize: CGFloat = 13
     let card: CanvasCard
     let board: CanvasBoardState
     let session: WorkspaceSession
     let presentationID: UUID?
     let isCurrentPresentation: Bool
+    let layout: CanvasNoteLayout
 
     func makeNSView(context: Context) -> NativeContentMount { NativeContentMount() }
     func updateNSView(_ view: NativeContentMount, context: Context) {
@@ -521,8 +664,9 @@ struct CanvasNoteEditor: NSViewRepresentable {
             return
         }
         view.mount(buffer.scrollView)
-        let size = context.environment.rafuTextSizes.reading.size(noteFontSize, body: noteFontSize)
-        buffer.apply(style: CanvasNoteEditStyle(palette: theme.palette, baseSize: size))
+        buffer.apply(style: CanvasNoteEditStyle(palette: theme.palette, layout: layout))
+        buffer.tools.theme = theme
+        buffer.tools.showsFormatBar = context.environment.canvasNoteFormatBar
         // A note being edited is editor-like content: opaque, or clear over
         // the card's own fill when "Frost the editor and terminals" is on.
         let base = NSColor(
