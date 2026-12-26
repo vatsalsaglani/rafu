@@ -334,6 +334,140 @@ func mascotEyePoses() {
     #expect(RafuMascotGeometry.eyePose(for: .replyReady) == idle)
 }
 
+// MARK: - The yarn mascot
+
+private let yarnFolder = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appending(path: "Resources/Mascot/3D")
+
+private func yarnMoves() throws -> RafuMascotMoveTable {
+    try JSONDecoder().decode(
+        RafuMascotMoveTable.self,
+        from: Data(contentsOf: yarnFolder.appending(path: "moves.json")))
+}
+
+@Test("Resources/Mascot/3D: every layer is a PNG of the size its place needs")
+func mascotYarnLayers() throws {
+    let layout = try JSONDecoder().decode(
+        RafuMascotLayout.self, from: Data(contentsOf: yarnFolder.appending(path: "layers.json")))
+    #expect(layout.isComplete)
+    for layer in RafuMascotLayer.allCases {
+        let data = try Data(contentsOf: yarnFolder.appending(path: layer.rawValue + ".png"))
+        #expect(Array(data.prefix(8)) == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        // IHDR: width and height are big-endian at bytes 16 and 20.
+        let sides = [16, 20].map { offset in
+            data[offset..<(offset + 4)].reduce(0) { $0 << 8 | Int($1) }
+        }
+        let box = try #require(layout.box(layer))
+        let scale = RafuMascotLayer.pixelsPerDesignPoint
+        #expect(sides == [Int(box.width * scale), Int(box.height * scale)], "\(layer.rawValue)")
+    }
+}
+
+@Test("moves.json: every move is there, and uses only channels that the app knows")
+func mascotYarnMoveTable() throws {
+    let table = try yarnMoves()
+    for move in RafuMascotMove.allCases {
+        let track = try #require(table.track(move), "\(move.rawValue)")
+        for (name, samples) in track.channels {
+            #expect(RafuMascotPose.Channel(rawValue: name) != nil, "\(name)")
+            #expect(samples.count == Int((track.seconds * table.fps).rounded()) + 1)
+        }
+    }
+    #expect(table.moves.count == RafuMascotMove.allCases.count)
+}
+
+@Test("RafuMascotMoveTable.pose: a trick ends at rest, and a loop joins its start")
+func mascotYarnMovesJoin() throws {
+    let table = try yarnMoves()
+    for move in RafuMascotMove.allCases {
+        let track = try #require(table.track(move))
+        let end = table.pose(move, at: track.seconds - 0.000_001)
+        let expected = track.loops ? table.pose(move, at: 0) : RafuMascotPose()
+        for channel in RafuMascotPose.Channel.allCases where channel != .spin {
+            #expect(
+                abs(end[channel] - expected[channel]) < 0.15, "\(move.rawValue) \(channel)")
+        }
+    }
+    // After its end, a trick stays at rest.
+    #expect(abs(table.pose(.jump, at: 60)[.lift]) < 0.15)
+}
+
+@Test("moves.json: each move does what its name says")
+func mascotYarnMovesMove() throws {
+    let table = try yarnMoves()
+    func samples(_ move: RafuMascotMove, _ channel: RafuMascotPose.Channel) throws -> [Double] {
+        let track = try #require(table.track(move))
+        return try #require(track.channels[channel.rawValue], "\(move.rawValue) \(channel)")
+    }
+    let jump = try samples(.jump, .lift)
+    #expect(jump.contains { $0 > 100 })
+    let duck = try samples(.duck, .height)
+    #expect(duck.contains { $0 < 0.7 })
+    // One full turn, and as much yarn on the ground as the ball travels.
+    let turns = try samples(.roll, .roll)
+    #expect(turns.max() == 360)
+    let travel = try #require(samples(.roll, .x).max())
+    #expect(abs(travel - 2 * .pi * 160) < 0.1)
+    let yarn = try samples(.roll, .tail)
+    #expect(yarn.max() == 1)
+    // Walks to both sides.
+    let walk = try samples(.walk, .x)
+    #expect(walk.contains { $0 > 100 } && walk.contains { $0 < -100 })
+    let eyes = try samples(.nap, .blink)
+    #expect(eyes.allSatisfy { $0 <= RafuMascotYarnGeometry.closedEye })
+}
+
+@Test("RafuMascotPose.mix: starts at one pose and stops at the other")
+func mascotYarnPoseMix() {
+    var low = RafuMascotPose()
+    low[.height] = 0.6
+    let rest = RafuMascotPose()
+    #expect(rest[.height] == 1 && rest[.lift] == 0)
+    #expect(RafuMascotPose.mix(low, rest, by: 0) == low)
+    #expect(RafuMascotPose.mix(low, rest, by: 1) == rest)
+    #expect(abs(RafuMascotPose.mix(low, rest, by: 0.5)[.height] - 0.8) < 0.000_1)
+}
+
+@Test("RafuMascotRoutine: working walks, idle does every trick and breathes between them")
+func mascotYarnRoutine() {
+    #expect(RafuMascotRoutine.act(0, mood: .working).move == .walk)
+    #expect(RafuMascotRoutine.act(7, mood: .needsYou).move == .needsYou)
+    // One hop for each reply.
+    #expect(RafuMascotRoutine.act(0, mood: .replyReady).move == .replyReady)
+    #expect(RafuMascotRoutine.act(1, mood: .replyReady).move == .idle)
+
+    let acts = RafuMascotRoutine.idle
+    #expect(Set(acts.map(\.move)) == [.idle, .jump, .roll, .duck, .shake, .nap])
+    #expect(RafuMascotRoutine.act(acts.count, mood: .idle) == acts[0])
+    // The costly moves, at 30 frames a second, stay short.
+    let costly = acts.filter { $0.move.framesPerSecond > 20 }.reduce(0) { $0 + $1.seconds }
+    #expect(costly / acts.reduce(0) { $0 + $1.seconds } < 0.2)
+}
+
+@Test("RafuMascotYarnGeometry: the face goes round the ball, and a roll fits the panel")
+func mascotYarnGeometry() throws {
+    let still = try #require(RafuMascotYarnGeometry.place(x: 60, y: 0, radius: 160, turn: 0))
+    #expect(abs(still.x - 60) < 0.000_1 && abs(still.narrowing - 1) < 0.000_1)
+    // Turned to the right, the right eye is nearer the side and narrower.
+    let turned = try #require(RafuMascotYarnGeometry.place(x: 60, y: 0, radius: 160, turn: 0.6))
+    #expect(turned.x > still.x && turned.x < 160 && turned.narrowing < 1)
+    // Far enough, it is behind the ball.
+    #expect(RafuMascotYarnGeometry.place(x: 60, y: 0, radius: 160, turn: 1.4) == nil)
+
+    #expect(RafuMascotYarnGeometry.reach(halfWidth: 5000, travel: 1000) == 1)
+    #expect(RafuMascotYarnGeometry.reach(halfWidth: 690, travel: 1000) == 0.5)
+    #expect(RafuMascotYarnGeometry.reach(halfWidth: 100, travel: 1000) == 0)
+}
+
+@Test("RafuMascotLight.gain: lifts a deep colour and never pushes a light one past white")
+func mascotLightGain() {
+    #expect(RafuMascotLight.gain(peak: 0.4) == RafuMascotLight.lift)
+    #expect(abs(RafuMascotLight.gain(peak: 0.9) * 0.9 - 1) < 0.000_1)
+    #expect(RafuMascotLight.gain(peak: 1) == 1)
+    #expect(RafuMascotLight.gain(peak: 0) == 1)
+}
+
 // MARK: - Card titles
 
 @Test("NotchAgentRow.rows: a terminal on an Ensemble node shows the node's stored name")

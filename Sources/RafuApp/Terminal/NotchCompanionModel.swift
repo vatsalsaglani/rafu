@@ -618,6 +618,14 @@ final class NotchCompanionModel: NSObject {
         RafuMascotState.resolve(agents: allAgentRows + externalAgentRows)
     }
 
+    /// The mascot beside "Nothing is waiting for you": idle, or working while
+    /// agents run. It leaves out an agent that needs the person, because that
+    /// agent has its own row on the surface in use.
+    var calmMascotState: RafuMascotState {
+        RafuMascotState.resolve(
+            agents: (allAgentRows + externalAgentRows).filter { !$0.phase.needsAttention })
+    }
+
     /// Agents in Rafu terminals that ask the person to look, most urgent
     /// first.
     var upNextRows: [NotchAgentRow] {

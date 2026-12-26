@@ -5,6 +5,10 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+### Changed
+
+- When nothing waits for you, Up next shows Rafu as a 3D ball of yarn. It walks up and down while agents work. At other times it jumps, rolls over, ducks, shakes a tangle out and naps. It follows your theme colour, and it stays still with Reduce Motion. The mascot in the notch does not change.
+
 ## [0.1.38-beta] - 2026-12-20
 
 ### Added
