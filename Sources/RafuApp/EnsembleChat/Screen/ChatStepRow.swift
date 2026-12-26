@@ -89,7 +89,7 @@ struct ChatStepRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Circle()
                 .fill(dot)
-                .frame(width: 6, height: 6)
+                .rafuFrame(width: 6, height: 6)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
                 .accessibilityHidden(true)
             if step.isError {

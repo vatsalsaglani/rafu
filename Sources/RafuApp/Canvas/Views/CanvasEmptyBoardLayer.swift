@@ -38,6 +38,7 @@ struct CanvasEmptyBoardLayer: View {
     /// 0 to 1, one time.
     @State private var drawn = 0.0
     @State private var rise = [0.0, 0.0, 0.0]
+    @RafuScaled(CanvasMessageField.reserve) private var fieldReserve
 
     var body: some View {
         VStack(spacing: 8) {
@@ -53,7 +54,7 @@ struct CanvasEmptyBoardLayer: View {
                 .foregroundStyle(theme.palette.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 300)
+                .rafuFrame(maxWidth: 300)
             HStack(spacing: 8) {
                 tile("Terminal", "terminal", key: "T") {
                     CanvasAddKind.terminal.perform(on: board, session: session)
@@ -67,7 +68,7 @@ struct CanvasEmptyBoardLayer: View {
             .padding(.top, 10)
         }
         .previewPart(.emptyBoard)
-        .padding(.bottom, showsField ? CanvasMessageField.reserve + 8 : 0)
+        .padding(.bottom, showsField ? fieldReserve + 8 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Empty Ensemble")

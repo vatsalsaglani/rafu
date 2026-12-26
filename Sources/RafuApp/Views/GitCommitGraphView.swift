@@ -278,7 +278,7 @@ struct GitCommitGraphView: View {
                 .disabled(isBusy)
                 .help(fetchHelp)
         }
-        .frame(minHeight: 28)
+        .rafuFrame(minHeight: 28)
         .padding(.horizontal, RafuMetrics.space3)
         .padding(.vertical, RafuMetrics.space2)
     }
@@ -655,7 +655,7 @@ private struct GitRefPillGroup: View {
                 .font(.rafu(10.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(theme.palette.textPrimary)
                 .padding(.horizontal, 5)
-                .frame(height: 16)
+                .rafuFrame(height: 16)
                 .background(Capsule().fill(laneColor.opacity(0.16)))
                 .overlay(
                     Capsule().strokeBorder(laneColor.opacity(0.45), lineWidth: RafuMetrics.hairline)
@@ -949,7 +949,7 @@ private struct GitCommitInlineDetail: View {
         } label: {
             HStack(spacing: 6) {
                 FileIconView(icon: FileIconProvider.fileIcon(named: parts.name), size: 12)
-                    .frame(width: 14)
+                    .rafuFrame(width: 14)
                     .accessibilityHidden(true)
                 Text(parts.name)
                     .font(.rafu(12))

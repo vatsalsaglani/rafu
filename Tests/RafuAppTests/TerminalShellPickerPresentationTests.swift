@@ -109,7 +109,7 @@ struct TerminalShellPickerPresentationTests {
         #expect(source.contains(".onKeyPress(.return)"))
         #expect(source.contains(".onKeyPress(.escape)"))
         #expect(source.contains(".accessibilityHint(\"Open a new terminal with this shell\")"))
-        #expect(source.contains("@ScaledMetric(relativeTo: .body)"))
+        #expect(source.contains("@RafuScaled("))
         #expect(!source.contains("TerminalShellCatalog"))
         #expect(!source.contains("WorkspaceTerminalController"))
         #expect(!source.contains("newTerminalTab"))

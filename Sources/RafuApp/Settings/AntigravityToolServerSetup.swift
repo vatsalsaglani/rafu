@@ -225,7 +225,7 @@ struct AntigravityToolServerReviewSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(minWidth: 520)
+        .rafuFrame(minWidth: 520)
     }
 
     static func summary(_ change: AntigravityToolServerConfiguration.Change) -> String {

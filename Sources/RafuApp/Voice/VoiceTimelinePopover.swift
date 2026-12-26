@@ -72,7 +72,7 @@ struct VoiceTimelinePopover: View {
             }
         }
         .foregroundStyle(theme.palette.textPrimary)
-        .frame(width: 360, height: 400, alignment: .top)
+        .rafuFrame(width: 360, height: 400, alignment: .top)
         .background(theme.palette.cardBackground)
         // The arrow takes the same surface as the content.
         .presentationBackground(theme.palette.cardBackground)
@@ -243,7 +243,7 @@ private struct VoiceTimelineEmptyState: View {
                 .font(.rafu(.callout))
                 .foregroundStyle(theme.palette.textSecondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 240)
+                .rafuFrame(maxWidth: 240)
             if !session.blobState.isOpen {
                 Button("Start Listening") { session.toggleLatched() }
                     .controlSize(.small)
@@ -265,7 +265,7 @@ struct VoiceStatusChip: View {
         HStack(spacing: 5) {
             Image(systemName: status.symbol)
                 .font(.rafu(10, weight: .bold))
-                .frame(width: 12)
+                .rafuFrame(width: 12)
             Text(status.word).font(.rafu(11, weight: .semibold))
             if let micLine = status.micLine {
                 Text(micLine)
@@ -275,7 +275,7 @@ struct VoiceStatusChip: View {
         }
         .foregroundStyle(theme.palette.textPrimary)
         .padding(.horizontal, 8)
-        .frame(height: 22)
+        .rafuFrame(height: 22)
         .background(theme.palette.chipBackground, in: Capsule())
         .overlay {
             Capsule().strokeBorder(
@@ -342,7 +342,7 @@ private struct VoiceTimelineOrbGlyph: View {
                     colors: [theme.palette.accent.opacity(0.55), theme.palette.accent],
                     center: .topLeading, startRadius: 0, endRadius: 12)
             )
-            .frame(width: 14, height: 14)
+            .rafuFrame(width: 14, height: 14)
             .accessibilityHidden(true)
     }
 }

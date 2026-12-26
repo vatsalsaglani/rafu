@@ -86,16 +86,22 @@ nonisolated struct EffortColumnMetrics: Equatable, Sendable {
     /// does not change while the highlight moves.
     var maximumStops: Int
     var hasAuto: Bool
+    /// The interface text size. The other lengths are at that size.
+    var scale: CGFloat = 1
 
     /// Rows of 25 pt, 1 pt between them and 6 pt below.
-    static func listHeight(rows: Int) -> CGFloat { CGFloat(rows) * 26 + 5 }
+    static func listHeight(rows: Int, scale: CGFloat = 1) -> CGFloat {
+        CGFloat(rows) * (CGFloat(25).rafuScaled(scale) + 1) + 5
+    }
 
     /// As long as the list permits. A short list gives a rail that is longer
     /// than the list, else the stops would be too near to each other.
     var railLength: CGFloat {
-        let free = listHeight - 58 - (hasAuto ? 21 : 0)
-        return min(max(free, max(72, CGFloat(maximumStops) * 18)), 168)
+        let free = listHeight - CGFloat(hasAuto ? 79 : 58).rafuScaled(scale)
+        return min(max(free, max(72, CGFloat(maximumStops) * 18)), max(168, 168 * scale))
     }
 
-    var ladderHeight: CGFloat { CGFloat(max(maximumStops, 1)) * EffortLadder.rowHeight }
+    var ladderHeight: CGFloat {
+        CGFloat(max(maximumStops, 1)) * EffortLadder.rowHeight.rafuScaled(scale)
+    }
 }

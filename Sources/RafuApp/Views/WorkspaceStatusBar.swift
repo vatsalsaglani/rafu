@@ -26,7 +26,7 @@ struct WorkspaceStatusBar: View {
             HStack(spacing: 5) {
                 Circle()
                     .fill(descriptor == nil ? theme.palette.textMuted : theme.palette.success)
-                    .frame(width: 6, height: 6)
+                    .rafuFrame(width: 6, height: 6)
                 Label(statusText, systemImage: statusSymbol)
                     .lineLimit(1)
             }
@@ -135,7 +135,7 @@ struct WorkspaceStatusBar: View {
         .font(.rafu(11))
         .foregroundStyle(theme.palette.textSecondary)
         .padding(.horizontal, 12)
-        .frame(height: RafuMetrics.statusBarHeight)
+        .rafuFrame(height: RafuMetrics.statusBarHeight)
         .rafuFrameSurface(.statusBar)
         .overlay(alignment: .top) { Divider().overlay(theme.palette.borderSubtle) }
         // Pauses while the screen is locked or the displays sleep; the task

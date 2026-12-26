@@ -24,6 +24,8 @@ struct FirstLaunchExperienceView: View {
     @Environment(\.rafuMotionAllowed) private var motionAllowed
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.rafuTheme) private var theme
+    @RafuScaled(132) private var swatchWidth
+    @RafuScaled(168) private var tileWidth
 
     @AppStorage("themeChoice") private var themeChoiceRaw = RafuThemeChoice.system.rawValue
 
@@ -447,7 +449,7 @@ struct FirstLaunchExperienceView: View {
                             .lineSpacing(5)
                     }
                 }
-                .frame(maxWidth: 460, alignment: leading ? .leading : .center)
+                .rafuFrame(maxWidth: 460, alignment: leading ? .leading : .center)
                 .transition(revealTransition)
             }
         }
@@ -480,7 +482,7 @@ struct FirstLaunchExperienceView: View {
                     .foregroundStyle(theme.palette.textSecondary)
                     .multilineTextAlignment(.center)
                     .lineSpacing(4)
-                    .frame(maxWidth: 520)
+                    .rafuFrame(maxWidth: 520)
                     .contentTransition(.opacity)
                     .animation(.easeInOut(duration: 0.45), value: body)
                     .transition(revealTransition)
@@ -512,7 +514,9 @@ struct FirstLaunchExperienceView: View {
     private var dyeScene: some View {
         interactiveScene(headline: step.headline, body: step.lines.first) {
             let columns = [
-                GridItem(.adaptive(minimum: 132, maximum: 150), spacing: RafuMetrics.space3)
+                GridItem(
+                    .adaptive(minimum: swatchWidth, maximum: swatchWidth + 18),
+                    spacing: RafuMetrics.space3)
             ]
             LazyVGrid(columns: columns, spacing: RafuMetrics.space3) {
                 ForEach(RafuThemeChoice.allCases) { choice in
@@ -592,7 +596,9 @@ struct FirstLaunchExperienceView: View {
             Group {
                 if let options = agentOptions {
                     let columns = [
-                        GridItem(.adaptive(minimum: 168, maximum: 200), spacing: RafuMetrics.space3)
+                        GridItem(
+                            .adaptive(minimum: tileWidth, maximum: tileWidth + 32),
+                            spacing: RafuMetrics.space3)
                     ]
                     LazyVGrid(columns: columns, spacing: RafuMetrics.space3) {
                         ForEach(options) { option in

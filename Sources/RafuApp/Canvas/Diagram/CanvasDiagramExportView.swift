@@ -239,7 +239,7 @@ struct CanvasDiagramStaticChrome<Content: View>: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
-            .frame(height: 32)
+            .rafuFrame(height: 32)
             Rectangle().fill(theme.palette.borderSubtle).frame(height: 1)
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

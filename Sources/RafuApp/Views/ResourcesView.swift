@@ -310,7 +310,7 @@ struct ResourcesView: View {
                 )
             )
         }
-        .frame(width: 340)
+        .rafuFrame(width: 340)
         .task {
             while !Task.isCancelled {
                 memory.refresh()
@@ -513,7 +513,7 @@ struct ResourcesView: View {
     @ViewBuilder
     private var timelineContent: some View {
         MemorySparkline(readings: timeline.readings)
-            .frame(height: 44)
+            .rafuFrame(height: 44)
             .accessibilityLabel("Resident memory trend")
             .accessibilityValue(
                 "\(timeline.readings.count) readings, latest "
@@ -540,7 +540,7 @@ struct ResourcesView: View {
         return resourceRow {
             HStack(spacing: 6) {
                 Image(systemName: entry.kind.symbol)
-                    .frame(width: 14)
+                    .rafuFrame(width: 14)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(entry.kind.title).lineLimit(1)
                     if !subtitle.isEmpty {

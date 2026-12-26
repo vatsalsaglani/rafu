@@ -29,11 +29,11 @@ struct AgentHistorySettingsSection: View {
                 AgentHistoryFolderRow(title: "Grok Build folder", url: grok)
             }
         } header: {
-            Text("Agent History")
+            Text("Agent History").rafuFormHeader()
         } footer: {
             Text(
                 "Rafu reads these transcripts on this Mac only. It never changes, uploads, or logs them. Set CLAUDE_CONFIG_DIR, CODEX_HOME or GROK_HOME before you open Rafu to use other folders. Antigravity has no folder setting."
-            )
+            ).rafuFormFooter()
         }
         .onChange(of: showsClaudeCode) { _, _ in rescanIfLoaded() }
         .onChange(of: showsCodex) { _, _ in rescanIfLoaded() }

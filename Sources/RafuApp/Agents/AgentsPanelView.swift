@@ -262,7 +262,7 @@ struct AgentsPanelView: View {
                 .selectionDisabled()
             }
             if !running.rows.isEmpty {
-                Section("Running") {
+                Section {
                     ForEach(running.rows) { row in
                         AgentRunningListRow(row: row)
                             .simultaneousGesture(
@@ -282,12 +282,16 @@ struct AgentsPanelView: View {
                             .font(.rafu(.caption))
                             .selectionDisabled()
                     }
+                } header: {
+                    Text("Running").rafuListText(.rafu(.subheadline, weight: .semibold))
                 }
             }
-            Section("Agents") {
+            Section {
                 ForEach(rows) { row in
                     agentEntry(row)
                 }
+            } header: {
+                Text("Agents").rafuListText(.rafu(.subheadline, weight: .semibold))
             }
             if !profiles.foundFolders.isEmpty || !profiles.launchers.isEmpty {
                 Section {
@@ -295,6 +299,7 @@ struct AgentsPanelView: View {
                         foundRows
                     } label: {
                         Text("Found on this Mac")
+                            .rafuListText()
                             .help(AgentFoundPresentation.foldersHelp)
                     }
                     .tag(AgentsPanelSelection.found.tag)
@@ -302,6 +307,7 @@ struct AgentsPanelView: View {
             }
         }
         .listStyle(.sidebar)
+        .rafuSystemButtons()
         .scrollContentBackground(.hidden)
         .background(OverlayScrollerConfigurator(knobStyle: theme.isDark ? .light : .dark))
         .rafuQuietListSelection()
@@ -395,7 +401,7 @@ struct AgentsPanelView: View {
 
     private func setupLabel(_ row: AgentsPanelModel.AgentRow) -> some View {
         HStack(spacing: RafuMetrics.space2) {
-            Text("Setup")
+            Text("Setup").rafuListText()
             Spacer(minLength: RafuMetrics.space1)
             if let state = row.setupState {
                 HStack(spacing: 4) {
@@ -952,7 +958,7 @@ private struct AgentRunningListRow: View {
     var body: some View {
         HStack(spacing: RafuMetrics.space2) {
             AgentIconView(cli: row.cli, size: 16)
-                .frame(width: 18, height: 18)
+                .rafuFrame(width: 18, height: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(row.title).lineLimit(1).truncationMode(.tail)

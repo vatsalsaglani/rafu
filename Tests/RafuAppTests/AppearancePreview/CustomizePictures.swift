@@ -5,12 +5,15 @@ import Testing
 @testable import RafuApp
 
 /// Draws the page for the pictures beside the design. It runs only with
-/// `RAFU_PREVIEW_PICTURES`, the folder for the pictures.
+/// `RAFU_PREVIEW_PICTURES`, the folder for the pictures. `RAFU_PREVIEW_SHOTS`
+/// draws only the states whose name starts with it.
 @Suite("Pictures of the Customize page", .serialized)
 @MainActor
 struct CustomizePictures {
     private nonisolated static let folder =
         ProcessInfo.processInfo.environment["RAFU_PREVIEW_PICTURES"]
+    private nonisolated static let only =
+        ProcessInfo.processInfo.environment["RAFU_PREVIEW_SHOTS"] ?? ""
 
     private struct Shot {
         let name: String
@@ -172,13 +175,26 @@ struct CustomizePictures {
             Shot(name: "some-options", row: .option(.density), built: [.density, .motion]),
             Shot(name: "theme-settings", showsThemeSettings: true),
             Shot(name: "only-theme-settings", built: []),
-        ]
+        ] + sizeShots
+
+    /// The interface text size and the density in each scene.
+    private static let sizeShots: [Shot] = CustomizePreviewScene.allCases.flatMap { scene in
+        [
+            ("large", "large", "compact"), ("larger", "larger", "compact"),
+            ("comfortable", "standard", "comfortable"),
+            ("larger-comfortable", "larger", "comfortable"),
+        ].map { name, size, density in
+            Shot(
+                name: "size-\(name)-\(scene.rawValue)", scene: scene, zoom: .wholeWindow,
+                changes: [(.interfaceTextSize, .text(size)), (.density, .text(density))])
+        }
+    }
 
     @Test("Draws each state", .enabled(if: folder != nil, "only with RAFU_PREVIEW_PICTURES"))
     func draw() async throws {
         let folder = URL(filePath: try #require(Self.folder))
         for theme in [RafuThemeCatalog.indigo, RafuThemeCatalog.khadi] {
-            for shot in Self.shots {
+            for shot in Self.shots where shot.name.hasPrefix(Self.only) {
                 let bitmap = try await Self.draw(shot, theme: theme)
                 let data = try #require(bitmap.representation(using: .png, properties: [:]))
                 try data.write(

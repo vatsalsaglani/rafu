@@ -77,7 +77,7 @@ struct AgentSetupReviewSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(minWidth: 540)
+        .rafuFrame(minWidth: 540)
     }
 }
 

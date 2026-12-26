@@ -32,7 +32,7 @@ struct CanvasCardStatePill: View {
         }
         .lineLimit(1)
         .padding(.horizontal, 7)
-        .frame(height: 18)
+        .rafuFrame(height: 18)
         .background(Capsule().fill(background))
         .fixedSize()
         .help([status.word, elapsed].compactMap(\.self).joined(separator: ", "))
@@ -90,7 +90,7 @@ struct CanvasModifiedDot: View {
     @Environment(\.rafuTheme) private var theme
 
     var body: some View {
-        Circle().fill(theme.palette.textSecondary).frame(width: 7, height: 7)
+        Circle().fill(theme.palette.textSecondary).rafuFrame(width: 7, height: 7)
             .padding(3)
             .contentShape(.rect)
             .help("Modified")
@@ -125,7 +125,7 @@ struct CanvasWaitingMessagesButton: View {
                     .font(.rafu(9, weight: .bold))
                     .foregroundStyle(theme.palette.onAccent)
                     .padding(.horizontal, 3)
-                    .frame(minWidth: 12, minHeight: 12)
+                    .rafuFrame(minWidth: 12, minHeight: 12)
                     .background(Capsule().fill(theme.palette.accent))
                     .allowsHitTesting(false)
             }

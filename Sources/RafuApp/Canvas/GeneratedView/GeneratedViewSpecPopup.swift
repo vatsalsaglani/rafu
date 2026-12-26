@@ -49,7 +49,7 @@ struct GeneratedViewSpecPopup: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .frame(width: 560, alignment: .top)
+        .rafuFrame(width: 560, alignment: .top)
         .rafuPopupSurface(.sheet)
         .onExitCommand(perform: dismiss)
     }

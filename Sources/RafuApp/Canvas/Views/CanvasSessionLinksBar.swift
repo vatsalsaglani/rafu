@@ -38,7 +38,7 @@ struct CanvasLinkStatusItem: View {
                 .font(.rafu(11))
                 .lineLimit(1)
                 .padding(.horizontal, 10)
-                .frame(height: 22)
+                .rafuFrame(height: 22)
                 .rafuDeckFill(theme.palette.elevatedBackground, .boardCard, in: Capsule())
                 .overlay(Capsule().strokeBorder(theme.palette.borderSubtle, lineWidth: 1))
                 .contentShape(Capsule())
@@ -98,7 +98,7 @@ private struct CanvasLinkStatusPopover: View {
         }
         .controlSize(.small)
         .padding(12)
-        .frame(width: 360, alignment: .leading)
+        .rafuFrame(width: 360, alignment: .leading)
     }
 
     private var linkVisibility: Binding<CanvasLinkVisibility> {

@@ -49,6 +49,6 @@ struct LanguageServerTrustPromptView: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(minWidth: 360)
+        .rafuFrame(minWidth: 360)
     }
 }

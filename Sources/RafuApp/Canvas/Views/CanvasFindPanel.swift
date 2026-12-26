@@ -70,7 +70,7 @@ struct CanvasFindPanel: View {
             footer
         }
         .padding(12)
-        .frame(maxWidth: Self.width, alignment: .topLeading)
+        .rafuFrame(maxWidth: Self.width, alignment: .topLeading)
         // The command palette's chrome: one floating panel over the board.
         .background(theme.palette.cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: RafuMetrics.radiusPanel, style: .continuous))
@@ -209,7 +209,7 @@ struct CanvasFindPanel: View {
                 }
             }
         }
-        .frame(height: Self.resultsHeight, alignment: .top)
+        .rafuFrame(height: Self.resultsHeight, alignment: .top)
     }
 
     private var emptyMessage: String {
@@ -230,7 +230,7 @@ struct CanvasFindPanel: View {
                     .foregroundStyle(
                         isHighlighted ? theme.palette.textPrimary : theme.palette.textSecondary
                     )
-                    .frame(width: 20)
+                    .rafuFrame(width: 20)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title.isEmpty ? item.kindName : item.title)

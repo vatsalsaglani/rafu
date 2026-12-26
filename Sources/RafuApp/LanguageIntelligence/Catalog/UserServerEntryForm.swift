@@ -11,7 +11,7 @@ struct UserServerEntryForm: View {
 
     var body: some View {
         Form {
-            Section("Server") {
+            Section {
                 TextField("Server ID (unique)", text: $model.entryDraft.id)
                 TextField("Display Name", text: $model.entryDraft.displayName)
                 TextField("Language IDs (comma-separated)", text: $model.entryDraft.languageIDsText)
@@ -19,9 +19,11 @@ struct UserServerEntryForm: View {
                     "Launch Arguments (space-separated)",
                     text: $model.entryDraft.launchArgumentsText
                 )
+            } header: {
+                Text("Server").rafuFormHeader()
             }
 
-            Section("Source") {
+            Section {
                 RafuSegmentedPicker(
                     items: [
                         LanguageServersCatalogModel.UserEntryDraft.SourceKind.httpsReleaseAsset,
@@ -43,6 +45,8 @@ struct UserServerEntryForm: View {
                 case .localBinary:
                     localBinaryFields
                 }
+            } header: {
+                Text("Source").rafuFormHeader()
             }
 
             if let error = model.presentedError {
@@ -65,7 +69,7 @@ struct UserServerEntryForm: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 420, minHeight: 460)
+        .rafuFrame(minWidth: 420, minHeight: 460)
     }
 
     @ViewBuilder

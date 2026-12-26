@@ -119,7 +119,7 @@ struct TerminalGroupViewPresentationTests {
         #expect(source.contains("Image(systemName: \"arrow.clockwise\")"))
         #expect(source.contains("Image(systemName: \"play.fill\")"))
         #expect(source.contains("Image(systemName: \"xmark\")"))
-        #expect(source.contains(".frame(width: 22, height: 22)"))
+        #expect(source.contains(".rafuFrame(width: 22, height: 22)"))
         #expect(source.contains(".help(\"Close terminal pane\")"))
         #expect(source.contains("TextField(\"Terminal Pane\""))
         #expect(!source.contains("shutdown()"))

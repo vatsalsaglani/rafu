@@ -15,6 +15,10 @@ struct WorkspaceCanvasView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.canvasCardAppearance) private var appearance
     @Environment(VoiceCompanionModel.self) private var voiceCompanion: VoiceCompanionModel?
+    /// The message field grows with the interface text.
+    @RafuScaled(CanvasMessageField.reserve) private var fieldReserve
+    /// From this width the field and the zoom control share one line.
+    @RafuScaled(980) private var wideBoard
     let board: CanvasBoardState
     let session: WorkspaceSession
     var services: EnsembleChatServices = .shared
@@ -431,14 +435,14 @@ struct WorkspaceCanvasView: View {
             )
             .overlay(alignment: .bottom) {
                 CanvasSelectHintView(interaction: interaction)
-                    .padding(.bottom, appearance.showsMessageField ? CanvasMessageField.reserve : 0)
+                    .padding(.bottom, appearance.showsMessageField ? fieldReserve : 0)
             }
             .overlay(alignment: .bottomTrailing) {
                 // A narrow board has no room for both in one line.
                 zoomCorner.padding(
                     .bottom,
-                    appearance.showsMessageField && geometry.size.width < 980
-                        ? CanvasMessageField.reserve : 0)
+                    appearance.showsMessageField && geometry.size.width < wideBoard
+                        ? fieldReserve : 0)
             }
             // Above every board layer and outside every board gesture, in
             // every tool. A wide bar hosts the palette instead (UX Round C).
@@ -643,7 +647,7 @@ struct WorkspaceCanvasView: View {
                 CanvasMessageField(
                     board: board, session: session, state: field, services: services
                 )
-                .frame(maxWidth: CanvasMessageField.width)
+                .rafuFrame(maxWidth: CanvasMessageField.width)
                 .padding(.horizontal, CanvasMessageField.margin)
             } else if appearance.offersMessageField || field.wasHidden {
                 CanvasMessageFieldButton(board: board)

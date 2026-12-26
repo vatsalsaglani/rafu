@@ -30,7 +30,7 @@ struct VoiceControlPill: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(theme.palette.onAccent)
                     .padding(.horizontal, 8)
-                    .frame(height: 22)
+                    .rafuFrame(height: 22)
                     .background(theme.palette.accent, in: Capsule())
                     .contentShape(Capsule())
             }
@@ -71,7 +71,7 @@ struct VoiceControlPill: View {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 24, height: 22)
+                .rafuFrame(width: 24, height: 22)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

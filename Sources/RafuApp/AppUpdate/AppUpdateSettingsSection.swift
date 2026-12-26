@@ -30,12 +30,12 @@ struct AppUpdateSettingsSection: View {
                 .disabled(!store.canCheckForUpdates)
             }
         } header: {
-            Text("Updates")
+            Text("Updates").rafuFormHeader()
         } footer: {
             Text(
                 store.unavailableExplanation
                     ?? "Rafu installs an update only after you click Install. It sends no information about your Mac."
-            )
+            ).rafuFormFooter()
         }
     }
 }

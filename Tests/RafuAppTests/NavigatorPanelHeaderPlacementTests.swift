@@ -12,12 +12,12 @@ struct NavigatorPanelHeaderPlacementTests {
     @Test("The title centre is the deck's top inset plus half the tab shelf")
     func sharedMetric() {
         #expect(
-            RafuMetrics.navigatorHeaderTitleCenterY
+            RafuMetrics.navigatorHeaderTitleCenterY()
                 == RafuMetrics.deckInsetTop + RafuMetrics.tabShelfHeight / 2)
         // Window gap tightening: the deck's top inset 12 → 6 moved the tab
         // labels up 6 pt, so the headers follow (31 → 25, inset 19 → 13);
         // window gap tightening 2: 6 → 2 (25 → 21, inset 13 → 9).
-        #expect(RafuMetrics.navigatorHeaderTitleCenterY == 21)
+        #expect(RafuMetrics.navigatorHeaderTitleCenterY() == 21)
         // Every panel, Files included, uses the one 24 pt header row.
         #expect(RafuMetrics.navigatorHeaderRowHeight == 24)
         #expect(
@@ -25,6 +25,11 @@ struct NavigatorPanelHeaderPlacementTests {
                 == 9)
         // A row taller than the line never gets a negative inset.
         #expect(RafuMetrics.navigatorHeaderTopInset(rowHeight: 80) == 0)
+        // The title stays on the line of the tabs when a tab is taller.
+        #expect(
+            RafuMetrics.navigatorHeaderTitleCenterY(tabHeight: 42)
+                == RafuMetrics.navigatorHeaderTitleCenterY()
+                + (42 - RafuMetrics.tabBarHeight) / 2)
     }
 
     @Test("The shared utility header places itself with the navigator modifier")
@@ -39,7 +44,7 @@ struct NavigatorPanelHeaderPlacementTests {
         let modifier = try Self.section(
             of: source, from: "func rafuNavigatorHeaderPlacement(rowHeight: CGFloat)",
             to: "/// Shared one-row panel header.")
-        #expect(modifier.contains("RafuMetrics.navigatorHeaderTopInset(rowHeight: rowHeight)"))
+        #expect(modifier.contains("rowHeight: rowHeight, tabHeight: tabHeight)"))
     }
 
     /// The sidebar redesign: the four panel headers had an elevated slab, a

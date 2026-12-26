@@ -16,7 +16,7 @@ struct MeetingsListRowLabel: View {
             Image(systemName: display.symbol)
                 .font(.rafu(12))
                 .foregroundStyle(iconColor)
-                .frame(width: 16, height: 16)
+                .rafuFrame(width: 16, height: 16)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -41,6 +41,7 @@ struct MeetingsListRowLabel: View {
         }
         .padding(.horizontal, RafuMetrics.space2)
         .padding(.vertical, RafuMetrics.space1 + 1)
+        .rafuListRow()
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -75,7 +76,7 @@ struct MeetingsRowProgressBar: View {
         .progressViewStyle(.linear)
         .controlSize(.mini)
         .tint(theme.palette.accent)
-        .frame(maxWidth: 160)
+        .rafuFrame(maxWidth: 160)
         .accessibilityHidden(true)
     }
 }

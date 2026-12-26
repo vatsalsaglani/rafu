@@ -63,7 +63,7 @@ struct GitHubPublishSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(width: 440)
+        .rafuFrame(width: 440)
     }
 
     private var isValid: Bool {

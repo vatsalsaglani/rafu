@@ -53,6 +53,7 @@ struct CanvasMessageFieldMenu: View {
     @FocusState private var hasKeys: Bool
 
     static let width: CGFloat = 292
+    @RafuScaled(28) private var rowHeight
 
     var body: some View {
         let programs =
@@ -71,7 +72,7 @@ struct CanvasMessageFieldMenu: View {
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(height: CGFloat(min(agents.count, 8)) * 28)
+                .frame(height: CGFloat(min(agents.count, 8)) * rowHeight)
             }
             title("New agent")
             HStack(spacing: 4) {
@@ -80,7 +81,7 @@ struct CanvasMessageFieldMenu: View {
             .padding(EdgeInsets(top: 2, leading: 5, bottom: 4, trailing: 5))
         }
         .padding(5)
-        .frame(width: Self.width, alignment: .leading)
+        .rafuFrame(width: Self.width, alignment: .leading)
         .background(shape.fill(theme.palette.elevatedBackground))
         .overlay(shape.strokeBorder(theme.palette.borderSubtle).allowsHitTesting(false))
         .shadow(color: .black.opacity(theme.isDark ? 0.5 : 0.2), radius: 15, y: 10)
@@ -142,7 +143,7 @@ struct CanvasMessageFieldMenu: View {
             }
             .lineLimit(1)
             .padding(.horizontal, 7)
-            .frame(height: 28)
+            .frame(height: rowHeight)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(marked == choice ? theme.palette.selection : .clear)
@@ -164,7 +165,7 @@ struct CanvasMessageFieldMenu: View {
             AgentIconView(
                 cli: program.cli, size: 15, tint: CanvasCardPalette.of(theme).agent(program.cli)
             )
-            .frame(width: 30, height: 30)
+            .rafuFrame(width: 30, height: 30)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.palette.hover)
             )

@@ -11,6 +11,7 @@ struct ChatPeerRow: View {
     let panel: ChatPanelSelection
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.chatStyle) private var style
 
     private var isSent: Bool { message.direction == .sent }
@@ -48,6 +49,7 @@ struct ChatPeerRow: View {
                     Text("The link is paused.").foregroundStyle(theme.palette.textSecondary)
                     Button("Show Links") { panel.item = .links }
                         .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+                        .rafuKeepsWidth()
                         .help("Show the links between agents, where you can resume this one")
                 }
             }
@@ -66,7 +68,8 @@ struct ChatPeerRow: View {
             )
             .allowsHitTesting(false)
         )
-        .padding(.trailing, 100)
+        // Larger text needs the space more than the message shape does.
+        .padding(.trailing, typeScale > 1 ? 56 : 100)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(
             "\(isSent ? "Message sent to" : "Message from") \(name)"

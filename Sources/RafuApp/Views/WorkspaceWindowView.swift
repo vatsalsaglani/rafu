@@ -638,7 +638,7 @@ private struct EmptyWindowQuitConfirmationView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .frame(width: 430, alignment: .top)
+        .rafuFrame(width: 430, alignment: .top)
         .rafuPopupSurface(.sheet)
         .onExitCommand { dismiss() }
     }

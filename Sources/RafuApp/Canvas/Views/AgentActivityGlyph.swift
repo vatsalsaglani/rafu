@@ -72,7 +72,7 @@ struct AgentActivityGlyph: View {
             .stroke(
                 color, style: StrokeStyle(lineWidth: lineWidth ?? 1.4 * size / 9, lineCap: .round)
             )
-            .frame(width: size, height: size)
+            .rafuFrame(width: size, height: size)
             .rotationEffect(.degrees(isSpinning ? 360 : 0))
             .onAppear { setSpinning(spins) }
             .onChange(of: spins) { _, spins in setSpinning(spins) }
@@ -156,7 +156,7 @@ struct AgentStatusDot: View {
         let ring = contrast == .increased ? 1.5 : 1.0
         Circle()
             .fill(AgentCardStatusTint.color(for: status, palette: theme.palette))
-            .frame(width: size, height: size)
+            .rafuFrame(width: size, height: size)
             .padding(ring * size / CanvasCompactFaceMetrics.statusDot)
             .background(
                 Circle().fill(

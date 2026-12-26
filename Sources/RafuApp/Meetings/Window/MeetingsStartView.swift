@@ -46,7 +46,7 @@ struct MeetingsStartView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: 420)
+                .rafuFrame(maxWidth: 420)
                 .padding(RafuMetrics.space5)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
@@ -136,7 +136,7 @@ private struct MeetingsStartCheckRowView: View {
             Image(systemName: row.symbol)
                 .font(.rafu(13))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 16, height: 18)
+                .rafuFrame(width: 16, height: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title)

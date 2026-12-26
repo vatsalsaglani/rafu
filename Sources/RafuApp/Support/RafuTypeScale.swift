@@ -15,8 +15,7 @@ nonisolated enum RafuInterfaceTextSize: String, CaseIterable, Sendable {
 }
 
 /// The text size and the density of all windows. Each window root reads them
-/// through `rafuTypeScope()`; nothing else reads them. Standard and Compact
-/// until both options are in `AppearanceBuiltOptions`.
+/// through `rafuTypeScope()`; nothing else reads them.
 @MainActor
 enum RafuInterfaceScale {
     static var textSize: RafuInterfaceTextSize {
@@ -206,6 +205,269 @@ private struct RafuTypeScope: ViewModifier {
         if scale == outerScale { return outerFont }
         return scale == 1 ? nil : RafuFont.rafu(.body).resolved(scale: scale)
     }
+}
+
+extension View {
+    /// `frame` for a box that holds text or an icon: it grows with the
+    /// interface text size, so the text always fits. At Standard it is exactly
+    /// `frame`. Use the plain `frame` for a hairline, a dot, a drawing and the
+    /// size of a window or a pane.
+    ///
+    ///     Text("M").font(.rafu(10.5)).rafuFrame(width: 18, height: 18)
+    func rafuFrame(
+        width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center
+    ) -> some View {
+        modifier(RafuFixedFrame(width: width, height: height, alignment: alignment))
+    }
+
+    /// The same for the limits of a frame.
+    func rafuFrame(
+        minWidth: CGFloat? = nil, idealWidth: CGFloat? = nil, maxWidth: CGFloat? = nil,
+        minHeight: CGFloat? = nil, idealHeight: CGFloat? = nil, maxHeight: CGFloat? = nil,
+        alignment: Alignment = .center
+    ) -> some View {
+        modifier(
+            RafuFlexibleFrame(
+                minWidth: minWidth, idealWidth: idealWidth, maxWidth: maxWidth,
+                minHeight: minHeight, idealHeight: idealHeight, maxHeight: maxHeight,
+                alignment: alignment))
+    }
+}
+
+nonisolated extension CGFloat {
+    /// A length at the interface text size, on a whole point. Exactly the same
+    /// length at Standard.
+    func rafuScaled(_ scale: CGFloat) -> CGFloat {
+        scale == 1 || !isFinite ? self : (self * scale).rounded()
+    }
+}
+
+extension View {
+    /// `lineLimit` for text that the user must read: larger text gets one more
+    /// line, so it wraps where it had room on its line at Standard.
+    func rafuLineLimit(_ limit: Int, larger: Int? = nil) -> some View {
+        modifier(RafuGrownLineLimit(limit: limit, larger: larger ?? limit + 1))
+    }
+
+    /// Keeps the full width of a button or a short word when the text is
+    /// larger, so the text beside it wraps and this one is never cut.
+    func rafuKeepsWidth() -> some View { modifier(RafuKeepsWidth()) }
+
+    /// The text of a list row or a table cell with no `.font` call. A list
+    /// gives its rows the system font, whatever the font of the parent.
+    func rafuListText(_ font: RafuFont = .rafu(.body)) -> some View {
+        modifier(RafuListText(font: font))
+    }
+
+    /// The title and the note of a section in a system form. A form with
+    /// larger text gives them the size of its rows; at Standard the form has
+    /// its own fonts.
+    func rafuFormHeader() -> some View { rafuListText(.rafu(.headline)) }
+    func rafuFormFooter() -> some View { rafuListText(.rafu(.subheadline)) }
+
+    /// The row of a list with no height of its own: Comfortable adds 2 pt above
+    /// and below. Compact changes nothing.
+    func rafuListRow() -> some View { modifier(RafuListRow()) }
+
+    /// Larger labels in the system buttons of a form or a pane, which keep
+    /// 13 pt for each inherited font. At Standard it does nothing. Do not put
+    /// it on a button with `.keyboardShortcut(.defaultAction)`: that one loses
+    /// its accent. Use `RafuButtonText` there.
+    func rafuSystemButtons() -> some View { modifier(RafuSystemButtons()) }
+
+    /// Keeps the full height of larger text that wraps, for a form that would
+    /// make it shorter and cut it.
+    func rafuKeepsHeight() -> some View { modifier(RafuKeepsHeight()) }
+
+    /// For a drawing with its own fixed coordinates, for example the gear
+    /// lever: it grows as a whole, with its text. `size` is its size at
+    /// Standard. A pointer inside it still gives the fixed coordinates.
+    func rafuScaledDrawing(_ size: CGSize) -> some View {
+        modifier(RafuScaledDrawing(size: size))
+    }
+}
+
+/// The label of one system button, for example in a sheet.
+struct RafuButtonText: View {
+    @Environment(\.rafuTypeScale) private var scale
+    private let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        scale == 1 ? Text(title) : Text(title).font(.rafu(.body), scale: scale)
+    }
+}
+
+/// A row with its name at the left and its state and buttons at the right.
+/// Larger text that has no room on one line puts the right part below.
+struct RafuRowOrTwoLines<Leading: View, Trailing: View>: View {
+    @Environment(\.rafuTypeScale) private var scale
+    @ViewBuilder let leading: Leading
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        if scale == 1 {
+            line
+        } else {
+            ViewThatFits(in: .horizontal) {
+                line
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: RafuMetrics.space2) { leading }
+                    HStack(spacing: RafuMetrics.space2) {
+                        Spacer(minLength: 0)
+                        trailing
+                    }
+                }
+            }
+        }
+    }
+
+    private var line: some View {
+        HStack(spacing: RafuMetrics.space2) {
+            leading
+            Spacer(minLength: RafuMetrics.space1)
+            trailing
+        }
+    }
+}
+
+private struct RafuListRow: ViewModifier {
+    @Environment(\.rafuDensity) private var density
+
+    func body(content: Content) -> some View {
+        content.padding(.vertical, density == .comfortable ? 2 : 0)
+    }
+}
+
+private struct RafuListText: ViewModifier {
+    @Environment(\.rafuTypeScale) private var scale
+    let font: RafuFont
+
+    func body(content: Content) -> some View {
+        content.transformEnvironment(\.font) { [scale, font] value in
+            if scale != 1 { value = font.resolved(scale: scale) }
+        }
+    }
+}
+
+private struct RafuSystemButtons: ViewModifier {
+    @Environment(\.rafuTypeScale) private var scale
+
+    func body(content: Content) -> some View {
+        if scale == 1 { content } else { content.buttonStyle(RafuLargerButtonStyle()) }
+    }
+}
+
+private struct RafuLargerButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        StyleBody(configuration: configuration)
+    }
+
+    private struct StyleBody: View {
+        let configuration: PrimitiveButtonStyleConfiguration
+        @Environment(\.controlSize) private var controlSize
+
+        var body: some View {
+            Button(role: configuration.role, action: configuration.trigger) {
+                configuration.label.font(.rafu(size))
+            }
+        }
+
+        private var size: CGFloat {
+            switch controlSize {
+            case .mini: 9
+            case .small: 11
+            default: 13
+            }
+        }
+    }
+}
+
+private struct RafuGrownLineLimit: ViewModifier {
+    @Environment(\.rafuTypeScale) private var scale
+    let limit: Int
+    let larger: Int
+
+    func body(content: Content) -> some View {
+        content.lineLimit(scale > 1 ? larger : limit)
+    }
+}
+
+private struct RafuKeepsHeight: ViewModifier {
+    @Environment(\.rafuTypeScale) private var scale
+
+    func body(content: Content) -> some View {
+        content.fixedSize(horizontal: false, vertical: scale > 1)
+    }
+}
+
+private struct RafuKeepsWidth: ViewModifier {
+    @Environment(\.rafuTypeScale) private var scale
+
+    func body(content: Content) -> some View {
+        content.fixedSize(horizontal: scale > 1, vertical: false)
+    }
+}
+
+private struct RafuScaledDrawing: ViewModifier {
+    @Environment(\.rafuTypeScale) private var scale
+    let size: CGSize
+
+    func body(content: Content) -> some View {
+        content
+            .rafuTypeScope(1)
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(
+                width: size.width.rafuScaled(scale), height: size.height.rafuScaled(scale),
+                alignment: .topLeading)
+    }
+}
+
+private struct RafuFixedFrame: ViewModifier {
+    @Environment(\.rafuTypeScale) private var scale
+    let width: CGFloat?
+    let height: CGFloat?
+    let alignment: Alignment
+
+    func body(content: Content) -> some View {
+        content.frame(
+            width: width?.rafuScaled(scale), height: height?.rafuScaled(scale),
+            alignment: alignment)
+    }
+}
+
+private struct RafuFlexibleFrame: ViewModifier {
+    @Environment(\.rafuTypeScale) private var scale
+    let minWidth: CGFloat?
+    let idealWidth: CGFloat?
+    let maxWidth: CGFloat?
+    let minHeight: CGFloat?
+    let idealHeight: CGFloat?
+    let maxHeight: CGFloat?
+    let alignment: Alignment
+
+    func body(content: Content) -> some View {
+        content.frame(
+            minWidth: minWidth?.rafuScaled(scale), idealWidth: idealWidth?.rafuScaled(scale),
+            maxWidth: maxWidth?.rafuScaled(scale), minHeight: minHeight?.rafuScaled(scale),
+            idealHeight: idealHeight?.rafuScaled(scale), maxHeight: maxHeight?.rafuScaled(scale),
+            alignment: alignment)
+    }
+}
+
+/// A length that grows with the interface text, for a value that a view needs
+/// outside a frame.
+///
+///     @RafuScaled(22) private var side
+@propertyWrapper
+struct RafuScaled: DynamicProperty {
+    @Environment(\.rafuTypeScale) private var scale
+    private let value: CGFloat
+
+    init(_ value: CGFloat) { self.value = value }
+
+    var wrappedValue: CGFloat { value.rafuScaled(scale) }
 }
 
 /// The height of one row for the density and the text size of the window.

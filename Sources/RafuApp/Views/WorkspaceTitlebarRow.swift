@@ -49,6 +49,9 @@ struct WindowTitlebarRow: View {
     /// same room on both sides so the title stays centred in the window.
     nonisolated static let sideReserve: CGFloat = 200
     nonisolated static let searchButtonWidth: CGFloat = 176
+    @RafuScaled(WindowTitlebarRow.sideReserve) private var sideReserve
+    @RafuScaled(WindowTitlebarRow.searchButtonWidth) private var searchWidth
+    @RafuScaled(20) private var searchHeight
 
     var body: some View {
         ZStack {
@@ -63,7 +66,7 @@ struct WindowTitlebarRow: View {
                     .padding(.trailing, RafuMetrics.space2)
             }
             titleCluster
-                .padding(.horizontal, Self.sideReserve)
+                .padding(.horizontal, sideReserve)
         }
         .frame(maxWidth: .infinity)
         .frame(height: Self.height)
@@ -231,7 +234,7 @@ struct WindowTitlebarRow: View {
                 HStack(spacing: 5) {
                     Circle()
                         .fill(theme.palette.accent)
-                        .frame(width: 6, height: 6)
+                        .rafuFrame(width: 6, height: 6)
                         .accessibilityHidden(true)
                     HStack(spacing: -3) {
                         ForEach(summary.providers.prefix(3), id: \.self) { cli in
@@ -248,7 +251,7 @@ struct WindowTitlebarRow: View {
                 }
                 .foregroundStyle(theme.palette.textSecondary)
                 .padding(.horizontal, 8)
-                .frame(height: 18)
+                .rafuFrame(height: 18)
                 .background(Capsule().fill(theme.palette.chipBackground))
                 .contentShape(Capsule())
             }
@@ -282,7 +285,7 @@ struct WindowTitlebarRow: View {
             .padding(.horizontal, 8)
         }
         .buttonStyle(TitlebarSearchButtonStyle())
-        .frame(width: Self.searchButtonWidth, height: 20)
+        .frame(width: searchWidth, height: min(searchHeight, 24))
         .help("Search files and commands (⌘P)")
         .accessibilityLabel("Search \(workspaceName)")
         .accessibilityHint("Opens quick open")

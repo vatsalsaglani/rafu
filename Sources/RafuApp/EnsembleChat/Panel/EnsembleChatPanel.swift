@@ -192,7 +192,7 @@ private struct ChatPanelContainer: View {
         }
         .padding(.leading, 12)
         .padding(.trailing, 6)
-        .frame(height: 32)
+        .rafuFrame(height: 32)
     }
 
     private func label(_ item: ChatPanelItem) -> ChatPanelTabLabel {

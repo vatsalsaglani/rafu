@@ -115,8 +115,18 @@ struct RafuTypeScaleTests {
         // 13 pt at Larger is 17.03 pt: a 21 pt line at the most.
         let line = RafuFont.lineHeight(13, scale: 1.31)
         #expect(line >= height(Text("gyp").font(.rafu(13)).rafuTypeScope(1.31)))
-        #expect(RafuDensity.compact.height(.sourceControl, scale: 1.31) == max(24, line + 4))
-        #expect(RafuDensity.compact.height(.sourceControl, scale: 3) > 24)
+        for (density, scale) in [
+            (RafuDensity.compact, 1.0), (.compact, 1.31), (.comfortable, 1.31),
+        ] {
+            for row in RafuDensity.Row.allCases {
+                #expect(density.height(row, scale: scale) >= density.height(row))
+            }
+            #expect(
+                density.height(.sourceControl, scale: scale)
+                    >= RafuFont.lineHeight(13, scale: scale) + 4)
+        }
+        // The row grows with its text, as in the prototype.
+        #expect(RafuDensity.compact.height(.sourceControl, scale: 1.31) == max(31, line + 4))
         for size in [8.0, 10, 11, 12, 12.5, 13] {
             let drawn = height(Text("gyp").font(.system(size: size)))
             #expect(RafuFont.lineHeight(size, scale: 1) >= drawn, "\(size)")

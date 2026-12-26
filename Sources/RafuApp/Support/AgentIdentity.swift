@@ -332,7 +332,7 @@ struct AgentIconView: View {
         FileIconView(
             icon: ConductorCLIIcons.icon(for: cli), size: size, isAgentMark: true, tint: tint
         )
-        .frame(width: size, height: size)
+        .rafuFrame(width: size, height: size)
         .accessibilityLabel(cli.displayName)
     }
 }

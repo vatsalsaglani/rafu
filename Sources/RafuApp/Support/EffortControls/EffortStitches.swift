@@ -27,6 +27,7 @@ struct EffortStitches: View {
                     Self.stop(at: $0.x, count: input.levels.stops.count)
                 }
                 .effortControlElement(input, cornerRadius: 7)
+                .rafuScaledDrawing(CGSize(width: Self.width, height: 26))
         }
         .padding(.horizontal, 14)
         .padding(.top, 8)

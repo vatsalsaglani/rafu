@@ -299,7 +299,7 @@ struct PermissionGuidePanelView: View {
                     Text("\(step.number).")
                         .font(.rafu(.callout).weight(.semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .frame(width: 18, alignment: .trailing)
+                        .rafuFrame(width: 18, alignment: .trailing)
                     Text(step.text)
                         .font(.rafu(.callout))
                         .fixedSize(horizontal: false, vertical: true)

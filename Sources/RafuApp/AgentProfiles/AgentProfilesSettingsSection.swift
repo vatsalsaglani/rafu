@@ -31,11 +31,11 @@ struct AgentProfilesSettingsSection: View {
         Section {
             Toggle("Show the account email of each profile", isOn: $showsEmail)
         } header: {
-            Text("Options")
+            Text("Options").rafuFormHeader()
         } footer: {
             Text(
                 "Rafu reads the email from the agent at each check. It is kept in memory only. Agents on the board never see it."
-            )
+            ).rafuFormFooter()
         }
     }
 }

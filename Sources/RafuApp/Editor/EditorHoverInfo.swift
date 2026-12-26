@@ -81,12 +81,12 @@ struct EditorHoverTooltipView: View {
                 ScrollView {
                     content
                 }
-                .frame(height: Self.maxContentHeight)
+                .rafuFrame(height: Self.maxContentHeight)
             } else {
                 content
             }
         }
-        .frame(width: Self.contentWidth)
+        .rafuFrame(width: Self.contentWidth)
         .background(theme.palette.cardBackground)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { newHeight in
             guard !hasMeasuredNaturalHeight else { return }
@@ -184,6 +184,8 @@ struct EditorHoverTooltipView: View {
             Button("Go to Declaration", action: onGoToDeclaration)
                 .buttonStyle(.link)
                 .controlSize(.small)
+                // The control size gives 11 pt at Standard only.
+                .rafuListText(.rafu(11))
                 .tint(theme.palette.accent)
         }
     }

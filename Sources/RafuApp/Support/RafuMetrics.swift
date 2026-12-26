@@ -87,12 +87,20 @@ nonisolated enum RafuMetrics {
     /// which is where the editor tab labels' centre sits. Applied only
     /// through `View.rafuNavigatorHeaderPlacement(rowHeight:)` (ADR 0031
     /// §g, round 5), so the headers cannot drift apart again.
-    static let navigatorHeaderTitleCenterY: CGFloat = deckInsetTop + tabShelfHeight / 2
+    ///
+    /// `tabHeight` is the tab row of the window (`@RafuRowHeight(.tab)`): the
+    /// line moves down with a taller tab.
+    static func navigatorHeaderTitleCenterY(tabHeight: CGFloat = tabBarHeight) -> CGFloat {
+        deckInsetTop + WorkbenchTextHeightPolicy.tabShelfHeight(
+            forTabHeight: WorkbenchTextHeightPolicy.attachedTabHeight(for: tabHeight)) / 2
+    }
 
     /// The space above a navigator header row of `rowHeight` that puts the
-    /// row's centre on `navigatorHeaderTitleCenterY`.
-    static func navigatorHeaderTopInset(rowHeight: CGFloat) -> CGFloat {
-        max(0, navigatorHeaderTitleCenterY - rowHeight / 2)
+    /// row's centre on `navigatorHeaderTitleCenterY(tabHeight:)`.
+    static func navigatorHeaderTopInset(
+        rowHeight: CGFloat, tabHeight: CGFloat = tabBarHeight
+    ) -> CGFloat {
+        max(0, navigatorHeaderTitleCenterY(tabHeight: tabHeight) - rowHeight / 2)
     }
     static let breadcrumbHorizontalPadding: CGFloat = 12
     static let radiusDenseSelection: CGFloat = 4
@@ -163,6 +171,12 @@ nonisolated enum RafuDensity: String, CaseIterable, Sendable {
         }
     }
 
+    /// The space between the messages of a chat. The text size does not
+    /// change it.
+    func chatGap(_ compact: CGFloat) -> CGFloat {
+        self == .compact ? compact : (compact * 1.25).rounded()
+    }
+
     /// The lowest height of a row at the Standard text size.
     func height(_ row: Row) -> CGFloat {
         let isCompact = self == .compact
@@ -178,9 +192,10 @@ nonisolated enum RafuDensity: String, CaseIterable, Sendable {
         }
     }
 
-    /// A row is never lower than its scaled text plus 4 pt.
+    /// The row grows with the text, and it is never lower than its scaled text
+    /// plus 4 pt.
     func height(_ row: Row, scale: CGFloat) -> CGFloat {
         let text = row.lines.reduce(0) { $0 + RafuFont.lineHeight($1, scale: scale) }
-        return max(height(row), text + 4)
+        return max(height(row).rafuScaled(scale), text + 4)
     }
 }

@@ -75,7 +75,7 @@ struct WorkspaceRootSection<Content: View>: View {
             Image(systemName: isPrimary ? "folder.fill" : "folder")
                 .font(.rafu(11, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: FileTreeMetrics.iconSlot)
+                .rafuFrame(width: FileTreeMetrics.iconSlot)
                 .accessibilityHidden(true)
             Text(label)
                 .font(.rafu(12, weight: .semibold))
@@ -277,7 +277,7 @@ struct SourceControlRepositoriesSection: View {
                 Image(systemName: "chevron.right")
                     .font(.rafu(9, weight: .semibold))
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .frame(width: 12)
+                    .rafuFrame(width: 12)
                     .accessibilityHidden(true)
                 Text("Repositories")
                     .font(.rafu(11, weight: .semibold))
@@ -287,7 +287,7 @@ struct SourceControlRepositoriesSection: View {
                 Spacer(minLength: 0)
             }
             .foregroundStyle(theme.palette.textSecondary)
-            .frame(height: 24)
+            .rafuFrame(height: 24)
             .padding(.horizontal, 4)
             .contentShape(.rect)
         }
@@ -346,7 +346,7 @@ private struct SourceControlRepositoryRow: View {
                     .foregroundStyle(
                         isSelected ? theme.palette.accent : theme.palette.textSecondary
                     )
-                    .frame(width: 14)
+                    .rafuFrame(width: 14)
                     .accessibilityHidden(true)
                 Text(repository.displayName)
                     .font(.rafu(12, weight: isSelected ? .semibold : .regular))
@@ -467,7 +467,7 @@ private struct SourceControlRepositoryHeaderLine: View {
             Image(systemName: "folder")
                 .font(.rafu(11, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 14)
+                .rafuFrame(width: 14)
                 .accessibilityHidden(true)
             Text(repository.displayName)
                 .font(.rafu(12, weight: .semibold))

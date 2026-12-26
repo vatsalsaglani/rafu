@@ -161,7 +161,7 @@ struct GitSideBySideDiffView: View {
                             Divider().overlay(theme.palette.borderSubtle)
                             diffColumnTitle("After", symbol: "plus")
                         }
-                        .frame(height: 28)
+                        .rafuFrame(height: 28)
                         // Pinned: rows scroll under it.
                         .rafuDeckFill(theme.palette.tabBarBackground, .pinned)
                     }
@@ -193,7 +193,7 @@ struct GitSideBySideDiffView: View {
                 .help(action.help)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        .rafuFrame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
         .padding(.horizontal, 12)
         .background(theme.palette.selection.opacity(0.45))
         .overlay(alignment: .top) { Divider().overlay(theme.palette.borderSubtle) }
@@ -281,7 +281,7 @@ private struct GitSideBySideDiffRow: View {
                 changedSpan: spans?.new, syntaxSpans: newSpans, hover: hover
             )
         }
-        .frame(minHeight: 21)
+        .rafuFrame(minHeight: 21)
     }
 }
 
@@ -332,14 +332,14 @@ struct GitDiffCell: View {
             Text(line.map { String($0.number) } ?? "")
                 .font(.rafu(.caption2).monospacedDigit())
                 .foregroundStyle(gutterColor)
-                .frame(width: 42, alignment: .trailing)
+                .rafuFrame(width: 42, alignment: .trailing)
                 .padding(.trailing, 6)
                 .frame(maxHeight: .infinity)
                 .background(gutterBackground)
             Text(marker)
                 .font(.rafu(.caption).monospaced().weight(.semibold))
                 .foregroundStyle(markerColor)
-                .frame(width: 16)
+                .rafuFrame(width: 16)
             Text(attributedContent)
                 .font(.rafu(12, design: .monospaced))
                 .textSelection(.enabled)
@@ -359,7 +359,7 @@ struct GitDiffCell: View {
                     }
                 }
         }
-        .frame(maxWidth: .infinity, minHeight: 21, alignment: .leading)
+        .rafuFrame(maxWidth: .infinity, minHeight: 21, alignment: .leading)
         .background(backgroundColor)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)

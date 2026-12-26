@@ -54,7 +54,7 @@ struct RemoteImageConsentCard: View {
                     .accessibilityHint("Allows images from the web in this Ensemble")
             }
         }
-        .frame(width: 440, alignment: .top)
+        .rafuFrame(width: 440, alignment: .top)
         .rafuPopupSurface(.sheet)
         .onExitCommand { answer(.cancel) }
     }

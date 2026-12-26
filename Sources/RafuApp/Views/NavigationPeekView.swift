@@ -33,7 +33,7 @@ struct NavigationPeekView: View {
                     .keyboardShortcut(.cancelAction)
             }
         }
-        .frame(width: 560, height: 360, alignment: .top)
+        .rafuFrame(width: 560, height: 360, alignment: .top)
         .rafuPopupSurface(.sheet)
         .onExitCommand { dismiss() }
         .onKeyPress(.downArrow) {

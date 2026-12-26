@@ -110,7 +110,7 @@ struct EnsembleTabPillButton: View {
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .padding(.horizontal, 6)
-                .frame(height: 16)
+                .rafuFrame(height: 16)
                 .background(Capsule().fill(tint.opacity(0.18)))
                 .contentShape(Capsule())
         }

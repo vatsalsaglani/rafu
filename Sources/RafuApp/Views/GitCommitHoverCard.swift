@@ -41,7 +41,7 @@ struct GitCommitHoverCard: View {
             Divider().overlay(theme.palette.borderSubtle)
             footer
         }
-        .frame(width: Self.contentWidth)
+        .rafuFrame(width: Self.contentWidth)
         .background(theme.palette.cardBackground)
         .onHover(perform: onHoverChange)
         .accessibilityElement(children: .contain)
@@ -201,8 +201,8 @@ struct GitRefPill: View {
             }
         }
         .padding(.horizontal, density == .iconOnly ? 4 : 5)
-        .frame(height: 16)
-        .frame(maxWidth: density.maximumPillWidth)
+        .rafuFrame(height: 16)
+        .rafuFrame(maxWidth: density.maximumPillWidth)
         .background(Capsule().fill(tint.opacity(0.16)))
         .overlay(Capsule().strokeBorder(tint.opacity(0.45), lineWidth: RafuMetrics.hairline))
         .help(Self.kindTitle(for: label.kind) + " " + label.name)

@@ -65,9 +65,9 @@ struct ImageTrustSettingsSection: View {
             }
             .accessibilityHint("Off loads nothing. Ask asks once for each Ensemble.")
         } header: {
-            Text("Images from the web")
+            Text("Images from the web").rafuFormHeader()
         } footer: {
-            Text(Self.footer(for: model.mode))
+            Text(Self.footer(for: model.mode)).rafuFormFooter()
         }
         .task { await model.ensureLoaded() }
 
@@ -106,12 +106,12 @@ struct ImageTrustSettingsSection: View {
                     .disabled(model.entries.isEmpty)
             }
         } header: {
-            Text("Trusted image hosts")
+            Text("Trusted image hosts").rafuFormHeader()
         } footer: {
             Text(
                 model.writeProblem ?? model.loadNote
                     ?? "Images from a trusted host load without asking. A host is exact (images.example.com) or one wildcard on a domain (*.example.com). Only https loads."
-            )
+            ).rafuFormFooter()
         }
         .sheet(isPresented: $isConfirmingRemoveAll) {
             RafuConfirmPopup(

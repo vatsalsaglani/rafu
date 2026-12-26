@@ -42,6 +42,7 @@ struct EffortGearLever: View {
                         isSamePlate ? input.motion(reduceMotion, RafuMotion.leverTravel) : nil)
                 }
                 .effortControlElement(input, cornerRadius: 9)
+                .rafuScaledDrawing(EffortGearbox.size)
         }
         .padding(.horizontal, 14)
         .padding(.top, 8)

@@ -48,11 +48,14 @@ private struct LiveActivitySettingsContent: View {
             LiveActivityNameRows(model: model)
             statusRows
         } header: {
-            Text("Live Activity")
+            Text("Live Activity").rafuFormHeader()
         } footer: {
-            if !model.isSupported {
-                Text(LiveActivitySettingsModel.unavailableText)
+            Group {
+                if !model.isSupported {
+                    Text(LiveActivitySettingsModel.unavailableText)
+                }
             }
+            .rafuFormFooter()
         }
         .disabled(!model.isSupported)
         .onAppear { model.reload() }
@@ -67,7 +70,7 @@ private struct LiveActivitySettingsContent: View {
                 model.move(fromOffsets: source, toOffset: destination)
             }
         }
-        .frame(height: Self.listHeight)
+        .rafuFrame(height: Self.listHeight)
         .accessibilityLabel("Live Activity states, in order")
     }
 
@@ -114,7 +117,7 @@ private struct LiveActivitySceneRow: View {
 
     var body: some View {
         HStack {
-            Text(RafuActivityPresentation.sceneTitle(kind))
+            Text(RafuActivityPresentation.sceneTitle(kind)).rafuListText()
             Spacer()
             Toggle(RafuActivityPresentation.sceneTitle(kind), isOn: isOnBinding)
                 .labelsHidden()

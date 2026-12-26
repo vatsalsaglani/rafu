@@ -91,7 +91,7 @@ struct CanvasApprovalStrip: View {
                             session: session, openTerminal: openTerminal,
                             report: { problem = $0 }, allowsClick: { clickGuard.allowsClick }
                         )
-                        .frame(width: 400)
+                        .rafuFrame(width: 400)
                         .padding(8)
                         .rafuTypeScope()
                     }
@@ -282,7 +282,7 @@ private struct CanvasApprovalButton: View {
                 .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(isMain ? ink.allowText.color : palette.textPrimary)
                 .padding(.horizontal, 10)
-                .frame(height: 24)
+                .rafuFrame(height: 24)
                 .background {
                     shape.fill(palette.elevatedBackground)
                     if isMain {

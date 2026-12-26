@@ -43,8 +43,8 @@ struct AgentProfileIconPicker: View {
                 Color.clear
             }
         }
-        .frame(width: AgentProfileIconPickerMetrics.panelWidth)
-        .frame(minHeight: AgentProfileIconPickerMetrics.minimumHeight, alignment: .top)
+        .rafuFrame(width: AgentProfileIconPickerMetrics.panelWidth)
+        .rafuFrame(minHeight: AgentProfileIconPickerMetrics.minimumHeight, alignment: .top)
         .frame(maxHeight: .infinity, alignment: .top)
         .onAppear {
             guard model == nil else { return }
@@ -323,7 +323,7 @@ private struct AgentProfileIconColourRow: View {
         } label: {
             Circle()
                 .fill(theme.palette.color(for: preset))
-                .frame(width: 18, height: 18)
+                .rafuFrame(width: 18, height: 18)
                 .overlay {
                     if isSelected {
                         Image(systemName: "checkmark")

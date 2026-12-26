@@ -70,6 +70,7 @@ struct EffortDial: View {
                 .contentShape(.rect)
                 .effortPointer(pointer)
                 .effortControlElement(input, cornerRadius: 12)
+                .rafuScaledDrawing(CGSize(width: 66, height: 58))
         }
         .padding(.horizontal, 14)
         .padding(.top, 8)

@@ -206,7 +206,7 @@ private struct CustomizeLineButton: View {
             }
             .foregroundStyle(isHovering ? theme.palette.textPrimary : theme.palette.textSecondary)
             .padding(.horizontal, 4)
-            .frame(minHeight: 24)
+            .rafuFrame(minHeight: 24)
             .background(isHovering ? theme.palette.hover : .clear, in: .rect(cornerRadius: 6))
             .contentShape(Rectangle())
         }

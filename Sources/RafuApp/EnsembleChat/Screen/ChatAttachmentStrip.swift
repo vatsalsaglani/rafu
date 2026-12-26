@@ -51,7 +51,7 @@ private struct ChatAttachmentTile: View {
                 HStack(spacing: 5) {
                     Image(systemName: attachment.kind == .image ? "photo" : "doc")
                         .foregroundStyle(theme.palette.textMuted)
-                    name.frame(maxWidth: 220)
+                    name.rafuFrame(maxWidth: 220)
                     if isMissing {
                         Text("File not found").foregroundStyle(theme.palette.textMuted)
                     }

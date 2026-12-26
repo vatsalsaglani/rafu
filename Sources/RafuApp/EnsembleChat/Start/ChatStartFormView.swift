@@ -95,10 +95,11 @@ private struct ChatStartProgramPicker: View {
     let programs: [ChatStartProgram]
     let selection: ConductorCLIID
     let select: (ConductorCLIID) -> Void
+    @RafuScaled(112) private var tileWidth
 
     var body: some View {
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 112), spacing: RafuMetrics.space2)],
+            columns: [GridItem(.adaptive(minimum: tileWidth), spacing: RafuMetrics.space2)],
             spacing: RafuMetrics.space2
         ) {
             ForEach(programs) { program in

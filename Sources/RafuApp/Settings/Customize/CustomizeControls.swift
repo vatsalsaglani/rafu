@@ -121,7 +121,7 @@ struct CustomizeSizeStepper: View {
                 .font(.rafu(12).monospacedDigit())
                 .foregroundStyle(theme.palette.textPrimary)
                 .padding(.horizontal, 3)
-                .frame(minWidth: 44)
+                .rafuFrame(minWidth: 44)
                 .accessibilityLabel("\(title): \(text)")
             button("Larger", symbol: "plus", next: value + 1).disabled(value >= range.upperBound)
         }
@@ -176,6 +176,8 @@ struct CustomizeMenu: View {
 
     var body: some View {
         let current = items.first { $0.raw == selection }?.title ?? ""
+        // "Real frost · experimental" shows its name; the menu has the words.
+        let name = current.components(separatedBy: " · ").first ?? current
         Menu {
             Picker(title, selection: Binding(get: { selection }, set: { select($0) })) {
                 ForEach(items, id: \.raw) { Text($0.title).tag($0.raw) }
@@ -184,13 +186,13 @@ struct CustomizeMenu: View {
             .pickerStyle(.inline)
         } label: {
             HStack(spacing: 6) {
-                Text(current).font(.rafu(12)).lineLimit(1)
+                Text(name).font(.rafu(12)).lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down").font(.rafu(9, weight: .semibold))
             }
             .foregroundStyle(theme.palette.textPrimary)
             .padding(.horizontal, 8)
-            .frame(minWidth: 96, maxWidth: 130)
+            .rafuFrame(minWidth: 96, maxWidth: 130)
             .frame(height: height)
             .background(theme.palette.hover, in: .rect(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
@@ -199,6 +201,7 @@ struct CustomizeMenu: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize()
+        .help(current)
         .accessibilityLabel(title)
         .accessibilityValue(current)
     }
@@ -257,15 +260,4 @@ private struct CustomizeTrack: ViewModifier {
             .background(theme.palette.hover, in: .rect(cornerRadius: 7, style: .continuous))
             .fixedSize()
     }
-}
-
-/// A height that grows with the interface text.
-@propertyWrapper
-struct RafuScaled: DynamicProperty {
-    @Environment(\.rafuTypeScale) private var scale
-    private let value: CGFloat
-
-    init(_ value: CGFloat) { self.value = value }
-
-    var wrappedValue: CGFloat { value * scale }
 }

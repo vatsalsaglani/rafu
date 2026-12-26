@@ -47,10 +47,11 @@ struct CanvasBar: View {
             exportButton
         }
         .padding(.horizontal, 12)
-        .frame(height: CanvasBarLayout.height)
-        .onGeometryChange(for: Bool.self) {
+        .rafuFrame(height: CanvasBarLayout.height)
+        .onGeometryChange(for: Bool.self) { [typeScale] in
+            // The controls grow with the interface text, thus the limit also.
             CanvasBarLayout.hostsPalette(
-                barWidth: $0.size.width - CanvasBarLayout.viewSwitchWidth)
+                barWidth: $0.size.width / typeScale - CanvasBarLayout.viewSwitchWidth)
         } action: { hosts in
             // Only a change writes, so a resize near the threshold does not
             // invalidate the board on every frame.
@@ -123,7 +124,7 @@ struct CanvasBar: View {
             Image(systemName: "rectangle.3.group")
                 .font(.rafu(13, weight: .medium), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 24, height: 24)
+                .rafuFrame(width: 24, height: 24)
         }
         .menuStyle(.borderlessButton)
         .tint(theme.palette.textSecondary)
@@ -184,7 +185,7 @@ struct CanvasZoomCapsule: View {
                 }
                 .font(.rafu(11, weight: .medium), scale: typeScale)
                 .foregroundStyle(theme.palette.textPrimary)
-                .frame(minWidth: 50, minHeight: 24)
+                .rafuFrame(minWidth: 50, minHeight: 24)
                 .contentShape(.rect)
             }
             .menuStyle(.borderlessButton)
@@ -208,14 +209,14 @@ struct CanvasZoomCapsule: View {
                     .font(.rafu(11, weight: .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                     .padding(.horizontal, 8)
-                    .frame(minHeight: 24)
+                    .rafuFrame(minHeight: 24)
                     .contentShape(.rect)
                     .help("Zoom to Fit (⌘9)")
                     .accessibilityLabel("Zoom to Fit")
             }
         }
         .padding(.horizontal, 3)
-        .frame(height: 28)
+        .rafuFrame(height: 28)
         .rafuDeckFill(theme.palette.elevatedBackground, .boardCard, in: Capsule())
         .overlay(Capsule().strokeBorder(theme.palette.borderSubtle))
         .fixedSize()

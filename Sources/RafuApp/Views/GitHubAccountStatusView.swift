@@ -61,7 +61,7 @@ struct GitHubAccountStatusView: View {
             Image(nsImage: avatarImage)
                 .resizable()
                 .scaledToFill()
-                .frame(width: 14, height: 14)
+                .rafuFrame(width: 14, height: 14)
                 .clipShape(Circle())
         } else {
             Image(systemName: "person.crop.circle")

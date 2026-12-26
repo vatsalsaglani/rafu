@@ -69,7 +69,7 @@ struct CanvasConnectionDialog: View {
                     .disabled(from == nil || to == nil || from == to)
             }
         }
-        .frame(width: 480, alignment: .top)
+        .rafuFrame(width: 480, alignment: .top)
         .rafuPopupSurface(.sheet)
         .onAppear {
             if let edge = board?.connections.first(where: { $0.id == edgeID }) {

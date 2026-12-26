@@ -318,9 +318,8 @@ private struct PreviewChatAgentsArea: View {
 
     var body: some View {
         Color.clear
-            .frame(
-                width: place == .ownRail ? 52 : nil, height: place == .topRow ? 38 : nil
-            )
+            .frame(width: place == .ownRail ? 52 : nil)
+            .rafuFrame(height: place == .topRow ? 38 : nil)
             .previewPart(.chatAgents)
             .allowsHitTesting(false)
     }

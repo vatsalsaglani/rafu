@@ -17,6 +17,7 @@ struct CanvasMessageField: View {
     /// Set only in the live preview, which has sample agents.
     @Environment(CanvasCardStandIns.self) private var standIns: CanvasCardStandIns?
     @State private var menuIsFromKeys = false
+    @RafuScaled(RafuMetrics.rowHeight) private var suggestionHeight
 
     nonisolated static let width: CGFloat = 600
     static let margin: CGFloat = 20
@@ -45,7 +46,7 @@ struct CanvasMessageField: View {
         CanvasMessageFieldLayout(
             firstLine: suggestions == 0
                 ? 0
-                : CGFloat(suggestions) * RafuMetrics.rowHeight + CGFloat(suggestions - 1) * 2 + 6
+                : CGFloat(suggestions) * suggestionHeight + CGFloat(suggestions - 1) * 2 + 6
         ) {
             ChatComposer(
                 agents: agents.all, model: model, board: board, session: session,
@@ -263,7 +264,7 @@ private struct CanvasMessageFieldTarget: View {
                 }
                 .padding(.leading, 7)
                 .padding(.trailing, 6)
-                .frame(height: 26)
+                .rafuFrame(height: 26)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14))
                 )
@@ -272,7 +273,7 @@ private struct CanvasMessageFieldTarget: View {
                         .fill(theme.palette.hover)
                 )
                 .contentShape(.rect(cornerRadius: 8))
-                .frame(maxWidth: 210, alignment: .leading)
+                .rafuFrame(maxWidth: 210, alignment: .leading)
                 .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.plain)

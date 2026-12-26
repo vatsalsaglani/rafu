@@ -202,7 +202,7 @@ private struct AgentTranscriptToolRow: View {
                 HStack(spacing: 6) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.rafu(9, weight: .semibold))
-                        .frame(width: 10)
+                        .rafuFrame(width: 10)
                         .foregroundStyle(theme.palette.textMuted)
                     Image(systemName: symbol)
                         .font(.rafu(.caption))

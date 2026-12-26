@@ -30,11 +30,11 @@ nonisolated struct RafuTimeline: View {
                             if let symbol = event.intent.symbol {
                                 Image(systemName: symbol).font(.rafu(9))
                             } else {
-                                Circle().frame(width: 7, height: 7)
+                                Circle().rafuFrame(width: 7, height: 7)
                             }
                         }
                         .foregroundStyle(event.intent.color(theme))
-                        .frame(width: 12, height: 14)
+                        .rafuFrame(width: 12, height: 14)
                         if index < events.count - 1 {
                             Rectangle().fill(theme.color.hairline).frame(width: 1)
                                 .frame(maxHeight: .infinity)

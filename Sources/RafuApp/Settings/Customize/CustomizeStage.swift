@@ -73,7 +73,7 @@ struct CustomizeStage<Preview: CustomizePreview>: View {
                 .font(.rafu(11.5))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 31, alignment: .top)
+                .rafuFrame(minHeight: 31, alignment: .top)
         }
     }
 
@@ -97,15 +97,18 @@ private struct CustomizeFitChip: View {
             fit.isWarning
             ? palette.borderSubtle.mix(with: palette.warning, by: 0.6, in: .device)
             : palette.borderSubtle
-        Text(fit.text)
-            .font(.rafu(11))
-            .foregroundStyle(fit.isWarning ? palette.textPrimary : palette.textSecondary)
-            .lineLimit(1)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 1)
-            .background(fit.isWarning ? palette.warning.opacity(0.1) : .clear, in: .capsule)
-            .overlay { Capsule().strokeBorder(border, lineWidth: 1) }
-            .help(PreviewFit.help)
+        ViewThatFits(in: .horizontal) {
+            Text(fit.text).lineLimit(1)
+            Text(fit.shortText).lineLimit(1)
+            Text(fit.rowsText).lineLimit(1)
+        }
+        .font(.rafu(11))
+        .foregroundStyle(fit.isWarning ? palette.textPrimary : palette.textSecondary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 1)
+        .background(fit.isWarning ? palette.warning.opacity(0.1) : .clear, in: .capsule)
+        .overlay { Capsule().strokeBorder(border, lineWidth: 1) }
+        .help(fit.text + ". " + PreviewFit.help)
     }
 }
 

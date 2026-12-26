@@ -43,6 +43,7 @@ struct RafuModelPickerPopover: View {
     var takesFocus = true
     let choose: (ModelPickerChoice) -> Void
 
+    @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.rafuTheme) private var theme
     @Environment(\.effortControlStyle) private var style
     @Environment(\.dismiss) private var dismiss
@@ -115,7 +116,7 @@ struct RafuModelPickerPopover: View {
             }
             if !content.actions.isEmpty { footer(current: current) }
         }
-        .frame(width: Self.width, alignment: .topLeading)
+        .rafuFrame(width: Self.width, alignment: .topLeading)
         .background(theme.palette.cardBackground)
         .overlay {
             if style.isFun { EffortFunEdge(tint: content.tint, isInPopover: takesFocus) }
@@ -150,7 +151,7 @@ struct RafuModelPickerPopover: View {
 
     private var header: some View {
         HStack(spacing: RafuMetrics.space2) {
-            Circle().fill(content.tint).frame(width: 6, height: 6).accessibilityHidden(true)
+            Circle().fill(content.tint).rafuFrame(width: 6, height: 6).accessibilityHidden(true)
             Text(content.headline)
                 .font(.rafu(11))
                 .foregroundStyle(theme.palette.textSecondary)
@@ -194,11 +195,11 @@ struct RafuModelPickerPopover: View {
                 .font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(maxWidth: .infinity)
-                .frame(height: Self.listHeight)
+                .rafuFrame(height: Self.listHeight)
         } else if values.hasSearch {
             ScrollViewReader { proxy in
                 ScrollView { list(rows, current: current) }
-                    .frame(height: Self.listHeight)
+                    .rafuFrame(height: Self.listHeight)
                     .onAppear {
                         if case .row(let id) = current { proxy.scrollTo(id, anchor: .center) }
                     }
@@ -252,9 +253,10 @@ struct RafuModelPickerPopover: View {
         let steps = values.rows.filter(values.hasGauge).map(values.efforts(of:))
         let metrics = EffortColumnMetrics(
             listHeight: values.hasSearch
-                ? Self.listHeight : EffortColumnMetrics.listHeight(rows: values.rows.count),
+                ? Self.listHeight.rafuScaled(typeScale)
+                : EffortColumnMetrics.listHeight(rows: values.rows.count, scale: typeScale),
             maximumStops: steps.map { $0.count { $0 != "auto" } }.max() ?? 0,
-            hasAuto: steps.contains { $0.contains("auto") })
+            hasAuto: steps.contains { $0.contains("auto") }, scale: typeScale)
         return Group {
             if style == .ladder {
                 EffortLadder(input: input, metrics: metrics)
@@ -531,7 +533,7 @@ private struct ModelPickerRowView: View {
         }
         .foregroundStyle(theme.palette.textPrimary)
         .padding(.horizontal, 8)
-        .frame(height: 25)
+        .rafuFrame(height: 25)
         .contentShape(.rect)
     }
 

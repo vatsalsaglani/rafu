@@ -104,7 +104,7 @@ struct CanvasAddPaletteAgentRow: View {
                 }
             }
             .padding(.horizontal, 8)
-            .frame(height: Self.height)
+            .rafuFrame(height: Self.height)
             .opacity(entry.isEnabled ? 1 : 0.55)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)

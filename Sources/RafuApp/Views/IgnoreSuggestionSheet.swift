@@ -33,7 +33,7 @@ struct IgnoreSuggestionSheet: View {
                     }
                     .buttonStyle(RafuSecondaryButtonStyle())
                 }
-                .frame(maxWidth: .infinity, minHeight: 140)
+                .rafuFrame(maxWidth: .infinity, minHeight: 140)
                 .background(
                     RoundedRectangle(cornerRadius: RafuMetrics.radiusPanel, style: .continuous)
                         .fill(theme.palette.fieldBackground)
@@ -70,7 +70,7 @@ struct IgnoreSuggestionSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(width: 520, height: 460)
+        .rafuFrame(width: 520, height: 460)
     }
 
     private var hasAcceptableContent: Bool {
@@ -89,7 +89,7 @@ struct IgnoreSuggestionSheet: View {
             TextEditor(text: contentBinding)
                 .font(.rafu(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
-                .frame(minHeight: 140, maxHeight: 200)
+                .rafuFrame(minHeight: 140, maxHeight: 200)
                 .rafuField()
 
             if !suggestion.proposed.reasons.isEmpty {
@@ -108,7 +108,7 @@ struct IgnoreSuggestionSheet: View {
                         }
                     }
                 }
-                .frame(maxHeight: 160)
+                .rafuFrame(maxHeight: 160)
             }
         }
     }

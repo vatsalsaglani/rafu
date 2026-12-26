@@ -42,24 +42,32 @@ struct AgentProfileRemoveSheet: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Button("Show Folder in Finder") {
+                Button {
                     NSWorkspace.shared.activateFileViewerSelecting([
                         URL(fileURLWithPath: profile.configDirectory, isDirectory: true)
                     ])
+                } label: {
+                    RafuButtonText("Show Folder in Finder")
                 }
             }
             HStack {
                 Spacer()
-                Button("Remove", role: .destructive) {
+                Button(role: .destructive) {
                     dismiss()
                     onRemove(options)
+                } label: {
+                    RafuButtonText("Remove")
                 }
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
+                Button {
+                    dismiss()
+                } label: {
+                    RafuButtonText("Cancel")
+                }
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(RafuMetrics.space5)
-        .frame(width: 460)
+        .rafuFrame(width: 460)
         .onExitCommand { dismiss() }
     }
 
@@ -105,14 +113,18 @@ struct AgentProfileRenameSheet: View {
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Rename", action: save)
+                Button {
+                    dismiss()
+                } label: {
+                    RafuButtonText("Cancel")
+                }
+                .keyboardShortcut(.cancelAction)
+                Button(action: save) { RafuButtonText("Rename") }
                     .keyboardShortcut(.defaultAction)
             }
         }
         .padding(RafuMetrics.space5)
-        .frame(width: 380)
+        .rafuFrame(width: 380)
         .onAppear {
             name = profile.name
             focused = true
@@ -158,8 +170,12 @@ struct AgentProfileIconSheet: View {
                     dismiss()
                 }
                 Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                Button {
+                    dismiss()
+                } label: {
+                    RafuButtonText("Cancel")
+                }
+                .keyboardShortcut(.cancelAction)
                 // No Return shortcut: Return chooses the highlighted tile
                 // in the picker.
                 Button("Done") {

@@ -47,7 +47,10 @@ nonisolated enum TerminalGroupSavedLayoutsPresentation {
 
     /// The height of the footer list when the panel has no terminal rows:
     /// the header, plus the state line or the saved layouts when open.
-    static func footerHeight(state: State, isExpanded: Bool, recordCount: Int) -> CGFloat {
+    static func footerHeight(
+        state: State, isExpanded: Bool, recordCount: Int, scale: CGFloat = 1
+    ) -> CGFloat {
+        let rowHeight = rowHeight.rafuScaled(scale)
         guard isExpanded else { return rowHeight }
         let bodyRows = state == .records ? min(recordCount, maximumFooterRecordRows) : 1
         return rowHeight * CGFloat(1 + bodyRows)
@@ -137,7 +140,7 @@ struct TerminalGroupSavedLayoutsSection: View {
             RafuSidebarSectionHeader(title: "Saved Terminal Groups", count: count)
         }
         .padding(.horizontal, RafuMetrics.sidebarTextInset)
-        .frame(
+        .rafuFrame(
             maxWidth: .infinity, minHeight: TerminalGroupSavedLayoutsPresentation.rowHeight,
             alignment: .leading
         )
@@ -214,7 +217,7 @@ struct TerminalGroupSavedLayoutsSection: View {
             .foregroundStyle(theme.palette.textMuted)
             .lineLimit(1)
             .truncationMode(.tail)
-            .frame(
+            .rafuFrame(
                 maxWidth: .infinity, minHeight: TerminalGroupSavedLayoutsPresentation.rowHeight,
                 alignment: .leading
             )
@@ -267,7 +270,7 @@ private struct SavedTerminalGroupRowView: View {
             Image(systemName: "rectangle.split.2x1")
                 .font(.rafu(11, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 16)
+                .rafuFrame(width: 16)
                 .accessibilityHidden(true)
             if isRenaming {
                 TextField("Saved layout name", text: $renameText)
@@ -305,7 +308,7 @@ private struct SavedTerminalGroupRowView: View {
                 Image(systemName: "ellipsis")
                     .font(.rafu(12, weight: .semibold), scale: typeScale)
                     .foregroundStyle(theme.palette.textSecondary)
-                    .frame(width: 22, height: 22)
+                    .rafuFrame(width: 22, height: 22)
                     .contentShape(.rect)
             }
             .menuStyle(.borderlessButton)
@@ -316,7 +319,7 @@ private struct SavedTerminalGroupRowView: View {
         }
         .padding(.leading, RafuMetrics.sidebarTextInset)
         .padding(.trailing, RafuMetrics.space1)
-        .frame(minHeight: TerminalGroupSavedLayoutsPresentation.rowHeight)
+        .rafuFrame(minHeight: TerminalGroupSavedLayoutsPresentation.rowHeight)
         // The list draws no native highlight (`rafuQuietListSelection`):
         // this row draws the shared quiet fill, full width like its hover.
         .rafuRowSelection(isSelected: isSelected, isHovering: isHovering, cornerRadius: 0)

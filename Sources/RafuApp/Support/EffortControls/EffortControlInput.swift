@@ -139,7 +139,7 @@ struct EffortHeader: View {
             if input.levels.hasAuto { EffortAutoButton(input: input) }
         }
         .font(.rafu(11))
-        .frame(height: 16)
+        .rafuFrame(height: 16)
     }
 
     static func wordColor(_ input: EffortControlInput, _ theme: RafuTheme) -> Color {
@@ -212,13 +212,13 @@ struct EffortColumn<Content: View>: View {
             Text("Effort")
                 .font(.rafu(10))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(height: 12)
+                .rafuFrame(height: 12)
                 .accessibilityHidden(true)
             content
             if input.levels.hasAuto { EffortAutoButton(input: input).font(.rafu(11)) }
         }
         .padding(.bottom, 8)
-        .frame(width: width)
+        .rafuFrame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .leading) {
             Rectangle()

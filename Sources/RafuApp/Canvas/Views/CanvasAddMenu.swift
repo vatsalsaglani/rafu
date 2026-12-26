@@ -328,6 +328,7 @@ struct CanvasAddPopover: View {
     @State private var highlighted = 0
     @State private var hovered: String?
     @FocusState private var queryFocused: Bool
+    @RafuScaled(Self.tileSize.width) private var tileWidth
 
     private var shells: [TerminalShell] { session.availableTerminalShells }
 
@@ -345,7 +346,7 @@ struct CanvasAddPopover: View {
             if !tiles.isEmpty {
                 LazyVGrid(
                     columns: Array(
-                        repeating: GridItem(.fixed(Self.tileSize.width), spacing: 8),
+                        repeating: GridItem(.fixed(tileWidth), spacing: 8),
                         count: CanvasAddPaletteNavigation.tileColumns),
                     alignment: .leading, spacing: 8
                 ) {
@@ -379,11 +380,11 @@ struct CanvasAddPopover: View {
                 Text("No matching card type")
                     .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
-                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .rafuFrame(maxWidth: .infinity, minHeight: 64)
             }
         }
         .padding(10)
-        .frame(width: 300, alignment: .topLeading)
+        .rafuFrame(width: 300, alignment: .topLeading)
         .onAppear { queryFocused = true }
         .task { await AgentAvailabilityStore.shared.refreshIfStale() }
         .onChange(of: query) { _, _ in highlighted = 0 }
@@ -431,7 +432,7 @@ struct CanvasAddPopover: View {
                     }
                 }
                 .scrollIndicators(agents.count > Self.visibleAgentRows ? .automatic : .never)
-                .frame(height: height)
+                .rafuFrame(height: height)
                 .onChange(of: current?.id) { _, id in
                     // Immediate, never animated: a keyboard move.
                     if let id, current?.isAgent == true { proxy.scrollTo(id) }
@@ -486,7 +487,7 @@ struct CanvasAddPopover: View {
                     .foregroundStyle(
                         isHighlighted ? theme.palette.textPrimary : theme.palette.textSecondary
                     )
-                    .frame(height: 22)
+                    .rafuFrame(height: 22)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.rafu(11, weight: .medium))
@@ -495,7 +496,7 @@ struct CanvasAddPopover: View {
                     .minimumScaleFactor(0.85)
             }
             .padding(.horizontal, 4)
-            .frame(width: Self.tileSize.width, height: Self.tileSize.height)
+            .rafuFrame(width: Self.tileSize.width, height: Self.tileSize.height)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(fill(entry, isHighlighted: isHighlighted))
@@ -573,7 +574,7 @@ struct CanvasAddPopover: View {
                 }
             }
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .rafuFrame(height: 26)
             .background(Capsule().fill(chipFill(entry, isHighlighted: isHighlighted)))
             .overlay(
                 Capsule().strokeBorder(

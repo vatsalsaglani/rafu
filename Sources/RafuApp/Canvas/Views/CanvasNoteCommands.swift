@@ -150,7 +150,7 @@ struct CanvasNoteFormatBar: View {
             }
         }
         .padding(.horizontal, 8)
-        .frame(height: 30)
+        .rafuFrame(height: 30)
         .rafuDeckFill(theme.palette.editorBackground, .underlay)
     }
 }

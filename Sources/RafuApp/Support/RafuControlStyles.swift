@@ -67,7 +67,7 @@ struct RafuIconButtonStyle: ButtonStyle {
                 .labelStyle(.iconOnly)
                 .font(.rafu(iconSize, weight: .medium))
                 .foregroundStyle(foreground)
-                .frame(width: size, height: size)
+                .rafuFrame(width: size, height: size)
                 .background(
                     RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
                         .fill(background)
@@ -223,7 +223,7 @@ struct RafuRailButtonStyle: ButtonStyle {
                             .font(.rafu(.caption2).weight(.semibold))
                             .foregroundStyle(theme.palette.appBackground)
                             .padding(.horizontal, 3)
-                            .frame(minWidth: 12, minHeight: 12)
+                            .rafuFrame(minWidth: 12, minHeight: 12)
                             .background(Capsule().fill(theme.palette.warning))
                             .offset(x: 3, y: -3)
                     }
@@ -560,7 +560,7 @@ struct RafuOptionToggle: View {
 
         var body: some View {
             glyphView
-                .frame(width: RafuOptionToggle.width, height: RafuOptionToggle.height)
+                .rafuFrame(width: RafuOptionToggle.width, height: RafuOptionToggle.height)
                 .background(
                     RoundedRectangle(
                         cornerRadius: RafuMetrics.radiusDenseSelection, style: .continuous
@@ -692,7 +692,7 @@ struct RafuCardHeaderRow<Leading: View, Trailing: View>: View {
             trailing
         }
         .padding(.horizontal, RafuMetrics.space3)
-        .frame(height: RafuMetrics.sectionHeaderHeight)
+        .rafuFrame(height: RafuMetrics.sectionHeaderHeight)
         // A header over a text surface: a little more opaque than it.
         .rafuDeckFill(theme.palette.cardBackground, .pinned)
         .overlay(alignment: .bottom) {

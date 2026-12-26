@@ -23,7 +23,7 @@ struct EnsembleChatBar: View {
             panelButton
         }
         .padding(.horizontal, 12)
-        .frame(height: CanvasBarLayout.height)
+        .rafuFrame(height: CanvasBarLayout.height)
         // The tab's context menu and the Ensemble menu list recents. The
         // board's bar loads them, and it is not there in Chat.
         .task { await session.prepareCanvasLibrary() }

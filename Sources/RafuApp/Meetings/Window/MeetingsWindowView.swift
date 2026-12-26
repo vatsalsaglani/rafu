@@ -120,7 +120,7 @@ private struct MeetingsWindowSplitView: View {
                     onRename: beginRename, onDelete: { deleteTarget = $0 }
                 )
             }
-            .frame(width: 240)
+            .rafuFrame(width: 240)
             .frame(maxHeight: .infinity, alignment: .top)
             .rafuFrameSurface(.sidebar)
             WorkbenchDeckSurface {

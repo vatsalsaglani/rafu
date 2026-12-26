@@ -312,7 +312,7 @@ private struct CanvasNavigatorRowLabel<Trailing: View>: View {
             RafuGlyphImage(symbol)
                 .font(.rafu(13, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 16)
+                .rafuFrame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.rafu(13, weight: isCurrent ? .semibold : .regular))
@@ -328,7 +328,8 @@ private struct CanvasNavigatorRowLabel<Trailing: View>: View {
         }
         .padding(.horizontal, RafuMetrics.sidebarTextInset - 4)
         .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .rafuFrame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .rafuListRow()
         .contentShape(.rect)
         .rafuRowSelection(isSelected: isSelected, isHovering: isHovering, cornerRadius: 5)
         .onHover { isHovering = $0 }

@@ -40,7 +40,7 @@ struct EditorTabSwitcherOverlay: View {
                 RafuChip(text: "⌃Tab")
             }
             .padding(.horizontal, RafuMetrics.space3)
-            .frame(height: 38)
+            .rafuFrame(height: 38)
 
             Divider().overlay(theme.palette.borderSubtle)
 
@@ -66,7 +66,7 @@ struct EditorTabSwitcherOverlay: View {
                     proxy.scrollTo(destination, anchor: .center)
                 }
             }
-            .frame(height: 108)
+            .rafuFrame(height: 108)
 
             Divider().overlay(theme.palette.borderSubtle)
 
@@ -78,9 +78,9 @@ struct EditorTabSwitcherOverlay: View {
             .font(.rafu(.caption2))
             .foregroundStyle(theme.palette.textMuted)
             .padding(.horizontal, RafuMetrics.space3)
-            .frame(height: 28)
+            .rafuFrame(height: 28)
         }
-        .frame(maxWidth: 760)
+        .rafuFrame(maxWidth: 760)
         .background(theme.palette.elevatedBackground)
         .clipShape(.rect(cornerRadius: RafuMetrics.radiusPanel))
         .overlay {
@@ -120,13 +120,13 @@ struct EditorTabSwitcherOverlay: View {
             VStack(alignment: .leading, spacing: RafuMetrics.space2) {
                 HStack(spacing: RafuMetrics.space2) {
                     candidateIcon(item)
-                        .frame(width: 18, height: 18)
+                        .rafuFrame(width: 18, height: 18)
                         .accessibilityHidden(true)
                     Spacer(minLength: 0)
                     if item.isDirty {
                         Circle()
                             .fill(theme.palette.textSecondary)
-                            .frame(width: 7, height: 7)
+                            .rafuFrame(width: 7, height: 7)
                             .accessibilityLabel("Unsaved changes")
                     }
                 }
@@ -142,7 +142,7 @@ struct EditorTabSwitcherOverlay: View {
                     .truncationMode(.middle)
             }
             .padding(RafuMetrics.space2)
-            .frame(width: 148, height: 82, alignment: .leading)
+            .rafuFrame(width: 148, height: 82, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
                     .fill(isSelected ? theme.palette.selection : theme.palette.cardBackground)

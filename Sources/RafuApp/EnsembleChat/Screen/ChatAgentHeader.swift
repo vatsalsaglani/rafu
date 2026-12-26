@@ -15,31 +15,35 @@ struct ChatAgentHeader: View {
     let session: WorkspaceSession
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.chatStyle) private var style
 
     var body: some View {
         HStack(alignment: .center, spacing: RafuMetrics.space3) {
             ChatAgentMark(cli: agent.cli, size: 20)
-                .frame(width: 38, height: 38)
+                .rafuFrame(width: 38, height: 38)
                 .background(Circle().fill(style.fill(style.tint(agent.cli), ChatStyle.markFill)))
                 .overlay(
                     Circle().strokeBorder(
                         style.tint(agent.cli).opacity(style.isFlat ? 1 : 0.45),
                         lineWidth: style.lineWidth))
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space3) {
-                    Text(agent.name)
-                        .font(.rafu(22, design: .serif))
-                        .foregroundStyle(theme.palette.textPrimary)
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
-                    ChatAgentState(agent: agent)
-                    if workingSubagents > 0 { ChatSubagentCountTag(count: workingSubagents) }
+                if typeScale > 1 {
+                    // Larger text needs more room than a narrow chat has.
+                    ViewThatFits(in: .horizontal) {
+                        titleLine
+                        VStack(alignment: .leading, spacing: 2) {
+                            name
+                            tags
+                        }
+                    }
+                } else {
+                    titleLine
                 }
                 subtitle
                     .font(.rafu(12))
                     .foregroundStyle(theme.palette.textMuted)
-                    .lineLimit(1)
+                    .rafuLineLimit(1)
                 if let usage {
                     Text(usage)
                         .font(.rafu(12))
@@ -54,9 +58,32 @@ struct ChatAgentHeader: View {
             ChatAgentButtons(agent: agent, board: board, session: session)
             ChatPanelButtons(agent: agent, panel: panel, board: board)
         }
+        // The messages must not take the second line of a larger subtitle.
+        .rafuKeepsHeight()
         .chatColumnWidth()
         .padding(.top, RafuMetrics.space4)
         .padding(.bottom, RafuMetrics.space2)
+    }
+
+    private var titleLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space3) {
+            name
+            tags
+        }
+    }
+
+    private var name: some View {
+        Text(agent.name)
+            .font(.rafu(22, design: .serif))
+            .foregroundStyle(theme.palette.textPrimary)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder
+    private var tags: some View {
+        ChatAgentState(agent: agent)
+        if workingSubagents > 0 { ChatSubagentCountTag(count: workingSubagents) }
     }
 
     @ViewBuilder

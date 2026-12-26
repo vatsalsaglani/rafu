@@ -50,14 +50,14 @@ struct VoiceSettingsSection: View {
                     "Shows a small, still orb in a corner of each window while no voice session is open."
                 )
         } header: {
-            Text("Talking to Rafu")
+            Text("Talking to Rafu").rafuFormHeader()
         } footer: {
             Text(
                 "Voice uses OpenAI GPT-Live with the OpenAI key in Settings ▸ AI. Audio goes to OpenAI only while you hold ⌃⌥Space or keep Rafu listening."
-            )
+            ).rafuFormFooter()
         }
 
-        Section("Model and Voice") {
+        Section {
             menuPicker("Backend model", selection: $backend) {
                 ForEach(VoiceBackendModel.allCases) { model in
                     Text(model.title).tag(model.rawValue)
@@ -70,6 +70,8 @@ struct VoiceSettingsSection: View {
                 }
             }
             .help("Applies to the next voice session.")
+        } header: {
+            Text("Model and Voice").rafuFormHeader()
         }
 
         Section {
@@ -83,11 +85,11 @@ struct VoiceSettingsSection: View {
                 .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Agent Updates")
+            Text("Agent Updates").rafuFormHeader()
         } footer: {
             Text(
                 "While a voice session is open, Rafu says one short sentence when Claude Code or Codex in the shown Ensemble finishes, needs your approval, or waits for you. It waits while you talk. It reads the first sentence of the agent's reply, with secrets removed."
-            )
+            ).rafuFormFooter()
         }
 
         Section {
@@ -95,7 +97,7 @@ struct VoiceSettingsSection: View {
         } footer: {
             Text(
                 "In an Ensemble set to Allow, Rafu may read up to 40 visible lines of each terminal, with secrets removed. Ask and Off never share terminal output."
-            )
+            ).rafuFormFooter()
         }
 
         Section {
@@ -105,11 +107,11 @@ struct VoiceSettingsSection: View {
                 Button("Reset…") { isResetPresented = true }
             }
         } header: {
-            Text("Personalization")
+            Text("Personalization").rafuFormHeader()
         } footer: {
             Text(
                 "A small local profile of your preferences, never audio or transcripts. Rafu stores it on this Mac only. Learning arrives in a later version."
-            )
+            ).rafuFormFooter()
         }
         .sheet(isPresented: $isResetPresented) {
             RafuConfirmPopup(
@@ -131,25 +133,25 @@ struct VoiceSettingsSection: View {
                 "Monthly cap: $\(monthlyCap)", value: $monthlyCap, in: VoicePreferences.capRange)
             LabeledContent("This month", value: costLine)
         } header: {
-            Text("Cost")
+            Text("Cost").rafuFormHeader()
         } footer: {
             Text(
                 "GPT-Live costs about $0.05 per minute of open session. The cap stops new sessions, never a running one."
-            )
+            ).rafuFormFooter()
         }
 
         Section {
             Toggle("Keep a debug transcript", isOn: $keepsDebugTranscript)
             Button("Show in Finder") { showTranscriptFolder() }
         } header: {
-            Text("Debugging")
+            Text("Debugging").rafuFormHeader()
         } footer: {
             Text(
                 "Rafu writes what you say, what Rafu says, and every tool call with its arguments and results to \(VoiceDebugTranscript.displayPath()) on this Mac. It can hold text from your notes and terminals, and what Rafu says about a meeting. It never writes meeting tool data, the key or audio. Applies from the next voice session. Rafu keeps the newest \(VoiceDebugTranscript.keptFiles) files."
-            )
+            ).rafuFormFooter()
         }
 
-        Section("Microphone") {
+        Section {
             LabeledContent("Access", value: microphoneText)
             // macOS lists an app under Privacy ▸ Microphone only after the app asks, so
             // "Open System Settings" cannot help before the first request.
@@ -163,6 +165,8 @@ struct VoiceSettingsSection: View {
             } else {
                 Button("Open System Settings") { NSWorkspace.shared.open(Self.privacyURL) }
             }
+        } header: {
+            Text("Microphone").rafuFormHeader()
         }
         .onAppear {
             microphone = VoiceMicrophonePermission.access

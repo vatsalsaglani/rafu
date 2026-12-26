@@ -35,7 +35,7 @@ nonisolated struct PreviewFit: Equatable, Sendable {
             cut: rows.prefix(shown).count { row in
                 let start =
                     insets.leading + CGFloat(row.depth + 1) * FileTreeMetrics.indentStep
-                    + FileTreeMetrics.iconSlot + FileTreeMetrics.iconLabelGap
+                    + FileTreeMetrics.iconSlot.rafuScaled(scale) + FileTreeMetrics.iconLabelGap
                 // The space before the letter, the letter, and the end of the row.
                 let end =
                     insets.trailing + 4 + 6
@@ -46,8 +46,16 @@ nonisolated struct PreviewFit: Equatable, Sendable {
             })
     }
 
-    var text: String {
-        let less = standard.map { " (\($0) standard)" } ?? ""
+    var text: String { text(showsStandard: true) }
+
+    /// For a narrow window. The help text has the full one.
+    var shortText: String { text(showsStandard: false) }
+
+    /// For the largest text in the smallest window.
+    var rowsText: String { "\(shown) of \(total) rows" }
+
+    private func text(showsStandard: Bool) -> String {
+        let less = standard.flatMap { showsStandard ? " (\($0) standard)" : nil } ?? ""
         let cutText = cut == 0 ? "none cut short" : "\(cut) cut short"
         return "\(shown) of \(total) rows\(less) · \(cutText)"
     }

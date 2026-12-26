@@ -21,6 +21,7 @@ struct ThemeSettingsSection: View {
     @AppStorage("themeRevision") private var themeRevision = 0
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.readsThemeFolder) private var readsThemeFolder
+    @RafuScaled(142) private var cardWidth
     @State private var userThemes: [UserThemeDescriptor] = []
     @State private var customOptions: [ThemeOption] = []
     @State private var isImporting = false
@@ -60,7 +61,8 @@ struct ThemeSettingsSection: View {
             WindowSurfaceSettingsSection()
 
             Section {
-                LazyVGrid(columns: [.init(.adaptive(minimum: 142), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [.init(.adaptive(minimum: cardWidth), spacing: 10)], spacing: 10)
+                {
                     ForEach(options) { option in
                         Button {
                             choose(option)
@@ -341,7 +343,7 @@ private struct ThemeSettingsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Circle().fill(Color(rafuHex: theme.ui.accent)).frame(width: 10, height: 10)
+                Circle().fill(Color(rafuHex: theme.ui.accent)).rafuFrame(width: 10, height: 10)
                 Text(theme.name).font(.rafu(.callout).weight(.medium)).lineLimit(1)
                     .foregroundStyle(Color(rafuHex: theme.ui.textPrimary))
                 Spacer(minLength: 0)
@@ -356,7 +358,8 @@ private struct ThemeSettingsCard: View {
                     [theme.editor.background, theme.ui.elevatedBackground, theme.ui.accent],
                     id: \.self
                 ) { value in
-                    RoundedRectangle(cornerRadius: 3).fill(Color(rafuHex: value)).frame(height: 22)
+                    RoundedRectangle(cornerRadius: 3).fill(Color(rafuHex: value)).rafuFrame(
+                        height: 22)
                 }
             }
             if let badge {

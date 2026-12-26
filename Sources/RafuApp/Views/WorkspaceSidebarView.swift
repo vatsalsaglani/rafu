@@ -27,10 +27,11 @@ struct WorkspaceSidebarView: View {
                 if session.isLoadingTree {
                     HStack {
                         ProgressView().controlSize(.small)
-                        Text("Loading files…")
+                        Text("Loading files…").rafuListText()
                     }.foregroundStyle(theme.palette.textSecondary)
                 } else if session.descriptor == nil {
                     Text("Open a folder to begin")
+                        .rafuListText()
                         .foregroundStyle(theme.palette.textSecondary)
                 } else if session.hasMultipleRoots, let primary = session.primaryRoot {
                     // More than one folder: each root is a top-level
@@ -615,7 +616,7 @@ private struct FileCreationSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(width: 420)
+        .rafuFrame(width: 420)
     }
 
     private var request: WorkspaceSession.FileCreationRequest? { session.pendingFileCreation }
@@ -766,12 +767,13 @@ private struct FileTreeRow: View {
                 // A fixed icon slot, so every name at one depth starts at the
                 // same x whatever the icon's own width.
                 FileIconView(icon: icon, size: 12, isSelected: isSelected)
-                    .frame(width: FileTreeMetrics.iconSlot)
+                    .rafuFrame(width: FileTreeMetrics.iconSlot)
                     .accessibilityHidden(true)
                 // Middle truncation keeps the extension visible when a long
                 // name has to shrink; tail truncation used to hide ".md"/".sh"
                 // right where the row met the divider.
                 Text(node.name)
+                    .font(.rafu(13))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .foregroundStyle(nameColor)

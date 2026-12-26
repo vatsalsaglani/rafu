@@ -49,7 +49,7 @@ struct ServerInstallConsentView: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(minWidth: 420)
+        .rafuFrame(minWidth: 420)
     }
 
     private var descriptors: [ServerDescriptor] {

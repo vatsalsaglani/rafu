@@ -47,7 +47,7 @@ struct AgentProfileIconView: View {
                     .minimumScaleFactor(0.5)
             }
         }
-        .frame(width: size, height: size)
+        .rafuFrame(width: size, height: size)
         .accessibilityHidden(true)
     }
 

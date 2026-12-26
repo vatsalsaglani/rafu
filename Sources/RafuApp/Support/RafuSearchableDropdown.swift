@@ -135,7 +135,7 @@ struct RafuSearchableDropdown<Item: Identifiable, Label: View, Trailing: View>: 
                     .font(.rafu(.caption))
                     .focused($searchFocused)
                     .onSubmit { chooseHighlightedOrFirst() }
-                    .frame(minHeight: RafuSearchableDropdownGeometry.searchFieldMinimumHeight)
+                    .rafuFrame(minHeight: RafuSearchableDropdownGeometry.searchFieldMinimumHeight)
             }
             .rafuField(isFocused: searchFocused)
             .padding(RafuMetrics.space2)
@@ -175,8 +175,8 @@ struct RafuSearchableDropdown<Item: Identifiable, Label: View, Trailing: View>: 
                 }
             }
         }
-        .frame(width: RafuSearchableDropdownGeometry.width)
-        .frame(
+        .rafuFrame(width: RafuSearchableDropdownGeometry.width)
+        .rafuFrame(
             minHeight: RafuSearchableDropdownGeometry.minimumHeight,
             maxHeight: RafuSearchableDropdownGeometry.maximumHeight
         )
@@ -230,7 +230,7 @@ struct RafuSearchableDropdown<Item: Identifiable, Label: View, Trailing: View>: 
                 Image(systemName: "checkmark")
                     .font(.rafu(.caption2).weight(.semibold))
                     .foregroundStyle(theme.palette.accent)
-                    .frame(width: 14)
+                    .rafuFrame(width: 14)
                     .opacity(presentation.showsCurrentCheckmark ? 1 : 0)
                 Text(text(item))
                     .font(.rafu(.callout))
@@ -241,7 +241,7 @@ struct RafuSearchableDropdown<Item: Identifiable, Label: View, Trailing: View>: 
                 trailing(item)
             }
             .padding(.horizontal, RafuMetrics.space2)
-            .frame(minHeight: RafuSearchableDropdownGeometry.rowMinimumHeight)
+            .rafuFrame(minHeight: RafuSearchableDropdownGeometry.rowMinimumHeight)
             .background {
                 RoundedRectangle(
                     cornerRadius: RafuSearchableDropdownGeometry.selectedRowRadius,

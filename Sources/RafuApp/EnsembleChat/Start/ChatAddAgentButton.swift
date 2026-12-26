@@ -30,7 +30,7 @@ struct ChatAddAgentButton: View {
                     isFormShown = false
                 }
                 .padding(RafuMetrics.space4)
-                .frame(width: 540)
+                .rafuFrame(width: 540)
             }
         }
         .labelStyle(.iconOnly)

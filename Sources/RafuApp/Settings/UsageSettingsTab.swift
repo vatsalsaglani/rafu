@@ -27,11 +27,11 @@ struct UsageSettingsSection: View {
                     }
                 }
             } header: {
-                Text("Providers")
+                Text("Providers").rafuFormHeader()
             } footer: {
                 Text(
                     "Rafu reads only metric fields — percent used, token totals, reset times — never message or prompt content. API keys and imported cookie headers are stored only in Rafu's Keychain. Provider tests and browser imports run only when you explicitly request them. Usage also refreshes shortly after an agent turn ends when an agent is connected in the Agents pane, and every few minutes while the menu bar item or the notch companion is showing."
-                )
+                ).rafuFormFooter()
             }
         }
         .task {
@@ -78,11 +78,11 @@ private struct UsageDisplayModeSection: View {
                     set: { companion.setUsageShowsProfileNames($0) }))
             Toggle("Show usage rings in terminal title bars", isOn: $showsTitleRings)
         } header: {
-            Text("Display")
+            Text("Display").rafuFormHeader()
         } footer: {
             Text(
                 "Rings show the share of each limit that is used or still remaining. Warnings follow the used share in both modes. Monochrome draws every ring in one ink at different strengths; warning symbols and text keep their colors. With profile names off, each agent profile shows as \u{201C}Claude 1\u{201D} or \u{201C}Codex 2\u{201D} with no icon outside Settings. An email never shows there. In an Ensemble terminal, the title bar can show two small marks: one ring for this terminal\u{2019}s share of its account\u{2019}s 5-hour tokens (an estimate for this Mac), and two rings for the account\u{2019}s 5-hour and weekly limits. The marks show only when a number exists, and \u{201C}Show Usage\u{201D} in the node menu still works with them off."
-            )
+            ).rafuFormFooter()
         }
     }
 }
@@ -186,15 +186,15 @@ private struct UsageStripOrderSection: View {
                     }
                 }
                 .listStyle(.bordered)
-                .frame(height: CGFloat(rows.count) * 28 + 8)
+                .rafuFrame(height: CGFloat(rows.count) * 28 + 8)
                 .accessibilityLabel("Notch strip order")
             }
         } header: {
-            Text("Notch Strip Order")
+            Text("Notch Strip Order").rafuFormHeader()
         } footer: {
             Text(
                 "Drag to reorder. The first \(model.stripFrontLineCap) enabled providers with data appear on the notch front line, in this order. The rest stay under “more providers.”"
-            )
+            ).rafuFormFooter()
         }
     }
 }
@@ -216,9 +216,9 @@ private struct UsageStripOrderRow: View {
             Text(onStrip ? "\(position)" : "—")
                 .font(.rafu(.body).monospacedDigit())
                 .foregroundStyle(onStrip ? .primary : .secondary)
-                .frame(width: 18, alignment: .trailing)
+                .rafuFrame(width: 18, alignment: .trailing)
                 .accessibilityHidden(true)
-            Text(displayName)
+            Text(displayName).rafuListText()
             if !onStrip {
                 Text("overflow")
                     .font(.rafu(.caption))
@@ -1160,7 +1160,7 @@ private struct UsageCookieImportControls: View {
                         Text(browser.displayName).tag(browser)
                     }
                 }
-                .frame(width: 170)
+                .rafuFrame(width: 170)
                 Button("Import from browser") {
                     operationTask?.cancel()
                     operationTask = Task {

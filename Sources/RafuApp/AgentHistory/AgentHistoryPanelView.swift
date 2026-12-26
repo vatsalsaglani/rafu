@@ -6,19 +6,20 @@ import SwiftUI
 /// time this panel appears, never earlier.
 struct AgentHistoryPanelView: View {
     @Bindable var session: WorkspaceSession
+    var store = AgentHistoryStore.shared
 
     var body: some View {
         VStack(spacing: 0) {
             RafuUtilityPanelHeader(title: "History") {
-                AgentHistoryRefreshButton(store: AgentHistoryStore.shared)
+                AgentHistoryRefreshButton(store: store)
             }
             AgentHistoryPanelContent(
-                session: session, state: session.agentHistory, store: AgentHistoryStore.shared
+                session: session, state: session.agentHistory, store: store
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .task { AgentHistoryStore.shared.loadIfNeeded() }
+        .task { store.loadIfNeeded() }
     }
 }
 
@@ -203,7 +204,7 @@ private struct AgentHistorySessionList: View {
     var body: some View {
         List {
             if !sections.workspace.isEmpty {
-                Section("This Workspace") {
+                Section {
                     ForEach(sections.workspace) { project in
                         if sections.workspace.count > 1 {
                             AgentHistoryProjectLabel(project: project)
@@ -212,10 +213,12 @@ private struct AgentHistorySessionList: View {
                             row(summary)
                         }
                     }
+                } header: {
+                    Text("This Workspace").rafuListText(.rafu(.subheadline, weight: .semibold))
                 }
             }
             if !sections.others.isEmpty {
-                Section(sections.workspace.isEmpty ? "Projects" : "All Projects") {
+                Section {
                     ForEach(sections.others) { project in
                         DisclosureGroup(isExpanded: expansion(for: project.id)) {
                             ForEach(project.sessions) { summary in
@@ -225,6 +228,9 @@ private struct AgentHistorySessionList: View {
                             AgentHistoryProjectLabel(project: project)
                         }
                     }
+                } header: {
+                    Text(sections.workspace.isEmpty ? "Projects" : "All Projects").rafuListText(
+                        .rafu(.subheadline, weight: .semibold))
                 }
             }
         }
@@ -276,6 +282,7 @@ private struct AgentHistoryProjectLabel: View {
             Spacer(minLength: 4)
             RafuChip(text: "\(project.sessions.count)", monospacedDigit: true)
         }
+        .rafuListRow()
         .help(project.path ?? project.displayName)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(project.displayName), \(project.sessions.count) sessions")
@@ -313,6 +320,7 @@ private struct AgentHistorySessionRow: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 3)
+        .rafuListRow()
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         // The reference for every sidebar list's quiet selection.

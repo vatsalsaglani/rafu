@@ -530,7 +530,7 @@ struct CanvasCardShell: View {
         let isBold = agentStatus?.readsTitleBold == true || agentStatus?.needsUser == true
         return HStack(spacing: 8) {
             kindGlyph(size: 13, tint: palette.agent(agentCLI))
-                .frame(width: 15, height: 15)
+                .rafuFrame(width: 15, height: 15)
                 .background {
                     if look.showsStateEdge, agentCLI != nil {
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -692,7 +692,7 @@ struct CanvasCardShell: View {
                     Image(systemName: "ellipsis")
                         .font(.rafu(12, weight: .medium), scale: typeScale)
                         .foregroundStyle(theme.palette.textSecondary)
-                        .frame(width: 24, height: 24)
+                        .rafuFrame(width: 24, height: 24)
                 }
                 .menuStyle(.borderlessButton)
                 .tint(theme.palette.textSecondary)

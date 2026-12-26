@@ -66,7 +66,7 @@ struct AgentProfileCreateSheet: View {
             buttons
         }
         .padding(RafuMetrics.space5)
-        .frame(width: 520)
+        .rafuFrame(width: 520)
         .frame(minHeight: 360, idealHeight: 520, maxHeight: 640, alignment: .top)
         .task {
             await model.refreshInstalled()
@@ -106,7 +106,7 @@ struct AgentProfileCreateSheet: View {
                     isPickingIcon = true
                 } label: {
                     AgentProfileIconView(icon, size: 22)
-                        .frame(width: 30, height: 30)
+                        .rafuFrame(width: 30, height: 30)
                 }
                 .help("Choose an icon")
                 .accessibilityLabel("Icon")
@@ -240,18 +240,34 @@ struct AgentProfileCreateSheet: View {
     private var buttons: some View {
         HStack {
             Spacer()
-            Button("Cancel") { dismiss() }
-                .keyboardShortcut(.cancelAction)
+            Button {
+                dismiss()
+            } label: {
+                RafuButtonText("Cancel")
+            }
+            .keyboardShortcut(.cancelAction)
             if startsSignIn {
-                Button("Create Only") { create(signInNow: false) }
-                    .disabled(!canCreate)
-                Button("Create and Sign In") { create(signInNow: true) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!canCreate)
+                Button {
+                    create(signInNow: false)
+                } label: {
+                    RafuButtonText("Create Only")
+                }
+                .disabled(!canCreate)
+                Button {
+                    create(signInNow: true)
+                } label: {
+                    RafuButtonText("Create and Sign In")
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canCreate)
             } else {
-                Button("Create Only") { create(signInNow: false) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!canCreate)
+                Button {
+                    create(signInNow: false)
+                } label: {
+                    RafuButtonText("Create Only")
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canCreate)
             }
         }
     }

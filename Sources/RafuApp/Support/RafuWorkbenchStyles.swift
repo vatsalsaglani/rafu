@@ -28,11 +28,7 @@ nonisolated enum WorkbenchBorderEdge: Equatable, Hashable, Sendable {
 /// explicitly.
 nonisolated enum WorkbenchTextHeightPolicy {
     static func attachedTabHeight(for scaledHeight: CGFloat) -> CGFloat {
-        min(max(scaledHeight, RafuMetrics.tabBarHeight), 34)
-    }
-
-    static func attachedTabCloseTarget(for scaledSize: CGFloat) -> CGFloat {
-        min(max(scaledSize, 22), 28)
+        max(scaledHeight, RafuMetrics.tabBarHeight)
     }
 
     /// The shelf around a floating tab card is taller than the card itself,
@@ -485,6 +481,8 @@ struct AttachedWorkbenchTab<Content: View>: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @RafuRowHeight(.tab) private var rowHeight
+    @RafuScaled(96) private var minimumWidth
+    @RafuScaled(220) private var maximumWidth
     /// Hover wash for an unselected (unfilled) tab. Owned here so every tab
     /// kind gets the same feedback without its own background layer.
     @State private var isHovering = false
@@ -521,8 +519,8 @@ struct AttachedWorkbenchTab<Content: View>: View {
             )
             .padding(.horizontal, RafuMetrics.space2)
             .frame(
-                minWidth: usesDocumentWidth ? 96 : nil,
-                maxWidth: usesDocumentWidth ? 220 : nil,
+                minWidth: usesDocumentWidth ? minimumWidth : nil,
+                maxWidth: usesDocumentWidth ? maximumWidth : nil,
                 minHeight: WorkbenchTextHeightPolicy.attachedTabHeight(for: rowHeight)
             )
             .background {
@@ -627,7 +625,6 @@ struct AttachedWorkbenchTabCloseButton: View {
     let action: () -> Void
 
     @Environment(\.rafuTheme) private var theme
-    @ScaledMetric(relativeTo: .body) private var scaledTarget: CGFloat = 22
 
     init(
         accessibilityLabel: String,
@@ -653,13 +650,8 @@ struct AttachedWorkbenchTabCloseButton: View {
                     .frame(width: 7, height: 7)
                     .opacity(dotColor == nil ? 0 : 1)
             }
-            .frame(
-                width: WorkbenchTextHeightPolicy.attachedTabCloseTarget(
-                    for: scaledTarget
-                ),
-                height: WorkbenchTextHeightPolicy.attachedTabCloseTarget(
-                    for: scaledTarget
-                )
+            .rafuFrame(
+                width: 22, height: 22
             )
             .contentShape(Rectangle())
         }
@@ -811,7 +803,7 @@ struct TabHoverPreviewCard: View {
         }
         .padding(.horizontal, RafuMetrics.space3)
         .padding(.vertical, RafuMetrics.space2)
-        .frame(maxWidth: 260, alignment: .leading)
+        .rafuFrame(maxWidth: 260, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: RafuMetrics.radiusTransientPopover, style: .continuous)
                 .fill(theme.palette.elevatedBackground)
@@ -1118,8 +1110,18 @@ extension View {
     /// checks it. The space above the header is a window-move surface, like
     /// the titlebar row it extends.
     func rafuNavigatorHeaderPlacement(rowHeight: CGFloat) -> some View {
-        let inset = RafuMetrics.navigatorHeaderTopInset(rowHeight: rowHeight)
-        return padding(.top, inset)
+        modifier(RafuNavigatorHeaderPlacement(rowHeight: rowHeight))
+    }
+}
+
+private struct RafuNavigatorHeaderPlacement: ViewModifier {
+    @RafuRowHeight(.tab) private var tabHeight
+    let rowHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        let inset = RafuMetrics.navigatorHeaderTopInset(
+            rowHeight: rowHeight, tabHeight: tabHeight)
+        content.padding(.top, inset)
             .background(alignment: .top) {
                 WindowDragHandle().frame(height: inset)
             }
@@ -1296,8 +1298,6 @@ struct RafuPanelEmptyState<Action: View>: View {
     @ViewBuilder let action: Action
 
     @Environment(\.rafuTheme) private var theme
-    @ScaledMetric(relativeTo: .title3) private var iconSize: CGFloat = 30
-    @ScaledMetric(relativeTo: .body) private var compactIconSize: CGFloat = 20
 
     init(
         icon: RafuGlyph,
@@ -1316,7 +1316,7 @@ struct RafuPanelEmptyState<Action: View>: View {
     var body: some View {
         VStack(spacing: compact ? RafuMetrics.space2 : RafuMetrics.space3) {
             RafuGlyphImage(icon)
-                .font(.rafu(compact ? compactIconSize : iconSize, weight: .medium))
+                .font(.rafu(compact ? 20 : 30, weight: .medium))
                 .foregroundStyle(compact ? theme.palette.textMuted : theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(title)
@@ -1327,7 +1327,7 @@ struct RafuPanelEmptyState<Action: View>: View {
                 .font(compact ? .rafu(12) : .rafu(.callout))
                 .foregroundStyle(theme.palette.textSecondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: compact ? 220 : 280)
+                .rafuFrame(maxWidth: compact ? 220 : 280)
                 .fixedSize(horizontal: false, vertical: true)
             action
         }

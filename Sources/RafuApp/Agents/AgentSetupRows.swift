@@ -210,13 +210,13 @@ struct AgentSetupRow<Trailing: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: RafuMetrics.space2) {
+            RafuRowOrTwoLines {
                 Text(label)
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(1)
-                Spacer(minLength: RafuMetrics.space1)
+            } trailing: {
                 if let word {
                     HStack(spacing: 4) {
                         if let symbol {
@@ -241,7 +241,8 @@ struct AgentSetupRow<Trailing: View>: View {
             }
         }
         .font(.rafu(.callout))
-        .frame(minHeight: 22)
+        .rafuFrame(minHeight: 22)
+        .rafuListRow()
         .help(help ?? "")
         .accessibilityElement(children: .contain)
         .accessibilityLabel([label, word].compactMap { $0 }.joined(separator: ", "))
@@ -437,8 +438,8 @@ struct AgentSetupHelpButton: View {
                     .textSelection(.enabled)
                     .padding(RafuMetrics.space3)
             }
-            .frame(width: 340)
-            .frame(maxHeight: 420)
+            .rafuFrame(width: 340)
+            .rafuFrame(maxHeight: 420)
         }
     }
 }
