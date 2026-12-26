@@ -651,9 +651,14 @@ final class WorkspaceSession {
         didSet { persistWorkspaceState() }
     }
 
+    /// Set by the window. When the sidebar is closed or lies over the editor
+    /// and can stand beside it, this keeps it open there and returns true.
+    @ObservationIgnored var keepSidebarOpen: (() -> Bool)?
+
     /// ⌘B and the title bar toggle. In Zen mode they leave Zen and show the
     /// sidebar: a toggle that left the pane hidden would look broken.
     func toggleSidebar() {
+        if keepSidebarOpen?() == true { return }
         if isZenMode {
             exitZenMode()
             isSidebarCollapsed = false

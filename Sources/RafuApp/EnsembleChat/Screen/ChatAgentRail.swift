@@ -58,18 +58,32 @@ private struct ChatAgentRailButton: View {
                 number: number, subagentCount: subagentCount)
         )
         .contextMenu {
-            ChatAgentMenuItems(agent: agent, board: board, session: session)
-            Divider()
-            Button("Show Terminal") {
-                // The panel shows the terminal of the open agent only.
-                model.open(agent.id)
-                panel.item = .terminal(agent.id)
-            }
+            ChatAgentRailMenu(
+                agent: agent, model: model, panel: panel, board: board, session: session)
         }
         .help("\(agent.name): \(summary)")
         .accessibilityLabel(agent.name)
         .accessibilityValue(summary)
         .accessibilityAddTraits(isOpen ? .isSelected : [])
+    }
+}
+
+/// The menu of an agent in the rail and in the top row.
+struct ChatAgentRailMenu: View {
+    let agent: ChatAgentEntry
+    let model: ChatScreenModel
+    let panel: ChatPanelSelection
+    let board: CanvasBoardState
+    let session: WorkspaceSession
+
+    var body: some View {
+        ChatAgentMenuItems(agent: agent, board: board, session: session)
+        Divider()
+        Button("Show Terminal") {
+            // The panel shows the terminal of the open agent only.
+            model.open(agent.id)
+            panel.item = .terminal(agent.id)
+        }
     }
 }
 
