@@ -130,6 +130,24 @@ struct CustomizePictures {
             Shot(
                 name: "note-large", scene: .note, zoom: .actualSize,
                 changes: [(.readingTextSize, .text("large"))]),
+            Shot(
+                name: "effort-slider", row: .option(.effortControl),
+                changes: [(.effortControl, .text("slider"))]),
+            Shot(
+                name: "effort-rail", row: .option(.effortControl),
+                changes: [(.effortControl, .text("rail"))]),
+            Shot(
+                name: "effort-ladder", row: .option(.effortControl),
+                changes: [(.effortControl, .text("ladder"))]),
+            Shot(
+                name: "effort-gear", row: .option(.funMode),
+                changes: [(.funMode, .flag(true))]),
+            Shot(
+                name: "effort-dial", row: .option(.effortFunControl),
+                changes: [(.funMode, .flag(true)), (.effortFunControl, .text("dial"))]),
+            Shot(
+                name: "effort-stitch", row: .option(.effortFunControl),
+                changes: [(.funMode, .flag(true)), (.effortFunControl, .text("stitches"))]),
             Shot(name: "more", showsMore: true, isAtEnd: true),
             Shot(name: "some-options", row: .option(.density), built: [.density, .motion]),
             Shot(name: "theme-settings", showsThemeSettings: true),

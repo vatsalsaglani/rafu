@@ -521,6 +521,46 @@ struct CustomizeLivePreviewTests {
         }
     }
 
+    @Test("Each effort control shows in the picture, and goes away again")
+    func effortControls() async throws {
+        // The model picker shows only while one of its rows changes.
+        let slider = PreviewInput(
+            theme: RafuThemeCatalog.indigo, scene: .ensemble, zoom: .actualSize,
+            target: .option(.effortControl))
+        let rig = PreviewRig(slider)
+        /// The picture when two in a row are equal: the camera is still.
+        func picture(_ input: PreviewInput) async throws -> [UInt32] {
+            rig.show(input)
+            var last: [UInt32] = []
+            for _ in 0..<40 {
+                await rig.settle(4)
+                let next = try Self.pixels(try #require(rig.draw(rig.preview)))
+                if Self.share(last, next, over: 16) == 0 { return next }
+                last = next
+            }
+            return last
+        }
+        let changes: [(String, (inout AppearanceValues) -> Void)] = [
+            ("rail", { $0.effortControl = .rail }),
+            ("ladder", { $0.effortControl = .ladder }),
+            ("gear lever", { $0.funMode = true }),
+            ("dial", { ($0.funMode, $0.effortFunControl) = (true, .dial) }),
+            ("stitches", { ($0.funMode, $0.effortFunControl) = (true, .stitches) }),
+        ]
+        let before = try await picture(slider)
+        var seen = [before]
+        for (name, change) in changes {
+            var input = slider
+            change(&input.look.values)
+            let after = try await picture(input)
+            for other in seen {
+                #expect(Self.share(other, after, over: 16) > 0.0003, "\(name)")
+            }
+            seen.append(after)
+        }
+        #expect(Self.share(before, try await picture(slider), over: 80) <= 0.003)
+    }
+
     private static func pixels(_ bitmap: NSBitmapImageRep) throws -> [UInt32] {
         let data = try #require(bitmap.bitmapData)
         try #require(bitmap.bitsPerPixel == 32)

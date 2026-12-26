@@ -115,7 +115,7 @@ final class PreviewSample {
                     variants: [.init(id: $0.lowercased(), effort: nil)])
             },
             currentModel: "sonnet", currentEffort: "medium",
-            efforts: ["low", "medium", "high", "xhigh", "max"]))
+            efforts: ["low", "medium", "high", "xhigh", "max", "auto"]))
 }
 
 // MARK: Files
