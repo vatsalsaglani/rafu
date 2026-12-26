@@ -55,7 +55,9 @@ struct RafuSettingsView: View {
     private func paneHost(_ candidate: SettingsPane) -> some View {
         if visitedPanes.contains(candidate) {
             if candidate == .appearance {
-                CustomizePage(settings: .shared, preview: CustomizePreviewPlaceholder.self)
+                CustomizePage(
+                    settings: .shared, preview: CustomizeLivePreview.self,
+                    isShown: pane == .appearance)
             } else {
                 form(for: candidate)
             }
