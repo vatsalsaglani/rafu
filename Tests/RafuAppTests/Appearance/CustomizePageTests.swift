@@ -11,8 +11,13 @@ private final class PreviewLog {
 }
 
 private struct PreviewProbe: CustomizePreview {
-    let values: AppearanceValues
-    let state: CustomizePreviewState
+    let look: CustomizePreviewLook
+    @Binding var state: CustomizePreviewState
+
+    init(look: CustomizePreviewLook, state: Binding<CustomizePreviewState>) {
+        self.look = look
+        _state = state
+    }
 
     var body: some View {
         let _ = PreviewLog.shared.states.append(state)
@@ -128,7 +133,8 @@ struct CustomizePageTests {
         settings.choose(.rafu)
         let view = NSHostingView(
             rootView: CustomizePage(settings: settings, preview: PreviewProbe.self)
-                .frame(width: width, height: 560))
+                .frame(width: width, height: 560)
+                .environment(\.readsThemeFolder, false))
         view.frame = CGRect(x: 0, y: 0, width: width, height: 560)
         let window = NSWindow(
             contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)
@@ -153,10 +159,29 @@ struct CustomizePageTests {
         }
     }
 
+    @Test("Edit > Undo tells the page, one time")
+    func undoTellsThePage() throws {
+        let name = TestDefaultsSuite.name("customize-undo")
+        defer { TestDefaultsSuite.remove(name) }
+        let settings = AppearanceSettings(
+            defaults: try #require(UserDefaults(suiteName: name)), built: [.motion], system: .init()
+        )
+        let manager = UndoManager()
+        var state = CustomizePreviewState()
+        #expect(settings.set(.motion, to: .text("off")))
+        state.show(.option(.motion))
+        settings.registerUndo(in: manager) { state.undo() }
+        manager.undo()
+        #expect(state.explanation == .undone && state.target == nil)
+        let serial = state.serial
+        manager.undo()
+        #expect(state.serial == serial)
+    }
+
     @Test("Settings shows the page in Appearance, with the theme and window sections once")
     func settingsPane() throws {
         let settings = try AppearanceSource.read("Settings/RafuSettingsView.swift")
-        #expect(settings.contains("CustomizePage(settings: .shared"))
+        #expect(settings.contains("preview: CustomizeLivePreview.self"))
         #expect(!settings.contains("ThemeSettingsSection()"))
         let page = try AppearanceSource.read("Settings/Customize/CustomizePage.swift")
         #expect(page.components(separatedBy: "ThemeSettingsSection()").count == 2)

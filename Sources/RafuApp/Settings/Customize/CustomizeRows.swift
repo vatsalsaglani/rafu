@@ -4,6 +4,8 @@ import SwiftUI
 struct CustomizeRowGroup<Content: View>: View {
     @Environment(\.rafuTheme) private var theme
     var title: String?
+    /// The user clicked the part of the preview that these rows change.
+    var isMarked = false
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -28,7 +30,11 @@ struct CustomizeRowGroup<Content: View>: View {
                 }
             }
             .background(theme.palette.elevatedBackground, in: shape)
-            .overlay { shape.strokeBorder(theme.palette.borderSubtle, lineWidth: 1) }
+            .overlay {
+                shape.strokeBorder(
+                    isMarked ? theme.palette.accent : theme.palette.borderSubtle,
+                    lineWidth: isMarked ? 1.5 : 1)
+            }
         }
     }
 
@@ -183,7 +189,7 @@ struct CustomizeOptionRow: View {
                 [
                     "float": "Floating card beside the pill",
                     "grow": "The pill grows into the panel",
-                    "dock": "Docked flat, with the pill as the header row",
+                    "dock": "Flat, with the rail at the edge of the window",
                 ][item.raw]
         case .motion:
             segment.isDisabled = item.raw == "full" && settings.system.reduceMotion
