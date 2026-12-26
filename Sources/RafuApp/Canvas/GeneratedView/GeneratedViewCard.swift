@@ -46,12 +46,15 @@ struct GeneratedViewCard: View {
                     }
                 ],
                 defaultActionID: request.isDestructive ? nil : request.confirmTitle,
-                cancel: { model.answerConfirmation(false) })
+                cancel: { model.answerConfirmation(false) }
+            )
+            .rafuTypeScope()
         }
         .sheet(isPresented: specBinding(model)) {
             GeneratedViewSpecPopup(title: card.title, specJSON: content.specJSON) {
                 model.isShowingSpec = false
             }
+            .rafuTypeScope()
         }
     }
 

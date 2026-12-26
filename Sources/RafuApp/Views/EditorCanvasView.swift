@@ -824,7 +824,7 @@ private struct EditorTabShelf<Content: View>: View {
     @ViewBuilder let content: Content
 
     @Environment(\.rafuTheme) private var theme
-    @ScaledMetric(relativeTo: .body) private var scaledHeight = RafuMetrics.tabBarHeight
+    @RafuRowHeight(.tab) private var rowHeight
 
     init(showsBottomHairline: Bool = true, @ViewBuilder content: () -> Content) {
         self.showsBottomHairline = showsBottomHairline
@@ -832,7 +832,7 @@ private struct EditorTabShelf<Content: View>: View {
     }
 
     var body: some View {
-        let tabHeight = WorkbenchTextHeightPolicy.attachedTabHeight(for: scaledHeight)
+        let tabHeight = WorkbenchTextHeightPolicy.attachedTabHeight(for: rowHeight)
         content
             .padding(.vertical, RafuMetrics.tabShelfBreathingRoom)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -1198,6 +1198,7 @@ private struct EditorGroupTabBar: View {
     private static let trailingFadeWidth: CGFloat = 48
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.rafuWindowSurface) private var windowSurface
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var stripGeometry = TabStripGeometry()
@@ -1483,7 +1484,7 @@ private struct EditorGroupTabBar: View {
             .disabled(session.rootURL == nil)
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 13, weight: .medium))
+                .font(.rafu(13, weight: .medium), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 28, height: 28)
                 .contentShape(.rect)
@@ -1585,7 +1586,7 @@ private struct EditorGroupTabBar: View {
             }
         } label: {
             Image(systemName: "chevron.down")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.rafu(10, weight: .semibold), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 22, height: 22)
                 .contentShape(.rect)

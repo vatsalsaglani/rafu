@@ -46,6 +46,7 @@ final class PermissionGuidePanelController: NSObject, NSWindowDelegate {
             onClose: { [weak self] in self?.close() }
         )
         .rafuTheme(RafuThemeCatalog.resolvedForCurrentAppearance())
+        .rafuTypeScope()
 
         if let panel {
             panel.title = "\(permission.title) Guide"

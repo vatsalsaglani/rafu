@@ -7,6 +7,7 @@ struct CommandPaletteView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.commandPalette) private var rowHeight
     @AppStorage("themeChoice") private var themeChoice: String = RafuThemeChoice.system.rawValue
     @Bindable var session: WorkspaceSession
     @State private var query = ""
@@ -301,7 +302,7 @@ struct CommandPaletteView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(minHeight: 38)
+            .frame(minHeight: rowHeight)
             .contentShape(
                 RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
             )

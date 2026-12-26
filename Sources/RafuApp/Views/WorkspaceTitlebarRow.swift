@@ -19,6 +19,7 @@ struct WindowTitlebarRow: View {
     let isFullScreen: Bool
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
 
@@ -149,12 +150,12 @@ struct WindowTitlebarRow: View {
         } label: {
             HStack(spacing: 4) {
                 Text(workspaceName)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold), scale: typeScale)
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.rafu(8, weight: .bold), scale: typeScale)
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
             }

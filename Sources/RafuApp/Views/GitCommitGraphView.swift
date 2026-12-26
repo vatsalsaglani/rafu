@@ -55,7 +55,6 @@ final class CommitGraphLayoutCache {
 
 /// Layout constants shared by the graph rows and the expanded commit row.
 nonisolated enum GitCommitGraphMetrics {
-    static let rowHeight: CGFloat = 22
     static let laneWidth: CGFloat = 12
     /// The first lane's centre from the canvas's leading edge. The HEAD
     /// ring (radius 5.5, 1.5 pt stroke) then starts 1.75 pt inside it.
@@ -87,6 +86,7 @@ nonisolated enum GitCommitGraphMetrics {
 /// expand as their own non-selectable row directly under it.
 struct GitCommitGraphView: View {
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.history) private var rowHeight
 
     let commits: [GitCommitSummary]
     /// Only names the remote for "Open on GitHub"; not shown in the header.
@@ -229,7 +229,7 @@ struct GitCommitGraphView: View {
                 }
                 .listStyle(.inset)
                 .scrollContentBackground(.hidden)
-                .environment(\.defaultMinListRowHeight, GitCommitGraphMetrics.rowHeight)
+                .environment(\.defaultMinListRowHeight, rowHeight)
                 // The selected commit draws the shared quiet fill; the native
                 // highlight turned system-accent blue once the list had the keys.
                 .rafuQuietListSelection()
@@ -404,6 +404,7 @@ struct GitCommitGraphView: View {
 /// is tinted by the parent.
 private struct GitCommitGraphRow: View {
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.history) private var rowHeight
     let commit: GitCommitSummary
     let row: GraphRow?
     let laneColors: [Color]
@@ -424,7 +425,7 @@ private struct GitCommitGraphRow: View {
                 isHead: isHead,
                 showsRails: showsRails
             )
-            .frame(width: laneCanvasWidth, height: GitCommitGraphMetrics.rowHeight)
+            .frame(width: laneCanvasWidth, height: rowHeight)
             // Subject, author, ref pills, and time share the rest of the row
             // by `GitCommitRowPlan`: the subject keeps its floor, the pills
             // step down (full, short, icon only, "+n"), and the author shows
@@ -456,7 +457,7 @@ private struct GitCommitGraphRow: View {
                     .commitRowSlot(.time)
             }
         }
-        .frame(height: GitCommitGraphMetrics.rowHeight)
+        .frame(height: rowHeight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(refs: refs))
     }
@@ -685,6 +686,8 @@ private struct GitRefPillGroup: View {
 /// outer accent ring. One `Canvas` per row, drawn only for visible rows.
 private struct GitCommitLaneCanvas: View {
     @Environment(\.rafuTheme) private var theme
+    /// A drawing needs a `Text`, thus it reads the scale itself.
+    @Environment(\.rafuTypeScale) private var typeScale
     let row: GraphRow?
     let laneColors: [Color]
     let isHead: Bool
@@ -768,7 +771,7 @@ private struct GitCommitLaneCanvas: View {
             if row.overflowLaneCount > 0 {
                 context.draw(
                     Text("+\(row.overflowLaneCount)")
-                        .font(.system(size: 8))
+                        .font(.rafu(8), scale: typeScale)
                         .foregroundStyle(theme.palette.textMuted),
                     at: CGPoint(x: size.width - 6, y: midY)
                 )
@@ -836,6 +839,7 @@ private struct GitCommitRailColumn: View {
 /// continue below the commit run through the left column.
 private struct GitCommitInlineDetail: View {
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.history) private var rowHeight
     let commit: GitCommitSummary
     let railLanes: [Int]
     let laneColors: [Color]
@@ -963,7 +967,7 @@ private struct GitCommitInlineDetail: View {
                 Spacer(minLength: 4)
                 GitStatusLetterBadge(kind: change.kind)
             }
-            .frame(height: GitCommitGraphMetrics.rowHeight)
+            .frame(height: rowHeight)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

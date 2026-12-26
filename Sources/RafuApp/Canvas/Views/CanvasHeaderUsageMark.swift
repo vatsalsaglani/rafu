@@ -76,7 +76,9 @@ struct CanvasHeaderUsageMark: View {
                         shareLine: store.shares[card.id].map {
                             TerminalTitleUsageValue.shareLine(
                                 share: $0, accountName: account.name)
-                        })
+                        }
+                    )
+                    .rafuTypeScope()
                 }
                 .task(id: trigger) {
                     store.request(trigger.request, card: card.id)

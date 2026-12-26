@@ -133,6 +133,7 @@ struct EnsembleTabPillButton: View {
 /// non-zero.
 struct CanvasAgentSummaryBar: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     let board: CanvasBoardState
     let session: WorkspaceSession
 
@@ -176,7 +177,7 @@ struct CanvasAgentSummaryBar: View {
             }
         } label: {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium), scale: typeScale)
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .padding(.horizontal, 8)

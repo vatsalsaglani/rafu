@@ -239,6 +239,7 @@ private struct WorkspacesListRow: View {
     let onRemove: () -> Void
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
 
     var body: some View {
         HStack(spacing: RafuMetrics.space2) {
@@ -301,7 +302,7 @@ private struct WorkspacesListRow: View {
             actions
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.rafu(11, weight: .semibold), scale: typeScale)
                 .frame(width: 20, height: 20)
                 .contentShape(.rect)
         }

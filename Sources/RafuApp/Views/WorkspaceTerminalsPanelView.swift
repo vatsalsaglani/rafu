@@ -499,8 +499,6 @@ private enum TerminalPanelRowMetrics {
     static let radius: CGFloat = RafuMetrics.radiusDenseSelection
     static let statusSlot: CGFloat = 16
     static let iconSlot: CGFloat = 16
-    static let twoLineHeight: CGFloat = 40
-    static let paneRowHeight: CGFloat = 22
     static let paneIndent: CGFloat = 22
     /// The group chevron sits in the 8 pt before the identity icon, so a
     /// disclosable group keeps the same text edge as every other row.
@@ -521,7 +519,7 @@ extension View {
     /// which was the system accent while the list had the keys.
     fileprivate func terminalsPanelListStyle(theme: RafuTheme) -> some View {
         listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, TerminalPanelRowMetrics.paneRowHeight)
+            .modifier(TerminalsPanelMinimumRowHeight())
             .scrollContentBackground(.hidden)
             .background(OverlayScrollerConfigurator(knobStyle: theme.isDark ? .light : .dark))
             .rafuQuietListSelection()
@@ -574,13 +572,14 @@ private struct TerminalRowActionsMenu<Items: View>: View {
     @ViewBuilder let items: Items
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
 
     var body: some View {
         Menu {
             items
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 22, height: 22)
                 .contentShape(.rect)
@@ -637,8 +636,7 @@ private struct TerminalGroupManagerRowView: View {
     @Environment(\.rafuTheme) private var theme
     @State private var isHovering = false
     @FocusState private var isRenameFieldFocused: Bool
-    @ScaledMetric(relativeTo: .body) private var scaledMinimumHeight: CGFloat =
-        TerminalPanelRowMetrics.twoLineHeight
+    @RafuRowHeight(.twoLine) private var rowHeight
     /// This row's own identity for the dimmed source ghost while it is
     /// being dragged — stable for the row's lifetime, compared against
     /// `session.dragInFlight`.
@@ -749,9 +747,7 @@ private struct TerminalGroupManagerRowView: View {
             .padding(.vertical, 4)
             .frame(
                 maxWidth: .infinity,
-                minHeight: WorkbenchTextHeightPolicy.minimumHeight(
-                    base: TerminalPanelRowMetrics.twoLineHeight,
-                    scaledHeight: scaledMinimumHeight),
+                minHeight: rowHeight,
                 alignment: .leading
             )
             .contentShape(.rect)
@@ -992,6 +988,14 @@ private struct TerminalPaneMenuItems: View {
 /// and selection) and the context menu carry the pane's menu; renaming swaps
 /// the name for a field. The focused pane is semibold with the `.isSelected`
 /// trait.
+private struct TerminalsPanelMinimumRowHeight: ViewModifier {
+    @RafuRowHeight(.terminalPane) private var rowHeight
+
+    func body(content: Content) -> some View {
+        content.environment(\.defaultMinListRowHeight, rowHeight)
+    }
+}
+
 private struct TerminalPaneRowView: View {
     let row: TerminalsPanelModel.TerminalPaneRow
     let agentStatus: AgentCardStatus?
@@ -1005,8 +1009,7 @@ private struct TerminalPaneRowView: View {
     @Environment(\.rafuTheme) private var theme
     @State private var isHovering = false
     @FocusState private var isRenameFieldFocused: Bool
-    @ScaledMetric(relativeTo: .body) private var scaledMinimumHeight: CGFloat =
-        TerminalPanelRowMetrics.paneRowHeight
+    @RafuRowHeight(.terminalPane) private var rowHeight
 
     var body: some View {
         HStack(spacing: 6) {
@@ -1040,8 +1043,7 @@ private struct TerminalPaneRowView: View {
         .padding(.trailing, TerminalPanelRowMetrics.rowPadding)
         .frame(
             maxWidth: .infinity,
-            minHeight: WorkbenchTextHeightPolicy.minimumHeight(
-                base: TerminalPanelRowMetrics.paneRowHeight, scaledHeight: scaledMinimumHeight),
+            minHeight: rowHeight,
             alignment: .leading
         )
         .contentShape(.rect)
@@ -1145,8 +1147,7 @@ private struct TerminalSessionRowView: View {
     @FocusState private var isRenameFieldFocused: Bool
     @State private var isColorPickerPresented = false
     @State private var isHovering = false
-    @ScaledMetric(relativeTo: .body) private var scaledMinimumHeight: CGFloat =
-        TerminalPanelRowMetrics.twoLineHeight
+    @RafuRowHeight(.twoLine) private var rowHeight
     /// Seeded lazily from the active theme rather than eagerly from the system
     /// accent: the swatch the picker opens on is the one piece of Rafu chrome
     /// the user sees before they choose, so a system-blue seed there is the
@@ -1233,10 +1234,7 @@ private struct TerminalSessionRowView: View {
         .padding(.vertical, 4)
         .frame(
             maxWidth: .infinity,
-            minHeight: WorkbenchTextHeightPolicy.minimumHeight(
-                base: TerminalPanelRowMetrics.twoLineHeight,
-                scaledHeight: scaledMinimumHeight
-            ),
+            minHeight: rowHeight,
             alignment: .leading
         )
         .contentShape(.rect)

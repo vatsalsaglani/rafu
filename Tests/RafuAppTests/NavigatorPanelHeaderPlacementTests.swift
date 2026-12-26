@@ -35,7 +35,7 @@ struct NavigatorPanelHeaderPlacementTests {
             to: "extension RafuUtilityPanelHeader where Context == EmptyView")
         #expect(header.contains(".rafuNavigatorHeaderPlacement(rowHeight: rowHeight)"))
         #expect(header.contains(".frame(minHeight: rowHeight)"))
-        #expect(header.contains("base: RafuMetrics.navigatorHeaderRowHeight"))
+        #expect(header.contains("@RafuRowHeight(.panelHeader) private var rowHeight"))
         let modifier = try Self.section(
             of: source, from: "func rafuNavigatorHeaderPlacement(rowHeight: CGFloat)",
             to: "/// Shared one-row panel header.")

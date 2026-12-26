@@ -86,6 +86,7 @@ struct CanvasNoteFormatBar: View {
     var showsEditingLabel = false
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
 
     var body: some View {
         HStack(spacing: 2) {
@@ -106,7 +107,7 @@ struct CanvasNoteFormatBar: View {
                         Button(command.title) { model.perform(command) }
                     }
                 } label: {
-                    Text("Aa").font(.system(size: 13, weight: .medium))
+                    Text("Aa").font(.rafu(13, weight: .medium), scale: typeScale)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()

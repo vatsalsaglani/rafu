@@ -49,6 +49,7 @@ private struct MeetingsTitleBarActiveMenu: View {
     let openMeetings: () -> Void
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
 
     var body: some View {
         let content = MeetingsWorkspacePresentation.titleBar(
@@ -69,7 +70,7 @@ private struct MeetingsTitleBarActiveMenu: View {
         } label: {
             if case .active(let text, _, _) = content {
                 Text(text)
-                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .font(.rafu(12, weight: .medium).monospacedDigit(), scale: typeScale)
                     .foregroundStyle(theme.palette.textPrimary)
             }
         }

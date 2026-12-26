@@ -10,6 +10,7 @@ struct WorkspaceSidebarView: View {
     @FocusState private var isTreeFocused: Bool
 
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
     /// The window's undo manager: Edit > Undo puts trashed items back.
     @Environment(\.undoManager) private var undoManager
 
@@ -56,7 +57,7 @@ struct WorkspaceSidebarView: View {
                 }
             }
             .listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, FileTreeMetrics.rowHeight)
+            .environment(\.defaultMinListRowHeight, rowHeight)
             .scrollContentBackground(.hidden)
             // Overlay scrollers on this List only, so "Show scroll bars:
             // Always" does not draw a legacy track in a neutral system tone
@@ -631,7 +632,6 @@ private struct FileCreationSheet: View {
 /// step equals the chevron cell, so a child's guide (at `level * indentStep
 /// + indentStep / 2`) runs straight down from its parent's chevron.
 nonisolated enum FileTreeMetrics {
-    static let rowHeight: CGFloat = 26
     static let indentStep: CGFloat = 14
     static let selectionRadius: CGFloat = 6
     /// Vertical inset of the selection pill inside the touching rows.
@@ -666,6 +666,7 @@ private struct FileTreeIndentGuides: View {
     let depth: Int
     var emphasizesInnermost = false
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
 
     var body: some View {
         HStack(spacing: 0) {
@@ -679,7 +680,7 @@ private struct FileTreeIndentGuides: View {
                     .frame(width: FileTreeMetrics.indentStep)
             }
         }
-        .frame(height: FileTreeMetrics.rowHeight)
+        .frame(height: rowHeight)
         .accessibilityHidden(true)
     }
 }
@@ -692,6 +693,7 @@ struct FileTreeDisclosureChevron: View {
     let isExpanded: Bool
     var toggle: (() -> Void)?
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -700,7 +702,7 @@ struct FileTreeDisclosureChevron: View {
             .foregroundStyle(theme.palette.textMuted)
             .rotationEffect(.degrees(isExpanded ? 90 : 0))
             .animation(reduceMotion ? nil : RafuMotion.pressRelease, value: isExpanded)
-            .frame(width: FileTreeMetrics.indentStep, height: FileTreeMetrics.rowHeight)
+            .frame(width: FileTreeMetrics.indentStep, height: rowHeight)
             .contentShape(.rect)
             .onTapGesture { toggle?() }
             .accessibilityHidden(true)
@@ -712,6 +714,7 @@ struct FileTreePlaceholderRow<Content: View>: View {
     let depth: Int
     @ViewBuilder let content: Content
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
 
     var body: some View {
         HStack(spacing: 0) {
@@ -721,7 +724,7 @@ struct FileTreePlaceholderRow<Content: View>: View {
                 .padding(.leading, FileTreeMetrics.indentStep + 2)
             Spacer(minLength: 0)
         }
-        .frame(height: FileTreeMetrics.rowHeight)
+        .frame(height: rowHeight)
         .listRowInsets(WorkspaceFileTreeItem.rowInsets)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
@@ -744,6 +747,7 @@ private struct FileTreeRow: View {
     var isFocused: Bool = false
     var gitBadge: GitTreeBadge?
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
 
     var body: some View {
         let icon = FileIconProvider.icon(for: node.url, isDirectory: node.isDirectory)
@@ -785,7 +789,7 @@ private struct FileTreeRow: View {
             }
             .padding(.trailing, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: FileTreeMetrics.rowHeight - 2 * FileTreeMetrics.selectionInset)
+            .frame(height: rowHeight - 2 * FileTreeMetrics.selectionInset)
             .background(
                 RoundedRectangle(cornerRadius: FileTreeMetrics.selectionRadius, style: .continuous)
                     .fill(
@@ -804,7 +808,7 @@ private struct FileTreeRow: View {
                     )
             )
         }
-        .frame(height: FileTreeMetrics.rowHeight)
+        .frame(height: rowHeight)
         .help(node.relativePath)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityHint(node.isDirectory ? "Folder" : "Open file")

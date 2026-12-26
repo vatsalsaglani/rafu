@@ -31,10 +31,6 @@ nonisolated enum WorkbenchTextHeightPolicy {
         min(max(scaledHeight, RafuMetrics.tabBarHeight), 34)
     }
 
-    static func minimumHeight(base: CGFloat, scaledHeight: CGFloat) -> CGFloat {
-        max(base, scaledHeight)
-    }
-
     static func attachedTabCloseTarget(for scaledSize: CGFloat) -> CGFloat {
         min(max(scaledSize, 22), 28)
     }
@@ -486,7 +482,7 @@ struct AttachedWorkbenchTab<Content: View>: View {
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-    @ScaledMetric(relativeTo: .body) private var scaledHeight = RafuMetrics.tabBarHeight
+    @RafuRowHeight(.tab) private var rowHeight
     /// Hover wash for an unselected (unfilled) tab. Owned here so every tab
     /// kind gets the same feedback without its own background layer.
     @State private var isHovering = false
@@ -525,7 +521,7 @@ struct AttachedWorkbenchTab<Content: View>: View {
             .frame(
                 minWidth: usesDocumentWidth ? 96 : nil,
                 maxWidth: usesDocumentWidth ? 220 : nil,
-                minHeight: WorkbenchTextHeightPolicy.attachedTabHeight(for: scaledHeight)
+                minHeight: WorkbenchTextHeightPolicy.attachedTabHeight(for: rowHeight)
             )
             .background {
                 RoundedRectangle(cornerRadius: RafuMetrics.radiusWorkbenchTab, style: .continuous)
@@ -1150,8 +1146,7 @@ struct RafuUtilityPanelHeader<Context: View, Actions: View>: View {
     @ViewBuilder let actions: Actions
 
     @Environment(\.rafuTheme) private var theme
-    @ScaledMetric(relativeTo: .body) private var scaledMinimumHeight =
-        RafuMetrics.navigatorHeaderRowHeight
+    @RafuRowHeight(.panelHeader) private var rowHeight
 
     init(
         title: String,
@@ -1166,10 +1161,6 @@ struct RafuUtilityPanelHeader<Context: View, Actions: View>: View {
     }
 
     var body: some View {
-        let rowHeight = WorkbenchTextHeightPolicy.minimumHeight(
-            base: RafuMetrics.navigatorHeaderRowHeight,
-            scaledHeight: scaledMinimumHeight
-        )
         HStack(spacing: RafuMetrics.space1) {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
@@ -1353,6 +1344,7 @@ extension RafuPanelEmptyState where Action == EmptyView {
 /// Minimum-height row for custom settings sections. Multi-line content grows
 /// naturally because the height is a floor rather than an exact frame.
 struct RafuSettingsRow<Content: View>: View {
+    @RafuRowHeight(.settings) private var rowHeight
     @ViewBuilder let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -1363,7 +1355,7 @@ struct RafuSettingsRow<Content: View>: View {
         content
             .frame(
                 maxWidth: .infinity,
-                minHeight: RafuMetrics.settingsRowMinHeight,
+                minHeight: rowHeight,
                 alignment: .leading
             )
             .accessibilityElement(children: .contain)

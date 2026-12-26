@@ -256,6 +256,7 @@ private struct SavedTerminalGroupRowView: View {
     let requestDelete: () -> Void
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @State private var isHovering = false
     @FocusState private var isRenameFieldFocused: Bool
 
@@ -302,7 +303,7 @@ private struct SavedTerminalGroupRowView: View {
                     .disabled(isBusy)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.rafu(12, weight: .semibold), scale: typeScale)
                     .foregroundStyle(theme.palette.textSecondary)
                     .frame(width: 22, height: 22)
                     .contentShape(.rect)

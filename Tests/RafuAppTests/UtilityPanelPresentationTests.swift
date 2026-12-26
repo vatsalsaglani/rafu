@@ -107,7 +107,8 @@ struct UtilityPanelPresentationTests {
         #expect(inspector.contains("case .changes:"))
         #expect(inspector.contains("case .worktrees:"))
         #expect(inspector.contains("case .history:"))
-        #expect(inspector.contains(".frame(height: GitPanelMetrics.fileRowHeight)"))
+        #expect(inspector.contains(".frame(height: rowHeight)"))
+        #expect(inspector.contains("@RafuRowHeight(.sourceControl) private var rowHeight"))
         #expect(inspector.contains(".frame(maxWidth: .infinity, alignment: .leading)"))
         // The commit composer (Option B) is its own view and paints no card:
         // the field is its only fill, and the drafting border has the

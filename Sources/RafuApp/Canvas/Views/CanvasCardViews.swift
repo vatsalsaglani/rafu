@@ -6,6 +6,7 @@ import SwiftUI
 /// footer (review 7.1). The header drags; the body never does.
 struct CanvasCardShell: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.canvasPresentationID) private var presentationID
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -481,7 +482,7 @@ struct CanvasCardShell: View {
                 CanvasCardMenuContent(card: card, board: board, session: session)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.rafu(13, weight: .medium), scale: typeScale)
                     .foregroundStyle(theme.palette.textSecondary)
                     .frame(width: 24, height: 24)
             }

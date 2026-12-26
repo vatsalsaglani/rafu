@@ -1083,6 +1083,10 @@ struct CanvasCardPlacement: ViewModifier {
     func body(content: Content) -> some View {
         let shown = live.rect(for: id) ?? rect
         content
+            // The board zoom scales the card text, and the file holds the
+            // card's rect: the interface text size must not scale it again.
+            // A popover or a sheet from a card uses `rafuTypeScope()`.
+            .rafuTypeScope(1)
             .frame(width: shown.width, height: shown.height, alignment: .topLeading)
             .scaleEffect(viewport.scale, anchor: .topLeading)
             .offset(

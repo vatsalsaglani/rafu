@@ -1311,7 +1311,7 @@ struct CodeEditorView: NSViewRepresentable {
                         self?.textView?.closePeekPopover()
                     }
                 )
-                let hostingController = NSHostingController(rootView: card)
+                let hostingController = NSHostingController(rootView: card.rafuTypeScope())
                 hostingController.sizingOptions = [.preferredContentSize]
                 self.textView?.presentPeekPopover(hostingController, atLine: line)
             }
@@ -1346,7 +1346,7 @@ struct CodeEditorView: NSViewRepresentable {
                 showInHistory: { gitPeekActions.showCommitInHistory(line) },
                 openBlameCanvas: { gitPeekActions.openBlameCanvas() }
             )
-            let hostingController = NSHostingController(rootView: card)
+            let hostingController = NSHostingController(rootView: card.rafuTypeScope())
             hostingController.sizingOptions = [.preferredContentSize]
             textView.presentPeekPopover(hostingController, atLine: annotationLine)
         }

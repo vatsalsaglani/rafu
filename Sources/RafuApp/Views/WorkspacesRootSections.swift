@@ -15,6 +15,7 @@ struct WorkspaceRootSection<Content: View>: View {
     let content: Content
 
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
     @State private var isDropTargeted = false
 
     init(
@@ -101,7 +102,7 @@ struct WorkspaceRootSection<Content: View>: View {
         }
         .padding(.trailing, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: FileTreeMetrics.rowHeight)
+        .frame(height: rowHeight)
         .background(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
                 .fill(isDropTargeted ? theme.palette.accentSoft : Color.clear)
@@ -230,6 +231,7 @@ struct SourceControlRepositoriesSection: View {
     @Bindable var session: WorkspaceSession
 
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
     @State private var isExpanded = true
 
     /// Rows shown before the list scrolls.
@@ -314,7 +316,7 @@ struct SourceControlRepositoriesSection: View {
             ScrollView(.vertical) { content }
                 .scrollIndicators(.automatic)
                 .frame(
-                    height: FileTreeMetrics.rowHeight * (CGFloat(Self.visibleRowLimit) + 0.5))
+                    height: rowHeight * (CGFloat(Self.visibleRowLimit) + 0.5))
         } else {
             content
         }
@@ -332,6 +334,7 @@ private struct SourceControlRepositoryRow: View {
     let onSelect: () -> Void
 
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
     @State private var isHovered = false
 
     var body: some View {
@@ -369,7 +372,7 @@ private struct SourceControlRepositoryRow: View {
             .padding(.leading, isIndented ? FileTreeMetrics.indentStep + 6 : 6)
             .padding(.trailing, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: FileTreeMetrics.rowHeight - 2 * FileTreeMetrics.selectionInset)
+            .frame(height: rowHeight - 2 * FileTreeMetrics.selectionInset)
             .background(
                 RoundedRectangle(cornerRadius: FileTreeMetrics.selectionRadius, style: .continuous)
                     .fill(
@@ -377,7 +380,7 @@ private struct SourceControlRepositoryRow: View {
                             ? theme.palette.selection
                             : isHovered ? theme.palette.hover : Color.clear)
             )
-            .frame(height: FileTreeMetrics.rowHeight)
+            .frame(height: rowHeight)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -456,6 +459,7 @@ private struct SourceControlRepositoryHeaderLine: View {
     let summary: GitRepositorySummary?
 
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
 
     var body: some View {
         let presentation = GitRepositoryRowPresentation(repository: repository, summary: summary)
@@ -477,7 +481,7 @@ private struct SourceControlRepositoryHeaderLine: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 6)
-        .frame(height: FileTreeMetrics.rowHeight)
+        .frame(height: rowHeight)
         .help(presentation.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Repository \(repository.displayName), the only repository")

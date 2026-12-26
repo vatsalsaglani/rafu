@@ -17,7 +17,7 @@ struct SidebarTreeAndRailPolishTests {
         #expect(WorkspaceFileTreeItem.rowInsets.trailing == 8)
         #expect(FileTreeMetrics.iconSlot == 16)
         #expect(FileTreeMetrics.iconLabelGap == 4)
-        #expect(FileTreeMetrics.rowHeight == 26)
+        #expect(RafuDensity.compact.height(.fileTree, scale: 1) == 26)
         #expect(FileTreeMetrics.indentStep == 14)
         #expect(FileTreeMetrics.selectionRadius == 6)
     }
