@@ -49,7 +49,7 @@ struct CanvasWebAddressBar: View {
             .frame(height: Self.height)
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(style.text(.error))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
@@ -76,7 +76,7 @@ struct CanvasWebAddressBar: View {
             }
             TextField("Enter an address", text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .focused($isEditing)
                 .focusEffectDisabled()
                 // The words below stand in for the address while nobody edits.
@@ -137,7 +137,7 @@ struct CanvasWebAddressBar: View {
                 .layoutPriority(1)
             Text(path).foregroundStyle(theme.palette.textSecondary)
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .lineLimit(1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -244,10 +244,10 @@ private struct CanvasWebConnectionTag: View {
         let tone: ChatStyle.Tone = connection == .notSecure ? .warning : .muted
         HStack(spacing: 4) {
             Image(systemName: connection.symbol)
-                .font(.system(size: 9, weight: .medium))
+                .font(.rafu(9, weight: .medium))
                 .foregroundStyle(style.mark(tone))
             Text(connection.word)
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium))
                 .foregroundStyle(style.text(tone))
         }
         .lineLimit(1)

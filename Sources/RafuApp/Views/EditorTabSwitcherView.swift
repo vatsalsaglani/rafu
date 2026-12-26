@@ -31,10 +31,10 @@ struct EditorTabSwitcherOverlay: View {
         VStack(spacing: 0) {
             HStack(spacing: RafuMetrics.space2) {
                 Image(systemName: "rectangle.3.group")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary)
                 Text("Open Tabs & Terminals")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 Spacer()
                 RafuChip(text: "⌃Tab")
@@ -75,7 +75,7 @@ struct EditorTabSwitcherOverlay: View {
                 Spacer()
                 Text("Release ⌃ to open  ·  Esc cancel")
             }
-            .font(.caption2)
+            .font(.rafu(.caption2))
             .foregroundStyle(theme.palette.textMuted)
             .padding(.horizontal, RafuMetrics.space3)
             .frame(height: 28)
@@ -131,12 +131,12 @@ struct EditorTabSwitcherOverlay: View {
                     }
                 }
                 Text(item.title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.rafu(12, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(item.detail)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -167,7 +167,7 @@ struct EditorTabSwitcherOverlay: View {
             FileIconView(icon: fileIcon, size: 16)
         } else {
             RafuGlyphImage(item.symbolName)
-                .font(.system(size: 15, weight: .medium))
+                .font(.rafu(15, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
         }
     }

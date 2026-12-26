@@ -170,12 +170,12 @@ private struct ChatPanelContainer: View {
     private func header(_ card: CanvasCard) -> some View {
         HStack(spacing: 8) {
             Text(label(item).title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.rafu(13, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .layoutPriority(1)
             Text(ChatPanelText.byline(for: card))
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .foregroundStyle(theme.palette.textSecondary)
                 .lineLimit(1)
             Spacer(minLength: 4)

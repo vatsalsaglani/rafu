@@ -574,7 +574,7 @@ private struct CanvasEdgeView: View {
                 maximumWidth: isHovered ? 480 : CGFloat(display.label.maximumWidth)
             ) {
                 Text(text)
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .foregroundStyle(pillForeground)
@@ -590,7 +590,7 @@ private struct CanvasEdgeView: View {
             .position(display.label.center)
         case .glyph(let glyph):
             Text(glyph)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.rafu(10, weight: .semibold))
                 .foregroundStyle(pillForeground)
                 .frame(width: 16, height: 16)
                 .rafuDeckFill(theme.palette.elevatedBackground, .boardCard, in: Circle())

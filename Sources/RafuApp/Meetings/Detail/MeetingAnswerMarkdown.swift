@@ -30,7 +30,7 @@ struct MeetingAnswerMarkdown: View {
                     .rafuMarkdownStyling()
             } else {
                 Text(markdown)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .foregroundStyle(theme.palette.textPrimary)
             }
         }

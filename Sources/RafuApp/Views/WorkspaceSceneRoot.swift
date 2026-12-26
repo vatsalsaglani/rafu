@@ -27,6 +27,7 @@ struct WorkspaceSceneRoot: View {
             }
         }
         .rafuTheme(theme)
+        .rafuTypeScope()
         .rafuMotionScope()
         .preferredColorScheme(preferredColorScheme)
         .background(

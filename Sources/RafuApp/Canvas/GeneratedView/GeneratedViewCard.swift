@@ -46,12 +46,15 @@ struct GeneratedViewCard: View {
                     }
                 ],
                 defaultActionID: request.isDestructive ? nil : request.confirmTitle,
-                cancel: { model.answerConfirmation(false) })
+                cancel: { model.answerConfirmation(false) }
+            )
+            .rafuTypeScope()
         }
         .sheet(isPresented: specBinding(model)) {
             GeneratedViewSpecPopup(title: card.title, specJSON: content.specJSON) {
                 model.isShowingSpec = false
             }
+            .rafuTypeScope()
         }
     }
 
@@ -145,7 +148,7 @@ struct GeneratedViewBody: View {
         } else if let error = model.decodeError {
             VStack(spacing: 6) {
                 Image(systemName: "rectangle.dashed")
-                    .font(.system(size: 20))
+                    .font(.rafu(20))
                     .foregroundStyle(theme.color.textMuted)
                     .accessibilityHidden(true)
                 Text("This view cannot be shown")

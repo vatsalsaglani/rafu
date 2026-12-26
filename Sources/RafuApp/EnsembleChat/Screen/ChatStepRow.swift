@@ -18,7 +18,7 @@ struct ChatDisclosureButton<Title: View>: View {
         Button(action: toggle) {
             HStack(spacing: 6) {
                 Image(systemName: isOpen ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.rafu(9, weight: .semibold))
                     .foregroundStyle(theme.palette.textMuted)
                     .frame(width: ChatDisclosureMetrics.indent - 6)
                 title
@@ -50,7 +50,7 @@ struct ChatActivityHeader: View {
             .padding(.vertical, 2)
             .background(Capsule().fill(theme.palette.chipBackground))
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .help(isClosed ? "Show the steps" : "Hide the steps")
     }
 }
@@ -82,7 +82,7 @@ struct ChatStepRow: View {
                     .padding(.leading, ChatDisclosureMetrics.indent)
             }
         }
-        .font(.system(size: 12.5))
+        .font(.rafu(12.5))
     }
 
     private var title: some View {
@@ -160,7 +160,7 @@ private struct ChatStepDetail: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11.5))
+            .font(.rafu(11.5))
             .foregroundStyle(theme.palette.textMuted)
     }
 }
@@ -171,7 +171,7 @@ struct ChatStepText: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11.5, design: .monospaced))
+            .font(.rafu(11.5, design: .monospaced))
             .foregroundStyle(theme.palette.textSecondary)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -35,7 +35,7 @@ struct ChatSubagentRow: View {
                     .padding(.leading, ChatDisclosureMetrics.indent)
             }
         }
-        .font(.system(size: 12.5))
+        .font(.rafu(12.5))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, row.isInGroup ? RafuMetrics.space1 : RafuMetrics.space4)
     }
@@ -65,7 +65,7 @@ private struct ChatSubagentTitle: View {
                 .foregroundStyle(mark)
                 .frame(width: 14)
             Image(systemName: "person.2")
-                .font(.system(size: 10))
+                .font(.rafu(10))
                 .foregroundStyle(style.subagentDot)
             Text(subagent.name)
                 .foregroundStyle(theme.palette.textPrimary)
@@ -160,7 +160,7 @@ private struct ChatSubagentDetail: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11.5))
+            .font(.rafu(11.5))
             .foregroundStyle(theme.palette.textMuted)
     }
 }
@@ -243,7 +243,7 @@ struct ChatSubagentGroupHeader: View {
                 .padding(.vertical, 2)
                 .background(Capsule().fill(theme.palette.chipBackground))
             }
-            .font(.system(size: 12))
+            .font(.rafu(12))
             .help(isClosed ? "Show the subagents" : "Hide the subagents")
             .padding(.top, RafuMetrics.space4)
         }

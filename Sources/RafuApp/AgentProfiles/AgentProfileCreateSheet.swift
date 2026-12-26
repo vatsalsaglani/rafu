@@ -44,7 +44,7 @@ struct AgentProfileCreateSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space4) {
-            Text("New Agent Profile").font(.title3.weight(.semibold))
+            Text("New Agent Profile").font(.rafu(.title3).weight(.semibold))
             ScrollView {
                 VStack(alignment: .leading, spacing: RafuMetrics.space4) {
                     agentStep
@@ -84,7 +84,7 @@ struct AgentProfileCreateSheet: View {
 
     private var agentStep: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space1) {
-            Text("Agent").font(.headline)
+            Text("Agent").font(.rafu(.headline))
             RafuSegmentedPicker(items: AgentProfileKind.allCases, selection: $kind) {
                 $0.displayName
             }
@@ -92,7 +92,7 @@ struct AgentProfileCreateSheet: View {
             .accessibilityLabel("Agent")
             if model.installed[kind] == false {
                 Text("Not installed")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
             }
         }
@@ -100,7 +100,7 @@ struct AgentProfileCreateSheet: View {
 
     private var nameStep: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space1) {
-            Text("Name and icon").font(.headline)
+            Text("Name and icon").font(.rafu(.headline))
             HStack(spacing: RafuMetrics.space2) {
                 Button {
                     isPickingIcon = true
@@ -121,18 +121,18 @@ struct AgentProfileCreateSheet: View {
             }
             if let nameProblem {
                 Text(nameProblem)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.error)
             }
             Text("The icon always shows with the name. Colour is a second mark only.")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
         }
     }
 
     private var folderStep: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space1) {
-            Text("Folder").font(.headline)
+            Text("Folder").font(.rafu(.headline))
             Picker("Folder", selection: $folderMode) {
                 Text("Make a new folder").tag(FolderMode.makeNew)
                 Text("Use an existing folder").tag(FolderMode.existing)
@@ -143,18 +143,18 @@ struct AgentProfileCreateSheet: View {
             case .makeNew:
                 TextField("New folder", text: newFolderBinding)
                     .textFieldStyle(.roundedBorder)
-                    .font(.body.monospaced())
+                    .font(.rafu(.body).monospaced())
                 Text(
                     "Rafu makes one empty folder. It copies no settings, no skills and no sign-in."
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
             case .existing:
                 existingFolderPicker
             }
             if let folderNote {
                 Text(folderNote)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.info)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -187,7 +187,7 @@ struct AgentProfileCreateSheet: View {
                         ? "No folder selected"
                         : AgentProfileSignIn.abbreviated(existingFolder, home: model.home)
                 )
-                .font(.callout.monospaced())
+                .font(.rafu(.callout).monospaced())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -195,14 +195,14 @@ struct AgentProfileCreateSheet: View {
                 Button("Choose…", action: chooseFolder)
             }
             Text("Rafu changes nothing in this folder.")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
         }
     }
 
     private var signInStep: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space1) {
-            Text("How you sign in (optional)").font(.headline)
+            Text("How you sign in (optional)").font(.rafu(.headline))
             Picker("How you sign in", selection: $signIn) {
                 ForEach(AgentProfileSignIn.choices(for: kind), id: \.self) { choice in
                     Text(AgentProfileSignIn.title(of: choice)).tag(Optional(choice))
@@ -216,7 +216,7 @@ struct AgentProfileCreateSheet: View {
                 Text(
                     "A gateway profile needs settings from your company. Use the folder that your company script made (Use an existing folder), then sign in."
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             case .apiKey?:
@@ -224,10 +224,10 @@ struct AgentProfileCreateSheet: View {
                     Text(
                         "Rafu does not start this sign-in and has no field for a key. Run this command in your own terminal:"
                     )
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                     Text(AgentProfileSignIn.apiKeyCommand(folder: chosenFolder, home: model.home))
-                        .font(.caption.monospaced())
+                        .font(.rafu(.caption).monospaced())
                         .textSelection(.enabled)
                 }
                 .fixedSize(horizontal: false, vertical: true)

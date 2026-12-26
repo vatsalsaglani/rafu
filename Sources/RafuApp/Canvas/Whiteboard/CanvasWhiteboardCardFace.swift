@@ -213,7 +213,7 @@ struct CanvasShapeFace: View {
                 .padding(inset)
             } else if let label = shape.label, !label.isEmpty {
                 Text(label)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.rafu(15, weight: .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                     .multilineTextAlignment(.center)
                     .padding(inset)
@@ -368,7 +368,7 @@ struct CanvasTextFace: View {
                         Text(text.text)
                     }
                 }
-                .font(.system(size: size, weight: text.size == .heading ? .semibold : .regular))
+                .font(.rafu(size, weight: text.size == .heading ? .semibold : .regular))
                 .foregroundStyle(ink)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(8)

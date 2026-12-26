@@ -26,7 +26,7 @@ private func mermaidDiagramCard<Content: View>(
 ) -> some View {
     VStack(alignment: .leading, spacing: 12) {
         Label("Native Mermaid preview", systemImage: "point.3.connected.trianglepath.dotted")
-            .font(.caption.weight(.semibold))
+            .font(.rafu(.caption).weight(.semibold))
             .foregroundStyle(Color(rafuHex: theme.ui.accent))
             .help("Rendered natively from a bounded Mermaid subset — not mermaid.js")
         content()
@@ -135,10 +135,10 @@ struct MermaidUnsupportedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(noticeText)
-                .font(.caption.weight(.semibold))
+                .font(.rafu(.caption).weight(.semibold))
                 .foregroundStyle(Color(rafuHex: theme.ui.warning ?? theme.ui.textSecondary))
             Text(raw)
-                .font(.system(.callout, design: .monospaced))
+                .font(.rafu(.callout, design: .monospaced))
                 .foregroundStyle(Color(rafuHex: theme.ui.textPrimary))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)

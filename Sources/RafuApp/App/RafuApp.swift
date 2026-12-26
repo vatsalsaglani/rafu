@@ -43,6 +43,7 @@ struct RafuApplication: App {
         // command is the one menu path.
         Window("Workspaces", id: WorkspacesWindow.id) {
             WorkspacesWindowView()
+                .rafuTypeScope()
                 .rafuMotionScope()
         }
         .defaultSize(width: 560, height: 480)
@@ -54,6 +55,7 @@ struct RafuApplication: App {
         // Window-menu item is removed so the Meetings menu is the one path.
         Window("Meetings", id: MeetingsWindowRoot.windowID) {
             MeetingsWindowRoot()
+                .rafuTypeScope()
                 .rafuMotionScope()
         }
         .defaultSize(width: 1180, height: 760)
@@ -64,6 +66,7 @@ struct RafuApplication: App {
 
         Settings {
             RafuSettingsView()
+                .rafuTypeScope()
                 .rafuMotionScope()
         }
         .defaultSize(

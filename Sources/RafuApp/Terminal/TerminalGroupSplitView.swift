@@ -60,16 +60,24 @@ struct TerminalGroupSplitView<First: View, Second: View>: NSViewRepresentable {
         splitView.addArrangedSubview(context.coordinator.firstHost)
         splitView.addArrangedSubview(context.coordinator.secondHost)
         configure(splitView, coordinator: context.coordinator)
-        context.coordinator.firstHost.rootView = AnyView(first())
-        context.coordinator.secondHost.rootView = AnyView(second())
+        context.coordinator.firstHost.rootView = hosted(first(), in: context)
+        context.coordinator.secondHost.rootView = hosted(second(), in: context)
         return splitView
     }
 
     func updateNSView(_ nsView: TerminalGroupNSSplitView, context: Context) {
         configure(nsView, coordinator: context.coordinator)
-        context.coordinator.firstHost.rootView = AnyView(first())
-        context.coordinator.secondHost.rootView = AnyView(second())
+        context.coordinator.firstHost.rootView = hosted(first(), in: context)
+        context.coordinator.secondHost.rootView = hosted(second(), in: context)
         nsView.applySavedFraction(TerminalGroupSplitPresentation.normalizedFraction(fraction))
+    }
+
+    /// A hosting view does not get the environment of its parent. The panes get
+    /// their theme as a value; the text size and the density go here.
+    private func hosted(_ pane: some View, in context: Context) -> AnyView {
+        AnyView(
+            pane.rafuTypeScope(context.environment.rafuTypeScale)
+                .environment(\.rafuDensity, context.environment.rafuDensity))
     }
 
     static func dismantleNSView(_ nsView: TerminalGroupNSSplitView, coordinator: Coordinator) {

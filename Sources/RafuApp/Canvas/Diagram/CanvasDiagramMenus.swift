@@ -160,6 +160,7 @@ enum CanvasDiagramPanels {
             )
             .rafuPopupSurface(.floating)
             .rafuTheme(RafuThemeCatalog.resolvedForCurrentAppearance())
+            .rafuTypeScope()
             .rafuMotionScope())
         if let parent = NSApp.mainWindow ?? NSApp.keyWindow {
             let frame = parent.frame

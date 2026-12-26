@@ -31,10 +31,6 @@ nonisolated enum WorkbenchTextHeightPolicy {
         min(max(scaledHeight, RafuMetrics.tabBarHeight), 34)
     }
 
-    static func minimumHeight(base: CGFloat, scaledHeight: CGFloat) -> CGFloat {
-        max(base, scaledHeight)
-    }
-
     static func attachedTabCloseTarget(for scaledSize: CGFloat) -> CGFloat {
         min(max(scaledSize, 22), 28)
     }
@@ -486,7 +482,7 @@ struct AttachedWorkbenchTab<Content: View>: View {
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-    @ScaledMetric(relativeTo: .body) private var scaledHeight = RafuMetrics.tabBarHeight
+    @RafuRowHeight(.tab) private var rowHeight
     /// Hover wash for an unselected (unfilled) tab. Owned here so every tab
     /// kind gets the same feedback without its own background layer.
     @State private var isHovering = false
@@ -513,8 +509,8 @@ struct AttachedWorkbenchTab<Content: View>: View {
             // marks the selected tab. An explicit font inside a tab (a pane
             // count, a bell) still wins.
             .font(
-                .system(
-                    size: RafuMetrics.tabLabelFontSize,
+                .rafu(
+                    RafuMetrics.tabLabelFontSize,
                     weight: isSelected ? .semibold : .medium
                 )
             )
@@ -525,7 +521,7 @@ struct AttachedWorkbenchTab<Content: View>: View {
             .frame(
                 minWidth: usesDocumentWidth ? 96 : nil,
                 maxWidth: usesDocumentWidth ? 220 : nil,
-                minHeight: WorkbenchTextHeightPolicy.attachedTabHeight(for: scaledHeight)
+                minHeight: WorkbenchTextHeightPolicy.attachedTabHeight(for: rowHeight)
             )
             .background {
                 RoundedRectangle(cornerRadius: RafuMetrics.radiusWorkbenchTab, style: .continuous)
@@ -647,7 +643,7 @@ struct AttachedWorkbenchTabCloseButton: View {
         Button(action: action) {
             ZStack {
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary)
                     .opacity(presentation == .close ? 1 : 0)
                 Circle()
@@ -785,27 +781,27 @@ struct TabHoverPreviewCard: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: RafuMetrics.space2) {
                 Text(content.title)
-                    .font(.callout.weight(.semibold))
+                    .font(.rafu(.callout).weight(.semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                 if let statusWord = content.statusWord {
                     Spacer(minLength: RafuMetrics.space2)
                     Text(statusWord)
-                        .font(.caption.weight(.medium))
+                        .font(.rafu(.caption).weight(.medium))
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(1)
                 }
             }
             HStack(spacing: RafuMetrics.space2) {
                 Text(content.subtitle)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let elapsedLabel = content.elapsedLabel {
                     Spacer(minLength: RafuMetrics.space2)
                     Text(elapsedLabel)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(theme.palette.textMuted)
                         .lineLimit(1)
                 }
@@ -1150,8 +1146,7 @@ struct RafuUtilityPanelHeader<Context: View, Actions: View>: View {
     @ViewBuilder let actions: Actions
 
     @Environment(\.rafuTheme) private var theme
-    @ScaledMetric(relativeTo: .body) private var scaledMinimumHeight =
-        RafuMetrics.navigatorHeaderRowHeight
+    @RafuRowHeight(.panelHeader) private var rowHeight
 
     init(
         title: String,
@@ -1166,13 +1161,9 @@ struct RafuUtilityPanelHeader<Context: View, Actions: View>: View {
     }
 
     var body: some View {
-        let rowHeight = WorkbenchTextHeightPolicy.minimumHeight(
-            base: RafuMetrics.navigatorHeaderRowHeight,
-            scaledHeight: scaledMinimumHeight
-        )
         HStack(spacing: RafuMetrics.space1) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.rafu(13, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -1219,7 +1210,7 @@ struct RafuPanelHeaderCount: View {
 
     var body: some View {
         Text("\(count)")
-            .font(.system(size: 12).monospacedDigit())
+            .font(.rafu(12).monospacedDigit())
             .foregroundStyle(theme.palette.textMuted)
             .lineLimit(1)
             .fixedSize()
@@ -1270,12 +1261,12 @@ struct RafuSidebarSectionHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.rafu(11, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
                 .lineLimit(1)
             if let count {
                 Text("\(count)")
-                    .font(.system(size: 11).monospacedDigit())
+                    .font(.rafu(11).monospacedDigit())
                     .foregroundStyle(theme.palette.textMuted)
             }
             Spacer(minLength: 0)
@@ -1321,15 +1312,15 @@ struct RafuPanelEmptyState<Action: View>: View {
     var body: some View {
         VStack(spacing: compact ? RafuMetrics.space2 : RafuMetrics.space3) {
             RafuGlyphImage(icon)
-                .font(.system(size: compact ? compactIconSize : iconSize, weight: .medium))
+                .font(.rafu(compact ? compactIconSize : iconSize, weight: .medium))
                 .foregroundStyle(compact ? theme.palette.textMuted : theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(title)
-                .font(compact ? .system(size: 13, weight: .semibold) : .title3.weight(.semibold))
+                .font(compact ? .rafu(13, weight: .semibold) : .rafu(.title3).weight(.semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .multilineTextAlignment(.center)
             Text(message)
-                .font(compact ? .system(size: 12) : .callout)
+                .font(compact ? .rafu(12) : .rafu(.callout))
                 .foregroundStyle(theme.palette.textSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: compact ? 220 : 280)
@@ -1353,6 +1344,7 @@ extension RafuPanelEmptyState where Action == EmptyView {
 /// Minimum-height row for custom settings sections. Multi-line content grows
 /// naturally because the height is a floor rather than an exact frame.
 struct RafuSettingsRow<Content: View>: View {
+    @RafuRowHeight(.settings) private var rowHeight
     @ViewBuilder let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -1363,7 +1355,7 @@ struct RafuSettingsRow<Content: View>: View {
         content
             .frame(
                 maxWidth: .infinity,
-                minHeight: RafuMetrics.settingsRowMinHeight,
+                minHeight: rowHeight,
                 alignment: .leading
             )
             .accessibilityElement(children: .contain)
@@ -1392,12 +1384,12 @@ struct RafuSettingsSection<Header: View, Content: View, Footer: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             header
-                .font(.headline)
+                .font(.rafu(.headline))
                 .foregroundStyle(theme.palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             content
             footer
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

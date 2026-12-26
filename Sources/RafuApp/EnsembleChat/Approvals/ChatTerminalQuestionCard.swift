@@ -31,21 +31,21 @@ struct ChatTerminalQuestionCard: View {
             HStack(spacing: RafuMetrics.space2) {
                 ChatAgentMark(cli: question.cli, size: 15)
                 Text("\(question.agentName) waits for your approval in its terminal.")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let step = question.step {
                 // Outside text: never as Markdown.
                 Text(verbatim: "\(ChatToolName.shown(step.toolName)) \(step.summary)")
-                    .font(.system(size: 11.5, design: .monospaced))
+                    .font(.rafu(11.5, design: .monospaced))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(3)
                     .textSelection(.enabled)
             }
             HStack(spacing: RafuMetrics.space2) {
                 Text("Rafu does not have the question, so you answer it there.")
-                    .font(.system(size: 11.5))
+                    .font(.rafu(11.5))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)

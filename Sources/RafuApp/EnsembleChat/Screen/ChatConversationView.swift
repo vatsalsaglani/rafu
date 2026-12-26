@@ -219,7 +219,7 @@ private struct ChatNewestOnlyLine: View {
 
     var body: some View {
         Text("This chat shows the newest \(count) items.")
-            .font(.system(size: 12))
+            .font(.rafu(12))
             .foregroundStyle(theme.palette.textMuted)
             .frame(maxWidth: .infinity)
             .padding(.vertical, RafuMetrics.space3)
@@ -236,7 +236,7 @@ private struct ChatWorkingLine: View {
             AgentActivityGlyph(status: .working, tint: style.statusMark(.working))
             Text("\(name) is working…")
         }
-        .font(.system(size: 12.5))
+        .font(.rafu(12.5))
         .foregroundStyle(theme.palette.textSecondary)
         .padding(.top, RafuMetrics.space3)
         .accessibilityElement(children: .combine)

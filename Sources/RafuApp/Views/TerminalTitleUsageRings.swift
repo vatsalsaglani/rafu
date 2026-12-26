@@ -182,6 +182,6 @@ struct TerminalTitleUsageRings: View {
             Text("\(TerminalTitleRingsLayout.whole(percent))%")
                 .foregroundStyle(ink.secondary)
         }
-        .font(.caption2.monospacedDigit())
+        .font(.rafu(.caption2).monospacedDigit())
     }
 }

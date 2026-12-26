@@ -58,7 +58,7 @@ struct RafuDocCodeView: View {
                 .rafuMarkdownStyling()
             if shown.isCut {
                 Text("Showing the first 64 KiB.")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
             }
         }

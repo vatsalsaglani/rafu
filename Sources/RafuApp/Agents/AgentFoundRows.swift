@@ -45,7 +45,7 @@ struct AgentFoundFolderRow: View {
                 .frame(width: 18, height: 18)
                 .accessibilityHidden(true)
             Text("~/\(candidate.folderName)")
-                .font(.callout.monospaced())
+                .font(.rafu(.callout).monospaced())
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: RafuMetrics.space1)
@@ -75,12 +75,12 @@ struct AgentLauncherScriptRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.callout.monospaced())
+                    .font(.rafu(.callout).monospaced())
                     .lineLimit(1)
                     .truncationMode(.middle)
                 ForEach(notes, id: \.self) { note in
                     Text(note)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(theme.palette.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -88,7 +88,7 @@ struct AgentLauncherScriptRow: View {
             Spacer(minLength: RafuMetrics.space1)
             if isAdded {
                 Text("Added")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
             } else {
                 Button("Add as Profile…", action: add)

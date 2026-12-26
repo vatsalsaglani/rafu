@@ -150,7 +150,7 @@ struct MeetingsWelcomeCardSlot: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if let reason = MeetingsAvailability.current.unavailableReason {
                         Text(reason)
-                            .font(.caption)
+                            .font(.rafu(.caption))
                             .foregroundStyle(theme.palette.textMuted)
                     } else {
                         Button("Open Meetings", systemImage: "waveform.and.person.filled") {

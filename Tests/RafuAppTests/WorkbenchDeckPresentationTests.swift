@@ -204,8 +204,9 @@ struct WorkbenchDeckPresentationTests {
         #expect(source.contains(".rafuFrameSurface(.sidebar)"))
         #expect(source.contains(".listStyle(.plain)"))
         #expect(
-            source.contains(".environment(\\.defaultMinListRowHeight, FileTreeMetrics.rowHeight)"))
-        #expect(FileTreeMetrics.rowHeight == 26)
+            source.contains(".environment(\\.defaultMinListRowHeight, rowHeight)"))
+        #expect(source.contains("@RafuRowHeight(.fileTree) private var rowHeight"))
+        #expect(RafuDensity.compact.height(.fileTree, scale: 1) == 26)
         #expect(source.contains("ForEach(session.loadedChildren[\"\"] ?? [], id: \\.id)"))
         #expect(source.contains(".dropDestination(for: URL.self)"))
         #expect(source.contains(".onCopyCommand"))

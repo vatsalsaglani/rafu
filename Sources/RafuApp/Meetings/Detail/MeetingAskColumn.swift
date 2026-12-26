@@ -52,16 +52,16 @@ struct MeetingAskEmptyState: View {
     var body: some View {
         VStack(spacing: RafuMetrics.space3) {
             Image(systemName: "bubble.left.and.text.bubble.right")
-                .font(.system(size: 22))
+                .font(.rafu(22))
                 .foregroundStyle(theme.palette.textMuted)
                 .accessibilityHidden(true)
             VStack(spacing: RafuMetrics.space1) {
                 Text("Ask about this meeting")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.rafu(14, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Text("Each answer points to the lines it comes from.")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -95,12 +95,12 @@ private struct MeetingAskStarterRow: View {
         Button(action: action) {
             HStack(spacing: RafuMetrics.space2) {
                 Text(suggestion.title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: RafuMetrics.space2)
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.rafu(10, weight: .semibold))
                     .foregroundStyle(
                         isHovering ? theme.palette.accent : theme.palette.textMuted
                     )
@@ -231,7 +231,7 @@ private struct MeetingPendingRun: View {
                     HStack(spacing: RafuMetrics.space2) {
                         MeetingAgentMark()
                         Text(MeetingDetailPresentation.runningText(cli: pending.cli))
-                            .font(.system(size: 12))
+                            .font(.rafu(12))
                             .foregroundStyle(theme.palette.textSecondary)
                         MeetingWorkingDots()
                     }
@@ -250,7 +250,7 @@ private struct MeetingPendingRun: View {
             MeetingAskErrorRow(message: message) { model.retryFailedQuestion() }
         case .busy:
             Label(MeetingAgentError.busy.message, systemImage: "hourglass")
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
         case .idle, .running:
             EmptyView()
@@ -266,7 +266,7 @@ struct MeetingQuestionBubble: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13))
+            .font(.rafu(13))
             .foregroundStyle(theme.palette.textPrimary)
             .textSelection(.enabled)
             .padding(.horizontal, RafuMetrics.space3)
@@ -293,7 +293,7 @@ struct MeetingAgentMark: View {
 
     var body: some View {
         Image(systemName: "sparkles")
-            .font(.system(size: 9, weight: .semibold))
+            .font(.rafu(9, weight: .semibold))
             .foregroundStyle(theme.palette.textSecondary)
             .frame(width: 18, height: 18)
             .background(Circle().fill(theme.palette.chipBackground))
@@ -318,7 +318,7 @@ struct MeetingAnswerView: View {
             HStack(spacing: RafuMetrics.space2) {
                 MeetingAgentMark()
                 Text(meta)
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .font(.rafu(11, weight: .medium).monospacedDigit())
                     .foregroundStyle(theme.palette.textSecondary)
             }
             MeetingAnswerMarkdown(markdown: markdown, onCite: onCite)
@@ -379,7 +379,7 @@ private struct MeetingCitationChipButton: View {
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
             }
-            .font(.system(size: 11, weight: .medium))
+            .font(.rafu(11, weight: .medium))
             .padding(.horizontal, RafuMetrics.space2)
             .padding(.vertical, 3)
             .background(
@@ -418,7 +418,7 @@ private struct MeetingStaleDivider: View {
         HStack(spacing: RafuMetrics.space2) {
             Rectangle().fill(theme.palette.borderSubtle).frame(height: 1)
             Text(MeetingDetailPresentation.staleDividerText)
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .foregroundStyle(theme.palette.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.center)
@@ -449,7 +449,7 @@ private struct MeetingAskErrorRow: View {
                 .buttonStyle(RafuSecondaryButtonStyle(compact: true))
                 .help("Put the question back in the field")
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .accessibilityElement(children: .contain)
     }
 }
@@ -474,13 +474,13 @@ struct MeetingAskComposer: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             if model.hasRunner, model.hasNoReadyAgent {
                 Text(MeetingDetailPresentation.noAgentText)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             TextField("Ask about this meeting", text: $model.draft, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.rafu(13))
                 .lineLimit(1...6)
                 .focused($fieldFocused)
                 .disabled(!model.canAsk)
@@ -560,7 +560,7 @@ private struct MeetingRoundButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
+                .font(.rafu(11, weight: .bold))
                 .foregroundStyle(isEnabled ? theme.palette.onAccent : theme.palette.textMuted)
                 .frame(width: 24, height: 24)
                 .background(
@@ -602,10 +602,10 @@ struct MeetingAgentMenu: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.rafu(8, weight: .semibold))
                     .accessibilityHidden(true)
             }
-            .font(.system(size: 11))
+            .font(.rafu(11))
             .foregroundStyle(theme.palette.textSecondary)
             .frame(maxWidth: 130, alignment: .leading)
         }

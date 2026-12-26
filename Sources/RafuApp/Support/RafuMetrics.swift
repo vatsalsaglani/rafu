@@ -141,3 +141,46 @@ nonisolated enum RafuMetrics {
     /// device pixel is drawn at the layer level; 1pt is the SwiftUI stroke.
     static let hairline: CGFloat = 1
 }
+
+/// The space of rows. Compact is the spacing that Rafu always had.
+nonisolated enum RafuDensity: String, CaseIterable, Sendable {
+    case compact, comfortable
+
+    /// The rows whose height follows the density.
+    enum Row: CaseIterable, Sendable {
+        case fileTree, sourceControl, history, terminalPane, twoLine, commandPalette, panelHeader
+        case tab, settings
+
+        /// The sizes of the text lines in the row, from top to bottom.
+        fileprivate var lines: [CGFloat] {
+            switch self {
+            case .fileTree, .sourceControl, .panelHeader, .settings: [13]
+            case .history, .tab: [12.5]
+            case .terminalPane: [12]
+            case .twoLine: [13, 11]
+            case .commandPalette: [13, 10]
+            }
+        }
+    }
+
+    /// The lowest height of a row at the Standard text size.
+    func height(_ row: Row) -> CGFloat {
+        let isCompact = self == .compact
+        return switch row {
+        case .fileTree: isCompact ? 26 : 30
+        case .sourceControl: isCompact ? 24 : 28
+        case .history, .terminalPane: isCompact ? 22 : 26
+        case .twoLine: isCompact ? 40 : 46
+        case .commandPalette: isCompact ? 38 : 44
+        case .panelHeader: isCompact ? RafuMetrics.navigatorHeaderRowHeight : 28
+        case .tab: isCompact ? RafuMetrics.tabBarHeight : 32
+        case .settings: isCompact ? RafuMetrics.settingsRowMinHeight : 42
+        }
+    }
+
+    /// A row is never lower than its scaled text plus 4 pt.
+    func height(_ row: Row, scale: CGFloat) -> CGFloat {
+        let text = row.lines.reduce(0) { $0 + RafuFont.lineHeight($1, scale: scale) }
+        return max(height(row), text + 4)
+    }
+}

@@ -41,7 +41,7 @@ struct ChatAgentRequestCard: View {
                     Text("This agent waits for an answer in its terminal.")
                     Button("Open terminal", action: openTerminal)
                 }
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .padding(RafuMetrics.space2)
             }
         }
@@ -69,7 +69,7 @@ struct ChatDeliverProblemLine: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(theme.palette.warning)
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .foregroundStyle(theme.palette.textPrimary)
         .padding(.horizontal, RafuMetrics.space2)
         .padding(.bottom, RafuMetrics.space2)

@@ -47,7 +47,7 @@ struct CanvasAssetImportConsentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(request.title)
-                .font(.headline)
+                .font(.rafu(.headline))
                 .fixedSize(horizontal: false, vertical: true)
             Text(
                 request.imageCount == 1

@@ -360,7 +360,7 @@ struct CanvasAddPopover: View {
             if !chips.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Shells")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.rafu(11, weight: .semibold))
                         .foregroundStyle(theme.palette.textSecondary)
                         .accessibilityAddTraits(.isHeader)
                     LazyVGrid(
@@ -377,7 +377,7 @@ struct CanvasAddPopover: View {
             }
             if entries.isEmpty {
                 Text("No matching card type")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 64)
             }
@@ -411,7 +411,7 @@ struct CanvasAddPopover: View {
             shown * CanvasAddPaletteAgentRow.height + max(shown - 1, 0) * Self.agentRowSpacing
         return VStack(alignment: .leading, spacing: 6) {
             Text("Agents")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.rafu(11, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             ScrollViewReader { proxy in
@@ -482,14 +482,14 @@ struct CanvasAddPopover: View {
         } label: {
             VStack(spacing: 6) {
                 Image(systemName: symbol(of: entry))
-                    .font(.system(size: 18, weight: .regular))
+                    .font(.rafu(18, weight: .regular))
                     .foregroundStyle(
                         isHighlighted ? theme.palette.textPrimary : theme.palette.textSecondary
                     )
                     .frame(height: 22)
                     .accessibilityHidden(true)
                 Text(title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -546,11 +546,11 @@ struct CanvasAddPopover: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "apple.terminal")
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textSecondary)
                     .accessibilityHidden(true)
                 Text(shellName(of: entry))
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -559,7 +559,7 @@ struct CanvasAddPopover: View {
                     // The marker is its own text, so a narrow chip never cuts
                     // the shell name in the middle to make room for it.
                     Text("default")
-                        .font(.system(size: 10))
+                        .font(.rafu(10))
                         .foregroundStyle(theme.palette.textMuted)
                         .lineLimit(1)
                         .accessibilityHidden(true)
@@ -567,7 +567,7 @@ struct CanvasAddPopover: View {
                 Spacer(minLength: 4)
                 if let hint = shortcutHint(of: entry) {
                     Text(hint)
-                        .font(.system(size: 10))
+                        .font(.rafu(10))
                         .foregroundStyle(theme.palette.textMuted)
                         .accessibilityHidden(true)
                 }

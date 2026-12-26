@@ -30,7 +30,7 @@ struct CanvasSelectHintView: View {
         ZStack {
             if interaction.showsSelectHint {
                 Text(CanvasSelectHint.text)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary)
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .rafuDeckFill(theme.palette.elevatedBackground, .boardCard, in: Capsule())

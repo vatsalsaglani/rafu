@@ -13,7 +13,7 @@ struct PermissionStatusBadge: View {
                 .foregroundStyle(iconColor)
                 .accessibilityHidden(true)
             Text(presentation.word)
-                .font(.callout.weight(.medium))
+                .font(.rafu(.callout).weight(.medium))
                 .foregroundStyle(textColor)
         }
         .accessibilityElement(children: .combine)
@@ -90,7 +90,7 @@ struct PermissionsSettingsSection: View {
                 Text(
                     "Screen Recording takes effect after you restart Rafu. Restarting stops all terminals and agents in Rafu."
                 )
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -170,13 +170,13 @@ private struct ManagedPermissionRow: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
                 Text(permission.title)
-                    .font(.body.weight(.medium))
+                    .font(.rafu(.body).weight(.medium))
                 Spacer(minLength: RafuMetrics.space2)
                 PermissionStatusBadge(presentation: presentation)
             }
 
             Text(permission.purposeText)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -185,7 +185,7 @@ private struct ManagedPermissionRow: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(PermissionGuidePolicy.terminalRiskNotice)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -195,14 +195,14 @@ private struct ManagedPermissionRow: View {
                 Text(
                     "Select \(store.appName) in the list and click the minus button. Then drag the icon from the guide into the list."
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
 
             if permission.requiresRestartAfterGrant {
                 Text(PermissionGuidePolicy.screenRecordingRestartNote)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -250,14 +250,14 @@ private struct AutomationPermissionRow: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
                 Text("Automation")
-                    .font(.body.weight(.medium))
+                    .font(.rafu(.body).weight(.medium))
                 Spacer(minLength: RafuMetrics.space2)
                 PermissionStatusBadge(
                     presentation: PermissionGuidePolicy.managedInSystemSettingsPresentation)
             }
 
             Text(PermissionGuidePolicy.automationDescription)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -279,13 +279,13 @@ private struct MicrophonePermissionRow: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
                 Text("Microphone")
-                    .font(.body.weight(.medium))
+                    .font(.rafu(.body).weight(.medium))
                 Spacer(minLength: RafuMetrics.space2)
                 PermissionStatusBadge(presentation: presentation)
             }
 
             Text(PermissionGuidePolicy.microphoneDescription)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -324,14 +324,14 @@ private struct SystemAudioPermissionRow: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
                 Text("System Audio")
-                    .font(.body.weight(.medium))
+                    .font(.rafu(.body).weight(.medium))
                 Spacer(minLength: RafuMetrics.space2)
                 PermissionStatusBadge(
                     presentation: PermissionGuidePolicy.managedInSystemSettingsPresentation)
             }
 
             Text(PermissionGuidePolicy.systemAudioDescription)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -360,7 +360,7 @@ private struct PermissionInlineNotice: View {
                 .foregroundStyle(notice.isError ? .orange : .secondary)
                 .accessibilityHidden(true)
             Text(notice.message)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

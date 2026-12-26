@@ -1085,7 +1085,7 @@ final class RafuTextView: NSTextView {
         ) { [weak self] in
             self?.goToDeclarationFromHover(at: offset)
         }
-        let hostingController = NSHostingController(rootView: tooltip)
+        let hostingController = NSHostingController(rootView: tooltip.rafuTypeScope())
         // Track the SwiftUI view's ideal size so the popover sizes itself to
         // content (small for a short signature, capped by the tooltip's own
         // scroll-when-long layout for a long one) instead of inflating to

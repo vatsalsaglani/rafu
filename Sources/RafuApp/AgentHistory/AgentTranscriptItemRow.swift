@@ -67,7 +67,7 @@ private struct AgentTranscriptMessageRow: View {
             AgentTranscriptMessageBody(text: item.text)
             if item.isTruncated {
                 Text("This message is shortened.")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textMuted)
             }
         }
@@ -96,7 +96,7 @@ private struct AgentTranscriptMessageBody: View {
     var body: some View {
         if text.utf8.count > markdownByteLimit {
             Text(text)
-                .font(.body.monospaced())
+                .font(.rafu(.body).monospaced())
                 .foregroundStyle(theme.palette.textPrimary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,21 +119,21 @@ private struct AgentTranscriptRoleHeader: View {
         HStack(spacing: 6) {
             if item.role == .user {
                 Image(systemName: "person.crop.circle")
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .foregroundStyle(theme.palette.textSecondary)
                     .accessibilityHidden(true)
                 Text("You")
-                    .font(.caption.weight(.semibold))
+                    .font(.rafu(.caption).weight(.semibold))
                     .foregroundStyle(theme.palette.textPrimary)
             } else {
                 AgentIconView(cli: provider.cli, size: 13)
                 Text(provider.displayName)
-                    .font(.caption.weight(.semibold))
+                    .font(.rafu(.caption).weight(.semibold))
                     .foregroundStyle(theme.palette.textPrimary)
             }
             if let timestamp = item.timestamp {
                 Text(timestamp, format: .dateTime.hour().minute())
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textMuted)
             }
             Spacer(minLength: 4)
@@ -167,7 +167,7 @@ private struct AgentTranscriptCommandRow: View {
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(item.text)
-                .font(.callout.monospaced())
+                .font(.rafu(.callout).monospaced())
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(3)
                 .textSelection(.enabled)
@@ -201,23 +201,23 @@ private struct AgentTranscriptToolRow: View {
             Button(action: toggle) {
                 HStack(spacing: 6) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.rafu(9, weight: .semibold))
                         .frame(width: 10)
                         .foregroundStyle(theme.palette.textMuted)
                     Image(systemName: symbol)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(
                             item.isError ? theme.palette.error : theme.palette.textSecondary)
                     Text(isCall ? name : "\(name) result")
-                        .font(.caption.weight(.semibold))
+                        .font(.rafu(.caption).weight(.semibold))
                         .foregroundStyle(theme.palette.textSecondary)
                     if item.isError {
                         Text("Error")
-                            .font(.caption.weight(.semibold))
+                            .font(.rafu(.caption).weight(.semibold))
                             .foregroundStyle(theme.palette.error)
                     }
                     Text(item.text)
-                        .font(.caption.monospaced())
+                        .font(.rafu(.caption).monospaced())
                         .foregroundStyle(theme.palette.textMuted)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -233,7 +233,7 @@ private struct AgentTranscriptToolRow: View {
             if isExpanded, let detail = item.detail, !detail.isEmpty {
                 ScrollView(.horizontal) {
                     Text(detail)
-                        .font(.caption.monospaced())
+                        .font(.rafu(.caption).monospaced())
                         .foregroundStyle(theme.palette.textPrimary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -267,11 +267,11 @@ private struct AgentTranscriptThinkingRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: "brain")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textMuted)
                 .accessibilityHidden(true)
             Text(item.text)
-                .font(.callout.italic())
+                .font(.rafu(.callout).italic())
                 .foregroundStyle(theme.palette.textSecondary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)

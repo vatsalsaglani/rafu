@@ -190,7 +190,7 @@ private struct ChatAttachmentStatus: View {
 
     var body: some View {
         if model.addingCount > 0 {
-            Text("Adding…").font(.system(size: 12)).foregroundStyle(theme.palette.textMuted)
+            Text("Adding…").font(.rafu(12)).foregroundStyle(theme.palette.textMuted)
         }
         if let notice = model.attachmentNotice { line(notice, tone: .warning) }
         if let sizeProblem { line(sizeProblem, tone: .error) }
@@ -205,7 +205,7 @@ private struct ChatAttachmentStatus: View {
                 .foregroundStyle(theme.palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
     }
 }
 
@@ -216,7 +216,7 @@ private struct ChatDropHint: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: RafuMetrics.radiusPanel, style: .continuous)
         Label("Drop to attach", systemImage: "paperclip")
-            .font(.system(size: 13, weight: .medium))
+            .font(.rafu(13, weight: .medium))
             .foregroundStyle(theme.palette.textPrimary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(shape.fill(theme.palette.elevatedBackground))
@@ -256,7 +256,7 @@ private struct ChatRouteLine: View {
                 }
             }
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .foregroundStyle(theme.palette.textMuted)
         .accessibilityElement(children: .contain)
     }
@@ -329,7 +329,7 @@ private struct ChatMentionList: View {
                 .accessibilityAddTraits(agent.id == markedID ? .isSelected : [])
             }
         }
-        .font(.system(size: 12.5))
+        .font(.rafu(12.5))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Agents to name")
     }
@@ -345,7 +345,7 @@ private struct ChatSendButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "arrow.up")
-                .font(.system(size: 12, weight: .bold))
+                .font(.rafu(12, weight: .bold))
                 .foregroundStyle(isEnabled ? theme.palette.onAccent : theme.palette.textMuted)
                 .frame(width: 26, height: 26)
                 .background(
@@ -386,7 +386,7 @@ private struct ChatSendResultLine: View {
                     .accessibilityLabel("Start \(agent.name)")
                 }
             }
-            .font(.system(size: 12))
+            .font(.rafu(12))
             .foregroundStyle(theme.palette.textPrimary)
         } else if let agent = agents.first(where: {
             $0.id == model.startedCardID || $0.id == model.sentElsewhere
@@ -405,7 +405,7 @@ private struct ChatSendResultLine: View {
                         .help("Open the chat with \(agent.name)")
                 }
             }
-            .font(.system(size: 12))
+            .font(.rafu(12))
             .foregroundStyle(theme.palette.textSecondary)
         }
     }

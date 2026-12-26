@@ -59,7 +59,7 @@ private struct AgentHistoryFolderRow: View {
         LabeledContent(title) {
             HStack(spacing: RafuMetrics.space2) {
                 Text(displayPath)
-                    .font(.callout.monospaced())
+                    .font(.rafu(.callout).monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -71,7 +71,7 @@ private struct AgentHistoryFolderRow: View {
                     .controlSize(.small)
                 } else {
                     Text("Not found")
-                        .font(.callout)
+                        .font(.rafu(.callout))
                         .foregroundStyle(.secondary)
                 }
             }

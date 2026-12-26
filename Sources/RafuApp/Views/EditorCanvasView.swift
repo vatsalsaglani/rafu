@@ -824,7 +824,7 @@ private struct EditorTabShelf<Content: View>: View {
     @ViewBuilder let content: Content
 
     @Environment(\.rafuTheme) private var theme
-    @ScaledMetric(relativeTo: .body) private var scaledHeight = RafuMetrics.tabBarHeight
+    @RafuRowHeight(.tab) private var rowHeight
 
     init(showsBottomHairline: Bool = true, @ViewBuilder content: () -> Content) {
         self.showsBottomHairline = showsBottomHairline
@@ -832,7 +832,7 @@ private struct EditorTabShelf<Content: View>: View {
     }
 
     var body: some View {
-        let tabHeight = WorkbenchTextHeightPolicy.attachedTabHeight(for: scaledHeight)
+        let tabHeight = WorkbenchTextHeightPolicy.attachedTabHeight(for: rowHeight)
         content
             .padding(.vertical, RafuMetrics.tabShelfBreathingRoom)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -999,7 +999,7 @@ private struct EditorSplitPreviewOverlay: View {
                     .padding(5)
                     .overlay(alignment: .top) {
                         Text(label)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.rafu(11, weight: .semibold))
                             .foregroundStyle(theme.palette.onAccent)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Capsule().fill(theme.palette.accent))
@@ -1056,10 +1056,10 @@ private struct WorkspaceWelcomeView: View {
             VStack(spacing: 7) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("Rafu")
-                        .font(.system(size: 40, weight: .semibold, design: .serif))
+                        .font(.rafu(40, weight: .semibold, design: .serif))
                         .kerning(-0.4)
                         .foregroundStyle(theme.palette.textPrimary)
-                    Text("રફૂ").font(.system(size: 27, weight: .medium, design: .serif))
+                    Text("રફૂ").font(.rafu(27, weight: .medium, design: .serif))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
                 .overlay(alignment: .bottom) { DarnedUnderline().offset(y: 7) }
@@ -1095,7 +1095,7 @@ private struct WorkspaceWelcomeView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.rafu(13, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
             content()
         }
@@ -1131,7 +1131,7 @@ private struct WelcomeShortcutHints: View {
             RafuChip(text: keys)
                 .frame(width: 60, alignment: .center)
             Text(title)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textMuted)
         }
     }
@@ -1151,14 +1151,14 @@ private struct EmptyEditorView: View {
     var body: some View {
         VStack(spacing: 18) {
             Image(systemName: "doc.text.magnifyingglass")
-                .font(.system(size: 34, weight: .light))
+                .font(.rafu(34, weight: .light))
                 .foregroundStyle(theme.palette.textMuted)
             VStack(spacing: 5) {
                 Text("\(workspaceName) is open")
-                    .font(.title3.weight(.semibold))
+                    .font(.rafu(.title3).weight(.semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 Text("Click a file in the sidebar, or press ⌘⇧P for commands.")
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .foregroundStyle(theme.palette.textSecondary)
             }
         }
@@ -1198,6 +1198,7 @@ private struct EditorGroupTabBar: View {
     private static let trailingFadeWidth: CGFloat = 48
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.rafuWindowSurface) private var windowSurface
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var stripGeometry = TabStripGeometry()
@@ -1483,7 +1484,7 @@ private struct EditorGroupTabBar: View {
             .disabled(session.rootURL == nil)
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 13, weight: .medium))
+                .font(.rafu(13, weight: .medium), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 28, height: 28)
                 .contentShape(.rect)
@@ -1585,7 +1586,7 @@ private struct EditorGroupTabBar: View {
             }
         } label: {
             Image(systemName: "chevron.down")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.rafu(10, weight: .semibold), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 22, height: 22)
                 .contentShape(.rect)
@@ -1675,7 +1676,7 @@ private struct GitStandaloneBlameCanvas: View {
                     AttachedWorkbenchTab(isSelected: true, usesDocumentWidth: true) {
                         HStack(spacing: 6) {
                             Image(systemName: "person.text.rectangle")
-                                .font(.system(size: 11))
+                                .font(.rafu(11))
                                 .foregroundStyle(theme.palette.info)
                                 .accessibilityHidden(true)
                             Text("Blame • \(fileName)")
@@ -1719,11 +1720,11 @@ private struct GitStandaloneBlameCanvas: View {
         RafuCardHeaderRow {
             HStack(spacing: 8) {
                 Image(systemName: "person.text.rectangle")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .foregroundStyle(theme.palette.info)
                 RafuChip(text: fileName, foreground: theme.palette.textPrimary)
                 Text("Read-only line attribution")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
             }
@@ -1778,7 +1779,7 @@ private struct GitBlameTableHeader: View {
         alignment: Alignment = .leading
     ) -> some View {
         Text(title)
-            .font(.caption.weight(.semibold))
+            .font(.rafu(.caption).weight(.semibold))
             .foregroundStyle(theme.palette.textSecondary)
             .frame(width: width, alignment: alignment)
             .frame(
@@ -1800,10 +1801,10 @@ private struct GitBlameRow: View {
             cell("\(line.lineNumber)", width: 58, alignment: .trailing, monospaced: true)
             cell(line.author, width: 170)
             HStack(spacing: 4) {
-                Text(line.shortID).font(.caption.monospaced())
+                Text(line.shortID).font(.rafu(.caption).monospaced())
                 if line.isBoundary {
                     Text("Root")
-                        .font(.caption2.weight(.semibold))
+                        .font(.rafu(.caption2).weight(.semibold))
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
                         .background(theme.palette.selection, in: .capsule)
@@ -1814,7 +1815,7 @@ private struct GitBlameRow: View {
             .padding(.horizontal, 8)
             .overlay(alignment: .trailing) { Divider().overlay(theme.palette.borderSubtle) }
             Text(line.time, style: .relative)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 130, alignment: .leading)
                 .frame(maxHeight: .infinity, alignment: .leading)
@@ -1836,7 +1837,7 @@ private struct GitBlameRow: View {
         monospaced: Bool = false
     ) -> some View {
         Text(value)
-            .font(monospaced ? .caption.monospacedDigit() : .caption)
+            .font(monospaced ? .rafu(.caption).monospacedDigit() : .rafu(.caption))
             .foregroundStyle(theme.palette.textPrimary)
             .lineLimit(1)
             .frame(width: width, alignment: alignment)
@@ -1870,7 +1871,7 @@ private struct GitDiffTabItem: View {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.left.arrow.right")
-                        .font(.system(size: 11))
+                        .font(.rafu(11))
                         .foregroundStyle(theme.palette.info)
                         .accessibilityHidden(true)
                     Text(openDiff.title)
@@ -2060,7 +2061,7 @@ private struct EditorTerminalTabItem: View {
                             .accessibilityHidden(true)
                     } else {
                         Image(systemName: "terminal")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.rafu(13, weight: .medium))
                             .foregroundStyle(theme.palette.textSecondary)
                             .fixedSize()
                             .accessibilityHidden(true)
@@ -2139,7 +2140,7 @@ private struct EditorTerminalTabItem: View {
                         if let previewAgent {
                             AgentIconView(cli: previewAgent, size: 13)
                         } else {
-                            Image(systemName: "terminal").font(.system(size: 13, weight: .medium))
+                            Image(systemName: "terminal").font(.rafu(13, weight: .medium))
                         }
                     }, title: title)
             }
@@ -2286,12 +2287,12 @@ private struct EditorTerminalGroupTabItem: View {
                 if !isRenaming {
                     if snapshot.panes.count > 1 {
                         Text("\(snapshot.panes.count)")
-                            .font(.caption.weight(.semibold))
+                            .font(.rafu(.caption).weight(.semibold))
                             .accessibilityLabel("\(snapshot.panes.count) panes")
                     }
                     if attentionCount > 0 {
                         Image(systemName: "bell.fill")
-                            .font(.caption2)
+                            .font(.rafu(.caption2))
                             .accessibilityLabel(
                                 "\(attentionCount) \(attentionCount == 1 ? "pane needs" : "panes need") attention"
                             )
@@ -2496,12 +2497,12 @@ struct GuardBannerView: View {
     private var banner: some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.rafu(10, weight: .semibold))
                 .foregroundStyle(theme.palette.warning)
                 .padding(5)
                 .background(Circle().fill(theme.palette.chipBackground))
             Text(message)
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
             Spacer(minLength: 8)
@@ -2641,7 +2642,7 @@ private struct DocumentFindBar: View {
                         guard request > 0 else { return }
                         focusedField = .query
                     }
-                Text(matchSummary).font(.caption.monospacedDigit())
+                Text(matchSummary).font(.rafu(.caption).monospacedDigit())
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .frame(minWidth: 52, alignment: .leading)
@@ -2692,7 +2693,7 @@ private struct DocumentFindBar: View {
                 }
             }
             if let errorMessage = state.errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(theme.palette.error)
+                Text(errorMessage).font(.rafu(.caption)).foregroundStyle(theme.palette.error)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -2784,7 +2785,7 @@ private struct MarkdownModeControl: View {
         } label: {
             Text(MarkdownModePresentation.title(for: item))
                 .rafuNoWrapSegmentLabel()
-                .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                .font(.rafu(11.5, weight: isSelected ? .semibold : .regular))
                 .foregroundStyle(
                     isSelected ? theme.palette.textPrimary : theme.palette.textSecondary
                 )

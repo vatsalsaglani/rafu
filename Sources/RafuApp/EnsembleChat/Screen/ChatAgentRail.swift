@@ -118,7 +118,7 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
                 .overlay(alignment: .bottomLeading) {
                     if let number = style.number {
                         Text("\(number)")
-                            .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                            .font(.rafu(9, weight: .semibold).monospacedDigit())
                             .foregroundStyle(theme.palette.textSecondary)
                             .frame(width: 14, height: 14)
                             .background(Circle().fill(theme.palette.editorBackground))
@@ -185,9 +185,9 @@ private struct ChatRailSubagentCount: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         HStack(spacing: 1) {
-            Image(systemName: "person.2.fill").font(.system(size: 6))
+            Image(systemName: "person.2.fill").font(.rafu(6))
             Text(count > 99 ? "99+" : "\(count)")
-                .font(.system(size: 9, weight: .bold).monospacedDigit())
+                .font(.rafu(9, weight: .bold).monospacedDigit())
         }
         .foregroundStyle(theme.palette.textPrimary)
         .padding(.horizontal, 3)
@@ -206,7 +206,7 @@ private struct ChatRailCount: View {
 
     var body: some View {
         Text(count > 99 ? "99+" : "\(count)")
-            .font(.system(size: 9, weight: .bold).monospacedDigit())
+            .font(.rafu(9, weight: .bold).monospacedDigit())
             .foregroundStyle(theme.palette.editorBackground)
             .padding(.horizontal, 4)
             .frame(minWidth: 14, minHeight: 14)

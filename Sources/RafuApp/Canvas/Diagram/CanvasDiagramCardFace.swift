@@ -41,7 +41,7 @@ struct CanvasFrameFaceView: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.rafu(13, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, 14)
@@ -72,7 +72,7 @@ struct CanvasServiceIconFaceView: View {
             CanvasServiceIconImage(icon: icon, library: library)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text(title)
-                .font(.system(size: 12, weight: .medium))
+                .font(.rafu(12, weight: .medium))
                 .foregroundStyle(theme.palette.textPrimary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)

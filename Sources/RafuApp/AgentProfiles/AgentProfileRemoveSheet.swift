@@ -22,7 +22,7 @@ struct AgentProfileRemoveSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space3) {
             Text("Remove the profile \(profile.name)?")
-                .font(.title3.weight(.semibold))
+                .font(.rafu(.title3).weight(.semibold))
             Text(Self.message(for: profile, home: home))
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: RafuMetrics.space1) {
@@ -30,7 +30,7 @@ struct AgentProfileRemoveSheet: View {
                 Text(
                     "The sign-in is in the agent's own store. Rafu cannot remove it for you in another way."
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -38,7 +38,7 @@ struct AgentProfileRemoveSheet: View {
                 VStack(alignment: .leading, spacing: RafuMetrics.space1) {
                     Toggle("Move the folder to the Trash", isOn: $options.moveToTrash)
                     Text("The folder holds this profile's settings and conversation history.")
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(.secondary)
                 }
             } else {
@@ -90,18 +90,18 @@ struct AgentProfileRenameSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space3) {
-            Text("Rename \(profile.name)").font(.title3.weight(.semibold))
+            Text("Rename \(profile.name)").font(.rafu(.title3).weight(.semibold))
             TextField("Name", text: $name)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
                 .onSubmit(save)
             if let errorText {
                 Text(errorText)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.error)
             }
             Text("To use another folder, add a new profile.")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
@@ -147,7 +147,7 @@ struct AgentProfileIconSheet: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             HStack(spacing: RafuMetrics.space2) {
                 AgentProfileIconView(icon, size: 22)
-                Text(profile.name).font(.headline)
+                Text(profile.name).font(.rafu(.headline))
             }
             .accessibilityElement(children: .combine)
             AgentProfileIconPicker(

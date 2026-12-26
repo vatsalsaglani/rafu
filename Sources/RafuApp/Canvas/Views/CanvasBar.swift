@@ -21,6 +21,7 @@ nonisolated enum CanvasBarLayout {
 /// and the menu bar's Ensemble menu. There is no overflow menu.
 struct CanvasBar: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     let board: CanvasBoardState
     let session: WorkspaceSession
     let interaction: CanvasInteractionState
@@ -119,7 +120,7 @@ struct CanvasBar: View {
             .disabled(board.selection.isEmpty)
         } label: {
             Image(systemName: "rectangle.3.group")
-                .font(.system(size: 13, weight: .medium))
+                .font(.rafu(13, weight: .medium), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 24, height: 24)
         }
@@ -144,6 +145,7 @@ struct CanvasBar: View {
 /// shows only while a card is out of view.
 struct CanvasZoomCapsule: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @AppStorage(CanvasOverviewPreference.pinnedKey) private var overviewPinned = false
     let board: CanvasBoardState
 
@@ -176,10 +178,10 @@ struct CanvasZoomCapsule: View {
                     Text(board.viewport.scale, format: .percent.precision(.fractionLength(0)))
                         .monospacedDigit()
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 7, weight: .bold))
+                        .font(.rafu(7, weight: .bold), scale: typeScale)
                         .foregroundStyle(theme.palette.textSecondary)
                 }
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium), scale: typeScale)
                 .foregroundStyle(theme.palette.textPrimary)
                 .frame(minWidth: 50, minHeight: 24)
                 .contentShape(.rect)
@@ -202,7 +204,7 @@ struct CanvasZoomCapsule: View {
             if showsFit {
                 Button("Fit") { board.fitAll() }
                     .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                     .padding(.horizontal, 8)
                     .frame(minHeight: 24)

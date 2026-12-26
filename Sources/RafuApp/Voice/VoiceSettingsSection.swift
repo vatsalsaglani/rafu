@@ -37,13 +37,13 @@ struct VoiceSettingsSection: View {
                     "macOS uses ⌃⌥Space to switch input sources on this Mac. Use ⌃⌥⇧Space (Start Listening), or turn off that shortcut in Keyboard Shortcuts ▸ Input Sources.",
                     systemImage: "exclamationmark.triangle"
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
             }
             Text(
                 "Click Rafu's orb or choose Start Listening to keep the microphone open. Rafu checks in after 45 seconds of silence, pauses at 60, and closes the session after 90."
             )
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(.secondary)
             Toggle("Keep Rafu on the canvas when voice is off", isOn: $keepsCompanion)
                 .help(
@@ -79,7 +79,7 @@ struct VoiceSettingsSection: View {
                     "Connect each agent in its Setup in the Agents pane. Without its activity hooks, Rafu cannot tell when an agent is done.",
                     systemImage: "info.circle"
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
             }
         } header: {

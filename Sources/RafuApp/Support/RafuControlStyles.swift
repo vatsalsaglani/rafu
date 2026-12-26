@@ -55,7 +55,7 @@ struct RafuIconButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .labelStyle(.iconOnly)
-                .font(.system(size: iconSize, weight: .medium))
+                .font(.rafu(iconSize, weight: .medium))
                 .foregroundStyle(foreground)
                 .frame(width: size, height: size)
                 .background(
@@ -126,7 +126,7 @@ struct RafuRailButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .labelStyle(.iconOnly)
-                .font(.system(size: 15, weight: .regular))
+                .font(.rafu(15, weight: .regular))
                 .foregroundStyle(foreground)
                 .frame(width: 30, height: 30)
                 .background {
@@ -144,7 +144,7 @@ struct RafuRailButtonStyle: ButtonStyle {
                 .overlay(alignment: .topTrailing) {
                     if let badge, badge > 0 {
                         Text(badge > 99 ? "99+" : "\(badge)")
-                            .font(.caption2.weight(.semibold))
+                            .font(.rafu(.caption2).weight(.semibold))
                             .foregroundStyle(theme.palette.appBackground)
                             .padding(.horizontal, 3)
                             .frame(minWidth: 12, minHeight: 12)
@@ -219,7 +219,7 @@ struct RafuProminentButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
+                .font(.rafu(compact ? 11.5 : 12.5, weight: .semibold))
                 .foregroundStyle(isQuiet ? theme.palette.textMuted : theme.palette.onAccent)
                 .padding(.horizontal, compact ? 10 : 14)
                 .padding(.vertical, compact ? 4 : 6)
@@ -268,7 +268,7 @@ struct RafuSecondaryButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: compact ? 11.5 : 12.5, weight: .medium))
+                .font(.rafu(compact ? 11.5 : 12.5, weight: .medium))
                 .foregroundStyle(theme.palette.textPrimary)
                 .padding(.horizontal, compact ? 10 : 14)
                 .padding(.vertical, compact ? 4 : 6)
@@ -391,11 +391,11 @@ struct RafuSegmentedPicker<Item: Hashable>: View {
                     fixed.opacity(isSelected ? 1 : 0.7)
                 } else if usesIcons, let symbol {
                     Image(systemName: symbol(item))
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .font(.rafu(12, weight: isSelected ? .semibold : .regular))
                 } else {
                     Text(label)
                         .rafuNoWrapSegmentLabel()
-                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                        .font(.rafu(11.5, weight: isSelected ? .semibold : .regular))
                 }
             }
             .foregroundStyle(
@@ -516,8 +516,8 @@ struct RafuOptionToggle: View {
             case .text(let text, let monospaced, let underlined):
                 Text(text)
                     .font(
-                        .system(
-                            size: 11.5, weight: .semibold,
+                        .rafu(
+                            11.5, weight: .semibold,
                             design: monospaced ? .monospaced : .default)
                     )
                     .underline(underlined)
@@ -526,7 +526,7 @@ struct RafuOptionToggle: View {
                     .fixedSize()
             case .symbol(let name):
                 Image(systemName: name)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(foreground)
             }
         }
@@ -571,7 +571,7 @@ struct RafuChip: View {
 
     var body: some View {
         label
-            .font(.system(size: 10.5, weight: .medium))
+            .font(.rafu(10.5, weight: .medium))
             .modifier(MonospacedDigitIfNeeded(enabled: monospacedDigit))
             .foregroundStyle(foreground ?? theme.palette.textSecondary)
             .lineLimit(1)
@@ -685,11 +685,11 @@ struct RafuSheetHeader: View {
             RafuGlyphImage(icon).rafuPopupSymbolTile()
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.rafu(.title3).weight(.semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.callout)
+                        .font(.rafu(.callout))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
             }

@@ -74,7 +74,7 @@ struct ChatProblemNotice: View {
                     .help("Show the terminal of \(agent.name)")
             }
         }
-        .font(.system(size: 12.5))
+        .font(.rafu(12.5))
         .buttonStyle(RafuSecondaryButtonStyle(compact: true))
         .padding(.horizontal, RafuMetrics.space3)
         .padding(.vertical, RafuMetrics.space2)

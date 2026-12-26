@@ -88,13 +88,13 @@ struct RafuNoteMarkdownStyling: ViewModifier {
             }
             .markdownBlockStyle(\.bulletedListMarker) { _ in
                 Text("•")
-                    .font(.system(size: 14, design: .serif))
+                    .font(.rafu(14, design: .serif))
                     .foregroundStyle(theme.palette.textSecondary)
                     .frame(width: 18, alignment: .leading)
             }
             .markdownBlockStyle(\.numberedListMarker) { configuration in
                 Text("\(configuration.itemNumber).")
-                    .font(.system(size: 14, design: .serif))
+                    .font(.rafu(14, design: .serif))
                     .monospacedDigit()
                     .foregroundStyle(theme.palette.textSecondary)
                     .frame(minWidth: 18, alignment: .leading)
@@ -197,7 +197,7 @@ struct CanvasNoteTaskCheckbox: View {
                     isCompleted ? theme.palette.accent : theme.palette.textMuted, lineWidth: 1)
             if isCompleted {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.rafu(8, weight: .bold))
                     .foregroundStyle(theme.palette.onAccent)
             }
         }
@@ -257,7 +257,7 @@ struct CanvasNoteCodeBlock: View {
         .overlay(alignment: .topLeading) {
             if let language {
                 Text(language)
-                    .font(.system(size: 10))
+                    .font(.rafu(10))
                     .foregroundStyle(theme.palette.textMuted)
                     .padding(.leading, 10).padding(.top, 4)
                     .allowsHitTesting(false)

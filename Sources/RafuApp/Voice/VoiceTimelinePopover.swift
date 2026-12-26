@@ -44,9 +44,9 @@ struct VoiceTimelinePopover: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Voice Timeline").font(.headline)
+                    Text("Voice Timeline").font(.rafu(.headline))
                     Text(subtitle(isOpen: isOpen, hasEvents: !events.isEmpty))
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(theme.palette.textMuted)
                 }
                 Spacer(minLength: 8)
@@ -167,12 +167,12 @@ private struct VoiceMarkerCapsule: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(row.title)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
                 .lineLimit(2)
             Spacer(minLength: 4)
             Text("+" + VoiceTimelineFormat.seconds(row.startMS))
-                .font(.caption.monospacedDigit())
+                .font(.rafu(.caption).monospacedDigit())
                 .foregroundStyle(theme.palette.textMuted)
         }
         .padding(.horizontal, 10)
@@ -196,12 +196,12 @@ private struct VoiceTimelineMicBanner: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "pause.fill")
-                .font(.system(size: 11, weight: .bold))
+                .font(.rafu(11, weight: .bold))
                 .padding(.top, 2)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text("The mic is off, so Rafu cannot hear you. Hold ⌃⌥Space while you talk, or:")
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Start Listening") { session.toggleLatched() }
                     .controlSize(.small)
@@ -238,9 +238,9 @@ private struct VoiceTimelineEmptyState: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(text.title).font(.callout.weight(.semibold))
+            Text(text.title).font(.rafu(.callout).weight(.semibold))
             Text(text.body)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(theme.palette.textSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 240)
@@ -264,12 +264,12 @@ struct VoiceStatusChip: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: status.symbol)
-                .font(.system(size: 10, weight: .bold))
+                .font(.rafu(10, weight: .bold))
                 .frame(width: 12)
-            Text(status.word).font(.system(size: 11, weight: .semibold))
+            Text(status.word).font(.rafu(11, weight: .semibold))
             if let micLine = status.micLine {
                 Text(micLine)
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textSecondary)
             }
         }
@@ -296,11 +296,11 @@ private struct VoiceYouCapsule: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "person.wave.2")
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .foregroundStyle(theme.palette.textMuted)
                 .accessibilityHidden(true)
             Text(row.detail.isEmpty ? "You" : row.detail)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(theme.palette.textSecondary)
                 .lineLimit(3)
             Spacer(minLength: 0)
@@ -319,10 +319,10 @@ private struct VoiceRafuCapsule: View {
     var body: some View {
         HStack(spacing: 8) {
             VoiceTimelineOrbGlyph()
-            Text(row.title).font(.callout).lineLimit(1)
+            Text(row.title).font(.rafu(.callout)).lineLimit(1)
             Spacer(minLength: 4)
             Text(VoiceTimelineFormat.duration(row))
-                .font(.caption.monospacedDigit())
+                .font(.rafu(.caption).monospacedDigit())
                 .foregroundStyle(theme.palette.textMuted)
         }
         .voiceCapsule()
@@ -386,7 +386,7 @@ private struct VoiceGroupCapsule: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if group.children.isEmpty {
                         Text("No steps yet.")
-                            .font(.caption)
+                            .font(.rafu(.caption))
                             .foregroundStyle(theme.palette.textMuted)
                             .padding(.leading, 12)
                     }
@@ -404,17 +404,17 @@ private struct VoiceGroupCapsule: View {
             VoiceRunningRing(phase: ringPhase)
             if group.isRunning { VoicePixelLoader() }
             Text(VoiceTimelineFormat.groupTitle(group, nowMS: nowMS))
-                .font(.callout.weight(.medium))
+                .font(.rafu(.callout).weight(.medium))
                 .monospacedDigit()
                 .lineLimit(1)
             Text(VoiceTimelineFormat.stepCount(group.stepCount))
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textMuted)
                 .lineLimit(1)
             Spacer(minLength: 4)
             if let outcome = group.outcome { VoiceOutcomePill(outcome: outcome) }
             Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.rafu(10, weight: .semibold))
                 .foregroundStyle(theme.palette.textMuted)
                 .rotationEffect(.degrees(isOpen ? 90 : 0))
                 .accessibilityHidden(true)
@@ -448,14 +448,14 @@ private struct VoiceStepCapsule: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 VoiceRunningRing(phase: ringPhase)
-                Text(row.title).font(.callout).lineLimit(1)
+                Text(row.title).font(.rafu(.callout)).lineLimit(1)
                 Spacer(minLength: 4)
                 Text(VoiceTimelineFormat.stepDuration(row, nowMS: nowMS))
-                    .font(.caption.monospacedDigit())
+                    .font(.rafu(.caption).monospacedDigit())
                     .foregroundStyle(theme.palette.textMuted)
                 if row.endMS != nil { VoiceOutcomePill(outcome: row.outcome ?? .ok) }
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.rafu(10, weight: .semibold))
                     .foregroundStyle(theme.palette.textMuted)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .accessibilityHidden(true)
@@ -464,12 +464,12 @@ private struct VoiceStepCapsule: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if !row.detail.isEmpty {
                         Text(row.detail)
-                            .font(.caption)
+                            .font(.rafu(.caption))
                             .foregroundStyle(theme.palette.textSecondary)
                             .lineLimit(3)
                     }
                     Text("\(row.id) · \(VoiceTimelineFormat.timing(row))")
-                        .font(.caption.monospacedDigit())
+                        .font(.rafu(.caption).monospacedDigit())
                         .foregroundStyle(theme.palette.textMuted)
                 }
                 .padding(.leading, 28)
@@ -502,7 +502,7 @@ private struct VoiceOutcomePill: View {
 
     var body: some View {
         Text(VoiceTimelineFormat.outcomeLabel(outcome))
-            .font(.caption2.weight(.semibold))
+            .font(.rafu(.caption2).weight(.semibold))
             .foregroundStyle(color)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)

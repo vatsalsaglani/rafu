@@ -377,7 +377,7 @@ struct CanvasCardRenameField: View {
     var body: some View {
         TextField("Card name", text: $text)
             .textFieldStyle(.plain)
-            .font(.system(size: fontSize, weight: .semibold))
+            .font(.rafu(fontSize, weight: .semibold))
             .foregroundStyle(theme.palette.textPrimary)
             .focused($focused)
             .padding(.horizontal, 4).padding(.vertical, 1)
@@ -446,7 +446,7 @@ struct CanvasReturnToBoardButton: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .font(.system(size: 11, weight: .medium))
+            .font(.rafu(11, weight: .medium))
             .foregroundStyle(theme.palette.textPrimary)
             .padding(.horizontal, 8).padding(.vertical, 2)
             .background(Capsule().fill(theme.palette.chipBackground))
@@ -515,11 +515,11 @@ struct CanvasHeaderBadge: View {
             if let icon {
                 AgentIconView(cli: icon, size: 12).accessibilityHidden(true)
             } else if let symbol {
-                Image(systemName: symbol).font(.system(size: 9))
+                Image(systemName: symbol).font(.rafu(9))
             }
             Text(text)
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.rafu(11, weight: .medium))
         .foregroundStyle(theme.palette.textSecondary)
         .padding(.horizontal, 6).padding(.vertical, 1)
         .background(Capsule().fill(theme.palette.chipBackground))

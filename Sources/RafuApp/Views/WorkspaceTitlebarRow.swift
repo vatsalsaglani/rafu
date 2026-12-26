@@ -19,6 +19,7 @@ struct WindowTitlebarRow: View {
     let isFullScreen: Bool
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
 
@@ -149,12 +150,12 @@ struct WindowTitlebarRow: View {
         } label: {
             HStack(spacing: 4) {
                 Text(workspaceName)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold), scale: typeScale)
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.rafu(8, weight: .bold), scale: typeScale)
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
             }
@@ -215,10 +216,10 @@ struct WindowTitlebarRow: View {
                     }
                     .accessibilityHidden(true)
                     Text(summary.label)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.rafu(11, weight: .medium))
                     if let attention = summary.attentionLabel {
                         Text("· \(attention)")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.rafu(11, weight: .medium))
                     }
                 }
                 .foregroundStyle(theme.palette.textSecondary)
@@ -242,15 +243,15 @@ struct WindowTitlebarRow: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .accessibilityHidden(true)
                 Text("Search \(workspaceName)")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
                 Text("⌘P")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.rafu(10.5, weight: .medium))
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
             }

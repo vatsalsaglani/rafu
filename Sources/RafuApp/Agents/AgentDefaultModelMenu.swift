@@ -29,7 +29,7 @@ struct AgentDefaultModelMenu: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.rafu(8, weight: .semibold))
                     .foregroundStyle(theme.palette.textSecondary)
                     .accessibilityHidden(true)
             }
@@ -125,7 +125,7 @@ private struct AgentCustomModelSheet: View {
                 .onSubmit(save)
             if model.modelRefreshState(for: row.id) == .unsupported {
                 Text("This CLI has no model-listing command; enter one by hand instead.")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
             }
             HStack {

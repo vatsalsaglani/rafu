@@ -47,7 +47,7 @@ private struct AgentConnectNoticeStripContent: View {
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)

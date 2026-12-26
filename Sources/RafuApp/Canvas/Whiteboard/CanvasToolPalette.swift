@@ -149,7 +149,7 @@ struct CanvasToolPalette: View {
             choose(kind)
         } label: {
             Image(systemName: kind.symbol)
-                .font(.system(size: 13, weight: .medium))
+                .font(.rafu(13, weight: .medium))
                 .frame(width: 28, height: 26)
                 .foregroundStyle(isOn ? theme.palette.textPrimary : theme.palette.textSecondary)
                 .overlay(alignment: .bottomTrailing) {
@@ -180,7 +180,7 @@ struct CanvasToolPalette: View {
             item.perform(board, session)
         } label: {
             Image(systemName: item.symbol)
-                .font(.system(size: 13, weight: .medium))
+                .font(.rafu(13, weight: .medium))
                 .frame(width: 28, height: 26)
                 .foregroundStyle(theme.palette.textSecondary)
                 .overlay(alignment: .bottomTrailing) {
@@ -271,7 +271,7 @@ struct CanvasToolKeyBadge: View {
 
     var body: some View {
         Text(CanvasBoardKeyMap.display(key))
-            .font(.system(size: 9, weight: .medium, design: .rounded).monospaced())
+            .font(.rafu(9, weight: .medium, design: .rounded).monospaced())
             .foregroundStyle(
                 isSelected || contrast == .increased
                     ? theme.palette.textSecondary : theme.palette.textMuted
@@ -287,6 +287,7 @@ struct CanvasToolKeyBadge: View {
 /// items (one undoable edit).
 struct CanvasWhiteboardStyleMenu: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     let board: CanvasBoardState
     let tool: CanvasWhiteboardTool
 
@@ -311,7 +312,7 @@ struct CanvasWhiteboardStyleMenu: View {
             // in the tool bar. The label is a symbol; the ink dot is drawn
             // over the menu, outside its label.
             Image(systemName: "paintpalette")
-                .font(.system(size: 13, weight: .medium))
+                .font(.rafu(13, weight: .medium), scale: typeScale)
                 .frame(width: 28, height: 26)
         }
         .menuStyle(.borderlessButton)

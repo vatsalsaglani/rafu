@@ -232,7 +232,7 @@ struct NavigatorShortcutBadge: View {
 
     var body: some View {
         Text(label)
-            .font(.caption2.monospacedDigit().weight(.medium))
+            .font(.rafu(.caption2).monospacedDigit().weight(.medium))
             .foregroundStyle(theme.palette.textPrimary)
             .padding(.horizontal, 3)
             .padding(.vertical, 1)

@@ -167,7 +167,7 @@ private struct AgentProfileCompactSummary: View {
                 Text(AgentProfileStatusPresentation.word(state))
                     .lineLimit(1)
             }
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(theme.palette.textSecondary)
             .fixedSize()
             if let usage { AgentRowUsageMark(value: usage) }
@@ -227,26 +227,26 @@ private struct AgentProfileRowSummary: View {
                     AgentProfileStatusChip(state: state)
                     if let kindWord = state.status?.kindWord {
                         Text(kindWord)
-                            .font(.caption)
+                            .font(.rafu(.caption))
                             .foregroundStyle(.secondary)
                     }
                 }
                 Text(displayFolder)
-                    .font(.caption.monospaced())
+                    .font(.rafu(.caption).monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(folderPath)
                 if let email {
                     Text(email)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
                 if let help {
                     Text(help)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(theme.palette.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -287,10 +287,10 @@ struct AgentProfileAgentHeader: View {
         HStack(spacing: RafuMetrics.space2) {
             HStack(spacing: RafuMetrics.space2) {
                 AgentIconView(cli: kind.cli, size: 14)
-                Text(kind.displayName).font(.subheadline.weight(.semibold))
+                Text(kind.displayName).font(.rafu(.subheadline).weight(.semibold))
                 if let detail {
                     Text(detail)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(.secondary)
                 }
             }

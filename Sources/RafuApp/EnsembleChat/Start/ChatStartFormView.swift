@@ -33,7 +33,7 @@ struct ChatStartFormView: View {
                     axis: .vertical
                 )
                 .textFieldStyle(.plain)
-                .font(.system(size: 14))
+                .font(.rafu(14))
                 .lineLimit(3...8)
                 .focused($isInstructionFocused)
                 // Return starts the agent. Shift-Return adds a line.
@@ -70,7 +70,7 @@ struct ChatStartFormView: View {
             )
             if let problem = model.problem {
                 Label(problem, systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -126,7 +126,7 @@ private struct ChatStartProgramTile: View {
                 ChatAgentMark(cli: program.cli, size: 20)
                     .opacity(program.isReady ? 1 : 0.6)
                 Text(program.cli.displayName)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 HStack(spacing: 3) {
                     if program.isReady {
@@ -134,7 +134,7 @@ private struct ChatStartProgramTile: View {
                     }
                     Text(program.word)
                 }
-                .font(.system(size: 11.5))
+                .font(.rafu(11.5))
                 .foregroundStyle(
                     program.isReady ? theme.palette.success : theme.palette.textMuted)
             }
@@ -175,7 +175,7 @@ private struct ChatStartHelp: View {
     var body: some View {
         HStack(spacing: RafuMetrics.space2) {
             Text(text)
-                .font(.system(size: 12.5))
+                .font(.rafu(12.5))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

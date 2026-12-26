@@ -14,7 +14,7 @@ struct RafuDragPreviewLabel<Icon: View>: View {
         HStack(spacing: 6) {
             icon
             Text(title)
-                .font(.system(size: 12, weight: .medium))
+                .font(.rafu(12, weight: .medium))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
         }

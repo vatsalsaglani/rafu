@@ -122,7 +122,7 @@ struct SidebarPanelRedesignTests {
         let header = try Self.section(
             of: styles, from: "struct RafuSidebarSectionHeader: View",
             to: "/// Shared lower-emphasis panel state.")
-        #expect(header.contains(".font(.system(size: 11, weight: .semibold))"))
+        #expect(header.contains(".font(.rafu(11, weight: .semibold))"))
         #expect(header.contains(".textCase(nil)"))
         #expect(header.contains(".accessibilityAddTraits(.isHeader)"))
         #expect(!header.contains("RafuChip"))

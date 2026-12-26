@@ -72,7 +72,7 @@ struct EnsembleViewSwitch: View {
             image: { mode in
                 AnyView(
                     Image(systemName: mode == .board ? "square.grid.2x2" : "bubble.left")
-                        .font(.system(size: 12)))
+                        .font(.rafu(12)))
             }
         ) { $0.title }
         .fixedSize()

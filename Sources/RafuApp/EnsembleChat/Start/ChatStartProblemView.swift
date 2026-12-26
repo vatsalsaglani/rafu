@@ -54,7 +54,7 @@ struct ChatStartProblemView: View {
             }
             .buttonStyle(RafuSecondaryButtonStyle(compact: true))
         }
-        .font(.system(size: 12.5))
+        .font(.rafu(12.5))
         .padding(RafuMetrics.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(

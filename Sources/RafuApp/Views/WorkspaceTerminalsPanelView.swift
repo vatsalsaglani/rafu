@@ -499,8 +499,6 @@ private enum TerminalPanelRowMetrics {
     static let radius: CGFloat = RafuMetrics.radiusDenseSelection
     static let statusSlot: CGFloat = 16
     static let iconSlot: CGFloat = 16
-    static let twoLineHeight: CGFloat = 40
-    static let paneRowHeight: CGFloat = 22
     static let paneIndent: CGFloat = 22
     /// The group chevron sits in the 8 pt before the identity icon, so a
     /// disclosable group keeps the same text edge as every other row.
@@ -521,7 +519,7 @@ extension View {
     /// which was the system accent while the list had the keys.
     fileprivate func terminalsPanelListStyle(theme: RafuTheme) -> some View {
         listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, TerminalPanelRowMetrics.paneRowHeight)
+            .modifier(TerminalsPanelMinimumRowHeight())
             .scrollContentBackground(.hidden)
             .background(OverlayScrollerConfigurator(knobStyle: theme.isDark ? .light : .dark))
             .rafuQuietListSelection()
@@ -549,7 +547,7 @@ private struct TerminalStatusGlyph: View {
                     systemName: TerminalNaming.shellStatusSymbol(
                         paneStatus: paneStatus, hasAttention: hasAttention)
                 )
-                .font(.system(size: 9, weight: .semibold))
+                .font(.rafu(9, weight: .semibold))
                 .foregroundStyle(tint)
             }
         }
@@ -574,13 +572,14 @@ private struct TerminalRowActionsMenu<Items: View>: View {
     @ViewBuilder let items: Items
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
 
     var body: some View {
         Menu {
             items
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 22, height: 22)
                 .contentShape(.rect)
@@ -637,8 +636,7 @@ private struct TerminalGroupManagerRowView: View {
     @Environment(\.rafuTheme) private var theme
     @State private var isHovering = false
     @FocusState private var isRenameFieldFocused: Bool
-    @ScaledMetric(relativeTo: .body) private var scaledMinimumHeight: CGFloat =
-        TerminalPanelRowMetrics.twoLineHeight
+    @RafuRowHeight(.twoLine) private var rowHeight
     /// This row's own identity for the dimmed source ghost while it is
     /// being dragged — stable for the row's lifetime, compared against
     /// `session.dragInFlight`.
@@ -685,7 +683,7 @@ private struct TerminalGroupManagerRowView: View {
             VStack(alignment: .leading, spacing: 1) {
                 titleLine
                 Text(subtitle(agentStatus))
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -710,7 +708,7 @@ private struct TerminalGroupManagerRowView: View {
             } else {
                 // The whole row is the drag source; the grip is only a hint.
                 Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 7, weight: .medium))
+                    .font(.rafu(7, weight: .medium))
                     .foregroundStyle(theme.palette.textMuted)
                     .offset(x: -TerminalPanelRowMetrics.rowPadding - 1)
                     .opacity(isHovering ? 1 : 0)
@@ -726,7 +724,7 @@ private struct TerminalGroupManagerRowView: View {
     /// accessibility value and its Expand/Collapse action carry the state.
     private var disclosureChevron: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 8, weight: .semibold))
+            .font(.rafu(8, weight: .semibold))
             .foregroundStyle(theme.palette.textSecondary)
             .rotationEffect(.degrees(isExpanded ? 90 : 0))
             .frame(
@@ -749,9 +747,7 @@ private struct TerminalGroupManagerRowView: View {
             .padding(.vertical, 4)
             .frame(
                 maxWidth: .infinity,
-                minHeight: WorkbenchTextHeightPolicy.minimumHeight(
-                    base: TerminalPanelRowMetrics.twoLineHeight,
-                    scaledHeight: scaledMinimumHeight),
+                minHeight: rowHeight,
                 alignment: .leading
             )
             .contentShape(.rect)
@@ -794,7 +790,7 @@ private struct TerminalGroupManagerRowView: View {
                 // focus by itself, and the list would keep the keys.
                 TextField("Group name", text: $renameText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .focused($isRenameFieldFocused)
                     .onAppear { isRenameFieldFocused = true }
                     .onSubmit(commitRename)
@@ -804,7 +800,7 @@ private struct TerminalGroupManagerRowView: View {
                     TerminalColorDot(color: theme.palette.color(for: color))
                 }
                 Text(row.rowTitle)
-                    .font(.system(size: 13, weight: row.isCurrent ? .semibold : .regular))
+                    .font(.rafu(13, weight: row.isCurrent ? .semibold : .regular))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -813,18 +809,18 @@ private struct TerminalGroupManagerRowView: View {
             // says it in a word ("Ensemble", "Hidden").
             if row.isCanvasOwned {
                 RafuGlyphImage(CanvasBoardState.ensembleSymbol)
-                    .font(.system(size: 9))
+                    .font(.rafu(9))
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityLabel("On an Ensemble")
             } else if row.isParked {
                 Image(systemName: "eye.slash")
-                    .font(.system(size: 9))
+                    .font(.rafu(9))
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityLabel("Hidden")
             }
             if row.isSaved {
                 Image(systemName: "bookmark.fill")
-                    .font(.system(size: 9))
+                    .font(.rafu(9))
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
             }
@@ -841,7 +837,7 @@ private struct TerminalGroupManagerRowView: View {
                 AgentIconView(cli: provider, size: 14)
             } else {
                 Image(systemName: "terminal")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary)
             }
         }
@@ -992,6 +988,14 @@ private struct TerminalPaneMenuItems: View {
 /// and selection) and the context menu carry the pane's menu; renaming swaps
 /// the name for a field. The focused pane is semibold with the `.isSelected`
 /// trait.
+private struct TerminalsPanelMinimumRowHeight: ViewModifier {
+    @RafuRowHeight(.terminalPane) private var rowHeight
+
+    func body(content: Content) -> some View {
+        content.environment(\.defaultMinListRowHeight, rowHeight)
+    }
+}
+
 private struct TerminalPaneRowView: View {
     let row: TerminalsPanelModel.TerminalPaneRow
     let agentStatus: AgentCardStatus?
@@ -1005,20 +1009,19 @@ private struct TerminalPaneRowView: View {
     @Environment(\.rafuTheme) private var theme
     @State private var isHovering = false
     @FocusState private var isRenameFieldFocused: Bool
-    @ScaledMetric(relativeTo: .body) private var scaledMinimumHeight: CGFloat =
-        TerminalPanelRowMetrics.paneRowHeight
+    @RafuRowHeight(.terminalPane) private var rowHeight
 
     var body: some View {
         HStack(spacing: 6) {
             Text("\(row.ordinal)")
-                .font(.system(size: 11).monospacedDigit())
+                .font(.rafu(11).monospacedDigit())
                 .foregroundStyle(theme.palette.textMuted)
                 .frame(minWidth: 12, alignment: .trailing)
                 .accessibilityHidden(true)
             if isRenaming {
                 TextField("Pane name", text: $renameText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .focused($isRenameFieldFocused)
                     .onAppear { isRenameFieldFocused = true }
                     .onSubmit { actions.commitRename(row) }
@@ -1040,8 +1043,7 @@ private struct TerminalPaneRowView: View {
         .padding(.trailing, TerminalPanelRowMetrics.rowPadding)
         .frame(
             maxWidth: .infinity,
-            minHeight: WorkbenchTextHeightPolicy.minimumHeight(
-                base: TerminalPanelRowMetrics.paneRowHeight, scaledHeight: scaledMinimumHeight),
+            minHeight: rowHeight,
             alignment: .leading
         )
         .contentShape(.rect)
@@ -1073,14 +1075,14 @@ private struct TerminalPaneRowView: View {
                 TerminalColorDot(color: theme.palette.color(for: color))
             }
             Text(row.rowTitle)
-                .font(.system(size: 12, weight: row.isFocused ? .semibold : .regular))
+                .font(.rafu(12, weight: row.isFocused ? .semibold : .regular))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
             if let detail = detailText {
                 Text(detail)
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -1145,8 +1147,7 @@ private struct TerminalSessionRowView: View {
     @FocusState private var isRenameFieldFocused: Bool
     @State private var isColorPickerPresented = false
     @State private var isHovering = false
-    @ScaledMetric(relativeTo: .body) private var scaledMinimumHeight: CGFloat =
-        TerminalPanelRowMetrics.twoLineHeight
+    @RafuRowHeight(.twoLine) private var rowHeight
     /// Seeded lazily from the active theme rather than eagerly from the system
     /// accent: the swatch the picker opens on is the one piece of Rafu chrome
     /// the user sees before they choose, so a system-blue seed there is the
@@ -1164,7 +1165,7 @@ private struct TerminalSessionRowView: View {
                     AgentIconView(cli: provider, size: 14)
                 } else {
                     Image(systemName: "terminal")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.rafu(12, weight: .medium))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
             }
@@ -1177,7 +1178,7 @@ private struct TerminalSessionRowView: View {
                     if isRenaming {
                         TextField("Name", text: $renameText)
                             .textFieldStyle(.plain)
-                            .font(.system(size: 13))
+                            .font(.rafu(13))
                             .foregroundStyle(theme.palette.textPrimary)
                             .focused($isRenameFieldFocused)
                             .onSubmit(commitRename)
@@ -1191,7 +1192,7 @@ private struct TerminalSessionRowView: View {
                             TerminalColorDot(color: theme.palette.color(for: color))
                         }
                         Text(title)
-                            .font(.system(size: 13, weight: isCurrent ? .semibold : .regular))
+                            .font(.rafu(13, weight: isCurrent ? .semibold : .regular))
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .foregroundStyle(theme.palette.textPrimary)
@@ -1207,7 +1208,7 @@ private struct TerminalSessionRowView: View {
                         row.isParked ? "Hidden" : "",
                     ])
                 )
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .foregroundStyle(theme.palette.textMuted)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -1215,7 +1216,7 @@ private struct TerminalSessionRowView: View {
             .layoutPriority(1)
             Spacer(minLength: 4)
             Image(systemName: TerminalSessionPresentation.symbol(row.status))
-                .font(.system(size: 9, weight: .semibold))
+                .font(.rafu(9, weight: .semibold))
                 .foregroundStyle(statusTint)
                 .frame(
                     width: TerminalPanelRowMetrics.statusSlot,
@@ -1233,10 +1234,7 @@ private struct TerminalSessionRowView: View {
         .padding(.vertical, 4)
         .frame(
             maxWidth: .infinity,
-            minHeight: WorkbenchTextHeightPolicy.minimumHeight(
-                base: TerminalPanelRowMetrics.twoLineHeight,
-                scaledHeight: scaledMinimumHeight
-            ),
+            minHeight: rowHeight,
             alignment: .leading
         )
         .contentShape(.rect)
@@ -1305,7 +1303,7 @@ private struct TerminalSessionRowView: View {
     private var colorPalette: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space3) {
             Text("Session Color")
-                .font(.caption.weight(.semibold))
+                .font(.rafu(.caption).weight(.semibold))
                 .foregroundStyle(theme.palette.textSecondary)
             HStack(spacing: RafuMetrics.space2) {
                 ForEach(TerminalSessionColor.presets, id: \.self) { preset in
@@ -1335,7 +1333,7 @@ private struct TerminalSessionRowView: View {
                     set: { customColor = $0 }),
                 supportsOpacity: false
             )
-            .font(.caption)
+            .font(.rafu(.caption))
             .onChange(of: customColor) { _, picked in
                 guard let picked, let hex = picked.rafuHexString,
                     let custom = TerminalSessionColor.custom(fromHex: hex)

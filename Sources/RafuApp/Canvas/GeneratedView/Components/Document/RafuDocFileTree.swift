@@ -57,15 +57,15 @@ struct RafuDocFileTreeView: View {
                             .accessibilityHidden(true)
                         if let action = entry.action {
                             Text(action)
-                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                .font(.rafu(11, weight: .medium, design: .monospaced))
                                 .foregroundStyle(theme.palette.textSecondary)
                         }
                         Text(entry.path)
-                            .font(.system(size: 12.5, design: .monospaced))
+                            .font(.rafu(12.5, design: .monospaced))
                             .foregroundStyle(theme.palette.textPrimary)
                         if let note = entry.note {
                             Text(note)
-                                .font(.system(size: 12))
+                                .font(.rafu(12))
                                 .foregroundStyle(theme.palette.textMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

@@ -83,7 +83,7 @@ struct AIProviderSettingsSection: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(configuration.name).lineLimit(1)
                     Text(configuration.displayModelName)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -148,7 +148,7 @@ struct AIProviderSettingsSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     TextField("Exact model identifier, e.g. gpt-5.2", text: $model.draftModel)
                     Text("Sent to the provider exactly as typed.")
-                        .font(.caption2).foregroundStyle(.tertiary)
+                        .font(.rafu(.caption2)).foregroundStyle(.tertiary)
                 }
             }
             fieldRow("Alias") {
@@ -157,7 +157,7 @@ struct AIProviderSettingsSection: View {
                         "Optional display name, e.g. \u{201C}Fast drafts\u{201D}",
                         text: $model.draftModelAlias)
                     Text("Shown in Rafu instead of the model ID. Never sent to the provider.")
-                        .font(.caption2).foregroundStyle(.tertiary)
+                        .font(.rafu(.caption2)).foregroundStyle(.tertiary)
                 }
             }
             if model.draftKind == .openAI || model.draftKind == .openAICompatible {

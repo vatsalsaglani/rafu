@@ -28,7 +28,7 @@ nonisolated struct RafuTimeline: View {
                     VStack(spacing: 0) {
                         Group {
                             if let symbol = event.intent.symbol {
-                                Image(systemName: symbol).font(.system(size: 9))
+                                Image(systemName: symbol).font(.rafu(9))
                             } else {
                                 Circle().frame(width: 7, height: 7)
                             }

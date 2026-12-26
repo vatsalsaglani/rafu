@@ -27,6 +27,7 @@ enum RafuPopupPresenter {
         sheet.contentViewController = NSHostingController(
             rootView: content(dismiss)
                 .rafuTheme(RafuThemeCatalog.resolvedForCurrentAppearance())
+                .rafuTypeScope()
                 .rafuMotionScope())
         parent.beginSheet(sheet)
     }

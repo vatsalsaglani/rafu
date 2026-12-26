@@ -161,11 +161,11 @@ struct CanvasFileExcerptLines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let notice {
-                Text(notice).font(.system(size: 12)).foregroundStyle(noticeColor)
+                Text(notice).font(.rafu(12)).foregroundStyle(noticeColor)
             } else {
                 ForEach(lines.indices, id: \.self) { index in
                     Text(lines[index])
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.rafu(11, design: .monospaced))
                         .lineLimit(1)
                         .frame(height: Self.lineHeight, alignment: .leading)
                 }
@@ -205,7 +205,8 @@ struct CanvasImageContent: View {
                 Image(nsImage: lease.image).resizable().scaledToFit().accessibilityLabel(path)
             } else if let notice {
                 VStack {
-                    Label(notice, systemImage: "photo").font(.caption).foregroundStyle(.secondary)
+                    Label(notice, systemImage: "photo").font(.rafu(.caption)).foregroundStyle(
+                        .secondary)
                     Button("Retry Image") { retry += 1 }
                 }
             } else {

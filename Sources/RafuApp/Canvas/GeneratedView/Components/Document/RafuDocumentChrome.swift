@@ -68,12 +68,12 @@ struct RafuDocumentHeader: View {
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             title
-                .font(.system(size: 14, weight: .semibold))
+                .font(.rafu(14, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
             Spacer(minLength: RafuMetrics.space2)
             if let badge {
                 badge
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary)
                     .padding(.horizontal, RafuMetrics.space2)
                     .padding(.vertical, 2)

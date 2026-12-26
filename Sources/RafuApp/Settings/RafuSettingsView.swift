@@ -104,8 +104,8 @@ struct RafuSettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(RafuBuildInformation.appName)
-                            .font(.title2.weight(.semibold))
-                        Text("રફૂ").font(.title3).foregroundStyle(.secondary)
+                            .font(.rafu(.title2).weight(.semibold))
+                        Text("રફૂ").font(.rafu(.title3)).foregroundStyle(.secondary)
                     }
                     Text("Focused repository mending, native to macOS.")
                         .foregroundStyle(.secondary)

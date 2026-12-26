@@ -119,7 +119,7 @@ private struct RafuPopupSymbolTile: ViewModifier {
         let isFlat = RafuPopupStyle.isFlat(
             increaseContrast: contrast == .increased, reduceTransparency: reduceTransparency)
         content
-            .font(.system(size: 13, weight: .medium))
+            .font(.rafu(13, weight: .medium))
             .foregroundStyle(RafuPopupStyle.headerMark(theme.ui).color)
             .frame(width: 26, height: 26)
             .background(
@@ -163,7 +163,7 @@ struct RafuKeyHint: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10, weight: .medium, design: .rounded))
+            .font(.rafu(10, weight: .medium, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(
                 contrast == .increased ? theme.palette.textSecondary : theme.palette.textMuted
@@ -230,13 +230,13 @@ struct RafuPopupHeader<Accessory: View>: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.rafu(15, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 12))
+                        .font(.rafu(12))
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -312,7 +312,7 @@ struct RafuPopupProblem: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -346,12 +346,12 @@ struct RafuPopupSearchField: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.rafu(13))
                 .focused(focus)
                 // The overlay below is the one focus indication, in the theme's
                 // focus colour; the system ring would draw a second, blue one.
@@ -398,7 +398,7 @@ struct RafuPopupRow: View {
                 leading
             } else {
                 Image(systemName: symbol)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .foregroundStyle(
                         isSelected ? theme.palette.textPrimary : theme.palette.textSecondary
                     )
@@ -407,12 +407,12 @@ struct RafuPopupRow: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                 if let caption {
                     Text(caption)
-                        .font(.system(size: 11))
+                        .font(.rafu(11))
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(1)
                 }
@@ -420,7 +420,7 @@ struct RafuPopupRow: View {
             Spacer(minLength: 8)
             if let trailing {
                 Text(trailing)
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
             }
@@ -471,7 +471,7 @@ struct RafuPopupFooter<Buttons: View>: View {
                     HStack(spacing: 4) {
                         RafuKeyHint(hint.key)
                         Text(hint.label)
-                            .font(.system(size: 11))
+                            .font(.rafu(11))
                             .foregroundStyle(theme.palette.textSecondary)
                             .lineLimit(1)
                     }
@@ -501,11 +501,11 @@ struct RafuEmptyState: View {
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: symbol)
-                .font(.system(size: 22))
+                .font(.rafu(22))
                 .foregroundStyle(theme.palette.textMuted)
                 .accessibilityHidden(true)
             Text(message)
-                .font(.system(size: 13))
+                .font(.rafu(13))
                 .foregroundStyle(theme.palette.textSecondary)
                 .multilineTextAlignment(.center)
             if let actionTitle, let action {
@@ -554,7 +554,7 @@ struct RafuConfirmPopup: View {
         VStack(alignment: .leading, spacing: 0) {
             RafuPopupHeader(symbol: symbol, title: title)
             Text(message)
-                .font(.system(size: 13))
+                .font(.rafu(13))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -637,7 +637,7 @@ struct RafuDestructiveButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.rafu(12.5, weight: .semibold))
                 .foregroundStyle(theme.palette.error)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
@@ -676,7 +676,7 @@ struct RafuMessagePopup: View {
         VStack(alignment: .leading, spacing: 0) {
             RafuPopupHeader(symbol: Self.symbol(for: kind), title: title)
             Text(message)
-                .font(.system(size: 13))
+                .font(.rafu(13))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -740,7 +740,7 @@ struct RafuTextFieldPopup: View {
             VStack(alignment: .leading, spacing: 10) {
                 TextField(fieldLabel, text: $text)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .focused($fieldFocused)
                     .rafuField(isFocused: fieldFocused)
                     .accessibilityLabel(fieldLabel)

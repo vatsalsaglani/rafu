@@ -63,7 +63,7 @@ private struct ChatAttachmentTile: View {
                         .fill(theme.palette.chipBackground))
             }
         }
-        .font(.system(size: 11.5))
+        .font(.rafu(11.5))
         .foregroundStyle(theme.palette.textSecondary)
         .fixedSize()
         .help(attachment.path)

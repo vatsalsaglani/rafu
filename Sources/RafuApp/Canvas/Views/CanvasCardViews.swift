@@ -6,6 +6,7 @@ import SwiftUI
 /// footer (review 7.1). The header drags; the body never does.
 struct CanvasCardShell: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.canvasPresentationID) private var presentationID
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -300,7 +301,7 @@ struct CanvasCardShell: View {
             HStack(spacing: metrics.padding / 2) {
                 kindGlyph(size: metrics.glyph)
                 Text(displayTitle)
-                    .font(.system(size: metrics.titleFont, weight: .semibold))
+                    .font(.rafu(metrics.titleFont, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
             }
@@ -308,7 +309,7 @@ struct CanvasCardShell: View {
                 AgentStatusPill(status: status, elapsed: nil, fontSize: metrics.pillFont)
             } else if let state = headerState {
                 Text(state)
-                    .font(.system(size: metrics.pillFont, weight: .medium))
+                    .font(.rafu(metrics.pillFont, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary).lineLimit(1)
             }
             let line =
@@ -317,7 +318,7 @@ struct CanvasCardShell: View {
                     for: card.content, terminalTitle: terminalReportedTitle)
             if !line.isEmpty {
                 Text(line)
-                    .font(.system(size: metrics.pillFont))
+                    .font(.rafu(metrics.pillFont))
                     .foregroundStyle(theme.palette.textMuted).lineLimit(1)
             }
         }
@@ -337,7 +338,7 @@ struct CanvasCardShell: View {
                 kindGlyph(size: glyph)
                 if showsTitle {
                     Text(displayTitle)
-                        .font(.system(size: metrics.titleFont, weight: .semibold))
+                        .font(.rafu(metrics.titleFont, weight: .semibold))
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(1)
                 }
@@ -362,7 +363,7 @@ struct CanvasCardShell: View {
                 .accessibilityHidden(true)
         } else {
             Image(systemName: card.content.symbol)
-                .font(.system(size: size, weight: .medium))
+                .font(.rafu(size, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
         }
@@ -384,7 +385,7 @@ struct CanvasCardShell: View {
                     shownTitle: terminalPane == nil ? nil : displayTitle)
             } else {
                 Text(displayTitle)
-                    .font(.system(size: titleSize, weight: .semibold))
+                    .font(.rafu(titleSize, weight: .semibold))
                     .fontWeight(agentStatus?.readsTitleBold == true ? .bold : nil)
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
@@ -417,7 +418,7 @@ struct CanvasCardShell: View {
                     CanvasHeaderBadge(text: state)
                 } else {
                     Text(state)
-                        .font(.system(size: 11))
+                        .font(.rafu(11))
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(1)
                         .monospacedDigit()
@@ -481,7 +482,7 @@ struct CanvasCardShell: View {
                 CanvasCardMenuContent(card: card, board: board, session: session)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.rafu(13, weight: .medium), scale: typeScale)
                     .foregroundStyle(theme.palette.textSecondary)
                     .frame(width: 24, height: 24)
             }

@@ -26,7 +26,7 @@ struct ServerInstallConsentView: View {
                 "Rafu will remove the macOS quarantine flag on each downloaded binary above, "
                     + "once you approve, so it can run."
             )
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(.secondary)
             if requiresNpmInstall {
                 Text(
@@ -35,7 +35,7 @@ struct ServerInstallConsentView: View {
                         + "pinned or checksum-verified by Rafu; package install scripts are "
                         + "disabled."
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.orange)
             }
             HStack {
@@ -76,7 +76,7 @@ private struct ServerConsentDetailRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(descriptor.displayName).font(.subheadline.weight(.semibold))
+            Text(descriptor.displayName).font(.rafu(.subheadline).weight(.semibold))
             if let source = descriptor.source {
                 Text(
                     "Rafu will download \(descriptor.displayName) \(source.version) from "

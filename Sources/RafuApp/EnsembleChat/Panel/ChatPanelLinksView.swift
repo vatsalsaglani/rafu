@@ -25,13 +25,13 @@ struct ChatPanelLinksView: View {
                             total: links.count,
                             paused: links.count { (states[$0.id] ?? .paused).kind == .paused })
                     )
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     ForEach(links) { link in
                         row(link, state: states[link.id] ?? .paused, names: names)
                     }
                     if let notice = bridge.notice {
-                        Text(notice).font(.system(size: 11))
+                        Text(notice).font(.rafu(11))
                             .foregroundStyle(theme.palette.textSecondary)
                             .textSelection(.enabled)
                     }
@@ -65,15 +65,15 @@ struct ChatPanelLinksView: View {
         return HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(pair)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(2)
                 Text(status)
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(
                         state.kind == .live ? theme.palette.success : theme.palette.textSecondary)
                 if let reason = state.reason {
-                    Text(reason).font(.system(size: 11))
+                    Text(reason).font(.rafu(11))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
             }
@@ -142,15 +142,15 @@ struct ChatPanelNotice<Actions: View>: View {
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: symbol)
-                .font(.system(size: 26))
+                .font(.rafu(26))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.rafu(13, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
             if let message {
                 Text(message)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .multilineTextAlignment(.center)
             }

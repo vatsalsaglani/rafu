@@ -29,7 +29,7 @@ struct ChatAgentHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space3) {
                     Text(agent.name)
-                        .font(.system(size: 22, design: .serif))
+                        .font(.rafu(22, design: .serif))
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
@@ -37,12 +37,12 @@ struct ChatAgentHeader: View {
                     if workingSubagents > 0 { ChatSubagentCountTag(count: workingSubagents) }
                 }
                 subtitle
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
                 if let usage {
                     Text(usage)
-                        .font(.system(size: 12))
+                        .font(.rafu(12))
                         .foregroundStyle(theme.palette.textMuted)
                         .lineLimit(1)
                         .help(usageHelp ?? usage)
@@ -105,7 +105,7 @@ private struct ChatAgentState: View {
                 }
                 Text(word)
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.rafu(12, weight: .medium))
             .foregroundStyle(style.statusText(agent.status))
             .padding(.horizontal, RafuMetrics.space2)
             .padding(.vertical, 2)

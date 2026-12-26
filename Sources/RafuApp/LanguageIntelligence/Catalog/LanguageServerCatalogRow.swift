@@ -16,16 +16,16 @@ struct LanguageServerCatalogRow: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.descriptor.displayName)
-                    .font(.body.weight(.medium))
+                    .font(.rafu(.body).weight(.medium))
                 Text(row.descriptor.languageIDs.joined(separator: ", "))
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                 Text(stateText)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(.secondary)
                 if let source = row.descriptor.source {
                     Text("\(source.license) · \(sizeText(source.estimatedBytes))")
-                        .font(.caption2)
+                        .font(.rafu(.caption2))
                         .foregroundStyle(.tertiary)
                 }
             }

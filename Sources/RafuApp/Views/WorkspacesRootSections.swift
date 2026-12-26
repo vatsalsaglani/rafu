@@ -15,6 +15,7 @@ struct WorkspaceRootSection<Content: View>: View {
     let content: Content
 
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
     @State private var isDropTargeted = false
 
     init(
@@ -72,19 +73,19 @@ struct WorkspaceRootSection<Content: View>: View {
             // tap action of its own; one would toggle a second time.
             FileTreeDisclosureChevron(isExpanded: isExpanded)
             Image(systemName: isPrimary ? "folder.fill" : "folder")
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: FileTreeMetrics.iconSlot)
                 .accessibilityHidden(true)
             Text(label)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.leading, FileTreeMetrics.iconLabelGap)
             if isPrimary {
                 Text("Primary")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.rafu(10.5, weight: .medium))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
                     .fixedSize()
@@ -93,7 +94,7 @@ struct WorkspaceRootSection<Content: View>: View {
             Spacer(minLength: 4)
             if isSourceControlRoot {
                 Image(systemName: "arrow.triangle.branch")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.rafu(10, weight: .medium))
                     .foregroundStyle(theme.palette.textMuted)
                     .help("Source Control shows this folder")
                     .accessibilityHidden(true)
@@ -101,7 +102,7 @@ struct WorkspaceRootSection<Content: View>: View {
         }
         .padding(.trailing, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: FileTreeMetrics.rowHeight)
+        .frame(height: rowHeight)
         .background(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
                 .fill(isDropTargeted ? theme.palette.accentSoft : Color.clear)
@@ -206,7 +207,7 @@ struct WorkspaceRootTreeItems: View {
             FileTreePlaceholderRow(depth: Self.childDepth) {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
-                    Text("Loading…").font(.caption)
+                    Text("Loading…").font(.rafu(.caption))
                 }
             }
             .onAppear { tree.loadChildrenIfNeeded("") }
@@ -215,7 +216,7 @@ struct WorkspaceRootTreeItems: View {
 
     private func message(_ text: String) -> some View {
         FileTreePlaceholderRow(depth: Self.childDepth) {
-            Text(text).font(.caption)
+            Text(text).font(.rafu(.caption))
         }
     }
 }
@@ -230,6 +231,7 @@ struct SourceControlRepositoriesSection: View {
     @Bindable var session: WorkspaceSession
 
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
     @State private var isExpanded = true
 
     /// Rows shown before the list scrolls.
@@ -273,14 +275,14 @@ struct SourceControlRepositoriesSection: View {
         } label: {
             HStack(spacing: RafuMetrics.space1) {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.rafu(9, weight: .semibold))
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
                     .frame(width: 12)
                     .accessibilityHidden(true)
                 Text("Repositories")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.rafu(11, weight: .semibold))
                 Text("\(count)")
-                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                    .font(.rafu(10.5, weight: .medium).monospacedDigit())
                     .foregroundStyle(theme.palette.textMuted)
                 Spacer(minLength: 0)
             }
@@ -314,7 +316,7 @@ struct SourceControlRepositoriesSection: View {
             ScrollView(.vertical) { content }
                 .scrollIndicators(.automatic)
                 .frame(
-                    height: FileTreeMetrics.rowHeight * (CGFloat(Self.visibleRowLimit) + 0.5))
+                    height: rowHeight * (CGFloat(Self.visibleRowLimit) + 0.5))
         } else {
             content
         }
@@ -332,6 +334,7 @@ private struct SourceControlRepositoryRow: View {
     let onSelect: () -> Void
 
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
     @State private var isHovered = false
 
     var body: some View {
@@ -339,14 +342,14 @@ private struct SourceControlRepositoryRow: View {
         Button(action: onSelect) {
             HStack(spacing: 6) {
                 Image(systemName: isSelected ? "folder.fill" : "folder")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(
                         isSelected ? theme.palette.accent : theme.palette.textSecondary
                     )
                     .frame(width: 14)
                     .accessibilityHidden(true)
                 Text(repository.displayName)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                    .font(.rafu(12, weight: isSelected ? .semibold : .regular))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -354,13 +357,13 @@ private struct SourceControlRepositoryRow: View {
                 if let branch = presentation.branchText {
                     HStack(spacing: 3) {
                         Image(systemName: "arrow.triangle.branch")
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.rafu(9, weight: .medium))
                             .accessibilityHidden(true)
                         Text(branch)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textMuted)
                 }
                 Spacer(minLength: 4)
@@ -369,7 +372,7 @@ private struct SourceControlRepositoryRow: View {
             .padding(.leading, isIndented ? FileTreeMetrics.indentStep + 6 : 6)
             .padding(.trailing, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: FileTreeMetrics.rowHeight - 2 * FileTreeMetrics.selectionInset)
+            .frame(height: rowHeight - 2 * FileTreeMetrics.selectionInset)
             .background(
                 RoundedRectangle(cornerRadius: FileTreeMetrics.selectionRadius, style: .continuous)
                     .fill(
@@ -377,7 +380,7 @@ private struct SourceControlRepositoryRow: View {
                             ? theme.palette.selection
                             : isHovered ? theme.palette.hover : Color.clear)
             )
-            .frame(height: FileTreeMetrics.rowHeight)
+            .frame(height: rowHeight)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -415,10 +418,10 @@ private struct SourceControlRepositoryRow: View {
             if let conflicts = presentation.conflictText {
                 HStack(spacing: 2) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 8.5, weight: .semibold))
+                        .font(.rafu(8.5, weight: .semibold))
                     Text(conflicts)
                 }
-                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .font(.rafu(10, weight: .semibold).monospacedDigit())
                 .foregroundStyle(theme.palette.gitConflict)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1)
@@ -426,14 +429,14 @@ private struct SourceControlRepositoryRow: View {
             }
             if let changes = presentation.changeText {
                 Text(changes)
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .font(.rafu(10, weight: .semibold).monospacedDigit())
                     .foregroundStyle(theme.palette.textSecondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
                     .background(Capsule().fill(theme.palette.textMuted.opacity(0.16)))
             }
         }
-        .font(.system(size: 10.5).monospacedDigit())
+        .font(.rafu(10.5).monospacedDigit())
         .foregroundStyle(theme.palette.textMuted)
         .lineLimit(1)
         .fixedSize()
@@ -444,7 +447,7 @@ private struct SourceControlRepositoryRow: View {
 private struct CompactCountLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 1) {
-            configuration.icon.font(.system(size: 8.5, weight: .semibold))
+            configuration.icon.font(.rafu(8.5, weight: .semibold))
             configuration.title
         }
     }
@@ -456,28 +459,29 @@ private struct SourceControlRepositoryHeaderLine: View {
     let summary: GitRepositorySummary?
 
     @Environment(\.rafuTheme) private var theme
+    @RafuRowHeight(.fileTree) private var rowHeight
 
     var body: some View {
         let presentation = GitRepositoryRowPresentation(repository: repository, summary: summary)
         HStack(spacing: 6) {
             Image(systemName: "folder")
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 14)
                 .accessibilityHidden(true)
             Text(repository.displayName)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Text("Only repository")
-                .font(.system(size: 10.5))
+                .font(.rafu(10.5))
                 .foregroundStyle(theme.palette.textMuted)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 6)
-        .frame(height: FileTreeMetrics.rowHeight)
+        .frame(height: rowHeight)
         .help(presentation.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Repository \(repository.displayName), the only repository")

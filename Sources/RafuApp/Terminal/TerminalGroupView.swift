@@ -263,7 +263,7 @@ private struct TerminalGroupPaneView: View {
             Text(
                 "\(TerminalPanePresentation.providerIdentity(for: pane.runtimeKind)) · \(statusLabel)"
             )
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(theme.palette.textSecondary)
             .lineLimit(1)
             .help(metadataHelp)
@@ -328,7 +328,7 @@ private struct TerminalGroupPaneView: View {
         if isEditingName {
             TextField("Terminal Pane", text: $nameDraft)
                 .textFieldStyle(.plain)
-                .font(.callout.weight(.medium))
+                .font(.rafu(.callout).weight(.medium))
                 .lineLimit(1)
                 .focused($nameFieldFocused)
                 .onSubmit(commitNameEdit)
@@ -337,7 +337,7 @@ private struct TerminalGroupPaneView: View {
                 .accessibilityLabel("Terminal pane name")
         } else {
             Text(displayName)
-                .font(.callout.weight(.medium))
+                .font(.rafu(.callout).weight(.medium))
                 .lineLimit(1)
                 .help(metadataHelp)
                 .accessibilityAddTraits(.isHeader)

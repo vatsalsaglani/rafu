@@ -210,7 +210,7 @@ struct ChatTag: View {
             }
             Text(text).fontWeight(.medium).foregroundStyle(style.text(tone))
         }
-        .font(.system(size: 11))
+        .font(.rafu(11))
         .lineLimit(1)
         .padding(.horizontal, 7)
         .padding(.vertical, 2)

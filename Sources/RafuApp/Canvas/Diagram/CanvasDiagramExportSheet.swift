@@ -33,7 +33,7 @@ struct CanvasDiagramExportSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Export")
-                .font(.headline)
+                .font(.rafu(.headline))
                 .foregroundStyle(theme.palette.textPrimary)
             Form {
                 targetPicker
@@ -45,7 +45,7 @@ struct CanvasDiagramExportSheet: View {
             .formStyle(.grouped)
             if let errorText {
                 Label(errorText, systemImage: "exclamationmark.triangle")
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .foregroundStyle(theme.palette.textSecondary)
             }
             Spacer(minLength: 0)
@@ -91,7 +91,7 @@ struct CanvasDiagramExportSheet: View {
             Text(
                 "A dot travels along each link in its direction; message links carry dots both ways. At most 120 frames and 1,600 pixels wide."
             )
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(theme.palette.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -101,7 +101,7 @@ struct CanvasDiagramExportSheet: View {
         HStack {
             if isExporting {
                 ProgressView().controlSize(.small)
-                Text("Exporting…").font(.callout)
+                Text("Exporting…").font(.rafu(.callout))
             }
             Spacer()
             Button("Cancel", action: dismiss)

@@ -34,7 +34,7 @@ struct CanvasNavigatorPanelView: View {
             header(count: boards.count)
             if let notice = session.canvas.libraryNotice {
                 Text(notice)
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .help(notice)
@@ -180,7 +180,7 @@ struct CanvasNavigatorPanelView: View {
         ) {
             if let trailing = row.trailing {
                 Text(trailing)
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
             }
@@ -276,7 +276,7 @@ private struct CanvasNavigatorNodeRowView: View {
                 AgentActivityGlyph(status: status, animates: false)
                 if let word = CanvasNavigatorModel.statusWord(status) {
                     Text(word)
-                        .font(.system(size: 11))
+                        .font(.rafu(11))
                         .foregroundStyle(theme.palette.textMuted)
                         .lineLimit(1)
                 }
@@ -310,16 +310,16 @@ private struct CanvasNavigatorRowLabel<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             RafuGlyphImage(symbol)
-                .font(.system(size: 13, weight: .medium))
+                .font(.rafu(13, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 13, weight: isCurrent ? .semibold : .regular))
+                    .font(.rafu(13, weight: isCurrent ? .semibold : .regular))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                 Text(caption)
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
             }

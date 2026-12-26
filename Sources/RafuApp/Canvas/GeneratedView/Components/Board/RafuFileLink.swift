@@ -58,7 +58,7 @@ struct RafuChipLabel: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .medium))
+                .font(.rafu(10, weight: .medium))
                 .foregroundStyle(theme.color.textSecondary)
             Text(text)
                 .font(theme.type.footnote.monospaced())

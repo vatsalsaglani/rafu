@@ -25,7 +25,7 @@ struct IgnoreSuggestionSheet: View {
                 // Motion), not a bare spinner.
                 VStack(spacing: 8) {
                     Text("Asking the configured AI provider…")
-                        .font(.callout)
+                        .font(.rafu(.callout))
                         .foregroundStyle(theme.palette.textSecondary)
                     Button("Stop", systemImage: "stop.fill") {
                         session.cancelIgnoreSuggestion()
@@ -45,7 +45,7 @@ struct IgnoreSuggestionSheet: View {
 
             if let error = session.ignoreSuggestionError {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.error)
             }
 
@@ -84,17 +84,17 @@ struct IgnoreSuggestionSheet: View {
     {
         VStack(alignment: .leading, spacing: 10) {
             Text("Content")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
             TextEditor(text: contentBinding)
-                .font(.system(.body, design: .monospaced))
+                .font(.rafu(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 140, maxHeight: 200)
                 .rafuField()
 
             if !suggestion.proposed.reasons.isEmpty {
                 Text("Reasons")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
@@ -102,7 +102,7 @@ struct IgnoreSuggestionSheet: View {
                             HStack(alignment: .top, spacing: 8) {
                                 RafuChip(text: reason.pattern, foreground: theme.palette.accent)
                                 Text(reason.reason)
-                                    .font(.caption)
+                                    .font(.rafu(.caption))
                                     .foregroundStyle(theme.palette.textSecondary)
                             }
                         }

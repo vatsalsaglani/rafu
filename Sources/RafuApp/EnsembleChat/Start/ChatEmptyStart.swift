@@ -13,13 +13,13 @@ struct ChatEmptyStart: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Start the first agent")
-                    .font(.system(size: 30, design: .serif))
+                    .font(.rafu(30, design: .serif))
                     .foregroundStyle(theme.palette.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Text(
                     "An agent runs in a visible terminal on the board. This chat and that terminal show the same conversation."
                 )
-                .font(.system(size: 13.5))
+                .font(.rafu(13.5))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, RafuMetrics.space2)
@@ -30,7 +30,7 @@ struct ChatEmptyStart: View {
                     ChatStartFormView(
                         model: model, board: board, session: session, showsSuggestions: true)
                     Text(Self.controlNote(board.agentControlMode))
-                        .font(.system(size: 11.5))
+                        .font(.rafu(11.5))
                         .foregroundStyle(theme.palette.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, RafuMetrics.space3)
@@ -67,7 +67,7 @@ private struct ChatStartingLine: View {
             Text(
                 "The agent starts in its terminal on the board. Questions about sign-in show there."
             )
-            .font(.system(size: 13))
+            .font(.rafu(13))
             .foregroundStyle(theme.palette.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             Button("Show the form again", systemImage: "arrow.uturn.backward", action: startAgain)

@@ -38,11 +38,11 @@ struct AgentProfileIconView: View {
             switch icon.kind {
             case .symbol:
                 Image(systemName: AgentProfileSymbolAvailability.resolved(icon.value))
-                    .font(.system(size: size * 0.85))
+                    .font(.rafu(size * 0.85))
                     .foregroundStyle(symbolColour)
             case .emoji:
                 Text(icon.value)
-                    .font(.system(size: size * 0.8))
+                    .font(.rafu(size * 0.8))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
             }
