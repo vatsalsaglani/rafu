@@ -341,6 +341,7 @@ struct CanvasEdgeLayer: View {
             arrowheads(displays)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .canvasSpotlightDim(board)
         .onChange(of: board.connections.map(\.id)) { _, ids in knownEdges.formUnion(ids) }
         // The layer fills the board; the part is only the lines.
         .previewPart(.links) {

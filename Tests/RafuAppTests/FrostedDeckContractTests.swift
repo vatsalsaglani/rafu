@@ -231,8 +231,9 @@ struct FrostedDeckContractTests {
         let chrome = try Self.source("Sources/RafuApp/Canvas/Views/CanvasCardChrome.swift")
         let button = try Self.section(
             of: chrome, from: "struct CanvasReturnToBoardButton", to: "struct CanvasHeaderBadge")
-        #expect(button.contains("ViewThatFits(in: .horizontal)"))
-        #expect(button.contains(".lineLimit(1)"))
+        // An icon, so there is no text to wrap.
+        #expect(button.contains("RafuIconButton("))
+        #expect(!button.contains("Text("))
 
         // The margin strip fills only its own bounds, never the dirty rect.
         let terminal = try Self.source("Sources/RafuApp/Terminal/RafuTerminalView.swift")

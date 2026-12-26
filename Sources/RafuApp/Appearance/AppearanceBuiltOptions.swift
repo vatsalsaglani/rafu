@@ -4,6 +4,9 @@
 /// makes it work, one for each line.
 nonisolated enum AppearanceBuiltOptions {
     static let list: Set<AppearanceOption> = [
+        .boardCards,
+        .boardFocus,
+        .boardUnfocusedTerminals,
         .sidebarStyle,
         .sidebarPinned,
         .sidebarMark,
