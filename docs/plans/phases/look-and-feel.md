@@ -117,6 +117,9 @@ User direction (2026-12-26): "I want the implementation output as at is in the p
 - Do not put a plain system control or a grey form group where the prototype has a designed one.
 - Each lane makes side-by-side pictures (prototype and app, one dark and one light theme), looks at them, and lists each
   remaining difference with its reason. The coordinator checks these pictures before the merge.
+- The pictures stay in the project: `docs/plans/look-and-feel/comparisons/<part>-<theme>.png`, prototype at the left and app
+  at the right, with a label on each. The coordinator commits them and shows them to the user in the chat (user direction,
+  2026-12-26).
 - Accessibility, the macOS settings and the architecture rules stay stronger than the prototype. Say so when they cause a difference.
 
 ## Lanes
