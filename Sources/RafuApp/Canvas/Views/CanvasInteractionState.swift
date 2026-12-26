@@ -8,7 +8,16 @@ import SwiftUI
 @MainActor
 final class CanvasInteractionState {
     private(set) var guides: [CanvasSnapGuide] = []
+    /// Written on every move of a Shift-drag. Only `CanvasMarqueeLayer` reads
+    /// it, so a move never re-runs the board body.
     var marquee: CGRect?
+    /// The marquee drag in progress. Not observed: only gesture code reads it.
+    @ObservationIgnored var marqueeDrag: CanvasMarqueeDrag?
+    /// "Hold ⇧ and drag to select" is on screen (`CanvasSelectHint`).
+    private(set) var showsSelectHint = false
+    @ObservationIgnored private var selectHintTask: Task<Void, Never>?
+    /// One question per pan, so a long pan reads the defaults once.
+    @ObservationIgnored private var askedForSelectHint = false
     /// View-space point of a double-click on the empty board; shows the Add popover.
     var addPopoverAnchor: CGPoint?
     /// Board-space point where a card made from that popover is centred.
@@ -38,6 +47,35 @@ final class CanvasInteractionState {
             }
             self?.overviewPanHold = false
         }
+    }
+
+    /// One step of a background pan. Shows the hint at most once per pan, and
+    /// a pan that starts while the hint still shows keeps it without a count.
+    func notePan(_ pan: CanvasSelectHint.Pan, defaults: UserDefaults = .standard) {
+        guard !askedForSelectHint, pan.distance >= CanvasSelectHint.minimumDistance else { return }
+        askedForSelectHint = true
+        let history = CanvasSelectHint.history(in: defaults)
+        guard CanvasSelectHint.shows(for: pan, history: history) || showsSelectHint else { return }
+        selectHintTask?.cancel()
+        guard !showsSelectHint else { return }
+        showsSelectHint = true
+        CanvasSelectHint.recordShown(in: defaults)
+    }
+
+    /// The pan ended: the hint stays for `CanvasSelectHint.hold`, then goes.
+    func panEnded() {
+        askedForSelectHint = false
+        guard showsSelectHint else { return }
+        selectHintTask?.cancel()
+        selectHintTask = Task { [weak self] in
+            do { try await Task.sleep(for: CanvasSelectHint.hold) } catch { return }
+            self?.hideSelectHint()
+        }
+    }
+
+    func hideSelectHint() {
+        selectHintTask?.cancel()
+        if showsSelectHint { showsSelectHint = false }
     }
 
     var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }

@@ -21,7 +21,6 @@ struct WorkspaceCanvasView: View {
     @State private var pan = CanvasBoardPan()
     @State private var magnifyStart: CanvasViewport?
     @State private var magnifyLastScale = 1.0
-    @State private var marqueeStart: CGPoint?
     @State private var dragOrigin: CGPoint?
     @State private var presentationID = UUID()
     @State private var spaceIsDown = false
@@ -272,13 +271,7 @@ struct WorkspaceCanvasView: View {
             // Its own view: guides change on many drag frames, and only this
             // layer reads them, so the board body does not re-run with them.
             CanvasSnapGuideLayer(interaction: interaction, viewport: board.viewport)
-            if let marquee = interaction.marquee {
-                Rectangle().stroke(theme.palette.accent, lineWidth: 1)
-                    .background(theme.palette.accent.opacity(0.08))
-                    .frame(width: marquee.width, height: marquee.height)
-                    .offset(x: marquee.minX, y: marquee.minY)
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
+            CanvasMarqueeLayer(interaction: interaction)
             if let dropPreview = board.dropPreview {
                 dropPreviewOverlay(dropPreview, in: geometry.size)
                     .animation(
@@ -410,6 +403,7 @@ struct WorkspaceCanvasView: View {
                         anchor: value.startLocation)
                 }.onEnded { _ in magnifyStart = nil }
             )
+            .overlay(alignment: .bottom) { CanvasSelectHintView(interaction: interaction) }
             .overlay(alignment: .bottomTrailing) { zoomCorner }
             // Above every board layer and outside every board gesture, in
             // every tool. A wide bar hosts the palette instead (UX Round C).
@@ -971,12 +965,12 @@ struct WorkspaceCanvasView: View {
                 if dragOrigin != value.startLocation {
                     dragOrigin = value.startLocation
                     pan.end()
-                    marqueeStart = nil
+                    interaction.marqueeDrag = nil
                     interaction.marquee = nil
                 }
-                if !pan.isPanning && marqueeStart == nil {
+                if !pan.isPanning && interaction.marqueeDrag == nil {
                     if NSEvent.modifierFlags.contains(.shift) && !panOverridesCards {
-                        marqueeStart = value.startLocation
+                        beginMarquee(at: value.startLocation)
                     } else {
                         pan.begin(from: board.viewport)
                         // A Hand pan that starts over a card keeps the keys
@@ -984,34 +978,54 @@ struct WorkspaceCanvasView: View {
                         if panOverridesCards { boardHasKeyboardFocus = true }
                     }
                 }
-                if let start = marqueeStart {
-                    let marquee = CGRect(
-                        x: min(start.x, value.location.x), y: min(start.y, value.location.y),
-                        width: abs(start.x - value.location.x),
-                        height: abs(start.y - value.location.y))
-                    interaction.marquee = marquee
-                    let hits = Set(
-                        board.cards.filter { card in
-                            marquee.intersects(
-                                CGRect(
-                                    origin: project(CGPoint(x: card.rect.x, y: card.rect.y)),
-                                    size: CGSize(
-                                        width: card.rect.width * board.viewport.scale,
-                                        height: card.rect.height * board.viewport.scale)))
-                        }.map(\.id))
-                    if hits != board.selection { board.select(hits) }
+                if interaction.marqueeDrag != nil {
+                    interaction.marquee = interaction.marqueeDrag?.update(
+                        to: value.location, on: board
+                    ) {
+                        CanvasEdgeScene.displays(board: board, bridge: .shared).map {
+                            ($0.id, $0.route.curve)
+                        }
+                    }
                 } else if let next = pan.viewport(for: value.translation) {
                     board.setViewport(next)
+                    interaction.notePan(
+                        CanvasSelectHint.Pan(
+                            isPlainPointerDrag: toolKind == .select && !spaceIsDown,
+                            // Only the type is read: other properties raise for
+                            // a touch (`direct-touch-events.md`).
+                            isDirectTouch: NSApp.currentEvent?.type == .directTouch,
+                            boardHasCards: !board.cards.isEmpty,
+                            distance: hypot(value.translation.width, value.translation.height)))
                 }
             }
             .onEnded { _ in endBackgroundDrag() }
     }
 
+    /// The board takes the keys from a terminal, a web page or a note, so
+    /// Delete works at once after the marquee. Leaving content resigns the
+    /// first responder in this turn; ask again on the next one, as an edge
+    /// click does.
+    private func beginMarquee(at start: CGPoint) {
+        interaction.marqueeDrag = CanvasMarqueeDrag(start: start)
+        interaction.hideSelectHint()
+        board.backToBoard()
+        boardHasKeyboardFocus = true
+        Task { @MainActor in boardHasKeyboardFocus = true }
+    }
+
     /// Ends a pan or marquee. Runs on mouse-up (`onEnded`), and also when
     /// SwiftUI cancels the drag without `onEnded` (both drag states reset), so a pan and the grab pointer never stay stuck.
     private func endBackgroundDrag() {
+        if interaction.marqueeDrag != nil,
+            CanvasSelectHint.isLearned(
+                selectedCards: board.selection.count,
+                selectedLinks: board.marqueeConnectionIDs.count)
+        {
+            CanvasSelectHint.recordLearned()
+        }
         interaction.marquee = nil
-        marqueeStart = nil
+        interaction.marqueeDrag = nil
+        interaction.panEnded()
         // The overview stays a moment after a pan (B3).
         if pan.isPanning { interaction.holdOverviewAfterPan() }
         pan.end()

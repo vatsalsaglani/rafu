@@ -28,7 +28,8 @@ pending).
 - **Background drag** pans. **Space + drag** pans even over cards, but only
   while the board (not card content) has keyboard focus. The **Hand** tool
   pans the same way without Space (see "Hand tool and palette layering").
-- **Shift + drag** on empty board draws a marquee selection.
+- **Shift + drag** on empty board draws a marquee selection of cards and links
+  (see "Marquee selection").
 - **Double-click:** on a header title it renames inline; on the header
   background it zooms to the card (animated); on empty board it opens the Add
   popover at that point with type-ahead (Note, Terminal, File…, Image…,
@@ -582,6 +583,41 @@ first mouse (the Hand pan did not move). Keyboard paths that check
 it needs a run-loop wait.
 
 Verification: `swift test --filter CanvasHandToolTests`.
+
+### Marquee selection (2026-12-26)
+
+Applies to `WorkspaceCanvasView.backgroundDrag`, `CanvasMarquee`,
+`CanvasMarqueeDrag`, `CanvasMarqueeLayer`, `CanvasSelectHint` and
+`CanvasBoardState.selectByMarquee`. Last verified: macOS 27.3, headless build
+and tests only; no live pointer run.
+
+- **A plain drag pans; Shift-drag selects.** The user kept this on 2026-12-26
+  after a report that "click and drag does not select". Do not swap them.
+- **The hint.** A plain mouse pan of 24 pt or more with the pointer tool, on a
+  board with cards, shows "Hold ⇧ and drag to select" at the bottom of the
+  board until 1.5 s after the drag. Not for Hand, Space, scroll, pinch or a
+  finger. It stops for good after one Shift-drag that selected something, or
+  after three shows (`canvasSelectHintShown`, `canvasSelectHintLearned` in
+  UserDefaults). It takes no hit and VoiceOver skips it.
+- **The marquee selects what it touches**, live, and replaces the selection. A
+  frame counts as any card: a marquee that covers a part of it selects the
+  frame, and a move of the frame carries its members. A Shift-drag that starts
+  on a frame's empty area moves the frame; it draws no marquee.
+- **Links.** A link is selected where its visible curve is touched. A part
+  under a card does not count, and neither does a link that Show Links hides.
+- **The board takes the keys when the marquee starts** (`backToBoard`, then
+  focus now and on the next turn). Before, a terminal, web page or note that
+  had the keys kept them, so Delete went into it.
+- **Delete** removes the selected cards, their links and the marquee's links in
+  one undo step, through `closeSelectedCanvasNodes` and its confirmation.
+- **Protection.** `marqueeConnectionIDs` is written only by `selectByMarquee`.
+  Every other selection write (a click, Select All, each agent tool) clears
+  it, so Delete never removes a link the user did not select.
+- **Cost.** `interaction.marquee` changes on each move and only
+  `CanvasMarqueeLayer` reads it. The link paths are built once per marquee and
+  again only when `changeStamp` moves. The selection is written on a change.
+
+Verification: `swift test --filter 'CanvasMarqueeTests|CanvasSelectHintTests'`.
 
 ### Board key map (2026-11-06)
 
