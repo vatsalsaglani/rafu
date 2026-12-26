@@ -179,11 +179,11 @@ struct CanvasNoteEditStyle: Equatable {
             return [.font: italic]
         case .code:
             return [
-                .font: NSFont.monospacedSystemFont(ofSize: baseSize * 0.92, weight: .regular),
+                .font: NSFont.rafuMonospaced(ofSize: baseSize * 0.92, weight: .regular),
                 .backgroundColor: chip,
             ]
         case .fencedCode:
-            return [.font: NSFont.monospacedSystemFont(ofSize: baseSize * 0.92, weight: .regular)]
+            return [.font: NSFont.rafuMonospaced(ofSize: baseSize * 0.92, weight: .regular)]
         case .link:
             return [.foregroundColor: info]
         case .quote:
