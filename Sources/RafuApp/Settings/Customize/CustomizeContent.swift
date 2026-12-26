@@ -1,78 +1,57 @@
 import CoreGraphics
 
-/// The groups of option rows, in the order of the page.
+/// One row of the page: an option of the plan, or a setting that Rafu had
+/// before and that keeps its own key.
+nonisolated enum CustomizeRow: Hashable, Sendable {
+    case option(AppearanceOption)
+    case theme, window, sidebarEdge, frost, fileIcons
+
+    /// The rows under "More", for the small choices.
+    static let more: [CustomizeRow] =
+        [
+            .option(.effortControl), .option(.effortFunControl), .option(.sidebarPinned),
+            .option(.sidebarMark), .option(.sidebarChatAgents), .option(.boardEmptyState),
+            .option(.notesLiveMarkdown), .option(.notesFormatBar), .option(.notesCovers),
+            .option(.terminalFontSize), .frost, .fileIcons,
+        ]
+
+    /// An older setting is always built.
+    func isBuilt(_ built: Set<AppearanceOption>) -> Bool {
+        if case .option(let option) = self { built.contains(option) } else { true }
+    }
+}
+
+/// The groups of rows above "More", in the order of the page.
 nonisolated enum CustomizeGroup: String, CaseIterable, Identifiable, Sendable {
-    case text, sidebar, ensemble, feel, notes
+    case theme, text, sidebar, ensemble, feel
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .theme: "Theme"
         case .text: "Text and space"
         case .sidebar: "Sidebar"
         case .ensemble: "Ensemble"
         case .feel: "Feel"
-        case .notes: "Notes"
         }
     }
 
-    /// The rows of the group, in the order of the page.
-    var options: [AppearanceOption] {
+    var rows: [CustomizeRow] {
         switch self {
+        case .theme: [.theme, .window]
         case .text:
-            [.interfaceTextSize, .codeFontSize, .terminalFontSize, .readingTextSize, .density]
-        case .sidebar: [.sidebarStyle, .sidebarPinned, .sidebarMark, .sidebarChatAgents]
+            [
+                .option(.interfaceTextSize), .option(.codeFontSize), .option(.readingTextSize),
+                .option(.density),
+            ]
+        case .sidebar: [.option(.sidebarStyle), .sidebarEdge]
         case .ensemble:
             [
-                .boardCards, .boardFocus, .boardUnfocusedTerminals, .boardMessageField,
-                .boardMascot, .boardEmptyState,
+                .option(.boardCards), .option(.boardFocus), .option(.boardUnfocusedTerminals),
+                .option(.boardMessageField), .option(.boardMascot),
             ]
-        case .feel: [.motion, .effortControl, .funMode, .effortFunControl]
-        case .notes: [.notesLiveMarkdown, .notesFormatBar, .notesCovers]
-        }
-    }
-}
-
-nonisolated extension AppearanceOption {
-    var title: String {
-        switch self {
-        case .interfaceTextSize: "Interface text"
-        case .codeFontSize: "Code text"
-        case .terminalFontSize: "Terminal text"
-        case .readingTextSize: "Chat and notes"
-        case .density: "Density"
-        case .motion: "Motion"
-        case .sidebarStyle: "Sidebar"
-        case .sidebarPinned: "Keep the sidebar open"
-        case .sidebarMark: "Sidebar mark"
-        case .sidebarChatAgents: "Agents in a chat"
-        case .boardCards: "Cards"
-        case .boardFocus: "Focus"
-        case .boardUnfocusedTerminals: "Unfocused terminals"
-        case .boardMessageField: "Show message field"
-        case .boardMascot: "Show mascot on the board"
-        case .boardEmptyState: "Empty board drawing"
-        case .effortControl: "Effort control"
-        case .funMode: "Fun mode"
-        case .effortFunControl: "Effort in Fun mode"
-        case .notesLiveMarkdown: "Live Markdown"
-        case .notesFormatBar: "Format bar on selected text"
-        case .notesCovers: "Covers and icons on notes"
-        }
-    }
-
-    /// The part of the preview that shows this option.
-    var previewPart: CustomizePreviewPart {
-        switch self {
-        case .codeFontSize: .editor
-        case .interfaceTextSize, .density, .sidebarStyle, .sidebarPinned, .sidebarMark: .sidebar
-        case .readingTextSize, .sidebarChatAgents: .chat
-        case .terminalFontSize, .motion, .boardCards, .boardFocus, .boardUnfocusedTerminals,
-            .boardMessageField, .boardMascot:
-            .board
-        case .boardEmptyState: .emptyBoard
-        case .effortControl, .funMode, .effortFunControl: .effortPicker
-        case .notesLiveMarkdown, .notesFormatBar, .notesCovers: .note
+        case .feel: [.option(.motion), .option(.funMode)]
         }
     }
 }
@@ -81,24 +60,31 @@ nonisolated extension AppearanceOption {
 nonisolated struct CustomizeContent: Equatable, Sendable {
     struct Group: Equatable, Identifiable, Sendable {
         let group: CustomizeGroup
-        let options: [AppearanceOption]
+        let rows: [CustomizeRow]
         var id: String { group.id }
     }
 
+    /// Empty with no built option: the page is then the theme and window
+    /// settings only, with no looks, no Undo and no preview.
     let groups: [Group]
-    /// The looks row: only when a look changes something.
+    let more: [CustomizeRow]
+    /// The look cards: only when a look changes something.
     let showsLooks: Bool
 
     init(built: Set<AppearanceOption>) {
-        groups = CustomizeGroup.allCases.compactMap { group in
-            let options = group.options.filter(built.contains)
-            return options.isEmpty ? nil : Group(group: group, options: options)
-        }
         showsLooks = built.contains(where: \.isSetByLook)
+        guard !built.isEmpty else {
+            groups = []
+            more = []
+            return
+        }
+        groups = CustomizeGroup.allCases.compactMap { group in
+            let rows = group.rows.filter { $0.isBuilt(built) }
+            return rows.isEmpty ? nil : Group(group: group, rows: rows)
+        }
+        more = CustomizeRow.more.filter { $0.isBuilt(built) }
     }
 
-    /// With no built option the page is the theme and window settings only:
-    /// no looks, no Undo and no preview.
     var hasOptions: Bool { !groups.isEmpty }
 }
 
@@ -106,10 +92,14 @@ nonisolated struct CustomizeContent: Equatable, Sendable {
 nonisolated enum CustomizeArrangement: Equatable, Sendable {
     case sideBySide, stacked
 
-    static let optionsWidth: CGFloat = 372
-    static let stackedPreviewHeight: CGFloat = 150
+    static let inset: CGFloat = 12
+    static let stackedPreviewHeight: CGFloat = 200
 
-    init(width: CGFloat) {
-        self = width >= Self.optionsWidth + 260 ? .sideBySide : .stacked
+    /// The options column grows with the interface text.
+    static func optionsWidth(scale: CGFloat) -> CGFloat { 274 * scale }
+
+    init(width: CGFloat, scale: CGFloat) {
+        let needed = Self.optionsWidth(scale: scale) + 3 * Self.inset + 300
+        self = width >= needed ? .sideBySide : .stacked
     }
 }

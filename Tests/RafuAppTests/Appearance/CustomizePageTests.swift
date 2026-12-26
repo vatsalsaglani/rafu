@@ -7,15 +7,15 @@ import Testing
 @MainActor
 private final class PreviewLog {
     static let shared = PreviewLog()
-    var changes: [CustomizePreviewChange?] = []
+    var states: [CustomizePreviewState] = []
 }
 
 private struct PreviewProbe: CustomizePreview {
     let values: AppearanceValues
-    let change: CustomizePreviewChange?
+    let state: CustomizePreviewState
 
     var body: some View {
-        let _ = PreviewLog.shared.changes.append(change)
+        let _ = PreviewLog.shared.states.append(state)
         Color.clear
     }
 }
@@ -29,51 +29,79 @@ struct CustomizePageTests {
         #expect(content.groups.isEmpty && !content.showsLooks && !content.hasOptions)
     }
 
-    @Test("A row shows only when its option is built")
+    @Test("An option shows only when it is built, next to the older settings")
     func rows() {
         let one = CustomizeContent(built: [.density])
-        #expect(one.groups.map(\.options) == [[.density]])
+        #expect(one.groups.map(\.group) == [.theme, .text, .sidebar])
+        #expect(
+            one.groups.map(\.rows) == [
+                [.theme, .window], [.option(.density)], [.sidebarEdge],
+            ])
+        #expect(one.more == [.frost, .fileIcons])
         #expect(one.hasOptions && !one.showsLooks, "a look does not set the density")
 
-        let two = CustomizeContent(built: [.boardMascot, .sidebarStyle, .boardCards])
+        let two = CustomizeContent(built: [.boardMascot, .boardCards, .notesCovers])
         #expect(two.showsLooks)
-        #expect(two.groups.map(\.group) == [.sidebar, .ensemble])
-        #expect(two.groups.map(\.options) == [[.sidebarStyle], [.boardCards, .boardMascot]])
+        #expect(
+            two.groups.last?.rows == [.option(.boardCards), .option(.boardMascot)])
+        #expect(two.more == [.option(.notesCovers), .frost, .fileIcons])
     }
 
-    @Test("Each option has one row, with its own name")
+    @Test("Each option has one row, with its own name and text")
     func everyOptionHasARow() {
-        let all = CustomizeGroup.allCases.flatMap(\.options)
-        #expect(all.count == AppearanceOption.allCases.count)
-        #expect(Set(all) == Set(AppearanceOption.allCases))
+        let all = CustomizeGroup.allCases.flatMap(\.rows) + CustomizeRow.more
+        #expect(Set(all).count == all.count)
+        #expect(Set(all).isSuperset(of: AppearanceOption.allCases.map(CustomizeRow.option)))
+        #expect(all.count == AppearanceOption.allCases.count + 5)
         #expect(Set(all.map(\.title)).count == all.count)
+        #expect(Set(all.map(\.explanation.text)).count == all.count)
         let words =
-            all.map(\.title) + CustomizeGroup.allCases.map(\.title)
-            + CustomizePreviewPart.allCases.map(\.title)
+            all.flatMap { [$0.title, $0.explanation.text] }
+            + CustomizeGroup.allCases.map(\.title)
+            + CustomizePreviewScene.allCases.map(\.title)
             + AppearanceLook.allCases.flatMap { [$0.title, $0.summary] }
         #expect(!words.contains { $0.contains("Canvas") || $0.contains("Conductor") })
     }
 
-    @Test("The preview goes to the part of the changed option")
-    func previewParts() {
-        #expect(CustomizePreviewChange(option: .boardFocus, serial: 1).part == .board)
-        #expect(CustomizePreviewChange(option: .notesCovers, serial: 1).part == .note)
-        #expect(CustomizePreviewChange(option: nil, serial: 1).part == .window)
+    @Test("The preview goes to the changed row, with the scene, the zoom and the text")
+    func previewState() {
+        var state = CustomizePreviewState()
+        #expect(state.scene == .editor && state.zoom == .wholeWindow && state.target == nil)
+        state.show(.option(.boardCards))
+        #expect(state.scene == .ensemble && state.zoom == .actualSize)
+        #expect(state.target == .option(.boardCards) && state.explanation.title == "Cards.")
+        let serial = state.serial
+        state.show(.option(.boardCards))
+        #expect(state.serial > serial, "the same row is marked again")
+        state.show(.theme)
+        #expect(state.scene == .ensemble && state.zoom == .wholeWindow, "the scene stays")
+        state.pick(.note)
+        #expect(state.scene == .note && state.target == nil && state.explanation == .start)
+        state.showWhole(.chosen(.quiet))
+        #expect(state.scene == .ensemble && state.explanation.title == "Quiet")
+        state.undo()
+        #expect(state.explanation == .undone)
     }
 
     @Test("The preview is beside the options, and below them in a narrow window")
     func arrangement() {
-        #expect(
-            CustomizeArrangement(width: SettingsPresentationLayout.windowWidth) == .sideBySide)
-        #expect(CustomizeArrangement(width: 500) == .stacked)
+        let window = SettingsPresentationLayout.windowWidth
+        for size in RafuInterfaceTextSize.allCases {
+            #expect(CustomizeArrangement(width: window - 24, scale: size.scale) == .sideBySide)
+        }
+        #expect(CustomizeArrangement(width: 500, scale: 1) == .stacked)
     }
 
     @Test("The status names the look and counts its changes")
     func status() {
-        #expect(CustomizeLooksRow.statusText(look: .custom, changes: 0) == "Custom")
-        #expect(CustomizeLooksRow.statusText(look: .rafu, changes: 0) == "Rafu, no changes")
-        #expect(CustomizeLooksRow.statusText(look: .rafu, changes: 1) == "Rafu, 1 change")
-        #expect(CustomizeLooksRow.statusText(look: .quiet, changes: 3) == "Quiet, 3 changes")
+        func text(_ look: AppearanceLook, _ changes: Int) -> String {
+            let text = CustomizeLooksRow.statusText(look: look, changes: changes)
+            return text.look + text.count
+        }
+        #expect(text(.custom, 0) == "Custom")
+        #expect(text(.rafu, 0) == "Rafu, no changes")
+        #expect(text(.rafu, 1) == "Rafu, 1 change")
+        #expect(text(.quiet, 3) == "Quiet, 3 changes")
     }
 
     @Test("The icon button puts the shortcut in its tooltip and has a 24 pt hit area")
@@ -113,14 +141,15 @@ struct CustomizePageTests {
 
     @Test("The page draws a preview only when an option is built, also in a narrow window")
     func drawsPreview() throws {
-        PreviewLog.shared.changes = []
+        PreviewLog.shared.states = []
         _ = try draw(built: AppearanceBuiltOptions.list, width: 780)
-        #expect(PreviewLog.shared.changes.isEmpty)
+        #expect(PreviewLog.shared.states.isEmpty)
         for width in [780.0, 480] {
-            PreviewLog.shared.changes = []
+            PreviewLog.shared.states = []
             let view = try draw(built: Set(AppearanceOption.allCases), width: width)
-            #expect(!PreviewLog.shared.changes.isEmpty)
+            #expect(!PreviewLog.shared.states.isEmpty)
             #expect(view.fittingSize.width <= width)
+            #expect(view.fittingSize.height <= 560, "the page never grows past its window")
         }
     }
 

@@ -61,7 +61,8 @@ nonisolated enum SettingsPresentationLayout {
     /// pane item is shown but cannot be chosen.
     static let windowWidth: CGFloat = 780
     static let minimumPaneHeight: CGFloat = 460
-    static let idealPaneHeight: CGFloat = 560
+    /// With options on the Appearance page, its left column needs more height.
+    static let idealPaneHeight: CGFloat = AppearanceBuiltOptions.list.isEmpty ? 560 : 678
     static let maximumPaneHeight: CGFloat = 760
     /// Popup buttons size to their content but never narrower than this.
     static let minimumPopupWidth: CGFloat = 140

@@ -233,7 +233,7 @@ nonisolated struct AppearanceValues: Equatable, Sendable {
     var notesCovers = true
 
     /// The sizes that code and terminals can have.
-    static let pointRange: ClosedRange<Double> = 9...32
+    static let pointRange: ClosedRange<Double> = 11...20
 }
 
 // MARK: - Stored form

@@ -75,7 +75,7 @@ struct AppearanceSettingsTests {
                     switch option.field.kind {
                     case .choice(let items): items.map { .text($0.raw) }
                     case .flag: [.flag(true), .flag(false)]
-                    case .points: [.points(9), .points(14.5), .points(32)]
+                    case .points: [.points(11), .points(14.5), .points(20)]
                     }
                 for raw in raws + raws {
                     let store = settings(defaults)
@@ -218,6 +218,23 @@ struct AppearanceSettingsTests {
             manager.undo()
             #expect(store.chosen.motion == .calm)
             #expect(!manager.canUndo && !store.canUndo)
+        }
+    }
+
+    @Test("Undo takes back an older setting of the page, and nothing that changed elsewhere")
+    func undoOtherSettings() throws {
+        try withDefaults { defaults, _ in
+            let store = settings(defaults)
+            let edge = WorkbenchLayoutPreferences.sidebarEdgeKey
+            #expect(store.changeOther { $0.set("moss", forKey: "themeChoice") })
+            #expect(!store.changeOther { $0.set("moss", forKey: "themeChoice") })
+            store.undo()
+            #expect(defaults.object(forKey: "themeChoice") == nil)
+            store.set(.motion, to: .text("calm"))
+            defaults.set("trailing", forKey: edge)  // The View menu, for example.
+            store.undo()
+            #expect(store.chosen.motion == .full)
+            #expect(defaults.string(forKey: edge) == "trailing")
         }
     }
 

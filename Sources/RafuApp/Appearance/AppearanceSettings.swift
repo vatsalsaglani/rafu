@@ -30,11 +30,21 @@ final class AppearanceSettings {
 
     let built: Set<AppearanceOption>
 
-    @ObservationIgnored private let defaults: UserDefaults
-    /// The stored values before the last change. One level, for the page.
-    @ObservationIgnored private var undoValues: [String: Any] = [:]
+    /// The page also shows older settings that keep their own keys. It reads
+    /// them from here and changes them with `changeOther`.
+    @ObservationIgnored let defaults: UserDefaults
+    /// The stored value before the last change, `nil` for no value, of only
+    /// the keys that it changed. One level, for the page.
+    @ObservationIgnored private var undoValues: [String: Any?] = [:]
 
     private static let keys = [AppearanceLook.key] + AppearanceOption.allCases.map(\.key)
+    /// The older settings on the page: theme, window, side, file icons.
+    static let otherKeys = [
+        "themeChoice", ThemeAppearancePreference.lightChoiceKey,
+        ThemeAppearancePreference.darkChoiceKey, WindowSurfacePreference.styleKey,
+        WindowSurfacePreference.frostLevelKey, WorkbenchLayoutPreferences.sidebarEdgeKey,
+        FileIconProvider.colouredFileIconsKey,
+    ]
 
     init(
         defaults: UserDefaults = .standard,
@@ -66,10 +76,9 @@ final class AppearanceSettings {
         let raw = raw ?? standard
         var next = chosen
         guard field.write(&next, raw), next != chosen else { return false }
-        change {
+        return change {
             defaults.set(raw == standard ? nil : raw?.stored, forKey: option.key)
         }
-        return true
     }
 
     /// Picks a look: each option that a look sets gets the value of the look.
@@ -88,7 +97,7 @@ final class AppearanceSettings {
     @discardableResult
     func undo() -> Bool {
         guard canUndo else { return false }
-        for key in Self.keys { defaults.set(undoValues[key], forKey: key) }
+        for (key, value) in undoValues { defaults.set(value, forKey: key) }
         undoValues = [:]
         canUndo = false
         read()
@@ -99,18 +108,32 @@ final class AppearanceSettings {
         let owned = AppearanceOption.allCases.filter(\.isSetByLook)
         guard newLook != look || owned.contains(where: { defaults.object(forKey: $0.key) != nil })
         else { return false }
-        change {
+        return change {
             for option in owned { defaults.removeObject(forKey: option.key) }
             if newLook != look { defaults.set(newLook.rawValue, forKey: AppearanceLook.key) }
         }
-        return true
     }
 
-    private func change(_ write: () -> Void) {
-        undoValues = Self.keys.reduce(into: [:]) { $0[$1] = defaults.object(forKey: $1) }
+    /// Changes older settings (`otherKeys`) as one step that Undo takes back.
+    @discardableResult
+    func changeOther(_ write: (UserDefaults) -> Void) -> Bool {
+        change { write(defaults) }
+    }
+
+    private func change(_ write: () -> Void) -> Bool {
+        let keys = Self.keys + Self.otherKeys
+        let before = keys.map { defaults.object(forKey: $0) }
         write()
+        var old: [String: Any?] = [:]
+        for (key, value) in zip(keys, before)
+        where (value as? NSObject) != (defaults.object(forKey: key) as? NSObject) {
+            old.updateValue(value, forKey: key)
+        }
+        guard !old.isEmpty else { return false }
+        undoValues = old
         canUndo = true
         read()
+        return true
     }
 
     // MARK: Reading

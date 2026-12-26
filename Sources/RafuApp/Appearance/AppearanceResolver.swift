@@ -62,22 +62,23 @@ nonisolated enum AppearanceResolver {
             AppearanceNote(text: text, isFromMacOS: false)
         }
         switch option {
-        case .motion where chosen.motion != effective.motion:
-            return macOS("Reduce Motion is on in System Settings, so Rafu uses Calm.")
+        case .motion where system.reduceMotion:
+            return macOS(
+                "Reduce Motion is on in System Settings"
+                    + (chosen.motion != effective.motion
+                        ? ", so Rafu uses Calm." : ". Full is not available."))
         case .boardUnfocusedTerminals
         where chosen.boardUnfocusedTerminals != effective.boardUnfocusedTerminals:
             let name = system.reduceTransparency ? "Reduce Transparency" : "Increase Contrast"
             return macOS("\(name) is on in System Settings, so the cards are flat and solid.")
         case .boardFocus where chosen.boardFocus != effective.boardFocus:
-            return macOS(
-                "Increase Contrast is on in System Settings, so the focused card has a solid ring.")
+            return macOS("Increase Contrast is on: a solid ring. No glow, and no card goes dim.")
         case .boardCards where system.increaseContrast && chosen.boardCards == .stateEdge:
-            return macOS(
-                "Increase Contrast is on in System Settings: the edge line stays, the header tint goes."
-            )
+            return macOS("Increase Contrast is on: the edge line stays, the header tint goes.")
         case .funMode where chosen.funMode != effective.funMode:
             return macOS(
-                "Increase Contrast is on in System Settings, so the effort control stays plain.")
+                "Increase Contrast is on, so the effort control stays the "
+                    + chosen.effortControl.title.lowercased() + ".")
         case .boardMascot where !effective.boardMessageField:
             return rafu("Needs the message field. Your choice comes back with the field.")
         case .effortControl where effective.funMode:
