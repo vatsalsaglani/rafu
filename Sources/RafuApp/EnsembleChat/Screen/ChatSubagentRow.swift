@@ -11,6 +11,7 @@ struct ChatSubagentRow: View {
     let subagent: ChatSubagent
     let agent: ChatAgentEntry
     let model: ChatScreenModel
+    @Environment(\.rafuDensity) private var density
 
     var body: some View {
         let isOpen = model.openRows.contains(row.id)
@@ -37,7 +38,7 @@ struct ChatSubagentRow: View {
         }
         .font(.rafu(12.5))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, row.isInGroup ? RafuMetrics.space1 : RafuMetrics.space4)
+        .padding(.top, density.chatGap(row.isInGroup ? RafuMetrics.space1 : RafuMetrics.space4))
     }
 
     private func button(isOpen: Bool, lastStep: ChatStep?, seconds: Double?) -> some View {
@@ -63,7 +64,7 @@ private struct ChatSubagentTitle: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: subagent.state.symbol)
                 .foregroundStyle(mark)
-                .frame(width: 14)
+                .rafuFrame(width: 14)
             Image(systemName: "person.2")
                 .font(.rafu(10))
                 .foregroundStyle(style.subagentDot)
@@ -227,6 +228,7 @@ nonisolated enum ChatSubagentText {
 struct ChatSubagentGroupHeader: View {
     let row: ChatRow
     let model: ChatScreenModel
+    @Environment(\.rafuDensity) private var density
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
 
@@ -245,7 +247,7 @@ struct ChatSubagentGroupHeader: View {
             }
             .font(.rafu(12))
             .help(isClosed ? "Show the subagents" : "Hide the subagents")
-            .padding(.top, RafuMetrics.space4)
+            .padding(.top, density.chatGap(RafuMetrics.space4))
         }
     }
 }

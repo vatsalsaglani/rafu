@@ -29,15 +29,16 @@ struct AgentSetupUpdateCard: View {
             ForEach(lines, id: \.cli) { line in
                 HStack(spacing: RafuMetrics.space2) {
                     AgentIconView(cli: line.cli, size: 14)
-                        .frame(width: 16, height: 16)
+                        .rafuFrame(width: 16, height: 16)
                         .accessibilityHidden(true)
                     Text(line.text)
                         .font(.rafu(.callout))
-                        .lineLimit(2)
+                        .rafuLineLimit(2, larger: 3)
                         .truncationMode(.tail)
                     Spacer(minLength: RafuMetrics.space1)
                     Button(AgentSetupUpdatePolicy.updateButton) { update(line.cli) }
                         .controlSize(.small)
+                        .rafuKeepsWidth()
                         .disabled(isBusy)
                         .accessibilityLabel("Update \(line.cli.displayName)")
                 }
@@ -99,7 +100,7 @@ struct AgentSetupUpdatePopup: View {
                     .help("Show the Agents pane and review the change of each agent in turn.")
             }
         }
-        .frame(width: 420, alignment: .top)
+        .rafuFrame(width: 420, alignment: .top)
         .rafuPopupSurface(.sheet)
         .onExitCommand(perform: later)
     }

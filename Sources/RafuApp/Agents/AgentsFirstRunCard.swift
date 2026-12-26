@@ -36,15 +36,16 @@ struct AgentsFirstRunCard: View {
             ForEach(needs, id: \.cli) { need in
                 HStack(spacing: RafuMetrics.space2) {
                     AgentIconView(cli: need.cli, size: 14)
-                        .frame(width: 16, height: 16)
+                        .rafuFrame(width: 16, height: 16)
                         .accessibilityHidden(true)
                     Text(Self.line(need.cli, need.pieces))
                         .font(.rafu(.callout))
-                        .lineLimit(1)
+                        .rafuLineLimit(1, larger: 3)
                         .truncationMode(.tail)
                     Spacer(minLength: RafuMetrics.space1)
                     Button("Connect…") { connect(need.cli) }
                         .controlSize(.small)
+                        .rafuKeepsWidth()
                         .disabled(isBusy)
                         .accessibilityLabel("Connect \(need.cli.displayName)")
                 }

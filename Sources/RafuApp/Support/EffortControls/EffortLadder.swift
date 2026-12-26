@@ -13,7 +13,8 @@ struct EffortLadder: View {
     @State private var hovered: Int?
 
     nonisolated static let rowHeight: CGFloat = 19
-    private static let width: CGFloat = 68
+    @RafuScaled(EffortLadder.rowHeight) private var rowHeight
+    @RafuScaled(68) private var width
 
     private var stops: [String] { input.levels.drawnStops }
     private var index: Int? { input.levels.drawnIndex }
@@ -25,7 +26,7 @@ struct EffortLadder: View {
                     Text(input.levels.shortWord)
                         .font(.rafu(10.5, weight: .semibold))
                         .foregroundStyle(theme.palette.textSecondary)
-                        .frame(height: Self.rowHeight)
+                        .frame(height: rowHeight)
                         .help(input.levels.word)
                         .effortControlElement(input, cornerRadius: 5)
                 } else {
@@ -37,18 +38,18 @@ struct EffortLadder: View {
     }
 
     private var ladder: some View {
-        let height = CGFloat(stops.count) * Self.rowHeight
+        let height = CGFloat(stops.count) * rowHeight
         return HStack(spacing: 3) {
             bar(height)
             VStack(spacing: 0) {
                 ForEach(stops.indices.reversed(), id: \.self) { row($0) }
             }
         }
-        .frame(width: Self.width, height: height)
+        .frame(width: width, height: height)
         .opacity(input.levels.isEnabled ? 1 : 0.6)
         .contentShape(.rect)
-        .effortStopDrag(input, isDragging: $isDragging) {
-            Self.stop(at: $0.y, count: input.levels.stops.count)
+        .effortStopDrag(input, isDragging: $isDragging) { [rowHeight] in
+            Self.stop(at: $0.y, count: input.levels.stops.count, rowHeight: rowHeight)
         }
         .effortControlElement(input, cornerRadius: 6)
         .help(input.levels.isEnabled ? "" : input.levels.word)
@@ -59,7 +60,7 @@ struct EffortLadder: View {
             .fill(theme.palette.borderStrong.opacity(contrast == .increased ? 0.7 : 0.3))
             .frame(width: 3, height: height)
             .overlay(alignment: .bottom) {
-                let filled = CGFloat((index ?? -1) + 1) * Self.rowHeight
+                let filled = CGFloat((index ?? -1) + 1) * rowHeight
                 LinearGradient(
                     colors: [input.tint.opacity(0.35), input.tint], startPoint: .bottom,
                     endPoint: .top
@@ -82,7 +83,7 @@ struct EffortLadder: View {
             .minimumScaleFactor(0.75)
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: Self.rowHeight)
+            .frame(height: rowHeight)
             .background {
                 if isChosen {
                     shape.fill(input.tint.opacity(0.26))
@@ -107,7 +108,9 @@ struct EffortLadder: View {
     }
 
     /// The row at `y` from the top, also when the pointer is past an end.
-    nonisolated static func stop(at y: CGFloat, count: Int) -> Int? {
+    nonisolated static func stop(
+        at y: CGFloat, count: Int, rowHeight: CGFloat = EffortLadder.rowHeight
+    ) -> Int? {
         guard count > 0 else { return nil }
         return min(max(count - 1 - Int((y / rowHeight).rounded(.down)), 0), count - 1)
     }

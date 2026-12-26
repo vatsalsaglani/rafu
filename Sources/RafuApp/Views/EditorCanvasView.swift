@@ -1075,7 +1075,7 @@ private struct WorkspaceWelcomeView: View {
                 // Workspaces window (⇧⌘1), opening in this window.
                 welcomeCard(title: "Workspaces", width: 380) {
                     WorkspacesListView(model: .shared, session: session, placement: .welcome)
-                        .frame(height: 230)
+                        .rafuFrame(height: 230)
                 }
                 VStack(alignment: .leading, spacing: 16) {
                     welcomeCard(title: "Shortcuts") { WelcomeShortcutHints() }
@@ -1130,7 +1130,7 @@ private struct WelcomeShortcutHints: View {
     private func hint(_ title: String, keys: String) -> some View {
         HStack(spacing: 10) {
             RafuChip(text: keys)
-                .frame(width: 60, alignment: .center)
+                .rafuFrame(width: 60, alignment: .center)
             Text(title)
                 .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textMuted)
@@ -1323,7 +1323,7 @@ struct EditorGroupTabBar: View {
                 .layoutPriority(0)
                 newTabMenu
                 if let document = selectedDocument, document.supportsPresentationModes {
-                    Divider().frame(height: 20)
+                    Divider().rafuFrame(height: 20)
                     MarkdownModeControl(
                         mode: Binding(
                             get: { document.markdownMode },
@@ -1489,7 +1489,7 @@ struct EditorGroupTabBar: View {
             Image(systemName: "plus")
                 .font(.rafu(13, weight: .medium), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 28, height: 28)
+                .rafuFrame(width: 28, height: 28)
                 .contentShape(.rect)
         } primaryAction: {
             session.newUntitledDocument()
@@ -1591,7 +1591,7 @@ struct EditorGroupTabBar: View {
             Image(systemName: "chevron.down")
                 .font(.rafu(10, weight: .semibold), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 22, height: 22)
+                .rafuFrame(width: 22, height: 22)
                 .contentShape(.rect)
         }
         .menuStyle(.borderlessButton)
@@ -1770,7 +1770,7 @@ private struct GitBlameTableHeader: View {
             column("When", width: 130)
             column("Summary", width: nil)
         }
-        .frame(height: 28)
+        .rafuFrame(height: 28)
         // Pinned: rows scroll under it.
         .rafuDeckFill(theme.palette.editorBackground, .pinned)
         .overlay(alignment: .bottom) { Divider().overlay(theme.palette.borderSubtle) }
@@ -1784,7 +1784,7 @@ private struct GitBlameTableHeader: View {
         Text(title)
             .font(.rafu(.caption).weight(.semibold))
             .foregroundStyle(theme.palette.textSecondary)
-            .frame(width: width, alignment: alignment)
+            .rafuFrame(width: width, alignment: alignment)
             .frame(
                 maxWidth: width == nil ? .infinity : nil,
                 maxHeight: .infinity,
@@ -1813,20 +1813,20 @@ private struct GitBlameRow: View {
                         .background(theme.palette.selection, in: .capsule)
                 }
             }
-            .frame(width: 110, alignment: .leading)
+            .rafuFrame(width: 110, alignment: .leading)
             .frame(maxHeight: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
             .overlay(alignment: .trailing) { Divider().overlay(theme.palette.borderSubtle) }
             Text(line.time, style: .relative)
                 .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 130, alignment: .leading)
+                .rafuFrame(width: 130, alignment: .leading)
                 .frame(maxHeight: .infinity, alignment: .leading)
                 .padding(.horizontal, 8)
                 .overlay(alignment: .trailing) { Divider().overlay(theme.palette.borderSubtle) }
             cell(line.summary, width: nil)
         }
-        .frame(minHeight: 30)
+        .rafuFrame(minHeight: 30)
         .overlay(alignment: .bottom) { Divider().overlay(theme.palette.borderSubtle.opacity(0.7)) }
         .help("\(line.commitID) • \(line.summary)")
         .accessibilityElement(children: .combine)
@@ -1843,7 +1843,7 @@ private struct GitBlameRow: View {
             .font(monospaced ? .rafu(.caption).monospacedDigit() : .rafu(.caption))
             .foregroundStyle(theme.palette.textPrimary)
             .lineLimit(1)
-            .frame(width: width, alignment: alignment)
+            .rafuFrame(width: width, alignment: alignment)
             .frame(
                 maxWidth: width == nil ? .infinity : nil,
                 maxHeight: .infinity,
@@ -2263,7 +2263,7 @@ private struct EditorTerminalGroupTabItem: View {
                 if isRenaming {
                     TextField("Terminal Group name", text: $renameText)
                         .textFieldStyle(.plain)
-                        .frame(minWidth: 100, maxWidth: 180)
+                        .rafuFrame(minWidth: 100, maxWidth: 180)
                         .focused($renameFieldFocused)
                         .defaultFocus($renameFieldFocused, true)
                         .accessibilityLabel("Rename Terminal Group")
@@ -2514,7 +2514,7 @@ struct GuardBannerView: View {
                 .controlSize(.small)
         }
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .rafuFrame(height: 32)
         .frame(maxWidth: .infinity, alignment: .leading)
         .rafuDeckFill(theme.palette.editorBackground, .deck)
         .overlay(alignment: .bottom) { Divider().overlay(theme.palette.borderSubtle) }
@@ -2623,8 +2623,10 @@ private struct DocumentFindBar: View {
 
     /// Shared by both rows so the find and replace fields align.
     private static let disclosureColumnWidth: CGFloat = 22
-    private static let fieldMinWidth: CGFloat = 260
     private static let fieldMaxWidth: CGFloat = 420
+    @Environment(\.rafuTypeScale) private var typeScale
+    /// Larger buttons take more of a narrow pane, so the field gives way.
+    private var fieldMinWidth: CGFloat { typeScale > 1 ? 70 : 260 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -2638,7 +2640,7 @@ private struct DocumentFindBar: View {
                 TextField("Find", text: $state.query)
                     .textFieldStyle(.plain)
                     .rafuField(isFocused: focusedField == .query)
-                    .frame(minWidth: Self.fieldMinWidth, maxWidth: Self.fieldMaxWidth)
+                    .frame(minWidth: fieldMinWidth, maxWidth: Self.fieldMaxWidth)
                     .focused($focusedField, equals: .query)
                     .onSubmit { state.findNext() }
                     .onChange(of: state.queryFocusRequest, initial: true) { _, request in
@@ -2648,7 +2650,7 @@ private struct DocumentFindBar: View {
                 Text(matchSummary).font(.rafu(.caption).monospacedDigit())
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
-                    .frame(minWidth: 52, alignment: .leading)
+                    .rafuFrame(minWidth: 52, alignment: .leading)
                 Button("Previous Match", systemImage: "chevron.left") { state.findPrevious() }
                     .buttonStyle(RafuIconButtonStyle(size: 22))
                     .help("Previous Match")
@@ -2681,11 +2683,11 @@ private struct DocumentFindBar: View {
             }
             if showsReplace {
                 HStack(spacing: 6) {
-                    Color.clear.frame(width: Self.disclosureColumnWidth, height: 1)
+                    Color.clear.rafuFrame(width: Self.disclosureColumnWidth, height: 1)
                     TextField("Replace", text: $state.replacement)
                         .textFieldStyle(.plain)
                         .rafuField(isFocused: focusedField == .replacement)
-                        .frame(minWidth: Self.fieldMinWidth, maxWidth: Self.fieldMaxWidth)
+                        .frame(minWidth: fieldMinWidth, maxWidth: Self.fieldMaxWidth)
                         .focused($focusedField, equals: .replacement)
                         .onSubmit { state.replaceCurrent() }
                     Button("Replace") { state.replaceCurrent() }
@@ -2793,7 +2795,7 @@ private struct MarkdownModeControl: View {
                     isSelected ? theme.palette.textPrimary : theme.palette.textSecondary
                 )
                 .padding(.horizontal, 8)
-                .frame(height: 22)
+                .rafuFrame(height: 22)
                 .background {
                     if isSelected {
                         RoundedRectangle(cornerRadius: 5, style: .continuous)

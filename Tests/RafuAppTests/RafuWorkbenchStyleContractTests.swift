@@ -309,10 +309,8 @@ struct RafuWorkbenchStyleContractTests {
     func textBearingMinimumHeightPolicy() {
         #expect(WorkbenchTextHeightPolicy.attachedTabHeight(for: 24) == 28)
         #expect(WorkbenchTextHeightPolicy.attachedTabHeight(for: 31) == 31)
-        #expect(WorkbenchTextHeightPolicy.attachedTabHeight(for: 40) == 34)
-        #expect(WorkbenchTextHeightPolicy.attachedTabCloseTarget(for: 18) == 22)
-        #expect(WorkbenchTextHeightPolicy.attachedTabCloseTarget(for: 26) == 26)
-        #expect(WorkbenchTextHeightPolicy.attachedTabCloseTarget(for: 34) == 28)
+        // No upper limit: Larger text in a Comfortable window needs 42 pt.
+        #expect(WorkbenchTextHeightPolicy.attachedTabHeight(for: 42) == 42)
     }
 
     @Test("Assigned identity stays dominant while editor focus uses a separate outer edge")

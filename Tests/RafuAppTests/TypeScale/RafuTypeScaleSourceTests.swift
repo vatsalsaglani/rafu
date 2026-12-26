@@ -15,6 +15,10 @@ struct RafuTypeScaleSourceTests {
         "Voice/VoiceControlPill.swift", "Voice/VoiceNotchOrb.swift", "Voice/VoiceOrbView.swift",
         "Voice/VoicePixelLoader.swift", "Voice/VoiceSpeechCard.swift",
     ]
+    /// Their text is on the board, where the scale is always 1.
+    private static let fixedScaleFiles = [
+        "Canvas/Adapters/CanvasRepositoryCards.swift", "Canvas/Views/CanvasEdgeLayer.swift",
+    ]
     /// The token itself.
     private static let token = "Support/RafuTypeScale.swift"
 
@@ -40,7 +44,9 @@ struct RafuTypeScaleSourceTests {
     @Test("Each file of the list exists")
     func listIsCurrent() throws {
         let paths = try Set(Self.sources().map(\.path))
-        for file in Self.outOfScopeFiles + [Self.token] { #expect(paths.contains(file), "\(file)") }
+        for file in Self.outOfScopeFiles + Self.fixedScaleFiles + [Self.token] {
+            #expect(paths.contains(file), "\(file)")
+        }
     }
 
     @Test("No code asks AppKit for the monospaced system font")
@@ -75,6 +81,31 @@ struct RafuTypeScaleSourceTests {
             """)
     }
 
+    @Test("No fixed height is lower than its text at the Larger size")
+    func noShortFrames() throws {
+        var frames = 0
+        var found: [String] = []
+        for (path, source) in try Self.sources() {
+            guard path != Self.token, !Self.outOfScopeFiles.contains(path),
+                !Self.fixedScaleFiles.contains(path),
+                !Self.outOfScopeFolders.contains(where: path.hasPrefix)
+            else { continue }
+            let scan = Self.shortFrames(in: source)
+            frames += scan.count
+            found += scan.short.map { "\(path):\($0)" }
+        }
+        // The scan finds nothing when the spelling of a frame changes.
+        #expect(frames > 100)
+        #expect(
+            found.isEmpty,
+            """
+            This text is higher than its fixed frame when the user chooses the Larger interface \
+            text. Write .rafuFrame(height: 22), which grows with the text, or take the row \
+            height from @RafuRowHeight.
+            \(found.joined(separator: "\n"))
+            """)
+    }
+
     @Test("The scans find the mistakes")
     func scansWork() throws {
         #expect(
@@ -88,6 +119,23 @@ struct RafuTypeScaleSourceTests {
         #expect(try Self.fixedFonts(in: ".font(.headline)") == [1])
         #expect(try Self.fixedFonts(in: ".font(theme.type.caption)").isEmpty)
         #expect(try Self.fixedFonts(in: "FontFamily(.system(.serif))").isEmpty)
+        let row = """
+            HStack {
+                Text("a (b").font(.rafu(11))
+            }
+            .padding(4)
+            FRAME
+            """
+        func isShort(_ frame: String) -> Bool {
+            !Self.shortFrames(in: row.replacing("FRAME", with: frame)).short.isEmpty
+        }
+        #expect(isShort(".frame(width: 40, height: 16)"))
+        #expect(isShort(".frame(maxHeight: 16)"))
+        #expect(!isShort(".frame(height: 18)"))
+        #expect(!isShort(".frame(minHeight: 16)"))
+        #expect(!isShort(".frame(width: 16)"))
+        #expect(!isShort(".rafuFrame(height: 16)"))
+        #expect(!isShort("Image(systemName: name).frame(height: 8)"))
         let menu = """
                 var name: some View {
                     Text("a").font(.rafu(11))
@@ -125,6 +173,68 @@ struct RafuTypeScaleSourceTests {
                 .map(\.lowerBound)
         }
         return Set(starts.map { code[..<$0].count { $0 == "\n" } + 1 }).sorted()
+    }
+
+    /// The lines of `.frame(height: 16)` with a number that is lower than the
+    /// largest text of the view, at the Larger size. A constant and a height
+    /// from another file are not found.
+    static func shortFrames(in source: String) -> (count: Int, short: [Int]) {
+        let code = Array(withoutStrings(withoutComments(source)))
+        let text = String(code)
+        var count = 0
+        var short: [Int] = []
+        for call in text.ranges(of: ".frame(") {
+            count += 1
+            let argument = String(argument(in: text, from: call.upperBound))
+            guard
+                let match = argument.firstMatch(
+                    of: /\b(?:height|maxHeight): (\d+(?:\.\d+)?)\s*(?:,|$)/),
+                let height = Double(match.1)
+            else { continue }
+            let end = text.distance(from: text.startIndex, to: call.lowerBound)
+            let view = String(code[startOfView(in: code, before: end)..<end])
+            let sizes = view.matches(of: /\.rafu\(\s*(\d+(?:\.\d+)?)/).compactMap { Double($0.1) }
+            guard let size = sizes.max(), height < ceil(size * 1.31 * 1.19) else { continue }
+            short.append(code[..<end].count { $0 == "\n" } + 1)
+        }
+        return (count, short)
+    }
+
+    /// Back over the modifiers and the closures to the start of the view that
+    /// a modifier at `end` changes.
+    private static func startOfView(in code: [Character], before end: Int) -> Int {
+        var start = end
+        while true {
+            var index = start - 1
+            while index >= 0, code[index].isWhitespace { index -= 1 }
+            guard index >= 0 else { return 0 }
+            if ")}]".contains(code[index]) {
+                var depth = 0
+                while index >= 0 {
+                    if ")}]".contains(code[index]) { depth += 1 }
+                    if "([{".contains(code[index]) { depth -= 1 }
+                    if depth == 0 { break }
+                    index -= 1
+                }
+                start = max(index, 0)
+                continue
+            }
+            var first = index
+            while first >= 0,
+                code[first].isLetter || code[first].isNumber || "_.".contains(code[first])
+            {
+                first -= 1
+            }
+            if first == index { return start }
+            start = first + 1
+            // ".padding" continues the chain; "HStack" starts the view.
+            if code[start] != "." { return start }
+        }
+    }
+
+    /// The text between quotation marks becomes empty: it can have brackets.
+    private static func withoutStrings(_ code: String) -> String {
+        code.replacing(/"(?:\\.|[^"\\\n])*"/, with: "\"\"")
     }
 
     /// The label of each menu before `.menuStyle(.borderlessButton)`, with the

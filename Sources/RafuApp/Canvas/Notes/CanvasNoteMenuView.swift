@@ -121,7 +121,7 @@ struct CanvasNoteMenuView: View {
             HStack(spacing: 8) {
                 icon(item.icon, isSelected ? palette.accent : palette.textSecondary)
                     .foregroundStyle(isSelected ? palette.accent : palette.textSecondary)
-                    .frame(width: 22, height: 22)
+                    .rafuFrame(width: 22, height: 22)
                     .background(palette.editorBackground, in: .rect(cornerRadius: 6))
                     .overlay {
                         RoundedRectangle(cornerRadius: 6).strokeBorder(
@@ -199,7 +199,7 @@ struct CanvasNoteSelectionBar: View {
                     .font(.rafu(12))
                     .foregroundStyle(palette.textPrimary)
                     .padding(.horizontal, 7).padding(.vertical, 4)
-                    .frame(width: 190)
+                    .rafuFrame(width: 190)
                     .background(palette.editorBackground, in: .rect(cornerRadius: 6))
                     .overlay {
                         RoundedRectangle(cornerRadius: 6)
@@ -218,7 +218,7 @@ struct CanvasNoteSelectionBar: View {
                 CanvasNoteBarButton(name: "Link", shortcut: "⌘K", action: model.beginLink) {
                     CanvasNoteIconView(icon: .link, size: 15)
                 }
-                Rectangle().fill(palette.borderSubtle).frame(width: 1, height: 16)
+                Rectangle().fill(palette.borderSubtle).rafuFrame(width: 1, height: 16)
                     .padding(.horizontal, 3)
                 CanvasNoteBarButton(
                     name: "Turn the block into…", shortcut: nil, action: model.showTurnMenu
@@ -261,7 +261,7 @@ private struct CanvasNoteBarButton<Label: View>: View {
                 .foregroundStyle(
                     isHovering ? theme.palette.textPrimary : theme.palette.textSecondary
                 )
-                .frame(width: 24, height: 24)
+                .rafuFrame(width: 24, height: 24)
                 .background(isHovering ? theme.palette.hover : .clear, in: .rect(cornerRadius: 6))
                 .contentShape(.rect)
         }

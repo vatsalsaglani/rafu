@@ -26,14 +26,15 @@ struct AgentRosterRowContent<Trailing: View>: View {
     var body: some View {
         HStack(spacing: RafuMetrics.space2) {
             AgentIconView(cli: row.id, size: 16)
-                .frame(width: 18, height: 18)
+                .rafuFrame(width: 18, height: 18)
                 .opacity(row.isLaunchable ? 1 : 0.55)
                 .accessibilityHidden(true)
             Text(row.displayName)
+                .rafuListText()
                 .foregroundStyle(
                     row.isLaunchable ? theme.palette.textPrimary : theme.palette.textSecondary
                 )
-                .lineLimit(1)
+                .rafuLineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
             Spacer(minLength: RafuMetrics.space1)
@@ -55,7 +56,8 @@ struct AgentRosterRowContent<Trailing: View>: View {
             if let usage { AgentRowUsageMark(value: usage) }
             trailing()
         }
-        .frame(minHeight: 24)
+        .rafuFrame(minHeight: 24)
+        .rafuListRow()
         .contentShape(.rect)
     }
 

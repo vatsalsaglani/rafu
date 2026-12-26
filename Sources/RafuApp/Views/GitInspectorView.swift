@@ -134,7 +134,7 @@ struct SourceControlPanelView: View {
             syncMenu
         }
         .padding(.horizontal, RafuMetrics.sidebarTextInset)
-        .frame(minHeight: 26)
+        .rafuFrame(minHeight: 26)
         .accessibilityElement(children: .contain)
     }
 
@@ -522,7 +522,7 @@ struct GitInspectorView: View {
             Text("No changes")
                 .font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                .rafuFrame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
                 .padding(.horizontal, RafuMetrics.sidebarTextInset)
         }
     }
@@ -801,7 +801,7 @@ private struct GitStashChangesSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(width: 440)
+        .rafuFrame(width: 440)
     }
 }
 
@@ -825,6 +825,7 @@ private struct GitStashRow: View {
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(entry.message)
+                .rafuListText()
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .foregroundStyle(theme.palette.textPrimary)
@@ -841,7 +842,7 @@ private struct GitStashRow: View {
                     Image(systemName: "ellipsis")
                         .font(.rafu(13, weight: .semibold), scale: typeScale)
                         .foregroundStyle(theme.palette.textSecondary)
-                        .frame(width: 24, height: 20)
+                        .rafuFrame(width: 24, height: 20)
                         .contentShape(.rect)
                 }
                 .menuStyle(.borderlessButton)
@@ -893,11 +894,12 @@ private struct GitWorktreeRow: View {
                     ? "checkmark.circle.fill" : "point.3.connected.trianglepath.dotted"
             )
             .foregroundStyle(isCurrent ? theme.palette.accent : theme.palette.textSecondary)
-            .frame(width: 16)
+            .rafuFrame(width: 16)
             .padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(worktree.name)
+                        .rafuListText()
                         .fontWeight(.medium)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -936,7 +938,7 @@ private struct GitWorktreeRow: View {
                 Image(systemName: "ellipsis")
                     .font(.rafu(13, weight: .semibold), scale: typeScale)
                     .foregroundStyle(theme.palette.textSecondary)
-                    .frame(width: 24, height: 24)
+                    .rafuFrame(width: 24, height: 24)
                     .contentShape(.rect)
             }
             .menuStyle(.borderlessButton)
@@ -1027,7 +1029,7 @@ private struct GitAddWorktreeSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(width: 460)
+        .rafuFrame(width: 460)
     }
 
     /// Sibling of the current workspace folder, matching the common
@@ -1093,7 +1095,9 @@ struct GitStatusLetterBadge: View {
         Text(badge.shortCode)
             .font(.rafu(10, weight: .bold, design: .rounded))
             .foregroundStyle(color)
-            .frame(width: GitPanelMetrics.statusBadgeSize, height: GitPanelMetrics.statusBadgeSize)
+            .rafuFrame(
+                width: GitPanelMetrics.statusBadgeSize, height: GitPanelMetrics.statusBadgeSize
+            )
             .background(shape.fill(color.opacity(0.14)))
             .overlay(shape.strokeBorder(color.opacity(0.5), lineWidth: RafuMetrics.hairline))
             .help(GitStatusPresentation.title(for: kind))
@@ -1124,9 +1128,10 @@ private struct GitChangeRow: View {
             .help(presentation == .staged ? "Unstage" : "Stage")
             .accessibilityLabel(presentation.accessibilityLabel)
             FileIconView(icon: FileIconProvider.fileIcon(named: parts.name), size: 12)
-                .frame(width: 14)
+                .rafuFrame(width: 14)
                 .accessibilityHidden(true)
             Text(parts.name)
+                .rafuListText()
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .layoutPriority(1)
@@ -1190,7 +1195,7 @@ private struct GitChangeTreeRows: View {
                 .font(.rafu(9, weight: .semibold))
                 .foregroundStyle(theme.palette.textMuted)
                 .rotationEffect(.degrees(collapsedFolderIDs.contains(node.id) ? 0 : 90))
-                .frame(width: 10)
+                .rafuFrame(width: 10)
             Button {
                 Task {
                     await session.setStaged(node.stagingState != .all, paths: node.descendantPaths)
@@ -1205,8 +1210,9 @@ private struct GitChangeTreeRows: View {
             .help(node.stagingState == .all ? "Unstage folder" : "Stage folder")
             .accessibilityLabel(presentation(for: node.stagingState).accessibilityLabel)
             Image(systemName: "folder")
+                .rafuListText()
                 .foregroundStyle(theme.palette.textSecondary)
-            Text(node.displayName).lineLimit(1)
+            Text(node.displayName).rafuListText().lineLimit(1)
             Spacer(minLength: 4)
             Text("\(node.fileCount)")
                 .font(.rafu(.caption2).monospaced())

@@ -69,20 +69,20 @@ struct PermissionsSettingsSection: View {
 
             AutomationPermissionRow(store: store)
         } header: {
-            Text("Computer Use")
+            Text("Computer Use").rafuFormHeader()
         } footer: {
-            Text(PermissionGuidePolicy.helperAppNote)
+            Text(PermissionGuidePolicy.helperAppNote).rafuFormFooter()
         }
 
         Section {
             MicrophonePermissionRow(store: store)
             SystemAudioPermissionRow(store: store)
         } header: {
-            Text("Audio")
+            Text("Audio").rafuFormHeader()
         } footer: {
             Text(
                 "Voice and Meetings keep their own settings in Settings ▸ Voice and Settings ▸ Meetings."
-            )
+            ).rafuFormFooter()
         }
 
         Section {
@@ -107,7 +107,7 @@ struct PermissionsSettingsSection: View {
             }
             .padding(.vertical, RafuMetrics.space1)
         } header: {
-            Text("Restart")
+            Text("Restart").rafuFormHeader()
         }
         .onAppear {
             store.refresh()

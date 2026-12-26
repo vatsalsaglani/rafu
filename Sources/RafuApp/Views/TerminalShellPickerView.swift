@@ -81,8 +81,12 @@ nonisolated enum TerminalShellPickerGeometry {
         min(max(scaledWidth, minimumWidth), maximumWidth)
     }
 
-    static func height(shellCount: Int, rowHeight: CGFloat) -> CGFloat {
-        let headerAndInsets: CGFloat = 52
+    /// The header and the insets around the rows.
+    static let headerAndInsets: CGFloat = 52
+
+    static func height(
+        shellCount: Int, rowHeight: CGFloat, headerAndInsets: CGFloat = headerAndInsets
+    ) -> CGFloat {
         let contentHeight = CGFloat(shellCount) * max(rowHeight, baseRowHeight) + headerAndInsets
         return min(max(contentHeight, minimumHeight), maximumHeight)
     }
@@ -109,8 +113,9 @@ struct TerminalShellPickerView: View {
     @State private var pickerState: TerminalShellPickerState
     @State private var hoveredShellID: TerminalShell.ID?
     @FocusState private var focusedShellID: TerminalShell.ID?
-    @ScaledMetric(relativeTo: .body) private var scaledWidth: CGFloat = 360
-    @ScaledMetric(relativeTo: .body) private var scaledRowHeight: CGFloat = 44
+    @RafuScaled(TerminalShellPickerGeometry.minimumWidth) private var scaledWidth
+    @RafuScaled(TerminalShellPickerGeometry.baseRowHeight) private var scaledRowHeight
+    @RafuScaled(TerminalShellPickerGeometry.headerAndInsets) private var scaledInsets
 
     init(
         shells: [TerminalShell],
@@ -129,7 +134,7 @@ struct TerminalShellPickerView: View {
                 .font(.rafu(.callout).weight(.semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .padding(.horizontal, RafuMetrics.space3)
-                .frame(minHeight: 36)
+                .rafuFrame(minHeight: 36)
                 .accessibilityAddTraits(.isHeader)
             Divider().overlay(theme.palette.borderSubtle)
             ScrollViewReader { proxy in
@@ -153,7 +158,7 @@ struct TerminalShellPickerView: View {
         .frame(
             height: TerminalShellPickerGeometry.height(
                 shellCount: shells.count,
-                rowHeight: scaledRowHeight
+                rowHeight: scaledRowHeight, headerAndInsets: scaledInsets
             )
         )
         .background(theme.palette.cardBackground)

@@ -72,14 +72,16 @@ private struct AgentHandoffForm: View {
 
     var body: some View {
         Form {
-            Section("Agent") {
+            Section {
                 RafuSegmentedPicker(
                     items: AgentHistoryProvider.handoffTargets, selection: $model.target,
                     fillsWidth: true
                 ) { $0.displayName }
                 .accessibilityLabel("Target agent")
+            } header: {
+                Text("Agent").rafuFormHeader()
             }
-            Section("Turns") {
+            Section {
                 RafuSegmentedPicker(
                     items: [AgentHandoffModel.RangeChoice.all, .last],
                     selection: $model.rangeChoice, fillsWidth: true
@@ -90,11 +92,15 @@ private struct AgentHandoffForm: View {
                         "Last \(model.lastTurnCount) turns", value: $model.lastTurnCount,
                         in: 1...500)
                 }
+            } header: {
+                Text("Turns").rafuFormHeader()
             }
-            Section("Include") {
+            Section {
                 Toggle("Tool calls (one line each)", isOn: $model.includesToolCalls)
                 Toggle("Tool outputs", isOn: $model.includesToolOutputs)
                 LabeledContent("Thinking") { Text("Never included") }
+            } header: {
+                Text("Include").rafuFormHeader()
             }
             AgentHandoffImagesSection(model: model)
             AgentHandoffWhereSection(model: model)
@@ -110,7 +116,7 @@ private struct AgentHandoffImagesSection: View {
     @Environment(\.rafuTheme) private var theme
 
     var body: some View {
-        Section("Images") {
+        Section {
             if model.imageRows.isEmpty {
                 Text("No images in the chosen turns.")
                     .foregroundStyle(theme.palette.textSecondary)
@@ -130,6 +136,8 @@ private struct AgentHandoffImagesSection: View {
                 .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
             }
+        } header: {
+            Text("Images").rafuFormHeader()
         }
     }
 }
@@ -203,7 +211,7 @@ private struct AgentHandoffWhereSection: View {
     @Environment(\.rafuTheme) private var theme
 
     var body: some View {
-        Section("Where") {
+        Section {
             LabeledContent("Folder") {
                 Text(".rafu/handoffs/ in \(model.projectName)")
                     .lineLimit(1)
@@ -225,6 +233,8 @@ private struct AgentHandoffWhereSection: View {
                 .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
             }
+        } header: {
+            Text("Where").rafuFormHeader()
         }
     }
 
@@ -242,7 +252,7 @@ private struct AgentHandoffSummarySection: View {
     @Environment(\.rafuTheme) private var theme
 
     var body: some View {
-        Section("Summary") {
+        Section {
             if let document = model.document {
                 Text(sizeText(document))
                     .accessibilityLabel(sizeText(document))
@@ -264,6 +274,8 @@ private struct AgentHandoffSummarySection: View {
             } else {
                 Text("Preparing…").foregroundStyle(theme.palette.textSecondary)
             }
+        } header: {
+            Text("Summary").rafuFormHeader()
         }
     }
 

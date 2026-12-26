@@ -56,7 +56,7 @@ struct EnsembleBarRedesignTests {
         // and no name menu, and is 30 pt.
         #expect(!bar.contains("nameMenu"))
         #expect(!bar.contains("Text(board.title)"))
-        #expect(bar.contains(".frame(height: CanvasBarLayout.height)"))
+        #expect(bar.contains(".rafuFrame(height: CanvasBarLayout.height)"))
         // Double-click on the tab renames through one tap handler.
         let tab = try Self.source("Sources/RafuApp/Canvas/Views/CanvasEditorTabItem.swift")
         #expect(tab.contains("TabClickIntent.current() == .selectAndRename"))

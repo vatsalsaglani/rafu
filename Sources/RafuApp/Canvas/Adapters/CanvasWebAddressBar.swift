@@ -46,7 +46,7 @@ struct CanvasWebAddressBar: View {
                 }
             }
             .padding(.horizontal, 6)
-            .frame(height: Self.height)
+            .rafuFrame(height: Self.height)
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle")
                     .font(.rafu(11))
@@ -88,7 +88,7 @@ struct CanvasWebAddressBar: View {
                 .accessibilityHint("Return loads the page")
         }
         .padding(.horizontal, 8)
-        .frame(height: 24)
+        .rafuFrame(height: 24)
         .background(
             RoundedRectangle(cornerRadius: RafuMetrics.radiusField, style: .continuous)
                 .fill(theme.palette.fieldBackground)

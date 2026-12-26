@@ -70,7 +70,7 @@ private struct ChatAttachmentChip: View {
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 180)
+                    .rafuFrame(maxWidth: 180)
                 if let size = ChatAttachmentIntake.size(attachment) {
                     Text(size).foregroundStyle(theme.palette.textMuted).monospacedDigit()
                 }

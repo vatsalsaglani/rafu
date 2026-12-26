@@ -77,7 +77,7 @@ struct WorkspacesListView: View {
         } else {
             List(selection: $selection) {
                 if !saved.isEmpty {
-                    Section("Saved Workspaces") {
+                    Section {
                         ForEach(saved) { entry in
                             WorkspacesListRow(
                                 presentation: .saved(entry),
@@ -87,10 +87,13 @@ struct WorkspacesListView: View {
                             )
                             .tag(Self.tag(entry))
                         }
+                    } header: {
+                        Text("Saved Workspaces").rafuListText(
+                            .rafu(.subheadline, weight: .semibold))
                     }
                 }
                 if !recent.isEmpty {
-                    Section("Recent Folders") {
+                    Section {
                         ForEach(recent) { entry in
                             WorkspacesListRow(
                                 presentation: .recent(entry),
@@ -100,6 +103,8 @@ struct WorkspacesListView: View {
                             )
                             .tag(Self.tag(entry))
                         }
+                    } header: {
+                        Text("Recent Folders").rafuListText(.rafu(.subheadline, weight: .semibold))
                     }
                 }
             }
@@ -246,7 +251,7 @@ private struct WorkspacesListRow: View {
             Image(systemName: presentation.symbolName)
                 .font(.rafu(13, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 18)
+                .rafuFrame(width: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -276,6 +281,7 @@ private struct WorkspacesListRow: View {
             moreMenu
         }
         .padding(.vertical, 3)
+        .rafuListRow()
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel)
@@ -303,7 +309,7 @@ private struct WorkspacesListRow: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.rafu(11, weight: .semibold), scale: typeScale)
-                .frame(width: 20, height: 20)
+                .rafuFrame(width: 20, height: 20)
                 .contentShape(.rect)
         }
         .menuStyle(.borderlessButton)

@@ -43,7 +43,7 @@ struct MeetingsModelDownloadSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 480)
+        .rafuFrame(width: 480)
         .task { await model.run() }
     }
 }

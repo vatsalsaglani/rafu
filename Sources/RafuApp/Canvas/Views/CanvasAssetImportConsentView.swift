@@ -59,13 +59,17 @@ struct CanvasAssetImportConsentView: View {
             Toggle("Always copy without asking in this workspace", isOn: $alwaysCopy)
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel, action: onCancel)
+                Button(role: .cancel, action: onCancel) { RafuButtonText("Cancel") }
                     .keyboardShortcut(.cancelAction)
-                Button("Copy") { onCopy(alwaysCopy) }
-                    .keyboardShortcut(.defaultAction)
+                Button {
+                    onCopy(alwaysCopy)
+                } label: {
+                    RafuButtonText("Copy")
+                }
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
-        .frame(width: 420)
+        .rafuFrame(width: 420)
     }
 }

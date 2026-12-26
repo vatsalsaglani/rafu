@@ -20,7 +20,7 @@ struct ChatAgentTopRow: View {
                 .font(.rafu(13, weight: .bold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
-                .frame(maxWidth: 260, alignment: .leading)
+                .rafuFrame(maxWidth: 260, alignment: .leading)
                 .fixedSize(horizontal: board.title.count < 24, vertical: false)
                 .accessibilityAddTraits(.isHeader)
             Text(Self.count(agents.count))
@@ -43,17 +43,17 @@ struct ChatAgentTopRow: View {
                                     theme.palette.borderStrong,
                                     style: StrokeStyle(lineWidth: 1, dash: [3, 3])
                                 )
-                                .frame(width: 26, height: 26)
+                                .rafuFrame(width: 26, height: 26)
                                 .allowsHitTesting(false)
                         }
                 }
                 .padding(.horizontal, 8)
-                .frame(height: 38)
+                .rafuFrame(height: 38)
             }
             .scrollIndicators(.never)
         }
         .padding(.leading, 14)
-        .frame(height: 38)
+        .rafuFrame(height: 38)
         .overlay(alignment: .bottom) {
             Rectangle().fill(theme.palette.borderSubtle).frame(height: 1)
                 .accessibilityHidden(true)
@@ -120,7 +120,7 @@ private struct ChatAgentTopButtonStyle: ButtonStyle {
                 tint: style.isOpen || isHovering ? palette.textPrimary : palette.textSecondary
             )
             .accessibilityHidden(true)
-            .frame(width: 26, height: 26)
+            .rafuFrame(width: 26, height: 26)
             .background(
                 style.isOpen ? palette.selection : isHovering ? palette.hover : .clear, in: .circle
             )
@@ -138,7 +138,7 @@ private struct ChatAgentTopButtonStyle: ButtonStyle {
                     Text("\(number)")
                         .font(.rafu(9, weight: .semibold).monospacedDigit())
                         .foregroundStyle(palette.textSecondary)
-                        .frame(width: 13, height: 13)
+                        .rafuFrame(width: 13, height: 13)
                         .background(palette.editorBackground, in: .circle)
                         .offset(x: -3, y: 3)
                 }
@@ -153,12 +153,12 @@ private struct ChatAgentTopButtonStyle: ButtonStyle {
                     .font(.rafu(9, weight: .bold).monospacedDigit())
                     .foregroundStyle(theme.badgeInk.color)
                     .padding(.horizontal, 2)
-                    .frame(minWidth: 13, minHeight: 13)
+                    .rafuFrame(minWidth: 13, minHeight: 13)
                     .background(theme.palette.warning, in: .capsule)
                     .offset(x: 3, y: 3)
             } else if let status = style.status {
                 AgentActivityGlyph(status: status, size: 9, tint: theme.palette.textPrimary)
-                    .frame(width: 13, height: 13)
+                    .rafuFrame(width: 13, height: 13)
                     .background(theme.palette.editorBackground, in: .circle)
                     .offset(x: 3, y: 3)
             }

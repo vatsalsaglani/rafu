@@ -73,7 +73,7 @@ struct MeetingTranscriptBar: View {
                 .accessibilityLabel("Search the transcript")
         }
         .rafuField(isFocused: searchFocused)
-        .frame(maxWidth: 220)
+        .rafuFrame(maxWidth: 220)
     }
 
     private var matchControls: some View {
@@ -213,7 +213,7 @@ struct MeetingTurnGroupView: View {
                 }
                 .padding(.leading, MeetingTurnLine.leadingInset)
                 // The avatar is 28 pt; the name row sits on its middle.
-                .frame(minHeight: Self.avatarSize, alignment: .center)
+                .rafuFrame(minHeight: Self.avatarSize, alignment: .center)
                 ForEach(group.turns) { turn in
                     MeetingTurnLine(
                         turn: turn,
@@ -268,7 +268,7 @@ private struct MeetingTurnLine: View {
                 .font(.rafu(11).monospacedDigit())
                 .foregroundStyle(theme.palette.textMuted)
                 .opacity(isHovering || isMarked ? 1 : 0)
-                .frame(width: Self.timeWidth, alignment: .trailing)
+                .rafuFrame(width: Self.timeWidth, alignment: .trailing)
                 .accessibilityHidden(true)
         }
         .padding(.leading, Self.leadingInset)

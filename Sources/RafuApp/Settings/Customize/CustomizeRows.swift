@@ -65,7 +65,7 @@ struct CustomizeRowFrame<Control: View>: View {
                             .accessibilityLabel("\(title), changed. Go back to \(changedFrom)")
                     }
                 }
-                .frame(width: 14, height: 20)
+                .rafuFrame(width: 14, height: 20)
                 Text(title)
                     .font(.rafu(12.5))
                     .foregroundStyle(theme.palette.textPrimary)
@@ -103,7 +103,7 @@ private struct CustomizeChangedDot: View {
             .fill(isHovering ? theme.palette.textPrimary : theme.palette.accent)
             .frame(width: 6, height: 6)
             .background { Circle().fill(theme.palette.accent.opacity(0.25)).padding(-2) }
-            .frame(width: 14, height: 20)
+            .rafuFrame(width: 14, height: 20)
             // The dot is small; a click near it counts also.
             .contentShape(Rectangle().inset(by: -5))
             .onHover { isHovering = $0 }

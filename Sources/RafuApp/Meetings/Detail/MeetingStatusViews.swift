@@ -253,7 +253,7 @@ private struct MeetingLiveLane: View {
             Text(MeetingsWindowPresentation.speakerWord(track))
                 .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 38, alignment: .leading)
+                .rafuFrame(width: 38, alignment: .leading)
             if reduceMotion {
                 stillMeter(ink: ink)
             } else {
@@ -474,7 +474,7 @@ struct MeetingProcessingCard: View {
                     .help("Stop processing. The audio is kept.")
             }
         }
-        .frame(maxWidth: 460)
+        .rafuFrame(maxWidth: 460)
         .padding(RafuMetrics.space5)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -568,7 +568,7 @@ private struct MeetingProcessingStageMark: View {
             .symbolEffect(
                 .rotate, options: .repeating, isActive: stage.progress == .current && !reduceMotion
             )
-            .frame(width: 22, height: 22)
+            .rafuFrame(width: 22, height: 22)
     }
 
     private var color: Color {
@@ -626,7 +626,7 @@ struct MeetingFailedCard: View {
             .frame(maxWidth: .infinity)
             .modifier(MeetingStatusCardSurface(padding: RafuMetrics.space5))
         }
-        .frame(maxWidth: 460)
+        .rafuFrame(maxWidth: 460)
         .padding(RafuMetrics.space5)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

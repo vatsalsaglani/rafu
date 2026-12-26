@@ -39,7 +39,7 @@ private struct TerminalColorDot: View {
     var body: some View {
         Circle()
             .fill(color)
-            .frame(width: 6, height: 6)
+            .rafuFrame(width: 6, height: 6)
             .accessibilityHidden(true)
     }
 }
@@ -56,6 +56,7 @@ private struct TerminalColorDot: View {
 /// no-workspace state.
 struct WorkspaceTerminalsPanelView: View {
     @Bindable var session: WorkspaceSession
+    @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.rafuTheme) private var theme
     /// Inline rename state (terminal-manager.md T-D) lives on the PANEL, not
     /// the row: rows are recreated every render from `TerminalsPanelModel
@@ -242,7 +243,7 @@ struct WorkspaceTerminalsPanelView: View {
             .frame(
                 height: TerminalGroupSavedLayoutsPresentation.footerHeight(
                     state: state, isExpanded: isExpanded,
-                    recordCount: session.savedTerminalGroups.count))
+                    recordCount: session.savedTerminalGroups.count, scale: typeScale))
         }
         .padding(.bottom, RafuMetrics.space1)
     }
@@ -551,7 +552,7 @@ private struct TerminalStatusGlyph: View {
                 .foregroundStyle(tint)
             }
         }
-        .frame(
+        .rafuFrame(
             width: TerminalPanelRowMetrics.statusSlot, height: TerminalPanelRowMetrics.statusSlot
         )
         .accessibilityHidden(true)
@@ -581,7 +582,7 @@ private struct TerminalRowActionsMenu<Items: View>: View {
             Image(systemName: "ellipsis")
                 .font(.rafu(12, weight: .semibold), scale: typeScale)
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 22, height: 22)
+                .rafuFrame(width: 22, height: 22)
                 .contentShape(.rect)
         }
         .menuStyle(.borderlessButton)
@@ -841,7 +842,9 @@ private struct TerminalGroupManagerRowView: View {
                     .foregroundStyle(theme.palette.textSecondary)
             }
         }
-        .frame(width: TerminalPanelRowMetrics.iconSlot, height: TerminalPanelRowMetrics.iconSlot)
+        .rafuFrame(
+            width: TerminalPanelRowMetrics.iconSlot, height: TerminalPanelRowMetrics.iconSlot
+        )
         .accessibilityHidden(true)
     }
 
@@ -1016,7 +1019,7 @@ private struct TerminalPaneRowView: View {
             Text("\(row.ordinal)")
                 .font(.rafu(11).monospacedDigit())
                 .foregroundStyle(theme.palette.textMuted)
-                .frame(minWidth: 12, alignment: .trailing)
+                .rafuFrame(minWidth: 12, alignment: .trailing)
                 .accessibilityHidden(true)
             if isRenaming {
                 TextField("Pane name", text: $renameText)
@@ -1169,7 +1172,7 @@ private struct TerminalSessionRowView: View {
                         .foregroundStyle(theme.palette.textSecondary)
                 }
             }
-            .frame(
+            .rafuFrame(
                 width: TerminalPanelRowMetrics.iconSlot, height: TerminalPanelRowMetrics.iconSlot
             )
             .accessibilityHidden(true)
@@ -1218,7 +1221,7 @@ private struct TerminalSessionRowView: View {
             Image(systemName: TerminalSessionPresentation.symbol(row.status))
                 .font(.rafu(9, weight: .semibold))
                 .foregroundStyle(statusTint)
-                .frame(
+                .rafuFrame(
                     width: TerminalPanelRowMetrics.statusSlot,
                     height: TerminalPanelRowMetrics.statusSlot
                 )
@@ -1313,7 +1316,7 @@ private struct TerminalSessionRowView: View {
                     } label: {
                         Circle()
                             .fill(theme.palette.color(for: preset))
-                            .frame(width: 18, height: 18)
+                            .rafuFrame(width: 18, height: 18)
                             .overlay(
                                 Circle().strokeBorder(
                                     theme.palette.textPrimary,
@@ -1348,7 +1351,7 @@ private struct TerminalSessionRowView: View {
             .buttonStyle(RafuSecondaryButtonStyle())
         }
         .padding(RafuMetrics.space4)
-        .frame(width: 220)
+        .rafuFrame(width: 220)
     }
 
     private var statusTint: Color {

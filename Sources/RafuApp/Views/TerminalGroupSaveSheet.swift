@@ -106,7 +106,7 @@ struct TerminalGroupSaveSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(width: 460)
+        .rafuFrame(width: 460)
         .interactiveDismissDisabled(session.isPendingTerminalGroupSaveSubmission)
         .onAppear { nameFocused = true }
     }
@@ -178,7 +178,7 @@ struct TerminalGroupRenameSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(width: 420)
+        .rafuFrame(width: 420)
         .onAppear { nameFocused = true }
     }
 

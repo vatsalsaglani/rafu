@@ -90,6 +90,7 @@ struct AgentProfileRow: View {
                 }
                 if !moreActions.isEmpty { moreMenu }
             }
+            .rafuListRow()
         }
     }
 
@@ -149,14 +150,15 @@ private struct AgentProfileCompactSummary: View {
     let usage: TerminalTitleUsageRingsValue?
 
     var body: some View {
-        HStack(spacing: RafuMetrics.space2) {
+        RafuRowOrTwoLines {
             AgentProfileIconView(icon, size: 16)
-                .frame(width: 18, height: 18)
+                .rafuFrame(width: 18, height: 18)
             Text(name)
+                .rafuListText()
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
-            Spacer(minLength: RafuMetrics.space1)
+        } trailing: {
             HStack(spacing: 4) {
                 if let symbol = AgentProfileStatusPresentation.symbol(state) {
                     Image(systemName: symbol)

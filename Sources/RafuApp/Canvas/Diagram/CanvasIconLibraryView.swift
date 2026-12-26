@@ -102,7 +102,7 @@ struct CanvasIconLibraryView: View {
                     .buttonStyle(RafuSecondaryButtonStyle(compact: true))
             }
         }
-        .frame(
+        .rafuFrame(
             minWidth: CanvasIconLibraryMetrics.minimumPanelWidth, minHeight: 400, alignment: .top
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -302,9 +302,9 @@ struct CanvasIconPackImportView: View {
                     Text("Importing…").font(.rafu(.callout))
                 }
                 Spacer()
-                Button("Done", action: dismiss)
+                Button(action: dismiss) { RafuButtonText("Done") }
                     .keyboardShortcut(.cancelAction)
-                Button("Choose ZIP or Folder…", action: choose)
+                Button(action: choose) { RafuButtonText("Choose ZIP or Folder…") }
                     .keyboardShortcut(.defaultAction)
                     .disabled(library.isImporting || library.download != nil)
             }
@@ -324,7 +324,7 @@ struct CanvasIconPackImportView: View {
             if let download = library.download {
                 HStack(spacing: 8) {
                     if let fraction = download.fraction {
-                        ProgressView(value: fraction).frame(maxWidth: 200)
+                        ProgressView(value: fraction).rafuFrame(maxWidth: 200)
                     } else {
                         ProgressView().controlSize(.small)
                     }

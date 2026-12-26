@@ -445,7 +445,7 @@ private struct CanvasEdgeLabelEditor: View {
             }
         }
         .padding(12)
-        .frame(width: 240)
+        .rafuFrame(width: 240)
         .onAppear { isFocused = true }
     }
 
@@ -477,6 +477,6 @@ private struct CanvasConnectToNewPopover: View {
             Button("Terminal") { choose(.terminal) }
         }
         .padding(12)
-        .frame(width: 180, alignment: .leading)
+        .rafuFrame(width: 180, alignment: .leading)
     }
 }

@@ -31,7 +31,7 @@ struct GitHunkPeekCard: View {
             Divider().overlay(theme.palette.borderSubtle)
             footer
         }
-        .frame(width: Self.contentWidth)
+        .rafuFrame(width: Self.contentWidth)
         .background(theme.palette.cardBackground)
         .accessibilityElement(children: .contain)
     }
@@ -55,7 +55,7 @@ struct GitHunkPeekCard: View {
                 }
             }
         }
-        .frame(maxHeight: Self.maxContentHeight)
+        .rafuFrame(maxHeight: Self.maxContentHeight)
     }
 
     private var truncatedSummary: some View {
@@ -140,7 +140,7 @@ struct GitHunkPeekCard: View {
                 Text(marker)
                     .font(.rafu(.caption).monospaced().weight(.semibold))
                     .foregroundStyle(markerColor)
-                    .frame(width: 14, alignment: .center)
+                    .rafuFrame(width: 14, alignment: .center)
                 Text(line.content)
                     .font(.rafu(11, design: .monospaced))
                     .foregroundStyle(theme.palette.textPrimary)

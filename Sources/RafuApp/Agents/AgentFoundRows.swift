@@ -42,7 +42,7 @@ struct AgentFoundFolderRow: View {
     var body: some View {
         HStack(spacing: RafuMetrics.space2) {
             AgentIconView(cli: candidate.kind.cli, size: 14)
-                .frame(width: 18, height: 18)
+                .rafuFrame(width: 18, height: 18)
                 .accessibilityHidden(true)
             Text("~/\(candidate.folderName)")
                 .font(.rafu(.callout).monospaced())
@@ -71,7 +71,7 @@ struct AgentLauncherScriptRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
             AgentIconView(cli: launcher.kind.cli, size: 14)
-                .frame(width: 18, height: 18)
+                .rafuFrame(width: 18, height: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)

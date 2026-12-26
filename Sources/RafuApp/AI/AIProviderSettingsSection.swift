@@ -47,7 +47,7 @@ struct AIProviderSettingsSection: View {
         Section {
             HStack(alignment: .top, spacing: 16) {
                 providerList(model: model)
-                    .frame(width: 180)
+                    .rafuFrame(width: 180)
                 VStack(alignment: .leading, spacing: 14) {
                     providerFields(model: model)
                     actionRow(model: model)
@@ -56,12 +56,12 @@ struct AIProviderSettingsSection: View {
             }
             .padding(.vertical, 4)
         } header: {
-            Text("Commit Message Providers")
+            Text("Commit Message Providers").rafuFormHeader()
         } footer: {
             Text(
                 "Keys stay in this Mac’s Keychain. Only explicitly selected diffs are sent when "
                     + "you ask Rafu to generate a commit message."
-            )
+            ).rafuFormFooter()
         }
         .task { await model.load() }
     }
@@ -81,7 +81,7 @@ struct AIProviderSettingsSection: View {
                 )
             ) { configuration in
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(configuration.name).lineLimit(1)
+                    Text(configuration.name).rafuListText().lineLimit(1)
                     Text(configuration.displayModelName)
                         .font(.rafu(.caption))
                         .foregroundStyle(.secondary)
@@ -89,7 +89,7 @@ struct AIProviderSettingsSection: View {
                 }
             }
             .listStyle(.bordered)
-            .frame(height: 190)
+            .rafuFrame(height: 190)
             .accessibilityLabel("Providers")
 
             HStack(spacing: 0) {
@@ -99,7 +99,7 @@ struct AIProviderSettingsSection: View {
                     }
                 } label: {
                     Image(systemName: "plus")
-                        .frame(width: 24, height: 20)
+                        .rafuFrame(width: 24, height: 20)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -111,7 +111,7 @@ struct AIProviderSettingsSection: View {
                     model.beginDelete()
                 } label: {
                     Image(systemName: "minus")
-                        .frame(width: 24, height: 20)
+                        .rafuFrame(width: 24, height: 20)
                 }
                 .buttonStyle(.borderless)
                 .disabled(model.selectedID == nil)
@@ -184,6 +184,7 @@ struct AIProviderSettingsSection: View {
                 }
             }
         }
+        .rafuKeepsHeight()
     }
 
     // MARK: Actions

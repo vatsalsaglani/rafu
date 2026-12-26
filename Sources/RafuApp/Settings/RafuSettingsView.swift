@@ -59,7 +59,7 @@ struct RafuSettingsView: View {
                     settings: .shared, preview: CustomizeLivePreview.self,
                     isShown: pane == .appearance)
             } else {
-                form(for: candidate)
+                form(for: candidate).rafuSystemButtons()
             }
         } else {
             Color.clear
@@ -126,7 +126,7 @@ struct RafuSettingsView: View {
         }
         AppUpdateSettingsSection()
 
-        Section("Workspace") {
+        Section {
             Toggle("Show process memory in status bar", isOn: $showsProcessMemory)
 
             Toggle("Coloured file icons", isOn: $colouredFileIcons)
@@ -143,7 +143,7 @@ struct RafuSettingsView: View {
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .fixedSize()
-                .frame(
+                .rafuFrame(
                     minWidth: SettingsPresentationLayout.minimumPopupWidth,
                     alignment: .trailing
                 )
@@ -151,6 +151,8 @@ struct RafuSettingsView: View {
             .help(
                 "Where to surface a background terminal session that bells (e.g. an agent CLI finishing or needing input): a system notification, a HUD below the notch, both, or neither. Replies you type are sent to that terminal. macOS will ask to allow notifications the first time a notification would post."
             )
+        } header: {
+            Text("Workspace").rafuFormHeader()
         }
 
         MarkdownImageSettingsSection()
@@ -162,9 +164,9 @@ struct RafuSettingsView: View {
         Section {
             Toggle("Haptic feedback on the Ensemble", isOn: $canvasHapticsEnabled)
         } header: {
-            Text("Ensemble")
+            Text("Ensemble").rafuFormHeader()
         } footer: {
-            Text("Plays only on Force Touch trackpads.")
+            Text("Plays only on Force Touch trackpads.").rafuFormFooter()
         }
     }
 

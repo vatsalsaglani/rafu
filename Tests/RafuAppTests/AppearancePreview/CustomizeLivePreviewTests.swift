@@ -85,7 +85,9 @@ struct CustomizeLivePreviewTests {
 
     // MARK: Numbers
 
-    @Test("Memory and first draw stay in the limits, and the sample goes at close")
+    @Test(
+        "Memory and first draw stay in the limits, the sample goes at close, and no defaults change"
+    )
     func numbers() async throws {
         // As in the app: a Rafu window with the same views is open already.
         let result = await #expect(
@@ -127,7 +129,7 @@ struct CustomizeLivePreviewTests {
                     PreviewStage(model: PreviewStageModel(input: input), sample: sample)))
             await main?.settle(5)
         }
-        try await measure(limit: 40)
+        try await watchDefaults { try await measure(limit: 40) }
         withExtendedLifetime(main) {}
     }
 
@@ -157,9 +159,9 @@ struct CustomizeLivePreviewTests {
                 let time = clock.measure { rig.show(input) }
                 slowest = max(slowest, time)
                 if scenes[input.scene] == nil { scenes[input.scene] = time }
-                await rig.settle(2)
+                await PreviewRig.settle(rig.hosting, 2)
             }
-            await rig.settle(30)
+            await rig.settle(15)
             let open = footprint()
             weak let session = rig.preview?.sample?.session
             weak let board = rig.preview?.sample?.board
@@ -169,7 +171,7 @@ struct CustomizeLivePreviewTests {
                 throw PreviewSandbox.Failure(text: "nothing to look at")
             }
             autoreleasepool { rig.show(nil) }
-            await rig.settle(30)
+            await rig.settle(15)
             let closed = footprint()
             // The first round also has what macOS loads one time and keeps.
             if let rest { #expect(max(first, open) - rest < limit) }
@@ -220,7 +222,7 @@ struct CustomizeLivePreviewTests {
         let preview = try #require(rig.preview)
         for input in PreviewRig.inputs {
             rig.show(input)
-            await rig.settle(2)
+            await PreviewRig.settle(rig.hosting, 2)
             rig.window.recalculateKeyViewLoop()
             for _ in 0..<30 {
                 rig.window.selectNextKeyView(nil)
@@ -260,17 +262,8 @@ struct CustomizeLivePreviewTests {
         #expect(heard.contains { $0 == "WorkspaceNavigatorView.swift" }, "\(heard)")
     }
 
-    @Test("No defaults change while the preview is open")
-    func writesNoDefaults() async throws {
-        await #expect(processExitsWith: .success) {
-            try await Self.watchDefaults()
-        }
-    }
-
-    private static func watchDefaults() async throws {
-        _ = NSApplication.shared
-        let rig = PreviewRig()
-        await rig.settle(10)
+    /// Runs `work` and expects that it changes no defaults of the app.
+    private static func watchDefaults(_ work: () async throws -> Void) async throws {
         let changes = Mutex<[String]>([])
         let token = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: nil
@@ -279,12 +272,7 @@ struct CustomizeLivePreviewTests {
             let stack = Thread.callStackSymbols.joined(separator: "\n")
             if !stack.contains("registerDefaults:") { changes.withLock { $0.append(stack) } }
         }
-        for input in PreviewRig.inputs {
-            rig.show(input)
-            await rig.settle(1)
-        }
-        rig.show(nil)
-        await rig.settle(30)
+        try await work()
         let seen = changes.withLock(\.self)
         UserDefaults.standard.set(1, forKey: "previewControl")
         UserDefaults.standard.removeObject(forKey: "previewControl")
@@ -496,13 +484,24 @@ struct CustomizeLivePreviewTests {
             ("bent", board, { $0.boardUnfocusedTerminals = .bentScreen }),
             ("frost", board, { $0.boardUnfocusedTerminals = .realFrost }),
         ]
+        // One preview for all options, and one picture of each scene as the base.
         let rig = PreviewRig(plain)
-        func picture(_ input: PreviewInput) async throws -> [UInt32] {
-            rig.show(input)
-            await rig.settle(4)
-            return try Self.pixels(try #require(rig.draw(rig.preview)))
+        func picture() throws -> [UInt32] {
+            try Self.pixels(try #require(rig.draw(rig.preview)))
         }
-        _ = try await picture(plain)
+        /// Shows `input` and draws until the difference to `base` is as wanted.
+        func share(
+            _ input: PreviewInput, _ base: [UInt32], over limit: Int, until isDone: (Double) -> Bool
+        ) async throws -> Double {
+            rig.show(input)
+            var share = 0.0
+            for _ in 0..<40 {
+                await PreviewRig.settle(rig.hosting, 1)
+                share = Self.share(base, try picture(), over: limit)
+                if isDone(share) { break }
+            }
+            return share
+        }
         let all =
             changes.map { ($0.0, plain, $0.1) }
             + options.map { option in
@@ -511,20 +510,22 @@ struct CustomizeLivePreviewTests {
                     { (input: inout PreviewInput) in option.2(&input.look.values) }
                 )
             }
+        var base: (input: PreviewInput, picture: [UInt32])?
         for (name, plain, change) in all {
             var input = plain
             change(&input)
-            _ = try await picture(plain)
-            let before = try await picture(plain)
+            if base?.input != plain {
+                rig.show(plain)
+                await rig.settle(8)
+                base = (plain, try picture())
+            }
+            let before = try #require(base).picture
             // The light on the glass is weak by design.
             // An off-screen picture has no blur, only the lighter edge.
             let limit = ["glass": 8, "bent": 8, "frost": 3][name] ?? 16
-            let share = Self.share(before, try await picture(input), over: limit)
-            #expect(share > 0.0003, "\(name) \(share)")
-            var left = 1.0
-            for _ in 0..<20 where left > 0.003 {
-                left = Self.share(before, try await picture(plain), over: 80)
-            }
+            let seen = try await share(input, before, over: limit) { $0 > 0.0003 }
+            #expect(seen > 0.0003, "\(name) \(seen)")
+            let left = try await share(plain, before, over: 80) { $0 <= 0.003 }
             #expect(left <= 0.003, "\(name) leaves something: \(left)")
         }
     }
@@ -603,7 +604,7 @@ struct CustomizeLivePreviewTests {
         rig.show(input)
         var last: [UInt32] = []
         for _ in 0..<40 {
-            await rig.settle(4)
+            await PreviewRig.settle(rig.hosting, 4)
             let next = try pixels(try #require(rig.draw(rig.preview)))
             if share(last, next, over: 16) == 0 { return next }
             last = next
@@ -624,11 +625,36 @@ struct CustomizeLivePreviewTests {
     /// letter that moves by a part of a pixel does not count.
     private static func share(_ left: [UInt32], _ right: [UInt32], over limit: Int) -> Double {
         guard left.count == right.count, !left.isEmpty else { return 1 }
-        let changed = zip(left, right).count { left, right in
-            left != right
-                && stride(from: UInt32(0), to: 24, by: 8).contains {
-                    abs(Int(left >> $0 & 255) - Int(right >> $0 & 255)) > limit
+        // Plain loops: this is a debug build, and most rows are equal.
+        let row = 512
+        var changed = 0
+        left.withUnsafeBufferPointer { left in
+            right.withUnsafeBufferPointer { right in
+                var start = 0
+                while start < left.count {
+                    let end = min(start + row, left.count)
+                    defer { start = end }
+                    if memcmp(
+                        left.baseAddress! + start, right.baseAddress! + start, (end - start) * 4)
+                        == 0
+                    {
+                        continue
+                    }
+                    var index = start
+                    while index < end {
+                        let one = left[index]
+                        let two = right[index]
+                        if one != two,
+                            abs(Int(one & 255) - Int(two & 255)) > limit
+                                || abs(Int(one >> 8 & 255) - Int(two >> 8 & 255)) > limit
+                                || abs(Int(one >> 16 & 255) - Int(two >> 16 & 255)) > limit
+                        {
+                            changed += 1
+                        }
+                        index += 1
+                    }
                 }
+            }
         }
         return Double(changed) / Double(left.count)
     }

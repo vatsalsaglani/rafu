@@ -21,27 +21,27 @@ struct EnsembleSettingsSection: View {
             )
             .help(EnsembleChannelPromptCopy.help)
         } header: {
-            Text("Claude Code Prompt")
+            Text("Claude Code Prompt").rafuFormHeader()
         } footer: {
-            Text(EnsembleChannelPromptCopy.footer)
+            Text(EnsembleChannelPromptCopy.footer).rafuFormFooter()
         }
 
         Section {
             Toggle(EnsembleAntigravityTrustCopy.toggle, isOn: $trustsAntigravityFolder)
                 .help(EnsembleAntigravityTrustCopy.help)
         } header: {
-            Text("Antigravity Prompt")
+            Text("Antigravity Prompt").rafuFormHeader()
         } footer: {
-            Text(EnsembleAntigravityTrustCopy.footer)
+            Text(EnsembleAntigravityTrustCopy.footer).rafuFormFooter()
         }
 
         Section {
             Toggle(EnsembleFullAccessCopy.toggle, isOn: $allowsFullAccessAgents)
                 .help(EnsembleFullAccessCopy.help)
         } header: {
-            Text("Full Access Agents")
+            Text("Full Access Agents").rafuFormHeader()
         } footer: {
-            Text(EnsembleFullAccessCopy.footer)
+            Text(EnsembleFullAccessCopy.footer).rafuFormFooter()
         }
 
         Section {
@@ -88,9 +88,9 @@ struct EnsembleSettingsSection: View {
                 EnsembleSettingsNotice(symbol: "exclamationmark.triangle", message: message)
             }
         } header: {
-            Text("Agent Skill")
+            Text("Agent Skill").rafuFormHeader()
         } footer: {
-            Text(EnsembleSkillCopy.footer)
+            Text(EnsembleSkillCopy.footer).rafuFormFooter()
         }
         .task {
             await model.load()

@@ -14,7 +14,7 @@ struct MeetingsSettingsSections: View {
                 Text(MeetingsPlaceholderView.message(for: feature.availability))
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Meetings")
+                Text("Meetings").rafuFormHeader()
             }
         }
     }
@@ -74,7 +74,7 @@ private struct MeetingsAvailableSettingsSections: View {
                 title: MeetingsSettingsPresentation.speakerEngineName)
             noteText(model.speakerLine)
         } header: {
-            Text("Engines")
+            Text("Engines").rafuFormHeader()
         }
         // One task for the whole pane: it ends when the pane goes away.
         .task { await model.run() }
@@ -108,9 +108,10 @@ private struct MeetingsAvailableSettingsSections: View {
                     .font(.rafu(.callout)).foregroundStyle(.secondary)
             }
         } header: {
-            Text("Models")
+            Text("Models").rafuFormHeader()
         } footer: {
             Text("Rafu downloads a model only when you press Download. Models stay on this Mac.")
+                .rafuFormFooter()
         }
         .sheet(
             isPresented: Binding(
@@ -167,7 +168,7 @@ private struct MeetingsAvailableSettingsSections: View {
                     .font(.rafu(.callout)).foregroundStyle(.secondary)
             }
         } header: {
-            Text("Microphone")
+            Text("Microphone").rafuFormHeader()
         }
     }
 
@@ -180,7 +181,7 @@ private struct MeetingsAvailableSettingsSections: View {
             }
             noteText(MeetingsSettingsPresentation.retentionNote)
         } header: {
-            Text("Keep audio")
+            Text("Keep audio").rafuFormHeader()
         }
     }
 
@@ -189,7 +190,7 @@ private struct MeetingsAvailableSettingsSections: View {
             Toggle(MeetingsSettingsPresentation.autoSummaryTitle, isOn: $autoSummary)
             noteText(MeetingsSettingsPresentation.autoSummaryNote)
         } header: {
-            Text("Summary")
+            Text("Summary").rafuFormHeader()
         }
     }
 
@@ -198,7 +199,7 @@ private struct MeetingsAvailableSettingsSections: View {
             Toggle("Allow agents to read your meetings", isOn: binding(\.agentAccessOn))
             noteText(MeetingsSettingsPresentation.agentsNote)
         } header: {
-            Text("Agents")
+            Text("Agents").rafuFormHeader()
         }
     }
 
@@ -208,7 +209,7 @@ private struct MeetingsAvailableSettingsSections: View {
                 MeetingsSettingsPresentation.voiceAccessTitle, isOn: binding(\.voiceAccessOn))
             noteText(MeetingsSettingsPresentation.voiceNote)
         } header: {
-            Text("Voice")
+            Text("Voice").rafuFormHeader()
         }
     }
 
@@ -219,7 +220,7 @@ private struct MeetingsAvailableSettingsSections: View {
                 .help("Save a file for a bug report. It holds no transcript and no audio.")
             noteText(MeetingsSettingsPresentation.diagnosticsNote)
         } header: {
-            Text("Diagnostics")
+            Text("Diagnostics").rafuFormHeader()
         }
     }
 

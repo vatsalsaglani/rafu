@@ -152,7 +152,7 @@ private struct MeetingsNewRecordingRow: View {
                     Image(systemName: "plus.circle")
                         .font(.rafu(13, weight: .medium))
                         .foregroundStyle(isBusy ? theme.palette.textMuted : theme.palette.accent)
-                        .frame(width: 16, height: 16)
+                        .rafuFrame(width: 16, height: 16)
                         .accessibilityHidden(true)
                     Text("New Recording")
                         .font(.rafu(13, weight: .semibold))
@@ -161,6 +161,7 @@ private struct MeetingsNewRecordingRow: View {
                 }
                 .padding(.horizontal, RafuMetrics.space2)
                 .padding(.vertical, RafuMetrics.space1 + 2)
+                .rafuListRow()
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

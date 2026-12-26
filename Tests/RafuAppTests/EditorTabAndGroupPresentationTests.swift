@@ -109,7 +109,7 @@ struct EditorTabAndGroupPresentationTests {
         // A deck row (ADR 0038): opaque in Solid, deck opacity in Frosted.
         #expect(breadcrumb.contains(".rafuDeckFill(theme.palette.editorBackground, .deck)"))
         #expect(!breadcrumb.contains("tabBarBackground"))
-        #expect(breadcrumb.contains(".frame(height: RafuMetrics.breadcrumbHeight)"))
+        #expect(breadcrumb.contains(".rafuFrame(height: RafuMetrics.breadcrumbHeight)"))
         #expect(breadcrumb.contains("Divider().overlay(theme.palette.borderSubtle)"))
     }
 

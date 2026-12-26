@@ -203,7 +203,7 @@ private struct MeetingSummaryNotesCard: View {
                         .foregroundStyle(
                             kind == .decision ? theme.palette.accent : theme.palette.textSecondary
                         )
-                        .frame(width: 12)
+                        .rafuFrame(width: 12)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: RafuMetrics.space1) {
                         MeetingAnswerMarkdown(

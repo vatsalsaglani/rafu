@@ -233,7 +233,7 @@ private struct CanvasHeaderUsagePopover: View {
             }
         }
         .padding(12)
-        .frame(width: 300, alignment: .leading)
+        .rafuFrame(width: 300, alignment: .leading)
     }
 }
 

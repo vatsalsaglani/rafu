@@ -51,7 +51,7 @@ struct RafuProgressRing: View {
                 }
             }
         }
-        .frame(width: size, height: size)
+        .rafuFrame(width: size, height: size)
         .accessibilityHidden(true)
     }
 
@@ -66,7 +66,7 @@ struct RafuProgressRing: View {
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: fraction)
             }
         }
-        .frame(width: diameter, height: diameter)
+        .rafuFrame(width: diameter, height: diameter)
     }
 
     /// Ring `i`'s diameter (outermost first): `size - 2*i*(lineWidth +

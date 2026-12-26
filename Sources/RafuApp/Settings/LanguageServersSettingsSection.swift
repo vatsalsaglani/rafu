@@ -27,15 +27,15 @@ struct LanguageServersSettingsSection: View {
                     .buttonStyle(.borderless)
                     .help("Refresh")
                     .accessibilityLabel("Refresh")
-                }
+                }.rafuFormHeader()
             } footer: {
                 Text(
                     "Language servers are opt-in: Rafu only downloads and runs a server you "
                         + "explicitly install, and only for a workspace you've explicitly trusted."
-                )
+                ).rafuFormFooter()
             }
 
-            Section("Packs") {
+            Section {
                 ForEach(model.packs) { pack in
                     LanguageServerPackRow(
                         pack: pack,
@@ -43,13 +43,17 @@ struct LanguageServersSettingsSection: View {
                         onCancel: { model.cancelInstall(id: pack.id) }
                     )
                 }
+            } header: {
+                Text("Packs").rafuFormHeader()
             }
 
-            Section("Custom Servers") {
+            Section {
                 if !model.userRows.isEmpty {
                     LanguageServerTable(rows: model.userRows, model: model, showsRemove: true)
                 }
                 Button("Add Custom Server…") { model.isPresentingEntryForm = true }
+            } header: {
+                Text("Custom Servers").rafuFormHeader()
             }
 
             Section {
@@ -62,13 +66,13 @@ struct LanguageServersSettingsSection: View {
                     }
                 }
             } header: {
-                Text("Workspace Trust")
+                Text("Workspace Trust").rafuFormHeader()
             } footer: {
                 Text(
                     "Revoking takes effect the next time the workspace is reopened; a server "
                         + "already running for that workspace keeps running until it idles out "
                         + "or the workspace reopens."
-                )
+                ).rafuFormFooter()
             }
         }
         .task { await trustModel.load() }
@@ -158,12 +162,14 @@ private struct LanguageServerTable: View {
         Table(rows) {
             TableColumn("Server") { row in
                 Text(row.descriptor.displayName)
+                    .rafuListText()
                     .fontWeight(.medium)
                     .lineLimit(1)
             }
             .width(min: 90, ideal: 120)
             TableColumn("Languages") { row in
                 Text(row.descriptor.languageIDs.joined(separator: ", "))
+                    .rafuListText()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .help(row.descriptor.languageIDs.joined(separator: ", "))
@@ -171,11 +177,13 @@ private struct LanguageServerTable: View {
             .width(min: 80, ideal: 130)
             TableColumn("Status") { row in
                 Text(LanguageServerTablePresentation.statusText(row.installState))
+                    .rafuListText()
                     .lineLimit(1)
             }
             .width(min: 80, ideal: 110)
             TableColumn("Size") { row in
                 Text(LanguageServerTablePresentation.sizeText(row.descriptor.source))
+                    .rafuListText()
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -183,10 +191,12 @@ private struct LanguageServerTable: View {
             .width(min: 56, ideal: 66, max: 90)
             TableColumn("Action") { row in
                 LanguageServerActions(row: row, model: model, showsRemove: showsRemove)
+                    .rafuListText()
             }
             .width(min: 120, ideal: 150)
         }
-        .frame(height: LanguageServerTablePresentation.tableHeight(rowCount: rows.count))
+        .rafuFrame(
+            height: LanguageServerTablePresentation.tableHeight(rowCount: rows.count))
     }
 }
 

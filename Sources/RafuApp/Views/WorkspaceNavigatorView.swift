@@ -379,6 +379,7 @@ private struct WorkspaceSearchContent: View {
     @Bindable var session: WorkspaceSession
     @Bindable var search: WorkspaceSearchModel
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @FocusState private var isQueryFocused: Bool
     @FocusState private var isIncludeFocused: Bool
     @FocusState private var isExcludeFocused: Bool
@@ -546,12 +547,13 @@ private struct WorkspaceSearchContent: View {
                                     Text("\(match.line)")
                                         .font(.rafu(.caption2).monospacedDigit())
                                         .foregroundStyle(theme.palette.textMuted)
-                                        .frame(width: 32, alignment: .trailing)
+                                        .rafuFrame(width: 32, alignment: .trailing)
                                     Text(snippetText(for: match))
                                         .font(.rafu(.caption).monospaced())
                                         .lineLimit(1)
                                         .truncationMode(.tail)
                                 }
+                                .rafuListRow()
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .buttonStyle(.plain)
@@ -644,7 +646,7 @@ private struct WorkspaceSearchContent: View {
         var before = AttributedString(snippet.prefix)
         before.foregroundColor = theme.palette.textSecondary
         var hit = AttributedString(snippet.match)
-        hit.font = Font.caption.monospaced().bold()
+        hit.font = RafuFont.rafu(.caption).monospaced().bold().resolved(scale: typeScale)
         hit.foregroundColor = theme.palette.textPrimary
         hit.backgroundColor = Color(nsColor: theme.editorFindMatchBackgroundColor)
         var after = AttributedString(snippet.suffix)

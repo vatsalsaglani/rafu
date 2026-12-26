@@ -300,7 +300,7 @@ struct MeetingSpeakerRenamePopover: View {
             }
         }
         .padding(RafuMetrics.space4)
-        .frame(width: 320)
+        .rafuFrame(width: 320)
         .onAppear {
             text = model.names.name(for: label) ?? ""
             fieldFocused = true
@@ -420,7 +420,7 @@ struct MeetingWorkingDots: View {
             ForEach(0..<3, id: \.self) { index in
                 Circle()
                     .fill(theme.palette.textSecondary)
-                    .frame(width: 4, height: 4)
+                    .rafuFrame(width: 4, height: 4)
                     .opacity(phase == nil || phase == index ? 1 : 0.35)
             }
         }

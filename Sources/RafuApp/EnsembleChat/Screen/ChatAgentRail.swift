@@ -118,7 +118,7 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
                     // The ring shows "Working". Each other state has its glyph.
                     if let status = style.status, status != .working {
                         AgentActivityGlyph(status: status, size: 9, tint: chat.statusMark(status))
-                            .frame(width: 14, height: 14)
+                            .rafuFrame(width: 14, height: 14)
                             .background(Circle().fill(theme.palette.editorBackground))
                             .offset(x: 4, y: 3)
                     }
@@ -134,7 +134,7 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
                         Text("\(number)")
                             .font(.rafu(9, weight: .semibold).monospacedDigit())
                             .foregroundStyle(theme.palette.textSecondary)
-                            .frame(width: 14, height: 14)
+                            .rafuFrame(width: 14, height: 14)
                             .background(Circle().fill(theme.palette.editorBackground))
                             .offset(x: -4, y: 3)
                     }
@@ -205,7 +205,7 @@ private struct ChatRailSubagentCount: View {
         }
         .foregroundStyle(theme.palette.textPrimary)
         .padding(.horizontal, 3)
-        .frame(minHeight: 13)
+        .rafuFrame(minHeight: 13)
         .background(shape.fill(theme.palette.editorBackground))
         .overlay(shape.strokeBorder(style.subagentDot))
         .fixedSize()
@@ -223,7 +223,7 @@ private struct ChatRailCount: View {
             .font(.rafu(9, weight: .bold).monospacedDigit())
             .foregroundStyle(theme.palette.editorBackground)
             .padding(.horizontal, 4)
-            .frame(minWidth: 14, minHeight: 14)
+            .rafuFrame(minWidth: 14, minHeight: 14)
             .background(Capsule().fill(theme.palette.textPrimary))
             .overlay(Capsule().strokeBorder(theme.palette.editorBackground).padding(-1))
             .offset(x: 6, y: -4)

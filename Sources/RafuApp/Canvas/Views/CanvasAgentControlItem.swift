@@ -52,7 +52,7 @@ struct CanvasAgentControlItem: View {
             .foregroundStyle(pending > 0 ? theme.palette.textPrimary : theme.palette.textSecondary)
             .lineLimit(1)
             .padding(.horizontal, 10)
-            .frame(height: 22)
+            .rafuFrame(height: 22)
             .background(
                 pending > 0
                     ? theme.palette.warning.opacity(0.18)
@@ -132,7 +132,7 @@ private struct CanvasAgentControlPanel: View {
             }
         }
         .padding(14)
-        .frame(width: 360, alignment: .topLeading)
+        .rafuFrame(width: 360, alignment: .topLeading)
     }
 }
 

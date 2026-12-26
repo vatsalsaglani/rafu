@@ -30,7 +30,7 @@ struct EffortRail: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
                 .padding(.horizontal, 3)
-                .frame(height: 13)
+                .rafuFrame(height: 13)
                 .help(input.levels.word)
                 .accessibilityHidden(true)
             glyph("sparkle", "Smarter")
@@ -52,7 +52,7 @@ struct EffortRail: View {
         Image(systemName: symbol)
             .font(.rafu(9))
             .foregroundStyle(theme.palette.textSecondary)
-            .frame(width: 10, height: 10)
+            .rafuFrame(width: 10, height: 10)
             .help(help)
             .accessibilityHidden(true)
     }

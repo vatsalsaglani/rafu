@@ -92,9 +92,9 @@ struct NotchSettingsSection: View {
                 )
                 .disabled(!companionEnabled)
         } header: {
-            Text("Notch")
+            Text("Notch").rafuFormHeader()
         } footer: {
-            Text(footerText)
+            Text(footerText).rafuFormFooter()
         }
         .onChange(of: systemNowPlaying) { _, _ in
             NotchCompanionModel.shared.nowPlaying.sourcePreferenceDidChange()

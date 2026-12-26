@@ -163,7 +163,7 @@ struct MeetingsCompanionLevelMeters: View {
             Text(word)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(ink.secondary)
-                .frame(width: 34, alignment: .leading)
+                .rafuFrame(width: 34, alignment: .leading)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule().fill(ink.primary.opacity(0.15))

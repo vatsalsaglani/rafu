@@ -170,7 +170,7 @@ private struct MarkdownFrontmatterFieldRow: View {
             Text(field.key)
                 .font(.rafu(11.5, design: .monospaced))
                 .foregroundStyle(theme.palette.textMuted)
-                .frame(width: 150, alignment: .leading)
+                .rafuFrame(width: 150, alignment: .leading)
 
             valueView
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -195,7 +195,7 @@ private struct MarkdownFrontmatterFieldRow: View {
                             RoundedRectangle(cornerRadius: 3, style: .continuous)
                                 .strokeBorder(theme.palette.textPrimary.opacity(0.18))
                         )
-                        .frame(width: 10, height: 10)
+                        .rafuFrame(width: 10, height: 10)
                 }
                 valueText(value)
             }

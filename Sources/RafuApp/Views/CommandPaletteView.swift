@@ -7,6 +7,7 @@ struct CommandPaletteView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @Environment(\.rafuTheme) private var theme
+    @RafuScaled(400) private var height
     @RafuRowHeight(.commandPalette) private var rowHeight
     @AppStorage("themeChoice") private var themeChoice: String = RafuThemeChoice.system.rawValue
     @Bindable var session: WorkspaceSession
@@ -68,7 +69,8 @@ struct CommandPaletteView: View {
             }
             paletteFooterHints
         }
-        .frame(width: 580, height: 400)
+        .rafuFrame(width: 580)
+        .frame(height: min(height, 480))
         // The shared Rafu popup container (ADR 0033).
         .rafuPopupSurface(.floating)
         .onKeyPress(.downArrow) {
@@ -124,7 +126,7 @@ struct CommandPaletteView: View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: headerSymbolName(for: parsed.mode))
-                    .frame(width: 18)
+                    .rafuFrame(width: 18)
                     .foregroundStyle(theme.palette.textSecondary)
                 TextField(
                     "Go to file… > commands, @ file symbols, # workspace symbols, : go to line",
@@ -152,7 +154,7 @@ struct CommandPaletteView: View {
             RafuChip(text: "⌘P")
         }
         .padding(.horizontal, 16)
-        .frame(height: 46)
+        .rafuFrame(height: 46)
     }
 
     private func headerSymbolName(for mode: PaletteQueryParser.Mode) -> String {
@@ -276,7 +278,7 @@ struct CommandPaletteView: View {
                             .foregroundStyle(iconColor(for: row, isSelected: isSelected))
                     }
                 }
-                .frame(width: 20)
+                .rafuFrame(width: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title)
                         .foregroundStyle(theme.palette.textPrimary)
@@ -329,7 +331,7 @@ struct CommandPaletteView: View {
             Spacer()
         }
         .padding(.horizontal, 16)
-        .frame(height: RafuMetrics.statusBarHeight)
+        .rafuFrame(height: RafuMetrics.statusBarHeight)
         .background(theme.palette.cardBackground)
         .overlay(alignment: .top) { Divider().overlay(theme.palette.borderSubtle) }
         .accessibilityHidden(true)

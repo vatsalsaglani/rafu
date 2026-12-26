@@ -75,7 +75,7 @@ struct CanvasBasicDialogView: View {
                     .disabled(busy)
             }
         }
-        .frame(width: 480, alignment: .top)
+        .rafuFrame(width: 480, alignment: .top)
         .rafuPopupSurface(.sheet)
         .task {
             text = initialText
@@ -290,7 +290,7 @@ struct CanvasLibrarySheet: View {
             }
             RafuPopupDivider()
             list(items)
-                .frame(height: 280)
+                .rafuFrame(height: 280)
             RafuPopupFooter(hints: [("↑↓", "Move"), ("↩", "Open"), ("⌫", "Delete")]) {
                 Button("Delete…") { if let selected { requestDelete(selected) } }
                     .buttonStyle(RafuSecondaryButtonStyle())
@@ -303,7 +303,7 @@ struct CanvasLibrarySheet: View {
                     .disabled(selected == nil)
             }
         }
-        .frame(width: 520, alignment: .top)
+        .rafuFrame(width: 520, alignment: .top)
         .rafuPopupSurface(.sheet)
         .background {
             // Escape closes; the header shows the `esc` hint.
@@ -504,14 +504,14 @@ struct CanvasShortcutsSheet: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 520)
+            .rafuFrame(maxHeight: 520)
             RafuPopupFooter(hints: [("esc", "Close")]) {
                 Button("Done") { session.canvasDialog = nil }
                     .buttonStyle(RafuProminentButtonStyle())
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .frame(width: 600, alignment: .top)
+        .rafuFrame(width: 600, alignment: .top)
         .rafuPopupSurface(.sheet)
         .background {
             Button("Close") { session.canvasDialog = nil }

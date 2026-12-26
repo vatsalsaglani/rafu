@@ -62,7 +62,7 @@ struct CanvasBoardNoticeView: View {
         .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 4)
         .rafuDeckFill(theme.palette.elevatedBackground, .boardCard, in: Capsule())
         .overlay(Capsule().strokeBorder(theme.palette.borderSubtle))
-        .frame(maxWidth: 560)
+        .rafuFrame(maxWidth: 560)
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(Capsule())
         .onTapGesture { board.dismissNotice() }

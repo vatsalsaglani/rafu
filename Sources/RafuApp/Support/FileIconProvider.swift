@@ -303,13 +303,13 @@ struct FileIconView: View {
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: size, height: size)
+                    .rafuFrame(width: size, height: size)
                     .foregroundStyle(tint)
             } else {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: size, height: size)
+                    .rafuFrame(width: size, height: size)
             }
         } else {
             // A fixed box like the asset branch: each SF Symbol has its own
@@ -319,7 +319,7 @@ struct FileIconView: View {
             Image(systemName: icon.symbol)
                 .font(.rafu(size, weight: .medium))
                 .foregroundStyle(tint)
-                .frame(width: size, height: size)
+                .rafuFrame(width: size, height: size)
         }
     }
 

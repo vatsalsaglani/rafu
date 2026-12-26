@@ -57,7 +57,7 @@ struct ChatPanelTabStrip: View {
             }
         }
         .padding(.horizontal, 6)
-        .frame(height: 38)
+        .rafuFrame(height: 38)
         .background(
             LinearGradient(
                 colors: [
@@ -150,7 +150,7 @@ struct ChatPanelTabStrip: View {
             Image(systemName: "chevron.down")
                 .font(.rafu(11, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 24, height: 26)
+                .rafuFrame(width: 24, height: 26)
                 .contentShape(.rect)
         }
         .menuStyle(.button)
@@ -224,14 +224,14 @@ private struct ChatPanelTab: View {
                     Text(label.title)
                         .font(.rafu(12, weight: isOpen ? .semibold : .regular))
                         .lineLimit(1)
-                        .frame(maxWidth: isOpen ? 150 : 96, alignment: .leading)
+                        .rafuFrame(maxWidth: isOpen ? 150 : 96, alignment: .leading)
                         .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .foregroundStyle(isOpen ? theme.palette.textPrimary : theme.palette.textSecondary)
             .padding(.horizontal, 7)
-            .frame(minWidth: 28)
-            .frame(height: 28)
+            .rafuFrame(minWidth: 28)
+            .rafuFrame(height: 28)
             .background(shape.fill(fill))
             .overlay {
                 if isOpen {

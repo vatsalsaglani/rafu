@@ -214,7 +214,7 @@ struct SidebarTreeAndRailPolishTests {
         let source = try Self.source("Sources/RafuApp/Views/WorkspaceSidebarView.swift")
         let row = try Self.section(
             of: source, from: "private struct FileTreeRow: View", to: "private var nameColor")
-        #expect(row.contains(".frame(width: FileTreeMetrics.iconSlot)"))
+        #expect(row.contains(".rafuFrame(width: FileTreeMetrics.iconSlot)"))
         #expect(row.contains(".padding(.leading, FileTreeMetrics.iconLabelGap)"))
         #expect(!row.contains(".padding(.leading, 2)"))
 
@@ -223,7 +223,7 @@ struct SidebarTreeAndRailPolishTests {
         let icons = try Self.source("Sources/RafuApp/Support/FileIconProvider.swift")
         let symbol = try Self.section(
             of: icons, from: "Image(systemName: icon.symbol)", to: "private func template")
-        #expect(symbol.contains(".frame(width: size, height: size)"))
+        #expect(symbol.contains(".rafuFrame(width: size, height: size)"))
 
         // Per scroll view, never global: the sidebar List's own scroll view.
         #expect(

@@ -9,6 +9,7 @@ struct ChatRowView: View {
     let agents: [ChatAgentEntry]
     let model: ChatScreenModel
     let panel: ChatPanelSelection
+    @Environment(\.rafuDensity) private var density
 
     var body: some View {
         switch row.content {
@@ -17,47 +18,49 @@ struct ChatRowView: View {
                 text: text, attachments: attachments, author: author, agents: agents,
                 date: row.date, delivery: nil
             )
-            .padding(.top, RafuMetrics.space5)
+            .padding(.top, density.chatGap(RafuMetrics.space5))
         case .pending(let text, let attachments, let author, let delivery):
             ChatUserRow(
                 text: text, attachments: attachments, author: author, agents: agents,
                 date: row.date, delivery: delivery
             ) { model.putBack(text, attachments: attachments) }
-            .padding(.top, RafuMetrics.space5)
+            .padding(.top, density.chatGap(RafuMetrics.space5))
         case .reply(let text, let isMarkdown):
             ChatReplyRow(text: text, isMarkdown: isMarkdown, name: agent.name)
-                .padding(.top, RafuMetrics.space4)
+                .padding(.top, density.chatGap(RafuMetrics.space4))
         case .thinking(let text):
             ChatThinkingRow(text: text, isOpen: isOpen, toggle: toggle)
-                .padding(.top, row.isInGroup ? RafuMetrics.space1 : RafuMetrics.space4)
+                .padding(
+                    .top, density.chatGap(row.isInGroup ? RafuMetrics.space1 : RafuMetrics.space4))
         case .activity(let stepCount, let isClosed):
             ChatActivityHeader(stepCount: stepCount, isClosed: isClosed) {
                 model.setGroup(row.id, isOpen: isClosed)
             }
-            .padding(.top, RafuMetrics.space4)
+            .padding(.top, density.chatGap(RafuMetrics.space4))
         case .step(let step, let result):
             ChatStepRow(step: step, result: result, isOpen: isOpen, toggle: toggle)
-                .padding(.top, row.isInGroup ? RafuMetrics.space1 : RafuMetrics.space4)
+                .padding(
+                    .top, density.chatGap(row.isInGroup ? RafuMetrics.space1 : RafuMetrics.space4))
         case .subagent(let subagent):
             ChatSubagentRow(row: row, subagent: subagent, agent: agent, model: model)
         case .subagentGroup:
             ChatSubagentGroupHeader(row: row, model: model)
         case .tasks(let tasks, let doneCount):
             ChatTasksRow(tasks: tasks, doneCount: doneCount, isOpen: isOpen, toggle: toggle)
-                .padding(.top, RafuMetrics.space4)
+                .padding(.top, density.chatGap(RafuMetrics.space4))
         case .peer(let message):
             ChatPeerRow(
                 message: message, date: row.date,
                 peer: ChatRouting.peer(of: message, in: agents), model: model,
                 panel: panel
             )
-            .padding(.top, RafuMetrics.space4)
+            .padding(.top, density.chatGap(RafuMetrics.space4))
         case .separator(let title, let detail):
             ChatSeparatorRow(title: title, detail: detail, isOpen: isOpen, toggle: toggle)
-                .padding(.vertical, RafuMetrics.space4)
+                .padding(.vertical, density.chatGap(RafuMetrics.space4))
         case .notice(let text):
             ChatNoticeRow(text: text)
-                .padding(.top, RafuMetrics.space4)
+                .padding(.top, density.chatGap(RafuMetrics.space4))
         }
     }
 
@@ -422,6 +425,6 @@ struct ChatTime: View {
     let date: Date
 
     var body: some View {
-        Text(date, format: .dateTime.hour().minute()).monospacedDigit()
+        Text(date, format: .dateTime.hour().minute()).monospacedDigit().rafuKeepsWidth()
     }
 }

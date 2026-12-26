@@ -118,7 +118,7 @@ struct GitCommitComposerView: View {
                 summaryCounter(presentation)
                 draftControl
             }
-            .frame(minHeight: 22)
+            .rafuFrame(minHeight: 22)
             if presentation.showsDescription {
                 Rectangle()
                     .fill(theme.palette.borderSubtle)

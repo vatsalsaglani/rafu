@@ -180,7 +180,7 @@ struct CanvasNoteHeader: View {
             if let icon = look.icon {
                 Button(action: actions.chooseIconAtPointer) {
                     Text(icon).font(Font(NSFont.systemFont(ofSize: 24))).fixedSize()
-                        .frame(height: 24).padding(3)
+                        .rafuFrame(height: 24).padding(3)
                         .background(
                             isOnIcon ? theme.palette.hover : .clear, in: .rect(cornerRadius: 8)
                         )
@@ -361,7 +361,7 @@ private struct CanvasNoteIconCell<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label
-                .frame(width: 26, height: 26)
+                .rafuFrame(width: 26, height: 26)
                 .background(isHovering ? theme.palette.hover : .clear, in: .rect(cornerRadius: 6))
                 .contentShape(.rect)
         }

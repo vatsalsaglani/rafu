@@ -20,7 +20,7 @@ struct CustomizeLooksRow: View {
                     buttons
                 }
                 .padding(.leading, 4)
-                .frame(minWidth: 158, alignment: .leading)
+                .rafuFrame(minWidth: 158, alignment: .leading)
                 .fixedSize()
                 if !showsLooks { Spacer(minLength: 0) }
             }
@@ -118,7 +118,7 @@ private struct CustomizeLookCard: View {
                         Text(look.summary)
                             .font(.rafu(10.5))
                             .foregroundStyle(theme.palette.textSecondary)
-                            .lineLimit(3)
+                            .rafuLineLimit(3)
                     }
                 }
                 .multilineTextAlignment(.leading)
@@ -127,7 +127,7 @@ private struct CustomizeLookCard: View {
             .foregroundStyle(theme.palette.textPrimary)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, minHeight: 54, maxHeight: .infinity)
+            .rafuFrame(maxWidth: .infinity, minHeight: 54, maxHeight: .infinity)
         }
         .buttonStyle(
             CustomizeLookCardStyle(isSelected: isSelected, isChanged: isChanged)

@@ -25,7 +25,7 @@ struct GitBlameHoverCard: View {
             Divider().overlay(theme.palette.borderSubtle)
             footer
         }
-        .frame(width: Self.contentWidth)
+        .rafuFrame(width: Self.contentWidth)
         .background(theme.palette.cardBackground)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)

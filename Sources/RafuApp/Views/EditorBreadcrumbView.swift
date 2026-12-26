@@ -117,7 +117,7 @@ struct EditorBreadcrumbView: View {
         }
         .font(.rafu(11))
         .padding(.horizontal, RafuMetrics.breadcrumbHorizontalPadding)
-        .frame(height: RafuMetrics.breadcrumbHeight)
+        .rafuFrame(height: RafuMetrics.breadcrumbHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
         // The breadcrumb's empty trailing run is the primary "grab the top
         // of the window" surface now that `isMovable` is off (the tab strip

@@ -52,7 +52,7 @@ struct CanvasDiagramExportSheet: View {
             buttons
         }
         .padding(20)
-        .frame(minWidth: 400, minHeight: 340, alignment: .top)
+        .rafuFrame(minWidth: 400, minHeight: 340, alignment: .top)
         .onAppear { target = initialTarget }
     }
 
@@ -104,9 +104,9 @@ struct CanvasDiagramExportSheet: View {
                 Text("Exporting…").font(.rafu(.callout))
             }
             Spacer()
-            Button("Cancel", action: dismiss)
+            Button(action: dismiss) { RafuButtonText("Cancel") }
                 .keyboardShortcut(.cancelAction)
-            Button("Export", action: export)
+            Button(action: export) { RafuButtonText("Export") }
                 .keyboardShortcut(.defaultAction)
                 .disabled(isExporting)
         }

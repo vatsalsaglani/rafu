@@ -157,7 +157,7 @@ private struct VoiceSpeechCardBody: View {
         .overlay(alignment: .topTrailing) {
             if busy { busyBadge }
         }
-        .frame(maxWidth: VoiceCompanionPlacement.cardMaxWidth)
+        .rafuFrame(maxWidth: VoiceCompanionPlacement.cardMaxWidth)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Rafu voice card")
     }
@@ -230,7 +230,7 @@ private struct VoiceAgentLineRow: View {
             Text(line.monogram)
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(theme.palette.onAccent)
-                .frame(width: 16, height: 16)
+                .rafuFrame(width: 16, height: 16)
                 .background(theme.palette.accent, in: Circle())
                 .accessibilityHidden(true)
             Text(line.text)
@@ -276,7 +276,7 @@ private struct VoiceInlineConfirm: View {
                         .foregroundStyle(
                             request.isDestructive ? theme.palette.error : theme.palette.success
                         )
-                        .frame(width: 24, height: 24)
+                        .rafuFrame(width: 24, height: 24)
                 }
                 .buttonStyle(.plain)
                 .help(request.actionTitle)
@@ -294,7 +294,7 @@ private struct VoiceInlineConfirm: View {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(theme.palette.textSecondary)
-                    .frame(width: 24, height: 24)
+                    .rafuFrame(width: 24, height: 24)
             }
             .buttonStyle(.plain)
             .help("Cancel")

@@ -102,7 +102,7 @@ struct AgentProfileSignInSheet: View {
             footer
         }
         .padding(RafuMetrics.space5)
-        .frame(width: 640, height: 500, alignment: .top)
+        .rafuFrame(width: 640, height: 500, alignment: .top)
         .task { await start() }
         .onChange(of: processHasExited) { _, exited in
             if exited { processEnded() }
@@ -190,20 +190,36 @@ struct AgentProfileSignInSheet: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
             Spacer()
-            Button("Stop") { terminal?.controller.shutdown() }
-                .keyboardShortcut(".", modifiers: .command)
-                .disabled(phase != .running)
-                .help("End the process")
+            Button {
+                terminal?.controller.shutdown()
+            } label: {
+                RafuButtonText("Stop")
+            }
+            .keyboardShortcut(".", modifiers: .command)
+            .disabled(phase != .running)
+            .help("End the process")
             if canSignInAgain {
-                Button("Sign In Again") { Task { await start() } }
+                Button {
+                    Task { await start() }
+                } label: {
+                    RafuButtonText("Sign In Again")
+                }
             }
             if phase.hasEnded {
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-                    .focused($doneFocused)
+                Button {
+                    dismiss()
+                } label: {
+                    RafuButtonText("Done")
+                }
+                .keyboardShortcut(.defaultAction)
+                .focused($doneFocused)
             } else {
-                Button("Done") { dismiss() }
-                    .disabled(true)
+                Button {
+                    dismiss()
+                } label: {
+                    RafuButtonText("Done")
+                }
+                .disabled(true)
             }
         }
     }

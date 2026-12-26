@@ -121,7 +121,7 @@ private struct RafuPopupSymbolTile: ViewModifier {
         content
             .font(.rafu(13, weight: .medium))
             .foregroundStyle(RafuPopupStyle.headerMark(theme.ui).color)
-            .frame(width: 26, height: 26)
+            .rafuFrame(width: 26, height: 26)
             .background(
                 RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
                     .fill(
@@ -170,7 +170,7 @@ struct RafuKeyHint: View {
             )
             .lineLimit(1)
             .padding(.horizontal, 5)
-            .frame(minWidth: 16, minHeight: 16)
+            .rafuFrame(minWidth: 16, minHeight: 16)
             .background(Capsule(style: .circular).fill(theme.palette.chipBackground))
             .overlay(
                 Capsule(style: .circular).strokeBorder(
@@ -248,7 +248,7 @@ struct RafuPopupHeader<Accessory: View>: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .frame(minHeight: RafuPopupStyle.headerHeight)
+        .rafuFrame(minHeight: RafuPopupStyle.headerHeight)
         .background(
             LinearGradient(
                 colors: [
@@ -360,7 +360,7 @@ struct RafuPopupSearchField: View {
             if let hint { RafuKeyHint(hint) }
         }
         .padding(.horizontal, 10)
-        .frame(height: 30)
+        .rafuFrame(height: 30)
         .background(
             RoundedRectangle(cornerRadius: RafuMetrics.radiusField, style: .continuous)
                 .fill(theme.palette.fieldBackground)
@@ -402,7 +402,7 @@ struct RafuPopupRow: View {
                     .foregroundStyle(
                         isSelected ? theme.palette.textPrimary : theme.palette.textSecondary
                     )
-                    .frame(width: 16)
+                    .rafuFrame(width: 16)
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 1) {
@@ -428,7 +428,7 @@ struct RafuPopupRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .frame(minHeight: RafuPopupStyle.rowHeight)
+        .rafuFrame(minHeight: RafuPopupStyle.rowHeight)
         .background(
             RoundedRectangle(cornerRadius: RafuMetrics.radiusDenseCard, style: .continuous)
                 .fill(fill)
@@ -483,7 +483,7 @@ struct RafuPopupFooter<Buttons: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .frame(minHeight: RafuPopupStyle.footerHeight)
+        .rafuFrame(minHeight: RafuPopupStyle.footerHeight)
         .overlay(alignment: .top) { RafuPopupDivider() }
     }
 }
@@ -572,7 +572,7 @@ struct RafuConfirmPopup: View {
                 }
             }
         }
-        .frame(width: 420, alignment: .top)
+        .rafuFrame(width: 420, alignment: .top)
         .rafuPopupSurface(placement)
         .onExitCommand(perform: cancel)
     }
@@ -695,7 +695,7 @@ struct RafuMessagePopup: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .frame(width: 420, alignment: .top)
+        .rafuFrame(width: 420, alignment: .top)
         .rafuPopupSurface(placement)
         .onExitCommand(perform: dismiss)
     }
@@ -758,7 +758,7 @@ struct RafuTextFieldPopup: View {
                     .disabled(!canSubmit)
             }
         }
-        .frame(width: width, alignment: .top)
+        .rafuFrame(width: width, alignment: .top)
         .rafuPopupSurface(.sheet)
         .onExitCommand(perform: cancel)
         .task {

@@ -124,7 +124,7 @@ struct CanvasToolPalette: View {
                 }
             } label: {
                 Image(systemName: "pencil.and.outline")
-                    .frame(width: 28, height: 26)
+                    .rafuFrame(width: 28, height: 26)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -138,7 +138,7 @@ struct CanvasToolPalette: View {
 
     private var separator: some View {
         Rectangle().fill(theme.palette.borderSubtle)
-            .frame(width: 1, height: 18)
+            .rafuFrame(width: 1, height: 18)
             .padding(.horizontal, 3)
             .accessibilityHidden(true)
     }
@@ -150,7 +150,7 @@ struct CanvasToolPalette: View {
         } label: {
             Image(systemName: kind.symbol)
                 .font(.rafu(13, weight: .medium))
-                .frame(width: 28, height: 26)
+                .rafuFrame(width: 28, height: 26)
                 .foregroundStyle(isOn ? theme.palette.textPrimary : theme.palette.textSecondary)
                 .overlay(alignment: .bottomTrailing) {
                     CanvasToolKeyBadge(key: kind.key, isSelected: isOn)
@@ -181,7 +181,7 @@ struct CanvasToolPalette: View {
         } label: {
             Image(systemName: item.symbol)
                 .font(.rafu(13, weight: .medium))
-                .frame(width: 28, height: 26)
+                .rafuFrame(width: 28, height: 26)
                 .foregroundStyle(theme.palette.textSecondary)
                 .overlay(alignment: .bottomTrailing) {
                     if let key = item.key { CanvasToolKeyBadge(key: key, isSelected: false) }
@@ -313,7 +313,7 @@ struct CanvasWhiteboardStyleMenu: View {
             // over the menu, outside its label.
             Image(systemName: "paintpalette")
                 .font(.rafu(13, weight: .medium), scale: typeScale)
-                .frame(width: 28, height: 26)
+                .rafuFrame(width: 28, height: 26)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -322,7 +322,7 @@ struct CanvasWhiteboardStyleMenu: View {
         .overlay(alignment: .bottomTrailing) {
             Circle()
                 .fill(tool.ink.color(in: theme.palette))
-                .frame(width: 6, height: 6)
+                .rafuFrame(width: 6, height: 6)
                 .overlay { Circle().strokeBorder(theme.palette.borderStrong, lineWidth: 0.5) }
                 .padding(.trailing, 3)
                 .padding(.bottom, 3)

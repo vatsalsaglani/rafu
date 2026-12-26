@@ -272,7 +272,7 @@ private struct TerminalGroupPaneView: View {
                 beginNameEdit()
             } label: {
                 Image(systemName: "pencil")
-                    .frame(width: 22, height: 22)
+                    .rafuFrame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
             .help("Rename terminal pane")
@@ -282,7 +282,7 @@ private struct TerminalGroupPaneView: View {
                     action(.restart(pane.id))
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .frame(width: 22, height: 22)
+                        .rafuFrame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
                 .help("Restart terminal pane")
@@ -293,7 +293,7 @@ private struct TerminalGroupPaneView: View {
                     action(.start(pane.id))
                 } label: {
                     Image(systemName: "play.fill")
-                        .frame(width: 22, height: 22)
+                        .rafuFrame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
                 .help("Start terminal pane")
@@ -303,14 +303,14 @@ private struct TerminalGroupPaneView: View {
                 action(.close(pane.id))
             } label: {
                 Image(systemName: "xmark")
-                    .frame(width: 22, height: 22)
+                    .rafuFrame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
             .help("Close terminal pane")
             .accessibilityLabel("Close \(displayName)")
         }
         .padding(.horizontal, 8)
-        .frame(minHeight: 28)
+        .rafuFrame(minHeight: 28)
         .background(paneTint.opacity(0.14))
         // Solid has the pane's opaque base under the tint; Frosted does not.
         .rafuDeckFill(theme.palette.editorBackground, .frostedBase)

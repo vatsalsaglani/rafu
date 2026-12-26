@@ -14,9 +14,9 @@ struct MarkdownImageSettingsSection: View {
                     "Folder for pasted and dropped images, relative to the Markdown file. ${name} is the file name without its extension."
                 )
         } header: {
-            Text("Markdown")
+            Text("Markdown").rafuFormHeader()
         } footer: {
-            footer
+            footer.rafuFormFooter()
         }
     }
 

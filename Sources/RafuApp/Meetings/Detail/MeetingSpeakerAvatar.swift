@@ -49,7 +49,7 @@ struct MeetingSpeakerAvatar: View {
             .foregroundStyle(ink)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .frame(width: size, height: size)
+            .rafuFrame(width: size, height: size)
             .background(
                 Circle().fill(reduceTransparency ? theme.palette.chipBackground : ink.opacity(0.16))
             )
@@ -79,7 +79,7 @@ struct MeetingSpeakerDot: View {
     var body: some View {
         Circle()
             .fill(MeetingSpeakerInk.color(tone, theme: theme))
-            .frame(width: size, height: size)
+            .rafuFrame(width: size, height: size)
             .accessibilityHidden(true)
     }
 }

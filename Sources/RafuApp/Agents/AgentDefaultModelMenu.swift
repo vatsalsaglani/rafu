@@ -139,7 +139,7 @@ private struct AgentCustomModelSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(width: 400)
+        .rafuFrame(width: 400)
         .onAppear {
             draft = model.defaultModel(for: row.id)
             isFocused = true

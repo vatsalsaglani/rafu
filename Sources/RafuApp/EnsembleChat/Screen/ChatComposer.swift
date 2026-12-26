@@ -316,7 +316,7 @@ private struct ChatMentionList: View {
                     }
                     .lineLimit(1)
                     .padding(.horizontal, RafuMetrics.space2)
-                    .frame(height: RafuMetrics.rowHeight)
+                    .rafuFrame(height: RafuMetrics.rowHeight)
                     .background(
                         RoundedRectangle(
                             cornerRadius: RafuMetrics.radiusDenseCard, style: .continuous
@@ -347,7 +347,7 @@ private struct ChatSendButton: View {
             Image(systemName: "arrow.up")
                 .font(.rafu(12, weight: .bold))
                 .foregroundStyle(isEnabled ? theme.palette.onAccent : theme.palette.textMuted)
-                .frame(width: 26, height: 26)
+                .rafuFrame(width: 26, height: 26)
                 .background(
                     Circle().fill(isEnabled ? theme.palette.accent : theme.palette.chipBackground)
                 )

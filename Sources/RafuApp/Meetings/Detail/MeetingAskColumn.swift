@@ -74,7 +74,7 @@ struct MeetingAskEmptyState: View {
                         }
                     }
                 }
-                .frame(maxWidth: 300)
+                .rafuFrame(maxWidth: 300)
                 .padding(.top, RafuMetrics.space1)
             }
         }
@@ -295,7 +295,7 @@ struct MeetingAgentMark: View {
         Image(systemName: "sparkles")
             .font(.rafu(9, weight: .semibold))
             .foregroundStyle(theme.palette.textSecondary)
-            .frame(width: 18, height: 18)
+            .rafuFrame(width: 18, height: 18)
             .background(Circle().fill(theme.palette.chipBackground))
             .accessibilityHidden(true)
     }
@@ -562,7 +562,7 @@ private struct MeetingRoundButton: View {
             Image(systemName: symbol)
                 .font(.rafu(11, weight: .bold))
                 .foregroundStyle(isEnabled ? theme.palette.onAccent : theme.palette.textMuted)
-                .frame(width: 24, height: 24)
+                .rafuFrame(width: 24, height: 24)
                 .background(
                     Circle().fill(isEnabled ? theme.palette.accent : theme.palette.chipBackground)
                 )
@@ -607,7 +607,7 @@ struct MeetingAgentMenu: View {
             }
             .font(.rafu(11))
             .foregroundStyle(theme.palette.textSecondary)
-            .frame(maxWidth: 130, alignment: .leading)
+            .rafuFrame(maxWidth: 130, alignment: .leading)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

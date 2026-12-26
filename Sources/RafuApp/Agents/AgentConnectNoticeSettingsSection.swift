@@ -23,9 +23,9 @@ struct AgentConnectNoticeSettingsSection: View {
                 .help("Show each agent's setup notice one more time")
             }
         } header: {
-            Text("Setup notices")
+            Text("Setup notices").rafuFormHeader()
         } footer: {
-            Text(Self.footer)
+            Text(Self.footer).rafuFormFooter()
         }
     }
 

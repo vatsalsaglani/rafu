@@ -36,7 +36,7 @@ struct AgentTerminalSheet: View {
                     Text("Checking installed agent CLIs…")
                         .foregroundStyle(theme.palette.textSecondary)
                 }
-                .frame(maxWidth: .infinity, minHeight: 120)
+                .rafuFrame(maxWidth: .infinity, minHeight: 120)
             } else {
                 agentPicker
                 launchConfiguration
@@ -61,7 +61,7 @@ struct AgentTerminalSheet: View {
             }
         }
         .padding(RafuMetrics.sheetPadding)
-        .frame(width: 440)
+        .rafuFrame(width: 440)
         .task {
             await loadOptions()
         }
