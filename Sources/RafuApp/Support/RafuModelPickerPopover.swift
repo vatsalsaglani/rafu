@@ -98,7 +98,7 @@ struct RafuModelPickerPopover: View {
             }
             if rows.isEmpty {
                 Text("No matching model")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .frame(maxWidth: .infinity)
                     .frame(height: Self.listHeight)
@@ -157,7 +157,7 @@ struct RafuModelPickerPopover: View {
         HStack(spacing: RafuMetrics.space2) {
             Circle().fill(content.tint).frame(width: 6, height: 6).accessibilityHidden(true)
             Text(content.headline)
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -173,10 +173,10 @@ struct RafuModelPickerPopover: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(waiting.title)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .foregroundStyle(theme.palette.textPrimary)
                 Text("Runs when the turn ends")
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textSecondary)
             }
             Spacer(minLength: RafuMetrics.space2)
@@ -459,19 +459,19 @@ private struct ModelPickerRowView: View {
 
     private var label: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(row.name).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
+            Text(row.name).font(.rafu(12.5)).lineLimit(1).truncationMode(.middle)
                 .layoutPriority(1)
             // The full id of an alias is in the tooltip.
             if row.reportedID == nil, let note = row.note {
                 Text(note)
-                    .font(.system(size: 10.5))
+                    .font(.rafu(10.5))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
             Spacer(minLength: 4)
             Image(systemName: "checkmark")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.rafu(10, weight: .semibold))
                 .opacity(isCurrent ? 1 : 0)
                 .accessibilityHidden(true)
         }
@@ -549,7 +549,7 @@ struct ModelPickerEffortSlider: View {
                         .accessibilityAddTraits(chosen == "auto" ? .isSelected : [])
                 }
             }
-            .font(.system(size: 11))
+            .font(.rafu(11))
             .frame(height: 16)
             GeometryReader { slider(width: $0.size.width) }
                 .frame(height: Self.line)
@@ -569,7 +569,7 @@ struct ModelPickerEffortSlider: View {
                     Spacer()
                     Text("Smarter")
                 }
-                .font(.system(size: 10))
+                .font(.rafu(10))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             }
@@ -711,7 +711,7 @@ private struct ModelPickerSpeedRow: View {
                 HStack(spacing: 5) {
                     bolt
                     Text(fast.displayName)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.rafu(11, weight: .semibold))
                         .foregroundStyle(theme.palette.textPrimary)
                         .accessibilityHidden(true)
                     words(detail)
@@ -737,7 +737,7 @@ private struct ModelPickerSpeedRow: View {
 
     private var bolt: some View {
         Image(systemName: chosen == .normal ? "bolt" : "bolt.fill")
-            .font(.system(size: 10, weight: .semibold))
+            .font(.rafu(10, weight: .semibold))
             .foregroundStyle(
                 chosen == .normal
                     ? theme.palette.textSecondary
@@ -748,7 +748,7 @@ private struct ModelPickerSpeedRow: View {
 
     private func words(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10))
+            .font(.rafu(10))
             .foregroundStyle(theme.palette.textSecondary)
             .lineLimit(1)
             .minimumScaleFactor(0.85)
@@ -865,17 +865,17 @@ struct RafuModelPickerChip: View {
                 Text(title).lineLimit(1).truncationMode(.middle).contentTransition(.opacity)
                 if let tag {
                     HStack(spacing: 2) {
-                        Image(systemName: "bolt.fill").font(.system(size: 9))
+                        Image(systemName: "bolt.fill").font(.rafu(9))
                         Text(tag)
                     }
                     .foregroundStyle(theme.palette.textPrimary)
                     .fixedSize()
                 }
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.rafu(8, weight: .semibold))
                     .accessibilityHidden(true)
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.rafu(12, weight: .medium))
             .foregroundStyle(isHovering ? theme.palette.textPrimary : theme.palette.textSecondary)
             .padding(.horizontal, 9)
             .padding(.vertical, 3)

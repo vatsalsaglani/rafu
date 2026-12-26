@@ -332,7 +332,7 @@ private struct ThemeSettingsCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Circle().fill(Color(rafuHex: theme.ui.accent)).frame(width: 10, height: 10)
-                Text(theme.name).font(.callout.weight(.medium)).lineLimit(1)
+                Text(theme.name).font(.rafu(.callout).weight(.medium)).lineLimit(1)
                     .foregroundStyle(Color(rafuHex: theme.ui.textPrimary))
                 Spacer(minLength: 0)
                 if selected {
@@ -351,7 +351,7 @@ private struct ThemeSettingsCard: View {
             }
             if let badge {
                 Text(badge)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(Color(rafuHex: theme.ui.textSecondary))
             }
         }

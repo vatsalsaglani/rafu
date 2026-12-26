@@ -49,11 +49,11 @@ struct RafuDocCalloutView: View {
                     .foregroundStyle(toneColor)
                     .accessibilityHidden(true)
                 Text(title ?? tone.label)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 if title != nil {
                     Text(tone.label)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.rafu(11, weight: .medium))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
             }
@@ -61,7 +61,7 @@ struct RafuDocCalloutView: View {
             .accessibilityLabel(title.map { "\(tone.label): \($0)" } ?? tone.label)
             if let text, !text.isEmpty {
                 Text(text)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .foregroundStyle(theme.palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)

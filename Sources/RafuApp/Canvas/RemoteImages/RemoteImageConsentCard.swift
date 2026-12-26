@@ -20,7 +20,7 @@ struct RemoteImageConsentCard: View {
                 )
                 .accessibilityLabel("Image host, \(RemoteImageSpeech.spoken(request.host))")
                 Text(Self.explanation)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

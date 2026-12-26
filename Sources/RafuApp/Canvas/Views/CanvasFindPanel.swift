@@ -91,12 +91,12 @@ struct CanvasFindPanel: View {
     private var searchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             TextField("Find in Ensemble", text: $query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.rafu(13))
                 .focused($queryFocused)
                 .onSubmit { chooseHighlighted() }
                 .onKeyPress(.downArrow) { move(by: 1) }
@@ -106,7 +106,7 @@ struct CanvasFindPanel: View {
                     "Type a name, kind, agent or link. Up and Down choose, Return goes to the card."
                 )
             Text("⌘F")
-                .font(.system(size: 10, weight: .medium))
+                .font(.rafu(10, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .padding(.horizontal, 5).padding(.vertical, 1)
                 .background(Capsule().fill(theme.palette.chipBackground))
@@ -153,7 +153,7 @@ struct CanvasFindPanel: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium))
                 .foregroundStyle(isOn ? theme.palette.textPrimary : theme.palette.textSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, 8)
@@ -189,7 +189,7 @@ struct CanvasFindPanel: View {
                 Color.clear
             } else if results.isEmpty {
                 Text(emptyMessage)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 12)
@@ -226,7 +226,7 @@ struct CanvasFindPanel: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: item.symbol)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .foregroundStyle(
                         isHighlighted ? theme.palette.textPrimary : theme.palette.textSecondary
                     )
@@ -234,12 +234,12 @@ struct CanvasFindPanel: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title.isEmpty ? item.kindName : item.title)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.rafu(12, weight: .medium))
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(item.subtitle)
-                        .font(.system(size: 11))
+                        .font(.rafu(11))
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -278,7 +278,7 @@ struct CanvasFindPanel: View {
             Text("↩ Go to card   ⎋ Close")
                 .accessibilityHidden(true)
         }
-        .font(.system(size: 10))
+        .font(.rafu(10))
         .foregroundStyle(theme.palette.textMuted)
     }
 

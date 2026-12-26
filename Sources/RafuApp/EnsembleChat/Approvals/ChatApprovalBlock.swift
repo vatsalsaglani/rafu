@@ -117,7 +117,7 @@ private struct ChatApprovalFeedback: View {
     var body: some View {
         HStack(spacing: RafuMetrics.space2) {
             Label(text, systemImage: "exclamationmark.triangle")
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(theme.palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Dismiss", systemImage: "xmark", action: dismiss)

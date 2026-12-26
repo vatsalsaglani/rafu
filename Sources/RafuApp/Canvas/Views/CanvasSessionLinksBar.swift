@@ -35,7 +35,7 @@ struct CanvasLinkStatusItem: View {
                     Text(" · " + summary.restText)
                         .foregroundStyle(theme.palette.textSecondary)
                 }
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .frame(height: 22)
@@ -64,10 +64,10 @@ private struct CanvasLinkStatusPopover: View {
         let states = bridge.linkStates(in: board)
         let pausedCount = links.count { states[$0.id]?.kind == .paused }
         VStack(alignment: .leading, spacing: 10) {
-            Text("Message links").font(.headline)
+            Text("Message links").font(.rafu(.headline))
             VStack(alignment: .leading, spacing: 4) {
                 Text("Show Links")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                     .accessibilityHidden(true)
                 RafuSegmentedPicker(
@@ -92,7 +92,8 @@ private struct CanvasLinkStatusPopover: View {
                     .disabled(pausedCount == 0)
             }
             if let notice = bridge.notice {
-                Text(notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(notice).font(.rafu(.caption)).foregroundStyle(.secondary).textSelection(
+                    .enabled)
             }
         }
         .controlSize(.small)
@@ -116,18 +117,18 @@ private struct CanvasLinkStatusPopover: View {
                 Text("\(title(of: link.from)) ⇄ \(title(of: link.to))")
                     .lineLimit(1)
                 Text(state.badgeText)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(
                         state.kind == .live ? theme.palette.accent : theme.palette.textSecondary)
                 if let reason = state.reason {
-                    Text(reason).font(.caption2).foregroundStyle(.secondary)
+                    Text(reason).font(.rafu(.caption2)).foregroundStyle(.secondary)
                 }
                 if CanvasAgentProfiles.current.hasDifferentAccounts(link.id, in: board.id) {
                     Label(
                         CanvasAgentProfiles.differentAccountsText,
                         systemImage: "person.2.slash"
                     )
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.rafu(.caption2)).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 8)
@@ -153,12 +154,12 @@ struct CanvasTerminalSessionStatus: View {
     var body: some View {
         if let sessionID = session.terminal.terminalGroup(groupID)?.panes.first?.sessionID {
             Text(CanvasLiveBridge.shared.status(for: sessionID))
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                .font(.rafu(.caption2)).foregroundStyle(.secondary).lineLimit(1)
                 .help(CanvasLiveBridge.shared.status(for: sessionID))
                 .accessibilityLabel("Agent session status")
                 .accessibilityValue(CanvasLiveBridge.shared.status(for: sessionID))
         } else {
-            Text("Session bridge stopped").font(.caption2).foregroundStyle(.secondary)
+            Text("Session bridge stopped").font(.rafu(.caption2)).foregroundStyle(.secondary)
         }
     }
 }

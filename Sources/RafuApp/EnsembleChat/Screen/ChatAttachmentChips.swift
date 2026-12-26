@@ -60,7 +60,7 @@ private struct ChatAttachmentChip: View {
                             ChatThumbnailImage(picture: picture, side: Self.pictureSide)
                         } else {
                             Image(systemName: attachment.kind == .image ? "photo" : "doc")
-                                .font(.system(size: 13))
+                                .font(.rafu(13))
                                 .foregroundStyle(theme.palette.textMuted)
                         }
                     }
@@ -86,7 +86,7 @@ private struct ChatAttachmentChip: View {
                 .buttonStyle(RafuIconButtonStyle(size: 18, iconSize: 9))
                 .help("Remove this file from the message")
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .fixedSize()
         .padding(.leading, 4)
         .padding(.trailing, 5)

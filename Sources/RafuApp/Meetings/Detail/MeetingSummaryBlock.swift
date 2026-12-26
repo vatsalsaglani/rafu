@@ -96,12 +96,12 @@ private struct MeetingSummaryWritingCard: View {
             HStack(spacing: RafuMetrics.space2) {
                 MeetingWorkingDots()
                 Text(MeetingDetailPresentation.summaryWritingText(cli: cli))
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .foregroundStyle(theme.palette.textSecondary)
                 Spacer(minLength: RafuMetrics.space2)
                 Button("Cancel", action: onCancel)
                     .buttonStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.accent)
                     .help("Stop writing the summary")
             }
@@ -162,12 +162,12 @@ private struct MeetingSummaryNotesCard: View {
             }
             HStack(spacing: RafuMetrics.space2) {
                 Text(MeetingDetailPresentation.agentMeta(cli: notes.cli, date: notes.date))
-                    .font(.system(size: 11).monospacedDigit())
+                    .font(.rafu(11).monospacedDigit())
                     .foregroundStyle(theme.palette.textMuted)
                 if canMake {
                     Button("Make again", action: onMake)
                         .buttonStyle(.plain)
-                        .font(.system(size: 11))
+                        .font(.rafu(11))
                         .foregroundStyle(theme.palette.accent)
                         .help("Write the summary again")
                 }
@@ -199,7 +199,7 @@ private struct MeetingSummaryNotesCard: View {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
                     Image(systemName: kind.symbol)
-                        .font(.system(size: kind == .decision ? 8 : 7))
+                        .font(.rafu(kind == .decision ? 8 : 7))
                         .foregroundStyle(
                             kind == .decision ? theme.palette.accent : theme.palette.textSecondary
                         )
@@ -255,7 +255,7 @@ private struct MeetingSummaryStatusRow: View {
                     .foregroundStyle(theme.palette.textSecondary)
                 if let detail {
                     Text(detail)
-                        .font(.system(size: 12))
+                        .font(.rafu(12))
                         .foregroundStyle(theme.palette.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -265,7 +265,7 @@ private struct MeetingSummaryStatusRow: View {
                     .buttonStyle(RafuSecondaryButtonStyle(compact: true))
             }
         }
-        .font(.system(size: 13))
+        .font(.rafu(13))
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }

@@ -75,7 +75,7 @@ struct SidebarTreeAndRailPolishTests {
         #expect(source.contains(".onAppear { loadChildren() }"))
         // The chevron: 9 pt, muted, no motion under Reduce Motion.
         #expect(source.contains("Image(systemName: \"chevron.right\")"))
-        #expect(source.contains(".font(.system(size: 9, weight: .semibold))"))
+        #expect(source.contains(".font(.rafu(9, weight: .semibold))"))
         #expect(source.contains(".foregroundStyle(theme.palette.textMuted)"))
         #expect(source.contains("reduceMotion ? nil : RafuMotion.pressRelease"))
         // Guides: borderSubtle, with borderStrong beside the selected child.

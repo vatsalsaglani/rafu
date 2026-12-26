@@ -87,7 +87,7 @@ private struct MeetingsAvailableSettingsSections: View {
         LabeledContent(label) {
             HStack(spacing: 8) {
                 if let status {
-                    Text(status).font(.callout).foregroundStyle(.secondary)
+                    Text(status).font(.rafu(.callout)).foregroundStyle(.secondary)
                 }
                 Picker(label, selection: selection) {
                     ForEach(options, id: \.self) { Text(title($0)).tag($0) }
@@ -105,7 +105,7 @@ private struct MeetingsAvailableSettingsSections: View {
             }
             if let failure = model.removalFailure {
                 Label(failure, systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.rafu(.callout)).foregroundStyle(.secondary)
             }
         } header: {
             Text("Models")
@@ -164,7 +164,7 @@ private struct MeetingsAvailableSettingsSections: View {
             noteText(line.text)
             if let warning = line.warning {
                 Label(warning, systemImage: "headphones")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.rafu(.callout)).foregroundStyle(.secondary)
             }
         } header: {
             Text("Microphone")
@@ -224,7 +224,7 @@ private struct MeetingsAvailableSettingsSections: View {
     }
 
     private func noteText(_ text: String) -> some View {
-        Text(text).font(.callout).foregroundStyle(.secondary)
+        Text(text).font(.rafu(.callout)).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

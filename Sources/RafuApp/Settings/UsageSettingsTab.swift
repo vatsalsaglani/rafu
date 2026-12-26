@@ -214,14 +214,14 @@ private struct UsageStripOrderRow: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
             Text(onStrip ? "\(position)" : "—")
-                .font(.body.monospacedDigit())
+                .font(.rafu(.body).monospacedDigit())
                 .foregroundStyle(onStrip ? .primary : .secondary)
                 .frame(width: 18, alignment: .trailing)
                 .accessibilityHidden(true)
             Text(displayName)
             if !onStrip {
                 Text("overflow")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -723,7 +723,7 @@ private struct UsageProviderRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Toggle(isOn: model.binding(for: row.id)) {
-                    Text(row.displayName).font(.body.weight(.medium))
+                    Text(row.displayName).font(.rafu(.body).weight(.medium))
                 }
                 .disabled(row.authPattern == .unavailable)
                 Spacer(minLength: 8)
@@ -764,17 +764,17 @@ private struct UsageProviderRow: View {
 
             if showsDisclosureInline {
                 Text(row.disclosure)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 DisclosureGroup("What Rafu reads") {
                     Text(row.disclosure)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.caption)
+                .font(.rafu(.caption))
             }
 
             switch row.authPattern {
@@ -893,7 +893,7 @@ private struct UsageSettingsAccountCard: View {
                         .accessibilityLabel("Working")
                 }
                 Text(statusText(state: state, checkState: checkState, isEligible: isEligible))
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if case .notChecked = checkState, state != .connected {
@@ -909,7 +909,7 @@ private struct UsageSettingsAccountCard: View {
                     UsageAccountConnectText.disclosure(
                         kind: profile.kind, profileName: profile.name)
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -997,7 +997,7 @@ private struct UsageStatusCapsule: View {
 
     var body: some View {
         Text(text)
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
@@ -1018,7 +1018,7 @@ private struct UsageUnavailableProviderNote: View {
             "Rafu can't show \(providerName) usage: it exposes no local session or CLI credential Rafu is able to read, so there is nothing to turn on or connect.",
             systemImage: "info.circle"
         )
-        .font(.caption)
+        .font(.rafu(.caption))
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)
     }
@@ -1078,7 +1078,7 @@ private struct UsageAPIKeyControls: View {
                 }
             }
             Text(statusText)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("API key status: \(statusText)")
         }
@@ -1179,7 +1179,7 @@ private struct UsageCookieImportControls: View {
                 }
             }
             Text(statusText)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Browser import status: \(statusText)")
             if model.cookieState(for: row.id) == .failed(.needsFullDiskAccess) {
@@ -1187,7 +1187,7 @@ private struct UsageCookieImportControls: View {
                     "Safari cookie access requires Full Disk Access. In System Settings, open Privacy & Security > Full Disk Access, enable Rafu, then try the import again.",
                     systemImage: "lock.shield"
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .accessibilityElement(children: .combine)
             }
@@ -1279,7 +1279,7 @@ private struct UsageOAuthConnectionStatus: View {
                     .accessibilityLabel("Connecting \(providerName)")
             }
             Text(statusText)
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Connection status: \(statusText)")

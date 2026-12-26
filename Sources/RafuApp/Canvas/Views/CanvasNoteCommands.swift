@@ -117,7 +117,7 @@ struct CanvasNoteFormatBar: View {
             Spacer(minLength: 0)
             if showsEditingLabel {
                 Text("Editing")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
             }
         }

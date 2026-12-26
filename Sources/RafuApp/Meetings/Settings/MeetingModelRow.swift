@@ -30,12 +30,12 @@ struct MeetingModelRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(entry.displayName).font(.headline)
+                Text(entry.displayName).font(.rafu(.headline))
                 Spacer(minLength: 8)
                 if let button = row.button { actionButton(button) }
             }
             Label(row.text, systemImage: symbol)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(.secondary)
             if let progress = row.progress {
                 ProgressView(value: progress)
@@ -43,7 +43,7 @@ struct MeetingModelRow: View {
                     .accessibilityValue(row.text)
             }
             licenceLine
-            Text(entry.attribution).font(.caption).foregroundStyle(.secondary)
+            Text(entry.attribution).font(.rafu(.caption)).foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
@@ -52,13 +52,13 @@ struct MeetingModelRow: View {
     @ViewBuilder
     private var licenceLine: some View {
         HStack(spacing: 4) {
-            Text("Licence:").font(.caption).foregroundStyle(.secondary)
+            Text("Licence:").font(.rafu(.caption)).foregroundStyle(.secondary)
             if let url = URL(string: entry.licenseURL) {
                 Link(entry.licenseName, destination: url)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .help("Open the licence of \(entry.displayName)")
             } else {
-                Text(entry.licenseName).font(.caption).foregroundStyle(.secondary)
+                Text(entry.licenseName).font(.rafu(.caption)).foregroundStyle(.secondary)
             }
         }
     }

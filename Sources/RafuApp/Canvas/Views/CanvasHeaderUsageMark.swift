@@ -221,7 +221,7 @@ private struct CanvasHeaderUsagePopover: View {
                 connect: nil, account: head)
             if let shareLine {
                 Text(shareLine)
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

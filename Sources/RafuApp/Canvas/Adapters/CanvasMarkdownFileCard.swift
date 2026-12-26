@@ -53,10 +53,10 @@ struct CanvasMarkdownFileCard: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if let notice {
-                    Text(notice).font(.system(size: 12)).foregroundStyle(
+                    Text(notice).font(.rafu(12)).foregroundStyle(
                         theme.palette.textSecondary)
                 } else if hasLoaded, items.isEmpty {
-                    Text("This file is empty.").font(.system(size: 12)).foregroundStyle(
+                    Text("This file is empty.").font(.rafu(12)).foregroundStyle(
                         theme.palette.textMuted)
                 }
                 ForEach(items) { item in
@@ -65,7 +65,7 @@ struct CanvasMarkdownFileCard: View {
                 }
                 if isTruncated {
                     Text("Preview shows the first 64 KB")
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(theme.palette.textMuted)
                         .padding(.top, 12)
                 }

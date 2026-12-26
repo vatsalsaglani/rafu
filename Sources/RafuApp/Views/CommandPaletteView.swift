@@ -55,7 +55,7 @@ struct CommandPaletteView: View {
             paletteHeader(parsed: parsed)
             if let caption = fileIndexCaption(for: parsed) {
                 Text(caption)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(theme.palette.textMuted)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 6)
@@ -131,7 +131,7 @@ struct CommandPaletteView: View {
                     text: $query
                 )
                 .textFieldStyle(.plain)
-                .font(.system(size: 15))
+                .font(.rafu(15))
                 .focused($searchFocused)
                 .onSubmit {
                     // ⌘↩ belongs to `CommandPaletteKeyMonitor`. If it lets the
@@ -168,7 +168,7 @@ struct CommandPaletteView: View {
     private func emptyState(for parsed: PaletteQueryParser.ParsedQuery) -> some View {
         VStack(spacing: 6) {
             Image(systemName: "questionmark.circle")
-                .font(.system(size: 22))
+                .font(.rafu(22))
                 .foregroundStyle(theme.palette.textMuted)
             Text(emptyStateMessage(for: parsed))
                 .foregroundStyle(theme.palette.textSecondary)
@@ -272,7 +272,7 @@ struct CommandPaletteView: View {
                         FileIconView(icon: fileIcon, size: 16)
                     } else {
                         RafuGlyphImage(row.symbolName)
-                            .font(.system(size: 13))
+                            .font(.rafu(13))
                             .foregroundStyle(iconColor(for: row, isSelected: isSelected))
                     }
                 }
@@ -282,7 +282,7 @@ struct CommandPaletteView: View {
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(1)
                     if let detail = row.detail, !isShortcutHint(detail) {
-                        Text(detail).font(.caption)
+                        Text(detail).font(.rafu(.caption))
                             .foregroundStyle(theme.palette.textSecondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -297,7 +297,7 @@ struct CommandPaletteView: View {
                 }
                 if isSelected {
                     Image(systemName: "return")
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(theme.palette.textMuted)
                 }
             }
@@ -323,7 +323,7 @@ struct CommandPaletteView: View {
     private var paletteFooterHints: some View {
         HStack(spacing: 0) {
             Text(PaletteFooterHints.text(boardActive: session.selectedCanvasID != nil))
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .foregroundStyle(theme.palette.textSecondary)
                 .lineLimit(1)
             Spacer()

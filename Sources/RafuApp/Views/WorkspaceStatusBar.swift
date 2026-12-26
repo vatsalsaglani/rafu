@@ -75,7 +75,7 @@ struct WorkspaceStatusBar: View {
                         systemImage: "memorychip")
                     if let arrow = MemoryChipPresentation.trendSymbol(settling.trend) {
                         Image(systemName: arrow)
-                            .font(.system(size: 8, weight: .semibold))
+                            .font(.rafu(8, weight: .semibold))
                             .accessibilityHidden(true)
                     }
                 }
@@ -125,7 +125,7 @@ struct WorkspaceStatusBar: View {
             .accessibilityLabel("Open Settings")
             .help("Open Settings")
         }
-        .font(.system(size: 11))
+        .font(.rafu(11))
         .foregroundStyle(theme.palette.textSecondary)
         .padding(.horizontal, 12)
         .frame(height: RafuMetrics.statusBarHeight)
@@ -166,7 +166,7 @@ struct WorkspaceStatusBar: View {
                         .lineLimit(1)
                     if summary.attentionLabel != nil {
                         Image(systemName: "bell.fill")
-                            .font(.system(size: 10))
+                            .font(.rafu(10))
                             .accessibilityHidden(true)
                     }
                 }
@@ -258,7 +258,7 @@ struct WorkspaceStatusBar: View {
                 .truncationMode(.middle)
             if presentation.isDetached {
                 Text("detached")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.rafu(9.5, weight: .semibold))
                     .foregroundStyle(theme.palette.textMuted)
             }
             if let aheadText = presentation.aheadText {

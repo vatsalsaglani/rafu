@@ -107,7 +107,7 @@ struct EditorBreadcrumbView: View {
             ForEach(Array(currentSegments.enumerated()), id: \.element.id) { index, segment in
                 if index > 0 {
                     Image(systemName: "chevron.compact.right")
-                        .font(.system(size: 8, weight: .semibold))
+                        .font(.rafu(8, weight: .semibold))
                         .foregroundStyle(theme.palette.textMuted)
                         .accessibilityHidden(true)
                 }
@@ -115,7 +115,7 @@ struct EditorBreadcrumbView: View {
             }
             Spacer(minLength: 0)
         }
-        .font(.system(size: 11))
+        .font(.rafu(11))
         .padding(.horizontal, RafuMetrics.breadcrumbHorizontalPadding)
         .frame(height: RafuMetrics.breadcrumbHeight)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -216,10 +216,10 @@ struct WindowTitlebarRow: View {
                     }
                     .accessibilityHidden(true)
                     Text(summary.label)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.rafu(11, weight: .medium))
                     if let attention = summary.attentionLabel {
                         Text("· \(attention)")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.rafu(11, weight: .medium))
                     }
                 }
                 .foregroundStyle(theme.palette.textSecondary)
@@ -243,15 +243,15 @@ struct WindowTitlebarRow: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .accessibilityHidden(true)
                 Text("Search \(workspaceName)")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
                 Text("⌘P")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.rafu(10.5, weight: .medium))
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
             }

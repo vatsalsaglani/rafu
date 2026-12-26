@@ -51,7 +51,7 @@ struct NavigatorPanelHeaderPlacementTests {
         let header = try Self.section(
             of: source, from: "struct RafuUtilityPanelHeader<Context: View, Actions: View>",
             to: "extension RafuUtilityPanelHeader where Context == EmptyView")
-        #expect(header.contains(".font(.system(size: 13, weight: .semibold))"))
+        #expect(header.contains(".font(.rafu(13, weight: .semibold))"))
         #expect(header.contains(".truncationMode(.tail)"))
         #expect(header.contains(".accessibilityAddTraits(.isHeader)"))
         #expect(header.contains(".padding(.horizontal, RafuMetrics.sidebarTextInset)"))

@@ -52,7 +52,7 @@ struct WorkspaceCanvasView: View {
             // under the tool palette (`CanvasBoardNoticeView`).
             if let message = board.saveFailureMessage {
                 HStack {
-                    Text(message).font(.callout)
+                    Text(message).font(.rafu(.callout))
                     Spacer()
                     Button("Save Again") { session.saveCanvas(board.id) }
                     Button("Save Copy") { session.saveCanvasCopy(board.id) }
@@ -622,11 +622,11 @@ struct WorkspaceCanvasView: View {
     private var pausedLinksNotice: some View {
         HStack(spacing: 6) {
             Image(systemName: "pause.circle")
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(pausedLinkCount == 1 ? "1 link paused" : "\(pausedLinkCount) links paused")
-                .font(.system(size: 12, weight: .medium))
+                .font(.rafu(12, weight: .medium))
                 .foregroundStyle(theme.palette.textPrimary)
             Text("·").foregroundStyle(theme.palette.textMuted).accessibilityHidden(true)
             Button("Resume Links") {
@@ -634,7 +634,7 @@ struct WorkspaceCanvasView: View {
                 showsRestoredLinksNotice = false
             }
             .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.rafu(12, weight: .semibold))
             .foregroundStyle(theme.palette.textPrimary)
             .help("Resume every paused link on this Ensemble")
             Button {
@@ -747,12 +747,12 @@ struct WorkspaceCanvasView: View {
                 VStack(spacing: 6) {
                     if let glyph = preview.glyph, height >= 36 {
                         Image(systemName: glyph)
-                            .font(.system(size: 20))
+                            .font(.rafu(20))
                             .foregroundStyle(theme.palette.textSecondary)
                     }
                     if let name {
                         Text(name)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.rafu(12, weight: .medium))
                             .foregroundStyle(theme.palette.textPrimary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -773,7 +773,7 @@ struct WorkspaceCanvasView: View {
     /// The accept label: the accent capsule.
     private func dropPreviewLabel(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.rafu(11, weight: .semibold))
             .foregroundStyle(theme.palette.onAccent)
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(Capsule().fill(theme.palette.accent))
@@ -785,10 +785,10 @@ struct WorkspaceCanvasView: View {
     private func dropRefusalPill(_ text: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "xmark.octagon")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.warning)
             Text(text)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
         }
         .padding(.horizontal, 10).padding(.vertical, 5)

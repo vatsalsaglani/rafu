@@ -129,7 +129,7 @@ struct NavigationPeekView: View {
 
     private var truncationFooter: some View {
         Text("Showing first \(TextSearchNavigationProvider.referencesResultCap) matches")
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(theme.palette.textMuted)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)

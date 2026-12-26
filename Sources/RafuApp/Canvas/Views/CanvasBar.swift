@@ -204,7 +204,7 @@ struct CanvasZoomCapsule: View {
             if showsFit {
                 Button("Fit") { board.fitAll() }
                     .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                     .padding(.horizontal, 8)
                     .frame(minHeight: 24)

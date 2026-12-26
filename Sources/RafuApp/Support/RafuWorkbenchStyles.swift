@@ -509,8 +509,8 @@ struct AttachedWorkbenchTab<Content: View>: View {
             // marks the selected tab. An explicit font inside a tab (a pane
             // count, a bell) still wins.
             .font(
-                .system(
-                    size: RafuMetrics.tabLabelFontSize,
+                .rafu(
+                    RafuMetrics.tabLabelFontSize,
                     weight: isSelected ? .semibold : .medium
                 )
             )
@@ -643,7 +643,7 @@ struct AttachedWorkbenchTabCloseButton: View {
         Button(action: action) {
             ZStack {
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.rafu(12, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary)
                     .opacity(presentation == .close ? 1 : 0)
                 Circle()
@@ -781,27 +781,27 @@ struct TabHoverPreviewCard: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: RafuMetrics.space2) {
                 Text(content.title)
-                    .font(.callout.weight(.semibold))
+                    .font(.rafu(.callout).weight(.semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                 if let statusWord = content.statusWord {
                     Spacer(minLength: RafuMetrics.space2)
                     Text(statusWord)
-                        .font(.caption.weight(.medium))
+                        .font(.rafu(.caption).weight(.medium))
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(1)
                 }
             }
             HStack(spacing: RafuMetrics.space2) {
                 Text(content.subtitle)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let elapsedLabel = content.elapsedLabel {
                     Spacer(minLength: RafuMetrics.space2)
                     Text(elapsedLabel)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(theme.palette.textMuted)
                         .lineLimit(1)
                 }
@@ -1163,7 +1163,7 @@ struct RafuUtilityPanelHeader<Context: View, Actions: View>: View {
     var body: some View {
         HStack(spacing: RafuMetrics.space1) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.rafu(13, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -1210,7 +1210,7 @@ struct RafuPanelHeaderCount: View {
 
     var body: some View {
         Text("\(count)")
-            .font(.system(size: 12).monospacedDigit())
+            .font(.rafu(12).monospacedDigit())
             .foregroundStyle(theme.palette.textMuted)
             .lineLimit(1)
             .fixedSize()
@@ -1261,12 +1261,12 @@ struct RafuSidebarSectionHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.rafu(11, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
                 .lineLimit(1)
             if let count {
                 Text("\(count)")
-                    .font(.system(size: 11).monospacedDigit())
+                    .font(.rafu(11).monospacedDigit())
                     .foregroundStyle(theme.palette.textMuted)
             }
             Spacer(minLength: 0)
@@ -1312,15 +1312,15 @@ struct RafuPanelEmptyState<Action: View>: View {
     var body: some View {
         VStack(spacing: compact ? RafuMetrics.space2 : RafuMetrics.space3) {
             RafuGlyphImage(icon)
-                .font(.system(size: compact ? compactIconSize : iconSize, weight: .medium))
+                .font(.rafu(compact ? compactIconSize : iconSize, weight: .medium))
                 .foregroundStyle(compact ? theme.palette.textMuted : theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(title)
-                .font(compact ? .system(size: 13, weight: .semibold) : .title3.weight(.semibold))
+                .font(compact ? .rafu(13, weight: .semibold) : .rafu(.title3).weight(.semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .multilineTextAlignment(.center)
             Text(message)
-                .font(compact ? .system(size: 12) : .callout)
+                .font(compact ? .rafu(12) : .rafu(.callout))
                 .foregroundStyle(theme.palette.textSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: compact ? 220 : 280)
@@ -1384,12 +1384,12 @@ struct RafuSettingsSection<Header: View, Content: View, Footer: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             header
-                .font(.headline)
+                .font(.rafu(.headline))
                 .foregroundStyle(theme.palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             content
             footer
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

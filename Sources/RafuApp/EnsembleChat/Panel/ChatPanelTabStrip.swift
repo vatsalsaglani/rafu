@@ -148,7 +148,7 @@ struct ChatPanelTabStrip: View {
             }
         } label: {
             Image(systemName: "chevron.down")
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 24, height: 26)
                 .contentShape(.rect)
@@ -214,15 +214,15 @@ private struct ChatPanelTab: View {
                 if let site = label.site, label.hasSiteMark {
                     CanvasWebSiteTile(mark: site)
                 } else {
-                    Image(systemName: label.symbol).font(.system(size: 12))
+                    Image(systemName: label.symbol).font(.rafu(12))
                 }
                 if label.isAsleep {
-                    Image(systemName: "moon.zzz").font(.system(size: 9))
+                    Image(systemName: "moon.zzz").font(.rafu(9))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
                 if isOpen || showsName {
                     Text(label.title)
-                        .font(.system(size: 12, weight: isOpen ? .semibold : .regular))
+                        .font(.rafu(12, weight: isOpen ? .semibold : .regular))
                         .lineLimit(1)
                         .frame(maxWidth: isOpen ? 150 : 96, alignment: .leading)
                         .fixedSize(horizontal: true, vertical: false)

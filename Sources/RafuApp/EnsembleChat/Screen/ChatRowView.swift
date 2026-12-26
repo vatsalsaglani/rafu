@@ -155,7 +155,7 @@ private struct ChatUserRow: View {
                     // A message can have only files.
                     if !text.isEmpty {
                         Text(ChatMentionText.styled(text, agents: agents, color: style.mentionText))
-                            .font(.system(size: 14))
+                            .font(.rafu(14))
                             .lineSpacing(3)
                             .foregroundStyle(theme.palette.textPrimary)
                             .textSelection(.enabled)
@@ -195,7 +195,7 @@ private struct ChatUserRow: View {
                 .chatFade(on: delivery)
             }
         }
-        .font(.system(size: 11.5))
+        .font(.rafu(11.5))
         .padding(.leading, 120)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .accessibilityElement(children: .contain)
@@ -266,7 +266,7 @@ private struct ChatReplyRow: View {
                 Markdown(text).rafuMarkdownStyling()
             } else {
                 Text(text)
-                    .font(.body.monospaced())
+                    .font(.rafu(.body).monospaced())
                     .foregroundStyle(theme.palette.textPrimary)
             }
         }
@@ -301,7 +301,7 @@ private struct ChatThinkingRow: View {
                     .padding(.leading, 5)
             }
         }
-        .font(.system(size: 12.5))
+        .font(.rafu(12.5))
     }
 }
 
@@ -326,7 +326,7 @@ private struct ChatTasksRow: View {
                 .padding(.leading, ChatDisclosureMetrics.indent)
             }
         }
-        .font(.system(size: 12.5))
+        .font(.rafu(12.5))
     }
 }
 
@@ -392,7 +392,7 @@ private struct ChatSeparatorRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .foregroundStyle(theme.palette.textMuted)
     }
 
@@ -410,7 +410,7 @@ private struct ChatNoticeRow: View {
 
     var body: some View {
         Label(text, systemImage: "info.circle")
-            .font(.system(size: 12.5))
+            .font(.rafu(12.5))
             .foregroundStyle(theme.palette.textSecondary)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)

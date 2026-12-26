@@ -148,7 +148,7 @@ struct GeneratedViewBody: View {
         } else if let error = model.decodeError {
             VStack(spacing: 6) {
                 Image(systemName: "rectangle.dashed")
-                    .font(.system(size: 20))
+                    .font(.rafu(20))
                     .foregroundStyle(theme.color.textMuted)
                     .accessibilityHidden(true)
                 Text("This view cannot be shown")

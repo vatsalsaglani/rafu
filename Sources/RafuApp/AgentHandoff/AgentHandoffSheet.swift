@@ -28,7 +28,7 @@ struct AgentHandoffSheet: View {
             content
             if let message = model.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.warning)
                     .accessibilityLabel("Cannot write: \(message)")
             }
@@ -127,7 +127,7 @@ private struct AgentHandoffImagesSection: View {
                     "\(model.overLimitImageCount) older \(model.overLimitImageCount == 1 ? "image is" : "images are") over the limit of 20 and left out.",
                     systemImage: "info.circle"
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
             }
         }
@@ -154,7 +154,7 @@ private struct AgentHandoffImageRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Image \(row.number)")
                     Text(detail)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
             }
@@ -214,7 +214,7 @@ private struct AgentHandoffWhereSection: View {
                 .disabled(model.gitignoreState != .needsEntry)
             if let note = gitignoreNote {
                 Text(note)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
             }
             if model.sessionRanElsewhere {
@@ -222,7 +222,7 @@ private struct AgentHandoffWhereSection: View {
                     "This session ran in another folder. The new agent starts in \(model.projectName).",
                     systemImage: "info.circle"
                 )
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
             }
         }
@@ -251,14 +251,14 @@ private struct AgentHandoffSummarySection: View {
                         "\(document.omittedBySize) older turns do not fit the 200 KB limit and are left out.",
                         systemImage: "info.circle"
                     )
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                 }
                 if !model.attachments.isEmpty {
                     Text(
                         "\(model.attachments.count) mentioned files are listed in the handoff. Rafu does not copy them."
                     )
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                 }
             } else {

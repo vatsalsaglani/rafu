@@ -61,7 +61,7 @@ struct AIThemeGeneratorSection: View {
 
             if let statusMessage {
                 Label(statusMessage, systemImage: "info.circle")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

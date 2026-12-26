@@ -54,7 +54,7 @@ struct CanvasConnectionDialog: View {
                         ? "A message link lets the two agent sessions send messages both ways. A relationship only shows that the cards belong together."
                         : "A relationship shows that two cards belong together. It sends nothing."
                 )
-                .font(.callout).foregroundStyle(theme.palette.textSecondary)
+                .font(.rafu(.callout)).foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 if let error { RafuPopupProblem(error) }
             }

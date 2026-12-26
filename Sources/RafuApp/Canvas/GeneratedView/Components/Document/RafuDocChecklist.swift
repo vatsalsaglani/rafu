@@ -81,7 +81,7 @@ struct RafuDocChecklistView: View {
                 .foregroundStyle(row.done ? theme.palette.accent : theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(RafuDocChecklist.inlineMarkdown(row.text))
-                .font(.system(size: 13.5))
+                .font(.rafu(13.5))
                 .foregroundStyle(
                     row.done ? theme.palette.textSecondary : theme.palette.textPrimary
                 )

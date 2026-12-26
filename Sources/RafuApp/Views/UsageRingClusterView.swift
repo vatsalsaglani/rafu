@@ -44,7 +44,7 @@ struct UsageRingClusterView: View {
             // gets its percent, since there is nothing else to nest it against.
             if cluster.arcs.count == 1 {
                 Text(cluster.centerText)
-                    .font(.system(size: compact ? 15 : 22, weight: .bold, design: .rounded))
+                    .font(.rafu(compact ? 15 : 22, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(ink.primary)
                     .minimumScaleFactor(0.6)
@@ -85,23 +85,23 @@ private struct UsageRingLegendRow: View {
                 .frame(width: 7, height: 7)
                 .accessibilityHidden(true)
             Text(arc.shortLabel)
-                .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                .font(.rafu(compact ? 10 : 12, weight: .semibold))
                 .foregroundStyle(ink.primary)
                 .lineLimit(1)
             Text(arc.percentText)
-                .font(.system(size: compact ? 10 : 12, design: .monospaced))
+                .font(.rafu(compact ? 10 : 12, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(ink.secondary)
                 .gridColumnAlignment(.trailing)
             HStack(spacing: 4) {
                 Text(arc.resetText)
-                    .font(.system(size: compact ? 9 : 11))
+                    .font(.rafu(compact ? 9 : 11))
                     .foregroundStyle(ink.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
                 if arc.level != .normal {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: compact ? 8 : 10, weight: .bold))
+                        .font(.rafu(compact ? 8 : 10, weight: .bold))
                         .foregroundStyle(ink.warningTint(for: arc.level))
                         .accessibilityHidden(true)
                 }
@@ -118,7 +118,7 @@ private struct UsageRingLegendRow: View {
             if let hourly = arc.pace.hourlyPercent {
                 GridRow {
                     Text(UsageWindowPresentation.hourlyAverageText(hourly))
-                        .font(.caption2)
+                        .font(.rafu(.caption2))
                         .foregroundStyle(ink.secondary)
                         .gridCellColumns(4)
                 }

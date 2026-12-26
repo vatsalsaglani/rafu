@@ -48,7 +48,7 @@ struct CanvasAgentControlItem: View {
                     .accessibilityHidden(true)
                 Text(AgentControlPresentation.label(mode, waiting: pending))
             }
-            .font(.system(size: 11))
+            .font(.rafu(11))
             .foregroundStyle(pending > 0 ? theme.palette.textPrimary : theme.palette.textSecondary)
             .lineLimit(1)
             .padding(.horizontal, 10)
@@ -106,24 +106,24 @@ private struct CanvasAgentControlPanel: View {
             CanvasImagesFromTheWebRow(board: board)
             if !approvals.isEmpty {
                 Divider()
-                Text("Waiting for you").font(.headline)
+                Text("Waiting for you").font(.rafu(.headline))
                 ForEach(approvals) { approval in
                     CanvasAgentApprovalRow(approval: approval)
                 }
             }
             Divider()
-            Text("Agent activity").font(.headline)
+            Text("Agent activity").font(.rafu(.headline))
             if log.isEmpty {
                 Text("No agent actions on this Ensemble yet.")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
             } else {
                 ForEach(Array(log.reversed())) { entry in
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(entry.agent) · \(entry.action)")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.rafu(12, weight: .medium))
                         Text(entry.outcome)
-                            .font(.caption)
+                            .font(.rafu(.caption))
                             .foregroundStyle(theme.palette.textSecondary)
                             .lineLimit(2)
                     }
@@ -159,10 +159,10 @@ private struct CanvasIdleAntigravityRow: View {
             )
             .toggleStyle(.switch)
             .controlSize(.small)
-            .font(.system(size: 12, weight: .medium))
+            .font(.rafu(12, weight: .medium))
             .disabled(board.agentControlMode == .off)
             Text(Self.explanation(board.agentControlMode))
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -189,10 +189,10 @@ private struct CanvasImagesFromTheWebRow: View {
         let allowed = Self.isAllowed(board)
         HStack(spacing: 8) {
             Text("Images from the web")
-                .font(.system(size: 12, weight: .medium))
+                .font(.rafu(12, weight: .medium))
             Spacer(minLength: 8)
             Text(allowed ? "Allowed" : "Not allowed")
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
             if allowed {
                 Button("Revoke") {
@@ -223,7 +223,7 @@ private struct CanvasAgentControlPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Agent control").font(.headline)
+            Text("Agent control").font(.rafu(.headline))
             RafuSegmentedPicker(
                 items: CanvasAgentControlMode.allCases,
                 selection: Binding(
@@ -237,7 +237,7 @@ private struct CanvasAgentControlPicker: View {
                 fillsWidth: true
             ) { $0.title }
             Text(Self.explanation(board.agentControlMode))
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -262,12 +262,12 @@ private struct CanvasAgentApprovalRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(approval.agentName)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
             Text(approval.call.tool.actionTitle)
-                .font(.system(size: 13))
+                .font(.rafu(13))
             ForEach(Array(approval.summary.enumerated()), id: \.offset) { item in
                 Text(item.element)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.rafu(11, design: .monospaced))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(3)
                     .textSelection(.enabled)

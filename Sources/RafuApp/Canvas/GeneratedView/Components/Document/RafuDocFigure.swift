@@ -60,7 +60,7 @@ struct RafuDocFigureView: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             if let title {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
             }
             switch RafuDocFigure.source(src, roots: roots) {
@@ -76,7 +76,7 @@ struct RafuDocFigureView: View {
             }
             if let caption {
                 Text(caption)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -87,7 +87,7 @@ struct RafuDocFigureView: View {
 
     private func note(_ text: String, systemImage: String) -> some View {
         Label(text, systemImage: systemImage)
-            .font(.system(size: 12))
+            .font(.rafu(12))
             .foregroundStyle(theme.palette.textSecondary)
     }
 }

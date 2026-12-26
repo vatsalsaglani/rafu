@@ -40,11 +40,11 @@ nonisolated struct RafuStat: View {
             if let delta, !delta.isEmpty {
                 HStack(spacing: 3) {
                     if let symbol = Self.arrow(delta) {
-                        Image(systemName: symbol).font(.system(size: 9, weight: .bold))
+                        Image(systemName: symbol).font(.rafu(9, weight: .bold))
                     }
                     Text(delta).font(theme.type.caption.monospacedDigit())
                     if let symbol = intent.symbol {
-                        Image(systemName: symbol).font(.system(size: 9))
+                        Image(systemName: symbol).font(.rafu(9))
                     }
                 }
                 .foregroundStyle(intent.color(theme))

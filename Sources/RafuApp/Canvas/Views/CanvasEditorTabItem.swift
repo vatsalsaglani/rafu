@@ -79,7 +79,7 @@ struct CanvasEditorTabItem: View {
                 if showsSavedTick {
                     // Redundant with the label's "Saved" value.
                     Image(systemName: "checkmark.circle")
-                        .font(.system(size: 10))
+                        .font(.rafu(10))
                         .foregroundStyle(theme.palette.textSecondary)
                         .transition(.opacity)
                         .accessibilityHidden(true)

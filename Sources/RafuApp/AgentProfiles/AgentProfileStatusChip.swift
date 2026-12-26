@@ -163,7 +163,7 @@ struct AgentProfileStatusChip: View {
             }
             Text(AgentProfileStatusPresentation.word(state))
         }
-        .font(.caption.weight(.semibold))
+        .font(.rafu(.caption).weight(.semibold))
         .foregroundStyle(colour)
         .padding(.horizontal, 7)
         .padding(.vertical, 2)

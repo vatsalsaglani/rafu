@@ -55,7 +55,7 @@ struct AgentActivityGlyph: View {
                 arc
             } else if let symbol = status.symbolName {
                 Image(systemName: symbol)
-                    .font(.system(size: size, weight: .semibold))
+                    .font(.rafu(size, weight: .semibold))
                     .foregroundStyle(color)
             }
         }
@@ -121,7 +121,7 @@ struct AgentStatusPill: View {
                 Text(elapsed).foregroundStyle(theme.palette.textMuted)
             }
         }
-        .font(.system(size: fontSize))
+        .font(.rafu(fontSize))
         .foregroundStyle(theme.palette.textPrimary)
         .lineLimit(1)
         .padding(.horizontal, 7 * unit)

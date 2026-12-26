@@ -402,14 +402,14 @@ struct GitInspectorView: View {
     private func mergeBanner(_ mergeState: GitMergeState) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "arrow.triangle.merge")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.info)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Merge in progress")
-                    .font(.caption.weight(.semibold))
+                    .font(.rafu(.caption).weight(.semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 Text(mergeState.headline)
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(2)
             }
@@ -504,7 +504,7 @@ struct GitInspectorView: View {
             if session.commitComposerPresentation()?.showsSectionStageAll == true {
                 Button("Stage All") { Task { await session.stageAll() } }
                     .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.rafu(11, weight: .medium))
                     .foregroundStyle(theme.palette.accent)
                     .disabled(session.isGitBusy)
                     .help("Stage every changed file.")
@@ -520,7 +520,7 @@ struct GitInspectorView: View {
     private var changesHeader: some View {
         if snapshot.changes.isEmpty, !session.gitStashes.isEmpty {
             Text("No changes")
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
                 .padding(.horizontal, RafuMetrics.sidebarTextInset)
@@ -545,7 +545,7 @@ struct GitInspectorView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.rafu(9, weight: .semibold))
                         .foregroundStyle(theme.palette.textSecondary)
                         .rotationEffect(.degrees(isStashesExpanded ? 90 : 0))
                     RafuSidebarSectionHeader(title: "Stashes", count: session.gitStashes.count)
@@ -566,7 +566,7 @@ struct GitInspectorView: View {
                     "Worktrees (\(session.gitWorktrees.count))",
                     systemImage: "point.3.filled.connected.trianglepath.dotted"
                 )
-                .font(.system(size: 13, weight: .semibold))
+                .font(.rafu(13, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 Spacer()
                 Button("Add Worktree", systemImage: "plus") {
@@ -831,7 +831,7 @@ private struct GitStashRow: View {
             Spacer(minLength: 4)
             ZStack(alignment: .trailing) {
                 Text(GitRelativeTime.label(for: entry.createdAt))
-                    .font(.system(size: 11.5))
+                    .font(.rafu(11.5))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .opacity(isHovering ? 0 : 1)
@@ -912,19 +912,19 @@ private struct GitWorktreeRow: View {
                     }
                 }
                 Text(worktree.path)
-                    .font(.system(size: 11.5))
+                    .font(.rafu(11.5))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let branch = worktree.branch {
                     Label(branch, systemImage: "arrow.triangle.branch")
-                        .font(.system(size: 11.5))
+                        .font(.rafu(11.5))
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 } else if worktree.isDetached {
                     Text("Detached HEAD")
-                        .font(.system(size: 11.5))
+                        .font(.rafu(11.5))
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(1)
                 }
@@ -1091,7 +1091,7 @@ struct GitStatusLetterBadge: View {
         let color = badge.color(in: theme.palette)
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         Text(badge.shortCode)
-            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .font(.rafu(10, weight: .bold, design: .rounded))
             .foregroundStyle(color)
             .frame(width: GitPanelMetrics.statusBadgeSize, height: GitPanelMetrics.statusBadgeSize)
             .background(shape.fill(color.opacity(0.14)))
@@ -1132,7 +1132,7 @@ private struct GitChangeRow: View {
                 .layoutPriority(1)
             if showsFolder, let folder = parts.folder {
                 Text(folder)
-                    .font(.system(size: 11.5))
+                    .font(.rafu(11.5))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -1187,7 +1187,7 @@ private struct GitChangeTreeRows: View {
     private func folderRow(_ node: GitChangeTreeNode, depth: Int) -> some View {
         HStack(spacing: 7) {
             Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.rafu(9, weight: .semibold))
                 .foregroundStyle(theme.palette.textMuted)
                 .rotationEffect(.degrees(collapsedFolderIDs.contains(node.id) ? 0 : 90))
                 .frame(width: 10)
@@ -1209,7 +1209,7 @@ private struct GitChangeTreeRows: View {
             Text(node.displayName).lineLimit(1)
             Spacer(minLength: 4)
             Text("\(node.fileCount)")
-                .font(.caption2.monospaced())
+                .font(.rafu(.caption2).monospaced())
                 .foregroundStyle(theme.palette.textMuted)
         }
         .frame(height: rowHeight)

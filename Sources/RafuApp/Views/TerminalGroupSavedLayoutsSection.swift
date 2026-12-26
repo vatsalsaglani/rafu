@@ -130,7 +130,7 @@ struct TerminalGroupSavedLayoutsSection: View {
         let count = session.savedTerminalGroups.count
         return HStack(spacing: 6) {
             Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.rafu(9, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 .accessibilityHidden(true)
@@ -210,7 +210,7 @@ struct TerminalGroupSavedLayoutsSection: View {
     /// A state line is not a choice, so the list never selects it.
     private func stateRow(_ text: String, symbol: String) -> some View {
         Label(text, systemImage: symbol)
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(theme.palette.textMuted)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -265,21 +265,21 @@ private struct SavedTerminalGroupRowView: View {
             // A leading glyph in the 16 pt slot aligns the name with the
             // terminal rows above. A saved layout is inert: one line.
             Image(systemName: "rectangle.split.2x1")
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 16)
                 .accessibilityHidden(true)
             if isRenaming {
                 TextField("Saved layout name", text: $renameText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .focused($isRenameFieldFocused)
                     .onAppear { isRenameFieldFocused = true }
                     .onSubmit(commitRename)
                     .onExitCommand(perform: cancelRename)
             } else {
                 Text(record.name.rawValue)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -287,7 +287,7 @@ private struct SavedTerminalGroupRowView: View {
             }
             Spacer(minLength: 0)
             Text(TerminalNaming.paneCountLabel(record.panes.count))
-                .font(.system(size: 11).monospacedDigit())
+                .font(.rafu(11).monospacedDigit())
                 .foregroundStyle(theme.palette.textMuted)
                 .lineLimit(1)
                 .fixedSize()

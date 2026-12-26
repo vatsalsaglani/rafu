@@ -79,7 +79,7 @@ struct CanvasMermaidCard: View {
             Divider()
             HStack(spacing: 8) {
                 Text("Command-Return renders. Escape cancels.")
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
@@ -98,14 +98,14 @@ struct CanvasMermaidCard: View {
     private func failureView(_ reason: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Diagram not rendered", systemImage: "exclamationmark.triangle")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.warning)
             Text(reason)
-                .font(.system(size: 12))
+                .font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
             ScrollView {
                 Text(source)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.rafu(11, design: .monospaced))
                     .foregroundStyle(theme.palette.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)

@@ -592,7 +592,7 @@ struct RafuWorkbenchStyleContractTests {
         #expect(railSource.contains("cornerRadius: RafuMetrics.radiusField"))
         #expect(!railSource.contains("radiusDenseSelection"))
         #expect(railSource.contains("return theme.palette.selection"))
-        #expect(railSource.contains(".font(.system(size: 15, weight: .regular))"))
+        #expect(railSource.contains(".font(.rafu(15, weight: .regular))"))
     }
 
     @Test("The sidebar seam draws nothing at rest and a grab bar only on hover or drag")

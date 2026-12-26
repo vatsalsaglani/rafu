@@ -372,7 +372,7 @@ struct FirstLaunchExperienceView: View {
                 appIcon(size: 88)
                     .transition(revealTransition)
                 Text(step.headline ?? "Rafu")
-                    .font(.system(size: 88, weight: .semibold, design: .serif))
+                    .font(.rafu(88, weight: .semibold, design: .serif))
                     .tracking(1)
                     .foregroundStyle(theme.palette.textPrimary)
                     .shadow(color: typeHalo, radius: 18, y: 2)
@@ -381,7 +381,7 @@ struct FirstLaunchExperienceView: View {
             }
             if visibleBlockCount >= 2, let definition = step.lines.first {
                 Text(definition)
-                    .font(.system(size: 19, weight: .regular, design: .serif))
+                    .font(.rafu(19, weight: .regular, design: .serif))
                     .italic()
                     .foregroundStyle(theme.palette.textSecondary)
                     .shadow(color: typeHalo, radius: 10, y: 1)
@@ -404,8 +404,8 @@ struct FirstLaunchExperienceView: View {
                 if index < visibleBlockCount {
                     Text(line)
                         .font(
-                            .system(
-                                size: index == step.lines.count - 1 ? 30 : 22,
+                            .rafu(
+                                index == step.lines.count - 1 ? 30 : 22,
                                 weight: index == step.lines.count - 1 ? .semibold : .medium,
                                 design: index == step.lines.count - 1 ? .serif : .default
                             )
@@ -428,7 +428,7 @@ struct FirstLaunchExperienceView: View {
         return VStack(alignment: leading ? .leading : .center, spacing: RafuMetrics.space4) {
             if visibleBlockCount >= 1, let headline = step.headline {
                 Text(headline)
-                    .font(.system(size: 38, weight: .semibold, design: .serif))
+                    .font(.rafu(38, weight: .semibold, design: .serif))
                     .foregroundStyle(theme.palette.textPrimary)
                     .shadow(color: typeHalo, radius: 14, y: 2)
                     .shadow(color: typeHalo.opacity(0.7), radius: 2)
@@ -440,7 +440,7 @@ struct FirstLaunchExperienceView: View {
                 VStack(alignment: leading ? .leading : .center, spacing: RafuMetrics.space2) {
                     ForEach(Array(step.lines.enumerated()), id: \.offset) { _, line in
                         Text(line)
-                            .font(.system(size: 15.5, weight: .regular))
+                            .font(.rafu(15.5, weight: .regular))
                             .foregroundStyle(theme.palette.textSecondary)
                             .shadow(color: typeHalo, radius: 10, y: 1)
                             .multilineTextAlignment(leading ? .leading : .center)
@@ -467,7 +467,7 @@ struct FirstLaunchExperienceView: View {
         VStack(spacing: RafuMetrics.space5) {
             if visibleBlockCount >= 1, let headline {
                 Text(headline)
-                    .font(.system(size: 34, weight: .semibold, design: .serif))
+                    .font(.rafu(34, weight: .semibold, design: .serif))
                     .foregroundStyle(theme.palette.textPrimary)
                     .multilineTextAlignment(.center)
                     .contentTransition(.opacity)
@@ -476,7 +476,7 @@ struct FirstLaunchExperienceView: View {
             }
             if visibleBlockCount >= 2, let body {
                 Text(body)
-                    .font(.system(size: 14.5, weight: .regular))
+                    .font(.rafu(14.5, weight: .regular))
                     .foregroundStyle(theme.palette.textSecondary)
                     .multilineTextAlignment(.center)
                     .lineSpacing(4)
@@ -492,7 +492,7 @@ struct FirstLaunchExperienceView: View {
                     model.advance()
                 } label: {
                     Text("Continue")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.rafu(14, weight: .semibold))
                         .foregroundStyle(theme.palette.onAccent)
                         .padding(.horizontal, RafuMetrics.space5)
                         .padding(.vertical, RafuMetrics.space3 - 2)
@@ -553,7 +553,7 @@ struct FirstLaunchExperienceView: View {
                         )
                 }
                 Text(choice.title)
-                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                    .font(.rafu(11.5, weight: isSelected ? .semibold : .regular))
                     .foregroundStyle(
                         isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
             }
@@ -621,10 +621,10 @@ struct FirstLaunchExperienceView: View {
             FileIconView(icon: option.icon, size: 20, isAgentMark: true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(option.displayName)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.rafu(12.5, weight: .medium))
                     .foregroundStyle(theme.palette.textPrimary)
                 Text(found ? "Found" : needsAuth ? "Sign in to use" : "Not installed")
-                    .font(.system(size: 10.5))
+                    .font(.rafu(10.5))
                     .foregroundStyle(
                         found
                             ? theme.palette.success
@@ -684,7 +684,7 @@ struct FirstLaunchExperienceView: View {
                 VStack(spacing: RafuMetrics.space2) {
                     ForEach(Array(step.lines.enumerated()), id: \.offset) { _, line in
                         Text(line)
-                            .font(.system(size: 32, weight: .semibold, design: .serif))
+                            .font(.rafu(32, weight: .semibold, design: .serif))
                             .foregroundStyle(theme.palette.textPrimary)
                             .multilineTextAlignment(.center)
                     }
@@ -699,7 +699,7 @@ struct FirstLaunchExperienceView: View {
                             model.finish()
                         } label: {
                             Text("Open Folder…")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.rafu(14, weight: .semibold))
                                 .foregroundStyle(theme.palette.onAccent)
                                 .padding(.horizontal, RafuMetrics.space5)
                                 .padding(.vertical, RafuMetrics.space3 - 2)
@@ -713,7 +713,7 @@ struct FirstLaunchExperienceView: View {
                             model.finish()
                         } label: {
                             Text("Just let me type")
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.rafu(14, weight: .medium))
                                 .foregroundStyle(theme.palette.textPrimary)
                                 .padding(.horizontal, RafuMetrics.space5)
                                 .padding(.vertical, RafuMetrics.space3 - 2)
@@ -727,7 +727,7 @@ struct FirstLaunchExperienceView: View {
                         .buttonStyle(.plain)
                     }
                     Text("Encore anytime: Help ▸ Play the Intro Again.")
-                        .font(.system(size: 11))
+                        .font(.rafu(11))
                         .foregroundStyle(theme.palette.textMuted)
                 }
                 .padding(.top, RafuMetrics.space3)
@@ -756,7 +756,7 @@ struct FirstLaunchExperienceView: View {
             Button("Skip intro") { model.skip() }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
-                .font(.system(size: 12, weight: .medium))
+                .font(.rafu(12, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .shadow(color: typeHalo, radius: 8)
                 .opacity(0.75)

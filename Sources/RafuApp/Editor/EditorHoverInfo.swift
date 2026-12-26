@@ -111,7 +111,7 @@ struct EditorHoverTooltipView: View {
                 // somehow yields neither part, show it plainly rather than
                 // an empty box.
                 Text(info.text)
-                    .font(.system(.callout, design: .monospaced))
+                    .font(.rafu(.callout, design: .monospaced))
                     .foregroundStyle(theme.palette.textPrimary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -129,7 +129,7 @@ struct EditorHoverTooltipView: View {
     @ViewBuilder
     private func signatureBlock(_ signature: String) -> some View {
         Text(signature)
-            .font(.system(.callout, design: .monospaced))
+            .font(.rafu(.callout, design: .monospaced))
             .foregroundStyle(theme.palette.textPrimary)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,14 +159,14 @@ struct EditorHoverTooltipView: View {
             )
         {
             Text(attributed)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(theme.palette.textSecondary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(documentation)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(theme.palette.textSecondary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)

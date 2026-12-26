@@ -285,7 +285,7 @@ struct ChatModelNoticeLine: View {
                     .help("Close this message")
                     .accessibilityLabel("Close this message")
             }
-            .font(.system(size: 12))
+            .font(.rafu(12))
             .foregroundStyle(
                 notice.isProblem ? theme.palette.textPrimary : theme.palette.textSecondary)
         }

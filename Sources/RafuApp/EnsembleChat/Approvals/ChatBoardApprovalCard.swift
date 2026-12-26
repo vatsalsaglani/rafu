@@ -19,11 +19,11 @@ struct ChatBoardApprovalCard: View {
                 Spacer(minLength: 0)
                 if moreCount > 0 {
                     Text("\(moreCount) more after this")
-                        .font(.system(size: 11.5))
+                        .font(.rafu(11.5))
                         .foregroundStyle(theme.palette.textMuted)
                 }
             }
-            .font(.system(size: 13))
+            .font(.rafu(13))
             .foregroundStyle(theme.palette.textPrimary)
             .lineLimit(1)
             // Outside text: shown whole and never as Markdown.
@@ -34,7 +34,7 @@ struct ChatBoardApprovalCard: View {
                             Text(verbatim: line.element)
                         }
                     }
-                    .font(.system(size: 11.5, design: .monospaced))
+                    .font(.rafu(11.5, design: .monospaced))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)

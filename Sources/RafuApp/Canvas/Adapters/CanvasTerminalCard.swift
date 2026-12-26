@@ -163,9 +163,9 @@ struct CanvasTerminalCard: View {
             // card — same id and frame — rather than a dead end.
             VStack(spacing: 10) {
                 Image(systemName: "apple.terminal")
-                    .font(.system(size: 28)).foregroundStyle(theme.palette.textSecondary)
+                    .font(.rafu(28)).foregroundStyle(theme.palette.textSecondary)
                     .accessibilityHidden(true)
-                Text("No terminal yet").font(.system(size: 13, weight: .semibold))
+                Text("No terminal yet").font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 CanvasAgentStartButtons(card: card, board: board, session: session) {
                     Button("Start Terminal Here") {
@@ -202,7 +202,7 @@ struct CanvasTerminalCard: View {
         -> some View
     {
         VStack(spacing: 8) {
-            Text(Self.heldElsewhereMessage(holder)).font(.caption)
+            Text(Self.heldElsewhereMessage(holder)).font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textSecondary)
                 .multilineTextAlignment(.center)
             if boardCanPresent || chatPanelPresents {
@@ -241,14 +241,14 @@ struct CanvasTerminalCard: View {
         }
         return VStack(spacing: 10) {
             Image(systemName: "apple.terminal")
-                .font(.system(size: 28)).foregroundStyle(theme.palette.textSecondary)
+                .font(.rafu(28)).foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             if let shell {
-                Text(shell).font(.system(size: 13, weight: .semibold))
+                Text(shell).font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
             }
             if let folder {
-                Text(folder).font(.system(size: 12)).foregroundStyle(theme.palette.textSecondary)
+                Text(folder).font(.rafu(12)).foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(fallback ? 2 : 1)
                     .multilineTextAlignment(.center)
             }
@@ -258,7 +258,7 @@ struct CanvasTerminalCard: View {
                         .help("Start a shell in this card. Nothing runs until you start it.")
                 }
             } else {
-                Text("Terminal unavailable").font(.callout)
+                Text("Terminal unavailable").font(.rafu(.callout))
                     .foregroundStyle(theme.palette.textSecondary)
             }
         }
@@ -268,7 +268,7 @@ struct CanvasTerminalCard: View {
 
     private func exitedStrip(_ pane: TerminalPaneSnapshot, id: TerminalGroupID) -> some View {
         HStack {
-            Text("The shell has exited.").font(.system(size: 12))
+            Text("The shell has exited.").font(.rafu(12))
                 .foregroundStyle(theme.palette.textSecondary)
             Spacer()
             Button("Restart Shell") { startOrRestart(id) }

@@ -44,7 +44,7 @@ struct CanvasBasicDialogView: View {
             VStack(alignment: .leading, spacing: 10) {
                 TextField(placeholder, text: $text)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13))
+                    .font(.rafu(13))
                     .focused($fieldFocused)
                     .rafuField(isFocused: fieldFocused)
                     .accessibilityLabel(placeholder)
@@ -56,7 +56,7 @@ struct CanvasBasicDialogView: View {
                     case .terminal = card.content
                 {
                     Text("Mention: \(CanvasBridgePeer.mention(for: text))")
-                        .font(.callout.monospaced()).textSelection(.enabled)
+                        .font(.rafu(.callout).monospaced()).textSelection(.enabled)
                         .foregroundStyle(theme.palette.textPrimary)
                     note(
                         "Use this name in a prompt to a connected agent. Each connected terminal needs a different name."
@@ -85,7 +85,7 @@ struct CanvasBasicDialogView: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.callout)
+            .font(.rafu(.callout))
             .foregroundStyle(theme.palette.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -283,7 +283,7 @@ struct CanvasLibrarySheet: View {
             .padding(.vertical, 10)
             if let notice = session.canvas.libraryNotice {
                 Text(notice)
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .foregroundStyle(theme.palette.textSecondary)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
@@ -526,7 +526,7 @@ struct CanvasShortcutsSheet: View {
     {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.rafu(11, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 5) {
@@ -536,11 +536,11 @@ struct CanvasShortcutsSheet: View {
                             RafuKeyHint(row.0)
                         } else {
                             Text(row.0)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.rafu(12, weight: .medium))
                                 .foregroundStyle(theme.palette.textPrimary)
                         }
                         Text(row.1)
-                            .font(.system(size: 12))
+                            .font(.rafu(12))
                             .foregroundStyle(theme.palette.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }

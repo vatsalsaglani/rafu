@@ -34,14 +34,14 @@ struct GitBlameHoverCard: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(line.author)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
             HStack(spacing: 6) {
                 Text(line.time, style: .relative)
                 Text("•")
                 Text(line.time, style: .date)
             }
-            .font(.caption2)
+            .font(.rafu(.caption2))
             .foregroundStyle(theme.palette.textSecondary)
         }
         .padding(RafuMetrics.space3)
@@ -51,7 +51,7 @@ struct GitBlameHoverCard: View {
     private var summaryBody: some View {
         HStack(alignment: .top, spacing: RafuMetrics.space2) {
             Text(line.summary)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(3)
                 .textSelection(.enabled)
@@ -70,7 +70,7 @@ struct GitBlameHoverCard: View {
         }
         .buttonStyle(.link)
         .controlSize(.small)
-        .font(.caption)
+        .font(.rafu(.caption))
         .tint(theme.palette.accent)
         .padding(RafuMetrics.space3)
     }

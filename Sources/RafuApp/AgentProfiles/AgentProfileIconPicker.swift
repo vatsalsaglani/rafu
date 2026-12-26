@@ -174,7 +174,7 @@ private struct AgentProfileIconPickerContent: View {
     private func sectionView(_ section: AgentProfileIconPickerModel.Section) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(section.title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.rafu(11, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(
@@ -233,7 +233,7 @@ private struct AgentProfileIconTile: View {
                     // The selected mark is a shape, so it never relies on colour.
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 10))
+                            .font(.rafu(10))
                             .foregroundStyle(
                                 theme.palette.textPrimary, theme.palette.cardBackground
                             )
@@ -281,7 +281,7 @@ private struct AgentProfileIconColourRow: View {
             } label: {
                 HStack(spacing: 4) {
                     if tint == nil {
-                        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+                        Image(systemName: "checkmark").font(.rafu(9, weight: .bold))
                     }
                     Text("No colour")
                 }
@@ -327,7 +327,7 @@ private struct AgentProfileIconColourRow: View {
                 .overlay {
                     if isSelected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.rafu(9, weight: .bold))
                             .foregroundStyle(theme.palette.cardBackground)
                     }
                 }

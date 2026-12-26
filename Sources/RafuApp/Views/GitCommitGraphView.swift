@@ -264,12 +264,12 @@ struct GitCommitGraphView: View {
         HStack(spacing: RafuMetrics.space2) {
             HStack(spacing: RafuMetrics.space2) {
                 Image(systemName: "magnifyingglass")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
                 TextField("Search loaded commits", text: $searchTerm)
                     .textFieldStyle(.plain)
-                    .font(.caption)
+                    .font(.rafu(.caption))
             }
             .rafuField()
             .layoutPriority(1)
@@ -433,13 +433,13 @@ private struct GitCommitGraphRow: View {
             // layout gives the unused ones zero width.
             GitCommitRowLayout {
                 Text(commit.subject)
-                    .font(.system(size: 12.5, weight: isHead ? .semibold : .regular))
+                    .font(.rafu(12.5, weight: isHead ? .semibold : .regular))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .commitRowSlot(.subject)
                 Text(commit.authorName)
-                    .font(.system(size: 11.5))
+                    .font(.rafu(11.5))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -451,7 +451,7 @@ private struct GitCommitGraphRow: View {
                     }
                 }
                 Text(GitRelativeTime.label(for: commit.authoredAt))
-                    .font(.system(size: 11).monospacedDigit())
+                    .font(.rafu(11).monospacedDigit())
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
                     .commitRowSlot(.time)
@@ -652,7 +652,7 @@ private struct GitRefPillGroup: View {
     var body: some View {
         if density == .counter {
             Text("+\(refs.count)")
-                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                .font(.rafu(10.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(theme.palette.textPrimary)
                 .padding(.horizontal, 5)
                 .frame(height: 16)
@@ -671,7 +671,7 @@ private struct GitRefPillGroup: View {
                 }
                 if refs.count > Self.visibleRefs {
                     Text("+\(refs.count - Self.visibleRefs)")
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.rafu(10.5, weight: .medium))
                         .foregroundStyle(theme.palette.textSecondary)
                         .fixedSize()
                 }
@@ -863,14 +863,14 @@ private struct GitCommitInlineDetail: View {
                 if case .loaded(let loaded) = detail {
                     if !loaded.displayBody.isEmpty {
                         Text(loaded.displayBody)
-                            .font(.system(size: 11.5))
+                            .font(.rafu(11.5))
                             .foregroundStyle(theme.palette.textSecondary)
                             .lineLimit(Self.maximumBodyLines)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                     }
                     GitCommitStatsText(detail: loaded)
-                        .font(.system(size: 11))
+                        .font(.rafu(11))
                 }
                 files
             }
@@ -885,7 +885,7 @@ private struct GitCommitInlineDetail: View {
     private var metaLine: some View {
         HStack(spacing: 6) {
             Text(commit.shortID)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.rafu(11, design: .monospaced))
                 .foregroundStyle(theme.palette.textPrimary)
                 .textSelection(.enabled)
                 .accessibilityLabel("Commit hash")
@@ -907,7 +907,7 @@ private struct GitCommitInlineDetail: View {
             Text(
                 "\(commit.authorName) · \(commit.authoredAt.formatted(date: .abbreviated, time: .shortened))"
             )
-            .font(.system(size: 11))
+            .font(.rafu(11))
             .foregroundStyle(theme.palette.textSecondary)
             .lineLimit(1)
             .truncationMode(.middle)
@@ -925,7 +925,7 @@ private struct GitCommitInlineDetail: View {
                 .accessibilityLabel("Loading changed files")
         } else if changes.isEmpty {
             Text("This commit has no file changes.")
-                .font(.system(size: 11.5))
+                .font(.rafu(11.5))
                 .foregroundStyle(theme.palette.textSecondary)
         } else {
             VStack(alignment: .leading, spacing: 0) {
@@ -934,7 +934,7 @@ private struct GitCommitInlineDetail: View {
                 }
                 if changes.count > Self.maximumFileRows {
                     Text("\(changes.count - Self.maximumFileRows) more files not shown")
-                        .font(.system(size: 11.5))
+                        .font(.rafu(11.5))
                         .foregroundStyle(theme.palette.textSecondary)
                         .padding(.top, 4)
                 }
@@ -952,14 +952,14 @@ private struct GitCommitInlineDetail: View {
                     .frame(width: 14)
                     .accessibilityHidden(true)
                 Text(parts.name)
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .layoutPriority(1)
                 if let folder = parts.folder {
                     Text(folder)
-                        .font(.system(size: 11))
+                        .font(.rafu(11))
                         .foregroundStyle(theme.palette.textMuted)
                         .lineLimit(1)
                         .truncationMode(.head)

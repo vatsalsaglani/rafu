@@ -98,13 +98,13 @@ struct GitSideBySideDiffView: View {
                 ForEach(Array(components.enumerated()), id: \.offset) { item in
                     if item.offset > 0 {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 8, weight: .semibold))
+                            .font(.rafu(8, weight: .semibold))
                             .foregroundStyle(theme.palette.textMuted)
                             .accessibilityHidden(true)
                     }
                     let isLast = item.offset == components.count - 1
                     Text(item.element)
-                        .font(.system(size: 12, weight: isLast ? .semibold : .regular))
+                        .font(.rafu(12, weight: isLast ? .semibold : .regular))
                         .foregroundStyle(
                             isLast ? theme.palette.textPrimary : theme.palette.textSecondary
                         )
@@ -115,7 +115,7 @@ struct GitSideBySideDiffView: View {
                     .foregroundStyle(theme.palette.textMuted)
                     .accessibilityHidden(true)
                 Text(GitDiffHeaderPresentation.comparisonLabel(for: openDiff.scope))
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .fixedSize()
@@ -181,7 +181,7 @@ struct GitSideBySideDiffView: View {
             // G8: no decorative "···" — the diff model has a fixed context
             // size, so there is no real "Show More Context" action to offer.
             Text(hunk.header)
-                .font(.caption.monospaced())
+                .font(.rafu(.caption).monospaced())
                 .foregroundStyle(theme.palette.textSecondary)
             Spacer(minLength: 12)
             if let action = hunkAction {
@@ -244,7 +244,7 @@ struct GitSideBySideDiffView: View {
 
     private func diffColumnTitle(_ title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol)
-            .font(.caption.weight(.semibold))
+            .font(.rafu(.caption).weight(.semibold))
             .foregroundStyle(theme.palette.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
@@ -328,18 +328,18 @@ private struct GitDiffCell: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(line.map { String($0.number) } ?? "")
-                .font(.caption2.monospacedDigit())
+                .font(.rafu(.caption2).monospacedDigit())
                 .foregroundStyle(gutterColor)
                 .frame(width: 42, alignment: .trailing)
                 .padding(.trailing, 6)
                 .frame(maxHeight: .infinity)
                 .background(gutterBackground)
             Text(marker)
-                .font(.caption.monospaced().weight(.semibold))
+                .font(.rafu(.caption).monospaced().weight(.semibold))
                 .foregroundStyle(markerColor)
                 .frame(width: 16)
             Text(attributedContent)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.rafu(12, design: .monospaced))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 8)

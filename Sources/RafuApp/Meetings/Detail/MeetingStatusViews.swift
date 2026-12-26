@@ -15,7 +15,7 @@ private struct MeetingStatusTitle: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 20, weight: .semibold))
+            .font(.rafu(20, weight: .semibold))
             .foregroundStyle(theme.palette.textPrimary)
             .lineLimit(2)
             .multilineTextAlignment(isCentred ? .center : .leading)
@@ -84,7 +84,7 @@ struct MeetingLiveBody: View {
                     ).uppercased())
                 Spacer(minLength: RafuMetrics.space2)
                 Text("Preview. Rafu writes the final text after you stop.")
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
             }
@@ -106,12 +106,12 @@ struct MeetingLiveBody: View {
                     MeetingLiveStateBadge(header: header)
                 }
                 Text(MeetingsFormat.clock(session.liveElapsed))
-                    .font(.system(size: 40, weight: .medium, design: .rounded).monospacedDigit())
+                    .font(.rafu(40, weight: .medium, design: .rounded).monospacedDigit())
                     .foregroundStyle(theme.palette.textPrimary)
                     .accessibilityLabel(
                         "Recorded time \(MeetingsFormat.spokenDuration(session.liveElapsed))")
                 Text(displayTitle)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.rafu(13, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(2)
                     .textSelection(.enabled)
@@ -135,7 +135,7 @@ struct MeetingLiveBody: View {
             } icon: {
                 Image(systemName: "mic")
             }
-            .font(.system(size: 11))
+            .font(.rafu(11))
             .foregroundStyle(theme.palette.textMuted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -212,7 +212,7 @@ private struct MeetingLiveStateBadge: View {
                 .symbolEffect(
                     .pulse, options: .repeating, isActive: header.isRecording && !reduceMotion)
         }
-        .font(.system(size: 11, weight: .semibold))
+        .font(.rafu(11, weight: .semibold))
         .foregroundStyle(theme.palette.textSecondary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(header.word)
@@ -251,7 +251,7 @@ private struct MeetingLiveLane: View {
         HStack(spacing: RafuMetrics.space2) {
             MeetingSpeakerAvatar(badge: badge, size: 22)
             Text(MeetingsWindowPresentation.speakerWord(track))
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 38, alignment: .leading)
             if reduceMotion {
@@ -342,7 +342,7 @@ private struct MeetingLiveWarningRow: View {
             Image(systemName: row.symbol)
                 .foregroundStyle(theme.palette.warning)
         }
-        .font(.system(size: 13))
+        .font(.rafu(13))
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(MeetingStatusCardSurface(padding: RafuMetrics.space3))
         .accessibilityElement(children: .combine)
@@ -361,7 +361,7 @@ private struct MeetingLiveTurnList: View {
     var body: some View {
         if turns.isEmpty {
             Text("The words show here when someone speaks.")
-                .font(.system(size: 13))
+                .font(.rafu(13))
                 .foregroundStyle(theme.palette.textMuted)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
@@ -409,14 +409,14 @@ private struct MeetingLiveTurnRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
                     Text(MeetingsWindowPresentation.speakerWord(turn.track))
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.rafu(13, weight: .semibold))
                         .foregroundStyle(MeetingSpeakerInk.color(badge.tone, theme: theme))
                     Text(MeetingsFormat.clock(turn.start))
-                        .font(.system(size: 11).monospacedDigit())
+                        .font(.rafu(11).monospacedDigit())
                         .foregroundStyle(theme.palette.textMuted)
                 }
                 Text(turn.text)
-                    .font(.system(size: 14))
+                    .font(.rafu(14))
                     .lineSpacing(5)
                     .foregroundStyle(
                         turn.isVolatile ? theme.palette.textSecondary : theme.palette.textPrimary
@@ -446,7 +446,7 @@ struct MeetingProcessingCard: View {
             VStack(spacing: RafuMetrics.space2) {
                 MeetingStatusTitle(title: title, isCentred: true)
                 Text(progress.label)
-                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    .font(.rafu(13, weight: .medium).monospacedDigit())
                     .foregroundStyle(theme.palette.textSecondary)
                     .accessibilityHidden(true)
             }
@@ -455,7 +455,7 @@ struct MeetingProcessingCard: View {
                 MeetingProcessingStepper(stages: progress.stages)
                 if progress.showsModelNote {
                     Text(MeetingsStatePresentation.modelNote)
-                        .font(.system(size: 12))
+                        .font(.rafu(12))
                         .foregroundStyle(theme.palette.textSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -465,7 +465,7 @@ struct MeetingProcessingCard: View {
             .modifier(MeetingStatusCardSurface(padding: RafuMetrics.space5))
             VStack(spacing: RafuMetrics.space3) {
                 Text("You can start a new recording while Rafu writes this one.")
-                    .font(.system(size: 12))
+                    .font(.rafu(12))
                     .foregroundStyle(theme.palette.textMuted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -519,8 +519,7 @@ private struct MeetingProcessingStepper: View {
                     }
                     Text(stage.title)
                         .font(
-                            .system(
-                                size: 12, weight: stage.progress == .current ? .semibold : .regular)
+                            .rafu(12, weight: stage.progress == .current ? .semibold : .regular)
                         )
                         .foregroundStyle(
                             stage.progress == .waiting
@@ -564,7 +563,7 @@ private struct MeetingProcessingStageMark: View {
 
     var body: some View {
         Image(systemName: stage.symbol)
-            .font(.system(size: 17, weight: .medium))
+            .font(.rafu(17, weight: .medium))
             .foregroundStyle(color)
             .symbolEffect(
                 .rotate, options: .repeating, isActive: stage.progress == .current && !reduceMotion
@@ -599,15 +598,15 @@ struct MeetingFailedCard: View {
             MeetingStatusTitle(title: title, isCentred: true)
             VStack(spacing: RafuMetrics.space3) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 22))
+                    .font(.rafu(22))
                     .foregroundStyle(theme.palette.warning)
                     .accessibilityHidden(true)
                 VStack(spacing: RafuMetrics.space1) {
                     Text(MeetingsStatePresentation.failedTitle)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.rafu(14, weight: .semibold))
                         .foregroundStyle(theme.palette.textPrimary)
                     Text(reason.sentence + " " + MeetingsStatePresentation.audioKept)
-                        .font(.system(size: 13))
+                        .font(.rafu(13))
                         .foregroundStyle(theme.palette.textSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)

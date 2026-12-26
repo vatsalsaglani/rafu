@@ -124,15 +124,15 @@ struct AgentProfileSignInSheet: View {
         HStack(alignment: .top, spacing: RafuMetrics.space2) {
             AgentProfileIconView(request.row.icon, size: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
+                Text(title).font(.rafu(.headline))
                 Text(AgentProfileSignIn.abbreviated(folderPath, home: model.home))
-                    .font(.caption.monospaced())
+                    .font(.rafu(.caption).monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(folderPath)
                 Text(commandWords + ". Rafu does not read this terminal and does not type in it.")
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
@@ -160,7 +160,7 @@ struct AgentProfileSignInSheet: View {
                     AgentProfileSignIn.apiKeyCommand(
                         folder: request.row.folder, home: model.home)
                 )
-                .font(.body.monospaced())
+                .font(.rafu(.body).monospaced())
                 .textSelection(.enabled)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -178,11 +178,11 @@ struct AgentProfileSignInSheet: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(phase.stateLine(kind: request.row.kind, isSignOut: isSignOut))
-                    .font(.callout)
+                    .font(.rafu(.callout))
                     .fixedSize(horizontal: false, vertical: true)
                 if let exitLine {
                     Text(exitLine)
-                        .font(.caption)
+                        .font(.rafu(.caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

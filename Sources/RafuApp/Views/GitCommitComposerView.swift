@@ -119,10 +119,10 @@ struct GitCommitComposerView: View {
                 if presentation.isSummaryTooLong {
                     // The glyph says "too long" without colour alone.
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 9))
+                        .font(.rafu(9))
                 }
                 Text("\(count)")
-                    .font(.system(size: 10.5).monospacedDigit())
+                    .font(.rafu(10.5).monospacedDigit())
             }
             .foregroundStyle(
                 presentation.isSummaryTooLong ? theme.palette.warning : theme.palette.textMuted
@@ -190,7 +190,7 @@ struct GitCommitComposerView: View {
     private func errorRow(_ error: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Label(error, systemImage: "exclamationmark.triangle")
-                .font(.caption2)
+                .font(.rafu(.caption2))
                 .foregroundStyle(theme.palette.error)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Open AI Settings…") {
@@ -198,7 +198,7 @@ struct GitCommitComposerView: View {
                 openSettings()
             }
             .buttonStyle(.link)
-            .font(.caption2)
+            .font(.rafu(.caption2))
         }
         .accessibilityElement(children: .contain)
     }
@@ -273,11 +273,11 @@ struct GitCommitComposerView: View {
                         "\(findings.count) staged \(findings.count == 1 ? "file" : "files") may not belong in a commit",
                         systemImage: "exclamationmark.triangle"
                     )
-                    .font(.caption2)
+                    .font(.rafu(.caption2))
                     .foregroundStyle(theme.palette.warning)
                     Spacer()
                     Image(systemName: isHygieneWarningExpanded ? "chevron.up" : "chevron.down")
-                        .font(.caption2)
+                        .font(.rafu(.caption2))
                         .foregroundStyle(theme.palette.textSecondary)
                 }
                 .contentShape(.rect)
@@ -292,12 +292,12 @@ struct GitCommitComposerView: View {
                         HStack(alignment: .top, spacing: 6) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(finding.path)
-                                    .font(.caption2)
+                                    .font(.rafu(.caption2))
                                     .foregroundStyle(theme.palette.textPrimary)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                                 Text(finding.reason)
-                                    .font(.caption2)
+                                    .font(.rafu(.caption2))
                                     .foregroundStyle(theme.palette.textSecondary)
                             }
                             Spacer(minLength: 4)

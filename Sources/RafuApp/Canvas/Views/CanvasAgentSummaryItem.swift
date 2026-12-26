@@ -106,7 +106,7 @@ struct EnsembleTabPillButton: View {
     var body: some View {
         Button(action: action) {
             Text(pill.word)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.rafu(10.5, weight: .medium))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .padding(.horizontal, 6)
@@ -149,7 +149,7 @@ struct CanvasAgentSummaryBar: View {
                     Text(
                         "\(summary.agents) agent\(summary.agents == 1 ? "" : "s") · \(summary.working) working"
                     )
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .layoutPriority(-1)

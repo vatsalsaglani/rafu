@@ -18,22 +18,22 @@ struct AgentHookReviewSheet: View {
                 subtitle: Self.summary(change))
             LabeledContent("File") {
                 Text(change.destination.path)
-                    .font(.callout.monospaced())
+                    .font(.rafu(.callout).monospaced())
                     .textSelection(.enabled)
                     .lineLimit(2)
                     .truncationMode(.middle)
             }
             Text(change.removing ? "Rafu removes only these entries:" : "Rafu adds these entries:")
-                .font(.callout.weight(.semibold))
+                .font(.rafu(.callout).weight(.semibold))
             ScrollView {
                 Text(change.isNoOp ? "No entries to change." : change.preview)
-                    .font(.caption.monospaced())
+                    .font(.rafu(.caption).monospaced())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: 120, maxHeight: 240)
             Text(Self.detail(change))
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {

@@ -129,7 +129,7 @@ struct MeetingTimelineRibbon: View {
             }
             Text(MeetingsFormat.clock(timeline.duration))
         }
-        .font(.system(size: 10).monospacedDigit())
+        .font(.rafu(10).monospacedDigit())
         .foregroundStyle(theme.palette.textMuted)
         .accessibilityHidden(true)
     }
@@ -155,7 +155,7 @@ private struct MeetingTimelineMarkers: View {
                         onJump(turn)
                     } label: {
                         Image(systemName: moment.kind.symbol)
-                            .font(.system(size: moment.kind == .decision ? 7 : 6))
+                            .font(.rafu(moment.kind == .decision ? 7 : 6))
                             .foregroundStyle(
                                 moment.kind == .decision
                                     ? theme.palette.accent : theme.palette.textSecondary

@@ -21,12 +21,12 @@ struct GeneratedViewSpecPopup: View {
             Group {
                 if specJSON.utf8.count > Self.plainTextLimit {
                     TextEditor(text: .constant(specJSON))
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.rafu(11, design: .monospaced))
                         .scrollContentBackground(.hidden)
                 } else {
                     ScrollView([.vertical, .horizontal]) {
                         Text(specJSON)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.rafu(11, design: .monospaced))
                             .foregroundStyle(theme.palette.textPrimary)
                             .textSelection(.enabled)
                             .padding(12)

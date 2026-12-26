@@ -100,14 +100,14 @@ private struct CanvasWebStart: View {
                         controller.location.flatMap(CanvasWebDestination.siteLabel)
                             ?? controller.destination.siteLabel
                     )
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.rafu(13, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.head)
                 }
                 if let message {
                     Text(message)
-                        .font(.system(size: 12))
+                        .font(.rafu(12))
                         .foregroundStyle(theme.palette.textSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -151,7 +151,7 @@ private struct CanvasWebSleepingFace: View {
                     }
                     ChatTag(text: "Sleeping", symbol: "moon.zzz")
                     Text("Click to load the page again")
-                        .font(.system(size: 12))
+                        .font(.rafu(12))
                         .foregroundStyle(theme.palette.textPrimary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -194,7 +194,7 @@ private struct CanvasWebNoticeRow: View {
                 .buttonStyle(RafuIconButtonStyle(size: 22, iconSize: 10))
                 .help("Dismiss")
         }
-        .font(.system(size: 12))
+        .font(.rafu(12))
         .padding(.leading, 10)
         .padding(.trailing, 6)
         .padding(.vertical, 4)
@@ -223,14 +223,14 @@ struct CanvasWebSiteTile: View {
         Group {
             switch mark {
             case .letter(let letter):
-                Text(letter).font(.system(size: size * 0.6, weight: .semibold, design: .rounded))
+                Text(letter).font(.rafu(size * 0.6, weight: .semibold, design: .rounded))
             case .port(let port):
                 Text(port)
-                    .font(.system(size: max(9, size * 0.32), weight: .semibold))
+                    .font(.rafu(max(9, size * 0.32), weight: .semibold))
                     .monospacedDigit()
                     .padding(.horizontal, 4)
             case .none:
-                Image(systemName: "globe").font(.system(size: size * 0.6))
+                Image(systemName: "globe").font(.rafu(size * 0.6))
             }
         }
         .foregroundStyle(theme.palette.textPrimary)

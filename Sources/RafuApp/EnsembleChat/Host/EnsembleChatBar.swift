@@ -13,7 +13,7 @@ struct EnsembleChatBar: View {
         HStack(spacing: 8) {
             EnsembleViewSwitch(board: board)
             Text(board.title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)

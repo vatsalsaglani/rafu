@@ -183,14 +183,14 @@ struct CanvasAgentProfileBadgeButton: View {
                 case .icon(let icon): AgentProfileIconView(icon, size: 12)
                 case .warning:
                     Image(systemName: CanvasAgentProfileBadge.warningSymbol)
-                        .font(.system(size: 9))
+                        .font(.rafu(9))
                         .accessibilityHidden(true)
                 }
                 if fit == .full {
                     Text(badge.text).lineLimit(1)
                 }
             }
-            .font(.system(size: 11, weight: .medium))
+            .font(.rafu(11, weight: .medium))
             .foregroundStyle(theme.palette.textSecondary)
             .padding(.horizontal, 6).padding(.vertical, 1)
             .background(Capsule().fill(theme.palette.chipBackground))

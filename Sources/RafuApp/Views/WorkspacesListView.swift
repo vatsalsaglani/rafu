@@ -43,7 +43,7 @@ struct WorkspacesListView: View {
     private var searchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 11, weight: .medium))
+                .font(.rafu(11, weight: .medium))
                 .foregroundStyle(theme.palette.textMuted)
                 .accessibilityHidden(true)
             TextField("Search workspaces", text: $query)
@@ -122,18 +122,18 @@ struct WorkspacesListView: View {
     private var emptyState: some View {
         VStack(spacing: RafuMetrics.space2) {
             Image(systemName: "square.stack.3d.up")
-                .font(.system(size: 22, weight: .medium))
+                .font(.rafu(22, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
             Text(query.isEmpty ? "No Workspaces Yet" : "No Matching Workspaces")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.rafu(13, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
             Text(
                 query.isEmpty
                     ? "Open a folder, or use File > Save Workspace As… to save one."
                     : "Try another name or folder path."
             )
-            .font(.system(size: 12))
+            .font(.rafu(12))
             .foregroundStyle(theme.palette.textSecondary)
             .multilineTextAlignment(.center)
         }
@@ -244,23 +244,23 @@ private struct WorkspacesListRow: View {
     var body: some View {
         HStack(spacing: RafuMetrics.space2) {
             Image(systemName: presentation.symbolName)
-                .font(.system(size: 13, weight: .medium))
+                .font(.rafu(13, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .frame(width: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(presentation.name)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.rafu(13, weight: .medium))
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(1)
                     Text(presentation.folderCountText)
-                        .font(.system(size: 11))
+                        .font(.rafu(11))
                         .foregroundStyle(theme.palette.textMuted)
                         .lineLimit(1)
                 }
                 Text(presentation.pathsText)
-                    .font(.system(size: 11))
+                    .font(.rafu(11))
                     .foregroundStyle(theme.palette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -269,7 +269,7 @@ private struct WorkspacesListRow: View {
             .layoutPriority(1)
             Spacer(minLength: RafuMetrics.space1)
             Text(presentation.lastOpened, format: .relative(presentation: .named))
-                .font(.system(size: 11))
+                .font(.rafu(11))
                 .foregroundStyle(theme.palette.textMuted)
                 .lineLimit(1)
                 .fixedSize()
@@ -345,7 +345,7 @@ private struct WorkspacesWindowContent: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space3) {
             HStack(spacing: RafuMetrics.space2) {
                 Text("Workspaces")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.rafu(15, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: RafuMetrics.space2)

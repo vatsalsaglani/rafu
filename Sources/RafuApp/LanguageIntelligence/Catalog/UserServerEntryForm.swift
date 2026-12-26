@@ -90,7 +90,7 @@ struct UserServerEntryForm: View {
             "Local-binary servers are stored, but Rafu's current launch support for them is "
                 + "limited; a future update completes this path."
         )
-        .font(.caption)
+        .font(.rafu(.caption))
         .foregroundStyle(.secondary)
     }
 

@@ -147,28 +147,28 @@ private struct AgentSetupReviewPart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
+            Text(title).font(.rafu(.headline))
             Text(summary)
-                .font(.callout)
+                .font(.rafu(.callout))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             LabeledContent("File") {
                 Text(file)
-                    .font(.callout.monospaced())
+                    .font(.rafu(.callout).monospaced())
                     .textSelection(.enabled)
                     .lineLimit(2)
                     .truncationMode(.middle)
             }
-            Text(lead).font(.callout.weight(.semibold))
+            Text(lead).font(.rafu(.callout).weight(.semibold))
             Text(preview)
-                .font(.caption.monospaced())
+                .font(.rafu(.caption).monospaced())
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(RafuMetrics.space2)
                 .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: 6))
             if !detail.isEmpty {
                 Text(detail)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -182,18 +182,18 @@ private struct AgentSetupSkillsPart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Skills").font(.headline)
+            Text("Skills").font(.rafu(.headline))
             ForEach(skills, id: \.skill) { plan in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(plan.folder)
-                        .font(.callout.monospaced())
+                        .font(.rafu(.callout).monospaced())
                         .textSelection(.enabled)
                         .lineLimit(2)
                         .truncationMode(.middle)
                     if !removing {
                         ForEach(AgentSetupReviewText.skillLines(plan), id: \.self) { line in
                             Text(line)
-                                .font(.caption.monospaced())
+                                .font(.rafu(.caption).monospaced())
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -204,7 +204,7 @@ private struct AgentSetupSkillsPart: View {
                     ? AgentSetupReviewText.disconnectSkillsNote
                     : AgentSetupReviewText.replaceNote
             )
-            .font(.caption)
+            .font(.rafu(.caption))
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }

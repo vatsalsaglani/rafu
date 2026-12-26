@@ -40,7 +40,7 @@ struct EditorTerminalTabContent: View {
     private var shellExitedOverlay: some View {
         VStack(spacing: 10) {
             Text(exitedMessage)
-                .font(.callout.weight(.medium))
+                .font(.rafu(.callout).weight(.medium))
                 .foregroundStyle(theme.palette.textSecondary)
             Button("Restart Shell", systemImage: "arrow.clockwise") {
                 controller.restart()

@@ -330,10 +330,10 @@ private struct CanvasNoteReadView: View {
     private var placeholder: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Empty note")
-                .font(.system(size: 14, design: .serif))
+                .font(.rafu(14, design: .serif))
                 .foregroundStyle(theme.palette.textMuted)
             Text("Press Return or start typing.")
-                .font(.caption)
+                .font(.rafu(.caption))
                 .foregroundStyle(theme.palette.textMuted)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -437,19 +437,19 @@ private struct CanvasNoteSummaryFace: View {
         let bodySize = CanvasNoteZoom.fontSize(screenPoints: 9, scale: scale, floor: 12)
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: titleSize, weight: .semibold, design: .serif))
+                .font(.rafu(titleSize, weight: .semibold, design: .serif))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(titleOnly ? 3 : 2)
             if !titleOnly {
                 if let excerpt {
                     Text(excerpt)
-                        .font(.system(size: bodySize, design: .serif))
+                        .font(.rafu(bodySize, design: .serif))
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(2)
                 }
                 if let progress {
                     Text("\(progress) tasks")
-                        .font(.system(size: bodySize))
+                        .font(.rafu(bodySize))
                         .foregroundStyle(theme.palette.textMuted)
                 }
             }

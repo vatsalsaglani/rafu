@@ -317,7 +317,7 @@ struct FileIconView: View {
             // shifts the label beside it from row to row. The frame does not
             // clip, so a wide glyph still draws in full.
             Image(systemName: icon.symbol)
-                .font(.system(size: size, weight: .medium))
+                .font(.rafu(size, weight: .medium))
                 .foregroundStyle(tint)
                 .frame(width: size, height: size)
         }

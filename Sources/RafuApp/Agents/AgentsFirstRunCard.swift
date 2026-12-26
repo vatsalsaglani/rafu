@@ -26,10 +26,10 @@ struct AgentsFirstRunCard: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Self.title)
-                    .font(.callout.weight(.semibold))
+                    .font(.rafu(.callout).weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Text(Self.message)
-                    .font(.caption)
+                    .font(.rafu(.caption))
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -39,7 +39,7 @@ struct AgentsFirstRunCard: View {
                         .frame(width: 16, height: 16)
                         .accessibilityHidden(true)
                     Text(Self.line(need.cli, need.pieces))
-                        .font(.callout)
+                        .font(.rafu(.callout))
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: RafuMetrics.space1)

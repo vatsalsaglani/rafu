@@ -45,7 +45,7 @@ struct MeetingSpeakerAvatar: View {
     var body: some View {
         let ink = MeetingSpeakerInk.color(badge.tone, theme: theme)
         Text(badge.initials)
-            .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+            .font(.rafu(fontSize, weight: .semibold, design: .rounded))
             .foregroundStyle(ink)
             .lineLimit(1)
             .minimumScaleFactor(0.7)

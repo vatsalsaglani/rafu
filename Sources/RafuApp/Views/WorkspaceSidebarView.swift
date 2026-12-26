@@ -324,7 +324,7 @@ struct WorkspaceFileTreeItem: View {
         if let children = loadedChildren {
             if children.isEmpty {
                 FileTreePlaceholderRow(depth: depth + 1) {
-                    Text("No items").font(.caption)
+                    Text("No items").font(.rafu(.caption))
                 }
             } else {
                 ForEach(children, id: \.id) { child in
@@ -345,7 +345,7 @@ struct WorkspaceFileTreeItem: View {
             FileTreePlaceholderRow(depth: depth + 1) {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
-                    Text("Loading…").font(.caption)
+                    Text("Loading…").font(.rafu(.caption))
                 }
             }
             .onAppear { loadChildren() }
@@ -592,7 +592,7 @@ private struct FileCreationSheet: View {
                 title: request?.isDirectory == true ? "New Folder" : "New File"
             )
             Text(request?.parentURL.path ?? "")
-                .font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
+                .font(.rafu(.caption).monospaced()).foregroundStyle(.secondary).lineLimit(2)
             TextField("Name", text: $session.pendingFileName)
                 .textFieldStyle(.plain)
                 .rafuField(isFocused: isNameFocused)
@@ -698,7 +698,7 @@ struct FileTreeDisclosureChevron: View {
 
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 9, weight: .semibold))
+            .font(.rafu(9, weight: .semibold))
             .foregroundStyle(theme.palette.textMuted)
             .rotationEffect(.degrees(isExpanded ? 90 : 0))
             .animation(reduceMotion ? nil : RafuMotion.pressRelease, value: isExpanded)
@@ -780,7 +780,7 @@ private struct FileTreeRow: View {
                 Spacer(minLength: 4)
                 if let gitBadge {
                     Text(gitBadge.shortCode)
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .font(.rafu(10.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(gitBadge.color(in: theme.palette))
                         .lineLimit(1)
                         .fixedSize()
