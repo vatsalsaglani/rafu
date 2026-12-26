@@ -289,6 +289,47 @@ two tiny feet.
 - Preview the SVGs without a browser: `cairosvg` does not resolve CSS `var()`,
   so replace each `var(--name, #hex)` with its fallback before you render.
 
+### Mascot: the 3D ball of yarn (2026-12-26)
+
+Last verified: 2026-12-26, on Linux only. The layers were rendered with
+Blender 5.3.1 (the `bpy` package) and drawn in Python with the same matrices as
+the Swift code (`script/mascot/preview_layers.py`). The Swift code was checked
+for syntax only. **Not yet built, tested or seen on macOS.**
+
+- Up next's empty state shows `RafuMascotYarnView` at 88 points: Rafu as a ball
+  of yarn, with the face, the antenna loop and the feet of the sprite. The strip
+  (20 points) keeps the vector artwork, because strands blur at that size. So
+  does Increase Contrast, which needs a solid outline.
+- **The app shows still layers of the model, not a live 3D scene.** SceneKit's
+  SwiftUI view is deprecated from macOS 26. RealityKit's `RealityView` has no
+  public pause, on-demand or frame-rate control (its documentation lists none,
+  checked 2026-12-26), so a live scene would break the rules in
+  [`motion-gate-and-idle-cpu.md`](motion-gate-and-idle-cpu.md).
+- Files: `Resources/Mascot/3D/` has 20 pictures, `layers.json` (their places)
+  and `moves.json` (the moves), about 120 KB together. The app reads them once,
+  on first use. When one is missing, it shows the vector artwork.
+- Moves: `script/mascot/moves.py` is the only source. Blender and the app use
+  the same table, 30 samples a second. A channel is a place, a turn or a
+  stretch of one part.
+- Schedule (`RafuMascotRoutine`): while nothing runs, breathing with a jump, a
+  roll, a duck and a shake between, then a nap; about 90 seconds in all. While
+  agents work, a walk up and down. Each act starts from the last pose.
+- Cost: plain state writes in one task, 15 a second for breathing and the nap,
+  20 for the walk, 30 for the short tricks (about 12 of the 90 seconds). One
+  `Canvas` draws at most 12 pictures. `rafuMotionAllowed` and Reduce Motion stop
+  it at the pose at rest. The state is in this view, so a write does not
+  render the panel around it.
+- Rolling: the light is in two layers. `ball` has the strands in even light and
+  turns; `shade` has the light of the room and does not. The ball travels as far
+  as its yarn unwinds. In a narrow panel `reach` makes the travel shorter.
+- Theme: strands, feet, antenna, trail, bead, blush and sparkles are neutral
+  light and shade. `RafuMascotLight.tinted` multiplies them by the colours of
+  `RafuMascotColors` once for each theme. White in a layer is 1.35 times the
+  theme colour (`RafuMascotLight.lift`, `LIFT` in the script).
+- To check on a Mac: Up next with no agents (wait 90 seconds) and with a running
+  agent; the menu bar panel, which is narrower; each theme; Reduce Motion;
+  Increase Contrast; and the CPU of the open panel during the walk.
+
 ## Companion chrome: glow border, open outline, tabs, cards (2026-11-15)
 
 Last verified: Swift 6.4.2, Xcode with macOS 27.2 SDK (26B118), Darwin 27.2.0,

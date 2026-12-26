@@ -309,9 +309,7 @@ struct CompanionUpNextSectionView: View {
             feedSessionIDs: Set(model.feedItems.map(\.sessionID)))
         if model.feedItems.isEmpty && waiting.isEmpty && approvals.isEmpty && feedback == nil {
             VStack(spacing: RafuMetrics.space2) {
-                RafuMascotView(
-                    state: RafuMascotState.resolve(agents: []), engaged: true, size: 44,
-                    claimBounce: { _ in false })
+                RafuMascotYarnView(state: model.calmMascotState)
                 Text("Nothing is waiting for you")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(ink.primary)
