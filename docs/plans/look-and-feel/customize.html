@@ -999,6 +999,7 @@ function readHash(){
  var out={};location.hash.replace(/^#/,'').split('&').forEach(function(t){var i=t.indexOf('=');if(i<0)return;var k=t.slice(0,i),v=decodeURIComponent(t.slice(i+1));
   if(k==='opt'||k==='show'||k==='zoom'){out[k]=v;return;}
   if(!(k in BOOT))return;
+  if(k==='look'&&!LOOKS.hasOwnProperty(v))return;
   if(k==='code'||(k==='term'&&v!=='same')){v=Math.max(11,Math.min(20,parseInt(v,10)||13));}
   S[k]=v;});
  return out;
@@ -1017,7 +1018,7 @@ function boot(){
 $('pane').addEventListener('click',function(e){
  var t=e.target,b,st=stageOf(t);
  if(st&&st.el.dataset.panned)return;
- if((b=t.closest('[data-look]'))){applyLook(b.dataset.look);return;}
+ if((b=t.closest('.lk[data-look]'))){applyLook(b.dataset.look);return;}
  if(t.closest('#undo')){undo();return;}
  if(t.closest('#reset')){applyLook(S.look,'<b>Reset.</b> The options are back at the '+LOOKTXT[S.look][0]+' look.');return;}
  if((b=t.closest('[data-rev]'))){var d=ROWBY[b.dataset.rev];change(d.k,d.lk?LOOKS[S.look][d.k]:DEF[d.k]);return;}
