@@ -7,5 +7,9 @@ nonisolated enum AppearanceBuiltOptions {
         .boardCards,
         .boardFocus,
         .boardUnfocusedTerminals,
+        .sidebarStyle,
+        .sidebarPinned,
+        .sidebarMark,
+        .sidebarChatAgents,
     ]
 }
