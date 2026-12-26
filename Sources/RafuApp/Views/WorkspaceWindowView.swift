@@ -151,7 +151,7 @@ struct WorkspaceWindowView: View {
         .environment(\.workbenchWidestSidebar, widestSidebar)
         .environment(sidebarPeek)
         .onChange(of: sidebarLayout.presentation == .peek && !showsWelcome, initial: true) {
-            _, isPeek in
+            [session] _, isPeek in
             sidebarPeek.update(isPeek: isPeek, edge: sidebarEdge) { [weak session] in
                 session?.isSidebarCollapsed = true
             }
