@@ -551,14 +551,14 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
             plan.decorationWhenOpen = plan.decoration
             indent(&plan, by: 41, bottom: isLast ? 13 : 2)
             inline(&plan, source, line, from: width)
-        case .fence(let language, let edge):
+        case .fence(let edge):
             plan.hideables = [Hideable(ranges: [line], owner: line)]
-            plan.decoration = .code(edge, language: language)
-            plan.decorationWhenOpen = .code(edge, language: nil)
+            plan.decoration = .code(edge, language: nil)
+            plan.decorationWhenOpen = plan.decoration
             plan.hiddenHeight = 13
             indent(&plan, by: 12, top: edge.isFirst ? 13 : 0, bottom: edge.isLast ? 13 : 2)
-        case .code(let edge):
-            plan.decoration = .code(edge, language: nil)
+        case .code(let edge, let language):
+            plan.decoration = .code(edge, language: language)
             indent(&plan, by: 12, bottom: edge.isLast ? 13 : 2)
         case .row(let row, let isLast, let columns):
             tableRow(&plan, source, line, row: row, isLast: isLast, columns: columns)

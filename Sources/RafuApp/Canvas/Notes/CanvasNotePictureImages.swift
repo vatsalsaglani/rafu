@@ -21,8 +21,8 @@ final class CanvasNotePictureImages {
     @ObservationIgnored private weak var pool: CanvasImagePool?
     @ObservationIgnored private var sample: NSImage?
 
-    /// The bytes that the pictures of one note share.
-    nonisolated static let budget = 8 * 1_024 * 1_024
+    /// The bytes that the pictures of one note share: half of the pool.
+    nonisolated static let budget = 4 * 1_024 * 1_024
 
     /// `sample` stands for each file; then no file is read.
     func use(root: URL?, pool: CanvasImagePool, sample: NSImage?) {

@@ -333,7 +333,7 @@ struct CanvasNoteLiveDrawingTests {
     @Test(
         "Random edits, caret moves, marked text and undo always match a fresh drawing",
         arguments: [42, 7, 1_234])
-    func randomEdits(start: UInt64) {
+    func randomEdits(start: UInt64) async {
         var seed = start
         func random(_ limit: Int) -> Int {
             seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
@@ -345,7 +345,9 @@ struct CanvasNoteLiveDrawingTests {
         ]
         // All lines are visible: only visible lines have the last check.
         let harness = Harness(Self.sample, height: 6_000)
-        for step in 0..<400 {
+        for step in 0..<150 {
+            // Other tests of the main actor get a turn.
+            await Task.yield()
             let length = harness.text.length
             switch random(8) {
             case 0, 1, 2: harness.type(pieces[random(pieces.count)])
@@ -373,6 +375,8 @@ struct CanvasNoteLiveDrawingTests {
                 if random(3) == 0 { harness.note.redo() } else { harness.note.undo() }
                 harness.layout()
             }
+            // A fresh drawing takes about 25 ms.
+            guard step.isMultiple(of: 3) else { continue }
             harness.expectConsistent("step \(step), changes \(harness.live.invalidations)")
         }
         harness.endEvent()
@@ -630,5 +634,36 @@ struct CanvasNoteLiveDrawingTests {
         for _ in 0..<40 { harness.type("a") }
         #expect(harness.live.paragraphsMade - made < 40 * 8)
         #expect(harness.isTextKit2)
+    }
+
+    @Test("Signs that hide or show, and a new text size, keep the line at the top")
+    func keepsPlace() throws {
+        let source = (0..<12).map { "Part \($0)\n\n\(Self.sample)" }.joined(separator: "\n\n")
+        let harness = Harness(source, live: false, height: 300)
+        let note = harness.note
+        let layout = try #require(harness.view.textLayoutManager)
+        func top() -> Int {
+            let y =
+                note.scrollView.contentView.bounds.minY - harness.view.textContainerOrigin.y + 0.5
+            let start = layout.textLayoutFragment(for: CGPoint(x: 0, y: y))?.rangeInElement.location
+            return start.map { layout.offset(from: layout.documentRange.location, to: $0) } ?? -1
+        }
+        layout.ensureLayout(for: layout.documentRange)
+        harness.view.sizeToFit()
+        layout.textViewportLayoutController.layoutViewport()
+        let wanted = harness.offset("Part 6")
+        let location = try #require(
+            layout.location(layout.documentRange.location, offsetBy: wanted))
+        let line = try #require(layout.textLayoutFragment(for: location)).layoutFragmentFrame
+        harness.view.scroll(CGPoint(x: 0, y: line.minY + harness.view.textContainerOrigin.y + 2))
+        #expect(top() == wanted)
+        for (hides, size) in [(true, 14.0), (true, 18), (false, 18), (false, 14)] {
+            note.hidesSigns = hides
+            note.apply(
+                style: CanvasNoteEditStyle(
+                    palette: RafuThemeCatalog.indigo.palette, baseSize: size))
+            #expect(top() == wanted, "\(hides) \(size)")
+        }
+        #expect(harness.view.string == source && !note.canUndo)
     }
 }

@@ -55,7 +55,11 @@ struct CustomizeLivePreviewTests {
 
     private static func walkInSandbox() async throws {
         _ = NSApplication.shared
-        let inputs = PreviewRig.inputs
+        // Edit mode of the note, with its drawn picture.
+        var live = PreviewInput(
+            theme: RafuThemeCatalog.indigo, scene: .note, target: .option(.notesLiveMarkdown))
+        live.look.values.notesLiveMarkdown = true
+        let inputs = PreviewRig.inputs + [live]
         let warm = PreviewRig()
         await warm.settle(5)
         let trace = ProcessInfo.processInfo.environment["RAFU_PREVIEW_TRACE"].map {

@@ -45,7 +45,10 @@ nonisolated struct CanvasNoteDiff: Equatable, Sendable {
         var goes = Set<Int>()
         var comes = Set<Int>()
         if oldPart.count + newPart.count <= Self.maximumLines {
-            for change in newPart.difference(from: oldPart) {
+            // A last line that only gets its line break is not a change.
+            let old = oldPart.map { $0.trimmingCharacters(in: .newlines) }
+            let new = newPart.map { $0.trimmingCharacters(in: .newlines) }
+            for change in new.difference(from: old) {
                 switch change {
                 case .remove(let offset, _, _): goes.insert(offset)
                 case .insert(let offset, _, _): comes.insert(offset)

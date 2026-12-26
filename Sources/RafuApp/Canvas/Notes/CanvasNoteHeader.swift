@@ -111,7 +111,7 @@ struct CanvasNoteHeaderLook: Equatable {
         guard !isCard else { return coverHeight }
         guard cover != nil || icon != nil else { return 0 }
         return coverHeight + Self.toolsHeight
-            + (icon == nil ? 0 : Self.iconHeight + 2 - (cover == nil ? 0 : 18))
+            + (icon == nil ? 0 : Self.iconHeight + 5 - (cover == nil ? 1 : 10))
     }
 
     static let toolsHeight: CGFloat = 24
@@ -192,7 +192,7 @@ struct CanvasNoteHeader: View {
                 .accessibilityLabel("Icon \(icon)")
                 .accessibilityHint("Changes the icon")
                 .padding(.leading, -3)
-                .padding(.top, look.cover == nil ? 0 : -18)
+                .padding(.top, look.cover == nil ? 1 : -10)
             }
         }
         .padding(.top, layout.top)

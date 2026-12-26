@@ -60,17 +60,19 @@ struct CanvasNoteReadView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                if header.space > 0 {
-                    CanvasNoteHeader(look: header, layout: layout, actions: actions.header)
-                        .frame(height: header.space, alignment: .top)
-                        .zIndex(1)
-                }
-                if rows.isEmpty {
-                    CanvasNoteEmptyView(layout: layout, start: actions.start)
-                        .contentShape(.rect)
-                        .onTapGesture(count: 2) { actions.edit(nil, nil) }
-                } else {
-                    list
+                VStack(spacing: 0) {
+                    if header.space > 0 {
+                        CanvasNoteHeader(look: header, layout: layout, actions: actions.header)
+                            .frame(height: header.space, alignment: .top)
+                            .zIndex(1)
+                    }
+                    if rows.isEmpty {
+                        CanvasNoteEmptyView(layout: layout, start: actions.start)
+                            .contentShape(.rect)
+                            .onTapGesture(count: 2) { actions.edit(nil, nil) }
+                    } else {
+                        list
+                    }
                 }
             }
             .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) {

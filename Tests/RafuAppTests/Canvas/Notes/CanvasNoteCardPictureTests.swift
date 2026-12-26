@@ -87,6 +87,8 @@ struct CanvasNoteCardPictureTests {
         try await draw(Note(), panel, "n2-panel-read", theme)
         try await draw(Note(isCard: true), card, "n2-card-read", theme)
         try await draw(Note(cover: nil, hasCovers: false), panel, "n2-panel-off", theme)
+        try await draw(
+            Note(cover: nil), CGSize(width: 440, height: 170), "n2-icon-only", theme)
         for cover in CanvasNoteCover.allCases {
             try await draw(
                 Note(cover: cover), CGSize(width: 440, height: 170), "n2-cover-\(cover.rawValue)",
@@ -96,7 +98,8 @@ struct CanvasNoteCardPictureTests {
                 "n2-cover-card-\(cover.rawValue)", theme)
         }
         for width in CanvasNotePicture.Width.allCases {
-            var picture = CanvasNotePicture(caption: "One held message", path: "a.png")
+            var picture = CanvasNotePicture(
+                caption: "The link between two terminals", path: "a.png")
             picture.width = width
             let source = "\(picture.markdown)\n\nText\n"
             try await draw(

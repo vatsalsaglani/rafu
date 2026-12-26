@@ -3,7 +3,7 @@ import AppKit
 /// Counts live image leases, including overlapping presentations during moves.
 /// There is no unbounded thumbnail cache behind offscreen cards.
 final class CanvasImagePool {
-    static let byteLimit = 16 * 1_024 * 1_024
+    static let byteLimit = 8 * 1_024 * 1_024
     private(set) var reservedBytes = 0
 
     func load(path: String, root: URL, pixels: Int) async throws -> Lease {

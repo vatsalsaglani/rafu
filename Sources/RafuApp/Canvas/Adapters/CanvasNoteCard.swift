@@ -96,37 +96,9 @@ private struct CanvasNoteSurface: View {
                 CanvasNoteAgentBanner(
                     proposal: proposal, diff: diff, changes: buffer.agentChanges
                 )
-                .padding(.trailing, showsInlineChrome ? 30 : 0)
             }
-            if model.isEditing, showsInlineChrome, !showsBarOnSelection {
-                CanvasNoteFormatBar(
-                    model: model, availableWidth: card.rect.width, showsEditingLabel: true)
-                Divider()
-            }
-            ZStack {
-                if showsEditor {
-                    CanvasNoteEditor(
-                        card: card, board: board, session: session,
-                        presentationID: presentationID,
-                        isCurrentPresentation: isCurrentPresentation, layout: layout,
-                        header: header, headerActions: headerActions
-                    )
-                    .overlay(alignment: .top) {
-                        if model.isEmpty {
-                            CanvasNoteEmptyView(layout: layout, start: start)
-                                .padding(.top, header.space)
-                        }
-                    }
-                    .transition(.opacity)
-                } else {
-                    readContent
-                        .rafuDeckFill(theme.palette.editorBackground, .underlay)
-                        .transition(.opacity)
-                }
-            }
-            .animation(reduceMotion ? nil : RafuMotion.noteModeSwap, value: model.mode)
+            note.overlay(alignment: .topTrailing) { corner }
         }
-        .overlay(alignment: .topTrailing) { corner }
         .onHover { isHovering = $0 }
         .overlay {
             if showsInlineChrome, isActive {
@@ -160,6 +132,38 @@ private struct CanvasNoteSurface: View {
         }
         .onChange(of: scale) { _, newScale in
             if model.isEditing, !CanvasNoteZoom.canEdit(atScale: newScale) { model.endEditing() }
+        }
+    }
+
+    private var note: some View {
+        VStack(spacing: 0) {
+            if model.isEditing, showsInlineChrome, !showsBarOnSelection {
+                CanvasNoteFormatBar(
+                    model: model, availableWidth: card.rect.width, showsEditingLabel: true)
+                Divider()
+            }
+            ZStack {
+                if showsEditor {
+                    CanvasNoteEditor(
+                        card: card, board: board, session: session,
+                        presentationID: presentationID,
+                        isCurrentPresentation: isCurrentPresentation, layout: layout,
+                        header: header, headerActions: headerActions
+                    )
+                    .overlay(alignment: .top) {
+                        if model.isEmpty {
+                            CanvasNoteEmptyView(layout: layout, start: start)
+                                .padding(.top, header.space)
+                        }
+                    }
+                    .transition(.opacity)
+                } else {
+                    readContent
+                        .rafuDeckFill(theme.palette.editorBackground, .underlay)
+                        .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : RafuMotion.noteModeSwap, value: model.mode)
         }
     }
 
@@ -409,7 +413,11 @@ private struct CanvasNoteSurface: View {
     private func refreshRows() {
         rows = CanvasNoteRow.rows(
             in: buffer.markdown, layout: layout,
-            baseURL: CanvasNoteLink.baseURL(for: session.rootURL),
+            // The sample picture stands for a file of any workspace.
+            baseURL: CanvasNoteLink.baseURL(
+                for: session.rootURL
+                    ?? (samplePicture == nil
+                        ? nil : URL(filePath: "/", directoryHint: .isDirectory))),
             showsIcon: hasCovers && showsInlineChrome)
         buffer.pictures.count =
             rows?.count { if case .picture = $0.face { true } else { false } } ?? 1

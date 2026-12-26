@@ -701,7 +701,10 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         layout.ensureLayout(for: layout.documentRange)
         guard let frame = layout.textLayoutFragment(for: top.start)?.layoutFragmentFrame
         else { return }
+        // `sizeToFit` takes an estimated height, which can be too small for
+        // the place. The viewport layout takes the height of the lines.
         textView.sizeToFit()
+        layout.textViewportLayoutController.layoutViewport()
         let clip = scrollView.contentView
         let y = frame.minY + top.hiddenPart * frame.height + textView.textContainerOrigin.y
         let last = max(0, textView.frame.height - clip.bounds.height)
@@ -712,12 +715,20 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     // MARK: Styling
 
     func apply(style newStyle: CanvasNoteEditStyle) {
-        defer { draw(newStyle) }
+        // A new text size, and signs that hide or show, keep the paragraph at
+        // the top. The selection and the undo steps stay, because only
+        // attributes change.
+        let isSameHeight =
+            style.map(\.baseSize) == newStyle.baseSize
+            && (live?.hidesSigns ?? hidesSigns) == hidesSigns
+        let top = isSameHeight ? nil : topParagraph()
+        restyle(newStyle)
+        draw(newStyle)
+        if let top { scroll(to: top) }
+    }
+
+    private func restyle(_ newStyle: CanvasNoteEditStyle) {
         guard newStyle != style else { return }
-        // A new text size keeps the paragraph at the top. The selection and
-        // the undo steps stay, because only attributes change.
-        let top = style.map(\.baseSize) == newStyle.baseSize ? nil : topParagraph()
-        defer { if let top { scroll(to: top) } }
         style = newStyle
         textView.noteLayout = newStyle.layout
         textView.font = newStyle.baseFont

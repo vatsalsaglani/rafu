@@ -24,6 +24,8 @@ struct CanvasNoteAgentChangesTests {
         #expect(diff.freshLines == IndexSet([1, 3, 4]))
         #expect(CanvasNoteDiff(from: old, to: old).isEmpty)
         #expect(CanvasNoteDiff(from: "a\n", to: "a\nb\n").deed == "added 1 line")
+        #expect(CanvasNoteDiff(from: "a", to: "a\nb\n").deed == "added 1 line")
+        #expect(CanvasNoteDiff(from: "a", to: "a\nb\n").freshLines == IndexSet(integer: 1))
         #expect(CanvasNoteDiff(from: "a\nb\n", to: "a\n").deed == "removed 1 line")
     }
 

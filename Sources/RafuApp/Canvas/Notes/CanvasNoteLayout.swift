@@ -140,10 +140,24 @@ struct CanvasNoteColors {
     /// Two light themes have an information colour that is weak as text.
     var link: Color { readable(palette.info, ratio: 4.5) }
 
+    /// The accent colour below the word of a button.
+    var button: Color {
+        Self.tone(palette.accent).readable(
+            on: Self.tone(palette.onAccent), text: Self.tone(palette.textPrimary), minimum: 4.5
+        ).color
+    }
+
+    /// A coloured word on the violet ground of an agent change.
+    func agentWord(_ color: Color) -> Color {
+        let ground = NSColor(palette.editorBackground).blended(
+            withFraction: Self.agentShare, of: NSColor(palette.violet))
+        return readable(color, ratio: 4.6, on: ground.map { Color(nsColor: $0) })
+    }
+
     /// The colour, or as little of the text colour in it as `ratio` needs.
-    private func readable(_ color: Color, ratio: Double) -> Color {
+    private func readable(_ color: Color, ratio: Double, on ground: Color? = nil) -> Color {
         Self.tone(color).readable(
-            on: Self.tone(palette.editorBackground), text: Self.tone(palette.textPrimary),
+            on: Self.tone(ground ?? palette.editorBackground), text: Self.tone(palette.textPrimary),
             minimum: ratio
         ).color
     }
@@ -162,6 +176,8 @@ struct CanvasNoteColors {
 
     static let calloutShare = 0.10
     static let highlightShare = 0.26
+    /// The strongest violet below the words of an agent change.
+    static let agentShare = 0.12
 }
 
 // MARK: - Options

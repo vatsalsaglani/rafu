@@ -14,9 +14,9 @@ nonisolated final class CanvasNoteLiveFragment: NSTextLayoutFragment {
     override var renderingSurfaceBounds: CGRect {
         super.renderingSurfaceBounds.union(
             CGRect(
-                x: -layoutFragmentFrame.minX - 3, y: -1,
+                x: -layoutFragmentFrame.minX - 3, y: -7,
                 width: max(containerWidth, layoutFragmentFrame.width) + 6,
-                height: layoutFragmentFrame.height + 2))
+                height: layoutFragmentFrame.height + 8))
     }
 
     /// The icon of a callout, in the space at the left of its first line.
@@ -68,7 +68,7 @@ nonisolated final class CanvasNoteLiveFragment: NSTextLayoutFragment {
                             ofSize: style.layout.body * 0.75, weight: .regular),
                         .foregroundColor: style.muted,
                     ])
-                label.draw(at: CGPoint(x: area.maxX - label.size().width - 9, y: area.minY + 7))
+                label.draw(at: CGPoint(x: area.maxX - label.size().width - 9, y: area.minY - 5))
             }
         case .separator(let columns, let isLast):
             table(area, columns, isHeader: false, isLast: isLast, hasCells: false)

@@ -244,7 +244,7 @@ struct CanvasNotePictureTools: View {
             RoundedRectangle(cornerRadius: 3)
                 .fill(theme.palette.accent)
                 .stroke(theme.palette.editorBackground, lineWidth: 1.5)
-                .frame(width: 4, height: proxy.size.height * 0.4)
+                .frame(width: 5.5, height: proxy.size.height * 0.4 + 1.5)
                 .frame(width: 10)
                 .contentShape(.rect)
                 .pointerStyle(.frameResize(position: .trailing))

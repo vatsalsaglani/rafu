@@ -53,8 +53,8 @@ struct CanvasNoteHeaderTests {
         #expect(CanvasNoteHeaderLook().space == 0)
         #expect(CanvasNoteHeaderLook(cover: .thread, isCard: true).space == 5)
         #expect(CanvasNoteHeaderLook(cover: .thread).space == 84)
-        #expect(CanvasNoteHeaderLook(cover: .thread, icon: "🧵").space == 98)
-        #expect(CanvasNoteHeaderLook(icon: "🧵").space == 56)
+        #expect(CanvasNoteHeaderLook(cover: .thread, icon: "🧵").space == 109)
+        #expect(CanvasNoteHeaderLook(icon: "🧵").space == 58)
     }
 
     @Test("The cover is saved with the card; older and newer files open")

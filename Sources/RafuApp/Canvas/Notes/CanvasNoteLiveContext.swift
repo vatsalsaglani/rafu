@@ -18,8 +18,8 @@ nonisolated struct CanvasNoteLiveContext: Equatable, Sendable {
         /// `> [!NOTE]`, and the lines below it.
         case label(CanvasNoteCallout, isLast: Bool)
         case callout(CanvasNoteCallout, isFirst: Bool, isLast: Bool)
-        case fence(language: String?, Edge)
-        case code(Edge)
+        case fence(Edge)
+        case code(Edge, language: String?)
         case row(Int, isLast: Bool, columns: [CGFloat])
         case separator(isLast: Bool, columns: [CGFloat])
         case rule
@@ -75,12 +75,15 @@ nonisolated struct CanvasNoteLiveContext: Equatable, Sendable {
             case .code(let isClosed):
                 let words = string(first).trimmingCharacters(in: .whitespaces)
                     .drop { $0 == "`" || $0 == "~" }.split(separator: " ")
+                let language = words.first.map(String.init) ?? "text"
                 for line in first...last {
                     let edge = Edge(isFirst: line == first, isLast: line == last)
                     kinds[line] =
                         line == first
-                        ? .fence(language: words.first.map(String.init) ?? "text", edge)
-                        : line == last && isClosed ? .fence(language: nil, edge) : .code(edge)
+                        ? .fence(edge)
+                        : line == last && isClosed
+                            ? .fence(edge)
+                            : .code(edge, language: line == first + 1 ? language : nil)
                 }
             case .rule: if first == last { kinds[first] = .rule }
             case .paragraph:

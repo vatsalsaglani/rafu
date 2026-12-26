@@ -26,13 +26,14 @@ private struct CanvasNoteWordButton: View {
 
     var body: some View {
         let palette = theme.palette
+        let colors = CanvasNoteColors(palette: palette)
         Button(action: action) {
             Text(title)
                 .font(.rafu(11.5, weight: .semibold))
-                .foregroundStyle(isMain ? palette.onAccent : palette.accent)
+                .foregroundStyle(isMain ? palette.onAccent : colors.agentWord(palette.accent))
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(
-                    isMain ? palette.accent : (isHovering ? palette.hover : .clear),
+                    isMain ? colors.button : (isHovering ? palette.hover : .clear),
                     in: .rect(cornerRadius: 6)
                 )
                 .contentShape(.rect)
@@ -75,7 +76,7 @@ struct CanvasNoteAgentChip: View {
         .padding(.leading, 7).padding(.trailing, 4).padding(.vertical, 2)
         .background {
             Capsule().fill(palette.editorBackground)
-            Capsule().fill(palette.violet.opacity(0.12))
+            Capsule().fill(palette.violet.opacity(CanvasNoteColors.agentShare))
         }
         .overlay {
             Capsule().strokeBorder(
@@ -106,7 +107,9 @@ struct CanvasNoteAgentBanner: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 7) {
                     CanvasNoteAgentMark(agent: proposal.agent, size: 13)
-                    message.frame(minWidth: 150, maxWidth: .infinity, alignment: .leading)
+                    message.frame(
+                        minWidth: 150, idealWidth: 150, maxWidth: .infinity,
+                        alignment: .leading)
                     buttons(name)
                 }
                 VStack(alignment: .leading, spacing: 5) {
@@ -176,6 +179,9 @@ struct CanvasNoteDiffView: View {
     private static let maximumLines = 400
 
     var body: some View {
+        let colors = CanvasNoteColors(palette: theme.palette)
+        let added = colors.agentWord(theme.palette.success)
+        let removed = colors.agentWord(theme.palette.error)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(
@@ -183,9 +189,10 @@ struct CanvasNoteDiffView: View {
                 ) { _, line in
                     Text((line.isAdded ? "+ " : "- ") + line.text)
                         .foregroundStyle(
-                            line.isAdded ? theme.palette.success : theme.palette.error
+                            line.isAdded ? added : removed
                         )
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 1.5)
                         .accessibilityLabel((line.isAdded ? "New: " : "Old: ") + line.text)
                 }
                 if diff.lines.count > Self.maximumLines {
