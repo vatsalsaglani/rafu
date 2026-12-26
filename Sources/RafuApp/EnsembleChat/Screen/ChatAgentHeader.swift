@@ -9,6 +9,7 @@ struct ChatAgentHeader: View {
     var speed: CodexSpeed?
     let usage: String?
     let usageHelp: String?
+    let workingSubagents: Int
     let panel: ChatPanelSelection
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -33,6 +34,7 @@ struct ChatAgentHeader: View {
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                     ChatAgentState(agent: agent)
+                    if workingSubagents > 0 { ChatSubagentCountTag(count: workingSubagents) }
                 }
                 subtitle
                     .font(.system(size: 12))
@@ -72,6 +74,18 @@ struct ChatAgentHeader: View {
         } else {
             Text(ChatAgentText.subtitle(agent, settings: settings))
         }
+    }
+}
+
+private struct ChatSubagentCountTag: View {
+    let count: Int
+
+    var body: some View {
+        let words = ChatAgentText.workingSubagents(count)
+        ChatTag(text: "\(count)", symbol: "person.2")
+            .help(words)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(words)
     }
 }
 

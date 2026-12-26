@@ -13,6 +13,13 @@ import Foundation
 /// - `PLANNER_RESPONSE` has the slug of the model in `model`. The effort is a part
 ///   of the slug (`gemini-4-neon-medium`), so it has no value of its own.
 ///
+/// Subagents (checked on 2026-12-26 with `agy` 1.6.x):
+/// - One `invoke_subagent` call for each, with `Role`, `TypeName` and `Prompt`.
+/// - Its result says only that it started, with its `conversationId`.
+/// - The end is a `SYSTEM_MESSAGE` with `[Message] timestamp=… sender=<that id>
+///   priority=… content=<the report>`. A `sender` such as `<id>/task-7` is a
+///   background command.
+///
 /// The calls have no id. A result belongs to the oldest open call of the last
 /// model step, so the reader makes an id from the step.
 struct AntigravityChatReader: ChatLineReader {
@@ -22,9 +29,11 @@ struct AntigravityChatReader: ChatLineReader {
         /// Its result shows only when there is something to say.
         let isQuiet: Bool
         let receivesMessages: Bool
+        var isSubagent = false
     }
 
     private var openCalls: [OpenCall] = []
+    private var subagents = ChatSubagentCalls()
     private var lastUsage: ChatUsage?
     private var lastSettings: ChatAgentSettings?
 
@@ -58,6 +67,8 @@ struct AntigravityChatReader: ChatLineReader {
             }
         case "GENERIC":
             readResult(entry, at: timestamp, into: &events)
+        case "SYSTEM_MESSAGE":
+            readMessage(entry["content"], at: timestamp, into: &events)
         default:
             return
         }
@@ -92,6 +103,18 @@ struct AntigravityChatReader: ChatLineReader {
         let step = ChatReaderText.step(
             callID: "\(events.line)-\(openCalls.count)", toolName: name,
             summary: AntigravityHistoryParser.toolInputPreview(input), input: input)
+        if name == "invoke_subagent", let callID = step.callID,
+            let role = ChatReaderText.label(arguments?["Role"])
+        {
+            let subagent = ChatSubagent(
+                callID: callID, name: role, type: ChatReaderText.label(arguments?["TypeName"]),
+                state: .working, isBackground: true)
+            subagents.open(subagent, at: timestamp)
+            openCalls.append(
+                OpenCall(step: step, isQuiet: true, receivesMessages: false, isSubagent: true))
+            events.append(.subagent(subagent), at: timestamp)
+            return
+        }
         openCalls.append(
             OpenCall(
                 step: step, isQuiet: tasks != nil || receivesMessages,
@@ -116,12 +139,56 @@ struct AntigravityChatReader: ChatLineReader {
         }
         let error = AgentHistoryJSON.nonEmptyString(entry["error"])
         let isError = AgentHistoryJSON.string(entry["status"]) == "ERROR" || error != nil
+        if let call, call.isSubagent {
+            let report = subagents.update(call.step.callID) { it, _ in
+                it.agentID = Self.conversationID(in: output)
+                // Not seen for this tool: the general mark of a failed call.
+                if isError {
+                    it.state = .failed
+                    it.result = ChatReaderText.result(error ?? output)
+                }
+            }
+            if let report { events.append(.subagent(report), at: timestamp) }
+            return
+        }
         if call?.isQuiet == true, !isError { return }
         if let error { output = output.isEmpty ? error : output + "\n\n" + error }
         let step = ChatReaderText.step(
             call?.step ?? ChatStep(callID: nil, toolName: "tool", summary: ""), output: output,
             isError: isError)
         events.append(.step(step), at: timestamp)
+    }
+
+    private static func conversationID(in text: String) -> String? {
+        guard let match = text.firstMatch(of: /"conversationId"\s*:\s*"([0-9A-Fa-f-]{36})"/),
+            UUID(uuidString: String(match.1)) != nil
+        else { return nil }
+        return String(match.1)
+    }
+
+    private mutating func readMessage(
+        _ content: Any?, at timestamp: Date?, into events: inout ChatLineEvents
+    ) {
+        guard let content = AgentHistoryJSON.string(content),
+            let start = content.range(of: "<SYSTEM_MESSAGE>\n[Message] "),
+            let end = content.range(
+                of: "\n</SYSTEM_MESSAGE>", options: .backwards,
+                range: start.upperBound..<content.endIndex),
+            let body = content.range(
+                of: " content=", range: start.upperBound..<end.lowerBound)
+        else { return }
+        let fields = content[start.upperBound..<body.lowerBound].split(separator: " ")
+        func field(_ name: String) -> String? {
+            fields.first { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) }
+        }
+        // The line is written when the parent reads the message, so it is late.
+        let sent = AgentHistoryJSON.date(field("timestamp")) ?? timestamp
+        let report = subagents.update(subagents.callID(agentID: field("sender"))) { it, call in
+            it.state = .done
+            it.durationMs = call.durationMs(to: sent)
+            it.result = ChatReaderText.result(String(content[body.upperBound..<end.lowerBound]))
+        }
+        if let report { events.append(.subagent(report), at: timestamp) }
     }
 
     private func withoutTimes(_ content: String) -> String {

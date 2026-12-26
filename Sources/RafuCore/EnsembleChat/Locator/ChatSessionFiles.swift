@@ -18,11 +18,11 @@ struct ChatSessionFiles: Sendable {
         let files: [URL]
         switch program {
         case .claudeCode:
-            files = folders(in: locations.claudeProjectsDirectory).map {
+            files = Self.folders(in: locations.claudeProjectsDirectory).map {
                 $0.appending(path: "\(sessionID).jsonl", directoryHint: .notDirectory)
             }
         case .codex:
-            files = codexFiles(sessionID)
+            files = Self.codexFiles(sessionID, in: locations.codexSessionsDirectory)
         case .antigravity:
             guard let brain = locations.antigravityBrainDirectory else { return .unknown }
             files = [
@@ -31,7 +31,7 @@ struct ChatSessionFiles: Sendable {
             ]
         case .grokBuild:
             guard let projects = locations.grokProjectsDirectory else { return .unknown }
-            files = folders(in: projects).map {
+            files = Self.folders(in: projects).map {
                 $0.appending(
                     path: "agent-transcripts/\(sessionID)/\(sessionID).jsonl",
                     directoryHint: .notDirectory)
@@ -48,9 +48,9 @@ struct ChatSessionFiles: Sendable {
     }
 
     /// `sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`.
-    private func codexFiles(_ sessionID: String) -> [URL] {
+    static func codexFiles(_ sessionID: String, in sessions: URL) -> [URL] {
         let ending = "-\(sessionID).jsonl".lowercased()
-        return folders(in: locations.codexSessionsDirectory)
+        return folders(in: sessions)
             .flatMap(folders(in:))
             .flatMap(folders(in:))
             .flatMap { day in
@@ -60,13 +60,13 @@ struct ChatSessionFiles: Sendable {
             }
     }
 
-    private func names(in folder: URL) -> [String] {
+    private static func names(in folder: URL) -> [String] {
         (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)))
             ?? []
     }
 
     /// The real folders, not the symbolic links, in `folder`.
-    private func folders(in folder: URL) -> [URL] {
+    private static func folders(in folder: URL) -> [URL] {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
         let entries = try? FileManager.default.contentsOfDirectory(
             at: folder, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])

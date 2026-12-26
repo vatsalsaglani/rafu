@@ -25,6 +25,8 @@ struct ChatFeedParts {
     }
     /// The same facts, one time.
     var lastGrokFacts: @Sendable (String) async -> GrokSessionFacts? = { _ in nil }
+    /// The file of a subagent. Nil when it is not there.
+    var subagentSource: ChatSubagentSteps.Source = { await ChatSubagentFile.source(for: $0) }
     var now: @MainActor () -> Date = { Date() }
     var retryDelay: @Sendable (Int) -> Duration = { .seconds(min(2 << min($0, 4), 30)) }
     var saveInterval: Duration = .seconds(1)
@@ -43,7 +45,11 @@ final class ChatFeedCoordinator {
     /// The most sessions that the last conversation of a stopped agent shows.
     nonisolated static let historyChainLimit = 3
 
+    /// How many working subagents of the open conversation show their last step.
+    nonisolated static let workingSubagentLimit = 3
+
     let model: ChatConversationModel
+    private let subagents: ChatSubagentSteps
     private let board: CanvasID
     private let card: CanvasCardID
     private let parts: ChatFeedParts
@@ -88,6 +94,10 @@ final class ChatFeedCoordinator {
         self.card = card
         self.parts = parts
         model = ChatConversationModel(limits: limits, now: parts.now)
+        subagents = ChatSubagentSteps(source: parts.subagentSource, retryDelay: parts.retryDelay)
+        model.subagentSteps = subagents
+        model.onSubagentsChange = { [weak self] in self?.updateSubagents() }
+        subagents.onEnd = { [weak self] in self?.model.finishSubagent($0) }
         model.onReadStateChange = { [weak self] in
             self?.hasMarkChanged = true
             self?.scheduleSave()
@@ -98,6 +108,7 @@ final class ChatFeedCoordinator {
     func update(_ signal: ChatTerminalSignal?) {
         guard !isStopped, signal != self.signal else { return }
         self.signal = signal
+        model.setLive(signal?.shellProcessID != nil && signal?.program != nil)
         attempt = 0
         retry?.cancel()
         guard signal?.shellProcessID != nil, signal?.program != nil else {
@@ -116,7 +127,32 @@ final class ChatFeedCoordinator {
         retry?.cancel()
         feed?.cancel()
         facts?.cancel()
+        subagents.stop()
         model.stop()
+    }
+
+    // MARK: Subagents
+
+    private func updateSubagents() {
+        guard !isStopped else { return }
+        var wanted: [ChatSubagentKey: ChatSubagentRequest] = [:]
+        for item in model.wantedSubagents(limit: Self.workingSubagentLimit) {
+            guard let parent = parent(of: item.key),
+                item.subagent.agentID != nil || item.subagent.promptDigest != nil
+            else { continue }
+            wanted[item.key] = ChatSubagentRequest(
+                parent: parent, subagent: item.subagent, rank: item.rank,
+                follows: item.subagent.state == .working)
+        }
+        subagents.update(wanted)
+    }
+
+    private func parent(of key: ChatSubagentKey) -> ChatSessionRef? {
+        if let session, session.sessionID == key.sessionID { return session }
+        return rows[key.sessionID].map {
+            ChatSessionRef(
+                program: $0.program, sessionID: $0.sessionID, fileURL: URL(filePath: $0.filePath))
+        }
     }
 
     // MARK: The session

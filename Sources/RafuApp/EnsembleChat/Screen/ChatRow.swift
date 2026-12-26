@@ -24,7 +24,7 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
         case step(ChatStep, result: ChatStepResultDisplay)
         case subagent(ChatSubagent)
         /// The header of subagents that follow each other.
-        case subagentGroup(working: Int, total: Int, isClosed: Bool)
+        case subagentGroup(ChatSubagentCounts, isClosed: Bool)
         case tasks([ChatTask], doneCount: Int)
         case peer(ChatPeerMessage)
         case separator(title: String, detail: String?)
@@ -40,6 +40,40 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
 
 extension ChatRow: ChatRedactedDescription {
     var redactedSummary: String { "ChatRow" }
+}
+
+/// How many subagents of a group have each state.
+nonisolated struct ChatSubagentCounts: Equatable, Sendable {
+    var working = 0
+    var done = 0
+    var failed = 0
+    var stopped = 0
+
+    init(_ states: [ChatSubagent.State]) {
+        for state in states {
+            switch state {
+            case .working: working += 1
+            case .done: done += 1
+            case .failed: failed += 1
+            case .stopped: stopped += 1
+            }
+        }
+    }
+
+    var total: Int { working + done + failed + stopped }
+
+    /// "2 subagents working", "1 of 3 subagents working", "3 subagents: 2 done,
+    /// 1 failed", "3 subagents done".
+    var title: String {
+        if working > 0, working < total { return "\(working) of \(total) subagents working" }
+        let parts = [
+            (working, "working"), (done, "done"), (failed, "failed"), (stopped, "stopped"),
+        ]
+        .filter { $0.0 > 0 }
+        let noun = total == 1 ? "subagent" : "subagents"
+        guard parts.count > 1 else { return "\(total) \(noun) \(parts.first?.1 ?? "")" }
+        return "\(total) \(noun): " + parts.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
+    }
 }
 
 /// What happened to a line that the session file does not have.
@@ -138,21 +172,56 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         var rows = (placed[-1] ?? []).compactMap(row(for:))
         /// The steps and the thinking that follow each other, as one group.
         var group: [ChatEvent] = []
+        /// The subagents that follow each other, with the thinking between them.
+        var subagents: [ChatEvent] = []
 
         for (index, event) in events.enumerated() {
-            if isActivity(event) {
+            if case .subagent = event.kind {
+                if subagents.isEmpty {
+                    append(&group, to: &rows, isDone: index <= lastReply)
+                } else {
+                    // Only thinking: a step ends the subagents before it.
+                    subagents += group
+                    group = []
+                }
+                subagents.append(event)
+            } else if isActivity(event) {
+                if case .step = event.kind { appendSubagents(&subagents, to: &rows) }
                 group.append(event)
             } else {
+                appendSubagents(&subagents, to: &rows)
                 append(&group, to: &rows, isDone: index <= lastReply)
                 rows.append(row(for: event, typed: typed[event.id]))
             }
             if let messages = placed[index] {
+                appendSubagents(&subagents, to: &rows)
                 append(&group, to: &rows, isDone: index < lastReply)
                 rows += messages.compactMap(row(for:))
             }
         }
+        appendSubagents(&subagents, to: &rows)
         append(&group, to: &rows, isDone: false)
         return rows
+    }
+
+    /// Two or more get a header. It stays open until the user closes it: the
+    /// agent often writes a reply while they work.
+    private func appendSubagents(_ group: inout [ChatEvent], to rows: inout [ChatRow]) {
+        defer { group = [] }
+        guard let first = group.first else { return }
+        let states = group.compactMap { event -> ChatSubagent.State? in
+            if case .subagent(let subagent) = event.kind { subagent.state } else { nil }
+        }
+        var isClosed = false
+        if states.count > 1 {
+            let id = ChatRow.ID.activity(first.id)
+            isClosed = groupChoices[id] == false
+            rows.append(
+                ChatRow(
+                    id: id, date: first.timestamp,
+                    content: .subagentGroup(ChatSubagentCounts(states), isClosed: isClosed)))
+        }
+        if !isClosed { rows += group.map { row(for: $0, isInGroup: states.count > 1) } }
     }
 
     /// The lines that Rafu typed, by their place in the session file. They tell
@@ -190,14 +259,17 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
                 }
                 continue
             }
-            if case .step(let step) = event.kind, let callID = step.callID {
+            if let callID = Self.callID(of: event.kind) {
                 let call = Call(sessionID: event.id.sessionID, callID: callID)
                 if let index = steps[call] {
                     // The same call with its result takes the place of the first.
                     let first = visible[index]
+                    var kind = event.kind
+                    if case .subagent(let new) = kind, case .subagent(let old) = first.kind {
+                        kind = .subagent(new.merged(over: old))
+                    }
                     visible[index] = ChatEvent(
-                        id: first.id, order: first.order, timestamp: first.timestamp,
-                        kind: event.kind)
+                        id: first.id, order: first.order, timestamp: first.timestamp, kind: kind)
                     continue
                 }
                 steps[call] = visible.count
@@ -205,6 +277,14 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
             visible.append(event)
         }
         return visible
+    }
+
+    private static func callID(of kind: ChatEvent.Kind) -> String? {
+        switch kind {
+        case .step(let step): step.callID
+        case .subagent(let subagent): subagent.callID
+        default: nil
+        }
     }
 
     /// Shows a thing only when the program is known to record it.
@@ -430,13 +510,19 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     }
 }
 
-/// Lines such as `::browser-complete{title="Opened a file"}` that Codex writes
-/// for its own app. The chat hides them; the stored events keep them.
+/// Text that Codex writes for its own app; the stored events keep it:
+/// - Lines such as `::browser-complete{title="Opened a file"}`. The chat hides
+///   them.
+/// - `:codex-file-citation{path="/work/a.pdf" purpose="source"}` inside a line. The
+///   chat shows the name of the file.
 nonisolated enum ChatCodexDirectives {
-    /// `text` without its directive lines. Nil when it has none. Text in a code
-    /// fence stays.
+    private static let citation = ":codex-file-citation{"
+
+    /// `text` without its directives. Nil when it has none. Text in a code fence
+    /// or between backticks stays.
     static func removed(from text: String) -> String? {
-        guard text.contains("::") else { return nil }
+        guard text.contains("::") || text.contains(citation) else { return nil }
+        var isChanged = false
         let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         var kept: [Substring] = []
         var fence: Substring?
@@ -456,10 +542,60 @@ nonisolated enum ChatCodexDirectives {
             } else if fence == nil, indent < 4, isDirective(content) {
                 continue
             }
+            if fence == nil, indent < 4, let named = namingFiles(in: line) {
+                kept.append(named[...])
+                isChanged = true
+                continue
+            }
             kept.append(line)
         }
-        guard kept.count < lines.count else { return nil }
+        guard isChanged || kept.count < lines.count else { return nil }
         return kept.joined(separator: "\n").trimmingCharacters(in: .newlines)
+    }
+
+    /// The line with the name of each cited file. Nil when it has no citation.
+    private static func namingFiles(in line: Substring) -> String? {
+        guard line.contains(citation) else { return nil }
+        var result = ""
+        var isChanged = false
+        var rest = line
+        while let next = rest.firstIndex(where: { $0 == "`" || $0 == ":" }) {
+            result += rest[..<next]
+            rest = rest[next...]
+            if rest.first == "`" {
+                // A run of backticks opens code when an equal run closes it.
+                let run = rest.prefix { $0 == "`" }
+                rest = rest.dropFirst(run.count)
+                result += run
+                if let end = closing(run.count, in: rest) {
+                    result += rest[..<end]
+                    rest = rest[end...]
+                }
+            } else if let match = rest.prefixMatch(
+                of: /:codex-file-citation\{((?:[^"}]|"[^"]*")*)\}/),
+                let path = match.1.firstMatch(of: /(?:^|\s)path="([^"]+)"/)?.1,
+                let name = path.split(separator: "/").last
+            {
+                // As code, so that no character of the name is a Markdown mark.
+                result += name.contains("`") ? String(name) : "`\(name)`"
+                rest = rest[match.range.upperBound...]
+                isChanged = true
+            } else {
+                result.append(rest.removeFirst())
+            }
+        }
+        return isChanged ? result + rest : nil
+    }
+
+    /// The end of the first run of exactly `count` backticks.
+    private static func closing(_ count: Int, in text: Substring) -> String.Index? {
+        var rest = text
+        while let start = rest.firstIndex(of: "`") {
+            let run = rest[start...].prefix { $0 == "`" }
+            if run.count == count { return run.endIndex }
+            rest = rest[run.endIndex...]
+        }
+        return nil
     }
 
     private static func isDirective(_ line: Substring) -> Bool {

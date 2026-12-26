@@ -46,18 +46,34 @@ enum ChatPasteWrapper {
 /// - An `assistant` line has the model in `message.model` and the effort in
 ///   `effort`, next to `message`.
 ///
+/// Subagents (checked on 2026-12-26 with 2.1.358):
+/// - The call is the tool `Agent`. Its result has `toolUseResult` beside
+///   `message`: `status` `async_launched` with `agentId`, or `completed` with the
+///   report and the figures when the agent waited for it.
+/// - The end is a `ClaudeTaskNotification`, in a `user` line or in a queued
+///   command. One subagent can have several.
+/// - The report often comes before it, in a line with the origin
+///   `{"kind":"peer","senderTaskId":…,"handback":true,"handbackReportText":…}`.
+///   A later message of the subagent has only `body`.
+/// - The lines of the subagent are in a file of its own, with `isSidechain`.
+///
 /// A `derived-from` line is skipped on purpose. It was seen only after a
 /// compaction, so it does not prove a `/clear`.
 struct ClaudeCodeChatReader: ChatLineReader {
+    /// The file is the file of a subagent.
+    private let isSubagent: Bool
     private var calls = ChatOpenCalls()
+    private var subagents = ChatSubagentCalls()
     private var lastUsage: ChatUsage?
     private var lastSettings: ChatAgentSettings?
     /// A boundary line that waits for its summary line, so that one compaction
     /// gives one event.
     private var openBoundary: (line: UInt64, timestamp: Date?)?
 
+    init(isSubagent: Bool = false) { self.isSubagent = isSubagent }
+
     mutating func read(_ entry: [String: Any], into events: inout ChatLineEvents) {
-        guard !AgentHistoryJSON.bool(entry["isSidechain"]) else { return }
+        guard isSubagent || !AgentHistoryJSON.bool(entry["isSidechain"]) else { return }
         let timestamp = AgentHistoryJSON.date(entry["timestamp"])
         switch AgentHistoryJSON.string(entry["type"]) {
         case "system":
@@ -77,8 +93,15 @@ struct ClaudeCodeChatReader: ChatLineReader {
             readUser(entry, content: message?["content"], at: timestamp, into: &events)
         case "attachment":
             guard let attachment = AgentHistoryJSON.dictionary(entry["attachment"]),
-                AgentHistoryJSON.string(attachment["type"]) == "queued_command",
-                AgentHistoryJSON.string(attachment["commandMode"]) == "prompt",
+                AgentHistoryJSON.string(attachment["type"]) == "queued_command"
+            else { return }
+            let mode = AgentHistoryJSON.string(attachment["commandMode"])
+            if mode == "task-notification" {
+                closeBoundary(into: &events)
+                readNotification(attachment["prompt"], at: timestamp, into: &events)
+                return
+            }
+            guard mode == "prompt",
                 // Never guess that the user typed it.
                 origin(of: attachment) != nil
             else { return }
@@ -110,6 +133,14 @@ struct ClaudeCodeChatReader: ChatLineReader {
     ) {
         let origin = origin(of: entry)
         let kind = AgentHistoryJSON.string(origin?["kind"])
+        if kind == "task-notification" {
+            readNotification(content, at: timestamp, into: &events)
+            return
+        }
+        if kind == "peer", let origin {
+            readReport(origin, at: timestamp, into: &events)
+            return
+        }
         if AgentHistoryJSON.bool(entry["isMeta"]) {
             guard kind == "channel", AgentHistoryJSON.string(origin?["server"]) == "rafu",
                 let text = AgentHistoryJSON.string(content)
@@ -131,8 +162,13 @@ struct ClaudeCodeChatReader: ChatLineReader {
             case "image":
                 hasImage = true
             case "tool_result":
+                let callID = AgentHistoryJSON.string(block["tool_use_id"])
+                if subagents.contains(callID: callID) {
+                    readLaunch(entry, block: block, at: timestamp, into: &events)
+                    continue
+                }
                 let step = calls.close(
-                    callID: AgentHistoryJSON.string(block["tool_use_id"]),
+                    callID: callID,
                     output: ClaudeCodeHistoryParser.toolResultText(block["content"]),
                     isError: AgentHistoryJSON.bool(block["is_error"]))
                 events.append(.step(step), at: timestamp)
@@ -149,6 +185,95 @@ struct ClaudeCodeChatReader: ChatLineReader {
             .userMessage(
                 text: ChatReaderText.message(texts.joined(separator: "\n\n")), attachments: []),
             at: timestamp)
+    }
+
+    // MARK: Subagents
+
+    /// Nil when the call does not have the known form. It is then a plain step.
+    private static func subagent(_ block: [String: Any]) -> ChatSubagent? {
+        guard AgentHistoryJSON.string(block["name"]) == "Agent",
+            let callID = AgentHistoryJSON.nonEmptyString(block["id"]),
+            let input = AgentHistoryJSON.dictionary(block["input"]),
+            let name = ChatReaderText.label(input["description"])
+        else { return nil }
+        let background = input["run_in_background"]
+        return ChatSubagent(
+            callID: callID, name: name, type: ChatReaderText.label(input["subagent_type"]),
+            model: ChatReaderText.label(input["model"]), state: .working,
+            // The program writes the text "true".
+            isBackground: AgentHistoryJSON.bool(background)
+                || AgentHistoryJSON.string(background) == "true")
+    }
+
+    private mutating func readLaunch(
+        _ entry: [String: Any], block: [String: Any], at timestamp: Date?,
+        into events: inout ChatLineEvents
+    ) {
+        let result = AgentHistoryJSON.dictionary(entry["toolUseResult"])
+        let status = AgentHistoryJSON.string(result?["status"])
+        // Not seen for this tool: the general mark of a failed call.
+        let isError = AgentHistoryJSON.bool(block["is_error"])
+        guard isError || status == "async_launched" || status == "completed" else { return }
+        let report = subagents.update(AgentHistoryJSON.string(block["tool_use_id"])) { it, _ in
+            it.agentID = AgentHistoryJSON.nonEmptyString(result?["agentId"])
+            it.type = ChatReaderText.label(result?["agentType"]) ?? it.type
+            it.model = ChatReaderText.label(result?["resolvedModel"]) ?? it.model
+            if isError {
+                it.state = .failed
+                it.result = ChatReaderText.result(
+                    ClaudeCodeHistoryParser.toolResultText(block["content"]))
+            } else if status == "completed" {
+                it.state = .done
+                it.durationMs = AgentHistoryJSON.int(result?["totalDurationMs"])
+                it.toolUseCount = AgentHistoryJSON.int(result?["totalToolUseCount"])
+                it.tokens = AgentHistoryJSON.int(result?["totalTokens"])
+                it.result = ChatReaderText.result(Self.reportText(result?["content"]))
+            } else {
+                it.isBackground = true
+            }
+        }
+        if let report { events.append(.subagent(report), at: timestamp) }
+    }
+
+    /// The program can add a block of its own after the report.
+    private static func reportText(_ content: Any?) -> String {
+        (AgentHistoryJSON.array(content) ?? [])
+            .compactMap { AgentHistoryJSON.string(AgentHistoryJSON.dictionary($0)?["text"]) }
+            .filter { !$0.hasPrefix("[Harness note") }
+            .joined(separator: "\n\n")
+    }
+
+    private mutating func readNotification(
+        _ content: Any?, at timestamp: Date?, into events: inout ChatLineEvents
+    ) {
+        guard let text = AgentHistoryJSON.string(content), let end = ClaudeTaskNotification(text)
+        else { return }
+        // Another background task is not known here.
+        let callID = subagents.callID(agentID: end.taskID) ?? end.toolUseID
+        let report = subagents.update(callID) {
+            it, _ in
+            it.agentID = end.taskID
+            it.state = end.state
+            it.durationMs = end.durationMs ?? it.durationMs
+            it.toolUseCount = end.toolUseCount ?? it.toolUseCount
+            it.tokens = end.tokens ?? it.tokens
+            it.result = end.result.map(ChatReaderText.result)
+        }
+        if let report { events.append(.subagent(report), at: timestamp) }
+    }
+
+    private mutating func readReport(
+        _ origin: [String: Any], at timestamp: Date?, into events: inout ChatLineEvents
+    ) {
+        let text =
+            AgentHistoryJSON.nonEmptyString(origin["handbackReportText"])
+            ?? AgentHistoryJSON.nonEmptyString(origin["body"])
+        guard let text else { return }
+        let sender = AgentHistoryJSON.string(origin["senderTaskId"])
+        let report = subagents.update(subagents.callID(agentID: sender)) { it, _ in
+            it.result = ChatReaderText.result(text)
+        }
+        if let report { events.append(.subagent(report), at: timestamp) }
     }
 
     private func typedText(_ text: String) -> [String] {
@@ -206,6 +331,11 @@ struct ClaudeCodeChatReader: ChatLineReader {
                 let text = AgentHistoryJSON.nonEmptyString(block["thinking"])
                 events.append(.thinking(text: text.map(ChatReaderText.message)), at: timestamp)
             case "tool_use", "server_tool_use":
+                if let subagent = Self.subagent(block) {
+                    subagents.open(subagent, at: timestamp)
+                    events.append(.subagent(subagent), at: timestamp)
+                    continue
+                }
                 let input = block["input"]
                 let step = ChatReaderText.step(
                     callID: AgentHistoryJSON.string(block["id"]),

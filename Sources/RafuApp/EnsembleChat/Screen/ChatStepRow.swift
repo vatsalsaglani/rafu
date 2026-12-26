@@ -165,7 +165,7 @@ private struct ChatStepDetail: View {
     }
 }
 
-private struct ChatStepText: View {
+struct ChatStepText: View {
     let text: String
     @Environment(\.rafuTheme) private var theme
 

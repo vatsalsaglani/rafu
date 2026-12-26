@@ -141,6 +141,54 @@ struct ChatRowMapperTests {
         #expect(rows([step("1")]).count == 1)
     }
 
+    private func subagent(_ callID: String, _ state: ChatSubagent.State = .done) -> ChatEvent.Kind {
+        .subagent(ChatSubagent(callID: callID, name: callID, state: state))
+    }
+
+    @Test("Subagents that follow each other have one header, and thinking does not split them")
+    func subagentGroup() {
+        let kinds = [
+            step("1"), subagent("a", .working), .thinking(text: "Hm"), subagent("b"), step("2"),
+            subagent("c"), .agentReply(text: "Done"),
+        ]
+        let open = rows(kinds)
+        #expect(open.count == 8)
+        let header = open[1]
+        #expect(
+            header.content
+                == .subagentGroup(ChatSubagentCounts([.working, .done]), isClosed: false))
+        #expect(
+            open.map(\.isInGroup) == [false, false, true, true, true, false, false, false])
+        // It closes only when the user closes it.
+        let closed = rows(kinds, choices: [header.id: false])
+        #expect(closed.count == 5)
+        #expect(
+            closed[1].content
+                == .subagentGroup(ChatSubagentCounts([.working, .done]), isClosed: true))
+    }
+
+    @Test("The reports of one subagent are one row at the place of the first")
+    func subagentReports() {
+        let shown = rows([subagent("a", .working), .agentReply(text: "Next"), subagent("a")])
+        #expect(shown.count == 2)
+        #expect(
+            shown[0].content
+                == .subagent(ChatSubagent(callID: "a", name: "a", state: .done)))
+        #expect(shown[0].subagentKey == ChatSubagentKey(sessionID: "fixture", callID: "a"))
+        #expect(shown[1].subagentKey == nil)
+    }
+
+    @Test("The title of a group has each state in words")
+    func subagentTitles() {
+        let table: [([ChatSubagent.State], String)] = [
+            ([.working, .working], "2 subagents working"),
+            ([.working, .done, .failed], "1 of 3 subagents working"),
+            ([.done, .failed, .done], "3 subagents: 2 done, 1 failed"),
+            ([.done, .done, .done], "3 subagents done"), ([.stopped], "1 subagent stopped"),
+        ]
+        for (states, title) in table { #expect(ChatSubagentCounts(states).title == title) }
+    }
+
     @Test("Only the newest task list shows")
     func newestTaskList() {
         let old = [ChatTask(title: "a", state: .pending)]
@@ -329,7 +377,7 @@ struct ChatRowMapperTests {
     func fixturesAreComplete() {
         let kinds =
             ChatFixtures.claudeKinds + ChatFixtures.codexKinds + ChatFixtures.neonKinds
-            + ChatFixtures.grokKinds
+            + ChatFixtures.grokKinds + ChatFixtures.subagentKinds
         let names = Set(
             kinds.map { kind in
                 switch kind {
@@ -348,7 +396,7 @@ struct ChatRowMapperTests {
                 case .notice: "notice"
                 }
             })
-        #expect(names.count == 10)
+        #expect(names.count == 11)
     }
 
     @Test("A row does not print the text of a message")
@@ -380,5 +428,21 @@ struct ChatRowMapperTests {
             #expect(reply(text) == shown(text))
         }
         #expect(reply("```\na\n```\n\(line)") == shown("```\na\n```"))
+
+        // A cited file shows its name; code and a citation with no path stay.
+        let cited = #":codex-file-citation{path="/work/chat test.pdf" purpose="source"}"#
+        #expect(
+            reply("The word in \(cited) is **X**.")
+                == shown("The word in `chat test.pdf` is **X**."))
+        #expect(reply("- \(cited), \(cited)") == shown("- `chat test.pdf`, `chat test.pdf`"))
+        #expect(reply("`a` 10:30 \(cited)") == shown("`a` 10:30 `chat test.pdf`"))
+        #expect(reply("A ` and \(cited)") == shown("A ` and `chat test.pdf`"))
+        for text in [
+            "`\(cited)`", "``a ` \(cited)``", "```\n\(cited)\n```", "    \(cited)",
+            #"A :codex-file-citation{purpose="source"}"#, #"A :codex-file-citation{path="/a"#,
+        ] {
+            #expect(reply(text) == shown(text))
+        }
+        #expect(reply(cited, program: .grokBuild) == shown(cited))
     }
 }
