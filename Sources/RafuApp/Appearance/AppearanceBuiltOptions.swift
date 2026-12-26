@@ -16,5 +16,8 @@ nonisolated enum AppearanceBuiltOptions {
         .sidebarMark,
         .sidebarChatAgents,
         .notesFormatBar,
+        .effortControl,
+        .funMode,
+        .effortFunControl,
     ]
 }

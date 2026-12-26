@@ -31,6 +31,7 @@ struct WorkspaceSceneRoot: View {
         .rafuMotionScope()
         .canvasCardAppearanceScope()
         .canvasNoteOptionsScope()
+        .effortControlScope()
         .preferredColorScheme(preferredColorScheme)
         .background(
             WindowAccessor { window in

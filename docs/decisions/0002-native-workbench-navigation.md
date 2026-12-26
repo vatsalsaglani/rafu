@@ -54,6 +54,37 @@ Merged as 411c450 (commit 721c8c5). Details:
 [`sidebar-panel-anatomy-and-terminal-rows.md`](../references/sidebar-panel-anatomy-and-terminal-rows.md),
 "Ensembles panel".
 
+## Amendment 2026-12-26: the strip may be a centred pill with three open states
+
+Round 1 of the look-and-feel plan built the sidebar pill. The decision text above
+does not change: the Navigator is still one quiet, icon-only activity strip with
+editor-hosted details, and there is still **one** system sidebar toggle.
+
+What the amendment adds:
+
+- The strip may be drawn as a **centred pill** (36 pt wide, 5 pt from the window
+  edge; a closed pill takes a 38 pt column, so the editor starts 46 pt from the
+  edge). The icons and their order do not change.
+- The sidebar has three open styles, chosen by `appearance.sidebar.style`:
+  **Float** (the panel lies over the editor), **Grow** (pill and panel are one
+  surface, and the editor moves aside) and **Dock** (today's behaviour, and the
+  default). Each style works on the left and the right edge.
+- A floating or grown sidebar is either a **peek** (over the editor) or
+  **pinned** (beside it). The window decides: when the pane is wider than the
+  editor's 472 pt minimum allows, it cannot pin and shows a peek instead
+  (`WorkbenchSidebarLayout.widestPinned`).
+- A **pin button** sits in the header of each panel, and only in a floating or
+  grown sidebar (`RafuSidebarPinButton`, 22 pt, "Keep Sidebar Open"). This is
+  not a second sidebar toggle: it changes where the open sidebar stands, never
+  whether it is shown, and it is disabled while the window is too narrow.
+  The one system toggle (⌘B and the titlebar button) keeps its sole ownership
+  of visibility; its tooltip now reads "Keep Sidebar Open" from a peek that can
+  pin (see the amendment of the same date in ADR 0043).
+
+The default stays Dock and pinned, so with all defaults nothing changes.
+Details: [`appearance-options.md`](../references/appearance-options.md) and
+`Sources/RafuApp/Views/WorkbenchSidebarLayout.swift`.
+
 ## Alternatives considered
 
 - Keep Files left and Git permanently right. Simple, but permanently sacrifices

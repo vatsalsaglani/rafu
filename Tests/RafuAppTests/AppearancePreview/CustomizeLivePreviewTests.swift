@@ -482,7 +482,6 @@ struct CustomizeLivePreviewTests {
             ("chat text", chat, { $0.readingTextSize = .large }),
             ("small chat text", chat, { $0.readingTextSize = .small }),
             ("note text", note, { $0.readingTextSize = .large }),
-            ("format bar", note, { $0.notesFormatBar = false }),
             ("code in a terminal", board, { $0.codeFontSize = 18 }),
             ("terminal text", board, { $0.terminalFontSize = 18 }),
             ("agents", chat, { $0.sidebarChatAgents = .topRow }),
@@ -520,6 +519,65 @@ struct CustomizeLivePreviewTests {
             }
             #expect(left <= 0.003, "\(name) leaves something: \(left)")
         }
+    }
+
+    @Test("Each effort control shows in the picture, and goes away again")
+    func effortControls() async throws {
+        // The model picker shows only while one of its rows changes.
+        let slider = PreviewInput(
+            theme: RafuThemeCatalog.indigo, scene: .ensemble, zoom: .actualSize,
+            target: .option(.effortControl))
+        let rig = PreviewRig(slider)
+        func picture(_ input: PreviewInput) async throws -> [UInt32] {
+            try await Self.stillPicture(rig, input)
+        }
+        let changes: [(String, (inout AppearanceValues) -> Void)] = [
+            ("rail", { $0.effortControl = .rail }),
+            ("ladder", { $0.effortControl = .ladder }),
+            ("gear lever", { $0.funMode = true }),
+            ("dial", { ($0.funMode, $0.effortFunControl) = (true, .dial) }),
+            ("stitches", { ($0.funMode, $0.effortFunControl) = (true, .stitches) }),
+        ]
+        let before = try await picture(slider)
+        var seen = [before]
+        for (name, change) in changes {
+            var input = slider
+            change(&input.look.values)
+            let after = try await picture(input)
+            for other in seen {
+                #expect(Self.share(other, after, over: 16) > 0.0003, "\(name)")
+            }
+            seen.append(after)
+        }
+        #expect(Self.share(before, try await picture(slider), over: 80) <= 0.003)
+    }
+
+    @Test("The format bar of a note shows in the picture, and goes with its option")
+    func noteFormatBar() async throws {
+        let note = PreviewInput(
+            theme: RafuThemeCatalog.indigo, scene: .note, zoom: .actualSize,
+            target: .option(.notesFormatBar))
+        var off = note
+        off.look.values.notesFormatBar = false
+        let rig = PreviewRig(note)
+        let before = try await Self.stillPicture(rig, note)
+        #expect(Self.share(before, try await Self.stillPicture(rig, off), over: 16) > 0.0003)
+        #expect(Self.share(before, try await Self.stillPicture(rig, note), over: 80) <= 0.003)
+    }
+
+    /// The picture when two in a row are equal: the camera is still.
+    private static func stillPicture(_ rig: PreviewRig, _ input: PreviewInput) async throws
+        -> [UInt32]
+    {
+        rig.show(input)
+        var last: [UInt32] = []
+        for _ in 0..<40 {
+            await rig.settle(4)
+            let next = try pixels(try #require(rig.draw(rig.preview)))
+            if share(last, next, over: 16) == 0 { return next }
+            last = next
+        }
+        return last
     }
 
     private static func pixels(_ bitmap: NSBitmapImageRep) throws -> [UInt32] {

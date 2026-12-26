@@ -141,8 +141,44 @@ the one visible change with all defaults.
 - **New install:** empty settings and no Application Support folder. In doubt, today's look stays. A person who installs before the first look option is built also keeps today's look.
 - **Empty board drawing:** the option gets a third value, Plain, which is today's empty board and the default. Pocket and Thread come from a look or the user's choice. Covers stay on by default, because a note with no cover does not change.
 - **For the preview lane:** add the drag of the preview, the count of cut rows, and the ring on the changed part; Edit ▸ Undo must also update the explanation line.
-- **For the text size and motion lane:** two older endless animations do not obey the motion level yet (board edges, model picker sparkle).
+- **For the text size and motion lane:** two older endless animations did not obey the motion level (board edges, model picker sparkle). Done in Round 1.
 - Pictures: `docs/plans/look-and-feel/comparisons/customize-indigo.png` and `customize-khadi.png`.
+
+## Built: Round 1 (first wave, merged on `main` 2026-12-26)
+
+Merge commits: settings and Customize page `302d07ff`, preview seams `fab3a14f`, sidebar pill `11d634c7`,
+terminal cards `410fc287`, text sizes and motion `8f56f088`, live preview `b331225b`.
+
+| Part | Options in the built list | Comparison pictures | Remaining differences |
+|---|---|---|---|
+| Settings and Customize page | — (the page itself; the built list gates each row) | `customize-indigo.png`, `customize-khadi.png` | The list started empty; a row shows only when its option is built. |
+| Preview seams | — (seams only) | — | The code size is fixed inside the theme, usage rings read `@AppStorage`, Reduce Motion and Increase Contrast come as values, the editor tab strip is not extracted. |
+| Sidebar pill | `sidebar.style`, `.pinned`, `.mark`, `.chatAgents` | `sidebar-*` (18 sheets) | Dock keeps today's rail; the prototype has a header row. The panels show their real buttons and file icons. |
+| Terminal cards | `board.cards`, `.focus`, `.unfocusedTerminals` | `board-card-*` (10 sheets), `glass-test-indigo.png` | Bent screen and Real frost are a later wave; only Flat and Glass slab are built. |
+| Text sizes and motion | `codeFontSize`, `terminalFontSize`, `readingTextSize`, `motion` | `text-*` (12 sheets) | Long code lines wrap; a terminal size change clears the selection. `interfaceTextSize` and `density` are the fourth wave, not this one. |
+| Live preview | — (the preview host and page) | `preview-*`, `customize-*` (40 sheets) | The terminal and the editor are stand-ins; the parts of Round 2 show when they are merged. Hidden from VoiceOver, takes no click and no focus, by design. |
+
+**Verification.** Serial (`./script/test.sh --no-parallel`) on `main`: 1,777 and 6,013 tests pass.
+The parallel run on `main` ran with four builds at the same time (load above 80) and reported 6 issues in
+4 suites (closed-window save order, launcher listener, remote image loader, live preview); these suites pass
+when they run without the others (56 tests). By the triage table in
+[`AGENTS.md`](../../../AGENTS.md) that is scheduler starvation under load, not a failure and not a passing
+run either. One of them, "Memory and first draw stay in the limits, and the sample goes at close", ended
+with SIGABRT in its exit-test process; the cause is not known. **Open: a parallel run on a quiet Mac.**
+
+### Hand checks for the user at the end of Round 1
+
+Nothing here is a defect report; these need an unlocked screen, a pointer, a keyboard or an input method.
+
+- **Sidebar:** click, drag and the text pointer on a peek above the editor, above a terminal and above an
+  Ensemble board; Escape while a terminal has the focus; resize in Float and in Grow on both edges;
+  two windows; the frosted window.
+- **Cards:** the resize cursor and the corner arcs; the hover icons; the direction of the glow; the model
+  text with each real agent; 12 cards while the board pans and zooms; Reduce Transparency; Increase Contrast.
+- **Text sizes:** the terminal size while an agent runs; two windows; the scroll position in a long chat and
+  in a long preview; motion Off in popovers and sheets.
+- **Preview:** drag; arrow keys; a click on a part; opening and closing Settings.
+- **Everywhere:** VoiceOver and Full Keyboard Access.
 
 ## Rule for all lanes: the app looks like the prototype
 
@@ -236,9 +272,10 @@ Automatic tests cover the pure rules for every value: the resolver (stored value
 ## Decision records, budgets, risks
 
 **Decision records.**
-- Change the record about one quiet navigator with an icon strip (ADR 0002): the strip can be a centred pill with three open states; still one sidebar toggle.
-- Change the record about the navigator edge and Zen mode (ADR 0043): peek and pinned on both edges.
-- Change the record about the frosted window base and solid cards (ADR 0038): only for Real frost. Glass slab and Bent screen stay opaque and need no change.
+- Change the record about one quiet navigator with an icon strip (ADR 0002): the strip can be a centred pill with three open states; still one sidebar toggle. **Amended 2026-12-26.**
+- Change the record about the navigator edge and Zen mode (ADR 0043): peek and pinned on both edges. **Amended 2026-12-26** (Command B pins a closed or floating sidebar).
+- Change the record about the frosted window base and solid cards (ADR 0038): only for Real frost. Glass slab and Bent screen stay opaque and need no change. **Amended 2026-12-26** (the pill and its card are opaque; Glass slab is a drawing on an opaque card; Real frost still owes the change).
+- **Written 2026-12-26:** the record about appearance options and the three looks (ADR 0068).
 - Change the record about files outside the workspace on a card (ADR 0025, its fourth amendment): only if images go to a private folder.
 - New records: the Customize page, looks and "macOS setting wins"; the type scale and density; the motion level; the board message field and board mascot; live Markdown notes and image storage; Fun mode.
 

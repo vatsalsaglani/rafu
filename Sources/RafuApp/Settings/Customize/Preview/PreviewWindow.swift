@@ -170,6 +170,7 @@ struct PreviewWindow: View {
         )
         .environment(\.canvasCardAppearance, CanvasCardAppearance(values))
         .environment(\.canvasNoteFormatBar, values.notesFormatBar)
+        .environment(\.effortControlStyle, EffortControlStyle(values))
         .environment(\.rafuDensity, values.density)
         .environment(\.canvasPresentationID, sample.presentationID)
         .environment(\.ensembleViewModes, sample.boardModes)
@@ -322,6 +323,7 @@ private struct PreviewBoard: View {
     let board: CanvasBoardState
     let showsPicker: Bool
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.effortControlStyle) private var effortStyle
 
     var body: some View {
         VStack(spacing: 0) {
@@ -347,8 +349,11 @@ private struct PreviewBoard: View {
                     }
                     .clipShape(.rect(cornerRadius: 10, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(theme.palette.borderSubtle, lineWidth: 1)
+                        // In Fun mode the picker draws its own edge.
+                        if !effortStyle.isFun {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(theme.palette.borderSubtle, lineWidth: 1)
+                        }
                     }
                     .shadow(color: .black.opacity(0.3), radius: 14, y: 6)
                     .padding(.bottom, 12)

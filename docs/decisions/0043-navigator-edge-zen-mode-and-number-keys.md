@@ -56,6 +56,27 @@ want the sidebar on the right, and a way to hide the whole navigator for focus.
    J and R). Command Shift Z (redo) and Control Command F (full screen) are deliberately not used.
 7. **VoiceOver.** Entering Zen mode posts "Zen mode on. Press ⌃⌘Z to leave." Leaving posts "Zen mode off."
 
+## Amendment 2026-12-26: Command B pins a closed or floating sidebar
+
+Round 1 of the look-and-feel plan built the sidebar pill and the three open
+styles (see the amendment of the same date in ADR 0002). The decision text above
+does not change: Command B is still the one sidebar toggle, the edge setting is
+still `workbench.sidebarEdge`, and Zen mode and the number keys are unchanged.
+
+What the amendment adds: in the **Float** and **Grow** styles, Command B and the
+title bar toggle **pin** the sidebar when it is closed or lies over the editor as
+a peek, instead of only changing its visibility. The rule
+(`WorkspaceSession.keepSidebarOpen`, set by `WorkspaceWindowView`) fires only
+when all of these hold: the style is not Dock, the sidebar is not already
+pinned, the window is wide enough to pin (the editor keeps its 472 pt minimum),
+and the window is not in Zen mode. It then sets `appearance.sidebar.pinned` to
+true and opens the sidebar. In every other case the toggle behaves exactly as
+before, and in Zen mode it still leaves Zen and shows the sidebar.
+
+Peek and pinned both work on the leading and the trailing edge. The default
+style stays Dock, so with all defaults Command B is unchanged.
+Details: [`appearance-options.md`](../references/appearance-options.md).
+
 ## Alternatives considered
 
 - **Control Command 1 to 6 instead of Command 1 to 6.** Not needed: no digit conflict exists, and plain Command digits
