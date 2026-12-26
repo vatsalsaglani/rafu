@@ -9,6 +9,13 @@ final class EnsembleChatViewState {
     let screen = ChatScreenModel()
     /// The card that the board must bring into view when it shows.
     var pendingReveal: CanvasCardID?
+
+    /// "Ask the open agent about this frame", from the side panel. A panel at
+    /// full size hides the composer, so it goes back to the side.
+    func ask(aboutFrame frame: CanvasCardID) {
+        panel.isFullSize = false
+        screen.ask(aboutFrame: frame)
+    }
 }
 
 /// One chat state for each open board. A board belongs to one window, so a

@@ -76,6 +76,25 @@ struct EnsembleTabHostTests {
         }
     }
 
+    @Test("A question about a frame shows the composer and asks for the keyboard")
+    func askAboutFrame() {
+        let state = EnsembleChatViewState()
+        #expect(state.screen.frameReference == nil)
+        let frame = CanvasCardID()
+        state.panel.item = .frame(frame)
+        state.panel.isFullSize = true
+        state.screen.draft = "Not sent yet"
+        state.ask(aboutFrame: frame)
+        #expect(state.screen.frameReference == frame)
+        #expect(state.screen.focusRequest == 1)
+        #expect(!state.panel.isFullSize)
+        #expect(state.panel.item == .frame(frame))
+        #expect(state.screen.draft == "Not sent yet")
+        // The same frame again must also move the keyboard.
+        state.ask(aboutFrame: frame)
+        #expect(state.screen.focusRequest == 2)
+    }
+
     @Test("Each open board has one chat state, and it keeps the unsent text")
     func viewStates() {
         let states = EnsembleChatViewStates()
