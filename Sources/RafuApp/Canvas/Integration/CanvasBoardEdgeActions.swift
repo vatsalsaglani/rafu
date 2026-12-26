@@ -45,9 +45,24 @@ extension CanvasBoardState {
         selectedConnectionID = id
     }
 
+    /// Every selected link: the clicked one, or the marquee's.
+    var selectedLinkIDs: Set<UUID> {
+        selectedConnection.map { [$0.id] } ?? marqueeConnectionIDs
+    }
+
+    /// Whether Delete has something to remove.
+    var hasSelectedItems: Bool { !selection.isEmpty || !marqueeConnectionIDs.isEmpty }
+
     func clearConnectionSelection() {
-        selectedConnectionID = nil
-        labelEditorConnectionID = nil
+        clearClickedConnection()
+        clearMarqueeConnections()
+    }
+
+    /// Guarded: a marquee calls this on every move, and Observation notifies
+    /// on every write.
+    func clearClickedConnection() {
+        if selectedConnectionID != nil { selectedConnectionID = nil }
+        if labelEditorConnectionID != nil { labelEditorConnectionID = nil }
     }
 
     /// Deletes the selected edge (one undo step). Returns true if there was one.

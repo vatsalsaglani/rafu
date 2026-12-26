@@ -347,14 +347,14 @@ struct CanvasEdgeLayer: View {
     /// The arrowheads and port stubs of every edge, in one canvas. Below the
     /// cards like the strokes: a card that covers a port hides its arrowhead.
     private func arrowheads(_ displays: [CanvasEdgeDisplay]) -> some View {
-        let selected = board.selectedConnection?.id
+        let selected = board.selectedLinkIDs
         let hovered = board.hoveredConnectionID
         let specs = displays.flatMap { display in
             CanvasArrowSpec.specs(
                 for: display,
                 style: CanvasEdgeStyle(
                     display: display, palette: theme.palette,
-                    isHovered: display.id == hovered || display.id == selected))
+                    isHovered: display.id == hovered || selected.contains(display.id)))
         }
         return Canvas { context, _ in
             for spec in specs { CanvasArrowDrawing.draw(spec, in: &context) }
@@ -390,7 +390,7 @@ private struct CanvasEdgeView: View {
     }
 
     private var isHovered: Bool { board.hoveredConnectionID == display.id }
-    private var isSelected: Bool { board.selectedConnection?.id == display.id }
+    private var isSelected: Bool { board.selectedLinkIDs.contains(display.id) }
     /// The two ends run one agent kind on different accounts (words, not colour).
     private var differentAccounts: Bool {
         display.isMessageLink
@@ -663,7 +663,7 @@ private struct CanvasEdgeInteraction: ViewModifier {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityAddTraits(
-                board.selectedConnection?.id == display.id ? [.isButton, .isSelected] : .isButton
+                board.selectedLinkIDs.contains(display.id) ? [.isButton, .isSelected] : .isButton
             )
             .accessibilityAction(.default, select)
             .accessibilityActions {

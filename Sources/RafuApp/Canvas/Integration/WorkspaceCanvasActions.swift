@@ -261,7 +261,7 @@ extension WorkspaceSession {
     }
 
     func requestCanvasCardRemoval(_ id: CanvasID) {
-        guard let board = canvas.boards[id], !board.selection.isEmpty else { return }
+        guard let board = canvas.boards[id], board.hasSelectedItems else { return }
         pendingCanvasRemoval = id
     }
 
@@ -299,7 +299,7 @@ extension WorkspaceSession {
     }
 
     var canCloseSelectedCanvasNodes: Bool {
-        selectedCanvas?.selection.isEmpty == false && !isTerminalGroupModalInputBlocked
+        selectedCanvas?.hasSelectedItems == true && !isTerminalGroupModalInputBlocked
     }
 
     func closeSelectedCanvasNodes() {
