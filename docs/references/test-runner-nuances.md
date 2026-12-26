@@ -24,6 +24,19 @@
    displayed a `"Python quit unexpectedly"` dialog during test runs. Joining the thread does not work because on macOS
    `close()` and `shutdown()` do not wake a thread blocked in `recv()`. Commit `471ebf40` fixed this by acquiring the
    output lock and calling `os._exit(0)`.
+4. **`swift test --skip-build` after a failed build runs the OLD test program, and says nothing** (2026-12-26,
+   macOS 27.3). The flag skips the build step, so the runner loads whatever binary is in `.build` from the last
+   build that did succeed. There is no warning and no note in the output; the run looks like a normal pass of the
+   code you just wrote. Use `--skip-build` only straight after a build that reported success in the same session.
+5. **A time-limit failure at high machine load is not a failure** (2026-12-26). Round 1 of the look-and-feel plan
+   ran the parallel gate on `main` while four builds ran at the same time (load above 80) and got 6 issues in 4
+   suites; these suites passed when they ran without the others. Triage such a failure with the table in
+   [`../../AGENTS.md`](../../AGENTS.md): re-run the single test alone first, because "alone" is the discriminator.
+   Passes alone and passes serially means scheduler starvation — note it and change nothing; it is neither a
+   failure nor a passing run. In the same Round 1 run, the test "Memory and first draw stay in the limits, and the
+   sample goes at close" ended with SIGABRT in its **exit-test** process; the cause is not known and a parallel run
+   on a quiet Mac is still owed. An exit test has a process of its own, so an abort there says nothing about the
+   parent run (see [`customize-live-preview.md`](customize-live-preview.md) for why that test uses one).
 
 ## Why it matters
 
