@@ -238,6 +238,13 @@ nonisolated enum CanvasNoteSyntax {
                 if let finish = linkEnd(text, from: index, to: end) {
                     runs.append(
                         Run(range: NSRange(location: index, length: finish - index), style: .link))
+                    // The words keep the colour of a link; the rest is a sign.
+                    if let close = text[index..<finish].firstIndex(of: 93) {
+                        runs.append(
+                            Run(
+                                range: NSRange(location: close, length: finish - close),
+                                style: .marker))
+                    }
                     index = finish
                 } else {
                     index += 1

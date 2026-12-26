@@ -54,6 +54,12 @@ final class CanvasNoteTextView: NSTextView {
                 content.documentRange.location, offsetBy: range.location)
         else { return }
         let end = NSMaxRange(range)
+        // Without the layout of the text above, a frame is only an estimate.
+        if let last = content.location(start, offsetBy: range.length),
+            let above = NSTextRange(location: content.documentRange.location, end: last)
+        {
+            layout.ensureLayout(for: above)
+        }
         let origin = textContainerOrigin
         layout.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
             let offset = content.offset(
@@ -165,7 +171,9 @@ final class CanvasNoteGrip: NSView {
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero,
-                options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+                options: [
+                    .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect,
+                ],
                 owner: self))
     }
 

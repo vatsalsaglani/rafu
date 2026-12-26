@@ -72,7 +72,7 @@ struct CanvasNoteMenuView: View {
                             Text(item.group)
                                 .font(.rafu(10.5)).kerning(0.2)
                                 .foregroundStyle(palette.textMuted)
-                                .padding(.horizontal, 8).padding(.top, 5).padding(.bottom, 2)
+                                .padding(.horizontal, 8).padding(.top, 7).padding(.bottom, 3)
                                 .accessibilityAddTraits(.isHeader)
                         }
                         row(item, index).id(index)
@@ -119,7 +119,7 @@ struct CanvasNoteMenuView: View {
             model.pick(item)
         } label: {
             HStack(spacing: 8) {
-                icon(item.icon)
+                icon(item.icon, isSelected ? palette.accent : palette.textSecondary)
                     .foregroundStyle(isSelected ? palette.accent : palette.textSecondary)
                     .frame(width: 22, height: 22)
                     .background(palette.editorBackground, in: .rect(cornerRadius: 6))
@@ -149,12 +149,14 @@ struct CanvasNoteMenuView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    @ViewBuilder private func icon(_ icon: CanvasNoteMenuItem.Icon) -> some View {
+    @ViewBuilder private func icon(_ icon: CanvasNoteMenuItem.Icon, _ tint: Color)
+        -> some View
+    {
         switch icon {
         case .drawn(let icon): CanvasNoteIconView(icon: icon)
         case .letters(let letters):
             Text(letters).font(.rafu(10, weight: .semibold, design: .serif))
-        case .agent(let cli): AgentIconView(cli: cli, size: 13)
+        case .agent(let cli): AgentIconView(cli: cli, size: 13, tint: tint)
         }
     }
 }

@@ -154,12 +154,14 @@ struct CanvasNoteEditStyle: Equatable {
         text = NSColor(palette.textPrimary)
         secondary = NSColor(palette.textSecondary)
         muted = NSColor(palette.textMuted)
-        info = NSColor(palette.info)
         chip = NSColor(palette.chipBackground)
         let colors = CanvasNoteColors(palette: palette)
+        info = NSColor(colors.link)
         highlight = NSColor(colors.highlight)
         callouts = Dictionary(
-            uniqueKeysWithValues: CanvasNoteCallout.allCases.map { ($0, NSColor(colors.callout($0))) })
+            uniqueKeysWithValues: CanvasNoteCallout.allCases.map {
+                ($0, NSColor(colors.callout($0)))
+            })
     }
 
     init(palette: RafuThemePalette, baseSize: CGFloat) {
@@ -574,13 +576,31 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         let isTitle =
             run.style == .heading(1)
             && text.substring(to: run.range.location).allSatisfy(\.isWhitespace)
-        storage.addAttributes(style.attributes(for: run.style, isTitle: isTitle), range: run.range)
+        var attributes = style.attributes(for: run.style, isTitle: isTitle)
+        if case .heading(let level) = run.style, level > 1 || !isTitle,
+            isBelowBlankLine(run.range.location, text)
+        {
+            // The blank line is space enough.
+            let font = style.layout.headingFont(level, isTitle: false)
+            attributes[.paragraphStyle] = style.paragraph(
+                font, height: style.layout.headingLineHeight(level, isTitle: false))
+        }
+        if run.style == .marker, text.character(at: run.range.location) == 35 {
+            attributes[.font] = style.layout.mono(0.86)
+        }
+        storage.addAttributes(attributes, range: run.range)
         if run.style == .listMarker {
             let width = storage.attributedSubstring(from: run.range).size().width
             storage.addAttribute(
                 .paragraphStyle, value: style.paragraph(style.baseFont, hanging: width),
                 range: run.range)
         }
+    }
+
+    private func isBelowBlankLine(_ start: Int, _ text: NSString) -> Bool {
+        guard start > 1 else { return true }
+        let above = text.lineRange(for: NSRange(location: start - 1, length: 0))
+        return text.substring(with: above).allSatisfy(\.isWhitespace)
     }
 
     // MARK: Keyboard

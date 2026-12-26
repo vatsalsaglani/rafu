@@ -54,7 +54,6 @@ struct CanvasNoteSummaryFace: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(bodySize * 0.9)
-        .rafuDeckFill(theme.palette.editorBackground, .underlay)
         .accessibilityElement(children: .combine)
     }
 }

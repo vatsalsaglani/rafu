@@ -162,6 +162,28 @@ struct CanvasNoteToolsTests {
         #expect(buffer.tools.menu?.kind == .slash)
     }
 
+    @Test("The handle finds the first line of a block, below blank lines")
+    func blockFrames() throws {
+        let buffer = editing("# Title\n\nfirst\n\nsecond", caret: 0)
+        buffer.scrollView.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
+        buffer.textView.setFrameSize(CGSize(width: 400, height: 300))
+        buffer.apply(
+            style: CanvasNoteEditStyle(
+                palette: RafuThemeCatalog.indigo.palette, layout: CanvasNoteLayout(.panel)))
+        let blocks = CanvasNoteOutline(buffer.markdown).blocks
+        let lines = try blocks.map {
+            try #require(buffer.textView.firstLine(at: $0.range.location))
+        }
+        #expect(lines[0].minX == 32)
+        #expect(lines[1].minY > lines[0].maxY + 14)
+        #expect(lines[2].minY > lines[1].maxY + 14)
+        for (block, line) in zip(blocks, lines) {
+            #expect(buffer.textView.offset(atHeight: line.midY) == block.range.location)
+            let frame = try #require(buffer.textView.frame(of: block.range))
+            #expect(abs(frame.midY - line.midY) < 1)
+        }
+    }
+
     // MARK: Undo and the limit
 
     @Test("Each command is one undo step")
@@ -322,6 +344,9 @@ struct CanvasNoteToolsTests {
                 #expect(ratio(text, fill) >= 4.5, "\(choice) \(kind)")
                 #expect(ratio(color, fill) >= 3, "\(choice) \(kind) icon")
             }
+            let link = NSColor(CanvasNoteColors(palette: palette).link)
+            #expect(ratio(link, base) >= 4.5, "\(choice) link")
+            #expect(ratio(NSColor(palette.textSecondary), base) >= 4.5, "\(choice) quote")
             let highlight = mixed(
                 NSColor(palette.accent), base, CanvasNoteColors.highlightShare)
             #expect(ratio(text, highlight) >= 4.5, "\(choice) highlight")

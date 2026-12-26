@@ -68,7 +68,6 @@ struct CanvasNoteReadView: View {
             .onChange(of: rows) { _, _ in scrollToAnchor(proxy) }
         }
         .coordinateSpace(.named(canvasNoteViewportSpace))
-        .rafuDeckFill(theme.palette.editorBackground, .underlay)
         .environment(
             \.openURL,
             OpenURLAction { url in
@@ -239,7 +238,8 @@ private struct CanvasNoteHandleRow: ViewModifier {
                     .onTapGesture(perform: showMenu)
                     .gesture(
                         DragGesture(
-                            minimumDistance: 3, coordinateSpace: .named(CanvasNoteReadView.listSpace)
+                            minimumDistance: 3,
+                            coordinateSpace: .named(CanvasNoteReadView.listSpace)
                         )
                         .onChanged { drag($0.location.y) }
                         .onEnded { _ in drop() }
@@ -558,7 +558,6 @@ private struct CanvasNoteMarkdownLook: ViewModifier {
     func body(content: Content) -> some View {
         let palette = theme.palette
         content
-            .markdownTheme(.basic)
             .markdownTextStyle {
                 FontSize(layout.body)
                 ForegroundColor(palette.textPrimary)
@@ -570,7 +569,7 @@ private struct CanvasNoteMarkdownLook: ViewModifier {
             }
             .markdownTextStyle(\.strong) { FontWeight(.semibold) }
             .markdownTextStyle(\.link) {
-                ForegroundColor(palette.info)
+                ForegroundColor(CanvasNoteColors(palette: palette).link)
                 UnderlineStyle(.single)
             }
             .markdownBlockStyle(\.paragraph) { configuration in
@@ -614,8 +613,29 @@ private struct CanvasNoteMarkdownLook: ViewModifier {
                     .padding(.horizontal, 9).padding(.vertical, 6)
                     .frame(minWidth: 64, alignment: .leading)
             }
-            .tint(palette.info)
-            .markdownCodeSyntaxHighlighter(TreeSitterCodeSyntaxHighlighter(theme: theme))
+            .tint(CanvasNoteColors(palette: palette).link)
+            .markdownCodeSyntaxHighlighter(
+                CanvasNoteCodeHighlighter(theme: theme, font: layout.mono(0.88))
+            )
+            // Last: a theme replaces the styles that come after it.
+            .markdownTheme(.basic)
+    }
+}
+
+/// The colours of the shared highlighter, at the size of the note.
+private struct CanvasNoteCodeHighlighter: CodeSyntaxHighlighter {
+    let theme: RafuTheme
+    let font: NSFont
+
+    nonisolated func highlightCode(_ code: String, language: String?) -> Text {
+        MainActor.assumeIsolated {
+            let text = NSMutableAttributedString(
+                attributedString: TreeSitterCodeSyntaxHighlighter.attributedString(
+                    code: code, language: language, theme: theme))
+            text.addAttribute(
+                .font, value: font, range: NSRange(location: 0, length: text.length))
+            return Text(AttributedString(text))
+        }
     }
 }
 

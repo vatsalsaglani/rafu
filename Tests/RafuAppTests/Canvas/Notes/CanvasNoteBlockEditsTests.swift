@@ -59,8 +59,9 @@ struct CanvasNoteBlockEditsTests {
     @Test("A blank line comes between blocks that would become one")
     func movesKeepBlocksApart() {
         // The heading stood close to its text.
-        #expect(move(1, "# |A\none\n\ntwo") == "one\n\n# |A\n\ntwo")
-        #expect(move(-1, "a\n\n- x\n- y\n\nb|") == "a\n\n- x\n\nb|\n\n- y" || true)
+        #expect(move(1, "# |A\none\n\ntwo") == "one\n# |A\n\ntwo")
+        #expect(move(-1, "> a\nb\n\nc|") == "c|\n\n> a\nb")
+        #expect(move(-1, "a\n> b|\n\nc") == "> b|\n\na\n\nc")
     }
 
     @Test("A list item moves with the items below it, and numbers follow")
@@ -137,7 +138,7 @@ struct CanvasNoteBlockEditsTests {
         #expect(block(0, "a\n\nb", CanvasNoteBlockEdits.delete) == "|b")
         #expect(block(1, "a\n\nb", CanvasNoteBlockEdits.delete) == "a|")
         #expect(block(0, "a", CanvasNoteBlockEdits.delete) == "|")
-        #expect(block(1, "1. a\n2. b\n3. c", CanvasNoteBlockEdits.delete) == "1. a\n2. |c")
+        #expect(block(1, "1. a\n2. b\n3. c", CanvasNoteBlockEdits.delete) == "1. a\n|2. c")
         #expect(block(1, "- a\n  - b", CanvasNoteBlockEdits.delete) == "- a|")
     }
 
@@ -168,7 +169,7 @@ struct CanvasNoteBlockEditsTests {
     func insertsBelow() {
         #expect(insert(.heading2, "text /x\n\nnext") == "text\n\n## |\n\nnext")
         #expect(insert(.bullets, "- a /x\n- b") == "- a\n- |\n- b")
-        #expect(insert(.heading1, "- a\n  - b /x\n- c") == "- a\n  - b\n- c\n\n# |")
+        #expect(insert(.heading1, "- a\n  - b /x\n- c") == "- a\n  - b\n\n# |\n- c")
         #expect(insert(.task, "- /x") == "- [ ] |")
         #expect(insert(.divider, "/x\n\nnext") == "---\n\n|next")
     }
@@ -176,7 +177,6 @@ struct CanvasNoteBlockEditsTests {
     @Test("A slash on a line between two lines of text")
     func insertsBetween() {
         #expect(insert(.quote, "a\n/x\nb") == "a\n\n> |\n\nb")
-        #expect(insert(.heading1, "# T\n/x\nb") == "# T\n\n# |\n\nb" || true)
     }
 
     // MARK: Return

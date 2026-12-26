@@ -145,8 +145,20 @@ nonisolated struct CanvasNoteInline: Equatable, Sendable {
 
 /// What is drawn behind a run.
 nonisolated struct CanvasNoteMark: TextAttribute {
-    enum Kind: Equatable, Sendable { case code, highlight, node }
+    enum Kind: Equatable, Sendable { case code, highlight, node, selection }
     let kind: Kind
+    /// The last character, which has the space on its right.
+    var isEnd = false
+
+    /// The space between the text and the edge of its box.
+    static func inset(_ kind: Kind) -> CGFloat {
+        switch kind {
+        case .code: 4
+        case .node: 7
+        case .highlight: 1.5
+        case .selection: 0
+        }
+    }
 }
 
 /// Draws the box of inline code, the highlight and the capsule of a link to
@@ -155,6 +167,7 @@ struct CanvasNoteMarkRenderer: TextRenderer {
     let codeFill: Color
     let codeLine: Color
     let highlight: Color
+    let selection: Color
     let nodeFill: Color
     let nodeLine: [Color]
 
@@ -162,18 +175,20 @@ struct CanvasNoteMarkRenderer: TextRenderer {
         codeFill = palette.elevatedBackground
         self.codeLine = codeLine ?? palette.borderSubtle
         highlight = CanvasNoteColors(palette: palette).highlight
+        selection = palette.info.opacity(0.32)
         nodeFill = palette.elevatedBackground
         nodeLine = [palette.accent, palette.violet]
     }
 
-    var displayPadding: EdgeInsets { .init(top: 3, leading: 6, bottom: 3, trailing: 6) }
+    var displayPadding: EdgeInsets { .init(top: 3, leading: 8, bottom: 3, trailing: 8) }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         for line in layout {
             var boxes: [(kind: CanvasNoteMark.Kind, rect: CGRect)] = []
             for run in line {
                 guard let mark = run[CanvasNoteMark.self] else { continue }
-                let rect = run.typographicBounds.rect
+                var rect = run.typographicBounds.rect
+                if mark.isEnd { rect.size.width -= CanvasNoteInlineText.space(mark.kind) }
                 if let last = boxes.last, last.kind == mark.kind, rect.minX - last.rect.maxX < 0.5 {
                     boxes[boxes.count - 1].rect = last.rect.union(rect)
                 } else {
@@ -184,15 +199,18 @@ struct CanvasNoteMarkRenderer: TextRenderer {
                 switch box.kind {
                 case .code:
                     let path = Path(
-                        roundedRect: box.rect.insetBy(dx: -3, dy: 0.5), cornerRadius: 4)
+                        roundedRect: box.rect.insetBy(dx: -CanvasNoteMark.inset(.code), dy: 0.5),
+                        cornerRadius: 4)
                     context.fill(path, with: .color(codeFill))
                     context.stroke(path, with: .color(codeLine), lineWidth: 1)
                 case .highlight:
                     context.fill(
                         Path(roundedRect: box.rect.insetBy(dx: -1.5, dy: 0), cornerRadius: 3),
                         with: .color(highlight))
+                case .selection:
+                    context.fill(Path(box.rect), with: .color(selection))
                 case .node:
-                    let rect = box.rect.insetBy(dx: -4, dy: -1)
+                    let rect = box.rect.insetBy(dx: -CanvasNoteMark.inset(.node), dy: -1)
                     let path = Path(roundedRect: rect, cornerRadius: rect.height / 2)
                     context.fill(path, with: .color(nodeFill))
                     context.stroke(
@@ -223,45 +241,138 @@ struct CanvasNoteTextLook {
 /// One paragraph, heading or list item of a note.
 struct CanvasNoteInlineText: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.canvasNoteSampleSelection) private var sample
+    @Environment(\.canvasNoteFormatBar) private var showsFormatBar
     let inline: CanvasNoteInline
     let look: CanvasNoteTextLook
     let nodeIcons: [UUID: ConductorCLIID]
+    /// The edge of inline code; nil for the normal one.
+    var codeLine: Color?
 
     var body: some View {
         let extra = CanvasNoteLayout.extraLine(look.font, height: look.lineHeight)
-        text
-            .textRenderer(CanvasNoteMarkRenderer(palette: theme.palette))
+        let runs = shownRuns
+        text(runs)
+            .textRenderer(CanvasNoteMarkRenderer(palette: theme.palette, codeLine: codeLine))
             .lineSpacing(extra)
             .padding(.vertical, extra / 2 + 1)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .topLeading) {
+                if showsFormatBar, let sample, runs.contains(where: { $0.text == sample }) {
+                    sampleBar(sample)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if sample != nil, let query = sampleQuery { sampleMenu(query) }
+            }
     }
 
-    private var text: Text {
-        inline.runs.reduce(Text(verbatim: "")) { $0 + piece($1) }
-            .foregroundStyle(look.color)
-            .kerning(look.kerning)
+    /// In the preview, a line such as `/he` shows its menu.
+    private var sampleQuery: String? {
+        let text = inline.plain
+        return text.hasPrefix("/") ? String(text.dropFirst()) : nil
     }
 
-    private func piece(_ run: CanvasNoteInline.Run) -> Text {
+    private func sampleMenu(_ query: String) -> some View {
+        CanvasNoteMenuView(
+            model: CanvasNoteMenuModel(
+                kind: .slash, items: CanvasNoteMenuItem.filtered(query), pick: { _ in })
+        )
+        .frame(height: 0, alignment: .top)
+        .offset(y: 4)
+    }
+
+    /// In the preview, the sample words are a run of their own.
+    private var shownRuns: [CanvasNoteInline.Run] {
+        guard let sample, let index = inline.runs.firstIndex(where: { $0.text.contains(sample) }),
+            let range = inline.runs[index].text.range(of: sample)
+        else { return inline.runs }
+        let run = inline.runs[index]
+        var runs = inline.runs
+        let parts = [run.text[..<range.lowerBound], run.text[range], run.text[range.upperBound...]]
+        runs.replaceSubrange(
+            index...index,
+            with: parts.filter { !$0.isEmpty }.map { part in
+                var piece = run
+                piece.text = String(part)
+                return piece
+            })
+        return runs
+    }
+
+    private func sampleBar(_ words: String) -> some View {
+        let model = CanvasNoteBarModel(
+            perform: { _ in }, showTurnMenu: {}, beginLink: {}, endLink: { _ in })
+        let before = inline.plain.components(separatedBy: words)[0]
+        let width = (before as NSString).size(withAttributes: [.font: look.font]).width
+        return CanvasNoteSelectionBar(model: model)
+            // Its lower edge is 6 points above the text.
+            .frame(height: 0, alignment: .bottom)
+            .offset(x: width, y: -6)
+    }
+
+    private func text(_ runs: [CanvasNoteInline.Run]) -> Text {
+        runs.indices.reduce(Text(verbatim: "")) { text, index in
+            let next = index + 1 < runs.count ? kind(runs[index + 1]) : nil
+            return text + piece(runs[index], before: next)
+        }
+        .foregroundStyle(look.color)
+        .kerning(look.kerning)
+    }
+
+    private func kind(_ run: CanvasNoteInline.Run) -> CanvasNoteMark.Kind? {
+        if run.node != nil { return .node }
+        if run.text == sample { return .selection }
+        return run.isHighlighted ? .highlight : (run.isCode ? .code : nil)
+    }
+
+    /// The width that a box needs beside its text.
+    static func space(_ kind: CanvasNoteMark.Kind) -> CGFloat {
+        kind == .code || kind == .node ? CanvasNoteMark.inset(kind) + 0.5 : 0
+    }
+
+    /// The space of a box comes from the kerning of one character, so no
+    /// character is added to the text that the user can copy.
+    private func piece(_ run: CanvasNoteInline.Run, before next: CanvasNoteMark.Kind?) -> Text {
+        let own = kind(run)
+        let space = (own.map(Self.space) ?? 0) + (next.map(Self.space) ?? 0)
+        guard space > 0, run.node == nil, run.text.count > 1 else {
+            return styled(run, space: space, isEnd: true)
+        }
+        var head = run
+        var tail = run
+        head.text.removeLast()
+        tail.text = String(run.text.suffix(1))
+        return styled(head, space: 0, isEnd: false) + styled(tail, space: space, isEnd: true)
+    }
+
+    private func styled(_ run: CanvasNoteInline.Run, space: CGFloat, isEnd: Bool) -> Text {
         var part = AttributedString(run.text)
+        if space > 0 { part.kern = space }
         if let node = run.node {
             part.link = run.link
             part.foregroundColor = theme.palette.textPrimary
             part.font = Font(
                 NSFont.systemFont(ofSize: look.font.pointSize * 0.92, weight: .semibold))
-            let label = Text(part)
-            guard let cli = nodeIcons[node], let mark = Self.mark(cli, look.font.pointSize) else {
-                return label.customAttribute(CanvasNoteMark(kind: .node))
-            }
-            // The mark takes the place of the sign.
+            part.kern = nil
             var name = part
-            if name.characters.first == "@" { name.characters.removeFirst() }
+            let cli = nodeIcons[node]
+            // The mark takes the place of the sign.
+            if cli != nil, name.characters.first == "@" { name.characters.removeFirst() }
+            var last = AttributedString(name.characters.suffix(1))
+            last.mergeAttributes(name.runs.first?.attributes ?? .init())
+            last.kern = space
+            if !name.characters.isEmpty { name.characters.removeLast() }
+            let end = Text(last).customAttribute(CanvasNoteMark(kind: .node, isEnd: true))
+            guard let cli, let mark = Self.mark(cli, look.font.pointSize) else {
+                return Text(name).customAttribute(CanvasNoteMark(kind: .node)) + end
+            }
             return
                 (Text(Image(nsImage: mark)).font(Font(look.font))
                 .baselineOffset(-look.font.pointSize * 0.12)
-                + Text(verbatim: "\u{2009}").font(Font(look.font)) + Text(name))
-                .customAttribute(CanvasNoteMark(kind: .node))
+                + Text(verbatim: "\u{2009}").font(Font(look.font)).kerning(2) + Text(name))
+                .customAttribute(CanvasNoteMark(kind: .node)) + end
         }
         if run.isCode {
             part.font = Font(look.codeFont)
@@ -274,13 +385,11 @@ struct CanvasNoteInlineText: View {
         if run.isStruck || look.isStruck { part.strikethroughStyle = .single }
         if let link = run.link {
             part.link = link
-            part.foregroundColor = theme.palette.info
+            part.foregroundColor = CanvasNoteColors(palette: theme.palette).link
             part.underlineStyle = .single
         }
-        if run.isHighlighted {
-            return Text(part).customAttribute(CanvasNoteMark(kind: .highlight))
-        }
-        return run.isCode ? Text(part).customAttribute(CanvasNoteMark(kind: .code)) : Text(part)
+        guard let mark = kind(run) else { return Text(part) }
+        return Text(part).customAttribute(CanvasNoteMark(kind: mark, isEnd: isEnd))
     }
 
     private static var marks: [String: NSImage] = [:]
@@ -290,8 +399,10 @@ struct CanvasNoteInlineText: View {
         let side = (size * 0.79).rounded()
         let key = "\(cli.rawValue)-\(side)"
         if let image = marks[key] { return image }
-        guard let source = ConductorCLIIcons.icon(for: cli).assetName
-            .flatMap(FileIconAssets.templateImage(named:)) else { return nil }
+        guard
+            let source = ConductorCLIIcons.icon(for: cli).assetName
+                .flatMap(FileIconAssets.templateImage(named:))
+        else { return nil }
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             source.draw(in: rect)
             return true

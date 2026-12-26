@@ -330,6 +330,7 @@ nonisolated enum PreviewText {
         - [ ] One page for the look
         - [ ] Text sizes
         """
+    static let selected = "Keep it small and lean"
     static let brief = """
         # Design brief
 
@@ -337,6 +338,8 @@ nonisolated enum PreviewText {
 
         - [x] Sidebar pill
         - [ ] Effort ladder
+
+        /he
         """
 
     static let chat: [ChatEvent.Kind] = [

@@ -522,7 +522,8 @@ private nonisolated struct Siblings {
             if index > 0 { output += gap(above: index - 1) }
             if index == place {
                 let grown = piece.text.utf16.count - pieces[index].text.utf16.count
-                let marker = pieces[index].text.utf16.count > 0 && offset > pieces[index].indent.count
+                let marker =
+                    pieces[index].text.utf16.count > 0 && offset > pieces[index].indent.count
                 caret =
                     range.location + output.utf16.count
                     + min(piece.text.utf16.count, max(0, offset + (marker ? grown : 0)))
@@ -532,7 +533,8 @@ private nonisolated struct Siblings {
         output += gaps[gaps.count - 1]
         return Self.trimmed(
             CanvasNoteFormatResult(
-                range: range, replacement: output, selection: NSRange(location: caret, length: length)),
+                range: range, replacement: output,
+                selection: NSRange(location: caret, length: length)),
             source)
     }
 
@@ -570,7 +572,8 @@ private nonisolated struct Siblings {
             let origins = run.map { pieces[$0].origin }
             if before.contains(where: { $0.map(Optional.some) == origins }) { continue }
             let old = before.filter { list in origins.contains { $0.map(list.contains) == true } }
-            let first = old.first.flatMap { original[$0.lowerBound].number }
+            let first =
+                old.first.flatMap { original[$0.lowerBound].number }
                 ?? run.lazy.compactMap { pieces[$0].number }.first ?? 1
             let isSame = old.contains { list in
                 list.count > 1 && list.allSatisfy { original[$0].number == first }

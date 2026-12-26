@@ -243,7 +243,8 @@ final class CanvasNoteTools: NSObject {
         }
         let range = outline.blocks[block].range
         let caret = textView.selectedRange()
-        let isInside = NSLocationInRange(caret.location, range) || caret.location == NSMaxRange(range)
+        let isInside =
+            NSLocationInRange(caret.location, range) || caret.location == NSMaxRange(range)
         return buffer.apply(
             CanvasNoteBlockEdits.move(
                 block, to: place, in: textView.string, outline: outline,
@@ -503,7 +504,9 @@ nonisolated enum CanvasNoteLinkEdit {
         let words = text.substring(with: selection)
         guard words.rangeOfCharacter(from: .newlines) == nil else { return nil }
         let isPath = address.hasPrefix("/") || address.hasPrefix("./") || address.hasPrefix("#")
-        if !isPath, address.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:"#, options: .regularExpression) == nil {
+        if !isPath,
+            address.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:"#, options: .regularExpression) == nil
+        {
             address = "https://" + address
         }
         for (sign, code) in [(" ", "%20"), ("(", "%28"), (")", "%29"), ("<", "%3C")] {

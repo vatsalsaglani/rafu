@@ -73,9 +73,10 @@ struct CanvasNoteSlashTests {
             id: UUID(), title: "Plan", isAgent: false, hint: "Note", icon: .drawn(.text))
         #expect(
             agent.markdown == "[@Codex](rafu://node/\(agent.id.uuidString.lowercased()))")
-        #expect(CanvasNoteMenuItem.mentions([card, agent], "").map(\.group) == [
-            "Agents", "Board items",
-        ])
+        #expect(
+            CanvasNoteMenuItem.mentions([card, agent], "").map(\.group) == [
+                "Agents", "Board items",
+            ])
         #expect(CanvasNoteMenuItem.mentions([card, agent], "pl").map(\.title) == ["Plan"])
         let inline = try #require(CanvasNoteInline(agent.markdown, baseURL: nil))
         #expect(inline.runs.map(\.node) == [agent.id])

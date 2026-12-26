@@ -482,6 +482,7 @@ struct CustomizeLivePreviewTests {
             ("chat text", chat, { $0.readingTextSize = .large }),
             ("small chat text", chat, { $0.readingTextSize = .small }),
             ("note text", note, { $0.readingTextSize = .large }),
+            ("format bar", note, { $0.notesFormatBar = false }),
             ("code in a terminal", board, { $0.codeFontSize = 18 }),
             ("terminal text", board, { $0.terminalFontSize = 18 }),
             ("agents", chat, { $0.sidebarChatAgents = .topRow }),

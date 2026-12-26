@@ -87,7 +87,8 @@ nonisolated struct CanvasNoteLayout: Equatable, Sendable {
     func font(isBold: Bool = false, isItalic: Bool = false, isSerif: Bool = false) -> NSFont {
         let weight = isBold ? Self.heavy : NSFont.Weight.regular
         let font =
-            isSerif ? Self.serif(body, weight: weight) : NSFont.systemFont(ofSize: body, weight: weight)
+            isSerif
+            ? Self.serif(body, weight: weight) : NSFont.systemFont(ofSize: body, weight: weight)
         return isItalic ? Self.italic(font) : font
     }
 
@@ -124,11 +125,30 @@ struct CanvasNoteColors {
     let palette: RafuThemePalette
 
     func callout(_ kind: CanvasNoteCallout) -> Color {
-        switch kind {
-        case .note: palette.info
-        case .tip: palette.accent
-        case .warning: palette.warning
-        }
+        let color =
+            switch kind {
+            case .note: palette.info
+            case .tip: palette.accent
+            case .warning: palette.warning
+            }
+        return readable(color, ratio: 3.4)
+    }
+
+    /// Two light themes have an information colour that is weak as text.
+    var link: Color { readable(palette.info, ratio: 4.5) }
+
+    /// The colour, or as little of the text colour in it as `ratio` needs.
+    private func readable(_ color: Color, ratio: Double) -> Color {
+        Self.tone(color).readable(
+            on: Self.tone(palette.editorBackground), text: Self.tone(palette.textPrimary),
+            minimum: ratio
+        ).color
+    }
+
+    private static func tone(_ color: Color) -> ChatTone {
+        let color = NSColor(color).usingColorSpace(.sRGB) ?? .labelColor
+        return ChatTone(
+            red: color.redComponent, green: color.greenComponent, blue: color.blueComponent)
     }
 
     func calloutFill(_ kind: CanvasNoteCallout) -> Color {
@@ -146,6 +166,9 @@ struct CanvasNoteColors {
 extension EnvironmentValues {
     /// Whether the format bar shows over a selection. The window root sets it.
     @Entry var canvasNoteFormatBar = true
+    /// Words that a note draws as selected, with the format bar over them. Only
+    /// the live preview on the Customize page sets it.
+    @Entry var canvasNoteSampleSelection: String?
 }
 
 extension View {

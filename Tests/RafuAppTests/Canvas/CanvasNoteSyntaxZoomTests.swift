@@ -36,11 +36,32 @@ struct CanvasNoteSyntaxZoomTests {
         #expect(found.contains { $0.0 == .emphasis && $0.1 == "a `*` b" })
     }
 
-    @Test("Lone markers and bullets stay plain")
+    @Test("A lone marker stays plain; a list marker has its own colour")
     func plain() {
         let source = "* item\n2 * 3 * 4"
-        let result = CanvasNoteSyntax.runs(in: source, restrictedTo: nil)
-        #expect(result.runs.isEmpty)
+        let found = pieces(source, CanvasNoteSyntax.runs(in: source, restrictedTo: nil))
+        #expect(found.map(\.0) == [.listMarker])
+        #expect(found.map(\.1) == ["* "])
+    }
+
+    @Test("Tasks, highlights, callouts, tables and rules")
+    func blocks() {
+        func styles(_ source: String) -> [CanvasNoteSyntax.Style] {
+            CanvasNoteSyntax.runs(in: source, restrictedTo: nil).runs.map(\.style)
+        }
+        #expect(styles("- [x] a") == [.listMarker, .doneTask])
+        #expect(styles("- [ ] a") == [.listMarker])
+        #expect(styles("==a==") == [.marker, .highlight, .marker])
+        #expect(styles("~~a~~") == [.marker, .strikethrough, .marker])
+        #expect(styles("a == b") == [])
+        #expect(styles("> [!TIP]\n> a") == [.calloutLabel(.tip), .marker])
+        #expect(styles("> a") == [.quote, .marker])
+        #expect(styles("| a |") == [.table])
+        #expect(styles("- - -") == [.marker])
+        // An edit in the label also covers the lines of the callout.
+        let edited = CanvasNoteSyntax.runs(
+            in: "> [!TIP]\n> a\n\nb", restrictedTo: NSRange(location: 4, length: 1))
+        #expect(edited.covered == NSRange(location: 0, length: 13))
     }
 
     @Test("Links are one run")

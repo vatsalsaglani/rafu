@@ -4,6 +4,7 @@ import SwiftUI
 /// common block. The pages spread below the pointer.
 struct CanvasNoteEmptyView: View {
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var typeScale
     @State private var isHovering = false
     let layout: CanvasNoteLayout
     /// Edit mode has its own text line above, with the caret.
@@ -52,18 +53,20 @@ struct CanvasNoteEmptyView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var hint: some View {
-        let font = RafuFont.rafu(12)
-        return (Text("Type to start, or press ")
-            + Text(" / ").font(.system(.caption, design: .monospaced).weight(.semibold))
-            .customAttribute(CanvasNoteMark(kind: .code)) + Text(" for blocks."))
-            .font(font)
-            .textRenderer(
-                CanvasNoteMarkRenderer(palette: theme.palette, codeLine: theme.palette.borderStrong)
-            )
-            .foregroundStyle(theme.palette.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel("Type to start, or press slash for blocks.")
+    private static let hintText = CanvasNoteInline(
+        "Type to start, or press `/` for blocks.", baseURL: nil)
+
+    @ViewBuilder private var hint: some View {
+        if let inline = Self.hintText {
+            let font = NSFont.systemFont(ofSize: 12 * typeScale)
+            CanvasNoteInlineText(
+                inline: inline,
+                look: CanvasNoteTextLook(
+                    font: font, boldFont: font, italicFont: font,
+                    codeFont: .monospacedSystemFont(ofSize: 11 * typeScale, weight: .semibold),
+                    lineHeight: 1.45, color: theme.palette.textSecondary),
+                nodeIcons: [:], codeLine: theme.palette.borderStrong)
+        }
     }
 }
 

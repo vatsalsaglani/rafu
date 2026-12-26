@@ -16,7 +16,7 @@ extension WorkspaceSession {
             guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
             return CanvasNoteMentionTarget(
                 id: item.id.rawValue, title: name, isAgent: program != nil,
-                hint: program != nil ? "Agent" : item.content.kindName,
+                hint: program != nil ? "agent" : item.content.kindName.lowercased(),
                 icon: program.map(CanvasNoteMenuItem.Icon.agent) ?? .drawn(.of(item.content)))
         }
     }
@@ -42,7 +42,7 @@ extension CanvasNoteIcon {
         case .web: .web
         case .frame: .frame
         case .mermaid: .diagram
-        case .note, .text: .text
+        case .text: .text
         default: .card
         }
     }

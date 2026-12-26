@@ -82,6 +82,7 @@ private struct CanvasNoteSurface: View {
                     .transition(.opacity)
                 } else {
                     readContent
+                        .rafuDeckFill(theme.palette.editorBackground, .underlay)
                         .transition(.opacity)
                 }
             }

@@ -169,6 +169,7 @@ struct PreviewWindow: View {
                 rowWidth: PreviewCamera.window.width, style: values.sidebarStyle)
         )
         .environment(\.canvasCardAppearance, CanvasCardAppearance(values))
+        .environment(\.canvasNoteFormatBar, values.notesFormatBar)
         .environment(\.rafuDensity, values.density)
         .environment(\.canvasPresentationID, sample.presentationID)
         .environment(\.ensembleViewModes, sample.boardModes)
@@ -252,10 +253,10 @@ struct PreviewWindow: View {
                 CanvasNoteCard(
                     card: note, board: sample.noteBoard, session: session,
                     presentationID: sample.presentationID, isCurrentPresentation: true,
-                    showsInlineChrome: false
+                    showsInlineChrome: true
                 )
-                .padding(.horizontal, 40)
-                .padding(.vertical, 16)
+                // The place where the format bar shows.
+                .environment(\.canvasNoteSampleSelection, PreviewText.selected)
                 .previewPart(.noteCard)
                 .rafuDeckFill(input.theme.palette.editorBackground, .deck)
             }
