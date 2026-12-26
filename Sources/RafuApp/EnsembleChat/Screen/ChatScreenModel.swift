@@ -44,6 +44,11 @@ final class ChatScreenModel {
     /// The agent that did not run, and that Rafu started for the last message.
     private(set) var startedCardID: CanvasCardID?
 
+    /// The frame that the message in the composer is about.
+    private(set) var frameReference: CanvasCardID?
+    /// Goes up when the composer must take the keyboard.
+    var focusRequest = 0
+
     /// The rows with a hidden part that the user opened.
     private(set) var openRows: Set<ChatRow.ID> = []
     /// The groups of steps that the user opened (true) or closed (false).
@@ -130,6 +135,12 @@ final class ChatScreenModel {
 
     func dismissSuggestions() {
         dismissedName = partialName
+    }
+
+    /// The user wants to write to the open agent about this frame.
+    func ask(aboutFrame frame: CanvasCardID) {
+        frameReference = frame
+        focusRequest += 1
     }
 
     // MARK: Files

@@ -55,6 +55,7 @@ struct MeetingModelRow: View {
             Text("Licence:").font(.rafu(.caption)).foregroundStyle(.secondary)
             if let url = URL(string: entry.licenseURL) {
                 Link(entry.licenseName, destination: url)
+                    .buttonStyle(.link)
                     .font(.rafu(.caption))
                     .help("Open the licence of \(entry.displayName)")
             } else {

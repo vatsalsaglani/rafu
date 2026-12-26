@@ -272,7 +272,8 @@ extension View {
     /// Larger labels in the system buttons of a form or a pane, which keep
     /// 13 pt for each inherited font. At Standard it does nothing. Do not put
     /// it on a button with `.keyboardShortcut(.defaultAction)`: that one loses
-    /// its accent. Use `RafuButtonText` there.
+    /// its accent. Use `RafuButtonText` there. A `Link` in the content needs
+    /// `.buttonStyle(.link)`, or it looks like a push button.
     func rafuSystemButtons() -> some View { modifier(RafuSystemButtons()) }
 
     /// Keeps the full height of larger text that wraps, for a form that would
@@ -300,35 +301,94 @@ struct RafuButtonText: View {
 }
 
 /// A row with its name at the left and its state and buttons at the right.
-/// Larger text that has no room on one line puts the right part below.
+/// Larger text that has no room on one line puts the right part below. The
+/// parts are the same views on one line and on two, so a menu or a sheet of the
+/// row stays open when the text size or the width changes.
 struct RafuRowOrTwoLines<Leading: View, Trailing: View>: View {
     @Environment(\.rafuTypeScale) private var scale
     @ViewBuilder let leading: Leading
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
-        if scale == 1 {
-            line
-        } else {
-            ViewThatFits(in: .horizontal) {
-                line
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: RafuMetrics.space2) { leading }
-                    HStack(spacing: RafuMetrics.space2) {
-                        Spacer(minLength: 0)
-                        trailing
-                    }
-                }
-            }
-        }
-    }
-
-    private var line: some View {
-        HStack(spacing: RafuMetrics.space2) {
+        let line = AnyLayout(HStackLayout(spacing: RafuMetrics.space2))
+        let layout = scale == 1 ? line : AnyLayout(RafuOneOrTwoLinesLayout(line: line))
+        layout {
             leading
-            Spacer(minLength: RafuMetrics.space1)
+            Spacer(minLength: RafuMetrics.space1).layoutValue(key: RafuLineBreak.self, value: true)
             trailing
         }
+    }
+}
+
+/// Marks the space between the two parts of a row.
+private nonisolated struct RafuLineBreak: LayoutValueKey {
+    static let defaultValue = false
+}
+
+/// One line when the row has its full width there, else two lines with the
+/// right part at the right of the second.
+private struct RafuOneOrTwoLinesLayout: Layout {
+    /// The layout of one line. `HStackLayout` has no public layout functions.
+    let line: AnyLayout
+    var lineSpacing: CGFloat = 2
+
+    static var layoutProperties: LayoutProperties {
+        var properties = LayoutProperties()
+        properties.stackOrientation = .horizontal
+        return properties
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let parts = parts(of: subviews, width: proposal.width) else {
+            return size(subviews, proposal)
+        }
+        let width = ProposedViewSize(width: proposal.width, height: nil)
+        let first = size(parts.leading, width)
+        let second = size(parts.trailing, width)
+        return CGSize(
+            width: max(proposal.width ?? 0, first.width, second.width),
+            height: first.height + lineSpacing + second.height)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        guard let parts = parts(of: subviews, width: proposal.width) else {
+            place(subviews, in: bounds, ProposedViewSize(bounds.size))
+            return
+        }
+        let width = ProposedViewSize(width: bounds.width, height: nil)
+        let first = size(parts.leading, width)
+        let second = size(parts.trailing, width)
+        place(parts.leading, in: CGRect(origin: bounds.origin, size: first), width)
+        let origin = CGPoint(
+            x: bounds.maxX - second.width, y: bounds.minY + first.height + lineSpacing)
+        place(parts.trailing, in: CGRect(origin: origin, size: second), width)
+        parts.space.place(at: bounds.origin, proposal: .zero)
+    }
+
+    /// Nil when the row is one line.
+    private func parts(
+        of subviews: Subviews, width: CGFloat?
+    ) -> (leading: Subviews, space: LayoutSubview, trailing: Subviews)? {
+        guard let width, size(subviews, .unspecified).width > width,
+            let space = subviews.firstIndex(where: { $0[RafuLineBreak.self] })
+        else { return nil }
+        // `subviews[(space + 1)...]` is a trap: it takes the range as a list of
+        // indices, and that list has no end.
+        return (
+            subviews[0..<space], subviews[space], subviews[(space + 1)..<subviews.endIndex]
+        )
+    }
+
+    private func size(_ subviews: Subviews, _ proposal: ProposedViewSize) -> CGSize {
+        var cache = line.makeCache(subviews: subviews)
+        return line.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+    }
+
+    private func place(_ subviews: Subviews, in bounds: CGRect, _ proposal: ProposedViewSize) {
+        var cache = line.makeCache(subviews: subviews)
+        line.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
     }
 }
 
@@ -351,11 +411,11 @@ private struct RafuListText: ViewModifier {
     }
 }
 
+/// The style is there at each size. An `if` round the content would make the
+/// content new when the size changes, and what the user typed would be lost.
 private struct RafuSystemButtons: ViewModifier {
-    @Environment(\.rafuTypeScale) private var scale
-
     func body(content: Content) -> some View {
-        if scale == 1 { content } else { content.buttonStyle(RafuLargerButtonStyle()) }
+        content.buttonStyle(RafuLargerButtonStyle())
     }
 }
 
@@ -367,10 +427,17 @@ private struct RafuLargerButtonStyle: PrimitiveButtonStyle {
     private struct StyleBody: View {
         let configuration: PrimitiveButtonStyleConfiguration
         @Environment(\.controlSize) private var controlSize
+        @Environment(\.rafuTypeScale) private var scale
 
         var body: some View {
-            Button(role: configuration.role, action: configuration.trigger) {
-                configuration.label.font(.rafu(size))
+            if scale == 1 {
+                // The system draws its button from the same configuration, so
+                // a default button keeps its accent.
+                DefaultButtonStyle().makeBody(configuration: configuration)
+            } else {
+                Button(role: configuration.role, action: configuration.trigger) {
+                    configuration.label.font(.rafu(size))
+                }
             }
         }
 
