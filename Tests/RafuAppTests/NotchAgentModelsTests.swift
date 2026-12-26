@@ -377,6 +377,89 @@ func mascotYarnMoveTable() throws {
     #expect(table.moves.count == RafuMascotMove.allCases.count)
 }
 
+@Test("Resources: the app reads each file in Mascot/3D, and no 3D model is in the bundle")
+func mascotYarnResources() throws {
+    let files = try FileManager.default.contentsOfDirectory(atPath: yarnFolder.path)
+        .filter { $0 != ".DS_Store" }
+    let used =
+        RafuMascotLayer.allCases.map { $0.rawValue + ".png" } + ["layers.json", "moves.json"]
+    #expect(Set(files) == Set(used))
+
+    // `export_models.py` writes models of many megabytes. The bundle copies
+    // the whole of `Resources`.
+    let models = ["blend", "blend1", "usdz", "usd", "usda", "usdc", "glb", "gltf", "fbx"]
+    let resources = yarnFolder.deletingLastPathComponent().deletingLastPathComponent()
+    let all = try #require(
+        FileManager.default.enumerator(at: resources, includingPropertiesForKeys: nil))
+    for case let file as URL in all {
+        #expect(!models.contains(file.pathExtension.lowercased()), "\(file.lastPathComponent)")
+    }
+}
+
+/// `python3` on the search path, or the one of the developer tools.
+private let python: URL? = {
+    let folders = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
+    return (folders.map(String.init) + ["/opt/homebrew/bin", "/usr/bin"])
+        .map { URL(fileURLWithPath: $0).appending(path: "python3") }
+        .first { FileManager.default.isExecutableFile(atPath: $0.path) }
+}()
+
+/// `moves.py` needs only the standard library: no Blender, no package.
+@Test("moves.json: script/mascot/moves.py writes the same table", .enabled(if: python != nil))
+func mascotYarnMovesMatchScript() async throws {
+    let folder = FileManager.default.temporaryDirectory
+        .appending(path: "rafu-yarn-moves-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let output = folder.appending(path: "moves.json")
+
+    let interpreter: URL = try #require(python)
+    let process = Process()
+    process.executableURL = interpreter
+    // -I and -S: only the standard library. -B: no cache file in the checkout.
+    process.arguments = [
+        "-I", "-S", "-B",
+        yarnFolder.deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "script/mascot/moves.py").path,
+        output.path,
+    ]
+    process.currentDirectoryURL = folder
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+        process.terminationHandler = { _ in done.resume() }
+        do { try process.run() } catch {
+            process.terminationHandler = nil
+            done.resume(throwing: error)
+        }
+    }
+    try #require(process.terminationStatus == 0)
+
+    let written = try JSONDecoder().decode(
+        RafuMascotMoveTable.self, from: Data(contentsOf: output))
+    let bundled = try yarnMoves()
+    #expect(written.fps == bundled.fps)
+    #expect(Set(written.moves.keys) == Set(bundled.moves.keys))
+    for (name, track) in bundled.moves {
+        let other = try #require(written.moves[name])
+        #expect(other.seconds == track.seconds && other.loops == track.loops, "\(name)")
+        #expect(Set(other.channels.keys) == Set(track.channels.keys), "\(name)")
+        for (channel, samples) in track.channels {
+            let fresh = other.channels[channel] ?? []
+            // One step of the rounding: the last digit of a sine can differ
+            // between two versions of the math library. Sizes have three
+            // digits, lengths and angles have one.
+            let known = try #require(RafuMascotPose.Channel(rawValue: channel))
+            let step = known.rest == 1 || known == .tail ? 0.001_01 : 0.100_1
+            let same =
+                fresh.count == samples.count
+                && zip(fresh, samples).allSatisfy { abs($0 - $1) < step }
+            #expect(same, "\(name) \(channel)")
+        }
+    }
+}
+
 @Test("RafuMascotMoveTable.pose: a trick ends at rest, and a loop joins its start")
 func mascotYarnMovesJoin() throws {
     let table = try yarnMoves()
