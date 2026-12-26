@@ -34,9 +34,14 @@
    [`../../AGENTS.md`](../../AGENTS.md): re-run the single test alone first, because "alone" is the discriminator.
    Passes alone and passes serially means scheduler starvation — note it and change nothing; it is neither a
    failure nor a passing run. In the same Round 1 run, the test "Memory and first draw stay in the limits, and the
-   sample goes at close" ended with SIGABRT in its **exit-test** process; the cause is not known and a parallel run
-   on a quiet Mac is still owed. An exit test has a process of its own, so an abort there says nothing about the
+   sample goes at close" ended with SIGABRT in its **exit-test** process; that was a real fault, not
+   load: a nil font from AppKit, corrected on 2026-12-27 (see
+   [`monospaced-system-font-nil.md`](monospaced-system-font-nil.md)). So a signal is never explained by load. An exit test has a process of its own, so an abort there says nothing about the
    parent run (see [`customize-live-preview.md`](customize-live-preview.md) for why that test uses one).
+6. **The launcher listener test fails now and then in a parallel run on a busy Mac.** "A stopped listener ends its
+   accept thread and the same server listens again" then reports `systemCall(name: "read", code: 35)`: the client's
+   read deadline ended before the server thread got processor time. Seen in several rounds with no change of that code
+   (last on 2026-12-27, two other builds at the same time); it passes alone and serially.
 
 ## Why it matters
 
