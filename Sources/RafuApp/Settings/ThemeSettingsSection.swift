@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension EnvironmentValues {
+    /// False in a test: the page then draws and does not read or make the
+    /// folder with the user's themes.
+    @Entry var readsThemeFolder = true
+}
+
 /// Settings > Appearance: Follow System with a light/dark theme pair, or one
 /// fixed theme; theme cards that act as radio buttons; and theme file
 /// commands as labelled buttons. The persistence rules live in
@@ -14,6 +20,7 @@ struct ThemeSettingsSection: View {
         ThemeAppearancePreference.defaultDarkIdentifier
     @AppStorage("themeRevision") private var themeRevision = 0
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.readsThemeFolder) private var readsThemeFolder
     @State private var userThemes: [UserThemeDescriptor] = []
     @State private var customOptions: [ThemeOption] = []
     @State private var isImporting = false
@@ -96,7 +103,7 @@ struct ThemeSettingsSection: View {
                 )
             }
         }
-        .task { await reloadThemes() }
+        .task { if readsThemeFolder { await reloadThemes() } }
         .fileImporter(
             isPresented: $isImporting,
             allowedContentTypes: [.json],
@@ -204,15 +211,11 @@ struct ThemeSettingsSection: View {
         options: [ThemeOption],
         selection: Binding<String>
     ) -> some View {
-        Picker(title, selection: selection) {
-            ForEach(options) { option in
-                Text(option.name).tag(option.id)
-            }
-        }
-        .labelsHidden()
-        .pickerStyle(.menu)
-        .fixedSize()
-        .frame(minWidth: SettingsPresentationLayout.minimumPopupWidth, alignment: .trailing)
+        CustomizeMenu(
+            title: title,
+            items: options.map { AppearanceChoiceItem(raw: $0.id, title: $0.name) },
+            selection: selection.wrappedValue
+        ) { selection.wrappedValue = $0 }
     }
 
     // MARK: Options

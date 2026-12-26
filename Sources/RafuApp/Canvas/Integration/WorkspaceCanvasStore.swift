@@ -32,6 +32,13 @@ final class WorkspaceCanvasStore {
         self.files = files
     }
 
+    /// Puts a board of the live preview in a store with no disk, so that the
+    /// tab strip finds it. It never saves.
+    func showSample(_ board: CanvasBoardState) {
+        guard !usesDisk else { return }
+        boards[board.id] = board
+    }
+
     var hasPendingWrites: Bool {
         boards.values.contains { $0.isDirty || $0.isSaving || $0.saveTask != nil }
     }

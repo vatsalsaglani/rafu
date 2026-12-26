@@ -56,6 +56,63 @@ nonisolated extension CustomizeRow {
     }
 }
 
+nonisolated extension CustomizeRow {
+    /// The part of the sample window that the preview goes to and marks.
+    var previewPart: RafuPreviewPart? {
+        switch self {
+        case .theme, .window, .frost: nil
+        case .sidebarEdge, .fileIcons: .sidebar
+        case .option(let option):
+            switch option {
+            case .interfaceTextSize, .density, .sidebarStyle, .sidebarPinned: .sidebar
+            case .sidebarMark: .rail
+            case .codeFontSize: .editor
+            case .readingTextSize: .chatRows
+            // The agents of the chat have no name in the preview yet.
+            case .sidebarChatAgents: nil
+            case .boardCards, .boardFocus, .boardMascot, .motion, .terminalFontSize: .terminalCard
+            case .boardUnfocusedTerminals, .boardMessageField: .otherCard
+            case .funMode, .effortControl, .effortFunControl: .modelPicker
+            case .boardEmptyState: .emptyBoard
+            case .notesLiveMarkdown, .notesFormatBar, .notesCovers: .noteCard
+            }
+        }
+    }
+
+    /// The mark goes away again: the part has an edge or a light of its own
+    /// that the option changes.
+    var isMarkedShortly: Bool {
+        guard case .option(let option) = self else { return false }
+        return switch option {
+        case .boardCards, .boardFocus, .boardUnfocusedTerminals, .boardMessageField, .boardMascot,
+            .boardEmptyState, .motion, .funMode, .effortControl, .effortFunControl:
+            true
+        default: false
+        }
+    }
+
+    var showsModelPicker: Bool { previewPart == .modelPicker }
+    var showsEmptyBoard: Bool { previewPart == .emptyBoard }
+}
+
+/// The rows that a click on the preview goes to.
+nonisolated enum CustomizePick: Hashable, Sendable {
+    case group(CustomizeGroup)
+    case more
+
+    init(part: RafuPreviewPart, scene: CustomizePreviewScene) {
+        self =
+            switch part {
+            case .rail, .sidebar, .titleRow: .group(.sidebar)
+            case .editor, .chatRows, .composer: .group(.text)
+            case .modelPicker: .group(.feel)
+            case .emptyBoard: .more
+            case .noteCard: scene == .note ? .more : .group(.ensemble)
+            case .terminalCard, .otherCard, .links, .boardBar: .group(.ensemble)
+            }
+    }
+}
+
 /// What the preview shows, and the line below it. The page changes it; the
 /// preview only reads it.
 nonisolated struct CustomizePreviewState: Equatable, Sendable {
@@ -67,6 +124,14 @@ nonisolated struct CustomizePreviewState: Equatable, Sendable {
     /// Differs for each change, so the same row can be marked again.
     private(set) var serial = 0
     private(set) var explanation = CustomizeExplanation.start
+    /// The rows of the part that the user clicked last in the preview.
+    private(set) var picked: CustomizePick?
+    /// How much of the sidebar fits. The preview measures it.
+    var fit: PreviewFit?
+
+    mutating func pick(_ part: RafuPreviewPart) {
+        picked = CustomizePick(part: part, scene: scene)
+    }
 
     mutating func show(_ row: CustomizeRow) {
         let aim = row.aim
@@ -94,8 +159,18 @@ nonisolated struct CustomizePreviewState: Equatable, Sendable {
         self.zoom = zoom
         self.target = target
         self.explanation = explanation
+        picked = nil
         serial += 1
     }
+}
+
+/// What the preview draws, besides the theme in the environment. The page makes
+/// it from the values in effect.
+nonisolated struct CustomizePreviewLook: Equatable, Sendable {
+    var values = AppearanceValues()
+    var surface = WindowSurfacePreference.Resolved.solid
+    var edge = WorkbenchSidebarEdge.standard
+    var colouredFileIcons = false
 }
 
 /// The one seam between the page and its preview: the sample window that the
@@ -103,40 +178,5 @@ nonisolated struct CustomizePreviewState: Equatable, Sendable {
 /// the values in effect, and marks `state.target`. A preview starts no
 /// process, reads no file, and holds no board or workspace of the user.
 protocol CustomizePreview: View {
-    init(values: AppearanceValues, state: CustomizePreviewState)
-}
-
-/// An empty window, until the real sample window is built.
-struct CustomizePreviewPlaceholder: CustomizePreview {
-    @Environment(\.rafuTheme) private var theme
-    let values: AppearanceValues
-    let state: CustomizePreviewState
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 5) {
-                ForEach(
-                    [theme.palette.error, theme.palette.warning, theme.palette.success], id: \.self
-                ) { Circle().fill($0).frame(width: 7, height: 7) }
-                Spacer()
-            }
-            .padding(6)
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(theme.palette.editorBackground)
-                .overlay {
-                    Text(state.scene.title)
-                        .font(.rafu(12))
-                        .foregroundStyle(theme.palette.textMuted)
-                }
-                .padding([.horizontal, .bottom], 6)
-        }
-        .background(theme.palette.appBackground)
-        .clipShape(.rect(cornerRadius: 8, style: .continuous))
-        .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
-        // The smallest Rafu window.
-        .aspectRatio(774 / 480, contentMode: .fit)
-        .padding(8)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Preview: \(state.scene.title)")
-    }
+    init(look: CustomizePreviewLook, state: Binding<CustomizePreviewState>)
 }
