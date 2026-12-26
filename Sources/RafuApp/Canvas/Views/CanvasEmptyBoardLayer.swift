@@ -1,17 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// What an empty Ensemble shows. The live preview uses it too.
-struct CanvasEmptyBoard: View {
+/// What an empty Ensemble shows: its plain places for cards, or a drawing.
+/// The live preview uses it too.
+struct CanvasEmptyBoard<Plain: View>: View {
     @Environment(\.canvasCardAppearance) private var appearance
     let board: CanvasBoardState
     let session: WorkspaceSession
     let interaction: CanvasInteractionState
+    @ViewBuilder let plain: Plain
 
     var body: some View {
         switch appearance.emptyState {
         case .plain:
-            CanvasSeedLayer(board: board, session: session, interaction: interaction)
+            plain
         case .pocket, .thread:
             CanvasEmptyBoardLayer(
                 drawing: appearance.emptyState, showsField: appearance.showsMessageField,

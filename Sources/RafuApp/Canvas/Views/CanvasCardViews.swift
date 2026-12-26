@@ -73,11 +73,15 @@ struct CanvasCardShell: View {
     #if DEBUG
         /// How many times the cards of a board ran. Only tests read it.
         static var bodyRuns: [CanvasID: Int] = [:]
+
+        private static func countRun(_ id: CanvasID) {
+            bodyRuns[id, default: 0] += 1
+        }
     #endif
 
     var body: some View {
         #if DEBUG
-            let _ = Self.bodyRuns[board.id, default: 0] += 1
+            let _ = Self.countRun(board.id)
         #endif
         Group {
             if isWhiteboardItem {

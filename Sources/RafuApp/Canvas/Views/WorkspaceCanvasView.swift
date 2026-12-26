@@ -244,7 +244,9 @@ struct WorkspaceCanvasView: View {
             // An empty board's first moves, on the board itself. After the
             // grid, so pan and double-click still work around the seeds.
             if board.cards.isEmpty, board.dropPreview == nil {
-                CanvasEmptyBoard(board: board, session: session, interaction: interaction)
+                CanvasEmptyBoard(board: board, session: session, interaction: interaction) {
+                    CanvasSeedLayer(board: board, session: session, interaction: interaction)
+                }
             }
             CanvasEdgeLayer(
                 board: board, session: session, focusBoard: { boardHasKeyboardFocus = true })

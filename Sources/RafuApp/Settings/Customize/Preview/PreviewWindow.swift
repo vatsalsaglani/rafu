@@ -333,7 +333,11 @@ private struct PreviewBoard: View {
                 CanvasDotGrid(viewport: board.viewport)
                 if board.cards.isEmpty {
                     CanvasEmptyBoard(
-                        board: board, session: sample.session, interaction: sample.interaction)
+                        board: board, session: sample.session, interaction: sample.interaction
+                    ) {
+                        CanvasSeedLayer(
+                            board: board, session: sample.session, interaction: sample.interaction)
+                    }
                 }
                 cards
                 if appearance.showsMascot, !board.cards.isEmpty {
