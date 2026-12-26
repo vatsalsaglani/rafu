@@ -121,6 +121,10 @@ the one visible change with all defaults.
 the work that shows subagents in chat. The attachments lane therefore creates the one image store, and Notes step 2 uses it.
 Both lanes merge before the mechanical font commit, because that commit edits the same chat files.
 
+**Done on 2026-12-26:** attachments in chat and subagent rows are on `main`. The store is `RafuAttachmentStore`
+(`Sources/RafuCore/Attachments/`). Notes step 2 uses that type with its own folder and policy; it must not make a second
+store. The frames lane is still open. See [Ensemble Chat](ensemble-chat.md).
+
 ## Waves, merge order, and the check after each wave
 
 After each wave the coordinator merges in the order given, runs `./script/test.sh` and `./script/test.sh --no-parallel` on `main`, runs `./script/build_and_run.sh --verify`, and gives the user a Rafu Lightning build. Each lane deletes its `.build` last. With all defaults the app must look as it does today, except for the icon buttons.

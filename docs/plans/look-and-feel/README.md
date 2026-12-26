@@ -27,5 +27,7 @@ Known limits that the build must respect:
 
 - A note stays one Markdown string of at most 64 KiB, because agents read and write it.
 - No animation on the board runs without an end. An endless one in the notch used 15 % CPU.
-- The prototypes use no blur. The decision record about the frosted window base (0038) keeps cards opaque; a glass look
-  needs a change to that record.
+- The Real frost option in the terminal and customize prototypes (`terminals.html`, `customize.html`) uses blur on
+  cards that are out of focus. `customize.html` also uses blur to show the Frosted window setting that exists today.
+  The decision record about the frosted window base (0038) keeps cards opaque, so Real frost needs a change to that
+  record. Gradient slab and Bent screen are opaque.

@@ -1,6 +1,8 @@
 # Ensemble Chat
 
-Status: design approved in outline; not started. Saved 2026-12-23.
+Status: in progress. Design saved 2026-12-23. The chat is on `main`; subagent
+rows and attachments were added on 2026-12-26 (see "Subagent rows and
+attachments"). Hand tests are open.
 
 A chat view of an Ensemble. The same agents, terminals, message links and cards
 as the board, shown as conversations. Prototype with sample data:
@@ -316,6 +318,37 @@ empty frame, agent fill tool. Part 1 can ship alone.
   block. The stored events keep it.
 - Not checked by hand: the popover in the app, Full Keyboard Access and VoiceOver.
 
+### Subagent rows and attachments, 2026-12-26
+
+Built, on `main`:
+
+- **Subagent rows** for Claude Code (also nested), Codex, Antigravity and Grok
+  Build: one row for each subagent, a group header with counts, the last 40 steps
+  when a row is open. Rafu reads a subagent file only while a view shows the
+  conversation, and follows at most three working ones (plus open rows). A
+  working one shows as stopped when the session ends. Facts and limits:
+  [`chat-subagent-records.md`](../../references/chat-subagent-records.md).
+- **Images and files:** paste, drop or the paperclip; up to 10 files; one typed
+  line of at most 4,096 bytes. Dropped files stay in place; pasted pictures are
+  saved in the app data of Rafu. Facts:
+  [`chat-attachments.md`](../../references/chat-attachments.md). Decision record:
+  Rafu saves pasted chat pictures in its app data
+  ([`0067`](../../decisions/0067-chat-pictures-in-app-data-and-typed-paths.md)).
+- **Codex link:** the relay keeps the message link when Codex starts subagents
+  ([`canvas-live-sessions.md`](../../references/canvas-live-sessions.md)).
+
+Verification: format lint clean. The parallel and `--no-parallel` test runs pass,
+with the counts 1,777 and 5,882 in each mode. Rafu Lightning was rebuilt and
+runs.
+
+Open:
+
+- Chat frames in the side panel.
+- Model change for Grok Build from the chat.
+- Hand tests in the running app: a real paste, a drop from Finder, a send to a
+  running and to a stopped agent, VoiceOver, input methods.
+- macOS 15.
+
 ### Colour and look
 
 - Claude Code has its own orange, `#D97757`. The other marks take theme colours:
@@ -371,8 +404,10 @@ Checks still open inside the first release:
 - Frames are size L. The frame prototype runs first; it can change the date.
 - Antigravity and Grok Build: resume and the session link after `/clear` work by
   process id (third spike). Grok Build can be late to write its file.
-- Attachments: only one PNG path was tested in each program. Test PDF and other
-  types, several paths in one message, and a long list of paths.
+- Attachments: closed on 2026-12-26. All four programs read a picture with a
+  PDF, and eight mixed files in one line
+  ([`chat-attachments.md`](../../references/chat-attachments.md)). The longest
+  tested line was 513 bytes; a line near 4,096 bytes was not tested.
 
 ### Decisions and risks
 

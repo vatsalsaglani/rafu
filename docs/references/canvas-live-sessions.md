@@ -1334,7 +1334,7 @@ connection names the bound thread.
 |---|---|
 | TUI `thread/start` | Stop before forward (`away`). Remember the request id (at most 4 per connection; a fifth makes the outcome unknown). |
 | Server answer with `error` to a remembered start | Forget the id. If no start waits, nothing else navigated and the connection is the active one: `resume`, Live. |
-| Server answer with `result.thread.id` N | Forget the id. Remember N (at most 8 threads). Stay down. |
+| Server answer with `result.thread.id` N | Forget the id. Remember N (at most 64 threads). Stay down. |
 | Server answer too large to read (streamed) | Stay down; the outcome is unknown. |
 | TUI fork, unsubscribe, or a request for another thread (also N) | Stop; stay down. |
 | Server event for N | No change. |
@@ -1414,3 +1414,43 @@ agy or grok." (`CanvasAgentActions.linkStateMessage`).
   gives Disconnected with the new text; `/resume` of the first thread and a
   message give Live; `log show` shows the lines. Then leave Codex 0.178 idle for
   30 minutes and read the log.
+
+## 2026-12-26: Codex subagents keep the link
+
+- Applies to: `CanvasCodexProxy.linkEvent` and `linkEffect`.
+- Last checked: 2026-12-26, Codex 0.180.0 (recorded event order) and unit tests.
+  Checked on macOS 27.3, Xcode 27.3.
+
+### Rule or observed behavior
+
+Codex sends no `thread/started` for a subagent. The parent names it first, in an
+`item/started` or `item/completed` whose item has the type `subAgentActivity` and
+`agentThreadId`. This comes before the subagent's first own event.
+
+- The relay remembers that thread id if the item's `threadId` is the bound thread,
+  or a thread that it remembers already (a subagent of a subagent). Later server
+  events of that thread do not change the link.
+- An item from an unknown parent counts as an event of another conversation.
+- A turn or request from the terminal for the subagent's thread still stops the
+  link: the user writes to another conversation.
+- The relay remembers at most 64 thread ids (`maximumOtherThreads`), for threads
+  that the terminal started and for subagents. The oldest goes first.
+
+### Why it matters
+
+Before, the first event of a subagent was an event of an unknown thread. The link
+stopped as soon as Codex started a subagent, and the Ensemble showed the terminal
+as disconnected.
+
+### Verify
+
+`swift test --filter CanvasCodexSessionTests`
+(`subagentsOfTheConversationKeepTheLink`). A hand check of a linked Codex
+terminal that starts subagents is not recorded.
+
+### Related
+
+Records of the subagents themselves:
+[`chat-subagent-records.md`](chat-subagent-records.md). Decision record: a Codex
+link recovers on its bound conversation
+([ADR 0062](../decisions/0062-codex-link-recovers-on-its-bound-conversation.md)).
