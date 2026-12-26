@@ -674,11 +674,12 @@ enum WorkspaceContentAdapter {
         }
         let imageBytes = UInt64(max(0, session.canvasImages.reservedBytes))
         return boards.enumerated().map { index, board in
-            let liveWebs =
-                session.canvasResources[board.id]?.webs.values.count { $0.webView != nil } ?? 0
+            let webs = session.canvasResources[board.id]?.webs ?? [:]
             return EnsembleContentMetric(
                 id: board.id.rawValue.uuidString, title: board.title,
-                contents: board.cards.map(\.content), liveWebSurfaces: liveWebs,
+                contents: board.cards.map(\.content),
+                liveWebSurfaces: webs.values.count { $0.phase == .live },
+                sleepingWebSurfaces: webs.values.count { $0.phase == .sleeping },
                 reservedImageBytes: index == 0 ? imageBytes : 0,
                 imagePoolIsShared: index == 0 && boards.count > 1)
         }

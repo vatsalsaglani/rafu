@@ -154,8 +154,8 @@ nonisolated enum ChatPanelHandOver: Equatable, Sendable {
     }
 }
 
-/// Finds the card that a `+` choice made. File, Image and Web App ask the
-/// user first, so the card comes later or never.
+/// Finds the card that a `+` choice made. File and Image ask the user first, so
+/// the card comes later or never.
 struct ChatPanelAddWatch {
     static let kinds: [CanvasAddKind] = [.note, .file, .image, .webApp]
 

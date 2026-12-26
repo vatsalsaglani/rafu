@@ -197,7 +197,7 @@ struct CanvasDiagramStaticCard: View {
             }
         case .web(let destination):
             CanvasDiagramStaticChrome(card: card) {
-                CanvasDiagramSummaryText(text: destination.address, lines: 2)
+                CanvasDiagramSummaryText(text: destination.sharedAddress, lines: 2)
             }
         case .mermaid:
             CanvasDiagramStaticChrome(card: card) {

@@ -682,10 +682,7 @@ struct RafuSheetHeader: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: RafuMetrics.space2) {
-            RafuGlyphImage(icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 20)
+            RafuGlyphImage(icon).rafuPopupSymbolTile()
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.title3.weight(.semibold))

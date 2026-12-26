@@ -143,6 +143,27 @@ struct RafuPopupComponentsTests {
         #expect(RafuPopupStyle.borderOpacity(increaseContrast: true) == 1)
     }
 
+    @Test("Increase Contrast and Reduce Transparency each make the popup flat, as in the chat")
+    func flatStyle() {
+        #expect(!RafuPopupStyle.isFlat(increaseContrast: false, reduceTransparency: false))
+        #expect(RafuPopupStyle.isFlat(increaseContrast: true, reduceTransparency: false))
+        #expect(RafuPopupStyle.isFlat(increaseContrast: false, reduceTransparency: true))
+        #expect(RafuPopupStyle.lineWidth(isFlat: false) == 1)
+        #expect(RafuPopupStyle.lineWidth(isFlat: true) == 1.5)
+    }
+
+    @Test("The header symbol is readable on its tile in every bundled theme")
+    func headerMarkContrast() {
+        for choice in RafuThemeChoice.allCases where choice != .system {
+            let theme = RafuThemeCatalog.resolved(choice: choice, systemScheme: .dark)
+            let card = ChatTone(hex: theme.ui.cardBackground ?? theme.ui.elevatedBackground)
+            let tile = card.mixed(with: ChatTone(hex: theme.ui.accent), ChatFill.mark)
+            #expect(
+                RafuPopupStyle.headerMark(theme.ui).contrast(with: tile)
+                    >= ChatTone.markContrast, "\(theme.name)")
+        }
+    }
+
     @Test("Open Ensemble selects the first row, keeps a listed selection, and moves within bounds")
     func librarySelection() {
         let a = CanvasSummary(id: CanvasID(rawValue: UUID()), title: "Alpha", revision: 1)

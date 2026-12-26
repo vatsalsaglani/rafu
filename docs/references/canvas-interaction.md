@@ -32,7 +32,7 @@ pending).
 - **Double-click:** on a header title it renames inline; on the header
   background it zooms to the card (animated); on empty board it opens the Add
   popover at that point with type-ahead (Note, Terminal, File…, Image…,
-  Web App…; the Mac App entry was removed on 2026-11-06). Double-click in a file card body opens the file at that
+  Web Page; the Mac App entry was removed on 2026-11-06). Double-click in a file card body opens the file at that
   line; a double-click on a note block enters Edit mode at that line.
 - **Return** on one selected card enters its content; on a stopped terminal it
   starts the shell (an explicit key press); on a note it begins editing.

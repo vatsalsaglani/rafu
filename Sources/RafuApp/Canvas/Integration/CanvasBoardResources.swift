@@ -62,7 +62,7 @@ final class CanvasBoardResources {
             await Task.yield()
             guard let self, self.owner == owner else { return }
             self.owner = nil
-            stopAll()
+            releasePresentation()
         }
     }
     func note(for card: CanvasCard) -> CanvasNoteBuffer? {
@@ -77,7 +77,9 @@ final class CanvasBoardResources {
     func web(for card: CanvasCard) -> CanvasWebPreviewController? {
         if let value = webs[card.id] { return value }
         guard case .web(let destination) = card.content else { return nil }
-        let value = CanvasWebPreviewController(destination: destination)
+        let value = CanvasWebPreviewController(destination: destination) { [weak session] in
+            session?.canvasWebSleeper.now() ?? Date()
+        }
         webs[card.id] = value
         return value
     }
@@ -104,6 +106,10 @@ final class CanvasBoardResources {
             webs[id]?.stop()
             webs[id] = nil
         }
+        // Undo, Redo and a reload can give a web card another address.
+        for card in board.cards {
+            if case .web(let destination) = card.content { webs[card.id]?.adopt(destination) }
+        }
         session?.releaseCanvasTerminalLeasesWithoutCards(on: board)
     }
     func stop(cards: Set<CanvasCardID>) {
@@ -115,7 +121,8 @@ final class CanvasBoardResources {
         leaveInteractiveContent()
     }
     /// The board's window is hidden (another Space, a covering app, the
-    /// screen lock). Live content stops and the terminal views go; a terminal
+    /// screen lock). The terminal views go, and web pages stay live until they
+    /// are old (`CanvasWebSleeper`); a terminal
     /// card that had the keys is remembered, so `windowBecameAvailable` can
     /// give them back. Without that, the board took the keys and the next
     /// letter typed "into the terminal" ran a board tool.
@@ -128,7 +135,7 @@ final class CanvasBoardResources {
                 pending: board.contentFocusToRestore)
         }
         isWindowAvailable = false
-        stopAll()
+        releasePresentation()
         board?.contentFocusToRestore = remembered
     }
     /// The window shows again. A terminal card that had the keys when it was
@@ -137,6 +144,7 @@ final class CanvasBoardResources {
     /// (`CanvasTerminalCard`, `onChange(of: active)`).
     func windowBecameAvailable() {
         isWindowAvailable = true
+        for web in webs.values where web.webView?.window != nil { web.touch() }
         guard let board, let pending = board.contentFocusToRestore else { return }
         board.contentFocusToRestore = nil
         guard
@@ -150,7 +158,14 @@ final class CanvasBoardResources {
         if case .terminal = card.content { return true }
         return false
     }
+    /// The board closes, or its window does: each page goes with its sign-in.
     func stopAll() {
+        releasePresentation()
+        for web in webs.values { web.stop() }
+    }
+    /// No view shows the board now. Its web pages stay, and sleep when nobody
+    /// uses them (`CanvasWebHibernationPolicy`).
+    private func releasePresentation() {
         remoteImages.cancelInFlight()
         if let session, let board {
             let owned = session.canvasTerminalOwners.filter { $0.value == board.id }.map(\.key)
@@ -162,7 +177,6 @@ final class CanvasBoardResources {
             }
         }
         leaveInteractiveContent()
-        for web in webs.values { web.stop() }
     }
     private func leaveInteractiveContent() {
         guard let session, let board else { return }
@@ -172,6 +186,7 @@ final class CanvasBoardResources {
             }
         }
         for web in webs.values {
+            web.wantsAddressFocus = false
             if let view = web.webView, let first = view.window?.firstResponder as? NSView,
                 first.isDescendant(of: view)
             {
@@ -242,6 +257,7 @@ extension WorkspaceSession {
         CanvasAgentProfiles.current.prune(board)
         canvasResources[board.id]?.stopAll()
         canvasResources[board.id] = CanvasBoardResources(board: board, session: self)
+        canvasWebSleeper.session = self
         canvas.onBoardHidden = { [weak self] id in self?.canvasResources[id]?.stopAll() }
         canvas.prepareResourceSnapshot = { [weak self] document in
             let ids = Set(
@@ -251,19 +267,79 @@ extension WorkspaceSession {
             document.terminalGroups = self?.canvasTerminalRestoration(ids)
         }
     }
+    /// Loads the card's saved address, or wakes its page. Only a user action
+    /// comes here.
     func connectCanvasWeb(_ id: CanvasCardID, board boardID: CanvasID) {
-        guard let resources = canvasResources[boardID], resources.permitsLiveContent,
-            let card = canvas.boards[boardID]?.cards.first(where: { $0.id == id }),
-            let web = resources.web(for: card)
-        else { return }
-        let count = canvasResources.values.reduce(0) {
-            $0 + $1.webs.values.filter { $0.webView != nil }.count
-        }
-        guard count < CanvasLimits.webSurfaces else {
-            canvas.boards[boardID]?.showNotice(
-                "Two web previews are already open. Stop one first.")
-            return
-        }
+        guard let web = presentedCanvasWeb(id, board: boardID) else { return }
         web.connect()
+        canvasWebSleeper.pageLoaded(web)
+    }
+
+    /// Goes to the address that the user typed in the card's address bar, and
+    /// saves it. This is the only way to a site that is not on this Mac.
+    func openCanvasWeb(_ id: CanvasCardID, board boardID: CanvasID, typed text: String) throws {
+        guard let web = presentedCanvasWeb(id, board: boardID),
+            let board = canvas.boards[boardID]
+        else { throw CanvasError.unavailable }
+        let destination = try CanvasWebDestination(typed: text)
+        if destination != web.destination {
+            let old = web.destination
+            try board.edit { value in
+                guard let index = value.cards.firstIndex(where: { $0.id == id }) else { return }
+                value.cards[index].content = .web(destination: destination)
+                if old.isAutomaticTitle(value.cards[index].title) {
+                    value.cards[index].title = String(destination.siteLabel.prefix(120))
+                }
+            }
+        }
+        web.open(destination)
+        canvasWebSleeper.pageLoaded(web)
+    }
+
+    private func presentedCanvasWeb(_ id: CanvasCardID, board boardID: CanvasID)
+        -> CanvasWebPreviewController?
+    {
+        guard let resources = canvasResources[boardID], resources.permitsLiveContent,
+            let card = canvas.boards[boardID]?.cards.first(where: { $0.id == id })
+        else { return nil }
+        return resources.web(for: card)
+    }
+
+    /// Adds a web card with no address. Its address bar takes the keyboard.
+    func addCanvasWebPage(_ id: CanvasID) {
+        guard let board = canvas.boards[id] else { return }
+        performCanvasEdit(board) {
+            let card = try board.add(
+                title: CanvasWebDestination.blankTitle, content: .web(destination: .blank))
+            focusCanvasWebAddress(card, on: board)
+        }
+    }
+
+    /// Command-L, and a new web card: shows the card and puts the keyboard in
+    /// its address bar.
+    func focusCanvasWebAddress(_ id: CanvasCardID, on board: CanvasBoardState) {
+        guard let card = board.cards.first(where: { $0.id == id }) else { return }
+        if EnsembleViewSwitching.mode(for: board.id, in: .ensemble) == .chat {
+            EnsembleChatViewStates.shared.state(for: board).panel.item = .card(id)
+        } else if !CanvasZoomFace(scale: board.viewport.scale).showsLiveContent {
+            board.zoomToCard(id)
+        }
+        board.focus(id)
+        canvasResources[board.id]?.web(for: card)?.wantsAddressFocus = true
+    }
+
+    /// The web card that Command-L is for: the one that the side panel of the
+    /// chat shows, or the focused or selected one on the board.
+    func canvasWebAddressCard(on board: CanvasBoardState, viewMode: CanvasViewMode)
+        -> CanvasCardID?
+    {
+        let id =
+            viewMode == .chat
+            ? EnsembleChatViewStates.shared.state(for: board).panel.item?.cardID
+            : board.focusedCardID ?? (board.selection.count == 1 ? board.selection.first : nil)
+        guard let card = board.cards.first(where: { $0.id == id }), case .web = card.content else {
+            return nil
+        }
+        return card.id
     }
 }

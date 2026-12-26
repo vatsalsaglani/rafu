@@ -18,7 +18,6 @@ nonisolated enum CanvasLimits {
     static let documentBytes = 2 * 1_024 * 1_024
     /// How much of a Markdown file an Ensemble file card reads and renders.
     static let markdownPreviewBytes = 64 * 1_024
-    static let webSurfaces = 2
     /// Whiteboard and Mermaid bounds (X5).
     static let mermaidSourceBytes = 16 * 1_024
     static let whiteboardTextBytes = 8 * 1_024
@@ -42,7 +41,7 @@ nonisolated enum CanvasLimits {
 
 nonisolated enum CanvasError: Error, LocalizedError, Equatable, Sendable {
     case invalidDocument, unsupportedVersion, capacity, conflict, busy, unavailable
-    case invalidURL, invalidPath, noteTooLarge
+    case invalidURL, invalidWebAddress, invalidPath, noteTooLarge
 
     var errorDescription: String? {
         switch self {
@@ -54,6 +53,8 @@ nonisolated enum CanvasError: Error, LocalizedError, Equatable, Sendable {
         case .unavailable: "The saved Ensemble is unavailable."
         case .invalidURL:
             "Use an http or https URL on localhost, 127.0.0.1, or [::1], without credentials."
+        case .invalidWebAddress:
+            "Type a web address, for example example.com or localhost:3000."
         case .invalidPath: "Choose a file inside this workspace."
         case .noteTooLarge: "An Ensemble note can contain at most 64 KiB of UTF-8 text."
         }
@@ -92,48 +93,6 @@ nonisolated struct CanvasViewport: Codable, Equatable, Sendable {
     }
 }
 
-nonisolated struct CanvasWebDestination: Codable, Equatable, Sendable {
-    let address: String
-
-    init(_ input: String) throws {
-        guard
-            var parts = URLComponents(
-                string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
-            let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
-            let host = parts.host?.lowercased(),
-            ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host),
-            parts.user == nil, parts.password == nil,
-            parts.port.map({ (1...65_535).contains($0) }) ?? true
-        else { throw CanvasError.invalidURL }
-        parts.scheme = scheme
-        parts.host = host
-        parts.query = nil
-        parts.fragment = nil
-        if parts.path.isEmpty { parts.path = "/" }
-        guard let url = parts.url, url.absoluteString.utf8.count <= 2_048 else {
-            throw CanvasError.invalidURL
-        }
-        address = url.absoluteString
-    }
-
-    var url: URL? { URL(string: address) }
-
-    func permitsNavigation(to candidate: URL) -> Bool {
-        guard let url, let other = try? CanvasWebDestination(candidate.absoluteString),
-            let otherURL = other.url
-        else { return false }
-        let a = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        let b = URLComponents(url: otherURL, resolvingAgainstBaseURL: false)
-        let defaultPort = url.scheme == "https" ? 443 : 80
-        return a?.scheme == b?.scheme && a?.host == b?.host
-            && (a?.port ?? defaultPort) == (b?.port ?? defaultPort)
-    }
-
-    func validate() throws {
-        guard try Self(address).address == address else { throw CanvasError.invalidURL }
-    }
-}
-
 nonisolated enum CanvasCardContent: Equatable, Sendable {
     case file(path: String)
     case image(path: String)
@@ -159,7 +118,7 @@ nonisolated enum CanvasCardContent: Equatable, Sendable {
         case .image: "Image"
         case .note: "Note"
         case .terminal: "Terminal"
-        case .web: "Local Web App"
+        case .web: "Web Page"
         case .mermaid: "Diagram"
         case .shape(let shape): shape.kind.title
         case .stroke(let stroke): stroke.kind.title

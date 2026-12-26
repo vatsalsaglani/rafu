@@ -75,6 +75,25 @@ struct ChatPanelModelTests {
         #expect(ChatPanelTabs.neighbour(of: .frame(frame.id), in: items, forward: true) == nil)
     }
 
+    @Test("A web tab names its site and its state; a note tab has its title")
+    func webTabLabel() throws {
+        let local = try CanvasWebDestination("http://127.0.0.1:8777")
+        let page = CanvasWebPreviewController(destination: local)
+        let tab = ChatPanelTabLabel.web(cardTitle: "Mahjong", destination: local, page: page)
+        #expect(tab.title == "Mahjong")
+        #expect(tab.site == .port("8777"))
+        #expect(tab.spoken == "Mahjong, 127.0.0.1:8777")
+        let site = try CanvasWebDestination(typed: "example.com/a")
+        let plain = ChatPanelTabLabel.web(
+            cardTitle: site.siteLabel, destination: site, page: nil)
+        #expect(plain.spoken == "example.com")
+        #expect(plain.site == .letter("E"))
+        var asleep = plain
+        asleep.isAsleep = true
+        #expect(asleep.spoken == "example.com, Sleeping")
+        #expect(!ChatPanelTabLabel(title: "Plan", symbol: "note.text").hasSiteMark)
+    }
+
     @Test("The byline names a maker only when the board stores one")
     func byline() {
         #expect(

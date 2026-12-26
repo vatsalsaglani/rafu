@@ -19,7 +19,7 @@ struct CanvasWhiteboardTests {
         #expect(document.revision == 3)
         #expect(
             document.cards.map(\.content.kindName) == [
-                "Note", "File", "Image", "Terminal", "Local Web App", "Note",
+                "Note", "File", "Image", "Terminal", "Web Page", "Note",
             ])
         // The removed Mac App kind keeps its card as a note.
         if case .note(let text) = document.cards[5].content {

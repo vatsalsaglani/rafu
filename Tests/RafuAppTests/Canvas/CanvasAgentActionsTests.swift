@@ -107,6 +107,34 @@ struct CanvasAgentActionsTests {
         #expect(reloaded.agentControl?.mode == .off)
     }
 
+    @Test("An agent makes web cards for this Mac only, and never sees a typed address")
+    func webCardsStayLocalForAgents() async throws {
+        let fixture = try await CanvasAgentFixture()
+        fixture.board.setAgentControlMode(.allow)
+        let refused = try await fixture.call(
+            "node_create", ["kind": "web", "url": "https://example.com/"])
+        #expect(refused.error != nil)
+        #expect(!fixture.board.cards.contains { $0.content.symbol == "globe" })
+
+        let made = try await fixture.call(
+            "node_create", ["kind": "web", "url": "http://localhost:3000/app?token=x"])
+        #expect(made.error == nil)
+        let local = try #require(fixture.board.cards.last)
+        #expect(
+            local.content
+                == .web(destination: try CanvasWebDestination("http://localhost:3000/app")))
+
+        let typed = try CanvasWebDestination(typed: "https://example.com/private?key=secret")
+        try fixture.board.add(title: typed.siteLabel, content: .web(destination: typed))
+        let described = try await fixture.call("ensemble_describe")
+        let paths = described.toolResult?.nodes?.compactMap(\.path) ?? []
+        #expect(paths.contains("https://example.com"))
+        #expect(paths.contains("http://localhost:3000/app"))
+        let text = String(decoding: try JSONEncoder().encode(described), as: UTF8.self)
+        #expect(!text.contains("secret"))
+        #expect(!text.contains("private?"))
+    }
+
     @Test("link_set_state live names the real reason when the link does not turn Live")
     func linkSetStateNamesTheRealReason() {
         let changed = CanvasAgentActions.linkStateMessage(

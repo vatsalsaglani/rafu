@@ -525,7 +525,7 @@ enum CanvasAgentActions {
                 }
                 if agent == nil { agent = CanvasAgentCenter.shared.launchedAgent(of: card.id) }
             case .file(let value), .image(let value): path = value
-            case .web(let destination): path = destination.address
+            case .web(let destination): path = destination.sharedAddress
             default: break
             }
             return CanvasAgentNodeSummary(

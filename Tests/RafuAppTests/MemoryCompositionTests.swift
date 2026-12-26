@@ -38,6 +38,9 @@ struct MemoryCompositionTests {
         metric.webCards = 1
         #expect(metric.value == "1 card")
         #expect(metric.note == "1 web")
+        metric.sleepingWebSurfaces = 1
+        #expect(metric.note == "1 web asleep")
+        metric.sleepingWebSurfaces = 0
         metric.reservedImageBytes = 1_024 * 1_024
         #expect(metric.note == "1 web · ≈ 1.0 MB images")
     }
