@@ -241,7 +241,11 @@ stay for Round 3.
   frosted window base (ADR 0038), and the drawing nuances in
   [`glass-terminal-cards.md`](../../references/glass-terminal-cards.md).
 
-**Verification on `main`.** TESTNUMBERS No speed or CPU number is measured for Real frost or for the mascot.
+**Verification on `main`.** Serial: 1,777 and 6,258 tests pass. Parallel, while another
+worktree built: three tests failed. The launcher listener test and two tests of "Closed window save ordering repair"
+reached a time limit; alone they pass in milliseconds, and they pass in the serial run. The drawing tests hold the one
+main thread, so tests with a time limit wait. Keep new drawing tests short.
+No speed or CPU number is measured for Real frost or for the mascot.
 
 **Decision records written:** the record about live Markdown in notes and picture
 storage (ADR 0071), accepted on the user's direction of 2026-12-26, and the
