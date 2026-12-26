@@ -8,11 +8,12 @@ nonisolated enum RafuMascotMove: String, CaseIterable, Sendable {
     case needsYou = "needs-you"
     case replyReady = "reply-ready"
 
-    /// Frames a second. Slow moves need fewer. A short trick gets 30, a
-    /// quarter of a 120 Hz display's frames.
+    /// Frames a second. Slow moves need fewer: the breath of a nap is the
+    /// slowest. A short trick gets 30, a quarter of a 120 Hz display's frames.
     var framesPerSecond: Double {
         switch self {
-        case .idle, .nap: 15
+        case .nap: 8
+        case .idle: 15
         case .walk: 20
         case .jump, .duck, .roll, .shake, .needsYou, .replyReady: 30
         }
@@ -123,12 +124,33 @@ nonisolated enum RafuMascotRoutine {
         let seconds: Double
     }
 
-    /// The time from the pose of one act into the next one.
+    /// The time from the pose of one act into the next one, when the mascot
+    /// is near the place where the next act starts.
     static let blendSeconds = 0.35
 
-    /// A hop when the panel opens, then a trick now and then, then a nap. It
-    /// repeats after about a minute and a half. Tricks take under a sixth of
-    /// that time.
+    /// The longest blend: from the far end of a roll, when the mood changes
+    /// there.
+    static let longestBlendSeconds = 0.9
+
+    /// The travel of a full roll, in design points. `TURN` in
+    /// `script/mascot/moves.py`.
+    static let farthestTravel: Double = 2 * .pi * 160
+
+    /// Frames a second while one act goes into the next one, at least. The
+    /// ball falls asleep in a third of a second, too fast for a nap's rate.
+    static let blendFramesPerSecond: Double = 15
+
+    /// The time for the way from one pose to another: longer when the ball
+    /// has farther to go, so it rolls home and does not shoot across the panel.
+    static func blendSeconds(from start: RafuMascotPose, to end: RafuMascotPose) -> Double {
+        let travel = hypot(end[.x] - start[.x], end[.lift] - start[.lift])
+        let part = min(travel / farthestTravel, 1)
+        return blendSeconds + (longestBlendSeconds - blendSeconds) * part
+    }
+
+    /// A hop when the panel opens, then a trick now and then, then a nap.
+    /// About a minute and a half. Tricks take under a sixth of that time. It
+    /// plays one time: `step(after:mood:)`.
     static let idle: [Act] = [
         Act(move: .idle, seconds: 1.2),
         Act(move: .jump, seconds: 1.9),
@@ -152,6 +174,50 @@ nonisolated enum RafuMascotRoutine {
         case .replyReady:
             step == 0
                 ? Act(move: .replyReady, seconds: 4) : Act(move: .idle, seconds: 10)
+        }
+    }
+
+    /// The act after act `step`, or `nil` at the end. Idle ends with its nap:
+    /// the mascot stays asleep and costs nothing. The other moods go on for as
+    /// long as they are true.
+    static func step(after step: Int, mood: RafuMascotMood) -> Int? {
+        mood == .idle && step + 1 >= idle.count ? nil : step + 1
+    }
+
+    /// Plays a mood from the pose `start`: one `write` for each frame. It
+    /// returns after the last act, and the pose of the last write stays. It
+    /// also returns when the task is cancelled, with no write after that.
+    /// `begin` hears of each act before its first frame.
+    @MainActor
+    static func play<C: Clock>(
+        _ mood: RafuMascotMood, from start: RafuMascotPose, moves: RafuMascotMoveTable, clock: C,
+        begin: (Act) -> Void = { _ in }, write: (RafuMascotPose) -> Void
+    ) async where C.Duration == Duration {
+        var pose = start
+        var next: Int? = 0
+        while let step = next {
+            let act = act(step, mood: mood)
+            begin(act)
+            let from = pose
+            let blend = blendSeconds(from: from, to: moves.pose(act.move, at: 0))
+            let began = clock.now
+            var elapsed = 0.0
+            while elapsed < act.seconds {
+                let rate = act.move.framesPerSecond
+                let frame = 1 / (elapsed < blend ? max(rate, blendFramesPerSecond) : rate)
+                do {
+                    try await clock.sleep(for: .seconds(frame), tolerance: .milliseconds(8))
+                    // A sleep that ended before the cancel does not throw.
+                    try Task.checkCancellation()
+                } catch {
+                    return
+                }
+                elapsed = min(began.duration(to: clock.now) / .seconds(1), act.seconds)
+                pose = RafuMascotPose.mix(
+                    from, moves.pose(act.move, at: elapsed), by: elapsed / blend)
+                write(pose)
+            }
+            next = self.step(after: step, mood: mood)
         }
     }
 }

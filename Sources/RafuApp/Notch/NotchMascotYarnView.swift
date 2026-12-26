@@ -157,7 +157,8 @@ struct RafuMascotYarnAssets {
 
     static let shared: RafuMascotYarnAssets? = load()
 
-    private static func load() -> RafuMascotYarnAssets? {
+    /// Reads the files again. Only `shared` and a measurement use it.
+    static func load() -> RafuMascotYarnAssets? {
         let decoder = JSONDecoder()
         guard let layoutData = data("layers", "json"), let movesData = data("moves", "json"),
             let layout = try? decoder.decode(RafuMascotLayout.self, from: layoutData),
@@ -202,6 +203,53 @@ struct RafuMascotYarnAssets {
             painted[layer] = Image(decorative: result, scale: 1).interpolation(.high)
         }
         return painted
+    }
+}
+
+/// The four theme colours that the layers take, resolved. Two themes with one
+/// accent can differ here: a light theme lifts the accent, and the blush has
+/// the error colour in it.
+struct RafuMascotTints: Hashable {
+    let body: Color.Resolved
+    let thread: Color.Resolved
+    let rim: Color.Resolved
+    let blush: Color.Resolved
+
+    init(_ colors: RafuMascotColors) {
+        let plain = EnvironmentValues()
+        body = colors.body.resolve(in: plain)
+        thread = colors.thread.resolve(in: plain)
+        rim = colors.rim.resolve(in: plain)
+        blush = colors.blush.resolve(in: plain)
+    }
+}
+
+/// The painted layers of the last themes in use, so that the first frame of an
+/// opened panel has its pictures and a new theme is painted once. About 0.3 MB
+/// for each theme.
+@MainActor
+final class RafuMascotYarnPaint {
+    static let shared = RafuMascotYarnPaint()
+
+    /// The dark and the light theme of a Mac that changes with the day.
+    static let capacity = 2
+
+    /// The newest is last.
+    private(set) var entries: [(tints: RafuMascotTints, images: [RafuMascotLayer: Image])] = []
+
+    func images(
+        _ assets: RafuMascotYarnAssets, _ colors: RafuMascotColors
+    ) -> [RafuMascotLayer: Image] {
+        let tints = RafuMascotTints(colors)
+        if let index = entries.firstIndex(where: { $0.tints == tints }) {
+            let entry = entries.remove(at: index)
+            entries.append(entry)
+            return entry.images
+        }
+        let images = assets.painted(colors)
+        entries.append((tints, images))
+        if entries.count > Self.capacity { entries.removeFirst() }
+        return images
     }
 }
 
@@ -420,52 +468,65 @@ struct RafuMascotYarnRenderer {
     private func radians(_ degrees: Double) -> Double { degrees * .pi / 180 }
 }
 
-/// The large mascot: Rafu as a ball of yarn, made in Blender. It breathes,
-/// jumps, rolls over, ducks, shakes a tangle out and naps while nothing runs,
-/// and it walks up and down while agents work.
+/// The large mascot: Rafu as a ball of yarn, made in Blender. While nothing
+/// runs, it jumps, rolls over, ducks, shakes a tangle out and falls asleep.
+/// While agents work, it walks up and down.
 ///
 /// It is made of still layers, not a live 3D scene. RealityKit has no public
 /// way to pause its render loop, so a live scene would draw on every display
 /// frame for as long as the panel is open (`motion-gate-and-idle-cpu.md`).
-/// A move is plain state writes, 15 to 30 a second, in one task. It stops
-/// with `\.rafuMotionAllowed` and under Reduce Motion, which show the pose at
-/// rest with the face of the mood.
+/// The motion stops with `\.rafuMotionAllowed`, under Reduce Motion, and at the
+/// Calm and Off motion levels: they show the pose at rest with the face of the
+/// mood.
 ///
 /// Increase Contrast shows `RafuMascotView`, which has a solid outline. The
 /// strip always does: strands of yarn blur at 20 points.
 struct RafuMascotYarnView: View {
     let state: RafuMascotState
     var size: CGFloat = 88
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.rafuTheme) private var theme
-    @State private var pose = RafuMascotPose()
-    @State private var images: [RafuMascotLayer: Image] = [:]
-
-    /// The drawing is this much taller than `size`, so a jump is not cut off.
-    private static let headroom: CGFloat = 0.45
-
-    private var animates: Bool { motionAllowed && !reduceMotion }
-
-    private var assets: RafuMascotYarnAssets? {
-        contrast == .increased ? nil : RafuMascotYarnAssets.shared
-    }
 
     var body: some View {
-        if let assets {
-            yarn(assets)
+        if contrast != .increased, let assets = RafuMascotYarnAssets.shared {
+            // The first call for a theme paints it, a few milliseconds. A frame
+            // of the motion does not come here: the pose is in the stage.
+            RafuMascotYarnStage(
+                state: state, size: size, assets: assets,
+                images: RafuMascotYarnPaint.shared.images(assets, RafuMascotColors(theme: theme)),
+                animates: motionAllowed && !reduceMotion)
         } else {
             RafuMascotView(state: state, engaged: true, size: size, claimBounce: { _ in false })
         }
     }
+}
 
-    private func yarn(_ assets: RafuMascotYarnAssets) -> some View {
-        let moves = assets.moves
+/// The part of the yarn mascot that moves. A move is plain state writes, 8 to
+/// 30 a second, in one task. The idle routine has an end: after it the mascot
+/// sleeps, no task runs and nothing is drawn. It wakes when the pointer goes on
+/// it, when the mood changes, or when the panel opens again.
+private struct RafuMascotYarnStage: View {
+    let state: RafuMascotState
+    let size: CGFloat
+    let assets: RafuMascotYarnAssets
+    let images: [RafuMascotLayer: Image]
+    let animates: Bool
+    @State private var pose = RafuMascotPose()
+    /// The last act is a nap, also after its end. `body` does not read it.
+    @State private var naps = false
+    /// How many times the pointer woke the mascot.
+    @State private var wakes = 0
+
+    /// The drawing is this much taller than `size`, so a jump is not cut off.
+    private static let headroom: CGFloat = 0.45
+
+    var body: some View {
         let renderer = RafuMascotYarnRenderer(
             pose: animates ? pose : RafuMascotPose(), mood: state.mood, layout: assets.layout,
             images: images, size: size)
-        return Canvas { context, canvas in
+        Canvas { context, canvas in
             renderer.draw(in: &context, canvas: canvas)
         }
         .frame(height: size * (1 + Self.headroom))
@@ -478,16 +539,18 @@ struct RafuMascotYarnView: View {
                 .frame(width: size, height: size)
                 .contentShape(Rectangle())
                 .help("Rafu · " + state.label)
+                .onHover { inside in
+                    if inside, naps { wakes += 1 }
+                }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Rafu")
         .accessibilityValue(state.label)
-        .task(id: theme.palette.accent) {
-            images =
-                RafuMascotYarnAssets.shared?.painted(RafuMascotColors(theme: theme)) ?? [:]
-        }
-        .task(id: MotionKey(mood: state.mood, reply: state.replyID, enabled: animates)) {
-            await perform(moves)
+        .task(
+            id: MotionKey(
+                mood: state.mood, reply: state.replyID, enabled: animates, wakes: wakes)
+        ) {
+            await perform()
         }
     }
 
@@ -495,37 +558,20 @@ struct RafuMascotYarnView: View {
         let mood: RafuMascotMood
         let reply: UUID?
         let enabled: Bool
+        let wakes: Int
     }
 
-    /// Plays the acts of the mood, one after the other. Each act starts from
-    /// the pose that the last one left, also when the mood changes in the
-    /// middle of a move.
-    private func perform(_ moves: RafuMascotMoveTable) async {
+    /// Starts from the pose that the last act left, also when the mood changes
+    /// in the middle of a move.
+    private func perform() async {
+        naps = false
         guard animates else {
-            pose = RafuMascotPose()
+            // Ready for the next start. At rest already, it writes nothing.
+            if pose != RafuMascotPose() { pose = RafuMascotPose() }
             return
         }
-        let clock = ContinuousClock()
-        var step = 0
-        while !Task.isCancelled {
-            let act = RafuMascotRoutine.act(step, mood: state.mood)
-            let from = pose
-            let start = clock.now
-            var elapsed = 0.0
-            while elapsed < act.seconds {
-                do {
-                    try await Task.sleep(
-                        for: .seconds(1 / act.move.framesPerSecond), tolerance: .milliseconds(8))
-                } catch {
-                    // Cancelled by a mood change, hiding, or Reduce Motion.
-                    return
-                }
-                elapsed = min((clock.now - start) / .seconds(1), act.seconds)
-                pose = RafuMascotPose.mix(
-                    from, moves.pose(act.move, at: elapsed),
-                    by: elapsed / RafuMascotRoutine.blendSeconds)
-            }
-            step += 1
-        }
+        await RafuMascotRoutine.play(
+            state.mood, from: pose, moves: assets.moves, clock: ContinuousClock(),
+            begin: { naps = $0.move == .nap }, write: { pose = $0 })
     }
 }
