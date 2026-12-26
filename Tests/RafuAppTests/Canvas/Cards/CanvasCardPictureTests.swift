@@ -34,6 +34,8 @@ struct CanvasCardPictureTests {
         var isHovered = false
         var isOtherFocused = false
         var fade: Double?
+        /// The board moves: Real frost shows the Glass slab.
+        var moves = false
         var html = ""
     }
 
@@ -72,6 +74,38 @@ struct CanvasCardPictureTests {
                 model: "gpt-6.3-astra", state: "needs", time: nil),
         ]
         try await draw("card", cells, columns: 4, theme: theme)
+    }
+
+    /// Real frost has no blur here: an off-screen picture omits it.
+    @Test("Bent and frost", .enabled(if: folder != nil), arguments: ["indigo", "khadi"])
+    func bentAndFrost(_ theme: String) async throws {
+        for (glass, name) in [("bentScreen", "Bent"), ("realFrost", "Frost, blur not drawn")] {
+            var cells = [
+                Cell(label: "\(name): working", glass: glass),
+                Cell(
+                    label: "\(name): needs approval", agent: "codex", title: "Astra review",
+                    model: "gpt-6.3-astra · medium", state: "needs", time: nil, glass: glass),
+                Cell(
+                    label: "\(name): done, not read", agent: "agy", title: "Docs sweep",
+                    model: "Gemini 3 Pro", state: "unread", time: "12m", glass: glass),
+                Cell(
+                    label: "\(name): stopped", agent: "grok", title: "Edge routing",
+                    model: "grok-code", state: "stopped", time: nil, glass: glass),
+                Cell(
+                    label: "\(name): failed", title: "Hook tests", state: "failed", time: nil,
+                    glass: glass),
+                Cell(label: "\(name): in focus", glass: glass, isFocused: true, isSelected: true),
+                Cell(label: "\(name): selected", glass: glass, isSelected: true),
+                Cell(label: "\(name): hover", glass: glass, isHovered: true),
+                Cell(label: "\(name): narrow", w: 260, glass: glass),
+                Cell(label: "\(name): large", w: 560, h: 420, glass: glass),
+                Cell(label: "\(name): high", w: 300, h: 420, glass: glass),
+            ]
+            if glass == "realFrost" {
+                cells.append(Cell(label: "Frost: the board moves", glass: glass, moves: true))
+            }
+            try await draw("terminals-\(glass)", cells, columns: 4, theme: theme)
+        }
     }
 
     @Test("Card styles and focus", .enabled(if: folder != nil), arguments: ["indigo", "khadi"])
@@ -117,13 +151,16 @@ struct CanvasCardPictureTests {
     @Test("A focus change", .enabled(if: folder != nil), arguments: ["indigo", "khadi"])
     func motion(_ theme: String) async throws {
         var cells: [Cell] = []
-        for (name, fade) in [("start", 0.0), ("middle", 0.5), ("end", 1)] {
-            cells.append(
-                Cell(
-                    label: "Focus arrives: \(name)", glass: "glassSlab", isFocused: true,
-                    isSelected: true, fade: fade))
+        for glass in ["glassSlab", "bentScreen", "realFrost"] {
+            for (name, fade) in [("start", 0.0), ("middle", 0.5), ("end", 1)] {
+                cells.append(
+                    Cell(
+                        label: "Focus arrives: \(name)", glass: glass, isFocused: true,
+                        isSelected: true, fade: fade))
+            }
         }
-        try await draw("focus-change", cells, columns: 3, theme: theme)
+        try await draw("focus-change", Array(cells.prefix(3)), columns: 3, theme: theme)
+        try await draw("terminals-focus-change", Array(cells.suffix(6)), columns: 3, theme: theme)
     }
 
     /// Real terminals and real empty faces on the real board.
@@ -140,7 +177,7 @@ struct CanvasCardPictureTests {
             codexHomeDirectory: URL(filePath: "/work"))
         let resumes = CanvasAgentResumes(store: store, parts: parts)
         try await CanvasAgentResumes.$override.withValue(resumes) {
-            for glass in [AppearanceUnfocusedTerminals.flat, .glassSlab] {
+            for glass in AppearanceUnfocusedTerminals.allCases {
                 try await faces(theme, glass: glass, resumes: resumes, store: store)
             }
         }
@@ -290,6 +327,8 @@ struct CanvasCardPictureTests {
                     settings: cell.model, isHovered: cell.isHovered,
                     content: AnyView(CardText(text: Self.text(cell.agent ?? "shell", theme))))
             ])
+            let motion = CanvasBoardMotion()
+            if cell.moves { motion.cardMoved(isHeld: true) }
             let view = NSHostingView(
                 rootView: VStack(alignment: .leading, spacing: 0) {
                     Text(cell.label).font(.system(size: 11, weight: .semibold))
@@ -300,6 +339,7 @@ struct CanvasCardPictureTests {
                 }
                 .padding(Self.margin)
                 .environment(CanvasInteractionState())
+                .environment(motion)
                 .environment(standIns)
                 .environment(\.canvasCardAppearance, Self.appearance(cell))
                 .rafuTheme(theme)
@@ -475,6 +515,8 @@ struct CanvasCardPictureTests {
     }
 
     private struct CardText: View {
+        @Environment(\.rafuTheme) private var theme
+        @Environment(\.canvasTerminalOpacity) private var opacity
         let text: AttributedString
 
         var body: some View {
@@ -483,6 +525,8 @@ struct CanvasCardPictureTests {
                 .padding(CanvasCardMetrics.terminalInset)
                 .padding(.top, 2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // As the live terminal on a card with Real frost.
+                .background(theme.palette.editorBackground.opacity(opacity < 1 ? opacity : 0))
         }
     }
 }

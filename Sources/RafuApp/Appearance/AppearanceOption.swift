@@ -166,16 +166,13 @@ nonisolated enum AppearanceBoardFocus: String, AppearanceChoice {
 nonisolated enum AppearanceUnfocusedTerminals: String, AppearanceChoice {
     case flat, glassSlab, bentScreen, realFrost
 
-    /// Add Bent screen and Real frost in the change that draws them
-    /// (`CanvasCardLook.Glass`).
-    static let built: [AppearanceUnfocusedTerminals] = [.flat, .glassSlab]
-
     var title: String {
         switch self {
         case .flat: "Flat"
         case .glassSlab: "Glass slab"
         case .bentScreen: "Bent screen"
-        case .realFrost: "Real frost"
+        // No speed is measured yet with twelve terminals on a moving board.
+        case .realFrost: "Real frost · experimental"
         }
     }
 }

@@ -76,6 +76,8 @@ struct CanvasTerminalCard: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuWindowSurface) private var windowSurface
     @Environment(\.canvasPresentationID) private var presentationID
+    @Environment(\.canvasCardAppearance) private var appearance
+    @Environment(\.canvasTerminalOpacity) private var opacity
     let card: CanvasCard
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -92,9 +94,11 @@ struct CanvasTerminalCard: View {
                 holder: session.canvasTerminalLeaseHolder(
                     id, board: board.id, presentationID: presentationID),
                 boardCanPresent: boardCanPresent)
+            let inset = CanvasCardMetrics.terminalInset(appearance.unfocused)
             VStack(spacing: 0) {
                 if let controller, block == .live {
                     AgentConnectNoticeStrip(terminalID: controller.id)
+                        .background(frostBase)
                 }
                 switch block {
                 case .live:
@@ -120,9 +124,20 @@ struct CanvasTerminalCard: View {
                                         owner: presentationID) == true
                             }
                         )
+                        // Real frost: only the terminal's own background gets
+                        // this opacity (`terminalBackgroundAlpha`).
+                        .environment(\.rafuWindowSurface, surface)
                         // The same for a card with and without the keyboard, so
                         // the program never sees a size change from a click.
-                        .padding(CanvasCardMetrics.terminalInset)
+                        .padding(inset)
+                        .background {
+                            // The terminal paints its own part. Two paints
+                            // over each other would show a frame.
+                            if opacity < 1 {
+                                CanvasMarginShape(insets: inset)
+                                    .fill(frostBase, style: FillStyle(eoFill: true))
+                            }
+                        }
                     }
                 case .claim:
                     // The claim lands in `onChange(of: block)` below; until
@@ -131,15 +146,21 @@ struct CanvasTerminalCard: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .heldElsewhere(let holder):
                     heldElsewhereBlock(holder, id: id)
+                        .environment(\.rafuWindowSurface, surface)
+                        .background(frostBase)
                 case .notRunning:
                     notRunningBlock(pane, id: id)
+                        .environment(\.rafuWindowSurface, surface)
+                        .background(frostBase)
                 }
                 if let controller, block == .live, pane.status != .exited {
                     CanvasApprovalStrip(
-                        controllerID: controller.id, card: card, board: board, session: session)
+                        controllerID: controller.id, card: card, board: board, session: session
+                    )
+                    .background(frostBase)
                 }
                 if controller != nil, pane.status == .exited, pane.runtimeKind == .ordinaryShell {
-                    exitedStrip(pane, controller: controller, id: id)
+                    exitedStrip(pane, controller: controller, id: id).background(frostBase)
                 }
             }
             // Level-triggered: whenever the terminal runs and its lease is
@@ -183,7 +204,20 @@ struct CanvasTerminalCard: View {
                     shellHelp: "Create a terminal for this card and start its shell."
                 ) { session.startTerminalHere(card.id, on: board.id) }
             }
+            .environment(\.rafuWindowSurface, surface)
+            .background(frostBase)
         }
+    }
+
+    /// The card's own colour over the blur of Real frost. Clear on each other
+    /// card, where the shell paints the opaque fill.
+    private var frostBase: Color {
+        opacity < 1 ? CanvasCardPalette.of(theme).frostFill : .clear
+    }
+
+    /// `windowSurface` is Solid in a card.
+    private var surface: WindowSurfacePreference.Resolved {
+        opacity < 1 ? WindowSurfacePreference.frostedCard(opacity: opacity) : windowSurface
     }
 
     static let didNotStart = "Did not start"

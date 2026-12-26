@@ -21,6 +21,8 @@ struct CanvasCardShell: View {
     @Environment(CanvasCardStandIns.self) private var standIns: CanvasCardStandIns?
     /// The message field of the board gives its agent the focus look.
     @Environment(CanvasMessageFieldState.self) private var field: CanvasMessageFieldState?
+    /// Only the board of a window has it: nothing moves in the live preview.
+    @Environment(CanvasBoardMotion.self) private var motion: CanvasBoardMotion?
     let card: CanvasCard
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -110,45 +112,72 @@ struct CanvasCardShell: View {
         // The corners of a far card are ones that a person can see.
         let radius = CanvasCardMetrics.radius(scale: scale, isFar: isFar)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        // Only then does the card read what the board does.
+        let mayFrost = appearance.unfocused == .realFrost && isTerminal && live
         let look = CanvasCardLook.resolve(
             appearance,
             card: .init(
                 isTerminal: isTerminal, isLive: live, status: status, isFar: isFar,
                 isFocused: focusLook == card.id,
                 isAnotherCardFocused: focusLook != nil && focusLook != card.id,
-                isSelected: selected, isHovering: showsHover),
+                isSelected: selected, isHovering: showsHover,
+                liesOverACard: mayFrost && CanvasCardOverlap.liesOverACard(card, in: board.cards),
+                movement: mayFrost ? motion?.movement ?? .none : .none),
             reduceTransparency: reduceTransparency, increaseContrast: contrast == .increased)
+        let size = shownRect
+        let bow =
+            look.glass == .bent
+            ? CanvasCardMetrics.bow(width: size.width, height: size.height) : 0
         // Exactly the stored rect, whatever the body asks for: the surface,
         // border, ring and ports must sit where edges are computed.
         return faceContent(
             face, live: live, scale: scale, selected: selected, contentFocused: contentFocused,
-            look: look, palette: palette
+            look: look, palette: palette, bow: bow
         )
         // The face resolves as Solid (ADR 0038): the card is opaque, so each
         // kind (note, file, view, Mermaid, image, web app, terminal) uses its
         // opaque path, and a terminal composites an opaque layer. The shell
         // keeps the window's own surface value.
         .environment(\.rafuWindowSurface, .solid)
+        .environment(\.canvasTerminalOpacity, look.glass.isFrost ? palette.frost.opacity : 1)
         .canvasCardFill()
         .overlay {
             // Nothing that is below a click or the text: only light and shade.
-            if isTerminal, live, appearance.unfocused != .flat {
-                CanvasGlassSlab(glass: look.glass, tint: palette.glass, level: motionLevel)
+            if isTerminal, live {
+                CanvasCardGlass(
+                    look: look, style: appearance.unfocused, palette: palette, bow: bow,
+                    width: size.width, level: motionLevel)
             }
         }
         .overlay(alignment: .top) {
             if look.showsStateEdge, let status {
-                CanvasCardStateEdge(status: status, cli: agentCLI, palette: palette)
+                CanvasCardStateEdge(status: status, cli: agentCLI, palette: palette, bow: bow)
             }
         }
-        // A terminal and its header are one surface.
-        .background(isTerminal && live ? theme.palette.editorBackground : Color.clear)
         // Every node kind's one card fill (ADR 0038): opaque in Solid and in
         // Frosted, because a card lies over other cards and any alpha below
         // 1 lets the card below show through. The board stays frosted.
-        .background(windowSurface.fill(theme.palette.elevatedBackground, .boardCard))
-        .clipShape(shape)
-        .background { surface(shape) }
+        // Two cards have it in another place: a bent one in its outline, and
+        // one with Real frost in `CanvasCardFrost`, only where it lies over no
+        // other card.
+        .background {
+            if look.glass != .bent, !look.glass.isFrost {
+                // A terminal and its header are one surface.
+                Color.clear
+                    .background(isTerminal && live ? theme.palette.editorBackground : Color.clear)
+                    .background(windowSurface.fill(theme.palette.elevatedBackground, .boardCard))
+            }
+        }
+        .clipShape(CanvasCardClip(radius: radius, isBent: look.glass == .bent))
+        .background {
+            if look.glass.isFrost {
+                CanvasCardFrost(isMoving: look.glass == .movingFrost, level: motionLevel)
+            } else if look.glass == .bent {
+                surface(CanvasBentOutline(bow: bow), theme.palette.editorBackground)
+            } else {
+                surface(shape, theme.palette.elevatedBackground)
+            }
+        }
         .background {
             if appearance.focus != .plain {
                 CanvasCardFocusEffect(
@@ -159,16 +188,20 @@ struct CanvasCardShell: View {
             CanvasCardBorder(
                 look: look, status: status, cli: agentCLI, palette: palette,
                 increaseContrast: contrast == .increased, strongBorder: theme.palette.borderStrong,
-                radius: radius, unit: isFar ? 1 / max(scale, 0.05) : 1)
+                radius: radius, unit: isFar ? 1 / max(scale, 0.05) : 1, bow: bow)
         }
         .overlay {
             if appearance.focus == .spotlight {
-                CanvasCardDim(isDimmed: look.isDimmed, level: motionLevel)
+                CanvasCardDim(isDimmed: look.isDimmed, level: motionLevel, bow: bow)
             }
         }
-        .overlay { selectionRing(isOn: isConnectionTarget, radius: radius) }
+        .overlay { selectionRing(isOn: isConnectionTarget, radius: radius, bow: bow) }
         .overlay {
-            resizeOverlay(live: live, scale: scale, selected: selected && !contentFocused)
+            // A bent card has no corners to mark; its border says "selected".
+            // A corner still shows its mark under the pointer.
+            resizeOverlay(
+                live: live, scale: scale,
+                selected: selected && !contentFocused, showsMarks: look.glass != .bent)
         }
         .overlay { portsOverlay(scale: scale) }
         .onHover { inside in hoverChanged(inside) }
@@ -253,12 +286,12 @@ struct CanvasCardShell: View {
     @ViewBuilder
     private func faceContent(
         _ face: CanvasZoomFace, live: Bool, scale: Double, selected: Bool, contentFocused: Bool,
-        look: CanvasCardLook, palette: CanvasCardPalette
+        look: CanvasCardLook, palette: CanvasCardPalette, bow: CGFloat
     ) -> some View {
         if live {
             liveFace(
                 scale: scale, selected: selected, contentFocused: contentFocused, look: look,
-                palette: palette)
+                palette: palette, bow: bow)
         } else {
             compactFace(face, scale: scale)
         }
@@ -270,21 +303,30 @@ struct CanvasCardShell: View {
 
     /// The gold ring for a valid connection target, and for a selected
     /// whiteboard item, which has no border of its own.
-    private func selectionRing(isOn: Bool, radius: CGFloat = CanvasCardMetrics.radius)
-        -> some View
-    {
-        RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
-            .strokeBorder(theme.palette.accent, lineWidth: contrast == .increased ? 2.5 : 1.5)
-            .padding(-2)
-            .opacity(isOn ? 1 : 0)
-            .animation(RafuMotion.selection, value: isOn)
-            .allowsHitTesting(false)
+    private func selectionRing(
+        isOn: Bool, radius: CGFloat = CanvasCardMetrics.radius, bow: CGFloat = 0
+    ) -> some View {
+        let width: CGFloat = contrast == .increased ? 2.5 : 1.5
+        return Group {
+            if bow > 0 {
+                CanvasBentOutline(bow: bow).strokeBorder(theme.palette.accent, lineWidth: width)
+            } else {
+                RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
+                    .strokeBorder(theme.palette.accent, lineWidth: width)
+            }
+        }
+        .padding(-2)
+        .opacity(isOn ? 1 : 0)
+        .animation(RafuMotion.selection, value: isOn)
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder
-    private func resizeOverlay(live: Bool, scale: Double, selected: Bool) -> some View {
+    private func resizeOverlay(live: Bool, scale: Double, selected: Bool, showsMarks: Bool)
+        -> some View
+    {
         if live {
-            resizeZones(scale: scale, selected: selected)
+            resizeZones(scale: scale, selected: selected, showsMarks: showsMarks)
         }
     }
 
@@ -292,12 +334,12 @@ struct CanvasCardShell: View {
     /// zones exist only on the hovered, selected or resizing card, so the
     /// pointer does not hit-test them on every other card of the board.
     @ViewBuilder
-    private func resizeZones(scale: Double, selected: Bool) -> some View {
+    private func resizeZones(scale: Double, selected: Bool, showsMarks: Bool = true) -> some View {
         if !card.content.hasDerivedSize, isHovering || selected || resizeStart != nil {
             let rect = shownRect
             CanvasResizeZones(
                 size: CGSize(width: rect.width, height: rect.height),
-                scale: scale, showsHandles: selected,
+                scale: scale, showsHandles: selected && showsMarks,
                 changed: { edges, value in resizeChanged(edges, value) },
                 ended: { resizeEnded() })
         }
@@ -347,12 +389,12 @@ struct CanvasCardShell: View {
 
     private func liveFace(
         scale: Double, selected: Bool, contentFocused: Bool, look: CanvasCardLook,
-        palette: CanvasCardPalette
+        palette: CanvasCardPalette, bow: CGFloat
     ) -> some View {
         VStack(spacing: 0) {
             header(
                 scale: scale, selected: selected, contentFocused: contentFocused, look: look,
-                palette: palette)
+                palette: palette, bow: bow)
             sizedBody
         }
     }
@@ -474,8 +516,9 @@ struct CanvasCardShell: View {
 
     private func header(
         scale: Double, selected: Bool, contentFocused: Bool, look: CanvasCardLook,
-        palette: CanvasCardPalette
+        palette: CanvasCardPalette, bow: CGFloat
     ) -> some View {
+        let isBent = look.glass == .bent
         let isInUse = showsHover || selected || contentFocused
         let showsActions =
             isInUse || board.focusedCardID == card.id || focusedAction != nil
@@ -548,14 +591,17 @@ struct CanvasCardShell: View {
             }
             actionCluster(visible: showsActions, contentFocused: contentFocused)
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 6)
+        // A bent header is 3 pt lower and narrower, so that its curve cuts
+        // nothing. The body stays where it is.
+        .padding(.leading, isBent ? CanvasCardMetrics.bentHeaderLeading : 12)
+        .padding(.trailing, isBent ? 12 : 6)
         .frame(height: CanvasCardMetrics.headerHeight)
-        .frame(height: bodyTop, alignment: .top)
+        .frame(height: bodyTop, alignment: isBent ? .bottom : .top)
         .background {
             if isTerminal {
                 CanvasCardHeaderFill(
-                    look: look, status: agentStatus, palette: palette, level: motionLevel)
+                    look: look, status: agentStatus, palette: palette, level: motionLevel,
+                    bow: bow, width: card.rect.width)
             }
         }
         .contentShape(.rect)
@@ -670,7 +716,7 @@ struct CanvasCardShell: View {
 
     // MARK: Surface
 
-    private func surface(_ shape: RoundedRectangle) -> some View {
+    private func surface(_ shape: some Shape, _ color: Color) -> some View {
         let dark = theme.isDark
         // Two quiet layers: a contact hairline and a soft ambient shadow.
         let rest: [(Double, CGFloat, CGFloat)] =
@@ -680,7 +726,7 @@ struct CanvasCardShell: View {
         let dragged: [(Double, CGFloat, CGFloat)] =
             dark ? [(0, 0, 0), (0.30, 14, 10)] : [(0, 0, 0), (0.14, 14, 10)]
         let values = isLifted ? dragged : rest
-        return shape.fill(theme.palette.elevatedBackground)
+        return shape.fill(color)
             .shadow(color: Color.black.opacity(values[0].0), radius: values[0].1, y: values[0].2)
             .shadow(color: Color.black.opacity(values[1].0), radius: values[1].1, y: values[1].2)
             .animation(
@@ -690,7 +736,18 @@ struct CanvasCardShell: View {
 
     // MARK: Card body
 
-    @ViewBuilder private var cardBody: some View {
+    /// The space is the same with and without the keyboard. It has the size of
+    /// the stored rect, thus a resize changes the text grid one time, at its end.
+    private var cardBody: some View {
+        cardContent
+            .padding(
+                .bottom,
+                isTerminal && appearance.unfocused == .bentScreen
+                    ? CanvasCardMetrics.bentBodyInset(
+                        width: card.rect.width, height: card.rect.height) : 0)
+    }
+
+    @ViewBuilder private var cardContent: some View {
         if let standIn {
             standIn.content
         } else if case .terminal = card.content {
