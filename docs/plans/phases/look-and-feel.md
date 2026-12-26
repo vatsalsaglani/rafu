@@ -34,6 +34,20 @@ Rule from the user: no first or later release. All variants of all six prototype
 **What waits for which spike.** The shared contracts need only the type scale and the live preview spikes. The other four
 spikes can continue while the contracts land; each must end before the lane that uses it starts.
 
+### Result: interface type scale (2026-12-26, passed)
+
+Branch `worktree-agent-ad064330a3db36d5d`, commit `b5391a13` (throwaway; the script and its picture check are reused).
+
+- **Script:** it changes 574 of 574 fixed sizes and 388 of 388 text styles in the windows. 7 calls need a hand edit. Notch, widgets, menu bar and voice orb stay out of scope.
+- **Standard size looks the same:** 21 of 22 pictures have no changed pixel. The model picker differs by 128 pixels, and two runs of the old code differ there by 124. Agents and History were not drawn, because they read real data.
+- **Form:** `.font(.rafu(11, weight: .medium))` reads a scale from the environment. The scale is set at each window root (about 10 roots). The default is 1, so a missed root keeps the size of today. The board resets the scale to 1 in `CanvasCardPlacement`; a popover from a card must set the window scale again.
+- **Pitfall:** text in the label of a `.borderlessButton` menu loses font, weight and colour with the new form, and the compiler says nothing. 6 labels have this. Check each new menu label by picture.
+- **`.body` and `@ScaledMetric` do not grow** with Dynamic Type on macOS 27.3, so text styles need the same scale. Text in a `List` with no `.font` does not grow and needs `.rafu(.body)`.
+- **Clipping:** 3 fixed heights are too small at Large, 5 more at Larger, 16 have less than 4 pt to spare. 52 fixed widths hold text. About 140 more frames need a check by eye. The diff view finds the word under the pointer with a fixed 12 pt width, so it must use the scale.
+- **Density:** today equals Compact, because rows of 22 pt hold 16 pt icons. The sweep adds **Comfortable**. Proposed rows (not drawn yet): file tree 26 to 30, Source Control 24 to 28, History and terminal pane 22 to 26, two-line row 40 to 46, command palette 38 to 44, panel header 24 to 28, tab 28 to 32, settings row 36 to 42. A row is never lower than the scaled line height plus 4.
+- **Order for the real commit:** after the chat lanes are merged, run `script/spike/type_scale_codemod.py --write` again on that tree, add `Support/RafuTypeScale.swift`, the 7 hand edits, the board reset and the roots, and update 5 tests that compare source text (`NavigatorPanelHeaderPlacementTests`, `SidebarPanelRedesignTests`, `SidebarTreeAndRailPolishTests`, two in `RafuWorkbenchStyleContractTests`).
+- **Not tested:** macOS 15, and the serial test mode.
+
 ## Shared contracts (before the fan-out; coordinator with one Opus implementor, on `main`, no lane open)
 
 | Contract | Files (new unless marked) | Content |
@@ -52,7 +66,7 @@ Keys (prefix `appearance.`) and defaults. A missing key means today's behaviour,
 | `interfaceTextSize` | standard 13, large 15, larger 17 | standard |
 | `codeFontSize`, `terminalFontSize` | points; terminal can follow code | theme value; follow |
 | `readingTextSize` (chat and notes) | small 13, standard 14, large 17 | standard |
-| `density` | compact, comfortable | the value that equals the spacing of today (the type scale spike names it) |
+| `density` | compact, comfortable | compact (equals the spacing of today; checked by the type scale spike) |
 | `motion` | full, calm, off | full |
 | `sidebar.style`, `.pinned`, `.mark`, `.chatAgents` | float, grow, dock; bool; solid, tinted; ownRail, topRow | dock; true; solid; ownRail |
 | `board.cards`, `.focus`, `.unfocusedTerminals` | quiet, stateEdge; glow, spotlight, plain; flat, glassSlab, bentScreen, realFrost | quiet; plain; flat |
@@ -81,7 +95,7 @@ the one visible change with all defaults.
 | Text sizes and motion | `Terminal/WorkspaceTerminalController.swift` (font part), `Editor/` font read, `EnsembleChat/Screen/ChatStyle.swift`, `Support/ChatMotion.swift` | Contracts | Code size, separate terminal size, chat and note size; each loop and transition obeys the motion level | Pure size and motion tests | M, Sonnet |
 | Bent screen and real frost | `CanvasCardViews.swift`, `CanvasTerminalCard.swift`, `Settings/WindowSurfacePreference.swift`, `WorkspaceTerminalController.swift` (alpha part) | Board field merged; both terminal spikes | Bent screen; Real frost or its fallback; solid for Reduce Transparency, Increase Contrast and overlap | Resolver tests; Release measurements repeated | L, Opus |
 | Fun mode places | `Views/UsageRingView.swift`, `Views/GitCommitComposerView.swift`, `Canvas/Views/CanvasCardChrome.swift` | Effort controls merged | The ideas marked "build" below | Motion-level tests | S, Sonnet |
-| Interface text and density sweep | All files, alone | All other lanes merged | Large and Larger pass the clip check in each area; Compact density | Clip list at zero; matrix below | L, Opus |
+| Interface text and density sweep | All files, alone | All other lanes merged | Large and Larger pass the clip check in each area; Comfortable density (Compact is today) | Clip list at zero; matrix below | L, Opus |
 
 **Hot files, one owner in each wave.** `CanvasCardViews.swift` and `CanvasTerminalCard.swift`: Board cards, then Board field and mascot, then Bent screen and real frost. `WorkspaceCanvasView.swift`: only Board field and mascot. `WorkspaceWindowView.swift` and `WorkspaceNavigatorView.swift`: only Sidebar pill. `RafuModelPickerPopover.swift`: only Effort controls. `CanvasNoteEditor.swift`: Notes step 1, then step 2. `CanvasCardChrome.swift`: Board cards, then Fun mode places. `WorkspaceTerminalController.swift`: Text sizes and motion, then Bent screen and real frost. The coordinator owns `Package.swift`, `AGENTS.md`, `docs/references/README.md` and the built-options list.
 
@@ -133,7 +147,7 @@ The documentor then updates the reference notes, the decision records and this p
 | Dracula | Solid | Right, Grow | Quiet, Spotlight, Glass slab | Increase Contrast | Keyboard only |
 | Notion light | Solid | Left, Dock, small window | Field hidden, no mascot | none | VoiceOver |
 | Notion dark | Frosted | Right, Float, small window | Thread empty state | Reduce Motion | Pointer |
-| GitHub light | Solid | Left, Float | Far zoom, stopped and exited | none | Largest text, Compact |
+| GitHub light | Solid | Left, Float | Far zoom, stopped and exited | none | Largest text, Comfortable |
 | GitHub dark | Frosted | Right, Dock | 12 terminals, Fun mode | none | Second window |
 
 Automatic tests cover the pure rules for every value: the resolver (stored value and macOS setting), the looks, the layout rules, and the note string commands. No test for each combination.
