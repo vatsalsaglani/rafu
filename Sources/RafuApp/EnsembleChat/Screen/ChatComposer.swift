@@ -13,7 +13,11 @@ struct ChatComposer: View {
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
+    @State private var fieldHandle = ChatMessageFieldHandle()
+    /// Files are over the composer, or over the text that the user writes.
+    @State private var isDropOver = false
+    @State private var isDropOverField = false
     /// The marked row of the `@` list.
     @State private var markedIndex = 0
 
@@ -30,17 +34,27 @@ struct ChatComposer: View {
                 numbers: ChatAgentText.programNumbers(agents)
             ) {
                 model.choose($0)
-                isFocused = true
+                fieldHandle.focus()
             }
+            if !model.attachments.isEmpty {
+                ChatAttachmentChips(model: model) { fieldHandle.focus() }
+            }
+            ChatAttachmentStatus(model: model, sizeProblem: model.sizeProblem(in: agents))
             field(suggestions: suggestions)
             HStack(spacing: RafuMetrics.space2) {
+                Button("Attach Files", systemImage: "paperclip", action: chooseFiles)
+                    .buttonStyle(RafuIconButtonStyle(size: 24))
+                    .help("Attach files. You can also paste or drop files and pictures.")
+                    // The glyph starts where the text above it starts.
+                    .padding(.leading, -6)
                 if let target = route.target, ChatAgentSettingsActions.hasMenu(target.cli) {
                     ChatModelMenu(
                         agent: target, settings: model.conversations[target.id]?.settings,
                         board: board, session: session)
                 }
                 Spacer(minLength: 0)
-                ChatSendButton(isEnabled: canSend(route), target: route.target?.name, action: send)
+                ChatSendButton(
+                    isEnabled: model.canSend(in: agents), target: route.target?.name, action: send)
             }
         }
         .padding(.horizontal, RafuMetrics.space3)
@@ -54,6 +68,18 @@ struct ChatComposer: View {
                 .strokeBorder(border, lineWidth: style.lineWidth)
                 .allowsHitTesting(false)
         )
+        .overlay { if isDropOver || isDropOverField { ChatDropHint() } }
+        // The drag pasteboard, as the paste: one rule for both, and the files
+        // keep their order.
+        .onDrop(of: [.fileURL, .png, .tiff], isTargeted: $isDropOver) { _ in
+            guard let item = ChatPasteboard.item(in: NSPasteboard(name: .drag)) else {
+                return false
+            }
+            model.add(item)
+            fieldHandle.focus()
+            return true
+        }
+        .task { model.sweepFiles() }
         if let target = route.target {
             ChatModelNoticeLine(
                 agent: target, settings: model.conversations[target.id]?.settings)
@@ -77,69 +103,125 @@ struct ChatComposer: View {
     }
 
     private func field(suggestions: [ChatAgentEntry]) -> some View {
-        TextField(
-            "Message", text: $model.draft,
-            prompt: Text("Write a message. Use @ to name an agent.")
-                .foregroundStyle(theme.palette.textMuted),
-            axis: .vertical
+        ChatMessageField(
+            text: $model.draft, prompt: "Write a message. Use @ to name an agent.",
+            handle: fieldHandle,
+            press: { key in press(key, suggestions: suggestions) },
+            take: { item in
+                model.add(item)
+                return true
+            },
+            focusChanged: { isFocused = $0 }, dropChanged: { isDropOverField = $0 }
         )
-        .textFieldStyle(.plain)
-        .font(.system(size: 14))
-        .lineLimit(1...8)
-        .focused($isFocused)
-        .onSubmit {
-            if let agent = marked(in: suggestions) { accept(agent) } else { send() }
-        }
-        .onKeyPress(.return, phases: .down) { press in
-            guard press.modifiers.contains(.shift) else { return .ignored }
-            insertLineBreak()
-            return .handled
-        }
-        .onKeyPress(.downArrow) { move(by: 1, in: suggestions) }
-        .onKeyPress(.upArrow) { move(by: -1, in: suggestions) }
-        .onKeyPress(.tab) {
-            guard let agent = marked(in: suggestions) else { return .ignored }
-            accept(agent)
-            return .handled
-        }
-        .onKeyPress(.escape) {
-            guard !suggestions.isEmpty else { return .ignored }
-            model.dismissSuggestions()
-            return .handled
-        }
         .onChange(of: suggestions.map(\.id)) { markedIndex = 0 }
-        .accessibilityLabel("Message")
     }
 
-    /// Puts the line break at the insertion point. The field editor does this
-    /// for Option-Return by itself.
-    private func insertLineBreak() {
-        let isDone = NSApplication.shared.sendAction(
-            #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
-        if !isDone { model.draft += "\n" }
+    /// False: the field moves the insertion point, or does what its key does.
+    private func press(_ key: ChatMessageField.Key, suggestions: [ChatAgentEntry]) -> Bool {
+        let agent = marked(in: suggestions)
+        switch key {
+        case .submit:
+            if let agent { accept(agent) } else { send() }
+            return true
+        case .up: return move(by: -1, in: suggestions)
+        case .down: return move(by: 1, in: suggestions)
+        case .tab:
+            guard let agent else { return false }
+            accept(agent)
+            return true
+        case .escape:
+            guard !suggestions.isEmpty else { return false }
+            model.dismissSuggestions()
+            return true
+        }
+    }
+
+    /// The keyboard path to a file. The panel is not SwiftUI's `fileImporter`:
+    /// the window has one already, and a second one does not open.
+    private func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.title = "Attach Files"
+        panel.prompt = "Attach"
+        panel.message = "The agent gets the paths of the files. Rafu does not copy them."
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        let model = model
+        let handle = fieldHandle
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            if response == .OK { model.addFiles(panel.urls) }
+            handle.focus()
+        }
+        if let window = handle.field?.window {
+            panel.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            panel.begin(completionHandler: finish)
+        }
     }
 
     private func marked(in suggestions: [ChatAgentEntry]) -> ChatAgentEntry? {
         suggestions.indices.contains(markedIndex) ? suggestions[markedIndex] : suggestions.first
     }
 
-    private func move(by offset: Int, in suggestions: [ChatAgentEntry]) -> KeyPress.Result {
-        guard !suggestions.isEmpty else { return .ignored }
+    private func move(by offset: Int, in suggestions: [ChatAgentEntry]) -> Bool {
+        guard !suggestions.isEmpty else { return false }
         markedIndex = (markedIndex + offset + suggestions.count) % suggestions.count
-        return .handled
+        return true
     }
 
     private func accept(_ agent: ChatAgentEntry) {
         model.accept(agent)
-        isFocused = true
-    }
-
-    private func canSend(_ route: ChatRoute) -> Bool {
-        route.target != nil && !model.isDraftEmpty
+        fieldHandle.focus()
     }
 
     private func send() {
+        guard model.canSend(in: agents) else { return }
         model.send(agents: agents, board: board, session: session, sender: sender)
+    }
+}
+
+/// What happens with the files: Rafu still reads one, one was not added, or the
+/// message is too long with them.
+private struct ChatAttachmentStatus: View {
+    let model: ChatScreenModel
+    let sizeProblem: String?
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
+
+    var body: some View {
+        if model.addingCount > 0 {
+            Text("Adding…").font(.system(size: 12)).foregroundStyle(theme.palette.textMuted)
+        }
+        if let notice = model.attachmentNotice { line(notice, tone: .warning) }
+        if let sizeProblem { line(sizeProblem, tone: .error) }
+    }
+
+    private func line(_ text: String, tone: ChatStyle.Tone) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(style.mark(tone))
+                .accessibilityHidden(true)
+            Text(text)
+                .foregroundStyle(theme.palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: 12))
+    }
+}
+
+/// Shows over the composer while files are over it.
+private struct ChatDropHint: View {
+    @Environment(\.rafuTheme) private var theme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: RafuMetrics.radiusPanel, style: .continuous)
+        Label("Drop to attach", systemImage: "paperclip")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(theme.palette.textPrimary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(shape.fill(theme.palette.elevatedBackground))
+            .overlay(shape.strokeBorder(theme.palette.accent, lineWidth: 2))
+            .allowsHitTesting(false)
     }
 }
 

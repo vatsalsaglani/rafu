@@ -133,13 +133,59 @@ struct ChatMessagingTests {
         #expect(ChatMessageSender.refusal(for: String(repeating: "x", count: 4_096)) == nil)
     }
 
-    @Test("Attachments, a shell prompt and a program that cannot start are refused")
+    @Test("Files go in the same line, and stay with the message that is held")
+    func files() throws {
+        let fixture = try ChatMessagingFixture()
+        let files = try [("/tmp/a b.png", ChatAttachmentRef.Kind.image), ("/x/@lead/c.pdf", .file)]
+            .map { try #require(ChatAttachmentRef(path: $0.0, kind: $0.1)) }
+        guard case .sent(let sent) = fixture.send("@lead what\nis this?", attachments: files) else {
+            Issue.record("The message was refused")
+            return
+        }
+        let line = #"what is this? Read these files first: "/tmp/a b.png", "/x/@lead/c.pdf""#
+        #expect(fixture.typed.lines == [line])
+        #expect(sent.text == line && sent.displayText == "@lead what\nis this?")
+        #expect(sent.attachments == files)
+        #expect(ChatAttachmentLine.parse(sent.text)?.attachments == files)
+        // A message can have only files.
+        guard case .held(let held) = fixture.send("", attachments: files, to: fixture.stopped)
+        else {
+            Issue.record("The message was not held")
+            return
+        }
+        #expect(held.state == .held(.stopped) && held.displayText.isEmpty)
+        #expect(held.text == #"Read these files first: "/tmp/a b.png", "/x/@lead/c.pdf""#)
+        #expect(held.attachments == files)
+        #expect(fixture.typed.started == [fixture.stopped])
+        #expect(fixture.queue.attachmentPaths == Set(files.map(\.path)))
+    }
+
+    @Test("A line that is too long with its files, and an eleventh file, type nothing")
+    func tooLongWithFiles() throws {
+        let fixture = try ChatMessagingFixture()
+        let files = try (0..<11).map {
+            try #require(ChatAttachmentRef(path: "/tmp/\($0)", kind: .file))
+        }
+        #expect(
+            fixture.send("x", attachments: files) == .refused("One message can have 10 files."))
+        let empty = ChatAttachmentLine.make(text: "", attachments: Array(files.prefix(2)))
+        let room = 4_096 - empty.utf8.count - 1
+        #expect(
+            ChatMessageSender.refusal(
+                for: String(repeating: "x", count: room), attachments: Array(files.prefix(2)))
+                == nil)
+        #expect(
+            fixture.send(
+                String(repeating: "x", count: room + 1_115), attachments: Array(files.prefix(2)))
+                == .refused(
+                    "The message and its 2 file paths are 5,211 of 4,096 bytes. Remove a file or make the text shorter."
+                ))
+        #expect(fixture.typed.lines.isEmpty)
+    }
+
+    @Test("A shell prompt and a program that cannot start are refused")
     func refusesState() throws {
         let fixture = try ChatMessagingFixture()
-        let file = try #require(ChatAttachmentRef(path: "/tmp/a.png", kind: .image))
-        #expect(
-            fixture.send("x", attachments: [file])
-                == .refused("Attachments are not available yet"))
         #expect(
             fixture.send("x", readiness: .noAgent) == .refused(ChatMessageSender.noAgentReason))
         // The live card was not added for an agent, so there is nothing to start.

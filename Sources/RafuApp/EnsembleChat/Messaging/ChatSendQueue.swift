@@ -61,6 +61,11 @@ final class ChatSendQueue {
 
     func count(for card: CanvasCardID) -> Int { entries[card]?.messages.count ?? 0 }
 
+    /// The files of the messages that wait here.
+    var attachmentPaths: Set<String> {
+        Set(entries.values.flatMap(\.messages).flatMap(\.attachments).map(\.path))
+    }
+
     /// The caller checks `limit` first, because it can start the agent only
     /// for a message that the queue takes.
     func add(
