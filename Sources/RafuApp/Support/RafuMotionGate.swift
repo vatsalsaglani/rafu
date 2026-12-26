@@ -112,15 +112,17 @@ final class RafuMotionGate {
 }
 
 extension EnvironmentValues {
-    /// `false` while this window is occluded, the screen is locked, or the
-    /// displays sleep. Loops (spinners, timelines, the mascot) stop on
-    /// `false` and show their still pose, as under Reduce Motion.
+    /// `false` while this window is occluded, the screen is locked, the
+    /// displays sleep, or the motion option is not Full. Loops (spinners,
+    /// timelines, the mascot) stop on `false` and show their still pose, as
+    /// under Reduce Motion.
     @Entry var rafuMotionAllowed = true
 }
 
 extension View {
     /// Sets `\.rafuMotionAllowed` for this window's content from the window's
-    /// occlusion state and `RafuMotionGate`. Apply once at each window root:
+    /// occlusion state, `RafuMotionGate` and the motion option, and sets
+    /// `\.rafuMotionLevel`. Apply once at each window root:
     /// every scene, and every `NSHostingView` or `NSHostingController` that
     /// is a window's content. A root without it reads the default, `true`.
     func rafuMotionScope() -> some View {
@@ -130,13 +132,19 @@ extension View {
 
 private struct RafuMotionScope: ViewModifier {
     @State private var windowVisible = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var gate = RafuMotionGate.shared
+    private var settings = AppearanceSettings.shared
 
     func body(content: Content) -> some View {
+        let level = settings.effective.motion
         content
             .environment(
-                \.rafuMotionAllowed, gate.conditions.allowsMotion(windowVisible: windowVisible)
+                \.rafuMotionAllowed,
+                level.allowsLoop(
+                    gateOpen: gate.conditions.allowsMotion(windowVisible: windowVisible))
             )
+            .environment(\.rafuMotionLevel, level.limited(reduceMotion: reduceMotion))
             .background(
                 WindowOcclusionReader { visible in
                     if windowVisible != visible { windowVisible = visible }

@@ -91,6 +91,72 @@ struct RafuIconButtonStyle: ButtonStyle {
     }
 }
 
+/// The icon button for new code: `RafuIconButtonStyle` with a VoiceOver name
+/// and a tooltip that the compiler asks for, and a hit area of at least 24 pt.
+/// Use it when the icon alone is clear. A word stays on a button that commits,
+/// asks the user to act, or is a safety notice.
+///
+///     RafuIconButton("Undo", icon: "arrow.uturn.backward",
+///         tooltip: "Undo the last change", shortcut: "⌘Z") { undo() }
+struct RafuIconButton: View {
+    nonisolated static let minimumHitSize: CGFloat = 24
+
+    private let name: String
+    private let icon: RafuGlyph
+    private let tooltip: String
+    private let isActive: Bool?
+    private let size: CGFloat
+    private let iconSize: CGFloat
+    private let action: () -> Void
+
+    /// - Parameters:
+    ///   - name: the VoiceOver name, for example "Undo".
+    ///   - shortcut: text for the tooltip, for example "⌘Z". It does not make
+    ///     the shortcut work.
+    ///   - isActive: for a toggle, its state. `nil` for a plain action.
+    ///   - size: the size of the drawn button. The hit area can be larger.
+    init(
+        _ name: String, icon: RafuGlyph, tooltip: String, shortcut: String? = nil,
+        isActive: Bool? = nil, size: CGFloat = 26, iconSize: CGFloat = 12,
+        action: @escaping () -> Void
+    ) {
+        self.name = name
+        self.icon = icon
+        self.tooltip = Self.tooltipText(tooltip, shortcut: shortcut)
+        self.isActive = isActive
+        self.size = size
+        self.iconSize = iconSize
+        self.action = action
+    }
+
+    nonisolated static func tooltipText(_ tooltip: String, shortcut: String?) -> String {
+        guard let shortcut, !shortcut.isEmpty else { return tooltip }
+        return "\(tooltip) (\(shortcut))"
+    }
+
+    var body: some View {
+        Button(action: action) { RafuGlyphImage(icon) }
+            .buttonStyle(
+                HitAreaStyle(
+                    base: RafuIconButtonStyle(
+                        isActive: isActive ?? false, size: size, iconSize: iconSize))
+            )
+            .help(tooltip)
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(isActive == true ? .isSelected : [])
+    }
+
+    private struct HitAreaStyle: ButtonStyle {
+        let base: RafuIconButtonStyle
+
+        func makeBody(configuration: Configuration) -> some View {
+            base.makeBody(configuration: configuration)
+                .frame(minWidth: minimumHitSize, minHeight: minimumHitSize)
+                .contentShape(Rectangle())
+        }
+    }
+}
+
 /// Compact activity-rail button: the selected destination is a filled
 /// rounded tile (`selection` with a `borderSubtle` hairline), hover is a
 /// quieter `hover` wash, and there is no accent side bar. Selection, hover, press,

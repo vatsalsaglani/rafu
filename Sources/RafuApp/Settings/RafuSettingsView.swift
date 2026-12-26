@@ -54,7 +54,11 @@ struct RafuSettingsView: View {
     @ViewBuilder
     private func paneHost(_ candidate: SettingsPane) -> some View {
         if visitedPanes.contains(candidate) {
-            form(for: candidate)
+            if candidate == .appearance {
+                CustomizePage(settings: .shared, preview: CustomizePreviewPlaceholder.self)
+            } else {
+                form(for: candidate)
+            }
         } else {
             Color.clear
         }
@@ -67,8 +71,8 @@ struct RafuSettingsView: View {
             case .general:
                 generalSections
             case .appearance:
-                ThemeSettingsSection()
-                AIThemeGeneratorSection()
+                // `CustomizePage` has its own form.
+                EmptyView()
             case .ai:
                 AIProviderSettingsSection()
             case .voice:

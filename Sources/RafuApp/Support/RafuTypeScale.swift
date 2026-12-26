@@ -15,12 +15,14 @@ nonisolated enum RafuInterfaceTextSize: String, CaseIterable, Sendable {
 }
 
 /// The text size and the density of all windows. Each window root reads them
-/// through `rafuTypeScope()`; nothing else reads them. There is no setting
-/// yet: when there is one, only these two values change.
+/// through `rafuTypeScope()`; nothing else reads them. Standard and Compact
+/// until both options are in `AppearanceBuiltOptions`.
 @MainActor
 enum RafuInterfaceScale {
-    static var textSize: RafuInterfaceTextSize { .standard }
-    static var density: RafuDensity { .compact }
+    static var textSize: RafuInterfaceTextSize {
+        AppearanceSettings.shared.effective.interfaceTextSize
+    }
+    static var density: RafuDensity { AppearanceSettings.shared.effective.density }
 }
 
 /// A font that follows the interface text size. A `Font` value cannot read
