@@ -85,6 +85,16 @@ Branch `worktree-agent-a0a81be547bc05710`, commit `3d3423a6` (throwaway). Pictur
 - **Layers for each card:** slab 4 and no mask; bent 12 and 16 masks; frost 2 blur layers.
 - **Next:** dry run, then the full measurement (about 14 minutes) on a quiet Mac with Rafu Lightning closed.
 
+### Order change: the speed measurement comes last (user direction, 2026-12-26)
+
+"Keep running, finish all rounds and then we check on speed." The Mac stays locked, and a locked screen draws no frames, so
+no valid number is possible now.
+
+- All rounds continue without the numbers. The measurement runs at the end on the real cards: glass slab, bent screen and real frost, typing, pan, zoom and rest.
+- Until then the design stays on the safe side: no picture of the terminal, no animation at rest, no blur except Real frost. Real frost is built with both forms (always, and at rest only); the default form is "at rest only" until the numbers permit the other one.
+- If a style fails its limit, it gets its fallback from the spike table before the release.
+- Hand checks that need an unlocked screen (pointer, keyboard, VoiceOver, input methods, two windows) go to one list for the user at the end.
+
 ### Release task: the shipped app is a Debug build
 
 Found 2026-12-26: `script/build_and_run.sh` builds the main app in Debug also for `--package`, so each Rafu release until now has no compiler optimisation. Only the Meetings helper is a Release build. Before the next release: build the package in Release, check the code inside `#if DEBUG`, run the tests, and test the Release app by hand.
