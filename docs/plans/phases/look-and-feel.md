@@ -262,7 +262,57 @@ amendment of 2026-12-27 to the record about the frosted window base (ADR 0038).
 - **The mascot:** the roll, the walk, the nap and the wake on the pointer in the
   panel, and its CPU.
 
-**Round 4 is running:** interface text and density.
+## Built: Round 4 (interface text and density, merged on `main` 2026-12-27)
+
+Merge commit `b735be60`.
+
+**What is built.** One interface text size (Standard, Large, Larger) and one density (Compact,
+Comfortable) for every window. Each window root reads them with `rafuTypeScope()`; views ask for a
+scaled value with `.font(.rafu(..))`, `.rafuFrame(..)`, `@RafuScaled` and `@RafuRowHeight`. At Standard
+with Compact the app draws the earlier pixels, which the comparison pictures prove. A row grows with its
+text and is never lower than its own text plus 4 pt. The rules are in the decision record about the
+interface text size and density (ADR 0072) and in
+[`text-sizes-and-motion-level.md`](../../references/text-sizes-and-motion-level.md).
+
+**Differences from the prototype.** The app has real toolbars, file icons, a chat header and a chat
+message field, so the file tree of the app shows one or two rows fewer than the prototype at the same
+window height. The slash menu of a note is not in the preview.
+
+**Limits.** The scale is for windows only: the notch, the Dynamic Island activity, the widgets and the
+menu bar item keep their own sizes (the user agreed on 2026-12-26). The content of a board card stays at
+scale 1, because the board zoom already scales it. System pop-up menus and segmented pickers keep the
+macOS size, and the permission guide keeps its size.
+
+**Verification on `main`, with nothing else running.** The format check is clean. Parallel: 1,777
+(`RafuCoreTests`) and 6,280 (`RafuAppTests`) tests pass in 57 s. Serial: the same 1,777 and 6,280 tests
+pass. The suite "Live preview of the Customize page" went from about 57 s to 34.9 s in the serial run.
+
+**Correction to the Round 3 test note above.** The parallel failures after Round 3 (three, then seven in
+a second run) came while another worktree built. Each test passed alone and in the serial run, and the parallel
+run on the later `main`, with nothing else running, passes. So the cause was the load of the Mac.
+
+### Hand checks for the user — added by Round 4
+
+- Change the text size and the density while a terminal runs and an edited file is open.
+- The menus and the pop-up menus at each size.
+- The pointer over words in the diff view at Larger.
+- A frosted window and Real frost at Larger.
+- A second window, and keyboard only.
+
+### Open work: the contrast of the older themes (the user is asked)
+
+The contrast numbers below are under the target. Indigo, Khadi, Moss, Slate and Chalk have none.
+
+| Theme | Pairs under the target (contrast ratio) |
+|---|---|
+| Notion Light | accent 3.43 to 3.88, error 2.83 to 3.20, warning 2.29 to 2.59, success 1.90 to 2.15, info 2.13 to 2.40, text on accent 3.59 |
+| GitHub Light | error 2.81 to 3.20, warning 2.28 to 2.59, success 1.89 to 2.15, info 2.11 to 2.40 |
+| Dracula | error 4.46, and 3.69 on cards, 2.86 when selected; on a selected row accent 3.79, warning 3.53, success 4.25, info 3.81 |
+| Notion Dark | error 4.37 on cards, 2.88 when selected; on a selected row secondary text 3.32, accent 3.06, warning 3.56, success 4.29, info 3.83 |
+| GitHub Dark | on a selected row secondary text 3.73, accent 3.06, error 3.59, warning 4.43 |
+
+**Decision record written:** the record about the interface text size and density (ADR 0072), accepted on
+the user's direction of 2026-12-26.
 
 ## Rule for all lanes: the app looks like the prototype
 
@@ -362,7 +412,7 @@ Automatic tests cover the pure rules for every value: the resolver (stored value
 - **Written 2026-12-26:** the record about appearance options and the three looks (ADR 0068).
 - Change the record about files outside the workspace on a card (ADR 0025, its fourth amendment): only if images go to a private folder.
 - **Written 2026-12-26:** the record about the board message field and the board mascot (ADR 0069) and the record about Fun mode (ADR 0070).
-- New record still open: the type scale and density. **Written 2026-12-27:** the record about live Markdown in notes and picture storage (ADR 0071).
+- No record is open now. **Written 2026-12-27:** the record about live Markdown in notes and picture storage (ADR 0071) and the record about the interface text size and density (ADR 0072).
 
 **Budgets.**
 - Idle workspace below 150 MB.
