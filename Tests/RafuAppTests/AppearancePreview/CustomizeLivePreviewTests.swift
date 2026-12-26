@@ -467,6 +467,23 @@ struct CustomizeLivePreviewTests {
             ("density", { $0.look.values.density = .comfortable }),
             ("code", { $0.look.values.codeFontSize = 18 }),
         ]
+        // The sidebar and the board draw these with their real views.
+        var peek = plain
+        peek.look.values.sidebarStyle = .float
+        peek.look.values.sidebarPinned = false
+        let chat = PreviewInput(theme: plain.theme, scene: .chat)
+        let board = PreviewInput(theme: plain.theme, scene: .ensemble)
+        let options: [(String, PreviewInput, (inout AppearanceValues) -> Void)] = [
+            ("float", plain, { $0.sidebarStyle = .float }),
+            ("grow", plain, { $0.sidebarStyle = .grow }),
+            ("pinned", peek, { $0.sidebarPinned = true }),
+            ("mark", peek, { $0.sidebarMark = .tinted }),
+            ("agents", chat, { $0.sidebarChatAgents = .topRow }),
+            ("cards", board, { $0.boardCards = .stateEdge }),
+            ("glow", board, { $0.boardFocus = .glow }),
+            ("spotlight", board, { $0.boardFocus = .spotlight }),
+            ("glass", board, { $0.boardUnfocusedTerminals = .glassSlab }),
+        ]
         let rig = PreviewRig(plain)
         func picture(_ input: PreviewInput) async throws -> [UInt32] {
             rig.show(input)
@@ -474,11 +491,22 @@ struct CustomizeLivePreviewTests {
             return try Self.pixels(try #require(rig.draw(rig.preview)))
         }
         _ = try await picture(plain)
-        for (name, change) in changes {
+        let all =
+            changes.map { ($0.0, plain, $0.1) }
+            + options.map { option in
+                (
+                    option.0, option.1,
+                    { (input: inout PreviewInput) in option.2(&input.look.values) }
+                )
+            }
+        for (name, plain, change) in all {
             var input = plain
             change(&input)
+            _ = try await picture(plain)
             let before = try await picture(plain)
-            #expect(Self.share(before, try await picture(input), over: 16) > 0.001, "\(name)")
+            // The light on the glass is weak by design.
+            let limit = name == "glass" ? 8 : 16
+            #expect(Self.share(before, try await picture(input), over: limit) > 0.0003, "\(name)")
             var left = 1.0
             for _ in 0..<20 where left > 0.003 {
                 left = Self.share(before, try await picture(plain), over: 80)

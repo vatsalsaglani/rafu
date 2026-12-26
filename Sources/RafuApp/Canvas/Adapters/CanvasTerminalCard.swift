@@ -93,9 +93,6 @@ struct CanvasTerminalCard: View {
                     id, board: board.id, presentationID: presentationID),
                 boardCanPresent: boardCanPresent)
             VStack(spacing: 0) {
-                if pane.status == .exited, pane.runtimeKind == .ordinaryShell {
-                    exitedStrip(pane, id: id)
-                }
                 if let controller, block == .live {
                     AgentConnectNoticeStrip(terminalID: controller.id)
                 }
@@ -109,15 +106,23 @@ struct CanvasTerminalCard: View {
                             onDidBecomeFirstResponder: { paneID in
                                 if !active { board.focus(card.id) }
                                 session.performTerminalGroupViewAction(.focus(paneID))
-                            }
+                            },
+                            keepsExitedContent: true
                         )
                         .environment(
                             \.terminalSurfaceCanMount,
                             { [weak session] in
-                                session?.canvasTerminalOwners[id] == board.id
+                                // A mount starts the shell. After an exit only
+                                // the user starts one, with Restart.
+                                session?.terminal.terminalGroup(id)?.panes.first?.status != .exited
+                                    && session?.canvasTerminalOwners[id] == board.id
                                     && session?.canvasResources[board.id]?.canPresent(
                                         owner: presentationID) == true
-                            })
+                            }
+                        )
+                        // The same for a card with and without the keyboard, so
+                        // the program never sees a size change from a click.
+                        .padding(CanvasCardMetrics.terminalInset)
                     }
                 case .claim:
                     // The claim lands in `onChange(of: block)` below; until
@@ -128,6 +133,9 @@ struct CanvasTerminalCard: View {
                     heldElsewhereBlock(holder, id: id)
                 case .notRunning:
                     notRunningBlock(pane, id: id)
+                }
+                if controller != nil, pane.status == .exited, pane.runtimeKind == .ordinaryShell {
+                    exitedStrip(pane, controller: controller, id: id)
                 }
             }
             // Level-triggered: whenever the terminal runs and its lease is
@@ -161,23 +169,23 @@ struct CanvasTerminalCard: View {
             // board reopened with ADR 0025 inert restore, before any process
             // started). Offer to create a fresh stopped group for this same
             // card — same id and frame — rather than a dead end.
-            VStack(spacing: 10) {
-                Image(systemName: "apple.terminal")
-                    .font(.rafu(28)).foregroundStyle(theme.palette.textSecondary)
-                    .accessibilityHidden(true)
-                Text("No terminal yet").font(.rafu(13, weight: .semibold))
-                    .foregroundStyle(theme.palette.textPrimary)
-                CanvasAgentStartButtons(card: card, board: board, session: session) {
-                    Button("Start Terminal Here") {
-                        session.startTerminalHere(card.id, on: board.id)
-                    }
-                    .help("Create a terminal for this card and start its shell.")
-                }
+            CanvasCardFace(
+                art: startFailure == nil ? .pocket : .warning,
+                title: startFailure == nil ? "No terminal yet" : Self.didNotStart,
+                detail: startFailure, lines: 4
+            ) {
+                CanvasAgentStartButtons(
+                    card: card, board: board, session: session,
+                    shellHelp: "Create a terminal for this card and start its shell."
+                ) { session.startTerminalHere(card.id, on: board.id) }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+
+    static let didNotStart = "Did not start"
+
+    /// Why the last start of the agent did not work.
+    private var startFailure: String? { ChatStartRecords.shared[card.id]?.giveUpReason }
 
     /// This board view is the visible presenter of the board, in a visible window.
     private var boardCanPresent: Bool {
@@ -201,81 +209,80 @@ struct CanvasTerminalCard: View {
     private func heldElsewhereBlock(_ holder: CanvasTerminalLeaseHolder, id: TerminalGroupID)
         -> some View
     {
-        VStack(spacing: 8) {
-            Text(Self.heldElsewhereMessage(holder)).font(.rafu(.caption))
-                .foregroundStyle(theme.palette.textSecondary)
-                .multilineTextAlignment(.center)
+        CanvasCardFace(
+            art: .pocket, title: Self.heldElsewhereMessage(holder),
+            detail: "A terminal shows in one place at a time."
+        ) {
             if boardCanPresent || chatPanelPresents {
-                Button("Show Here") {
+                CanvasCardMainButton(
+                    title: "Show Here", symbol: nil,
+                    name: "Show Here", help: "Show this terminal on this card."
+                ) {
                     if chatPanelPresents, let presentationID {
                         session.canvasResources[board.id]?.present(owner: presentationID)
                     }
                     session.canvasTerminalOwners[id] = board.id
                     focus(id)
                 }
-                .help("Show this terminal on this card.")
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     static func heldElsewhereMessage(_ holder: CanvasTerminalLeaseHolder) -> String {
         switch holder {
-        case .editorTab: "This terminal is shown in an editor tab."
-        case .otherBoard: "This terminal is shown on another Ensemble."
-        case .chatPanel: "This terminal is shown in the chat panel."
-        case .none, .thisBoard: "This terminal is shown in another view."
+        case .editorTab: "Shown in an editor tab"
+        case .otherBoard: "Shown on another Ensemble"
+        case .chatPanel: "Shown in the chat panel"
+        case .none, .thisBoard: "Shown in another view"
         }
     }
 
     /// Not running: one centred block with the next step (review C6).
     private func notRunningBlock(_ pane: TerminalPaneSnapshot, id: TerminalGroupID) -> some View {
-        let shell = pane.launchProfile.map { CanvasCardPresentation.shellName($0.shell) }
-        // The folder Start Shell uses: the last working folder, else the
-        // starting folder (restoration already dropped a missing one), else
-        // the workspace folder when both are gone.
-        let fallback = session.terminalPanesStartingInWorkspaceFolder.contains(pane.id)
-        let folder = pane.launchProfile.map {
-            CanvasCardPresentation.terminalStartFolderLine($0, startsInWorkspaceFolder: fallback)
-        }
-        return VStack(spacing: 10) {
-            Image(systemName: "apple.terminal")
-                .font(.rafu(28)).foregroundStyle(theme.palette.textSecondary)
-                .accessibilityHidden(true)
-            if let shell {
-                Text(shell).font(.rafu(13, weight: .semibold))
-                    .foregroundStyle(theme.palette.textPrimary)
-            }
-            if let folder {
-                Text(folder).font(.rafu(12)).foregroundStyle(theme.palette.textSecondary)
-                    .lineLimit(fallback ? 2 : 1)
-                    .multilineTextAlignment(.center)
-            }
-            if pane.status == .stopped, pane.startAvailability == .available {
-                CanvasAgentStartButtons(card: card, board: board, session: session) {
-                    Button("Start Shell") { startOrRestart(id) }
-                        .help("Start a shell in this card. Nothing runs until you start it.")
-                }
-            } else {
-                Text("Terminal unavailable").font(.rafu(.callout))
-                    .foregroundStyle(theme.palette.textSecondary)
+        let isStopped = pane.status == .stopped && pane.startAvailability == .available
+        return CanvasCardFace(
+            art: startFailure == nil ? .pocket : .warning,
+            title: startFailure != nil
+                ? Self.didNotStart : isStopped ? "Stopped" : "Terminal unavailable",
+            detail: startFailure ?? stoppedDetail(pane), lines: startFailure == nil ? 2 : 4
+        ) {
+            if isStopped {
+                CanvasAgentStartButtons(
+                    card: card, board: board, session: session,
+                    shellHelp: "Start a shell in this card. Nothing runs until you start it."
+                ) { startOrRestart(id) }
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func exitedStrip(_ pane: TerminalPaneSnapshot, id: TerminalGroupID) -> some View {
-        HStack {
-            Text("The shell has exited.").font(.rafu(12))
-                .foregroundStyle(theme.palette.textSecondary)
-            Spacer()
-            Button("Restart Shell") { startOrRestart(id) }
-                .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+    /// "zsh, Workspace folder": the folder that a start uses. It is the last
+    /// working folder, else the starting folder (restoration already dropped a
+    /// missing one), else the workspace folder when both are gone.
+    private func stoppedDetail(_ pane: TerminalPaneSnapshot) -> String? {
+        pane.launchProfile.map { profile in
+            let fallback = session.terminalPanesStartingInWorkspaceFolder.contains(pane.id)
+            let folder = CanvasCardPresentation.terminalStartFolderLine(
+                profile, startsInWorkspaceFolder: fallback)
+            return fallback
+                ? folder : "\(CanvasCardPresentation.shellName(profile.shell)), \(folder)"
         }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(theme.palette.cardBackground)
+    }
+
+    private func exitedStrip(
+        _ pane: TerminalPaneSnapshot, controller: WorkspaceTerminalController?,
+        id: TerminalGroupID
+    ) -> some View {
+        CanvasCardStrip(
+            symbol: "stop.circle", text: Self.exitedText(code: controller?.shellExitCode)
+        ) {
+            CanvasCardMainButton(
+                title: "Restart", symbol: "arrow.clockwise", name: "Restart Shell"
+            ) { startOrRestart(id) }
+        }
+    }
+
+    nonisolated static func exitedText(code: Int32?) -> String {
+        code.map { "Shell exited, exit code \($0)" } ?? "Shell exited"
     }
 
     /// Start Shell and Restart Shell are explicit user actions: the button,

@@ -189,7 +189,7 @@ struct CustomizeOptionRow: View {
                 [
                     "float": "Floating card beside the pill",
                     "grow": "The pill grows into the panel",
-                    "dock": "Docked flat, with the pill as the header row",
+                    "dock": "Flat, with the rail at the edge of the window",
                 ][item.raw]
         case .motion:
             segment.isDisabled = item.raw == "full" && settings.system.reduceMotion

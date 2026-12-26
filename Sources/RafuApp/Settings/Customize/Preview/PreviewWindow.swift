@@ -144,7 +144,8 @@ struct PreviewWindow: View {
                 deck
                     .padding(
                         WorkbenchDeckLane.padding(
-                            isSidebarCollapsed: session.isSidebarCollapsed,
+                            isSidebarCollapsed: session.isSidebarCollapsed
+                                && values.sidebarStyle == .dock,
                             railDeckSideInset: WorkspaceActivityRail.deckSideInset, edge: look.edge)
                     )
                 if look.edge == .trailing { navigator }
@@ -161,7 +162,14 @@ struct PreviewWindow: View {
         // No loop runs in the preview.
         .environment(\.rafuMotionAllowed, false)
         .environment(\.rafuMotionLevel, values.motion)
-        .environment(\.rafuAppearance, values)
+        .environment(\.previewValues, values)
+        .environment(\.rafuSidebar, WorkbenchSidebarAppearance(values))
+        .environment(
+            \.workbenchWidestSidebar,
+            WorkbenchSidebarLayout.widestPinned(
+                rowWidth: PreviewCamera.window.width, style: values.sidebarStyle)
+        )
+        .environment(\.canvasCardAppearance, CanvasCardAppearance(values))
         .environment(\.rafuDensity, values.density)
         .environment(\.canvasPresentationID, sample.presentationID)
         .environment(\.ensembleViewModes, sample.boardModes)
@@ -222,7 +230,11 @@ struct PreviewWindow: View {
                 Divider()
                 EnsembleChatScreen(
                     board: sample.board, session: session, panel: sample.chatPanel,
-                    services: sample.services, keptModel: sample.chat)
+                    services: sample.services, keptModel: sample.chat
+                )
+                .overlay(alignment: .topLeading) {
+                    PreviewChatAgentsArea(place: input.look.values.sidebarChatAgents)
+                }
             }
             .rafuDeckFill(input.theme.palette.editorBackground, .deck)
         case .ensemble:
@@ -284,6 +296,21 @@ private struct PreviewWindowButtons: View {
             }
         }
         .padding(.leading, 12)
+    }
+}
+
+/// Names the place of the agents in the chat, with the width of `ChatAgentRail`
+/// or the height of `ChatAgentTopRow`. The chat screen has no part for them.
+private struct PreviewChatAgentsArea: View {
+    let place: AppearanceChatAgents
+
+    var body: some View {
+        Color.clear
+            .frame(
+                width: place == .ownRail ? 52 : nil, height: place == .topRow ? 38 : nil
+            )
+            .previewPart(.chatAgents)
+            .allowsHitTesting(false)
     }
 }
 

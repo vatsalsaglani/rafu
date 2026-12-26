@@ -166,7 +166,6 @@ private struct RafuWindowTypeScope: ViewModifier {
         content
             .rafuTypeScope(RafuInterfaceScale.textSize.scale)
             .environment(\.rafuDensity, RafuInterfaceScale.density)
-            .environment(\.rafuAppearance, AppearanceSettings.shared.effective)
     }
 }
 

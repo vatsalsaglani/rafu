@@ -94,9 +94,11 @@ private struct WorkbenchFrameSurface: ViewModifier {
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuWindowSurface) private var windowSurface
+    // A floating or grown sidebar is on a card, which paints the one fill.
+    @Environment(\.workbenchSidebarCard) private var sidebarCard
 
     func body(content: Content) -> some View {
-        content.background(windowSurface.isFrosted ? Color.clear : fill)
+        content.background(windowSurface.isFrosted || sidebarCard != nil ? Color.clear : fill)
     }
 
     private var fill: Color {
@@ -1172,6 +1174,8 @@ struct RafuUtilityPanelHeader<Context: View, Actions: View>: View {
             context
             Spacer(minLength: RafuMetrics.space2)
             actions
+            // Draws nothing in a docked sidebar.
+            RafuSidebarPinButton()
         }
         .padding(.horizontal, RafuMetrics.sidebarTextInset)
         .frame(minHeight: rowHeight)

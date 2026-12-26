@@ -182,7 +182,8 @@ final class PreviewRig {
 
     /// One row for each part.
     static let targets: [CustomizeRow] = [
-        .option(.density), .option(.sidebarMark), .option(.codeFontSize),
+        .option(.density), .option(.sidebarStyle), .option(.sidebarMark),
+        .option(.sidebarChatAgents), .option(.codeFontSize),
         .option(.readingTextSize), .option(.boardCards), .option(.boardUnfocusedTerminals),
         .option(.funMode), .option(.boardEmptyState), .option(.notesCovers),
     ]

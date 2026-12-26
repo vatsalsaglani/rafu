@@ -221,10 +221,10 @@ private struct PreviewCards {
     var standIns: CanvasCardStandIns {
         CanvasCardStandIns([
             orb.id: CanvasCardStandIn(
-                cli: .claudeCode, status: .working, elapsed: "4m",
+                cli: .claudeCode, status: .working, elapsed: "4m", settings: "Sonnet",
                 content: AnyView(PreviewTerminalText(lines: PreviewText.orb, hasCursor: true))),
             review.id: CanvasCardStandIn(
-                cli: .codex, status: .needsYou(.approval),
+                cli: .codex, status: .needsYou(.approval), settings: "GPT-6.3-Astra",
                 content: AnyView(PreviewApprovalText())),
             lint.id: CanvasCardStandIn(
                 cli: .grokBuild, status: .inactive,

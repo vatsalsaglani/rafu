@@ -61,6 +61,48 @@ struct CustomizePictures {
             Shot(
                 name: "macos", scene: .ensemble,
                 system: .init(reduceMotion: true, reduceTransparency: true, increaseContrast: true)),
+            Shot(
+                name: "side-float", row: .option(.sidebarStyle),
+                changes: [(.sidebarStyle, .text("float"))]),
+            Shot(
+                name: "side-grow", row: .option(.sidebarStyle),
+                changes: [(.sidebarStyle, .text("grow"))]),
+            Shot(
+                name: "side-dock", row: .option(.sidebarStyle),
+                changes: [(.sidebarStyle, .text("dock"))]),
+            Shot(
+                name: "mark-tint", row: .option(.sidebarMark),
+                changes: [(.sidebarMark, .text("tinted"))]),
+            Shot(
+                name: "agents-rail", row: .option(.sidebarChatAgents),
+                changes: [(.sidebarChatAgents, .text("ownRail"))]),
+            Shot(
+                name: "agents-top", row: .option(.sidebarChatAgents),
+                changes: [(.sidebarChatAgents, .text("topRow"))]),
+            Shot(
+                name: "cards-quiet", row: .option(.boardCards),
+                changes: [(.boardCards, .text("quiet"))]),
+            Shot(
+                name: "focus-glow", row: .option(.boardFocus),
+                changes: [(.boardFocus, .text("glow"))]),
+            Shot(
+                name: "focus-spot", row: .option(.boardFocus),
+                changes: [(.boardFocus, .text("spotlight"))]),
+            Shot(
+                name: "focus-plain", row: .option(.boardFocus),
+                changes: [(.boardFocus, .text("plain"))]),
+            Shot(
+                name: "glass-flat", row: .option(.boardUnfocusedTerminals),
+                changes: [(.boardUnfocusedTerminals, .text("flat"))]),
+            Shot(
+                name: "pinned", row: .option(.sidebarPinned),
+                changes: [(.sidebarPinned, .flag(true))]),
+            Shot(
+                name: "grow-pinned", row: .option(.sidebarPinned),
+                changes: [(.sidebarStyle, .text("grow")), (.sidebarPinned, .flag(true))]),
+            Shot(
+                name: "built", scene: .editor, showsMore: true, built: AppearanceBuiltOptions.list
+            ),
             Shot(name: "more", showsMore: true, isAtEnd: true),
             Shot(name: "some-options", row: .option(.density), built: [.density, .motion]),
             Shot(name: "theme-settings", showsThemeSettings: true),

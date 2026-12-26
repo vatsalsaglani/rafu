@@ -12,6 +12,7 @@ struct EnsembleChatScreen: View {
     var keptModel: ChatScreenModel? = nil
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuSidebar) private var sidebar
     @State private var ownModel = ChatScreenModel()
 
     /// What decides which conversations the screen needs.
@@ -23,10 +24,20 @@ struct EnsembleChatScreen: View {
     var body: some View {
         let model = keptModel ?? ownModel
         let agents = services.directory?.agents(on: board, session: session) ?? []
-        HStack(spacing: 0) {
-            ChatAgentRail(
-                agents: agents, openCardID: model.openAgent(in: agents)?.id, model: model,
-                panel: panel, board: board, session: session)
+        let isTopRow = sidebar.chatAgents == .topRow
+        // One layout, so that a change of the option keeps the conversation.
+        let layout =
+            isTopRow ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
+            if isTopRow {
+                ChatAgentTopRow(
+                    agents: agents, openCardID: model.openAgent(in: agents)?.id, model: model,
+                    panel: panel, board: board, session: session)
+            } else {
+                ChatAgentRail(
+                    agents: agents, openCardID: model.openAgent(in: agents)?.id, model: model,
+                    panel: panel, board: board, session: session)
+            }
             if let agent = model.openAgent(in: agents) {
                 VStack(spacing: 0) {
                     ChatConversationView(

@@ -68,8 +68,7 @@ nonisolated extension CustomizeRow {
             case .sidebarMark: .rail
             case .codeFontSize: .editor
             case .readingTextSize: .chatRows
-            // The agents of the chat have no name in the preview yet.
-            case .sidebarChatAgents: nil
+            case .sidebarChatAgents: .chatAgents
             case .boardCards, .boardFocus, .boardMascot, .motion, .terminalFontSize: .terminalCard
             case .boardUnfocusedTerminals, .boardMessageField: .otherCard
             case .funMode, .effortControl, .effortFunControl: .modelPicker
@@ -106,7 +105,7 @@ nonisolated enum CustomizePick: Hashable, Sendable {
             case .rail, .sidebar, .titleRow: .group(.sidebar)
             case .editor, .chatRows, .composer: .group(.text)
             case .modelPicker: .group(.feel)
-            case .emptyBoard: .more
+            case .chatAgents, .emptyBoard: .more
             case .noteCard: scene == .note ? .more : .group(.ensemble)
             case .terminalCard, .otherCard, .links, .boardBar: .group(.ensemble)
             }

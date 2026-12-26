@@ -393,7 +393,7 @@ final class CanvasAgentResumes {
 
     /// The account of the agent that runs: what its launcher got, else the
     /// node's own selection.
-    private func accountInUse(at place: CanvasAgentProfilePlace, program: ChatProgram) -> String {
+    func accountInUse(at place: CanvasAgentProfilePlace, program: ChatProgram) -> String {
         guard let kind = AgentsPanelModel.profileKind(for: program.hookProvider.cli),
             let used = CanvasAgentProfiles.current.profileInUse(at: place, kind: kind)
         else { return account(at: place, program: program) }
@@ -436,7 +436,7 @@ final class CanvasAgentResumes {
     }
 
     /// Where the programs of an account keep their sessions.
-    private func locations(_ program: ChatProgram, account: String) -> AgentHistoryLocations {
+    func locations(_ program: ChatProgram, account: String) -> AgentHistoryLocations {
         let base = parts.locations
         guard let id = UUID(uuidString: account),
             let folder = CanvasAgentProfiles.current.profile(id: id)?.configDirectory
