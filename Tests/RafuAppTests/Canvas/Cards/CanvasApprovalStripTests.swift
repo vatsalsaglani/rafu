@@ -157,3 +157,38 @@ struct CanvasFarAgentTests {
 extension CanvasApprovalStripContent {
     fileprivate var isReview: Bool { if case .review = self { true } else { false } }
 }
+
+@MainActor @Suite("Approval strip contrast")
+struct CanvasApprovalStripContrastTests {
+    private static let themes = RafuThemeChoice.allCases.filter { $0 != .system }
+        .map { RafuThemeCatalog.resolved(choice: $0, systemScheme: .dark) }
+
+    @Test("The words of the strip are readable in all bundled themes")
+    func words() {
+        #expect(Set(Self.themes.map(\.name)).count == 10)
+        for theme in Self.themes {
+            let ink = CanvasCardPalette(theme: theme).strip
+            let name = Comment(rawValue: theme.name)
+            #expect(ink.command.contrast(with: ink.fill) >= 4.5, name)
+            #expect(ink.folder.contrast(with: ink.fill) >= 4.5, name)
+            #expect(ink.allowText.contrast(with: ink.allowFill) >= 4.5, name)
+            #expect(ink.allowText.contrast(with: ink.allowHover) >= 4.5, name)
+        }
+    }
+
+    @Test("A theme that is readable keeps its own colours")
+    func unchanged() {
+        for theme in Self.themes {
+            let ui = theme.ui
+            let ink = CanvasCardPalette(theme: theme).strip
+            let name = Comment(rawValue: theme.name)
+            let secondary = ChatTone(hex: ui.textSecondary)
+            if secondary.contrast(with: ink.fill) >= 4.5 { #expect(ink.folder == secondary, name) }
+            let accent = ChatTone(hex: ui.accent)
+            if ink.allowText.contrast(with: accent) >= 4.5 {
+                #expect(ink.allowFill == accent, name)
+            }
+            #expect(ink.allowText == ChatTone(hex: ui.onAccent ?? ui.appBackground), name)
+        }
+    }
+}

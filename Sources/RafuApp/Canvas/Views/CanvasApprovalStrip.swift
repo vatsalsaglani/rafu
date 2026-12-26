@@ -127,6 +127,39 @@ nonisolated extension CanvasApprovalStripContent {
     var isTerminal: Bool { if case .terminal = self { true } else { false } }
 }
 
+/// The colours of the strip that must be readable in each theme. A colour of
+/// the theme that is readable stays as it is.
+nonisolated struct CanvasApprovalInk: Equatable, Sendable {
+    /// The minimum contrast of text (WCAG 1.4.3).
+    static let textContrast = 4.5
+    static let tint = 0.16
+
+    let fill: ChatTone
+    let command: ChatTone
+    let folder: ChatTone
+    let allowText: ChatTone
+    let allowFill: ChatTone
+    let allowHover: ChatTone
+
+    init(ui: RafuTheme.UIColors, attention: ChatTone) {
+        fill = ChatTone(hex: ui.elevatedBackground).mixed(with: attention, Self.tint)
+        command = ChatTone(hex: ui.textPrimary)
+        folder = ChatTone(hex: ui.textSecondary)
+            .readable(on: fill, text: command, minimum: Self.textContrast)
+        let onAccent = ChatTone(hex: ui.onAccent ?? ui.appBackground)
+        let black = ChatTone(red: 0, green: 0, blue: 0)
+        let white = ChatTone(red: 1, green: 1, blue: 1)
+        // The fill moves away from the word on it, not the word.
+        let away = onAccent.contrast(with: black) > onAccent.contrast(with: white) ? black : white
+        func readableFill(_ hex: String) -> ChatTone {
+            ChatTone(hex: hex).readable(on: onAccent, text: away, minimum: Self.textContrast)
+        }
+        allowText = onAccent
+        allowFill = readableFill(ui.accent)
+        allowHover = readableFill(ui.accentHover ?? ui.accent)
+    }
+}
+
 /// The strip itself, with no store.
 struct CanvasApprovalStripBar<Review: View>: View {
     @Environment(\.rafuTheme) private var theme
@@ -150,7 +183,7 @@ struct CanvasApprovalStripBar<Review: View>: View {
         .padding(EdgeInsets(top: 5, leading: 9, bottom: 5, trailing: 6))
         .background {
             shape.fill(theme.palette.elevatedBackground)
-            shape.fill(palette.attention.opacity(0.16))
+            shape.fill(palette.attention.opacity(CanvasApprovalInk.tint))
         }
         .overlay(shape.strokeBorder(palette.attention.opacity(0.45)).allowsHitTesting(false))
         .padding(EdgeInsets(top: 0, leading: 8, bottom: 8, trailing: 8))
@@ -170,7 +203,7 @@ struct CanvasApprovalStripBar<Review: View>: View {
                 if let folder {
                     Text(verbatim: "in \(folder)")
                         .font(.rafu(10.5))
-                        .foregroundStyle(theme.palette.textSecondary)
+                        .foregroundStyle(CanvasCardPalette.of(theme).strip.folder.color)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -242,17 +275,18 @@ private struct CanvasApprovalButton: View {
 
     var body: some View {
         let palette = theme.palette
+        let ink = CanvasCardPalette.of(theme).strip
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         Button(action: action) {
             Text(title)
                 .font(.rafu(12, weight: .semibold))
-                .foregroundStyle(isMain ? palette.onAccent : palette.textPrimary)
+                .foregroundStyle(isMain ? ink.allowText.color : palette.textPrimary)
                 .padding(.horizontal, 10)
                 .frame(height: 24)
                 .background {
                     shape.fill(palette.elevatedBackground)
                     if isMain {
-                        shape.fill(isHovering ? palette.accentHover : palette.accent)
+                        shape.fill((isHovering ? ink.allowHover : ink.allowFill).color)
                     } else if isHovering {
                         shape.fill(palette.hover)
                     }

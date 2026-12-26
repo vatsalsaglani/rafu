@@ -73,6 +73,7 @@ struct RafuApplication: App {
             RafuSettingsView()
                 .rafuTypeScope()
                 .rafuMotionScope()
+                .effortControlScope()
         }
         .defaultSize(
             width: SettingsPresentationLayout.windowWidth,
