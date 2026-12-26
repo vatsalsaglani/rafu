@@ -48,6 +48,18 @@ Branch `worktree-agent-ad064330a3db36d5d`, commit `b5391a13` (throwaway; the scr
 - **Order for the real commit:** after the chat lanes are merged, run `script/spike/type_scale_codemod.py --write` again on that tree, add `Support/RafuTypeScale.swift`, the 7 hand edits, the board reset and the roots, and update 5 tests that compare source text (`NavigatorPanelHeaderPlacementTests`, `SidebarPanelRedesignTests`, `SidebarTreeAndRailPolishTests`, two in `RafuWorkbenchStyleContractTests`).
 - **Not tested:** macOS 15, and the serial test mode.
 
+### Result: live Markdown notes (2026-12-26, passed in simulated tests)
+
+Branch `worktree-agent-ae01aed64edc12c2f`, commit `bdc08f9d` (throwaway; about 880 lines, a good base for the real code).
+
+- **Limits:** the saved text stays the same byte for byte; one undo step for each edit; Japanese, Chinese and dead keys are correct in simulated input. Typing p95 in a Debug build is 6.3 to 6.9 ms (the editor of today: 5.6 to 6.1 ms) for a note of 64 KiB. There is no Release number yet.
+- **Method:** the text storage holds only the Markdown source. `NSTextContentStorageDelegate` gives a display paragraph of the SAME length, with markers in a font of 0.01 pt. A display paragraph of another length puts the caret in a wrong place. Rules, images, tables and callouts are drawn by a custom `NSTextLayoutFragment`. To draw a paragraph again: `storage.edited(.editedAttributes, range:, changeInLength: 0)`. No private API.
+- **Limits of the method:** a table shows its source while the caret is in it, and its cells do not wrap. An image line, a rule or a table changes height when the caret enters. Tables over 200 rows and lines over 4,096 characters show plain source.
+- **Risk to check before it ships:** an accessibility client that edits by range could write a word joiner into the note.
+- **Hand tests before it can be on by default:** real Japanese, Chinese and dead-key input at 50, 100 and 200 % board zoom; VoiceOver; drag selection over hidden markers; find bar; Release typing speed at 120 Hz.
+- **Decision:** build it as planned (size L). `notes.liveMarkdown` stays off by default, and today's styled Markdown stays as the fallback on the same text view.
+- **Tooling:** a Release test build needs `-Xswiftc -DDEBUG`, because chat tests use `ChatFixtures`, which is in Debug builds only.
+
 ## Shared contracts (before the fan-out; coordinator with one Opus implementor, on `main`, no lane open)
 
 | Contract | Files (new unless marked) | Content |
