@@ -461,7 +461,7 @@ private struct CanvasNoteRowView: View, Equatable {
         let font = layout.headingFont(level, isTitle: isTitle)
         return CanvasNoteTextLook(
             font: font, boldFont: font, italicFont: CanvasNoteLayout.italic(font),
-            codeFont: .monospacedSystemFont(ofSize: font.pointSize * 0.9, weight: .medium),
+            codeFont: .rafuMonospaced(ofSize: font.pointSize * 0.9, weight: .medium),
             lineHeight: layout.headingLineHeight(level, isTitle: isTitle),
             color: theme.palette.textPrimary, kerning: isTitle ? -0.01 * font.pointSize : 0)
     }

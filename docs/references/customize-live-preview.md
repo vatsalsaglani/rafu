@@ -47,6 +47,11 @@ cost only. Measured in Release while other builds ran: first draw 54 ms with a R
 (170 to 196 ms in an almost empty process), +7 to +10 MB while the page is open, and the session, board,
 sample and view all released at close. The budget in the plan is +40 MB and 200 ms.
 
+**A picture test of the preview needs two rules together.** Wait until two drawings in a row are equal
+**and** set the calm motion level. The first rule alone is not enough: with full motion the gold ring that marks the
+changed part rests at full strength for a while and then fades, so two equal drawings are not the end state. A test with the
+first rule only failed 3 of 3 runs on its own (`stillPicture` in `CustomizeLivePreviewTests.swift`).
+
 ## Why it matters
 
 The preview exists so that a person sees the real chrome and not a drawing of it. That only stays true while

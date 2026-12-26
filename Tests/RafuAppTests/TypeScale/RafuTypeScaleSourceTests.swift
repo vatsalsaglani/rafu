@@ -43,6 +43,16 @@ struct RafuTypeScaleSourceTests {
         for file in Self.outOfScopeFiles + [Self.token] { #expect(paths.contains(file), "\(file)") }
     }
 
+    @Test("No code asks AppKit for the monospaced system font")
+    func noNilFont() throws {
+        let found = try Self.sources().filter {
+            Self.withoutComments($0.source).contains("monospacedSystemFont(")
+        }
+        #expect(
+            found.isEmpty,
+            "This AppKit call can return nil. Use NSFont.rafuMonospaced: \(found.map(\.path))")
+    }
+
     @Test("Each font in the label of a borderless menu names its scale")
     func menuLabels() throws {
         var labels = 0

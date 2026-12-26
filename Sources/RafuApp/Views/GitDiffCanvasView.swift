@@ -318,7 +318,7 @@ struct GitDiffCell: View {
     /// `IdentifierUnderCaret` snaps to the nearest word, and a miss shows no
     /// card rather than a wrong one.
     private static let monospaceAdvance: CGFloat = {
-        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let font = NSFont.rafuMonospaced(ofSize: 12, weight: .regular)
         return ("0" as NSString).size(withAttributes: [.font: font]).width
     }()
 

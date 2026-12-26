@@ -1743,7 +1743,7 @@ final class WorkspaceTerminalController: Identifiable {
                 return font
             }
         }
-        return .monospacedSystemFont(ofSize: size, weight: .regular)
+        return .rafuMonospaced(ofSize: size, weight: .regular)
     }
 
     /// Natural process exit (SwiftTerm's delegate callback, not an explicit

@@ -55,7 +55,7 @@ struct EditorViewportLayout {
         contentLength = textView.textStorage?.length ?? 0
         lineHeight = layoutManager.defaultLineHeight(
             for: textView.font
-                ?? .monospacedSystemFont(
+                ?? .rafuMonospaced(
                     ofSize: NSFont.systemFontSize, weight: .regular))
         let containerRect = viewRect.offsetBy(dx: -origin.x, dy: -origin.y)
         metrics.requestedViewport()

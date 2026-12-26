@@ -28,7 +28,7 @@ nonisolated struct PreviewFit: Equatable, Sendable {
         let shown = count(rowHeight)
         let usual = count(RafuDensity.compact.height(.fileTree, scale: 1))
         let font = NSFont.systemFont(ofSize: 13 * scale)
-        let badge = NSFont.monospacedSystemFont(ofSize: 10.5 * scale, weight: .semibold)
+        let badge = NSFont.rafuMonospaced(ofSize: 10.5 * scale, weight: .semibold)
         let insets = WorkspaceFileTreeItem.rowInsets
         self.init(
             shown: shown, total: rows.count, standard: shown < usual ? usual : nil,
