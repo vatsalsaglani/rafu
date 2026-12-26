@@ -1,0 +1,213 @@
+# Look and feel: one fan-out for all prototypes
+
+Status: approved by the user on 2026-12-26; the spikes run first. Source: `docs/plans/look-and-feel/` (six HTML prototypes and `screenshots/`).
+Rule from the user: no first or later release. All variants of all six prototypes are in scope. Order comes only from dependencies and risk. Spikes come first.
+
+## Facts checked in the code (2026-12-26)
+
+- **Fixed font sizes:** 637 `.font(.system(size:))` calls in 135 files, with 35 different sizes; 11, 12, 13 and 10 pt make 456 of them. Most are in `Canvas/` (45 files), `Views/` (26), `EnsembleChat/` (22) and `Meetings/` (16). There is no shared type scale. 85 fixed frame heights can clip larger text.
+- **Code and terminal size:** both read `theme.editorFontSize` (`WorkspaceTerminalController.swift`, near line 1722). A separate terminal size needs a new value.
+- **Themes:** 10 in `RafuThemeCatalog` (`Support/RafuTheme.swift`): Indigo, Khadi, Moss, Slate, Chalk, Dracula, Notion light and dark, GitHub light and dark.
+- **Appearance settings:** `ThemeSettingsSection`, `AIThemeGeneratorSection` and `WindowSurfaceSettingsSection` in `Sources/RafuApp/Settings/`. The Settings window is 780 pt wide (`SettingsPresentationLayout`). `WindowSurfacePreference` is a pure resolver that already gives Solid for Reduce Transparency and Increase Contrast.
+- **Motion:** `Support/RafuMotionGate.swift` stops loops when no one can see the screen. There is no Full / Calm / Off level. 108 animation calls; 51 read Reduce Motion.
+- **Sidebar:** `WorkspaceActivityRail` (38 pt wide) is in `Views/WorkspaceNavigatorView.swift`. The window minimum is 774 x 480 and the editor minimum is 472 (`WorkspaceWindowView.swift`). The left or right edge exists (`workbench.sidebarEdge`).
+- **Cards:** `CanvasCardShell` is one struct of about 900 lines in `Canvas/Views/CanvasCardViews.swift`. The board scales its content with one `scaleEffect` (`WorkspaceCanvasView.swift`, line 1087). The far-zoom faces exist (`CanvasCompactFaceMetrics`).
+- **Notes:** `CanvasNoteBuffer` uses a TextKit 2 `NSTextView`. The read view uses MarkdownUI. The limit is `maximumNoteBytes = 64 * 1_024` (`CanvasAgentTools.swift`). Note images show only for workspace files. An image from outside is copied to `.rafu/ensemble-assets` with consent.
+- **Effort:** `ModelPickerEffortSlider` is in `Support/RafuModelPickerPopover.swift` (894 lines).
+- **Not in the app today:** a message field on the board (`ChatComposer` is used only in the chat screen), and a mascot outside the notch.
+- **Icon buttons:** `RafuIconButtonStyle` exists (`Support/RafuControlStyles.swift`).
+- **Disk:** 756 GB free. 37 worktrees are registered; 2 have a build folder (about 5 GB each). Disk does not limit the fan-out. The limit of 4 lanes stays, for processor load and for merges.
+
+## Spikes (first; throwaway branches; each ends with a reference note)
+
+| Spike | Question | How to measure | Pass limit | Fallback | Size |
+|---|---|---|---|---|---|
+| Glass layers and bent outline on live terminals | Do tint layers and a bowed mask over a SwiftTerm view cost typing speed, selection or clicks? | Release build, 12 terminals, 3 that print. Signposts for key-to-glyph time. Hand test of selection, links and scroll at 50, 100 and 200 % zoom. | Typing p95 within 1 ms of today. Selection and hit tests the same. No picture of the terminal. | Bent screen bends only the outline of an out-of-focus card. A focused card is always flat. | M |
+| Real frost with 12 terminals | What do 12 blur regions cost while the board pans, zooms and prints? | Same board. Instruments: WindowServer and Rafu CPU, frame time, memory. Solid and Frosted window. | Pan and zoom: p95 frame at most one display frame, WindowServer at most 10 points above today, memory at most +30 MB, 0 CPU at rest. | Frost at rest only: Glass slab while the board moves, frost when it stops. A card over a card is solid. | L |
+| Interface type scale | Can a script change the 637 calls to one token? What clips at Large (15) and Larger (17)? | Script on a branch. Count the calls it changes. Screenshots of 12 main screens at 3 sizes. List of clipped text and of fixed heights. | At least 90 % changed by the script. 0 pixel change at Standard. The clip list has a known size. | The token lands everywhere. Large and Larger show in Customize only when all areas pass the clip check. | M |
+| Live Markdown in TextKit 2 | Can one text view hide markers away from the caret and draw images, tables and rules, with the string unchanged? | Prototype on `CanvasNoteBuffer`. Test undo, Japanese and Chinese input, dead keys, VoiceOver, and a 64 KiB note. | The saved string is byte-identical. One undo step for each edit. Marked text is correct. Typing p95 at most one frame. | Styled Markdown is the editor (markers stay, dim; image below its link line). Live drawing shows in Customize when it passes. | L |
+| Image storage for notes | Where does a pasted image live, and can each of the four agent programs read it? | Test `.rafu/ensemble-assets` and a private app folder. Real sessions of Claude Code, Codex, Antigravity and Grok Build read one image from a note. | Each program reads the image with no new permission step. The note holds only a short path. Clean-up of unused images works. | The workspace folder with the consent that exists today. | S |
+| One live preview from real views | Can the preview host the real rail, sidebar, card shell, chat rows and note with sample data? | Build it with the fixture pattern of `EnsembleChat/Fixtures/`. Measure memory and first draw. | No process, no file read. At most +40 MB while Settings is open, released at close. First draw at most 200 ms. A changed view breaks the build, not the preview. | Real views for all chrome. Sample text stands in for the live terminal and editor only. | M |
+
+**At the same time:** type scale, live Markdown, preview and glass layers (4). Then real frost (it uses the glass test board) and image storage (2). Take the frost and glass measurements one at a time on a quiet Mac; a second build makes the numbers wrong.
+
+**What waits for which spike.** The shared contracts need only the type scale and the live preview spikes. The other four
+spikes can continue while the contracts land; each must end before the lane that uses it starts.
+
+## Shared contracts (before the fan-out; coordinator with one Opus implementor, on `main`, no lane open)
+
+| Contract | Files (new unless marked) | Content |
+|---|---|---|
+| Settings model | `Sources/RafuApp/Appearance/AppearanceSettings.swift`, `AppearanceLook.swift`, `AppearanceResolver.swift` | One `@Observable` store on `UserDefaults`; keys below; the three looks as value sets; a pure resolver (stored value + macOS settings give the value in effect and a reason text); a list that says which options are built. |
+| Type scale and density | `Support/RafuTypeScale.swift`, `Support/RafuMetrics.swift` (exists) | `Font.rafu(_:)` with an environment scale (1.0, 1.15, 1.31). Density tokens for row height and insets. **One mechanical commit** changes the 637 calls. It touches 135 files, thus it must land before any lane starts. |
+| Motion level | `Support/RafuMotionLevel.swift`, `Support/RafuMotionGate.swift` (exists) | Full / Calm / Off. Reduce Motion gives Calm at most. One helper for "animate once" and "never loop". |
+| Icon button | `Support/RafuControlStyles.swift` (exists) | `RafuIconButtonStyle` with a required VoiceOver name and tooltip. Rule: a word stays where a button commits, asks the user to act, or is a safety notice. |
+| Customize shell | `Settings/Customize/` , `Settings/RafuSettingsView.swift` (exists) | The page with looks, changed marks, Undo, Reset and an empty preview host. A row shows only when its option is in the built list. |
+
+Keys (prefix `appearance.`) and defaults. A missing key means today's behaviour, so an update changes nothing.
+
+| Key | Values | Default |
+|---|---|---|
+| `look` | quiet, rafu, playful, custom | custom on update; rafu on a new install |
+| `interfaceTextSize` | standard 13, large 15, larger 17 | standard |
+| `codeFontSize`, `terminalFontSize` | points; terminal can follow code | theme value; follow |
+| `readingTextSize` (chat and notes) | small 13, standard 14, large 17 | standard |
+| `density` | compact, comfortable | the value that equals the spacing of today (the type scale spike names it) |
+| `motion` | full, calm, off | full |
+| `sidebar.style`, `.pinned`, `.mark`, `.chatAgents` | float, grow, dock; bool; solid, tinted; ownRail, topRow | dock; true; solid; ownRail |
+| `board.cards`, `.focus`, `.unfocusedTerminals` | quiet, stateEdge; glow, spotlight, plain; flat, glassSlab, bentScreen, realFrost | quiet; plain; flat |
+| `board.messageField`, `.mascot`, `.emptyState` | bool; bool; pocket, thread | false; false; pocket |
+| `effort.control`, `funMode`, `effort.funControl` | slider, rail, ladder; bool; gearLever, dial, stitches | slider; false; gearLever |
+| `notes.liveMarkdown`, `.formatBar`, `.covers` | bool | false; true; true |
+
+The mascot value is kept when the field is hidden. The resolver gives "no mascot" while `board.messageField` is false, and the earlier choice comes back with the field. It is separate from the notch mascot switch. The side (left or right) stays in `workbench.sidebarEdge`; theme and window stay in their keys.
+
+Looks: **Quiet** = dock, quiet cards, plain focus, flat, calm motion. **Rafu** = float, state edge, glow, glass slab, field and mascot on, full motion, ladder. **Playful** = Rafu with spotlight and Fun mode (gear lever). A look never changes theme, text sizes or density.
+
+Icons in place of button text are not an option. The user asked for them everywhere, so they change for all users. This is
+the one visible change with all defaults.
+
+## Lanes
+
+| Lane | Owns (only these) | Needs | Delivers | Tests | Size, model |
+|---|---|---|---|---|---|
+| Customize page and preview | `Settings/Customize/`, `Settings/ThemeSettingsSection.swift`, `WindowSurfaceSettingsSection.swift`, `Appearance/` | Contracts, preview spike | One large preview from real views, which goes to the changed part; rows for each built option; "macOS setting wins" text on the row | Resolver and look tests; Undo and Reset tests | L, Opus |
+| Sidebar pill | `Views/WorkspaceWindowView.swift`, `WorkspaceNavigatorView.swift`, `WorkspaceSidebarView.swift`, `WorkbenchLayoutPreferences.swift`, `WorkbenchSplitHandle.swift`, `EnsembleChat/Screen/ChatAgentRail.swift`, `EnsembleChatScreen.swift` | Contracts | Centred pill; Float, Grow, Dock; peek and pinned; both edges; solid or tinted mark; chat agents in own rail or top row; small window uses peek below the 472 pt editor minimum | Pure layout rule tests (width, edge, small window); Zen mode and Command 1 to 6 unchanged | L, Opus |
+| Board cards | `Canvas/Views/CanvasCardViews.swift`, `CanvasCardChrome.swift`, `CanvasAgentStartViews.swift`, `CanvasAgentStartButtons.swift`, `Canvas/Adapters/CanvasTerminalCard.swift` | Contracts, glass spike | Sleek card; Quiet and State edge; Glow, Spotlight, Plain; Flat and Glass slab; icons for button text; stopped and exited faces | Pure style resolver tests; card accessibility names | L, Opus |
+| Notes, step 1 | `Canvas/Adapters/CanvasNoteEditor.swift`, `CanvasNoteCard.swift`, `Canvas/Domain/CanvasNoteSyntax.swift`, `Canvas/Views/CanvasNoteCommands.swift`, new `Canvas/Notes/` | Contracts | Styled Markdown; slash menu; format bar; callouts; move a block (drag, Option-Up, Option-Down); the three sizes (panel, board card, small card) | String-in, string-out tests for each command; 64 KiB limit | L, Opus |
+| Effort controls | `Support/RafuModelPickerPopover.swift`, new `Support/EffortControls/` | Contracts | Rail, ladder; Fun mode gear lever, dial, stitches; guard on the Codex speed switch; haptic at a stop | Pure draft and apply tests from the prototype list (16 cases) | M, Opus |
+| Board field and mascot | `Canvas/Views/WorkspaceCanvasView.swift`, `CanvasSeedLayer.swift`, `CanvasBar.swift`, `CanvasCardViews.swift`, `CanvasTerminalCard.swift`, new `Canvas/MessageField/`, new `Canvas/Mascot/` | Board cards merged | Floating message field (existing or new agent; a new agent starts in a visible terminal card); mascot on the focused terminal; Allow and Deny on the card; far-zoom cards; Pocket and Thread empty states | Routing tests; mascot-exists rule; approval reuse tests | L, Opus |
+| Notes, step 2 | The note files of step 1, `Canvas/Integration/CanvasAgentActions.swift` (note part), `CanvasAssetImport.swift`, `Canvas/Adapters/CanvasImagePool.swift` | Step 1 merged; live Markdown and image spikes | Live Markdown drawing; images by paste, drop and three sizes; covers and icons; agent adds and agent replaces with a visible diff, Keep or Apply, one undo step | Diff and merge tests; image store bounds and clean-up; both test modes | L, Opus |
+| Text sizes and motion | `Terminal/WorkspaceTerminalController.swift` (font part), `Editor/` font read, `EnsembleChat/Screen/ChatStyle.swift`, `Support/ChatMotion.swift` | Contracts | Code size, separate terminal size, chat and note size; each loop and transition obeys the motion level | Pure size and motion tests | M, Sonnet |
+| Bent screen and real frost | `CanvasCardViews.swift`, `CanvasTerminalCard.swift`, `Settings/WindowSurfacePreference.swift`, `WorkspaceTerminalController.swift` (alpha part) | Board field merged; both terminal spikes | Bent screen; Real frost or its fallback; solid for Reduce Transparency, Increase Contrast and overlap | Resolver tests; Release measurements repeated | L, Opus |
+| Fun mode places | `Views/UsageRingView.swift`, `Views/GitCommitComposerView.swift`, `Canvas/Views/CanvasCardChrome.swift` | Effort controls merged | The ideas marked "build" below | Motion-level tests | S, Sonnet |
+| Interface text and density sweep | All files, alone | All other lanes merged | Large and Larger pass the clip check in each area; Compact density | Clip list at zero; matrix below | L, Opus |
+
+**Hot files, one owner in each wave.** `CanvasCardViews.swift` and `CanvasTerminalCard.swift`: Board cards, then Board field and mascot, then Bent screen and real frost. `WorkspaceCanvasView.swift`: only Board field and mascot. `WorkspaceWindowView.swift` and `WorkspaceNavigatorView.swift`: only Sidebar pill. `RafuModelPickerPopover.swift`: only Effort controls. `CanvasNoteEditor.swift`: Notes step 1, then step 2. `CanvasCardChrome.swift`: Board cards, then Fun mode places. `WorkspaceTerminalController.swift`: Text sizes and motion, then Bent screen and real frost. The coordinator owns `Package.swift`, `AGENTS.md`, `docs/references/README.md` and the built-options list.
+
+**Fun ideas in `effort.html`.**
+
+| Idea | Decision | Reason |
+|---|---|---|
+| Haptic when the lever or slider enters a stop | Build | One system call; also good with Fun mode off. |
+| Usage ring as a rev counter | Build | A still drawing; the numbers stay. |
+| Guard on the Codex speed switch | Build | Prevents a slip to more usage. |
+| One thread stitch on a card when a long turn ends | Build | Runs once, has an end. |
+| Needle draws one thread on an empty board | Build | It is the Thread empty state. |
+| Sewn check mark after a commit | Build | 0.2 s, once. |
+| Dots beside Ultra for "Codex can start subagents" | Build only after a check | The app has no such text today. A real Codex session must show it first. |
+| Mascot that walks without an end; moving dashes on each link; glow behind each card | Drop | Each has no end or a cost on each card. The notch pattern used 15 % CPU. |
+
+## Earlier chat lanes that are not built (not planned again here)
+
+- **Attachments in the chat field.** It needs a store for a pasted picture, the same need as note images. Notes step 2 delivers one store; the attachments lane must use it and must not make a second one. It owns `ChatComposer.swift`. The board message field wraps `ChatComposer` and does not edit it, so there is no conflict.
+- **Frames in the side panel.** It edits `WorkspaceCanvasView.swift` and the card views. It must not run in the same wave as Board cards, Board field and mascot, or Bent screen and real frost.
+
+**Order, changed by the user on 2026-12-26:** attachments in chat do not wait for this plan. They run now, in parallel, with
+the work that shows subagents in chat. The attachments lane therefore creates the one image store, and Notes step 2 uses it.
+Both lanes merge before the mechanical font commit, because that commit edits the same chat files.
+
+## Waves, merge order, and the check after each wave
+
+After each wave the coordinator merges in the order given, runs `./script/test.sh` and `./script/test.sh --no-parallel` on `main`, runs `./script/build_and_run.sh --verify`, and gives the user a Rafu Lightning build. Each lane deletes its `.build` last. With all defaults the app must look as it does today, except for the icon buttons.
+The documentor then updates the reference notes, the decision records and this plan before the next wave starts.
+
+| Wave | Lanes (merge order) | The user looks at |
+|---|---|---|
+| Spikes | Six spikes, 4 then 2 | The spike numbers; frost on the real Mac |
+| Contracts | One branch on `main` | Nothing changed at defaults; the empty Customize page |
+| First | Customize page, Text sizes and motion, Sidebar pill, Board cards | One preview; pill in three states on both edges; card looks |
+| Second | Effort controls, Notes step 1, Board field and mascot | Effort controls in each picker; note commands; field, mascot, empty states |
+| Third | Fun mode places, Notes step 2, Bent screen and real frost (the frames lane can run after this wave) | Agent edit with diff; images; 12 terminals with frost |
+| Fourth | Interface text and density sweep, alone | Largest text in each area; the three looks, final |
+
+## Test matrix (by hand, 10 rows; each theme once, each option value at least once)
+
+| Theme | Window | Edge, sidebar | Board | macOS setting | Input |
+|---|---|---|---|---|---|
+| Indigo | Solid | Left, Float peek | State edge, Glow, Glass slab, mascot | none | Pointer |
+| Khadi | Frosted | Right, Float pinned | Quiet, Spotlight, Bent screen | none | Keyboard only |
+| Moss | Solid | Left, Grow | State edge, Plain, Flat | Reduce Motion | VoiceOver |
+| Slate | Frosted | Right, Dock | Quiet, Glow, Real frost | none | Pointer |
+| Chalk | Frosted | Left, Float | State edge, Glow, Real frost | Reduce Transparency | Pointer |
+| Dracula | Solid | Right, Grow | Quiet, Spotlight, Glass slab | Increase Contrast | Keyboard only |
+| Notion light | Solid | Left, Dock, small window | Field hidden, no mascot | none | VoiceOver |
+| Notion dark | Frosted | Right, Float, small window | Thread empty state | Reduce Motion | Pointer |
+| GitHub light | Solid | Left, Float | Far zoom, stopped and exited | none | Largest text, Compact |
+| GitHub dark | Frosted | Right, Dock | 12 terminals, Fun mode | none | Second window |
+
+Automatic tests cover the pure rules for every value: the resolver (stored value and macOS setting), the looks, the layout rules, and the note string commands. No test for each combination.
+
+## Decision records, budgets, risks
+
+**Decision records.**
+- Change the record about one quiet navigator with an icon strip (ADR 0002): the strip can be a centred pill with three open states; still one sidebar toggle.
+- Change the record about the navigator edge and Zen mode (ADR 0043): peek and pinned on both edges.
+- Change the record about the frosted window base and solid cards (ADR 0038): only for Real frost. Glass slab and Bent screen stay opaque and need no change.
+- Change the record about files outside the workspace on a card (ADR 0025, its fourth amendment): only if images go to a private folder.
+- New records: the Customize page, looks and "macOS setting wins"; the type scale and density; the motion level; the board message field and board mascot; live Markdown notes and image storage; Fun mode.
+
+**Budgets.**
+- Idle workspace below 150 MB.
+- Zero added CPU at rest on a board with 12 terminals.
+- No animation without an end. Mascot at most 2 % CPU, only on the focused card while its agent works.
+- Typing p95 at most one display frame in the editor, a terminal and a 64 KiB note.
+- No bitmap of a live terminal.
+- Preview at most +40 MB, released when Settings closes.
+
+**Risks.**
+- The mechanical font commit conflicts with every open branch. Land it with no lane open.
+- Real frost can bring back "a card shows through a card". The overlap rule makes that card solid.
+- Live Markdown can break input methods. The spike decides, and Styled Markdown stays.
+- A look that changes many keys can surprise the user. Undo restores all keys in one step.
+- The preview can start a process by accident. Fixture services only, with a test that fails on a process start.
+- An agent write during typing can lose text. Keep or Apply, never silent.
+
+## Flowchart
+
+```mermaid
+flowchart LR
+  S2["Test: type scale"] --> C["Shared parts on main"]
+  S4["Test: live preview"] --> C
+  S1["Test: glass and bent"] --> S5["Test: real frost"]
+  S3["Test: live notes"]
+  S6["Test: note images"]
+  C --> A1["Customize page"]
+  C --> A2["Text sizes and motion"]
+  C --> A3["Sidebar pill"]
+  C --> A4["Board cards"]
+  S1 --> A4
+  A1 --> M1{"Round 1: tests, build"}
+  A2 --> M1
+  A3 --> M1
+  A4 --> M1
+  M1 --> B1["Effort controls"]
+  M1 --> B2["Notes, step 1"]
+  M1 --> B3["Message field and mascot"]
+  B1 --> M2{"Round 2: tests, build"}
+  B2 --> M2
+  B3 --> M2
+  M2 --> D1["Fun mode"]
+  M2 --> D2["Notes, step 2"]
+  M2 --> D3["Bent screen and real frost"]
+  S3 --> D2
+  S6 --> D2
+  S5 --> D3
+  D1 --> M3{"Round 3: tests, build"}
+  D2 --> M3
+  D3 --> M3
+  M3 --> E1["Menu text size and density"]
+  E1 --> M4{"Round 4: final check"}
+```
+
+## Decisions of the user
+
+The user agreed with all five recommendations below on 2026-12-26 and gave the go-ahead to start.
+
+1. **Where note images live.** Recommendation: the workspace folder `.rafu/ensemble-assets`, because each agent can read it with no new permission and the rule exists. The other choice is a private app folder; it keeps Git clean but needs a checked read path for each agent program.
+2. **Real frost, if it fails its limit.** Recommendation: frost at rest only, Glass slab while the board moves, and a solid card where cards overlap. This also changes the record about solid cards.
+3. **What an update does.** Recommendation: a user who updates keeps today's appearance (shown as "Custom"); only a new install starts with the Rafu look.
+4. **What interface text size covers.** Recommendation: windows only. The notch, the Dynamic Island activity, widgets and the menu bar item keep their sizes, because their space is fixed.
+5. **When the two earlier chat lanes run.** Recommendation: attachments after Notes step 2 (it uses the same image store); frames after the third wave (it needs the board files alone).
+
+Not certain: the scale values 1.15 and 1.31 come from the prototype sizes 15 and 17 pt; the type scale spike confirms them. "Three sizes" for notes is read as panel, board card and small card.
