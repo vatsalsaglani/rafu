@@ -164,7 +164,9 @@ The parallel run on `main` ran with four builds at the same time (load above 80)
 when they run without the others (56 tests). By the triage table in
 [`AGENTS.md`](../../../AGENTS.md) that is scheduler starvation under load, not a failure and not a passing
 run either. One of them, "Memory and first draw stay in the limits, and the sample goes at close", ended
-with SIGABRT in its exit-test process; the cause is not known. **Open: a parallel run on a quiet Mac.**
+with SIGABRT in its exit-test process; the cause is not known. **The open parallel run is done:
+it passes on `main` with Round 2 (1,777 and 6,130 tests). The SIGABRT is still open**: it is intermittent, so one
+passing run does not close it.
 
 ### Hand checks for the user at the end of Round 1
 
@@ -179,6 +181,47 @@ Nothing here is a defect report; these need an unlocked screen, a pointer, a key
   in a long preview; motion Off in popovers and sheets.
 - **Preview:** drag; arrow keys; a click on a part; opening and closing Settings.
 - **Everywhere:** VoiceOver and Full Keyboard Access.
+
+## Built: Round 2 (second wave, merged on `main` 2026-12-26)
+
+Merge commits: effort controls `c29773e4`, notes step 1 `3266952f`, message field with mascot, approval
+bar and empty states `b891a74a`.
+
+| Part | Options in the built list | Comparison pictures | Remaining differences |
+|---|---|---|---|
+| Effort controls | `effort.control`, `funMode`, `effort.funControl` | `effort-*` (7 sheets) | No "Codex can start subagents" text beside Ultra, because the app has no such text and no real session has shown it. The guard uses the macOS switch. |
+| Notes, step 1 | `notes.formatBar` | `notes-*` (16 sheets) | Covers, icons, pictures and live Markdown are Round 3 (notes step 2). |
+| Message field and mascot | `board.messageField`, `board.mascot`, `board.emptyState` | `board-field-*`, `board-mascot-*`, `board-far-zoom-*`, `board-empty-*`, `board-preview-*` | The three looks now carry the prototype's values for these options. |
+
+- **Effort controls.** Slider, Rail and Ladder as the plain forms; Gear lever, Dial and Stitches in Fun
+  mode. The cover on the Codex Fast switch shows **only in Fun mode**, and Return does not pass
+  through it.
+- **Notes, step 1.** Styled Markdown, the slash menu, the `@` list, the format bar (`notes.formatBar`),
+  block moves and the three sizes (panel, board card, small card). Styled Markdown, the slash menu, the
+  `@` list and the block moves are visible to every user with no option.
+- **Message field and mascot.** The field (`board.messageField`, Control-Command-K), the mascot, the
+  approval bar on the card (Allow is one time only), the far-zoom agent faces and the Pocket and Thread
+  empty states. For every user, with no option: the approval bar, the far-zoom faces, and the model name
+  in full or not at all.
+
+**Verification on `main`.** `./script/test.sh` and `./script/test.sh --no-parallel` both pass, each with
+1,777 (`RafuCoreTests`) and 6,130 (`RafuAppTests`) tests. This also closes the open "parallel
+run on a quiet Mac" of Round 1.
+
+**Decision records written:** the record about the board message field and the board mascot (ADR 0069)
+and the record about Fun mode (ADR 0070). The records about live Markdown notes and about note pictures
+stay for Round 3.
+
+### Hand checks for the user — added by Round 2
+
+- **Effort:** the drag and the haptic of the lever, the dial and the stitches; a click on the guard; the
+  Fun mode edge on the real popover (the 20 pt corner is measured on macOS 27 only).
+- **Notes:** real Japanese, Chinese and dead-key input in a note; a block drag and its Undo; copy in Read
+  mode; the menus on a zoomed board and on two screens; the link field.
+- **Message field and mascot:** Allow and Deny on a real request; send to a new agent, to a stopped agent
+  and with a file; the walk of the mascot; the field after hide and show.
+
+**Round 3 is running:** notes step 2, bent screen and real frost, and the Fun mode places.
 
 ## Rule for all lanes: the app looks like the prototype
 
@@ -277,7 +320,8 @@ Automatic tests cover the pure rules for every value: the resolver (stored value
 - Change the record about the frosted window base and solid cards (ADR 0038): only for Real frost. Glass slab and Bent screen stay opaque and need no change. **Amended 2026-12-26** (the pill and its card are opaque; Glass slab is a drawing on an opaque card; Real frost still owes the change).
 - **Written 2026-12-26:** the record about appearance options and the three looks (ADR 0068).
 - Change the record about files outside the workspace on a card (ADR 0025, its fourth amendment): only if images go to a private folder.
-- New records: the Customize page, looks and "macOS setting wins"; the type scale and density; the motion level; the board message field and board mascot; live Markdown notes and image storage; Fun mode.
+- **Written 2026-12-26:** the record about the board message field and the board mascot (ADR 0069) and the record about Fun mode (ADR 0070).
+- New records still open: the type scale and density; live Markdown notes and image storage.
 
 **Budgets.**
 - Idle workspace below 150 MB.
