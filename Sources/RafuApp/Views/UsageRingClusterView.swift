@@ -10,6 +10,7 @@ struct UsageRingClusterView: View {
     let cluster: UsageRingCluster
     let ink: UsageCardInk
     let compact: Bool
+    @Environment(\.rafuFunMode) private var funMode
 
     private var ringSize: CGFloat { compact ? 56 : 92 }
     private var lineWidth: CGFloat { compact ? 7 : 11 }
@@ -32,24 +33,38 @@ struct UsageRingClusterView: View {
     }
 
     private var ring: some View {
-        RafuProgressRing(
-            arcs: cluster.arcs.map { arc in
-                RafuProgressRing.Arc(
-                    fraction: arc.fraction, color: ink.color(for: arc.tone), track: ink.trackColor)
-            },
-            size: ringSize, lineWidth: lineWidth, gap: gap
-        )
-        .overlay {
-            // Activity shows no centre text once rings nest; one ring still
-            // gets its percent, since there is nothing else to nest it against.
-            if cluster.arcs.count == 1 {
-                Text(cluster.centerText)
-                    .font(.rafu(compact ? 15 : 22, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(ink.primary)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
+        drawing
+            // In Fun mode the needle has the centre, so the percent goes into
+            // the open bottom of the scale.
+            .overlay(alignment: funMode ? .bottom : .center) {
+                // Activity shows no centre text once rings nest; one ring still
+                // gets its percent, since there is nothing else to nest it against.
+                if cluster.arcs.count == 1 {
+                    Text(cluster.centerText)
+                        .font(.rafu(percentSize, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(ink.primary)
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                }
             }
+    }
+
+    private var percentSize: CGFloat {
+        if funMode { return compact ? 11 : 17 }
+        return compact ? 15 : 22
+    }
+
+    @ViewBuilder
+    private var drawing: some View {
+        let arcs = cluster.arcs.map { arc in
+            RafuProgressRing.Arc(
+                fraction: arc.fraction, color: ink.color(for: arc.tone), track: ink.trackColor)
+        }
+        if funMode {
+            UsageRevCounter(arcs: arcs, size: ringSize)
+        } else {
+            RafuProgressRing(arcs: arcs, size: ringSize, lineWidth: lineWidth, gap: gap)
         }
     }
 

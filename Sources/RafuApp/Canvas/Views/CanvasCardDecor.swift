@@ -150,6 +150,8 @@ struct CanvasCardBorder: View {
                     .padding(-3 * unit)
                 }
             }
+            // Fun mode: one stitch when a long turn ends.
+            .canvasTurnStitch(status: status, radius: radius, unit: unit)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

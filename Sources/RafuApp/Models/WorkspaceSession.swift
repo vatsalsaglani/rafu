@@ -337,6 +337,8 @@ final class WorkspaceSession {
     /// its own; Rafu never fetches automatically.
     var gitLastFetchedAt: Date?
     var gitCommitMessage = ""
+    /// Grows by one for each commit that Git made. The composer watches it.
+    private(set) var gitCommitSuccessCount = 0
     var isGeneratingAICommitMessage = false
     var aiCommitGenerationError: String?
     /// Explicit "Publish to GitHub" flow (a repository with no `origin`
@@ -4906,6 +4908,7 @@ final class WorkspaceSession {
         do {
             _ = try await gitService.commit(message: gitCommitMessage, at: rootURL)
             gitCommitMessage = ""
+            gitCommitSuccessCount += 1
             await refreshGit()
         } catch { reportGitError(error) }
     }

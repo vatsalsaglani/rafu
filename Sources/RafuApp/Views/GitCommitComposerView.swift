@@ -16,6 +16,7 @@ struct GitCommitComposerView: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.rafuFunMode) private var funMode
     @Bindable var session: WorkspaceSession
 
     private enum Part: Hashable {
@@ -29,6 +30,8 @@ struct GitCommitComposerView: View {
     @State private var isHygieneWarningExpanded = false
     /// Set by Stop, so the end of the draft is announced as stopped.
     @State private var didStopDraft = false
+    /// The commit whose check mark is being sewn (Fun mode).
+    @State private var sewnCommit: Int?
 
     var body: some View {
         // The stack stays (empty) on a clean tree so that a draft started
@@ -41,12 +44,36 @@ struct GitCommitComposerView: View {
                 composer(presentation)
             }
         }
+        .frame(maxWidth: .infinity)
+        // Above the composer, or above the bottom edge of the panel when a
+        // commit leaves a clean tree. It takes no room and no click.
+        .overlay(alignment: .top) { sewnCheck }
+        .onChange(of: session.gitCommitSuccessCount) { old, new in
+            if CommitStitch.sews(funMode: funMode, oldCount: old, newCount: new) {
+                sewnCommit = new
+            }
+        }
         .onChange(of: session.isGeneratingAICommitMessage) { _, isDrafting in
             announceDraftChange(isDrafting: isDrafting)
         }
         // The Commit menu item takes ⌘Return only while a message field has
         // focus, so ⌘Return in a terminal or the editor never commits.
         .focusedValue(\.commitComposerFocused, focusedPart != nil ? true : nil)
+    }
+
+    @ViewBuilder
+    private var sewnCheck: some View {
+        if funMode, let commit = sewnCommit {
+            FunThread(
+                draw: CommitStitch.drawSeconds, hold: CommitStitch.holdSeconds,
+                fade: CommitStitch.fadeSeconds,
+                ended: { if sewnCommit == commit { sewnCommit = nil } }
+            ) { progress in
+                CommitSewnCheck(progress: progress)
+            }
+            .id(commit)
+            .offset(y: -(CommitStitch.size + 8))
+        }
     }
 
     private func composer(_ presentation: GitCommitComposerPresentation) -> some View {
