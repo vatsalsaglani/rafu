@@ -343,14 +343,13 @@ struct AppearanceSettingsTests {
 
     // MARK: The built list
 
-    @Test("Nothing is built yet: no look and no stored value changes Rafu")
+    @Test("With nothing built, no look and no stored value changes Rafu")
     func nothingBuilt() throws {
-        #expect(AppearanceBuiltOptions.list.isEmpty)
         try withDefaults { defaults, _ in
             let everything = AppearanceSystemSettings(
                 reduceMotion: true, reduceTransparency: true, increaseContrast: true)
             for system in [AppearanceSystemSettings(), everything] {
-                let store = settings(defaults, built: AppearanceBuiltOptions.list, system: system)
+                let store = settings(defaults, built: [], system: system)
                 store.choose(.playful)
                 store.set(.interfaceTextSize, to: .text("larger"))
                 store.set(.density, to: .text("comfortable"))
@@ -399,7 +398,7 @@ struct AppearanceSettingsTests {
             #expect(!run(defaults, name, folder: FileManager.default.temporaryDirectory))
             #expect(!run(defaults, nil, folder: missing))
             // No option of a look is built: today's look, and nothing stored.
-            #expect(!run(defaults, name, folder: missing, built: AppearanceBuiltOptions.list))
+            #expect(!run(defaults, name, folder: missing, built: []))
             #expect(!run(defaults, name, folder: missing, built: [.density]))
             #expect(settings(defaults).look == .custom)
 

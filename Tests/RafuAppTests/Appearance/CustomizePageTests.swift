@@ -25,7 +25,7 @@ private struct PreviewProbe: CustomizePreview {
 struct CustomizePageTests {
     @Test("With no built option there are no looks, no rows and no preview")
     func nothingBuilt() {
-        let content = CustomizeContent(built: AppearanceBuiltOptions.list)
+        let content = CustomizeContent(built: [])
         #expect(content.groups.isEmpty && !content.showsLooks && !content.hasOptions)
     }
 
@@ -142,7 +142,7 @@ struct CustomizePageTests {
     @Test("The page draws a preview only when an option is built, also in a narrow window")
     func drawsPreview() throws {
         PreviewLog.shared.states = []
-        _ = try draw(built: AppearanceBuiltOptions.list, width: 780)
+        _ = try draw(built: [], width: 780)
         #expect(PreviewLog.shared.states.isEmpty)
         for width in [780.0, 480] {
             PreviewLog.shared.states = []

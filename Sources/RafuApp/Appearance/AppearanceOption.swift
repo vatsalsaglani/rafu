@@ -47,6 +47,13 @@ nonisolated enum AppearanceOption: String, CaseIterable, Sendable {
 nonisolated protocol AppearanceChoice: CaseIterable, Hashable, Sendable, RawRepresentable
 where RawValue == String {
     var title: String { get }
+    /// The values that work today. The Customize page shows only these, and no
+    /// other one can be stored. All, unless a type says so.
+    static var built: [Self] { get }
+}
+
+nonisolated extension AppearanceChoice {
+    static var built: [Self] { Array(allCases) }
 }
 
 nonisolated extension RafuInterfaceTextSize: AppearanceChoice {
@@ -158,6 +165,10 @@ nonisolated enum AppearanceBoardFocus: String, AppearanceChoice {
 
 nonisolated enum AppearanceUnfocusedTerminals: String, AppearanceChoice {
     case flat, glassSlab, bentScreen, realFrost
+
+    /// Add Bent screen and Real frost in the change that draws them
+    /// (`CanvasCardLook.Glass`).
+    static let built: [AppearanceUnfocusedTerminals] = [.flat, .glassSlab]
 
     var title: String {
         switch self {
@@ -286,10 +297,12 @@ nonisolated struct AppearanceField {
     ) -> AppearanceField {
         AppearanceField(
             kind: .choice(
-                Choice.allCases.map { AppearanceChoiceItem(raw: $0.rawValue, title: $0.title) }),
+                Choice.built.map { AppearanceChoiceItem(raw: $0.rawValue, title: $0.title) }),
             read: { .text($0[keyPath: path].rawValue) },
             write: { values, raw in
-                guard case .text(let text) = raw, let value = Choice(rawValue: text) else {
+                guard case .text(let text) = raw, let value = Choice(rawValue: text),
+                    Choice.built.contains(value)
+                else {
                     return false
                 }
                 values[keyPath: path] = value
