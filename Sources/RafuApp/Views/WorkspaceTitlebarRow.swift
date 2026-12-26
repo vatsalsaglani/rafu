@@ -21,6 +21,8 @@ struct WindowTitlebarRow: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuSidebar) private var sidebar
+    @Environment(\.workbenchWidestSidebar) private var widestSidebar
     @Environment(\.openWindow) private var openWindow
 
     /// Explicit init: private stored properties would otherwise make the
@@ -89,10 +91,20 @@ struct WindowTitlebarRow: View {
                 }
             }
             .buttonStyle(RafuIconButtonStyle(size: 24, iconSize: 13))
-            .help(session.isSidebarCollapsed ? "Show Sidebar (⌘B)" : "Hide Sidebar (⌘B)")
+            .help("\(toggleTitle) (⌘B)")
             .accessibilityLabel("Toggle Sidebar")
             .accessibilityValue(session.isSidebarCollapsed ? "Hidden" : "Shown")
         }
+    }
+
+    /// The toggle can also turn a sidebar over the editor into a pinned one.
+    private var toggleTitle: String {
+        guard sidebar.style != .dock else {
+            return session.isSidebarCollapsed ? "Show Sidebar" : "Hide Sidebar"
+        }
+        return WorkbenchSidebarLayout(
+            session: session, appearance: sidebar, widestPinned: widestSidebar
+        ).toggleTitle
     }
 
     // MARK: - Centre

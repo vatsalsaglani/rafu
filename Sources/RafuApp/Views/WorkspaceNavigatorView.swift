@@ -53,9 +53,14 @@ struct WorkbenchNavigatorColumn: View {
     let edge: WorkbenchSidebarEdge
     let showsShortcutHints: Bool
 
+    @Environment(\.rafuSidebar) private var appearance
+
     var body: some View {
         HStack(spacing: 0) {
-            if edge == .leading {
+            if appearance.style != .dock {
+                WorkbenchPillSidebar(
+                    session: session, edge: edge, showsShortcutHints: showsShortcutHints)
+            } else if edge == .leading {
                 rail
                 sidebar
             } else {
