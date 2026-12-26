@@ -3,6 +3,10 @@
 - Status: Accepted by the user's implementation direction, 2026-10-17.
 - Scope: Optional local-workspace Canvas alongside file and Terminal Group tabs.
 - Execution: One agent, sequential C0–C5 stages, local commits only.
+- Superseded in part, 2026-12-26: the loopback-only rule, the limit of two web
+  controllers and the unload of hidden web controllers. See the decision record
+  about web cards that open any site and sleep when unused
+  ([0066](0066-web-cards-open-any-site-and-sleep.md)).
 
 ## Decision
 

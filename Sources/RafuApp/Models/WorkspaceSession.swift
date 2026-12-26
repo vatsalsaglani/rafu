@@ -213,6 +213,7 @@ final class WorkspaceSession {
     var pendingCanvasDelete: CanvasSummary?
     var canvasTerminalOwners: [TerminalGroupID: CanvasID] = [:]
     @ObservationIgnored var canvasResources: [CanvasID: CanvasBoardResources] = [:]
+    @ObservationIgnored let canvasWebSleeper = CanvasWebSleeper()
     @ObservationIgnored var pendingCanvasTerminalRemoval: (CanvasID, CanvasCardID, TerminalGroupID)?
     /// The editor group a Terminal Group's tab was dragged out of, recorded
     /// by `moveTerminalGroupToEnsemble` so an undo of that move's board card
@@ -2837,6 +2838,7 @@ final class WorkspaceSession {
     /// rebuild storm on its own.
     func respondToMemoryPressure() {
         updateHibernationStates(bypassNewestGrace: true)
+        canvasWebSleeper.respondToMemoryPressure()
 
         indexRebuildTask?.cancel()
         indexRebuildTask = nil

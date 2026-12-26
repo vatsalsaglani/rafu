@@ -9,7 +9,6 @@ nonisolated enum CanvasDialog: Identifiable {
     case deleteSaved(CanvasSummary)
     case renameBoard(CanvasID)
     case renameCard(CanvasID, CanvasCardID)
-    case web(CanvasID)
     case connection(CanvasID, CanvasCardID, CanvasCardID?)
     case connectionLabel(CanvasID, UUID)
     case reload(CanvasID)
@@ -22,7 +21,6 @@ nonisolated enum CanvasDialog: Identifiable {
         case .deleteSaved(let item): "delete-\(item.id.rawValue)"
         case .renameBoard(let id): "rename-\(id.rawValue)"
         case .renameCard(let board, let card): "rename-\(board.rawValue)-\(card.rawValue)"
-        case .web(let id): "web-\(id.rawValue)"
         case .connection(let id, let a, let b):
             "connect-\(id.rawValue)-\(a.rawValue)-\(b?.rawValue.uuidString ?? "choose")"
         case .connectionLabel(let id, let edge): "label-\(id.rawValue)-\(edge)"

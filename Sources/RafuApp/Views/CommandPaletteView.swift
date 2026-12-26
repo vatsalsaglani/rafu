@@ -1354,9 +1354,12 @@ struct CommandPaletteView: View {
                     dismiss()
                     session.addCanvasTerminal(board.id)
                 },
-                .init(title: "Ensemble: Add Web App…", symbolName: "globe", keywords: ["card"]) {
+                .init(
+                    title: "Ensemble: Add Web Page", symbolName: "globe",
+                    keywords: ["card", "browser", "url", "app"]
+                ) {
                     dismiss()
-                    session.canvasDialog = .web(board.id)
+                    session.addCanvasWebPage(board.id)
                 },
                 .init(title: "Ensemble: Actual Size", symbolName: "1.square", keywords: ["zoom"]) {
                     dismiss()

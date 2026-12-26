@@ -150,6 +150,17 @@ struct CanvasCommands: Commands {
             }
             .disabled(board?.connections.contains { $0.behavior == .session } != true)
             agentProfileItems
+            // On only for a web card, so that a focused terminal keeps Command-L.
+            Button("Go to Web Address") {
+                if let board, let session,
+                    let id = session.canvasWebAddressCard(on: board, viewMode: viewMode)
+                {
+                    session.focusCanvasWebAddress(id, on: board)
+                }
+            }
+            .keyboardShortcut("l", modifiers: .command)
+            .disabled(
+                board.flatMap { session?.canvasWebAddressCard(on: $0, viewMode: viewMode) } == nil)
             Button("Connect Selected Cards…") {
                 if let board { session?.requestCanvasConnection(board.id) }
             }

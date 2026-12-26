@@ -599,6 +599,11 @@ struct CanvasCardShell: View {
                 storedName: card.title, paneUserName: terminalPane?.explicitUserName?.rawValue,
                 agentTitle: agentTitle)
         }
+        if case .web(let destination) = card.content {
+            return CanvasCardPresentation.webTitle(
+                cardTitle: card.title, destination: destination,
+                pageTitle: session.canvasResources[board.id]?.web(for: card)?.pageTitle)
+        }
         return CanvasCardPresentation.displayTitle(title: card.title, content: card.content)
     }
 

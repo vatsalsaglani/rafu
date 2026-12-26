@@ -49,6 +49,8 @@ nonisolated struct EnsembleContentMetric: Equatable, Sendable, Identifiable {
     var webCards = 0
     /// Web cards whose `WKWebView` exists now.
     var liveWebSurfaces = 0
+    /// Web cards whose page sleeps: a small picture and an address.
+    var sleepingWebSurfaces = 0
     var reservedImageBytes: UInt64 = 0
     /// The image pool belongs to the window, not to one Ensemble; its bytes
     /// sit on the first row and say "shared" when other Ensembles use it too.
@@ -61,7 +63,7 @@ nonisolated struct EnsembleContentMetric: Equatable, Sendable, Identifiable {
 
     init(
         id: String, title: String, contents: [CanvasCardContent], liveWebSurfaces: Int,
-        reservedImageBytes: UInt64, imagePoolIsShared: Bool
+        sleepingWebSurfaces: Int = 0, reservedImageBytes: UInt64, imagePoolIsShared: Bool
     ) {
         self.init(id: id, title: title)
         cards = contents.count
@@ -74,6 +76,7 @@ nonisolated struct EnsembleContentMetric: Equatable, Sendable, Identifiable {
             }
         }
         self.liveWebSurfaces = liveWebSurfaces
+        self.sleepingWebSurfaces = sleepingWebSurfaces
         self.reservedImageBytes = reservedImageBytes
         self.imagePoolIsShared = imagePoolIsShared
     }
@@ -91,9 +94,10 @@ nonisolated struct EnsembleContentMetric: Equatable, Sendable, Identifiable {
         }
         if liveWebSurfaces > 0 {
             parts.append("\(liveWebSurfaces) web live")
-        } else if webCards > 0 {
+        } else if webCards > sleepingWebSurfaces {
             parts.append("\(webCards) web")
         }
+        if sleepingWebSurfaces > 0 { parts.append("\(sleepingWebSurfaces) web asleep") }
         if reservedImageBytes > 0 {
             parts.append(
                 "≈ \(ResourceMemoryFormat.label(reservedImageBytes)) images"

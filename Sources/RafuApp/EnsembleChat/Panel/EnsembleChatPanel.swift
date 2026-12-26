@@ -29,6 +29,7 @@ struct EnsembleChatPanel: View {
             )
             // The conversation gives way first, down to its own minimum.
             .layoutPriority(1)
+            .chatStyled()
         }
     }
 }
@@ -62,10 +63,10 @@ private struct ChatPanelContainer: View {
                 ChatPanelTabStrip(
                     board: board, selection: selection, item: item,
                     items: ChatPanelTabs.items(
-                        cards: board.cards, terminal: shownTerminal), title: title,
-                    isFocused: $tabsFocused, add: add, enterContent: enterContent)
-                Divider()
-                if let card, face != .missing { header(card) }
+                        cards: board.cards, terminal: shownTerminal), label: label,
+                    isFocused: $tabsFocused, choose: choose, add: add, enterContent: enterContent)
+                // The address bar of a web card already names it.
+                if let card, face != .missing, face != .web || handOver != .show { header(card) }
                 content(face, card: card, handOver: handOver)
                     .canvasCardFill(alignment: .top)
             }
@@ -168,7 +169,7 @@ private struct ChatPanelContainer: View {
 
     private func header(_ card: CanvasCard) -> some View {
         HStack(spacing: 8) {
-            Text(title(item))
+            Text(label(item).title)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
@@ -194,26 +195,45 @@ private struct ChatPanelContainer: View {
         .frame(height: 32)
     }
 
-    private func title(_ item: ChatPanelItem) -> String {
-        guard let id = item.cardID else { return "Message Links" }
-        guard let card = board.cards.first(where: { $0.id == id }) else { return "Card" }
+    private func label(_ item: ChatPanelItem) -> ChatPanelTabLabel {
+        guard let id = item.cardID else {
+            return ChatPanelTabLabel(title: "Message Links", symbol: "arrow.left.arrow.right")
+        }
+        guard let card = board.cards.first(where: { $0.id == id }) else {
+            return ChatPanelTabLabel(title: "Card", symbol: "rectangle.dashed")
+        }
+        if case .web(let destination) = card.content {
+            return ChatPanelTabLabel.web(
+                cardTitle: card.title, destination: destination, page: resources?.web(for: card))
+        }
         if case .terminal = card.content,
             let agent = EnsembleChatServices.shared.directory?
                 .agents(on: board, session: session).first(where: { $0.cardID == id })
         {
-            return "\(agent.name)’s Terminal"
+            return ChatPanelTabLabel(
+                title: "\(agent.name)’s Terminal", symbol: card.content.symbol)
         }
-        return CanvasCardPresentation.displayTitle(title: card.title, content: card.content)
+        return ChatPanelTabLabel(title: card.title, symbol: card.content.symbol)
     }
 
     // MARK: Actions
 
     private func present() { resources?.present(owner: presentationID, as: .chatPanel) }
 
+    /// A click on a tab, or a choice in the tab menu. It also wakes a page that
+    /// sleeps, as in a browser. A page that never loaded stays inert.
+    private func choose(_ item: ChatPanelItem) {
+        selection.item = item
+        guard let id = item.cardID, resources?.webs[id]?.phase == .sleeping else { return }
+        session.connectCanvasWeb(id, board: board.id)
+    }
+
     private func enterContent() {
         guard let id = item.cardID, resources?.canPresent(owner: presentationID) == true else {
             return
         }
+        // With no page there is only the address to work in.
+        if let web = resources?.webs[id], web.phase == .unloaded { web.wantsAddressFocus = true }
         board.focus(id)
     }
 
@@ -231,5 +251,19 @@ private struct ChatPanelContainer: View {
         } else {
             addWatch = watch
         }
+    }
+}
+
+extension ChatPanelTabLabel {
+    static func web(
+        cardTitle: String, destination: CanvasWebDestination, page: CanvasWebPreviewController?
+    ) -> ChatPanelTabLabel {
+        let title = CanvasCardPresentation.webTitle(
+            cardTitle: cardTitle, destination: destination, pageTitle: page?.pageTitle)
+        let location = page?.location ?? destination.url
+        let site = location.flatMap(CanvasWebDestination.siteLabel)
+        return ChatPanelTabLabel(
+            title: title, symbol: "globe", site: CanvasWebSiteMark(location),
+            detail: site == title ? nil : site, isAsleep: page?.phase == .sleeping)
     }
 }

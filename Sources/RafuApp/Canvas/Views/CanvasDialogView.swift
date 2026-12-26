@@ -27,8 +27,8 @@ struct CanvasDialogView: View {
     }
 }
 
-/// New Ensemble, Rename Ensemble, Rename Card and Add Web App: one field in
-/// the Rafu popup language (ADR 0033). Return saves; Escape cancels.
+/// New Ensemble, Rename Ensemble and Rename Card: one field in the Rafu popup
+/// language (ADR 0033). Return saves; Escape cancels.
 struct CanvasBasicDialogView: View {
     @Environment(\.rafuTheme) private var theme
     let dialog: CanvasDialog
@@ -62,17 +62,7 @@ struct CanvasBasicDialogView: View {
                         "Use this name in a prompt to a connected agent. Each connected terminal needs a different name."
                     )
                 }
-                if case .web = dialog {
-                    note(
-                        "Use a loopback URL. Credentials are not allowed. Query strings and fragments are removed before saving. The app can contact external services after you connect."
-                    )
-                }
-                if let error {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .foregroundStyle(theme.palette.error)
-                        .textSelection(.enabled)
-                }
+                if let error { RafuPopupProblem(error) }
             }
             .padding(16)
             RafuPopupFooter(hints: [("↩", actionTitle), ("esc", "Cancel")]) {
@@ -107,7 +97,6 @@ struct CanvasBasicDialogView: View {
         case .deleteSaved: "Delete Ensemble"
         case .renameBoard: "Rename Ensemble"
         case .renameCard: "Rename Card"
-        case .web: "Add Web App"
         case .connection: "Connect Cards"
         case .connectionLabel: "Edit Link"
         case .reload: "Reload Ensemble?"
@@ -118,18 +107,14 @@ struct CanvasBasicDialogView: View {
     private var symbol: String {
         switch dialog {
         case .newBoard: "plus.rectangle.on.rectangle"
-        case .web: "globe"
         default: "pencil"
         }
     }
 
-    private var placeholder: String {
-        if case .web = dialog { "http://localhost:3000" } else { "Name" }
-    }
+    private var placeholder: String { "Name" }
     private var actionTitle: String {
         switch dialog {
         case .newBoard: "Create"
-        case .web: "Add"
         default: "Save"
         }
     }
@@ -168,11 +153,6 @@ struct CanvasBasicDialogView: View {
                             value.cards[index].title = text
                         }
                     }
-                case .web(let id):
-                    let destination = try CanvasWebDestination(text)
-                    try session.canvas.boards[id]?.add(
-                        title: String(destination.address.prefix(120)),
-                        content: .web(destination: destination))
                 case .connection(let id, let from, let to):
                     guard let to else { throw CanvasError.unavailable }
                     try session.canvas.boards[id]?.edit {

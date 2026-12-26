@@ -56,11 +56,7 @@ struct CanvasConnectionDialog: View {
                 )
                 .font(.callout).foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                if let error {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .foregroundStyle(theme.palette.error)
-                }
+                if let error { RafuPopupProblem(error) }
             }
             .padding(16)
             RafuPopupFooter(hints: [("↩", "Save"), ("esc", "Cancel")]) {

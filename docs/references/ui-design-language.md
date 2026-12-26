@@ -251,9 +251,36 @@ build and tests only (GUI checks are manual).
   takes a `FocusState<Bool>.Binding` for that reason. `onSubmit` and
   `onKeyPress` on the wrapper still receive the field's events.
 
+- **Chat look (2026-12-26).** A popup has the gradient hairline from the accent
+  to `borderStrong`, a light accent wash in the header, the symbol on a 26 pt
+  tile (`.rafuPopupSymbolTile()`), and capsule key hints. The amounts are in
+  `ChatFill` (`Support/ChatTone.swift`), shared with the chat. Increase Contrast
+  or Reduce Transparency makes the fills flat and the line solid and 1.5 pt
+  (`RafuPopupStyle.isFlat`). An inline error is `RafuPopupProblem`: symbol and
+  words, not colour only.
+
 Verification: `swift test --filter RafuPopupComponentsTests` and
 `swift test --filter RafuDialogPolicyTests` (the source policy for the rules
 above).
+
+### Web card and panel tabs (2026-12-26)
+
+Applies to `CanvasWebCard`, `CanvasWebAddressBar`, `ChatPanelTabStrip`. Verified
+with pictures at 300, 420 and 820 pt in Indigo and Khadi, macOS 27.3; no
+VoiceOver pass.
+
+- The address bar is 34 pt high and always there. The host is in the primary
+  text colour and the path in the secondary. The connection has a symbol and a
+  word: Local, Secure, Not secure.
+- A web card has no second title row in the panel. Its bar has "Open in
+  Browser" and "Show on the Board".
+- The open tab has its name, the accent wash and the gradient line. The other
+  tabs have names while there is space; web tabs lose theirs first because they
+  have a site mark (a letter or a port). In a narrow panel the tabs scroll and an
+  "All Tabs" menu lists the names. Each tab has a tooltip and the same VoiceOver
+  name; a page that sleeps has a moon symbol and the word "Sleeping".
+- A `Menu` with `RafuIconButtonStyle` inside the focused, `.focusable()` tab strip
+  draws a second focus ring, because `\.isFocused` is true in it. Use a plain style.
 
 ## Why it matters
 

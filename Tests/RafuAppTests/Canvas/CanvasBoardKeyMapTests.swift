@@ -43,7 +43,7 @@ struct CanvasBoardKeyMapTests {
         #expect(CanvasBoardKeyMap.toolKeys[.image] == CanvasBoardKeyMap.addKeys[.image])
     }
 
-    @Test("The monitor leaves N and T to the board view and adds File and Web App itself")
+    @Test("The monitor leaves N and T to the board view and adds File and Web Page itself")
     func monitorAddKinds() {
         #expect(CanvasBoardKeyMap.monitorAddKind(for: "n") == nil)
         #expect(CanvasBoardKeyMap.monitorAddKind(for: "t") == nil)

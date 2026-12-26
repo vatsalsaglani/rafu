@@ -9,8 +9,9 @@ import SwiftUI
 //
 // Tokens only: `cardBackground`, `borderStrong`, `selection`, `hover`,
 // `textPrimary`/`textSecondary`/`textMuted`, `error`. No blur, so Reduce
-// Transparency changes nothing. No shadow: the workbench keeps its two
-// shadows (`RafuWorkbenchStyleContractTests`).
+// Transparency changes only the tints: they become plain surfaces with solid
+// lines, as in the chat. No shadow: the workbench keeps its two shadows
+// (`RafuWorkbenchStyleContractTests`).
 
 /// Where a popup surface sits. A floating surface (Command Palette, the
 /// Icon Library panel) draws its own rounded card and hairline. A sheet
@@ -20,14 +21,20 @@ enum RafuPopupPlacement {
     case sheet
 }
 
-/// The popup container: `cardBackground`, `radiusPanel` (12, continuous)
-/// and a 1 pt `borderStrong` hairline at 0.5 (full under Increase Contrast).
+/// The popup container: `cardBackground`, `radiusPanel` (12, continuous) and
+/// a 1 pt hairline that goes from the accent to `borderStrong`. When the style
+/// is flat, it is one solid 1.5 pt `borderStrong` line.
 struct RafuPopupSurface: ViewModifier {
     var placement: RafuPopupPlacement = .floating
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
+        let isFlat = RafuPopupStyle.isFlat(
+            increaseContrast: contrast == .increased, reduceTransparency: reduceTransparency)
+        let border = theme.palette.borderStrong.opacity(
+            RafuPopupStyle.borderOpacity(increaseContrast: isFlat))
         switch placement {
         case .floating:
             content
@@ -36,11 +43,11 @@ struct RafuPopupSurface: ViewModifier {
                 .overlay(
                     RoundedRectangle(cornerRadius: RafuMetrics.radiusPanel, style: .continuous)
                         .strokeBorder(
-                            theme.palette.borderStrong.opacity(
-                                RafuPopupStyle.borderOpacity(
-                                    increaseContrast: contrast == .increased)
-                            ),
-                            lineWidth: 1)
+                            LinearGradient(
+                                colors: [
+                                    isFlat ? border : theme.palette.accent.opacity(0.55), border,
+                                ], startPoint: .topLeading, endPoint: .bottomTrailing),
+                            lineWidth: RafuPopupStyle.lineWidth(isFlat: isFlat))
                 )
                 .accessibilityElement(children: .contain)
         case .sheet:
@@ -61,6 +68,23 @@ nonisolated enum RafuPopupStyle {
         increaseContrast ? 1 : 0.5
     }
 
+    /// The rule of the chat (`ChatStyle.isFlat`): no gradient, no wash and no
+    /// tinted fill. Solid, thicker lines take their place.
+    static func isFlat(increaseContrast: Bool, reduceTransparency: Bool) -> Bool {
+        increaseContrast || reduceTransparency
+    }
+
+    static func lineWidth(isFlat: Bool) -> CGFloat { isFlat ? 1.5 : 1 }
+
+    /// The accent as a mark on its own light fill. It is mixed with the text
+    /// colour until it is readable there.
+    static func headerMark(_ ui: RafuTheme.UIColors) -> ChatTone {
+        let accent = ChatTone(hex: ui.accent)
+        let card = ChatTone(hex: ui.cardBackground ?? ui.elevatedBackground)
+        return accent.readable(
+            on: card.mixed(with: accent, ChatFill.mark), text: ChatTone(hex: ui.textPrimary))
+    }
+
     /// The entry animation: a critically damped spring (scale 0.98 → 1 plus
     /// a fade), or only the fade under Reduce Motion.
     static let entrySpring: Animation = .spring(response: 0.25, dampingFraction: 1)
@@ -78,6 +102,33 @@ extension View {
     /// themselves.
     func rafuPopupEntrance() -> some View {
         modifier(RafuPopupEntrance())
+    }
+}
+
+extension View {
+    /// The header symbol of a popup or a sheet, on a light accent tile.
+    func rafuPopupSymbolTile() -> some View { modifier(RafuPopupSymbolTile()) }
+}
+
+private struct RafuPopupSymbolTile: ViewModifier {
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        let isFlat = RafuPopupStyle.isFlat(
+            increaseContrast: contrast == .increased, reduceTransparency: reduceTransparency)
+        content
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(RafuPopupStyle.headerMark(theme.ui).color)
+            .frame(width: 26, height: 26)
+            .background(
+                RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
+                    .fill(
+                        isFlat
+                            ? theme.palette.chipBackground
+                            : theme.palette.accent.opacity(ChatFill.mark))
+            )
     }
 }
 
@@ -120,9 +171,11 @@ struct RafuKeyHint: View {
             .lineLimit(1)
             .padding(.horizontal, 5)
             .frame(minWidth: 16, minHeight: 16)
-            .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(theme.palette.chipBackground)
+            .background(Capsule(style: .circular).fill(theme.palette.chipBackground))
+            .overlay(
+                Capsule(style: .circular).strokeBorder(
+                    contrast == .increased
+                        ? theme.palette.textSecondary : theme.palette.textMuted.opacity(0.4))
             )
             .fixedSize()
             .accessibilityHidden(true)
@@ -156,7 +209,7 @@ struct RafuKeyHint: View {
     }
 }
 
-/// The popup title row: leading SF Symbol, 15 pt semibold title, optional
+/// The popup title row: a symbol on a light accent tile, 15 pt semibold title, optional
 /// 12 pt subtitle, an optional trailing accessory, and the `esc` hint.
 struct RafuPopupHeader<Accessory: View>: View {
     let symbol: String
@@ -165,13 +218,15 @@ struct RafuPopupHeader<Accessory: View>: View {
     var showsEscapeHint = true
     @ViewBuilder var accessory: Accessory
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
+        let isFlat = RafuPopupStyle.isFlat(
+            increaseContrast: contrast == .increased, reduceTransparency: reduceTransparency)
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(theme.palette.textSecondary)
-                .frame(width: 18)
+                .rafuPopupSymbolTile()
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
@@ -194,7 +249,14 @@ struct RafuPopupHeader<Accessory: View>: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(minHeight: RafuPopupStyle.headerHeight)
-        .overlay(alignment: .bottom) { RafuPopupDivider() }
+        .background(
+            LinearGradient(
+                colors: [
+                    theme.palette.accent.opacity(isFlat ? 0 : ChatFill.wash),
+                    theme.palette.accent.opacity(0),
+                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+        )
+        .overlay(alignment: .bottom) { RafuPopupDivider(isTinted: !isFlat) }
     }
 }
 
@@ -206,16 +268,65 @@ extension RafuPopupHeader where Accessory == EmptyView {
     }
 }
 
-/// The 1 pt hairline between popup sections.
+/// The 1 pt hairline between popup sections. The one under the header goes
+/// from the accent to the plain line.
 struct RafuPopupDivider: View {
+    var isTinted = false
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let line = contrast == .increased ? theme.palette.borderStrong : theme.palette.borderSubtle
         Rectangle()
-            .fill(contrast == .increased ? theme.palette.borderStrong : theme.palette.borderSubtle)
+            .fill(
+                LinearGradient(
+                    colors: [isTinted ? theme.palette.accent.opacity(0.5) : line, line],
+                    startPoint: .leading, endPoint: .trailing)
+            )
             .frame(height: 1)
             .accessibilityHidden(true)
+    }
+}
+
+/// Why the text or the action is not accepted: a glyph and the words on a
+/// light fill of the error colour.
+struct RafuPopupProblem: View {
+    let text: String
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        let isFlat = RafuPopupStyle.isFlat(
+            increaseContrast: contrast == .increased, reduceTransparency: reduceTransparency)
+        let shape = RoundedRectangle(cornerRadius: RafuMetrics.radiusField, style: .continuous)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(theme.palette.error)
+                .accessibilityHidden(true)
+            // The words keep the text colour, so they are readable in each theme.
+            Text(text)
+                .foregroundStyle(theme.palette.textPrimary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: 12))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            shape.fill(
+                isFlat
+                    ? theme.palette.chipBackground : theme.palette.error.opacity(ChatFill.card))
+        )
+        .overlay(
+            shape.strokeBorder(
+                theme.palette.error.opacity(isFlat ? 1 : 0.4),
+                lineWidth: RafuPopupStyle.lineWidth(isFlat: isFlat))
+        )
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -634,11 +745,7 @@ struct RafuTextFieldPopup: View {
                     .rafuField(isFocused: fieldFocused)
                     .accessibilityLabel(fieldLabel)
                     .onSubmit { if canSubmit { submit(text) } }
-                if let problem {
-                    Label(problem, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .foregroundStyle(theme.palette.error)
-                }
+                if let problem { RafuPopupProblem(problem) }
             }
             .padding(16)
             RafuPopupFooter(hints: [("↩", actionTitle), ("esc", "Cancel")]) {

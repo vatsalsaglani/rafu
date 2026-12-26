@@ -57,13 +57,16 @@ struct CanvasCardCommands {
             return nil
         case .web:
             guard let web = resources?.web(for: card) else { return nil }
-            if web.webView == nil {
-                return Action(id: "load", title: "Load", symbol: "play.fill") { load() }
+            if web.destination.isBlank {
+                return Action(
+                    id: "address", title: "Enter Address", symbol: "character.cursor.ibeam"
+                ) { session.focusCanvasWebAddress(card.id, on: board) }
             }
-            return Action(id: "reload", title: "Reload", symbol: "arrow.clockwise") {
-                web.stop()
-                load()
+            if web.phase != .live {
+                let title = web.phase == .sleeping ? "Wake Page" : "Load"
+                return Action(id: "load", title: title, symbol: "play.fill") { load() }
             }
+            return Action(id: "reload", title: "Reload", symbol: "arrow.clockwise") { web.reload() }
         case .mermaid, .shape, .text:  // X5 whiteboard
             return Action(
                 id: "edit", title: CanvasWhiteboardEditing.editTitle(card.content),
@@ -117,11 +120,11 @@ struct CanvasCardCommands {
         case .web:
             guard let web = resources?.web(for: card) else { return [] }
             var items: [Action] = []
-            if web.webView != nil {
+            if web.phase == .live {
                 items.append(
-                    Action(id: "stop", title: "Stop Loading", symbol: "stop.fill") { web.stop() })
+                    Action(id: "unload", title: "Unload Page", symbol: "stop.fill") { web.stop() })
             }
-            if let url = web.destination.url {
+            if let url = web.location {
                 items.append(
                     Action(
                         id: "browser", title: "Open in Browser", symbol: "safari"
@@ -159,8 +162,7 @@ struct CanvasCardCommands {
             }
             return CanvasCardPresentation.terminalState(status: pane.status, exitCode: code)
         case .web:
-            guard let web = resources?.web(for: card) else { return nil }
-            return web.webView == nil ? "Not loaded" : web.status
+            return resources?.web(for: card)?.stateWord
         case .note(let text):
             if let model = noteModel {
                 return model.isEditing ? "Editing" : model.progressText

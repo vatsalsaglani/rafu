@@ -20,7 +20,7 @@ enum CanvasAddKind: CaseIterable, Identifiable {
         case .terminal: "Terminal"
         case .file: "File…"
         case .image: "Image…"
-        case .webApp: "Web App…"
+        case .webApp: "Web Page"
         }
     }
 
@@ -40,7 +40,7 @@ enum CanvasAddKind: CaseIterable, Identifiable {
 
     /// Adds the card. With `center` (board units) it appears there; otherwise
     /// at the middle of the visible board. A terminal starts its shell (the
-    /// add is the user's explicit action); a web app stays unloaded.
+    /// add is the user's explicit action); a web page waits for its address.
     /// `animated` false is the keyboard path
     /// (N, T): the card appears at once, with no spring.
     @MainActor
@@ -63,7 +63,7 @@ enum CanvasAddKind: CaseIterable, Identifiable {
         case .terminal: session.addCanvasTerminal(boardID)
         case .file: session.chooseCanvasFile(boardID, imageOnly: false)
         case .image: session.chooseCanvasFile(boardID, imageOnly: true)
-        case .webApp: session.canvasDialog = .web(boardID)
+        case .webApp: session.addCanvasWebPage(boardID)
         }
     }
 }
@@ -144,7 +144,7 @@ extension CanvasAddKind {
     }
 }
 
-/// Grouped items: [Note, Terminal (with Shell)] [File…, Image…] [Web App…].
+/// Grouped items: [Note, Terminal (with Shell)] [File…, Image…] [Web Page].
 struct CanvasAddMenuItems: View {
     let board: CanvasBoardState
     let session: WorkspaceSession
