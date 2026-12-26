@@ -185,6 +185,7 @@ private struct RafuWindowTypeScope: ViewModifier {
             .rafuTypeScope(RafuInterfaceScale.textSize.scale)
             .environment(\.rafuDensity, RafuInterfaceScale.density)
             .environment(\.rafuTextSizes, RafuTextSizes(AppearanceSettings.shared.effective))
+            .environment(\.rafuFunMode, AppearanceSettings.shared.effective.funMode)
     }
 }
 

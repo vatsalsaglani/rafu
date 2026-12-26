@@ -171,6 +171,7 @@ struct PreviewWindow: View {
         .environment(\.canvasCardAppearance, CanvasCardAppearance(values))
         .environment(\.canvasNoteFormatBar, values.notesFormatBar)
         .environment(\.effortControlStyle, EffortControlStyle(values))
+        .environment(\.rafuFunMode, values.funMode)
         .environment(\.rafuDensity, values.density)
         .environment(\.canvasPresentationID, sample.presentationID)
         .environment(\.ensembleViewModes, sample.boardModes)

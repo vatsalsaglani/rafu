@@ -1123,6 +1123,7 @@ struct CanvasCardPlacement: ViewModifier {
             // card's rect: the interface text size must not scale it again.
             // A popover or a sheet from a card uses `rafuTypeScope()`.
             .rafuTypeScope(1)
+            .environment(\.canvasStitchCard, id)
             .frame(width: shown.width, height: shown.height, alignment: .topLeading)
             .scaleEffect(viewport.scale, anchor: .topLeading)
             .offset(
