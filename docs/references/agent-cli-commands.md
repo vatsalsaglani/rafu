@@ -7,7 +7,7 @@ readiness), `Sources/RafuCore/CanvasBridge/CanvasAgentTools.swift` (`agent_confi
 runner and the queue), `Sources/RafuApp/Canvas/Integration/CanvasAgentActions+Configure.swift` (gate and dispatch),
 `Sources/RafuApp/Voice/VoiceToolExecutor.swift` and `VoiceConfirm.swift` (voice path).
 Last verified: Swift 6.4.2, macOS 27, 2026-11-10, against Claude Code 2.1.319 and codex-cli 0.167.0
-(`--help`, `strings` on the binaries, `codex app-server generate-json-schema`, on 2026-11-09). Rows marked
+(`--help`, `strings` on the binaries, `codex app-server generate-json-schema`, on 2026-11-09). The Codex speed: codex-cli 0.180.0, macOS 27.3, 2026-12-25. Rows marked
 **unverified** were not run against a live CLI; the manual checks below confirm them.
 
 ## CLI facts
@@ -29,6 +29,34 @@ Last verified: Swift 6.4.2, macOS 27, 2026-11-10, against Claude Code 2.1.319 an
 | Codex | `-c sandbox_mode="read-only\|workspace-write"` on resume | mode change | **refused** by `codex --remote … resume` in 0.170.0 ("Permission overrides are not supported when resuming a remote task"), also in 0.180.0. Rafu starts such a resume without the bridge: that session has no Ensemble tools or links, and the result says so; see [`codex-full-access.md`](codex-full-access.md) |
 | Codex | `--dangerously-bypass-approvals-and-sandbox` | full access; the launcher always removes it from the terminal UI and, only with the app's one-time grant for an approved request, starts the private app server with `-c approval_policy="never" -c sandbox_mode="danger-full-access"` | verified 0.170.0, 2026-11-19 ([`codex-full-access.md`](codex-full-access.md)) |
 | Codex | launch `-m/--model`, `-c key=value`, `-a on-request\|never`, `-s read-only\|workspace-write\|danger-full-access` | — | verified |
+
+## Codex speed (`service_tier`)
+
+Checked on 2026-12-25 with codex-cli 0.180.0 and the model `gpt-6.2-sol`, in live sessions. The checksum of
+`~/.codex/config.toml` was the same after each run.
+
+| Command or file | Result |
+|---|---|
+| `codex -c service_tier="fast"` | starts Fast. The session file has `event_msg` lines with `payload.type` `thread_settings_applied` and `payload.thread_settings.service_tier` `priority`: Codex writes `priority` for `fast`, and `default` for normal speed |
+| `codex resume <id> -c service_tier="fast"` | an existing conversation goes from `default` to `priority` |
+| `codex resume <id> -c service_tier="default"` | it goes from `priority` to `default` |
+| `-c service_tier="ultrafast"` | accepted, recorded one time as `ultrafast`, then `default`, with no error. It had no effect |
+| `~/.codex/models_cache.json` | each `models[]` entry has `slug`, `display_name`, `additional_speed_tiers` (`["fast"]`) and `service_tiers` (`[{"id":"priority","name":"Fast","description":"2x speed, increased usage"}]`, some say 1.5x). No model on this Mac had an ultrafast tier. The file has 0.6 MB, because it has the instructions of each model |
+| `/fast` | switches Fast. A third-party report says that it saves to `config.toml` (**unverified**). Rafu never types it |
+| a resume with no `service_tier` of a Fast conversation | **unverified** |
+| how soon after a resume Codex writes the settings line | **unverified**; it can wait for the first turn |
+
+- `CodexSpeed` has the three tokens and `CodexSpeedCatalog` reads the model list: read-only, at most 8 MB, away from
+  the main actor, and again only when the file changed (`CodexSpeedStore`). It reads the default Codex folder, also for
+  an agent of another account profile.
+- Fast is offered when the model lists it, and also when the model or the file is not there. Ultrafast is offered only
+  when a listed tier has that id or name. Else Rafu refuses it, because Codex would silently use normal speed.
+- A speed is always a `resume`. `/status` is not used for it. Rafu confirms it only from a `thread_settings_applied`
+  line that is new since the resume line, within 2 seconds (0.5 seconds after a `/status` readback). Else `confirmed`
+  is false.
+- When Rafu restarts a Codex conversation for another change (model, effort, mode, or Start of a stopped agent), it reads
+  the newest recorded speed (`CodexSessionSettings`) and passes Fast again. Rafu saves no speed itself. Resume from
+  Agent History passes nothing.
 
 ## Rules
 
@@ -73,7 +101,7 @@ Last verified: Swift 6.4.2, macOS 27, 2026-11-10, against Claude Code 2.1.319 an
   terminal than the one the user saw. Two choices that wait become one change (`ChatAgentSettingsStore`). The menu has
   no effort for Antigravity (its slug has it), and it is off for Grok Build.
 - **Where the present model comes from.** Claude Code: `message.model` and the top-level `effort` of an `assistant` line
-  (skip `<synthetic>` and side lines). Codex: `payload.model` and `payload.effort` of a `turn_context` line.
+  (skip `<synthetic>` and side lines). Codex: `payload.model` and `payload.effort` of a `turn_context` line, and the speed of `thread_settings_applied`.
   Antigravity: `model` of a `PLANNER_RESPONSE` line. Grok Build: [`grok-build-cli.md`](grok-build-cli.md), item 29. The
   chat keeps the newest value apart from the events, because the item limit removes old events. It shows a new value
   only when the session file has it.
@@ -92,6 +120,7 @@ each line where it was meant to go.
 ```bash
 swift test --filter CanvasAgentConfigureTests      # RafuCore: allowlists, plans, readback
 swift test --filter CanvasAgentConfigureAppTests   # MCP path, busy, queue
+swift test --filter CodexSpeed                     # speed: argv, model list, session file, refusals
 swift test --filter VoiceAgentConfigureTests       # voice Confirm, Codex resume
 swift test --filter ChatAgentSettingsActionsTests  # the user in Ensemble Chat
 ```
@@ -106,7 +135,9 @@ swift test --filter ChatAgentSettingsActionsTests  # the user in Ensemble Chat
 3. Running Codex: say "Use gpt-5 with low reasoning in Tests". The destructive Confirm names the restart; Codex
    quits and resumes with its history intact. Record whether `/quit` quits, and whether `model_reasoning_effort` is
    accepted.
-4. Record the exact `/status` output of both CLIs here, and whether `/exit` quits Claude Code.
+4. Running Codex: select Fast in the model picker of the chat and confirm. The conversation continues, and the Fast tag
+   shows. Record how soon it shows, and if a message is necessary first.
+5. Record the exact `/status` output of both CLIs here, and whether `/exit` quits Claude Code.
 
 ## Related
 

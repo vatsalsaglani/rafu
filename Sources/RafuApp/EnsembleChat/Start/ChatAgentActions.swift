@@ -98,7 +98,7 @@ enum ChatAgentActions {
         CanvasAgentStartLine.line(program(agent))
     }
 
-    /// The start line with the model and the effort that the user chose, or
+    /// The start line with the model, the effort and the speed that the user chose, or
     /// `plain` when the program cannot start with them.
     private static func startLine(
         _ cli: ConductorCLIID, _ request: CanvasAgentConfigureRequest, plain: String
@@ -106,7 +106,7 @@ enum ChatAgentActions {
         guard !request.isEmpty else { return plain }
         return CanvasAgentStartLine.argv(
             agent: CanvasAgentStartLine.agentName(cli), prompt: nil, model: request.model,
-            effort: request.effort
+            effort: request.effort, speed: request.speed
         ).flatMap(CanvasAgentShell.commandLine) ?? plain
     }
 

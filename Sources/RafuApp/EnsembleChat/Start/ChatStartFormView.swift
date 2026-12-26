@@ -205,7 +205,8 @@ private struct ChatStartOptions: View {
 
     var body: some View {
         let values = form.pickerValues(
-            models: ConductorSettingsModel.shared.availableModels(for: form.cli))
+            models: ConductorSettingsModel.shared.availableModels(for: form.cli),
+            speeds: CodexSpeedStore.current.catalog)
         let title = form.pickerTitle(values)
         HStack(spacing: RafuMetrics.space2) {
             if entries.count > 1 {
@@ -228,23 +229,28 @@ private struct ChatStartOptions: View {
                 .help("The account of the agent")
             }
             if values.rows.count > 1 || !values.efforts.isEmpty {
-                ChatModelChip(title: title, cli: form.cli, fadesChange: !wasKeyChange) {
+                ChatModelChip(
+                    title: title, cli: form.cli, speed: form.speed, fadesChange: !wasKeyChange
+                ) {
                     isPresented = true
                 }
                 .help("The model and the effort of the agent")
                 .accessibilityLabel("Model and effort of the agent")
-                .accessibilityValue(title)
+                .accessibilityValue(ChatAgentSettingsText.withSpeed(title, form.speed))
                 .popover(isPresented: $isPresented, arrowEdge: .top) {
                     RafuModelPickerPopover(
                         content: .init(
-                            headline: "\(form.cli.displayName) starts with this",
+                            headline: "Applies at the start",
                             tint: style.tint(form.cli), values: values, actions: actions)
                     ) {
                         wasKeyChange = !$0.isPointer
-                        form.choose($0)
+                        form.choose($0, speeds: CodexSpeedStore.current.catalog)
                     }
                 }
                 .onChange(of: title) { wasKeyChange = false }
+                .task(id: form.cli) {
+                    if form.cli == .codex { await CodexSpeedStore.current.refresh() }
+                }
             }
         }
     }

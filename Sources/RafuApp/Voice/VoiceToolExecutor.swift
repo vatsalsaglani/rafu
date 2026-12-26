@@ -215,6 +215,11 @@ enum VoiceToolExecutor {
         "extra-high": "xhigh", "x-high": "xhigh", "extra_high": "xhigh", "maximum": "max",
         "automatic": "auto", "med": "medium",
     ]
+    nonisolated static let speedAliases: [String: String] = [
+        "fast-mode": "fast", "turbo": "fast", "turbo-mode": "fast", "fastest": "fast",
+        "ultra-fast": "ultrafast", "ultra-fast-mode": "ultrafast", "ultrafast-mode": "ultrafast",
+        "normal": "default", "normal-speed": "default", "standard": "default",
+    ]
     nonisolated static let modeAliases: [String: String] = [
         "accept": "accept_edits", "acceptedits": "accept_edits", "plan_mode": "plan",
         "readonly": "read_only", "read": "read_only", "workspace": "workspace_write",
@@ -271,6 +276,10 @@ enum VoiceToolExecutor {
         if let effort = cleaned["effort"] as? String {
             let word = spokenToken(effort)
             cleaned["effort"] = effortAliases[word] ?? word
+        }
+        if let speed = cleaned["speed"] as? String {
+            let word = spokenToken(speed.replacing("_", with: "-"))
+            cleaned["speed"] = speedAliases[word] ?? word
         }
         if tool == CanvasAgentTool.agentConfigure.rawValue {
             if let mode = cleaned["mode"] as? String {
@@ -417,7 +426,14 @@ enum VoiceToolExecutor {
             case .success(let prepared):
                 call = prepared.call
                 if prepared.plan.restartsAgent { decision = .confirm }
+                if let refused = await CanvasAgentActions.speedRefusal(
+                    call, terminal: prepared.terminal)
+                {
+                    return failure(refused.code, refused.message)
+                }
             }
+        } else if let refused = await CanvasAgentActions.speedRefusal(call) {
+            return failure(refused.code, refused.message)
         }
         // A start on another account always shows the Confirm card, also in
         // Allow and with a session grant, and the card names the profile. It

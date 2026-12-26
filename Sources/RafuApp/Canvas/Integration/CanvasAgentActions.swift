@@ -344,7 +344,12 @@ enum CanvasAgentActions {
                     return .init(error: CanvasAgentProfiles.pendingResumeMessage)
                 }
                 if prepared.plan.restartsAgent, decision == .allow { decision = .ask }
+                if let refused = await speedRefusal(call, terminal: prepared.terminal) {
+                    return .init(error: refused.agentText)
+                }
             }
+        } else if !denied, let refused = await speedRefusal(call) {
+            return .init(error: refused.agentText)
         }
         switch decision {
         case .deny(let reason):
@@ -974,6 +979,7 @@ enum CanvasAgentActions {
             ?? call.agent.flatMap {
                 CanvasAgentStartLine.argv(
                     agent: $0, prompt: call.prompt, model: call.model, effort: call.effort,
+                    speed: call.speed.flatMap(CodexSpeed.init(rawValue:)),
                     fullAccess: call.grantsFullAccess)
             }
         guard let argv else { throw CanvasAgentToolError.invalidArgument("command") }

@@ -253,7 +253,7 @@ struct CanvasAgentConfigureTests {
                         #expect(argv.allSatisfy { !$0.contains(" ") && !$0.contains(";") })
                     case .resumeFromExitHint(let flags):
                         #expect(CanvasAgentShell.refusal(for: ["agy"] + flags) == nil)
-                    case .waitForAgent, .readback: break
+                    case .waitForAgent, .readback, .speedReadback: break
                     }
                 }
             }
@@ -341,7 +341,9 @@ struct CanvasAgentConfigureTests {
         let schema = try #require(definition["inputSchema"] as? [String: Any])
         let properties = try #require(schema["properties"] as? [String: Any])
         #expect(
-            Set(properties.keys) == ["node_id", "model", "effort", "mode", "strategy", "queue"])
+            Set(properties.keys) == [
+                "node_id", "model", "effort", "mode", "speed", "strategy", "queue",
+            ])
         #expect(schema["required"] as? [String] == ["node_id"])
     }
 
@@ -465,7 +467,7 @@ struct CanvasAgentConfigureTests {
                         case .agentLine(let line), .exitAgent(let line): words = [line]
                         case .shellCommand(let argv): words = argv
                         case .resumeFromExitHint(let flags): words = flags
-                        case .waitForAgent, .readback: words = []
+                        case .waitForAgent, .readback, .speedReadback: words = []
                         }
                         for word in words {
                             #expect(!forbidden.contains { word == $0 || word.hasPrefix($0 + "=") })

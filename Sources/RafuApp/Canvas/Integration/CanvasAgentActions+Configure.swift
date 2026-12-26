@@ -96,7 +96,8 @@ extension CanvasAgentActions {
             return fail(readiness.code, readiness.message)
         }
         let request = CanvasAgentConfigureRequest(
-            model: call.model, effort: call.effort, mode: call.mode)
+            model: call.model, effort: call.effort, mode: call.mode,
+            speed: call.speed.flatMap(CodexSpeed.init(rawValue:)))
         let plan: CanvasAgentConfigurePlan
         do {
             plan = try CanvasAgentConfigurePlan.make(
@@ -135,6 +136,26 @@ extension CanvasAgentActions {
         guard !known.isEmpty, !known.contains(model) else { return nil }
         return
             "Antigravity does not list model \(model), and an unknown model makes it quit. Known models include: \(known.prefix(6).joined(separator: ", "))."
+    }
+
+    /// Why the Codex model list does not permit the speed of a call. The model is
+    /// the one in the call, else the one of the conversation in `terminal`.
+    static func speedRefusal(
+        _ call: CanvasAgentToolCall, terminal: CanvasAgentConfigureTerminal? = nil
+    ) async -> CanvasAgentConfigureFailure? {
+        guard let speed = call.speed.flatMap(CodexSpeed.init(rawValue:)), speed != .normal
+        else { return nil }
+        let store = CodexSpeedStore.current
+        await store.refresh()
+        var model = call.model
+        if model == nil, let terminal, let id = terminal.sessionID(.codex),
+            let file = await terminal.codexSessionFile(id)
+        {
+            model = await CodexSessionSettings.newest(in: file)?.model
+        }
+        return store.catalog.refusal(of: speed, for: model).map {
+            CanvasAgentConfigureFailure(code: "invalid_arguments", message: $0)
+        }
     }
 
     /// The agent CLI in the node: the bridge client, the process in front,
@@ -324,6 +345,7 @@ extension CanvasAgentActions {
         call.nodeID = card.rawValue.uuidString
         call.model = request.model
         call.effort = request.effort
+        call.speed = request.speed?.rawValue
         call.queue = true
         return prepareConfigure(call, caller: caller)
     }

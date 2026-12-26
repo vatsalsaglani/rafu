@@ -29,14 +29,24 @@ nonisolated enum ChatAgentSettingsText {
         return "\(match.1.capitalized) \(version)"
     }
 
+    /// "GPT-A · High, Fast speed". A normal speed adds nothing.
+    static func withSpeed(_ title: String, _ speed: CodexSpeed?) -> String {
+        guard let speed, speed != .normal else { return title }
+        return "\(title), \(speed.displayName) speed"
+    }
+
     /// "Sonnet · High", or "High effort" for the effort alone.
     static func change(_ request: CanvasAgentConfigureRequest, choices: [ConductorModelChoice])
         -> String
     {
         let effort = request.effort.map(ChatStartForm.effortName)
-        guard let model = request.model else { return effort.map { "\($0) effort" } ?? "" }
+        let speed = request.speed.map { "\($0.displayName) speed" }
+        guard let model = request.model else {
+            return [effort.map { "\($0) effort" }, speed].compactMap(\.self)
+                .joined(separator: " · ")
+        }
         let name = choices.first { $0.id == model }?.displayName ?? modelName(model)
-        return [name, effort].compactMap(\.self).joined(separator: " · ")
+        return [name, effort, speed].compactMap(\.self).joined(separator: " · ")
     }
 
     /// "Sonnet · High at next start"
@@ -298,12 +308,15 @@ struct ChatAgentSettingsActions {
 
     /// A choice in the menu. It joins a change that still waits, so that a model
     /// and then an effort give one change.
-    func choose(model: String? = nil, effort: String? = nil) -> Choice {
-        if waitsForStart { return chooseForNextStart(model: model, effort: effort) }
+    func choose(model: String? = nil, effort: String? = nil, speed: CodexSpeed? = nil) -> Choice {
+        if waitsForStart {
+            return chooseForNextStart(model: model, effort: effort, speed: speed)
+        }
         let waiting = store.change(for: agent.id)
         if let waiting, !waiting.isWaiting { return .refused }
-        let request = CanvasAgentConfigureRequest(
-            model: model ?? waiting?.request.model, effort: effort ?? waiting?.request.effort)
+        guard
+            let request = joined(waiting?.request, model: model, effort: effort, speed: speed)
+        else { return .refused }
         let now = check(request)
         if case .blocked(let reason, _) = now {
             store.setNotice(problem(reason), for: agent.id)
@@ -317,10 +330,34 @@ struct ChatAgentSettingsActions {
         return .needsConfirmation(confirmation(request, isBusy: now == .atTurnEnd))
     }
 
+    /// The new choice on top of an earlier one. A speed that the user chose for
+    /// another model goes when the new model does not have it. Nil, with a
+    /// notice, when the user chose a speed that the model does not have.
+    private func joined(
+        _ earlier: CanvasAgentConfigureRequest?, model: String?, effort: String?,
+        speed: CodexSpeed?
+    ) -> CanvasAgentConfigureRequest? {
+        var request = CanvasAgentConfigureRequest(
+            model: model ?? earlier?.model, effort: effort ?? earlier?.effort,
+            speed: speed ?? earlier?.speed)
+        let current = ChatAgentSettingsText.current(settings, agent)?.model
+        if let wanted = request.speed,
+            let refusal = CodexSpeedStore.current.catalog.refusal(
+                of: wanted, for: request.model ?? current)
+        {
+            guard speed == nil else {
+                store.setNotice(problem(refusal), for: agent.id)
+                return nil
+            }
+            request.speed = nil
+        }
+        return request
+    }
+
     /// Starts nothing and types nothing.
-    private func chooseForNextStart(model: String?, effort: String?) -> Choice {
-        let request = CanvasAgentConfigureRequest(
-            model: model ?? nextStart?.model, effort: effort ?? nextStart?.effort)
+    private func chooseForNextStart(model: String?, effort: String?, speed: CodexSpeed?) -> Choice {
+        guard let request = joined(nextStart, model: model, effort: effort, speed: speed)
+        else { return .refused }
         guard Self.startable(request, for: agent.cli) == request else {
             store.setNotice(problem(notListed), for: agent.id)
             return .refused

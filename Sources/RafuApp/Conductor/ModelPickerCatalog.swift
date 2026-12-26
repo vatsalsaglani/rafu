@@ -1,4 +1,5 @@
 import Foundation
+import RafuCore
 
 /// One model in the model picker. For Antigravity it holds each effort of the
 /// model, because there the id of a model has its effort.
@@ -39,7 +40,7 @@ nonisolated enum ModelPickerCatalog {
     /// From low to high.
     static let effortWords = ["low", "medium", "high", "xhigh", "max"]
     /// A longer list has a search field.
-    static let searchThreshold = 6
+    static let searchThreshold = 10
 
     static func rows(_ choices: [ConductorModelChoice], for cli: ConductorCLIID)
         -> [ModelPickerRow]
@@ -178,6 +179,8 @@ nonisolated struct ModelPickerChoice: Equatable, Sendable {
     var model: Model
     /// Nil: no change.
     var effort: String?
+    /// Nil: no change.
+    var speed: CodexSpeed?
     /// False for a key: then nothing moves.
     var isPointer = true
 }
@@ -193,6 +196,9 @@ nonisolated struct ModelPickerValues: Equatable, Sendable {
     var isGrouped = false
     /// The rows that show but cannot be chosen.
     var disabledRows: Set<ModelPickerRow.ID> = []
+    /// The speeds of the Codex models. Nil for each other program.
+    var speeds: CodexSpeedCatalog?
+    var currentSpeed: CodexSpeed?
 
     var hasSearch: Bool { rows.count > ModelPickerCatalog.searchThreshold }
     var currentRow: ModelPickerRow? { rows.first { $0.contains(currentModel) } }
@@ -239,38 +245,52 @@ nonisolated struct ModelPickerValues: Equatable, Sendable {
         return steps[min(max(index + offset, 0), steps.count - 1)]
     }
 
+    /// The speeds to choose from. Empty when there is no choice.
+    func speeds(of row: ModelPickerRow) -> [CodexSpeed] {
+        guard let speeds, !disabledRows.contains(row.id) else { return [] }
+        let offered = speeds.speeds(for: row.variants.first?.id)
+        return offered.count > 1 ? offered : []
+    }
+
+    /// The speed that shows for `row`.
+    func speed(of row: ModelPickerRow, draft: CodexSpeed?) -> CodexSpeed {
+        let wanted = draft ?? currentSpeed ?? .normal
+        return speeds(of: row).contains(wanted) ? wanted : .normal
+    }
+
+    /// "2x speed, increased usage"
+    func speedDetail(of row: ModelPickerRow, _ speed: CodexSpeed) -> String {
+        speeds?.detail(of: speed == .normal ? .fast : speed, for: row.variants.first?.id)
+            ?? "Increased usage"
+    }
+
     /// What a choice of `row` means. Nil when it cannot be chosen. The current
     /// model can be chosen too: the user can have another one since the last
     /// answer.
-    func choice(of row: ModelPickerRow, effort draft: String? = nil, isPointer: Bool)
-        -> ModelPickerChoice?
-    {
+    func choice(
+        of row: ModelPickerRow, effort draft: String? = nil, speed: CodexSpeed? = nil,
+        isPointer: Bool
+    ) -> ModelPickerChoice? {
         guard !disabledRows.contains(row.id) else { return nil }
+        let speed = speed.flatMap { speeds(of: row).contains($0) ? $0 : nil }
+        let isOnlySetting = (draft != nil || speed != nil) && row.contains(currentModel)
         if row.isDefault {
-            let isOnlyEffort = draft != nil && row.contains(currentModel)
             return ModelPickerChoice(
-                model: isOnlyEffort ? .unchanged : .programDefault, effort: draft,
-                isPointer: isPointer)
+                model: isOnlySetting ? .unchanged : .programDefault, effort: draft,
+                speed: speed, isPointer: isPointer)
         }
         if isGrouped {
             return ModelPickerCatalog.variant(of: row, effort: draft ?? knownEffort).map {
                 ModelPickerChoice(model: .id($0.id), isPointer: isPointer)
             }
         }
-        if draft != nil, row.contains(currentModel) {
-            return ModelPickerChoice(model: .unchanged, effort: draft, isPointer: isPointer)
+        if isOnlySetting {
+            return ModelPickerChoice(
+                model: .unchanged, effort: draft, speed: speed, isPointer: isPointer)
         }
         return row.variants.first.map {
-            ModelPickerChoice(model: .id($0.id), effort: draft, isPointer: isPointer)
+            ModelPickerChoice(
+                model: .id($0.id), effort: draft, speed: speed, isPointer: isPointer)
         }
-    }
-
-    /// The gauge is full up to the chosen step. `auto` is no amount, so it fills
-    /// only itself.
-    static func isFilled(_ step: String, chosen: String?, in steps: [String]) -> Bool {
-        guard let chosen, step != "auto", chosen != "auto" else { return step == chosen }
-        guard let index = steps.firstIndex(of: step), let end = steps.firstIndex(of: chosen)
-        else { return false }
-        return index <= end
     }
 }

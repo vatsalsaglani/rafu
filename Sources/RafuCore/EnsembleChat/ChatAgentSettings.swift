@@ -9,19 +9,24 @@ public struct ChatAgentSettings: Hashable, Sendable {
     public let model: String
     /// Nil when the program does not record it, as Antigravity.
     public let effort: String?
+    /// Codex only. Nil when it is not known.
+    public internal(set) var speed: CodexSpeed?
 
-    public init(program: ChatProgram, model: String, effort: String? = nil) {
+    public init(
+        program: ChatProgram, model: String, effort: String? = nil, speed: CodexSpeed? = nil
+    ) {
         self.program = program
         self.model = model
         self.effort = effort
+        self.speed = speed
     }
 
     /// From the values of a session line. Nil when the line has no model.
-    init?(program: ChatProgram, model: Any?, effort: Any? = nil) {
+    init?(program: ChatProgram, model: Any?, effort: Any? = nil, speed: CodexSpeed? = nil) {
         guard let model = AgentHistoryJSON.nonEmptyString(model) else { return nil }
         self.init(
             program: program, model: AgentHistoryText.singleLine(model, limit: 120),
             effort: AgentHistoryJSON.nonEmptyString(effort)
-                .map { AgentHistoryText.singleLine($0, limit: 40) })
+                .map { AgentHistoryText.singleLine($0, limit: 40) }, speed: speed)
     }
 }

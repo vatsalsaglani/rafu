@@ -294,12 +294,23 @@ empty frame, agent fill tool. Part 1 can ship alone.
 
 - One popover, `RafuModelPickerPopover`, takes the place of the menus in the chat, the start form and the Agents pane.
   `ModelPickerValues` has its rules and `ChatAgentSettingsActions` still makes each change.
-- The highlighted row has the effort gauge. It starts on the current model, or on the choice that waits.
+- Compact form (user direction, 2026-12-25): 248 pt wide, one line for each model, and one effort slider below the
+  list for the highlighted row. The highlight starts on the current model, or on the choice that waits. The slider
+  applies when the pointer lets go, because a change can ask for a restart. `auto` is a button, not a stop. The search
+  field shows only for more than 10 models.
+- Slider look (2026-12-25): a 22 pt track with a gradient of the agent tint, "Faster" and "Smarter" below its ends, and
+  small glowing squares. The squares are drawn at 12 frames each second, only while the popover is open. They stay still
+  with Reduce Motion, and Increase Contrast has none.
+- Codex speed (user request, 2026-12-25): one row below the slider with a bolt, "Fast", the words of the Codex model
+  list and a switch; three steps when the model has Ultrafast too. It applies like an effort click. Down goes to it after
+  the last model; Left/Right set it and Return applies it. The header and the chip show a "Fast" tag from the session
+  file. The Agents pane has no default speed: it needs its own saved setting. Facts:
+  [`agent-cli-commands.md`](../../references/agent-cli-commands.md).
 - Antigravity has one row for each base model ([`antigravity-cli.md`](../../references/antigravity-cli.md)). A full
   Claude id shows on the row of its alias ("Running as claude-sonnet-5-6"). An unlisted model keeps its own row.
 - Up/Down: model. Left/Right: effort, not applied yet. Return: applies the two in one change. Escape: closes. A click
   applies at once. The picker stays open after a click only when nothing restarts and the model has an effort to set.
-- Motion is for the pointer only: gauge fill 160 ms, gauge to another row 180 ms, chip label 160 ms, press 0.97.
+- Motion is for the pointer only: slider to a step 160 ms, thumb 1.12 while held, chip label 160 ms, press 0.97.
   Keys are immediate. Reduce Motion keeps only fades.
 - The chat hides a line of a Codex reply that is only `::name{...}` (a directive for Codex's own app), outside a code
   block. The stored events keep it.

@@ -47,12 +47,12 @@ nonisolated enum CanvasAgentStartLine {
     /// the user's starts both use it, so every path types the same line.
     static func argv(
         agent: String, prompt: String?, model: String? = nil, effort: String? = nil,
-        fullAccess: Bool = false
+        speed: CodexSpeed? = nil, fullAccess: Bool = false
     ) -> [String]? {
         guard
             var argv = CanvasAgentLaunch.argv(
                 agent: agent, prompt: prompt, model: model, effort: effort,
-                fullAccess: fullAccess)
+                speed: speed, fullAccess: fullAccess)
         else { return nil }
         if let cli = cli(forAgent: agent) {
             argv.insert(

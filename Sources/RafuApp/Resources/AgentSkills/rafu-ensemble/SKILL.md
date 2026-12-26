@@ -202,6 +202,23 @@ resumes the same conversation).
 - Then verify as usual: `ensemble_describe`, `list_connections` (wait for
   `connected`). Do not claim full access unless the call succeeded.
 
+## Codex speed (Fast mode)
+
+Use `speed` only when the user asks for it: Fast uses more of the user's Codex
+usage.
+
+- New agent: `terminal_create {"agent": "codex", "speed": "fast", ...}`.
+- Running agent: `agent_configure {"node_id": "...", "speed": "fast"}`. Codex
+  restarts and keeps the conversation, and Rafu always asks the user.
+  `"speed": "default"` goes back to normal speed.
+- "Turbo", "fast mode" and "fastest" mean `fast`, unless the user says ultra
+  fast (`ultrafast`). Rafu refuses `ultrafast` when the Codex model list does
+  not have it for the model, because Codex would silently use normal speed.
+  Tell the user; do not choose another speed on your own.
+- Only Codex has a speed in Rafu. Never type `/fast` into Codex: it can change
+  the user's Codex settings.
+- Say if `confirmed` is false: Rafu did not see the new speed.
+
 ## Shared memory with notes
 
 - `note_create {"title": "Plan", "markdown": "# Plan\n- [ ] step"}`

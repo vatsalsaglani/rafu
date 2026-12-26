@@ -376,6 +376,34 @@ struct CodexChatReaderTests {
                 })
     }
 
+    @Test("The speed comes from the applied settings, before and after the turn line")
+    func speed() throws {
+        func applied(_ tier: String?) -> [String: Any] {
+            var settings: [String: Any] = ["model": "gpt-a"]
+            settings["service_tier"] = tier
+            return [
+                "type": "event_msg",
+                "payload": ["type": "thread_settings_applied", "thread_settings": settings],
+            ]
+        }
+        let turn: [String: Any] = [
+            "type": "turn_context", "payload": ["model": "gpt-a", "effort": "low"],
+        ]
+        let events = try read(
+            CodexChatReader(),
+            [
+                applied("priority"), turn, applied("priority"), applied("default"), turn,
+                applied(nil),
+            ])
+        #expect(
+            events.map(\.kind)
+                == [CodexSpeed.fast, .normal, nil].map {
+                    .settings(
+                        ChatAgentSettings(
+                            program: .codex, model: "gpt-a", effort: "low", speed: $0))
+                })
+    }
+
     @Test("A call and its output are one step, and an event line adds nothing")
     func steps() throws {
         let events = try read(

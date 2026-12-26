@@ -39,7 +39,7 @@ struct AgentDefaultModelMenu: View {
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             RafuModelPickerPopover(
                 content: .init(
-                    headline: "\(row.displayName) starts with this model",
+                    headline: "Default for new agents",
                     tint: theme.palette.accent, values: values, actions: actions)
             ) { choice in
                 switch choice.model {

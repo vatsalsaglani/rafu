@@ -317,6 +317,33 @@ struct CanvasAgentResumeTests {
         }
     }
 
+    @Test(
+        "Start keeps a Fast Codex conversation fast, and the choice of the user wins",
+        arguments: [nil, CodexSpeed.normal])
+    func keepsSpeed(choice speed: CodexSpeed?) async throws {
+        let id = "0199f0a1-0000-7000-8000-00000000000a"
+        let root = try #require(fixture.session.rootURL)
+        let day = root.appending(path: "sessions/2026/12/25")
+        try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+        let line =
+            #"{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"model":"m-1","service_tier":"priority"}}}"#
+        try Data((line + "\n").utf8).write(to: day.appending(path: "rollout-1-\(id).jsonl"))
+        let card = try addAgent(.codex)
+        await store.save(pointer(card, .codex, id: id))
+        if let speed {
+            choices.setNextStart(
+                .init(speed: speed), for: card, on: fixture.board.id, cli: .codex)
+        }
+        try await CodexSpeedStore.$override.withValue(CodexSpeedStore(catalog: .empty)) {
+            try await run { typed async throws in
+                #expect(try start(card))
+                #expect(await waitUntil { !records.isStarting(card) })
+                let token = speed == nil ? "fast" : "default"
+                #expect(typed.all == ["codex resume \(id) -c 'service_tier=\"\(token)\"'"])
+            }
+        }
+    }
+
     @Test("Start New Conversation types the chosen model")
     func newConversationWithModel() async throws {
         let card = try addAgent(.claudeCode)

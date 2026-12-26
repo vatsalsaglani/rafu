@@ -68,6 +68,7 @@ struct ChatConversationView: View {
         VStack(spacing: 0) {
             ChatAgentHeader(
                 agent: agent, settings: ChatAgentSettingsText.shown(conversation?.settings, agent),
+                speed: ChatAgentSettingsText.current(conversation?.settings, agent)?.speed,
                 usage: content?.usage, usageHelp: content?.usageHelp, panel: panel, board: board,
                 session: session)
             if let notice = ChatProblemText.notice(

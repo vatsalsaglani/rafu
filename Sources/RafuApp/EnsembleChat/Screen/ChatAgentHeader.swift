@@ -6,6 +6,7 @@ struct ChatAgentHeader: View {
     let agent: ChatAgentEntry
     /// The model and effort. Nil when they are not known.
     let settings: String?
+    var speed: CodexSpeed?
     let usage: String?
     let usageHelp: String?
     let panel: ChatPanelSelection
@@ -33,7 +34,7 @@ struct ChatAgentHeader: View {
                         .accessibilityAddTraits(.isHeader)
                     ChatAgentState(agent: agent)
                 }
-                Text(ChatAgentText.subtitle(agent, settings: settings))
+                subtitle
                     .font(.system(size: 12))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
@@ -54,6 +55,23 @@ struct ChatAgentHeader: View {
         .chatColumnWidth()
         .padding(.top, RafuMetrics.space4)
         .padding(.bottom, RafuMetrics.space2)
+    }
+
+    @ViewBuilder
+    private var subtitle: some View {
+        if let speed, speed != .normal {
+            let parts = ChatAgentText.subtitleParts(agent, settings: settings)
+            HStack(spacing: 6) {
+                Text(parts.0)
+                ChatTag(text: speed.displayName, symbol: "bolt.fill")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(speed.displayName) speed")
+                    .help("Codex runs at \(speed.displayName) speed")
+                if let starter = parts.1 { Text(starter) }
+            }
+        } else {
+            Text(ChatAgentText.subtitle(agent, settings: settings))
+        }
     }
 }
 

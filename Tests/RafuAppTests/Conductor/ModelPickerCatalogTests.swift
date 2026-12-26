@@ -188,17 +188,6 @@ struct ModelPickerCatalogTests {
         #expect(try choice("Haiku", nil) == nil)
     }
 
-    @Test("The gauge is full up to the choice, but auto is no amount")
-    func gaugeFill() {
-        let steps = ["low", "medium", "high", "auto"]
-        func filled(_ chosen: String?) -> [String] {
-            steps.filter { ModelPickerValues.isFilled($0, chosen: chosen, in: steps) }
-        }
-        #expect(filled("medium") == ["low", "medium"])
-        #expect(filled("auto") == ["auto"])
-        #expect(filled(nil).isEmpty)
-    }
-
     @Test("The start form keeps one effort for an Antigravity model")
     func startForm() throws {
         var form = ChatStartForm()

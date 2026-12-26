@@ -4,10 +4,10 @@ import RafuCore
 /// What an explicit Start of an agent node does: continue its last
 /// conversation, start a new one, or nothing. Pure, so each reason has a test.
 nonisolated enum CanvasAgentResumePlan: Equatable, Sendable {
-    /// Type this one line. It has only the model and the effort that the user
-    /// chose for this start. Else the program keeps the values of its
-    /// conversation. It never has a mode: a Codex permission option on a resume
-    /// ends the Ensemble link.
+    /// Type this one line. It has only the model, the effort and the speed that
+    /// the user chose for this start, or the Fast speed that a Codex conversation
+    /// had. Else the program keeps the values of its conversation. It never has a
+    /// mode: a Codex permission option on a resume ends the Ensemble link.
     case resume(ChatResumePointer, line: String)
     /// Rafu knows no conversation of this program in this node.
     case newConversation
@@ -74,7 +74,8 @@ nonisolated enum CanvasAgentResumePlan: Equatable, Sendable {
         // A choice that the program cannot take never stops the resume.
         let arguments =
             AgentHistoryResumeCommand.arguments(
-                for: key, model: facts.request.model, effort: facts.request.effort, mode: nil)
+                for: key, model: facts.request.model, effort: facts.request.effort, mode: nil,
+                speed: facts.request.speed)
             ?? plain
         return .resume(pointer, line: AgentHistoryResumeCommand.shellLine(arguments))
     }

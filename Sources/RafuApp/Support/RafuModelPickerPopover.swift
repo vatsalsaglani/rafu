@@ -1,3 +1,4 @@
+import RafuCore
 import SwiftUI
 
 /// The one picker for the model and the effort of an agent: the chat, the start
@@ -5,7 +6,9 @@ import SwiftUI
 /// choice. The rules are in `ModelPickerValues`.
 ///
 /// Up and Down move the highlight, Left and Right set the effort of the
-/// highlighted row, Return applies, Escape closes. Keys never animate.
+/// highlighted row, Return applies, Escape closes. Keys never animate. One
+/// slider below the list sets the effort of the highlighted row. For Codex, a row
+/// below the slider sets the speed.
 struct RafuModelPickerPopover: View {
     struct Action: Identifiable {
         let title: String
@@ -39,26 +42,29 @@ struct RafuModelPickerPopover: View {
     let choose: (ModelPickerChoice) -> Void
 
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     /// Nil: the start row.
     @State private var highlight: Stop?
     /// The effort that the keys set and Return applies.
     @State private var draft: String?
+    /// The speed that the keys set and Return applies.
+    @State private var draftSpeed: CodexSpeed?
     /// The last change came from the pointer, so it can move.
     @State private var isPointerChange = false
     @FocusState private var isSearchFocused: Bool
     @FocusState private var isListFocused: Bool
 
-    static let width: CGFloat = 380
+    static let width: CGFloat = 248
     /// A list with a search field keeps its height while the user types.
-    static let listHeight: CGFloat = 320
+    static let listHeight: CGFloat = 236
 
     /// The places that Up and Down go to, from top to bottom.
     private enum Stop: Hashable {
         case cancel
         case row(ModelPickerRow.ID)
+        /// The speed of the current model.
+        case speed
         case action(Action.ID)
     }
 
@@ -111,10 +117,13 @@ struct RafuModelPickerPopover: View {
             } else {
                 list(rows, current: current)
             }
-            ViewThatFits(in: .horizontal) {
-                footer(hints: hints(rows), current: current)
-                footer(hints: [], current: current)
+            if values.rows.contains(where: values.hasGauge) {
+                effortPanel(shownRow(current, rows))
             }
+            if let row = shownRow(current, rows), !values.speeds(of: row).isEmpty {
+                speedPanel(row, isHighlighted: current == .speed)
+            }
+            if !content.actions.isEmpty { footer(current: current) }
         }
         .frame(width: Self.width, alignment: .topLeading)
         .background(theme.palette.cardBackground)
@@ -139,22 +148,22 @@ struct RafuModelPickerPopover: View {
         }
         .onExitCommand { dismiss() }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Model and effort")
+        .accessibilityLabel(values.speeds == nil ? "Model and effort" : "Model, effort and speed")
     }
 
     // MARK: Parts
 
     private var header: some View {
         HStack(spacing: RafuMetrics.space2) {
-            Circle().fill(content.tint).frame(width: 8, height: 8).accessibilityHidden(true)
+            Circle().fill(content.tint).frame(width: 6, height: 6).accessibilityHidden(true)
             Text(content.headline)
-                .font(.system(size: 12))
+                .font(.system(size: 11))
                 .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, RafuMetrics.space4)
-        .padding(.top, RafuMetrics.space3)
-        .padding(.bottom, RafuMetrics.space2)
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 6)
     }
 
     private func waitingRow(_ waiting: Waiting, isHighlighted: Bool) -> some View {
@@ -184,7 +193,7 @@ struct RafuModelPickerPopover: View {
     }
 
     private func list(_ rows: [ModelPickerRow], current: Stop?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 1) {
             ForEach(rows) { row in
                 let isHighlighted = current == .row(row.id)
                 let draft = isHighlighted ? draft : nil
@@ -193,30 +202,53 @@ struct RafuModelPickerPopover: View {
                     isHighlighted: isHighlighted,
                     isEnabled: !values.disabledRows.contains(row.id),
                     steps: values.hasGauge(row) ? values.efforts(of: row) : [],
-                    step: values.effort(of: row, draft: draft),
-                    // The program can have an effort that it does not take here.
-                    otherEffort: values.isGrouped || draft != nil
-                        ? nil
-                        : values.knownEffort.flatMap { values.efforts.contains($0) ? nil : $0 },
-                    onlyEffort: values.isGrouped && row.efforts.count == 1
-                        ? row.efforts.first : nil,
-                    tint: content.tint, isPointerChange: isPointerChange,
                     choose: { pick(row, effort: draft) },
                     chooseStep: { pick(row, effort: $0) }
                 )
                 .id(row.id)
             }
         }
-        .padding(.horizontal, RafuMetrics.space2)
-        .padding(.bottom, RafuMetrics.space2)
-        .animation(
-            isPointerChange
-                ? RafuMotion.resolve(RafuMotion.gaugeMove, reduceMotion: reduceMotion) : nil,
-            value: current)
+        .padding(.horizontal, 6)
+        .padding(.bottom, 6)
     }
 
-    private func footer(hints: [(key: String, label: String)], current: Stop?) -> some View {
-        RafuPopupFooter(hints: hints) {
+    @ViewBuilder
+    private func effortPanel(_ row: ModelPickerRow?) -> some View {
+        let isOn = row.map(values.hasGauge) ?? false
+        ModelPickerEffortSlider(
+            steps: isOn ? row.map(values.efforts(of:)) ?? [] : [],
+            chosen: row.flatMap { values.effort(of: $0, draft: draft) },
+            // The program can have an effort that it does not take here.
+            unlisted: isOn && !values.isGrouped && draft == nil ? values.knownEffort : nil,
+            tint: content.tint, isPointerChange: isPointerChange,
+            preview: { step in
+                guard let row else { return }
+                isPointerChange = true
+                highlight = .row(row.id)
+                draft = step
+            },
+            choose: { step in
+                guard let row else { return }
+                pick(row, effort: step)
+            }
+        )
+        .overlay(alignment: .top) { RafuPopupDivider() }
+    }
+
+    private func speedPanel(_ row: ModelPickerRow, isHighlighted: Bool) -> some View {
+        ModelPickerSpeedRow(
+            speeds: values.speeds(of: row), chosen: values.speed(of: row, draft: draftSpeed),
+            detail: { values.speedDetail(of: row, $0) }, tint: content.tint
+        ) {
+            pick(row, effort: draft, speed: $0)
+        }
+        .modifier(ModelPickerHighlight(isOn: isHighlighted))
+        .padding(.horizontal, 8)
+        .padding(.bottom, 7)
+    }
+
+    private func footer(current: Stop?) -> some View {
+        RafuPopupFooter {
             ForEach(content.actions) { action in
                 Button(action.title) { run(action, isPointer: true) }
                     .buttonStyle(RafuSecondaryButtonStyle(compact: true))
@@ -228,15 +260,11 @@ struct RafuModelPickerPopover: View {
         }
     }
 
-    private func hints(_ rows: [ModelPickerRow]) -> [(key: String, label: String)] {
-        [("↑↓", "Model")] + (rows.contains(where: values.hasGauge) ? [("←→", "Effort")] : [])
-            + [("↩", "Apply")]
-    }
-
     // MARK: Keys
 
     private func stops(_ rows: [ModelPickerRow]) -> [Stop] {
         (content.waiting == nil ? [] : [.cancel]) + rows.map { .row($0.id) }
+            + (values.currentRow.map { values.speeds(of: $0).isEmpty } == false ? [.speed] : [])
             + content.actions.filter(\.isEnabled).map { .action($0.id) }
     }
 
@@ -262,6 +290,14 @@ struct RafuModelPickerPopover: View {
     {
         // With text in it, the search field needs these keys.
         guard query.isEmpty else { return .ignored }
+        if current == .speed, let row = values.currentRow {
+            isPointerChange = false
+            let speeds = values.speeds(of: row)
+            let index = speeds.firstIndex(of: values.speed(of: row, draft: draftSpeed)) ?? 0
+            draftSpeed = speeds[min(max(index + offset, 0), speeds.count - 1)]
+            announce(.speed, rows)
+            return .handled
+        }
         guard let row = row(current, rows) else { return .handled }
         isPointerChange = false
         draft = values.effort(of: row, draft: draft, movedBy: offset)
@@ -278,9 +314,21 @@ struct RafuModelPickerPopover: View {
             if let action = content.actions.first(where: { $0.id == id }) {
                 run(action, isPointer: false)
             }
+        case .speed:
+            guard let row = values.currentRow else { return }
+            // Return alone changes the switch. With three steps, it applies the shown one.
+            let shown = values.speed(of: row, draft: draftSpeed)
+            let isSwitch = values.speeds(of: row).count == 2
+            let new = draftSpeed ?? (isSwitch ? (shown == .normal ? .fast : .normal) : shown)
+            guard
+                let choice = values.choice(of: row, effort: draft, speed: new, isPointer: false)
+            else { return }
+            choose(choice)
+            dismiss()
         case .row, nil:
             guard let row = row(current, rows),
-                let choice = values.choice(of: row, effort: draft, isPointer: false)
+                let choice = values.choice(
+                    of: row, effort: draft, speed: draftSpeed, isPointer: false)
             else { return }
             choose(choice)
             dismiss()
@@ -292,16 +340,25 @@ struct RafuModelPickerPopover: View {
         return rows.first { $0.id == id }
     }
 
+    /// The row that the slider and the speed are for.
+    private func shownRow(_ stop: Stop?, _ rows: [ModelPickerRow]) -> ModelPickerRow? {
+        row(stop, rows) ?? values.currentRow
+    }
+
     /// The highlight is not the focus of VoiceOver, so say it.
     private func announce(_ stop: Stop, _ rows: [ModelPickerRow]) {
         let text =
             switch stop {
             case .cancel: "Cancel the change"
             case .action(let id): id
+            case .speed:
+                values.currentRow.map {
+                    "\(values.speed(of: $0, draft: draftSpeed).displayName) speed"
+                } ?? ""
             case .row:
                 row(stop, rows).map { row in
                     let effort = values.hasGauge(row) ? values.effort(of: row, draft: draft) : nil
-                    return [row.name, effort.map(ModelPickerGauge.spokenName)]
+                    return [row.name, effort.map(ModelPickerEffortSlider.spokenName)]
                         .compactMap(\.self).joined(separator: ", ")
                 } ?? ""
             }
@@ -311,18 +368,23 @@ struct RafuModelPickerPopover: View {
     // MARK: Pointer
 
     /// Stays open when the model has an effort to set too.
-    private func pick(_ row: ModelPickerRow, effort: String?) {
-        guard let choice = values.choice(of: row, effort: effort, isPointer: true) else { return }
+    private func pick(_ row: ModelPickerRow, effort: String?, speed: CodexSpeed? = nil) {
+        guard
+            let choice = values.choice(
+                of: row, effort: effort, speed: speed ?? draftSpeed, isPointer: true)
+        else { return }
         isPointerChange = true
         highlight = .row(row.id)
         draft = nil
+        draftSpeed = nil
         choose(choice)
-        if !values.hasGauge(row) { dismiss() }
+        if !values.hasGauge(row), values.speeds(of: row).isEmpty { dismiss() }
     }
 
     private func run(_ action: Action, isPointer: Bool) {
         isPointerChange = isPointer
         draft = nil
+        draftSpeed = nil
         action.perform()
         if action.closes || (!isPointer && !action.staysOpen) { dismiss() }
     }
@@ -349,18 +411,13 @@ private struct ModelPickerHighlight: ViewModifier {
     }
 }
 
-/// One model. The highlighted row has the gauge.
+/// One model, on one line.
 private struct ModelPickerRowView: View {
     let row: ModelPickerRow
     let isCurrent: Bool
     let isHighlighted: Bool
     let isEnabled: Bool
     let steps: [String]
-    let step: String?
-    let otherEffort: String?
-    let onlyEffort: String?
-    let tint: Color
-    let isPointerChange: Bool
     let choose: () -> Void
     let chooseStep: (String) -> Void
 
@@ -368,86 +425,60 @@ private struct ModelPickerRowView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var isHovering = false
 
-    /// The width of the check mark and the space after it.
-    private static let textInset: CGFloat = 24
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button(action: choose) { label }
-                .buttonStyle(
-                    RafuPressButtonStyle(
-                        cornerRadius: RafuMetrics.radiusDenseCard, pressedScale: 1)
-                )
-                .disabled(!isEnabled)
-                .accessibilityLabel(row.name)
-                .accessibilityValue(
-                    [isCurrent ? "Current" : nil, caption].compactMap(\.self)
-                        .joined(separator: ", ")
-                )
-                .accessibilityAddTraits(isCurrent ? .isSelected : [])
-                .accessibilityActions {
-                    // The gauge of a row that has no highlight is not on the screen.
-                    ForEach(steps, id: \.self) { step in
-                        Button(ModelPickerGauge.spokenName(step)) { chooseStep(step) }
-                    }
+        Button(action: choose) { label }
+            .buttonStyle(
+                RafuPressButtonStyle(
+                    cornerRadius: RafuMetrics.radiusDenseCard, pressedScale: 1)
+            )
+            .disabled(!isEnabled)
+            .accessibilityLabel(row.name)
+            .accessibilityValue(
+                [isCurrent ? "Current" : nil, row.note].compactMap(\.self)
+                    .joined(separator: ", ")
+            )
+            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            .accessibilityActions {
+                // The slider shows only the highlighted row.
+                ForEach(steps, id: \.self) { step in
+                    Button(ModelPickerEffortSlider.spokenName(step)) { chooseStep(step) }
                 }
-            if isHighlighted, !steps.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    ModelPickerGauge(
-                        steps: steps, chosen: step, tint: tint, isPointerChange: isPointerChange,
-                        choose: chooseStep)
-                    if let otherEffort {
-                        Text("Effort now: \(ChatStartForm.effortName(otherEffort))")
-                            .font(.system(size: 11))
-                            .foregroundStyle(theme.palette.textSecondary)
-                    }
-                }
-                .padding(.leading, 10 + Self.textInset)
-                .padding(.trailing, 10)
-                .padding(.bottom, 7)
-                .transition(.opacity)
             }
-        }
-        .background(
-            RoundedRectangle(cornerRadius: RafuMetrics.radiusDenseCard, style: .continuous)
-                .fill(fill)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: RafuMetrics.radiusDenseCard, style: .continuous)
-                .strokeBorder(isHighlighted ? border : .clear)
-                .allowsHitTesting(false)
-        )
-        .onHover { isHovering = $0 }
+            .background(
+                RoundedRectangle(cornerRadius: RafuMetrics.radiusDenseCard, style: .continuous)
+                    .fill(fill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: RafuMetrics.radiusDenseCard, style: .continuous)
+                    .strokeBorder(isHighlighted ? border : .clear)
+                    .allowsHitTesting(false)
+            )
+            .onHover { isHovering = $0 }
+            .help(row.note ?? "")
     }
 
     private var label: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .semibold))
-                .opacity(isCurrent ? 1 : 0)
-                .frame(width: Self.textInset - 10)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.name).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
-                if let caption {
-                    Text(caption)
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.palette.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(row.name).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
+                .layoutPriority(1)
+            // The full id of an alias is in the tooltip.
+            if row.reportedID == nil, let note = row.note {
+                Text(note)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
+            Image(systemName: "checkmark")
+                .font(.system(size: 10, weight: .semibold))
+                .opacity(isCurrent ? 1 : 0)
+                .accessibilityHidden(true)
         }
         .foregroundStyle(theme.palette.textPrimary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .frame(minHeight: RafuPopupStyle.rowHeight)
+        .padding(.horizontal, 8)
+        .frame(height: 25)
         .contentShape(.rect)
-    }
-
-    private var caption: String? {
-        row.note ?? onlyEffort.map { "\(ChatStartForm.effortName($0)) effort only" }
     }
 
     /// Immediate, as in each Rafu list: the pointer crosses many rows.
@@ -461,103 +492,315 @@ private struct ModelPickerRowView: View {
     }
 }
 
-/// The effort as a row of segments, full up to the chosen one. Each segment has
-/// its word, so the colour is not the only sign.
-struct ModelPickerGauge: View {
+/// The effort as a small slider with one stop for each step. The word of the
+/// step is always there, so the place and the colour are not the only signs.
+struct ModelPickerEffortSlider: View {
+    /// Empty: the highlighted model has no effort to set.
     let steps: [String]
     let chosen: String?
+    /// The effort now, when it is not one of the steps.
+    let unlisted: String?
     let tint: Color
     let isPointerChange: Bool
+    /// The pointer is on a step and did not let go yet.
+    let preview: (String) -> Void
     let choose: (String) -> Void
 
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDragging = false
+    @State private var isHovering = false
+
+    private nonisolated static let thumb: CGFloat = 16
+    private static let line: CGFloat = 22
+    private static let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+
+    /// `auto` is no amount, so it has a button and no stop on the line.
+    private var stops: [String] { steps.filter { $0 != "auto" } }
+    private var index: Int? { chosen.flatMap(stops.firstIndex(of:)) }
+
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(steps, id: \.self) { step in
-                ModelPickerSegment(
-                    title: Self.shortName(step), isChosen: step == chosen,
-                    isFilled: ModelPickerValues.isFilled(step, chosen: chosen, in: steps),
-                    tint: tint, isPointerChange: isPointerChange
-                ) {
-                    choose(step)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text("Effort").foregroundStyle(theme.palette.textSecondary)
+                if chosen != "auto" {
+                    Text(word)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(
+                            index == nil
+                                ? theme.palette.textSecondary
+                                : theme.palette.textPrimary.mix(with: tint, by: 0.45))
                 }
-                .help(Self.spokenName(step))
-                .accessibilityLabel(Self.spokenName(step))
+                Spacer(minLength: 4)
+                if steps.contains("auto") {
+                    Button("Auto") { choose("auto") }
+                        .buttonStyle(RafuPressButtonStyle(cornerRadius: 4))
+                        .foregroundStyle(
+                            chosen == "auto"
+                                ? theme.palette.textPrimary : theme.palette.textSecondary
+                        )
+                        .padding(.horizontal, 6)
+                        .background(
+                            Capsule().fill(tint.opacity(chosen == "auto" ? 0.32 : 0))
+                        )
+                        .overlay(Capsule().strokeBorder(theme.palette.borderSubtle))
+                        .accessibilityLabel(Self.spokenName("auto"))
+                        .accessibilityAddTraits(chosen == "auto" ? .isSelected : [])
+                }
+            }
+            .font(.system(size: 11))
+            .frame(height: 16)
+            GeometryReader { slider(width: $0.size.width) }
+                .frame(height: Self.line)
+                .accessibilityElement()
+                .accessibilityLabel("Effort")
+                .accessibilityValue(word)
+                .accessibilityHint(steps.isEmpty ? "" : "Press to apply")
+                .accessibilityAdjustableAction { direction in
+                    guard !stops.isEmpty else { return }
+                    let offset = direction == .increment ? 1 : -1
+                    preview(stops[index.map { min(max($0 + offset, 0), stops.count - 1) } ?? 0])
+                }
+                .accessibilityAction { if let chosen { choose(chosen) } }
+            if stops.count > 1 {
+                HStack {
+                    Text("Faster")
+                    Spacer()
+                    Text("Smarter")
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(theme.palette.textSecondary)
+                .accessibilityHidden(true)
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Effort")
-        .accessibilityValue(chosen.map(Self.spokenName) ?? "Not set")
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 9)
+        .opacity(steps.isEmpty ? 0.6 : 1)
+    }
+
+    private func slider(width: CGFloat) -> some View {
+        let x = index.map { Self.position(of: $0, count: stops.count, width: width) }
+        return ZStack(alignment: .leading) {
+            Self.shape
+                .fill(theme.palette.borderStrong.opacity(contrast == .increased ? 0.7 : 0.3))
+            if let x {
+                // It has the full width, so the colour gets stronger to the right.
+                LinearGradient(
+                    stops: [
+                        .init(color: tint.opacity(0.1), location: 0),
+                        .init(color: tint.opacity(0.55), location: 0.5),
+                        .init(color: tint, location: 1),
+                    ], startPoint: .leading, endPoint: .trailing
+                )
+                .overlay {
+                    if contrast != .increased { ModelPickerSparkle(isMoving: !reduceMotion) }
+                }
+                .mask(alignment: .leading) { Rectangle().frame(width: x) }
+                .clipShape(Self.shape)
+            }
+            ForEach(stops.indices, id: \.self) { stop in
+                Circle()
+                    .fill(theme.palette.textSecondary)
+                    .opacity(stop > (index ?? -1) ? 0.7 : 0)
+                    .frame(width: 3, height: 3)
+                    .offset(
+                        x: Self.position(of: stop, count: stops.count, width: width) - 1.5)
+            }
+            if let x {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(.white)
+                    .strokeBorder(
+                        contrast == .increased ? theme.palette.textPrimary : tint,
+                        lineWidth: isHovering || isDragging ? 2 : 1
+                    )
+                    .shadow(color: tint.opacity(isDragging ? 0.6 : 0.3), radius: isDragging ? 5 : 2)
+                    .frame(width: Self.thumb, height: Self.line)
+                    .scaleEffect(isDragging && !reduceMotion ? 1.08 : 1)
+                    .offset(x: x - Self.thumb / 2)
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .animation(motion, value: index)
+        .animation(RafuMotion.pressRelease, value: isDragging)
+        .animation(isHovering ? RafuMotion.hoverIn : RafuMotion.hoverOut, value: isHovering)
+        .contentShape(.rect)
+        .onHover { isHovering = $0 && !stops.isEmpty }
+        // It applies when the pointer lets go: a change can ask for a restart.
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    guard let step = step(at: drag.location.x, width: width) else { return }
+                    isDragging = true
+                    if step != chosen { preview(step) }
+                }
+                .onEnded { drag in
+                    isDragging = false
+                    if let step = step(at: drag.location.x, width: width) { choose(step) }
+                }
+        )
+    }
+
+    private var motion: Animation? {
+        isPointerChange ? RafuMotion.resolve(RafuMotion.gaugeFill, reduceMotion: reduceMotion) : nil
+    }
+
+    private var word: String {
+        if let chosen {
+            let name = ChatStartForm.effortName(chosen)
+            return steps.isEmpty ? "\(name) only" : name
+        }
+        if steps.isEmpty { return "Fixed for this model" }
+        return unlisted.map(ChatStartForm.effortName) ?? "Not set"
+    }
+
+    private func step(at x: CGFloat, width: CGFloat) -> String? {
+        Self.stop(at: x, count: stops.count, width: width).map { stops[$0] }
+    }
+
+    /// The centre of a stop. The thumb stays inside the line at each end.
+    nonisolated static func position(of stop: Int, count: Int, width: CGFloat) -> CGFloat {
+        let inset = thumb / 2
+        guard count > 1 else { return inset }
+        return inset + (width - 2 * inset) * CGFloat(stop) / CGFloat(count - 1)
+    }
+
+    /// The stop nearest to `x`, also when the pointer is past an end.
+    nonisolated static func stop(at x: CGFloat, count: Int, width: CGFloat) -> Int? {
+        guard count > 0, width > thumb else { return nil }
+        let share = (x - thumb / 2) / (width - thumb)
+        return min(max(Int((share * CGFloat(count - 1)).rounded()), 0), count - 1)
     }
 
     /// "Extra high effort"
     nonisolated static func spokenName(_ effort: String) -> String {
         ChatStartForm.effortName(effort) + " effort"
     }
+}
 
-    nonisolated static func shortName(_ effort: String) -> String {
-        switch effort {
-        case "medium": "Med"
-        case "xhigh": "XHigh"
-        default: effort.capitalized
+/// The speed of a Codex model: a switch for Fast, or three steps when the model
+/// has Ultrafast too. The words are always there.
+private struct ModelPickerSpeedRow: View {
+    let speeds: [CodexSpeed]
+    let chosen: CodexSpeed
+    let detail: (CodexSpeed) -> String
+    let tint: Color
+    let choose: (CodexSpeed) -> Void
+
+    @Environment(\.rafuTheme) private var theme
+
+    var body: some View {
+        let detail = detail(chosen)
+        Group {
+            if speeds.count > 2 {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        bolt
+                        RafuSegmentedPicker(
+                            items: speeds, selection: Binding(get: { chosen }, set: { choose($0) }),
+                            fillsWidth: true
+                        ) { $0.displayName }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Speed")
+                        .accessibilityHint(detail)
+                    }
+                    words(chosen == .normal ? "Fast: \(detail)" : detail)
+                }
+            } else if let fast = speeds.last {
+                HStack(spacing: 5) {
+                    bolt
+                    Text(fast.displayName)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(theme.palette.textPrimary)
+                        .accessibilityHidden(true)
+                    words(detail)
+                    Spacer(minLength: 0)
+                    Toggle(
+                        fast.displayName,
+                        isOn: Binding(
+                            get: { chosen == fast }, set: { choose($0 ? fast : .normal) })
+                    )
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .controlSize(.mini)
+                    .tint(tint)
+                    .accessibilityLabel("\(fast.displayName) speed")
+                    .accessibilityHint(detail)
+                }
+            }
         }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .help(detail)
+    }
+
+    private var bolt: some View {
+        Image(systemName: chosen == .normal ? "bolt" : "bolt.fill")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(
+                chosen == .normal
+                    ? theme.palette.textSecondary
+                    : theme.palette.textPrimary.mix(with: tint, by: 0.45)
+            )
+            .accessibilityHidden(true)
+    }
+
+    private func words(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10))
+            .foregroundStyle(theme.palette.textSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .accessibilityHidden(true)
     }
 }
 
-private struct ModelPickerSegment: View {
-    let title: String
-    let isChosen: Bool
-    let isFilled: Bool
-    let tint: Color
-    let isPointerChange: Bool
-    let action: () -> Void
+/// Small squares on the filled part of the effort slider. There are more of them
+/// to the right, and they glow slowly. They have no meaning of their own.
+private struct ModelPickerSparkle: View {
+    /// False with Reduce Motion: the squares stay still.
+    let isMoving: Bool
 
-    @Environment(\.rafuTheme) private var theme
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovering = false
-
-    private static let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+    private static let cell: CGFloat = 3.5
+    private static let pitch: CGFloat = 5
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 10.5, weight: isChosen ? .semibold : .regular))
-                .foregroundStyle(
-                    isChosen || isHovering ? theme.palette.textPrimary : theme.palette.textSecondary
-                )
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-                .frame(height: 20)
-                .background {
-                    ZStack {
-                        theme.palette.fieldBackground
-                        theme.palette.hover.opacity(isHovering ? 1 : 0)
-                        tint.opacity(contrast == .increased ? 0.45 : 0.32)
-                            // Reduce Motion: only a fade.
-                            .scaleEffect(x: isFilled || reduceMotion ? 1 : 0, anchor: .leading)
-                            .opacity(isFilled ? 1 : 0)
-                            .animation(fillMotion, value: isFilled)
+        // 12 frames each second are enough for a slow glow.
+        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !isMoving)) { timeline in
+            let time =
+                isMoving
+                ? timeline.date.timeIntervalSinceReferenceDate
+                    .truncatingRemainder(dividingBy: 3_600) : 0
+            Canvas { context, size in
+                let rows = Int((size.height + Self.pitch - Self.cell) / Self.pitch)
+                let top = (size.height - CGFloat(rows) * Self.pitch + Self.pitch - Self.cell) / 2
+                for column in 0..<Int(size.width / Self.pitch) {
+                    let x = CGFloat(column) * Self.pitch
+                    let share = x / size.width
+                    for row in 0..<rows {
+                        let seed = Self.seed(column, row)
+                        guard seed < share * 0.9 else { continue }
+                        let phase = Self.seed(row + 31, column + 7) * 2 * .pi
+                        let glow = 0.5 + 0.5 * sin(time * (1 + 1.5 * seed) + phase)
+                        context.fill(
+                            Path(
+                                roundedRect: CGRect(
+                                    x: x, y: top + CGFloat(row) * Self.pitch, width: Self.cell,
+                                    height: Self.cell), cornerRadius: 1),
+                            with: .color(.white.opacity(share * (0.12 + 0.5 * glow))))
                     }
-                    .clipShape(Self.shape)
                 }
-                .overlay(Self.shape.strokeBorder(border, lineWidth: isChosen ? 1.5 : 1))
-                .contentShape(.rect)
+            }
         }
-        .buttonStyle(RafuPressButtonStyle(cornerRadius: 4))
-        .onHover { isHovering = $0 }
-        .animation(isHovering ? RafuMotion.hoverIn : RafuMotion.hoverOut, value: isHovering)
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
-    private var fillMotion: Animation? {
-        guard isPointerChange else { return nil }
-        return RafuMotion.resolve(
-            RafuMotion.gaugeFill, reduceMotion: reduceMotion, reduced: RafuMotion.reducedFade)
-    }
-
-    private var border: Color {
-        if isChosen { return contrast == .increased ? theme.palette.textPrimary : tint }
-        return contrast == .increased ? theme.palette.borderStrong : theme.palette.borderSubtle
+    /// A fixed number from 0 to 1 for each square.
+    private nonisolated static func seed(_ column: Int, _ row: Int) -> Double {
+        let value = sin(Double(column) * 12.9898 + Double(row) * 78.233) * 43_758.5453
+        return value - value.rounded(.down)
     }
 }
 
@@ -599,6 +842,8 @@ struct RafuPressButtonStyle: ButtonStyle {
 /// The button that opens the picker: the model and the effort in a capsule.
 struct RafuModelPickerChip: View {
     let title: String
+    /// "Fast", after the title with a bolt.
+    var tag: String?
     let tint: Color
     let fill: Color
     let hoverFill: Color
@@ -618,6 +863,14 @@ struct RafuModelPickerChip: View {
         Button(action: open) {
             HStack(spacing: 5) {
                 Text(title).lineLimit(1).truncationMode(.middle).contentTransition(.opacity)
+                if let tag {
+                    HStack(spacing: 2) {
+                        Image(systemName: "bolt.fill").font(.system(size: 9))
+                        Text(tag)
+                    }
+                    .foregroundStyle(theme.palette.textPrimary)
+                    .fixedSize()
+                }
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
                     .accessibilityHidden(true)

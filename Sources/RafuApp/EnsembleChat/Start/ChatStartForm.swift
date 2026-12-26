@@ -9,6 +9,8 @@ nonisolated struct ChatStartForm: Equatable, Sendable {
     /// Nil: the program decides.
     var model: String?
     var effort: String?
+    /// Codex only.
+    var speed: CodexSpeed?
     var instruction = ""
 
     enum Refusal: Error, Equatable, Sendable {
@@ -35,10 +37,13 @@ nonisolated struct ChatStartForm: Equatable, Sendable {
         entryID = nil
         model = nil
         effort = nil
+        speed = nil
     }
 
     /// What the picker shows. Its first row leaves the model to the program.
-    func pickerValues(models: [ConductorModelChoice]) -> ModelPickerValues {
+    func pickerValues(models: [ConductorModelChoice], speeds: CodexSpeedCatalog = .empty)
+        -> ModelPickerValues
+    {
         let models = models.filter { CanvasAgentConfigurePlan.isValidModel($0.id) }
         let rows = ModelPickerCatalog.adding(
             model, named: model ?? "", to: ModelPickerCatalog.rows(models, for: cli), cli: cli,
@@ -46,7 +51,8 @@ nonisolated struct ChatStartForm: Equatable, Sendable {
         return ModelPickerValues(
             rows: [.programDefault("Default model")] + rows, currentModel: model,
             currentEffort: effort, efforts: Self.efforts(for: cli),
-            isGrouped: cli == .antigravity)
+            isGrouped: cli == .antigravity, speeds: cli == .codex ? speeds : nil,
+            currentSpeed: speed)
     }
 
     /// "Sonnet · High"
@@ -58,7 +64,7 @@ nonisolated struct ChatStartForm: Equatable, Sendable {
             .joined(separator: " · ")
     }
 
-    mutating func choose(_ choice: ModelPickerChoice) {
+    mutating func choose(_ choice: ModelPickerChoice, speeds: CodexSpeedCatalog = .empty) {
         switch choice.model {
         case .unchanged: break
         case .programDefault: model = nil
@@ -68,6 +74,8 @@ nonisolated struct ChatStartForm: Equatable, Sendable {
             if cli == .antigravity { effort = nil }
         }
         if let new = choice.effort { effort = new }
+        if let new = choice.speed { speed = new }
+        if let speed, speeds.refusal(of: speed, for: model) != nil { self.speed = nil }
     }
 
     func entry(in programs: [ChatStartProgram]) -> CanvasAgentStartCatalog.Entry? {
@@ -109,7 +117,7 @@ nonisolated struct ChatStartForm: Equatable, Sendable {
         guard
             var argv = CanvasAgentStartLine.argv(
                 agent: CanvasAgentStartLine.agentName(cli), prompt: text.isEmpty ? nil : text,
-                model: model, effort: effort)
+                model: model, effort: effort, speed: speed)
         else { throw .notAccepted }
         // The space goes on here: `argv(agent:)` trims the prompt.
         if !text.isEmpty, isOneWord, cli != .antigravity { argv[argv.count - 1] += " " }

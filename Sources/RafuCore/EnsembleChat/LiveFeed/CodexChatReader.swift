@@ -10,12 +10,14 @@ import Foundation
 /// - `{"type":"compacted","payload":{"message":…}}`. The message was empty in
 ///   each capture, so a summary is not promised.
 /// - `{"type":"turn_context","payload":{"model","effort"}}` at each turn.
+/// - `thread_settings_applied` (`CodexSessionSettings`) with the speed.
 ///
 /// Text comes from `response_item` lines only. `event_msg` lines can repeat it.
 struct CodexChatReader: ChatLineReader {
     private var calls = ChatOpenCalls()
     private var lastUsage: ChatUsage?
     private var lastSettings: ChatAgentSettings?
+    private var speed: CodexSpeed?
 
     mutating func read(_ entry: [String: Any], into events: inout ChatLineEvents) {
         guard let payload = AgentHistoryJSON.dictionary(entry["payload"]) else { return }
@@ -29,12 +31,18 @@ struct CodexChatReader: ChatLineReader {
         case "turn_context":
             guard
                 let settings = ChatAgentSettings(
-                    program: .codex, model: payload["model"], effort: payload["effort"]),
-                settings != lastSettings
+                    program: .codex, model: payload["model"], effort: payload["effort"],
+                    speed: speed)
             else { return }
-            lastSettings = settings
-            events.append(.settings(settings), at: timestamp)
+            show(settings, at: timestamp, into: &events)
         case "event_msg":
+            if let applied = CodexSessionSettings(payload: payload) {
+                speed = applied.speed
+                // Before the first turn, the effort is not known.
+                guard var settings = lastSettings else { return }
+                settings.speed = speed
+                return show(settings, at: timestamp, into: &events)
+            }
             guard AgentHistoryJSON.string(payload["type"]) == "token_count",
                 let usage = usage(payload), usage != lastUsage
             else { return }
@@ -43,6 +51,14 @@ struct CodexChatReader: ChatLineReader {
         default:
             return
         }
+    }
+
+    private mutating func show(
+        _ settings: ChatAgentSettings, at timestamp: Date?, into events: inout ChatLineEvents
+    ) {
+        guard settings != lastSettings else { return }
+        lastSettings = settings
+        events.append(.settings(settings), at: timestamp)
     }
 
     private mutating func readItem(

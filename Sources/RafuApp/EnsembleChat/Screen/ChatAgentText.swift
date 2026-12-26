@@ -39,6 +39,14 @@ nonisolated enum ChatAgentText {
             .compactMap(\.self).joined(separator: " · ")
     }
 
+    /// The words before and after the speed tag, which is beside the model.
+    static func subtitleParts(_ agent: ChatAgentEntry, settings: String?) -> (String, String?) {
+        (
+            [agent.cli.displayName, settings].compactMap(\.self).joined(separator: " · "),
+            startedBy(agent.startedBy)
+        )
+    }
+
     /// The tooltip and the VoiceOver value of a rail icon.
     static func summary(_ agent: ChatAgentEntry, unreadCount: Int) -> String {
         [

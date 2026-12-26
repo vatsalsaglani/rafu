@@ -31,15 +31,19 @@ struct ChatModelMenu: View {
         let next = actions(agent).nextStart
         let label = label(change, next)
         let help = help(availability, change, next)
+        // The words of a new choice have its speed.
+        let speed =
+            change == nil && next == nil
+            ? ChatAgentSettingsText.current(settings, agent)?.speed : nil
         ChatModelChip(
-            title: label, cli: agent.cli, fadesChange: !wasKeyChange
+            title: label, cli: agent.cli, speed: speed, fadesChange: !wasKeyChange
         ) {
             isPresented = true
         }
         .disabled(isDisabled(availability, change))
         .help(help)
         .accessibilityLabel("Model of \(agent.name)")
-        .accessibilityValue(label)
+        .accessibilityValue(ChatAgentSettingsText.withSpeed(label, speed))
         .accessibilityHint(help)
         // Not under `disabled`: a change that waits can be cancelled there.
         .popover(isPresented: $isPresented, arrowEdge: .top) {
@@ -48,6 +52,9 @@ struct ChatModelMenu: View {
                 choose: { choose($0, isNextStart: availability == .atNextStart) })
         }
         .onChange(of: label) { wasKeyChange = false }
+        .task(id: isPresented) {
+            if agent.cli == .codex { await CodexSpeedStore.current.refresh() }
+        }
         .task(id: isBrieflyBlocked(availability)) {
             guard isBrieflyBlocked(availability) else { return }
             while !Task.isCancelled {
@@ -101,11 +108,11 @@ struct ChatModelMenu: View {
     private func headline(_ availability: ChatAgentSettingsActions.Availability) -> String {
         switch availability {
         case .blocked(let reason, _): reason
-        case .atNextStart: "Rafu uses this at the next start of \(agent.name)"
+        case .atNextStart: "Applies at the next start"
         case .ready, .atTurnEnd:
             ChatAgentSettingsActions.restarts(agent.cli)
-                ? "Restarts \(agent.cli.displayName) and continues this conversation"
-                : "Changes \(agent.name) in its conversation"
+                ? "Restarts and keeps the conversation"
+                : availability == .atTurnEnd ? "Applies when the turn ends" : "Applies now"
         }
     }
 
@@ -114,7 +121,7 @@ struct ChatModelMenu: View {
     ///   - choice: What the user chose, while it waits.
     static func values(
         cli: ConductorCLIID, reported: ChatAgentSettings?, choice: CanvasAgentConfigureRequest?,
-        isNextStart: Bool
+        isNextStart: Bool, speeds: CodexSpeedCatalog = CodexSpeedStore.current.catalog
     ) -> ModelPickerValues {
         let listed = ModelPickerCatalog.rows(ChatAgentSettingsActions.models(for: cli), for: cli)
         var rows = listed
@@ -143,7 +150,8 @@ struct ChatModelMenu: View {
             efforts: isNextStart
                 ? ChatAgentSettingsActions.nextStartEfforts(for: cli)
                 : ChatAgentSettingsActions.efforts(for: cli),
-            isGrouped: cli == .antigravity, disabledRows: Set(disabled.map(\.id)))
+            isGrouped: cli == .antigravity, disabledRows: Set(disabled.map(\.id)),
+            speeds: cli == .codex ? speeds : nil, currentSpeed: choice?.speed ?? reported?.speed)
     }
 
     /// At the next start, the picker stays open: a choice there costs nothing.
@@ -156,8 +164,9 @@ struct ChatModelMenu: View {
         case .programDefault: if isNextStart { store.clearNextStart(for: agent.id) }
         case .unchanged: break
         }
-        guard model != nil || choice.effort != nil else { return }
-        let answer = actions(agent).choose(model: model, effort: choice.effort)
+        guard model != nil || choice.effort != nil || choice.speed != nil else { return }
+        let answer = actions(agent).choose(
+            model: model, effort: choice.effort, speed: choice.speed)
         if case .needsConfirmation(let new) = answer {
             isPresented = false
             confirmation = new
@@ -170,7 +179,10 @@ struct ChatModelMenu: View {
         _ change: ChatAgentSettingsStore.Change?, _ next: CanvasAgentConfigureRequest?
     ) -> String {
         if change == nil, let next {
-            return listedTitle(next.model, next.effort).map { "\($0) at next start" }
+            return listedTitle(next.model, next.effort).map {
+                [$0, next.speed.map { "\($0.displayName) speed" }].compactMap(\.self)
+                    .joined(separator: " · ") + " at next start"
+            }
                 ?? ChatAgentSettingsText.nextStart(
                     next, choices: ChatAgentSettingsActions.models(for: agent.cli))
         }
@@ -204,7 +216,9 @@ struct ChatModelMenu: View {
         let verb =
             ChatAgentSettingsActions.efforts(for: agent.cli).isEmpty
             ? "Change the model of \(agent.name)"
-            : "Change the model or the effort of \(agent.name)"
+            : agent.cli == .codex
+                ? "Change the model, the effort or the speed of \(agent.name)"
+                : "Change the model or the effort of \(agent.name)"
         switch availability {
         case .ready: return verb
         case .atTurnEnd: return verb + ". The change runs when the turn ends."
@@ -236,6 +250,7 @@ struct ChatModelMenu: View {
 struct ChatModelChip: View {
     let title: String
     let cli: ConductorCLIID
+    var speed: CodexSpeed?
     var fadesChange = true
     let open: () -> Void
     @Environment(\.chatStyle) private var style
@@ -243,7 +258,8 @@ struct ChatModelChip: View {
     var body: some View {
         let tint = style.tint(cli)
         RafuModelPickerChip(
-            title: title, tint: tint, fill: style.fill(tint, ChatStyle.cardFill),
+            title: title, tag: speed.flatMap { $0 == .normal ? nil : $0.displayName }, tint: tint,
+            fill: style.fill(tint, ChatStyle.cardFill),
             hoverFill: style.fill(tint, ChatStyle.markFill), lineOpacity: style.isFlat ? 1 : 0.35,
             lineWidth: style.lineWidth, fadesChange: fadesChange, open: open)
     }

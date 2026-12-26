@@ -34,6 +34,11 @@ final class CanvasAgentResumes {
             if case .found = lookup { return true }
             return false
         }
+        var file: @MainActor (ChatProgram, String, AgentHistoryLocations) async -> URL? = {
+            let lookup = await ChatSessionFinder(locations: $2).file($0, sessionID: $1)
+            if case .found(let session) = lookup { return session.fileURL }
+            return nil
+        }
         /// The folder that the program itself recorded for a session.
         var recordedFolder: @MainActor (ChatIndexSession, AgentHistoryLocations) async -> String? =
             {
@@ -184,6 +189,11 @@ final class CanvasAgentResumes {
         let locations = locations(program, account: pointer.account)
         let isOpen = await isOpen(pointer)
         let hasFile = await parts.hasFile(program, pointer.sessionID, locations)
+        var request = request
+        if program == .codex, hasFile, request.speed == nil {
+            request.speed = await CanvasAgentConfigureRunner.keptSpeed(
+                in: parts.file(program, pointer.sessionID, locations), model: request.model)
+        }
         // The rest has no wait, so two starts never get the same conversation.
         let claim = claim(pointer)
         let plan = CanvasAgentResumePlan.make(
@@ -194,6 +204,12 @@ final class CanvasAgentResumes {
                 request: request))
         if case .resume = plan { claims.insert(claim) }
         return plan
+    }
+
+    /// The file of a Codex conversation that runs in a node.
+    func codexFile(of id: String, at place: CanvasAgentProfilePlace) async -> URL? {
+        let account = accountInUse(at: place, program: .codex)
+        return await parts.file(.codex, id, locations(.codex, account: account))
     }
 
     func release(_ pointer: ChatResumePointer) { claims.remove(claim(pointer)) }
