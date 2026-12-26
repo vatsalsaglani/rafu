@@ -69,8 +69,10 @@ nonisolated extension CustomizeRow {
             case .codeFontSize: .editor
             case .readingTextSize: .chatRows
             case .sidebarChatAgents: .chatAgents
-            case .boardCards, .boardFocus, .boardMascot, .motion, .terminalFontSize: .terminalCard
-            case .boardUnfocusedTerminals, .boardMessageField: .otherCard
+            case .boardCards, .boardFocus, .motion, .terminalFontSize: .terminalCard
+            // The mascot is on the card that needs an approval.
+            case .boardUnfocusedTerminals, .boardMascot: .otherCard
+            case .boardMessageField: .messageField
             case .funMode, .effortControl, .effortFunControl: .modelPicker
             case .boardEmptyState: .emptyBoard
             case .notesLiveMarkdown, .notesFormatBar, .notesCovers: .noteCard
@@ -107,7 +109,7 @@ nonisolated enum CustomizePick: Hashable, Sendable {
             case .modelPicker: .group(.feel)
             case .chatAgents, .emptyBoard: .more
             case .noteCard: scene == .note ? .more : .group(.ensemble)
-            case .terminalCard, .otherCard, .links, .boardBar: .group(.ensemble)
+            case .terminalCard, .otherCard, .links, .boardBar, .messageField: .group(.ensemble)
             }
     }
 }

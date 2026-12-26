@@ -71,13 +71,13 @@ struct CanvasCardShell: View {
     }
 
     #if DEBUG
-        /// How many times a card ran. Only tests read it.
-        static var bodyRuns = 0
+        /// How many times the cards of a board ran. Only tests read it.
+        static var bodyRuns: [CanvasID: Int] = [:]
     #endif
 
     var body: some View {
         #if DEBUG
-            let _ = Self.bodyRuns += 1
+            let _ = Self.bodyRuns[board.id, default: 0] += 1
         #endif
         Group {
             if isWhiteboardItem {

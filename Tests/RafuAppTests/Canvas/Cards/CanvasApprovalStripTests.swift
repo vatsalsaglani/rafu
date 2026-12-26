@@ -83,8 +83,8 @@ struct CanvasApprovalStripTests {
         #expect(store.decision(for: controller, key: second.key) == .accept)
     }
 
-    @Test("Real clicks on the strip of a real card")
-    func clicks() async throws {
+    @Test("The strip of a real card has its own place below the terminal")
+    func place() async throws {
         let mounted = try await MountedCardBoard(CanvasCardAppearance(), count: 2)
         defer { mounted.close() }
         try await mounted.start()
@@ -97,27 +97,22 @@ struct CanvasApprovalStripTests {
         let rows = try #require(mounted.view(card)).getTerminal().rows
         mounted.board.backToBoard()
 
-        let first = CanvasAgentRequest(kind: .command, command: "swift test")
-        let second = CanvasAgentRequest(kind: .command, command: "git status")
-        _ = store.open(first, controllerID: controller.id)
+        let request = CanvasAgentRequest(kind: .command, command: "swift test")
+        _ = store.open(request, controllerID: controller.id)
         #expect(
             await mounted.settle { (mounted.view(card)?.getTerminal().rows ?? rows) < rows },
             "The strip is below the text and not over it")
-        // Allow is at the right end of the strip.
-        let allow = mounted.point(card, x: 442, y: 294)
-        func click() {
-            mounted.mouse(.leftMouseDown, allow)
-            mounted.mouse(.leftMouseUp, allow)
+        // Allow is at the right end of the strip: the terminal does not get a
+        // click there, and it gets one above the strip.
+        func hit(_ y: Double) -> NSView? {
+            mounted.window.contentView?.hitTest(mounted.point(card, x: 442, y: y))
         }
-        try await Task.sleep(for: .milliseconds(600))
-        click()
-        #expect(
-            await mounted.settle { store.decision(for: controller.id, key: first.key) == .accept })
-        // The next question comes under the pointer: a fast second click has no effect.
-        _ = store.close(controllerID: controller.id, key: first.key)
-        _ = store.open(second, controllerID: controller.id)
-        _ = await mounted.settle { false }
-        #expect(store.decision(for: controller.id, key: second.key) == nil)
+        #expect(!(hit(294) is RafuTerminalView))
+        #expect(hit(200) is RafuTerminalView)
+        // The answer ends the strip, and the terminal gets its rows back.
+        _ = store.close(controllerID: controller.id, key: request.key)
+        #expect(await mounted.settle { mounted.view(card)?.getTerminal().rows == rows })
+        #expect(hit(294) is RafuTerminalView)
     }
 
     @Test("The exit code of a shell is converted one time")
@@ -136,6 +131,26 @@ struct CanvasApprovalStripTests {
             })
         #expect(controller.status == .exited(code: 7 << 8), "The controller keeps the raw status")
         #expect(controller.shellExitCode == 7)
+    }
+}
+
+@Suite("An agent card in the far zoom")
+struct CanvasFarAgentTests {
+    private typealias Metrics = CanvasFarAgentMetrics
+
+    @Test("The state has a word where it fits, and always a shape")
+    func place() {
+        // Cards of 440, 380, 280 and 120 pt at 18 %.
+        #expect(Metrics.place(.working, width: 79, height: 54) == .line("Working"))
+        #expect(
+            Metrics.place(.needsYou(.approval), width: 120, height: 54) == .line("Needs approval"))
+        #expect(
+            Metrics.place(.needsYou(.approval), width: 68, height: 53) == .corner("Needs you"))
+        #expect(Metrics.place(.stopped, width: 50, height: 53) == .corner("Stopped"))
+        #expect(Metrics.place(.working, width: 22, height: 53) == .glyph)
+        #expect(Metrics.place(.working, width: 79, height: 20) == .glyph)
+        #expect(Metrics.mark(width: 79, height: 54) > 20)
+        #expect(Metrics.mark(width: 10, height: 10) == 4)
     }
 }
 

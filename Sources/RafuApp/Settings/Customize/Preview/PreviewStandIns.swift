@@ -1,3 +1,4 @@
+import RafuCore
 import SwiftUI
 
 /// The editor font at the size in effect. `points` nil: the size of the theme.
@@ -80,6 +81,10 @@ struct PreviewTerminalText: View {
 /// The terminal of an agent that waits for an approval.
 struct PreviewApprovalText: View {
     @Environment(\.rafuTheme) private var theme
+    private static let strip = CanvasApprovalStripContent.answer(
+        command: "swift test", folder: nil,
+        actions: CompanionRequestActions(
+            request: CanvasAgentRequest(kind: .command, command: "swift test")))
 
     var body: some View {
         let palette = theme.palette
@@ -87,21 +92,7 @@ struct PreviewApprovalText: View {
             PreviewTerminalText(lines: [
                 [.init("•", .dim), .init(" I must run the focused tests.")]
             ])
-            HStack(spacing: 8) {
-                Text("swift test --filter EdgeLayer")
-                    .font(.rafu(11, design: .monospaced))
-                    .foregroundStyle(palette.textSecondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Text("Allow")
-                    .font(.rafu(11, weight: .semibold))
-                    .foregroundStyle(palette.appBackground)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 2)
-                    .background(palette.warning, in: .rect(cornerRadius: 6))
-            }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            CanvasApprovalStripBar(content: Self.strip, openTerminal: {})
         }
         .background(palette.editorBackground)
     }

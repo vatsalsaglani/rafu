@@ -46,6 +46,11 @@ struct CustomizePictures {
             Shot(name: "ring-glass", row: .option(.boardUnfocusedTerminals)),
             Shot(name: "ring-fun", look: .playful, row: .option(.funMode)),
             Shot(name: "ring-art", row: .option(.boardEmptyState), showsMore: true),
+            Shot(
+                name: "ring-thread", row: .option(.boardEmptyState), showsMore: true,
+                changes: [(.boardEmptyState, .text("thread"))]),
+            Shot(name: "ring-field", row: .option(.boardMessageField)),
+            Shot(name: "ring-mascot", row: .option(.boardMascot)),
             Shot(name: "ring-cover", row: .option(.notesCovers), showsMore: true),
             Shot(name: "look-quiet", look: .quiet, scene: .ensemble),
             Shot(name: "look-rafu", look: .rafu, scene: .ensemble),

@@ -244,14 +244,7 @@ struct WorkspaceCanvasView: View {
             // An empty board's first moves, on the board itself. After the
             // grid, so pan and double-click still work around the seeds.
             if board.cards.isEmpty, board.dropPreview == nil {
-                switch appearance.emptyState {
-                case .plain:
-                    CanvasSeedLayer(board: board, session: session, interaction: interaction)
-                case .pocket, .thread:
-                    CanvasEmptyBoardLayer(
-                        drawing: appearance.emptyState, showsField: appearance.showsMessageField,
-                        board: board, session: session, interaction: interaction, field: field)
-                }
+                CanvasEmptyBoard(board: board, session: session, interaction: interaction)
             }
             CanvasEdgeLayer(
                 board: board, session: session, focusBoard: { boardHasKeyboardFocus = true })
@@ -444,7 +437,6 @@ struct WorkspaceCanvasView: View {
                     appearance.showsMessageField && geometry.size.width < 980
                         ? CanvasMessageField.reserve : 0)
             }
-            .overlay(alignment: .bottom) { messageField }
             // Above every board layer and outside every board gesture, in
             // every tool. A wide bar hosts the palette instead (UX Round C).
             .overlay(alignment: .top) { boardTopOverlay }
@@ -472,6 +464,9 @@ struct WorkspaceCanvasView: View {
             .focused($boardHasKeyboardFocus)
             .onChange(of: boardHasKeyboardFocus) { _, focused in if !focused { spaceIsDown = false }
             }
+            // Outside `.focusable()`: the keys of the field do not go through the
+            // board, and its buttons draw no focus ring for the board.
+            .overlay(alignment: .bottom) { messageField }
             // The space the overlays above report their frames in. Its origin
             // is the board surface's, like the click monitor's points.
             .coordinateSpace(.named(CanvasBodyClick.coordinateSpaceName))

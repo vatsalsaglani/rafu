@@ -9,12 +9,13 @@ struct CanvasMessageField: View {
     let session: WorkspaceSession
     let state: CanvasMessageFieldState
     var services: EnsembleChatServices = .shared
+    /// The live preview keeps its own.
+    var keptModel: ChatScreenModel?
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
     /// Set only in the live preview, which has sample agents.
     @Environment(CanvasCardStandIns.self) private var standIns: CanvasCardStandIns?
-    @State private var isMenuOpen = false
     @State private var menuIsFromKeys = false
 
     nonisolated static let width: CGFloat = 600
@@ -30,7 +31,7 @@ struct CanvasMessageField: View {
     }
 
     var body: some View {
-        let model = EnsembleChatViewStates.shared.state(for: board).screen
+        let model = keptModel ?? EnsembleChatViewStates.shared.state(for: board).screen
         let onBoard =
             standIns.map { CanvasMessageFieldAgents.samples(on: board, $0) }
             ?? services.directory?.agents(on: board, session: session) ?? []
@@ -56,10 +57,10 @@ struct CanvasMessageField: View {
             } else {
                 CanvasMessageFieldTarget(
                     agent: target, isDirect: target?.id != agents.open?.id,
-                    isMenuOpen: isMenuOpen,
+                    isMenuOpen: state.isMenuOpen,
                     openMenu: { isFromKeys in
                         menuIsFromKeys = isFromKeys
-                        if isMenuOpen { closeMenu() } else { isMenuOpen = true }
+                        if state.isMenuOpen { closeMenu() } else { state.isMenuOpen = true }
                     },
                     hide: { CanvasMessageFieldState.toggle(on: board) }
                 )
@@ -80,24 +81,29 @@ struct CanvasMessageField: View {
         .background {
             CanvasMessageFieldKeys(
                 state: state, wantsKeys: state.wantsKeys,
-                escapeIsUsed: suggestions > 0 || isMenuOpen,
+                escapeIsUsed: suggestions > 0 || state.isMenuOpen,
                 tookKeys: { tookKeys(agents) })
         }
-        .overlay(alignment: .topLeading) {
-            if isMenuOpen {
-                CanvasMessageFieldMenu(
-                    agents: onBoard, chosen: target?.id, isFromKeys: menuIsFromKeys,
-                    readsPrograms: standIns == nil,
-                    choose: { choose($0, model: model) },
-                    chooseNew: { chooseNew($0, model: model) },
-                    close: { closeMenu() },
-                    lostKeys: { isMenuOpen = false }
-                )
-                .alignmentGuide(.top) { $0[.bottom] + 6 }
+        .overlay(alignment: .top) {
+            // A line at the top edge, and the list stands on it.
+            Color.clear.frame(height: 0).overlay(alignment: .bottomLeading) {
+                if state.isMenuOpen {
+                    CanvasMessageFieldMenu(
+                        agents: onBoard, chosen: target?.id, isFromKeys: menuIsFromKeys,
+                        readsPrograms: standIns == nil,
+                        choose: { choose($0, model: model) },
+                        chooseNew: { chooseNew($0, model: model) },
+                        close: { closeMenu() },
+                        lostKeys: { state.isMenuOpen = false }
+                    )
+                    .fixedSize()
+                    .padding(.bottom, 6)
+                }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Message field")
+        .previewPart(.messageField)
         .onAppear { if standIns == nil { services.installOnce() } }
         .task {
             // Only the app looks for programs, not a test with parts of its own.
@@ -147,7 +153,7 @@ struct CanvasMessageField: View {
     }
 
     private func closeMenu() {
-        isMenuOpen = false
+        state.isMenuOpen = false
         state.requestKeys()
     }
 
@@ -259,11 +265,11 @@ private struct CanvasMessageFieldTarget: View {
                 .padding(.trailing, 6)
                 .frame(height: 26)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(theme.palette.hover)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14))
                 )
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14))
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(theme.palette.hover)
                 )
                 .contentShape(.rect(cornerRadius: 8))
                 .frame(maxWidth: 210, alignment: .leading)

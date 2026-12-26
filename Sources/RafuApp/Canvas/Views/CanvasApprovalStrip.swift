@@ -189,24 +189,24 @@ struct CanvasApprovalStripBar<Review: View>: View {
         switch content {
         case .answer(_, _, let actions):
             if let deny = actions.deny {
-                Button("Deny") { choose(deny.decision) }
-                    .buttonStyle(CanvasApprovalButtonStyle(isMain: false))
-                    .help("Deny this request")
+                CanvasApprovalButton("Deny", isMain: false, help: "Deny this request") {
+                    choose(deny.decision)
+                }
             }
             if let allow = actions.primary {
-                Button("Allow") { choose(allow.decision) }
-                    .buttonStyle(CanvasApprovalButtonStyle(isMain: true))
-                    .help("Allow this command one time")
+                CanvasApprovalButton("Allow", isMain: true, help: "Allow this command one time") {
+                    choose(allow.decision)
+                }
             }
         case .review:
-            Button("Review") { isReviewing = true }
-                .buttonStyle(CanvasApprovalButtonStyle(isMain: true))
-                .help("Show the whole request, then answer it")
-                .popover(isPresented: $isReviewing, arrowEdge: .top) { review }
+            CanvasApprovalButton(
+                "Review", isMain: true, help: "Show the whole request, then answer it"
+            ) { isReviewing = true }
+            .popover(isPresented: $isReviewing, arrowEdge: .top) { review }
         case .terminal:
-            Button("Open terminal", action: openTerminal)
-                .buttonStyle(CanvasApprovalButtonStyle(isMain: false))
-                .help("Answer this in the terminal")
+            CanvasApprovalButton(
+                "Open terminal", isMain: false, help: "Answer this in the terminal",
+                action: openTerminal)
         case .sending: EmptyView()
         }
     }
@@ -221,25 +221,30 @@ extension CanvasApprovalStripBar where Review == EmptyView {
     }
 }
 
-/// The two buttons of the strip: 24 pt high, 12 pt semibold.
-private struct CanvasApprovalButtonStyle: ButtonStyle {
+/// A button of the strip: 24 pt high, 12 pt semibold.
+private struct CanvasApprovalButton: View {
+    @Environment(\.rafuTheme) private var theme
+    let title: String
     let isMain: Bool
+    let help: String
+    let action: () -> Void
+    @State private var isHovering = false
+    /// Of this button alone: `\.isFocused` is true in each button of a board
+    /// that has the keyboard.
+    @FocusState private var hasKeys: Bool
 
-    func makeBody(configuration: Configuration) -> some View {
-        StyleBody(configuration: configuration, isMain: isMain)
+    init(_ title: String, isMain: Bool, help: String, action: @escaping () -> Void) {
+        self.title = title
+        self.isMain = isMain
+        self.help = help
+        self.action = action
     }
 
-    private struct StyleBody: View {
-        let configuration: Configuration
-        let isMain: Bool
-        @Environment(\.rafuTheme) private var theme
-        @Environment(\.isFocused) private var isFocused
-        @State private var isHovering = false
-
-        var body: some View {
-            let palette = theme.palette
-            let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-            configuration.label
+    var body: some View {
+        let palette = theme.palette
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        Button(action: action) {
+            Text(title)
                 .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(isMain ? palette.onAccent : palette.textPrimary)
                 .padding(.horizontal, 10)
@@ -254,13 +259,14 @@ private struct CanvasApprovalButtonStyle: ButtonStyle {
                 }
                 .overlay(
                     shape.strokeBorder(
-                        isFocused
-                            ? palette.focusRing : isMain ? .clear : palette.borderStrong,
-                        lineWidth: isFocused ? 1.5 : 1)
+                        hasKeys ? palette.focusRing : isMain ? .clear : palette.borderStrong,
+                        lineWidth: hasKeys ? 2 : 1)
                 )
-                .opacity(configuration.isPressed ? 0.8 : 1)
                 .contentShape(shape)
-                .onHover { isHovering = $0 }
         }
+        .buttonStyle(.plain)
+        .focused($hasKeys)
+        .onHover { isHovering = $0 }
+        .help(help)
     }
 }

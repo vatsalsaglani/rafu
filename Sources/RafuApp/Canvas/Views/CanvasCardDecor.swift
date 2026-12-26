@@ -156,7 +156,8 @@ struct CanvasCardBorder: View {
 
     private var width: CGFloat {
         switch look.border {
-        case .rest, .hover, .state: CanvasCardMetrics.line
+        case .rest, .hover, .state:
+            unit == 1 ? CanvasCardMetrics.line : CanvasCardMetrics.strongLine
         case .selected, .focused, .attention:
             increaseContrast ? 2.5 : CanvasCardMetrics.strongLine
         }
@@ -172,7 +173,7 @@ struct CanvasCardBorder: View {
             }
         case .selected: palette.accent
         case .attention: increaseContrast ? palette.attention : palette.attentionBorder
-        case .state: increaseContrast ? strongBorder : palette.border(of: status)
+        case .state: increaseContrast ? strongBorder : palette.border(of: status, isFar: unit != 1)
         case .hover: increaseContrast ? strongBorder : palette.hoverBorder
         case .rest: increaseContrast ? strongBorder : palette.restBorder
         }

@@ -1,6 +1,26 @@
 import AppKit
 import SwiftUI
 
+/// What an empty Ensemble shows. The live preview uses it too.
+struct CanvasEmptyBoard: View {
+    @Environment(\.canvasCardAppearance) private var appearance
+    let board: CanvasBoardState
+    let session: WorkspaceSession
+    let interaction: CanvasInteractionState
+
+    var body: some View {
+        switch appearance.emptyState {
+        case .plain:
+            CanvasSeedLayer(board: board, session: session, interaction: interaction)
+        case .pocket, .thread:
+            CanvasEmptyBoardLayer(
+                drawing: appearance.emptyState, showsField: appearance.showsMessageField,
+                board: board, session: session, interaction: interaction,
+                field: CanvasMessageFieldStates.shared.state(for: board))
+        }
+    }
+}
+
 /// An empty Ensemble with a drawing: the pocket with its papers, or one line
 /// of thread. Below it are the first moves. It is on the screen and not on the
 /// board, so a zoom does not change it.
@@ -19,7 +39,9 @@ struct CanvasEmptyBoardLayer: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            art.frame(width: 230, height: 172)
+            // It gives way on a low board.
+            art.aspectRatio(240 / 180, contentMode: .fit)
+                .frame(minHeight: 40, idealHeight: 172, maxHeight: 172)
             Text("This Ensemble is empty")
                 .font(.rafu(15, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
@@ -42,8 +64,8 @@ struct CanvasEmptyBoardLayer: View {
             }
             .padding(.top, 10)
         }
-        .padding(.bottom, showsField ? 90 : 0)
         .previewPart(.emptyBoard)
+        .padding(.bottom, showsField ? CanvasMessageField.reserve + 8 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Empty Ensemble")
@@ -112,6 +134,7 @@ private struct CanvasEmptyBoardTile: View {
     /// The middle of the top edge of the tile, on the board.
     let action: (CGPoint?) -> Void
     @State private var isHovered = false
+    @FocusState private var hasKeys: Bool
     @State private var frame: CGRect?
 
     var body: some View {
@@ -128,8 +151,11 @@ private struct CanvasEmptyBoardTile: View {
                 .background(shape.fill(theme.palette.elevatedBackground))
                 .overlay(
                     shape.strokeBorder(
-                        isHovered || contrast == .increased
-                            ? theme.palette.borderStrong : theme.palette.borderSubtle)
+                        hasKeys
+                            ? theme.palette.focusRing
+                            : isHovered || contrast == .increased
+                                ? theme.palette.borderStrong : theme.palette.borderSubtle,
+                        lineWidth: hasKeys ? 2 : 1)
                 )
                 .overlay(alignment: .bottomTrailing) {
                     if let key {
@@ -141,6 +167,7 @@ private struct CanvasEmptyBoardTile: View {
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .focused($hasKeys)
         .onHover { isHovered = $0 }
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(CanvasConnectionCoordinateSpace.board))

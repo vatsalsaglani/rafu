@@ -48,8 +48,10 @@ struct CanvasMessageFieldAgents {
             guard let standIn = standIns[card.id], let cli = standIn.cli else { return nil }
             return ChatAgentEntry(
                 cardID: card.id, controllerID: nil, name: card.title,
-                mention: CanvasBridgePeer.mention(for: card.title), cli: cli, program: nil,
-                status: standIn.status, startedBy: .user, runState: .running,
+                mention: CanvasBridgePeer.mention(for: card.title), cli: cli,
+                program: AgentHookProvider(cli: cli).map(ChatProgram.init),
+                status: standIn.status, startedBy: .user,
+                runState: standIn.status == .stopped ? .stopped : .running,
                 startedProgram: cli, isAgentSeen: true)
         }
     }

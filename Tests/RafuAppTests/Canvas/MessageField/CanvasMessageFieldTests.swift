@@ -328,6 +328,30 @@ struct CanvasMessageFieldKeyTests {
         #expect(await mounted.settle { mounted.field.focusCard == nil })
     }
 
+    @Test(
+        "The list of agents takes the arrow keys, Return and Escape, and the field gets them back")
+    func menu() async throws {
+        let agents =
+            Self.agents + [
+                MountedFieldBoard.Agent(
+                    name: "Astra", cli: .codex, status: .done,
+                    rect: .init(x: 900, y: 80, width: 400, height: 260))
+            ]
+        let mounted = MountedFieldBoard(.init(showsMessageField: true), agents)
+        defer { mounted.close() }
+        _ = try await field(mounted)
+        mounted.field.isMenuOpen = true
+        #expect(await mounted.settle { !mounted.field.hasKeys })
+        await mounted.rest()
+        mounted.pressInWindow("\u{f701}", code: 125)
+        await mounted.rest()
+        mounted.pressInWindow("\r", code: 36)
+        #expect(await mounted.settle { !mounted.field.isMenuOpen })
+        #expect(mounted.model.openCardID == mounted.board.cards[1].id)
+        #expect(mounted.field.messagedCard == mounted.board.cards[1].id)
+        #expect(await mounted.settle { mounted.field.hasKeys })
+    }
+
     @Test("Only these keys leave the field")
     func keys() {
         typealias Keys = CanvasMessageFieldKeys
@@ -352,14 +376,15 @@ struct CanvasMessageFieldWorkTests {
                 height: 200))
     }
 
-    private func runs(_ work: () async -> Void) async -> Int {
-        let before = CanvasCardShell.bodyRuns
+    private func runs(_ mounted: MountedFieldBoard, _ work: () async -> Void) async -> Int {
+        let id = mounted.board.id
+        let before = CanvasCardShell.bodyRuns[id] ?? 0
         await work()
-        return CanvasCardShell.bodyRuns - before
+        return (CanvasCardShell.bodyRuns[id] ?? 0) - before
     }
 
     private func moves(_ mounted: MountedFieldBoard) async -> Int {
-        await runs {
+        await runs(mounted) {
             for step in 1...20 {
                 var next = mounted.board.viewport
                 next.x += 3
@@ -389,7 +414,7 @@ struct CanvasMessageFieldWorkTests {
         #expect(before > 0)
         #expect(after <= before, "\(after) with the field, \(before) without")
 
-        let typing = await runs {
+        let typing = await runs(mounted) {
             for letter in "Look at the edge" {
                 mounted.model.draft.append(letter)
                 mounted.window.contentView?.layoutSubtreeIfNeeded()
@@ -398,7 +423,7 @@ struct CanvasMessageFieldWorkTests {
         }
         #expect(typing == 0)
         // The state of an agent changes: only the mascot and the field run here.
-        let hop = await runs {
+        let hop = await runs(mounted) {
             let old = mounted.directory.entries[1]
             mounted.directory.entries[1] = ChatAgentEntry(
                 cardID: old.cardID, controllerID: old.controllerID, name: old.name,
@@ -408,7 +433,7 @@ struct CanvasMessageFieldWorkTests {
         }
         #expect(hop == 0)
         // The mascot goes to another card. The look does not change.
-        let walk = await runs {
+        let walk = await runs(mounted) {
             mounted.field.address(mounted.board.cards[1].id)
             let id = mounted.directory.entries[4].id
             mounted.directory.entries[4] = ChatAgentEntry(

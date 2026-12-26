@@ -129,12 +129,25 @@ final class MountedFieldBoard {
     }
 
     func press(_ characters: String, code: UInt16, _ flags: NSEvent.ModifierFlags = []) {
-        let event = NSEvent.keyEvent(
+        NSApplication.shared.sendEvent(key(characters, code, flags))
+    }
+
+    /// For a view that has the keyboard. The application gives a key only to
+    /// the key window, and this one never is.
+    func pressInWindow(_ characters: String, code: UInt16) {
+        let isArrow = (123...126).contains(code)
+        window.sendEvent(key(characters, code, isArrow ? [.function, .numericPad] : []))
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    private func key(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags)
+        -> NSEvent
+    {
+        NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: flags,
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
             context: nil, characters: characters, charactersIgnoringModifiers: characters,
             isARepeat: false, keyCode: code)!
-        NSApplication.shared.sendEvent(event)
     }
 
     func bitmap(scale: CGFloat = 2) -> NSBitmapImageRep {

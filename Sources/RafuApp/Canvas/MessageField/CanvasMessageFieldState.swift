@@ -19,6 +19,8 @@ final class CanvasMessageFieldState {
     private(set) var newCard = CanvasCardID()
     /// The insertion point is in the field: no letter is a board tool.
     private(set) var hasKeys = false
+    /// The list of the agents is open above the field.
+    var isMenuOpen = false
     /// The field must take the keyboard when it can.
     private(set) var wantsKeys = false
     /// Rises when the board must take the keyboard back.
@@ -65,6 +67,7 @@ final class CanvasMessageFieldState {
         wasHidden = isHidden
         if isHidden {
             wantsKeys = false
+            isMenuOpen = false
             clearFocus()
         } else {
             requestKeys()
