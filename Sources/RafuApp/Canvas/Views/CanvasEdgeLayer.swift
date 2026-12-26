@@ -342,6 +342,12 @@ struct CanvasEdgeLayer: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: board.connections.map(\.id)) { _, ids in knownEdges.formUnion(ids) }
+        // The layer fills the board; the part is only the lines.
+        .previewPart(.links) {
+            displays.reduce(CGRect.null) {
+                $0.union(CanvasEdgeCurveShape(curve: $1.route.curve).path(in: .zero).boundingRect)
+            }.insetBy(dx: -CanvasEdgeGeometry.hitTolerance, dy: -CanvasEdgeGeometry.hitTolerance)
+        }
     }
 
     /// The arrowheads and port stubs of every edge, in one canvas. Below the

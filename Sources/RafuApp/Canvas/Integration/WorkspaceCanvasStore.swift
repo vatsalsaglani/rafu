@@ -19,9 +19,15 @@ final class WorkspaceCanvasStore {
     @ObservationIgnored var prepareResourceSnapshot: ((inout CanvasDocument) -> Void)?
     @ObservationIgnored var onBoardHidden: ((CanvasID) -> Void)?
 
+    /// False for the sample workspace of the live preview: the store never gets
+    /// a workspace, so it makes no folder and no lock file, and saves nothing.
+    @ObservationIgnored private let usesDisk: Bool
+
     init(
-        persistence: CanvasPersistenceStore = .shared, files: CanvasEnsembleFileStore = .shared
+        persistence: CanvasPersistenceStore = .shared, files: CanvasEnsembleFileStore = .shared,
+        usesDisk: Bool = true
     ) {
+        self.usesDisk = usesDisk
         self.persistence = persistence
         self.files = files
     }
@@ -32,6 +38,7 @@ final class WorkspaceCanvasStore {
     var savedIDs: [CanvasID] { boards.values.filter { $0.revision > 0 }.map(\.id) }
 
     func configure(root: URL) async -> Bool {
+        guard usesDisk else { return false }
         let key = TerminalGroupWorkspaceKey(standardizedRoot: root)
         if workspace == key { return true }
         guard await flushAll() else { return false }

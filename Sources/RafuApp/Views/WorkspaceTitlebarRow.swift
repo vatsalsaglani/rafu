@@ -25,10 +25,18 @@ struct WindowTitlebarRow: View {
 
     /// Explicit init: private stored properties would otherwise make the
     /// synthesized memberwise init private (Swift 6.3).
-    init(session: WorkspaceSession, isFullScreen: Bool) {
+    init(
+        session: WorkspaceSession, isFullScreen: Bool,
+        workspaces: SavedWorkspacesModel? = .shared
+    ) {
         self.session = session
         self.isFullScreen = isFullScreen
+        self.workspaces = workspaces
     }
+
+    /// The lists of the workspace menu. Nil in the live preview: the menu has no
+    /// list, and the row reads nothing from the disk.
+    let workspaces: SavedWorkspacesModel?
 
     /// Height of the standard titlebar, so the system buttons and the toggle
     /// share one centre line.
@@ -39,8 +47,6 @@ struct WindowTitlebarRow: View {
     /// same room on both sides so the title stays centred in the window.
     nonisolated static let sideReserve: CGFloat = 200
     nonisolated static let searchButtonWidth: CGFloat = 176
-
-    private var workspaces: SavedWorkspacesModel { .shared }
 
     var body: some View {
         ZStack {
@@ -63,7 +69,8 @@ struct WindowTitlebarRow: View {
         // `FlatWindowChrome`'s `NSWindow.backgroundColor` and the deck
         // lane's gutter — not the Files sidebar's own tone.
         .rafuFrameSurface(.app)
-        .task(id: session.rootURL) { workspaces.reload() }
+        .task(id: session.rootURL) { workspaces?.reload() }
+        .previewPart(.titleRow)
     }
 
     // MARK: - Leading
@@ -170,15 +177,19 @@ struct WindowTitlebarRow: View {
     }
 
     private var otherRecents: [RecentWorkspaceEntry] {
-        Array(workspaces.recentFolders.filter { $0.rootPath != session.rootURL?.path }.prefix(5))
+        guard let workspaces else { return [] }
+        return Array(
+            workspaces.recentFolders.filter { $0.rootPath != session.rootURL?.path }.prefix(5))
     }
 
     private var otherSavedWorkspaces: [SavedWorkspaceEntry] {
+        guard let workspaces else { return [] }
         let current = session.workspaceFileURL?.standardizedFileURL.path
         return Array(workspaces.savedWorkspaces.filter { $0.filePath != current }.prefix(5))
     }
 
     private func open(_ entry: RecentWorkspaceEntry) {
+        guard let workspaces else { return }
         guard let url = workspaces.resolve(entry) else {
             workspaces.remove(entry)
             return
@@ -187,6 +198,7 @@ struct WindowTitlebarRow: View {
     }
 
     private func open(_ entry: SavedWorkspaceEntry) {
+        guard let workspaces else { return }
         Task {
             guard let url = await workspaces.resolve(entry) else {
                 return workspaces.presentMissing(entry.displayName)

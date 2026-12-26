@@ -203,7 +203,7 @@ struct WorkspaceCanvasView: View {
             // a plain drag, or the board's high-priority gesture while Space
             // is held or the Hand tool is on (see `boardChrome`). The masks
             // never enable both.
-            grid
+            CanvasDotGrid(viewport: board.viewport)
                 .contentShape(.rect)
                 .gesture(
                     backgroundDrag(live: $gridDragIsLive),
@@ -921,28 +921,6 @@ struct WorkspaceCanvasView: View {
         }
         board.focus(id)
         board.clearConnectionSelection()
-    }
-
-    /// The dot grid is the only thing that moves when an empty board pans.
-    /// Read the viewport here, in `body`, not inside the `Canvas` renderer:
-    /// the renderer runs outside Observation tracking, so a viewport read
-    /// only there never re-renders the grid and an empty board looked frozen.
-    private var grid: some View {
-        let viewport = board.viewport
-        let dot = theme.palette.textSecondary.opacity(0.25)
-        return Canvas { context, size in
-            let spacing = max(12, 24 * viewport.scale)
-            let ox = viewport.x.truncatingRemainder(dividingBy: spacing)
-            let oy = viewport.y.truncatingRemainder(dividingBy: spacing)
-            for x in stride(from: ox - spacing, through: size.width, by: spacing) {
-                for y in stride(from: oy - spacing, through: size.height, by: spacing) {
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: x, y: y, width: 1.5, height: 1.5)),
-                        with: .color(dot))
-                }
-            }
-        }
-        .accessibilityHidden(true)
     }
 
     private var toolKind: CanvasWhiteboardToolKind { CanvasWhiteboardTool.forBoard(board.id).kind }

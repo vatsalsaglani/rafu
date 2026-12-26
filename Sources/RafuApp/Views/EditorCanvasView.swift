@@ -16,6 +16,7 @@ struct EditorCanvasView: View {
         // paints it at the deck's opacity; every other route paints its own
         // regions, so the root paints nothing under them.
         .rafuDeckFill(theme.palette.editorBackground, rootFillLayer)
+        .previewPart(.editor)
         .onChange(of: session.selectedDocumentID) { oldValue, newValue in
             if session.gitOpenBlame != nil, oldValue != newValue {
                 session.closeBlame()
@@ -108,7 +109,7 @@ nonisolated enum EditorGroupSplitPresentation {
     }
 }
 
-private struct EditorTerminalIdentityPresentation {
+struct EditorTerminalIdentityPresentation {
     let color: Color
     let matchesEditorBackground: Bool
 }
@@ -1181,7 +1182,9 @@ private struct EmptyEditorView: View {
     }
 }
 
-private struct EditorGroupTabBar: View {
+/// The tab strip of one editor group. It draws from the group and the session
+/// only, so the live preview can show it without the editor body.
+struct EditorGroupTabBar: View {
     /// Named coordinate space of the WHOLE shelf, shared by every tab row's
     /// frame preference and the reorder drop delegate's pointer location.
     /// The shelf is also the drop target, so a drop location and a tab frame

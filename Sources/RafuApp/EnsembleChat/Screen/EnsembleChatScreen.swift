@@ -129,7 +129,9 @@ private struct ChatDock: View {
                     question: question)
             }
             ChatComposer(
-                agents: agents, model: model, board: board, session: session, sender: sender)
+                agents: agents, model: model, board: board, session: session, sender: sender
+            )
+            .previewPart(.composer)
         }
         .chatColumnWidth()
         .padding(.top, RafuMetrics.space1)

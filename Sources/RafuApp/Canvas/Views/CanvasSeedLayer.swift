@@ -38,6 +38,11 @@ struct CanvasSeedLayer: View {
                     .offset(x: union.midX - 160, y: union.maxY + 14)
             }
         }
+        // The offsets move the seeds out of the frame of the stack. The line of
+        // text is below them.
+        .previewPart(.emptyBoard) {
+            CGRect(x: union.minX, y: union.minY, width: union.width, height: union.height + 32)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Empty Ensemble")
     }

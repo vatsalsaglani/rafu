@@ -108,7 +108,9 @@ struct ChatConversationView: View {
                         rows: content.rows, droppedCount: conversation?.droppedCount ?? 0,
                         eventCount: conversation?.events.count ?? 0,
                         agent: agent, agents: agents, model: model, panel: panel,
-                        arrivals: $arrivals)
+                        arrivals: $arrivals
+                    )
+                    .previewPart(.chatRows)
                 }
             } else {
                 Spacer(minLength: 0)

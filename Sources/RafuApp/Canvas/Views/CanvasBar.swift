@@ -58,6 +58,7 @@ struct CanvasBar: View {
         }
         // The tab's context menu and the Ensemble menu list recents.
         .task { await session.prepareCanvasLibrary() }
+        .previewPart(.boardBar)
     }
 
     /// Find in Ensemble. The same state as the menu bar's Find in Ensemble…

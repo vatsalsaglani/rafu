@@ -14,6 +14,8 @@ struct CanvasCardShell: View {
     @Environment(CanvasInteractionState.self) private var interaction
     /// The window's voice companion tucks away while a card is dragged over it.
     @Environment(VoiceCompanionModel.self) private var voiceCompanion: VoiceCompanionModel?
+    /// Only the live preview sets it: values in place of a live terminal.
+    @Environment(CanvasCardStandIns.self) private var standIns: CanvasCardStandIns?
     let card: CanvasCard
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -46,12 +48,27 @@ struct CanvasCardShell: View {
         CanvasCardCommands(card: card, board: board, session: session)
     }
 
-    var body: some View {
-        if isWhiteboardItem {
-            whiteboardItem
-        } else {
-            standardCard
+    private var standIn: CanvasCardStandIn? { standIns?[card.id] }
+
+    private var agentCardStatus: AgentCardStatus? { standIn?.status ?? commands.agentCardStatus }
+
+    private var previewPart: RafuPreviewPart {
+        switch card.content {
+        case .note: .noteCard
+        case .terminal where board.focusedCardID == card.id: .terminalCard
+        default: .otherCard
         }
+    }
+
+    var body: some View {
+        Group {
+            if isWhiteboardItem {
+                whiteboardItem
+            } else {
+                standardCard
+            }
+        }
+        .previewPart(previewPart)
     }
 
     private var standardCard: some View {
@@ -131,7 +148,7 @@ struct CanvasCardShell: View {
     private var accessibilityValue: String {
         let provenance = CanvasAgentProvenanceStore.shared.record(for: card.id, now: Date())?
             .byline
-        guard let status = commands.agentCardStatus else {
+        guard let status = agentCardStatus else {
             return [headerState, provenance].compactMap(\.self).filter { !$0.isEmpty }
                 .joined(separator: ", ")
         }
@@ -305,7 +322,7 @@ struct CanvasCardShell: View {
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
             }
-            if let status = commands.agentCardStatus {
+            if let status = agentCardStatus {
                 AgentStatusPill(status: status, elapsed: nil, fontSize: metrics.pillFont)
             } else if let state = headerState {
                 Text(state)
@@ -344,7 +361,7 @@ struct CanvasCardShell: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if let status = commands.agentCardStatus {
+            if let status = agentCardStatus {
                 AgentStatusDot(status: status, size: metrics.dot)
                     .padding(metrics.padding / 2)
             }
@@ -375,7 +392,7 @@ struct CanvasCardShell: View {
         let titleSize = max(
             12,
             CanvasZoomMetrics.minimumTitleScreenPoints / max(scale, CanvasZoomMetrics.minimumScale))
-        let agentStatus = commands.agentCardStatus
+        let agentStatus = agentCardStatus
         return HStack(spacing: 7) {
             kindGlyph(size: 12)
                 .frame(width: 16, height: 16)
@@ -406,7 +423,7 @@ struct CanvasCardShell: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(fullAccess.accessibilityLabel)
             }
-            if case .terminal = card.content {
+            if standIn == nil, case .terminal = card.content {
                 agentProfileBadge(scale: scale)
                 CanvasAntigravityMessagesBadge(commands: commands)
             }
@@ -433,7 +450,7 @@ struct CanvasCardShell: View {
             } else {
                 Spacer(minLength: 4)
             }
-            if case .terminal = card.content {
+            if standIn == nil, case .terminal = card.content {
                 CanvasHeaderUsageMark(
                     card: card, session: session, board: board, showsReturnToBoard: contentFocused)
             }
@@ -547,7 +564,9 @@ struct CanvasCardShell: View {
     // MARK: Card body
 
     @ViewBuilder private var cardBody: some View {
-        if case .terminal = card.content {
+        if let standIn {
+            standIn.content
+        } else if case .terminal = card.content {
             CanvasTerminalCard(card: card, board: board, session: session)
         } else if case .web = card.content {
             CanvasWebCard(card: card, board: board, session: session)
@@ -624,6 +643,7 @@ struct CanvasCardShell: View {
     /// provider; a live shell asks its controller (the Rafu-launched provider,
     /// else detection from the terminal title).
     private var agentCLI: ConductorCLIID? {
+        if let standIn { return standIn.cli }
         guard let pane = terminalPane else { return nil }
         if case .directAgentTerminal(let provider) = pane.runtimeKind { return provider }
         guard pane.status == .live,
@@ -656,9 +676,9 @@ struct CanvasCardShell: View {
     /// `minimumAgentElapsedWidth` — the suffix collapses before the title
     /// has to truncate.
     private func agentElapsedLabel(for status: AgentCardStatus, scale: Double) -> String? {
-        guard let date = commands.agentCardStatusDate,
-            card.rect.width * scale >= Self.minimumAgentElapsedWidth
-        else { return nil }
+        guard card.rect.width * scale >= Self.minimumAgentElapsedWidth else { return nil }
+        if let standIn { return standIn.elapsed }
+        guard let date = commands.agentCardStatusDate else { return nil }
         return AgentCardElapsed.label(since: date, now: AgentActivityStore.shared.now)
     }
 
