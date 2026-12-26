@@ -77,21 +77,25 @@ extension CanvasBoardState {
     @discardableResult
     func addServiceIcon(_ icon: CanvasServiceIcon, center: CGPoint? = nil) throws -> CanvasCardID {
         guard cards.count < CanvasLimits.cards else { throw CanvasError.capacity }
-        try icon.validate()
         let point = center ?? creationCenter ?? visibleCenter
         creationCenter = nil
-        var rect = CanvasRect(width: 128, height: 128)
-        rect.x = CanvasFrameLayout.clampCoordinate((Double(point.x) - rect.width / 2).rounded())
-        rect.y = CanvasFrameLayout.clampCoordinate((Double(point.y) - rect.height / 2).rounded())
-        let label = icon.label.trimmingCharacters(in: .whitespacesAndNewlines)
-        let card = CanvasCard(
-            title: String((label.isEmpty ? "Service" : label).prefix(120)), rect: rect,
-            content: .serviceIcon(icon))
+        let card = try Self.serviceIconCard(icon, center: point)
         try CanvasMotion.animateThrowing(RafuMotion.nodeCreate) {
             try edit { $0.cards.append(card) }
         }
         select([card.id])
         return card.id
+    }
+
+    static func serviceIconCard(_ icon: CanvasServiceIcon, center: CGPoint) throws -> CanvasCard {
+        try icon.validate()
+        var rect = CanvasRect(width: 128, height: 128)
+        rect.x = CanvasFrameLayout.clampCoordinate((Double(center.x) - rect.width / 2).rounded())
+        rect.y = CanvasFrameLayout.clampCoordinate((Double(center.y) - rect.height / 2).rounded())
+        let label = icon.label.trimmingCharacters(in: .whitespacesAndNewlines)
+        return CanvasCard(
+            title: String((label.isEmpty ? "Service" : label).prefix(120)), rect: rect,
+            content: .serviceIcon(icon))
     }
 
     /// Renames a service icon: its label and its card title change together.

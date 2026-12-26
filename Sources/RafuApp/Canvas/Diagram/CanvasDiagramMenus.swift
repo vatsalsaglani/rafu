@@ -131,7 +131,14 @@ enum CanvasDiagramPanels {
     /// Shows the floating Icon Library: a borderless, non-activating panel
     /// with the Rafu popup surface. Arrow keys move, Return adds, Escape
     /// closes.
-    static func showLibrary(board: CanvasBoardState, session: WorkspaceSession) {
+    ///
+    /// `place` takes the icons in the place of the board, until `endPlacing`
+    /// or until the board opens the library.
+    static func showLibrary(
+        board: CanvasBoardState, session: WorkspaceSession,
+        place: CanvasIconLibraryPlace? = nil
+    ) {
+        libraryTarget.place = place
         libraryTarget.board = board
         libraryTarget.session = session
         if let panel = libraryHolder.panel {
@@ -171,6 +178,11 @@ enum CanvasDiagramPanels {
         }
         libraryHolder.install(panel)
         panel.makeKeyAndOrderFront(nil)
+    }
+
+    /// The surface that `place` adds to went away: the icons go to the board.
+    static func endPlacing() {
+        if libraryTarget.place != nil { libraryTarget.place = nil }
     }
 
     static func showExport(

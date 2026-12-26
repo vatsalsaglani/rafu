@@ -134,9 +134,12 @@ final class MountedFieldBoard {
 
     /// For a view that has the keyboard. The application gives a key only to
     /// the key window, and this one never is.
-    func pressInWindow(_ characters: String, code: UInt16) {
+    func pressInWindow(
+        _ characters: String, code: UInt16, _ flags: NSEvent.ModifierFlags = []
+    ) {
         let isArrow = (123...126).contains(code)
-        window.sendEvent(key(characters, code, isArrow ? [.function, .numericPad] : []))
+        window.sendEvent(
+            key(characters, code, flags.union(isArrow ? [.function, .numericPad] : [])))
         window.contentView?.layoutSubtreeIfNeeded()
     }
 

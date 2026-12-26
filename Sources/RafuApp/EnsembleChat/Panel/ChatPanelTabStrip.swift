@@ -37,20 +37,23 @@ struct ChatPanelTabStrip: View {
     let label: (ChatPanelItem) -> ChatPanelTabLabel
     var isFocused: FocusState<Bool>.Binding
     let choose: (ChatPanelItem) -> Void
-    let add: (CanvasAddKind) -> Void
+    let add: (ChatPanelAddChoice) -> Void
     /// Return on the focused strip gives the keyboard to the open card.
     let enterContent: () -> Void
+    @State private var isAdding = false
 
     var body: some View {
         HStack(spacing: 2) {
             tabs
-            addMenu
-            iconButton(
-                selection.isFullSize ? "Side Panel Size" : "Full Size",
-                symbol: selection.isFullSize
-                    ? "arrow.down.right.and.arrow.up.left"
-                    : "arrow.up.left.and.arrow.down.right"
-            ) { selection.isFullSize.toggle() }
+            addButton
+            if !isFrame {
+                iconButton(
+                    selection.isFullSize ? "Side Panel Size" : "Full Size",
+                    symbol: selection.isFullSize
+                        ? "arrow.down.right.and.arrow.up.left"
+                        : "arrow.up.left.and.arrow.down.right"
+                ) { selection.isFullSize.toggle() }
+            }
             iconButton("Close Side Panel", symbol: "xmark") {
                 selection.isFullSize = false
                 selection.item = nil
@@ -171,21 +174,23 @@ struct ChatPanelTabStrip: View {
         return .handled
     }
 
-    private var addMenu: some View {
-        Menu {
-            ForEach(ChatPanelAddWatch.kinds) { kind in
-                Button(kind.title, systemImage: kind.symbol) { add(kind) }
+    /// The bar of a frame has the two sizes.
+    private var isFrame: Bool {
+        if case .frame = item { return true }
+        return false
+    }
+
+    /// On a full board the list says why it adds nothing.
+    private var addButton: some View {
+        iconButton("Add a Card", symbol: "plus") { isAdding = true }
+            .popover(isPresented: $isAdding, arrowEdge: .bottom) {
+                ChatPanelAddList(
+                    isFull: board.cards.count >= CanvasLimits.cards,
+                    choose: { choice in
+                        isAdding = false
+                        add(choice)
+                    }, dismiss: { isAdding = false })
             }
-        } label: {
-            Image(systemName: "plus")
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(RafuIconButtonStyle(size: 26, iconSize: 12))
-        .fixedSize()
-        .disabled(board.cards.count >= CanvasLimits.cards)
-        .help("Add a Card")
-        .accessibilityLabel("Add a card")
     }
 
     private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void)

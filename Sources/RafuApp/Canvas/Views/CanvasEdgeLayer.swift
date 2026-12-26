@@ -50,9 +50,9 @@ enum CanvasEdgeScene {
         let live = board.liveGeometry.rects
         var rects: [CanvasCardID: CGRect] = [:]
         var titles: [CanvasCardID: String] = [:]
-        // Frames sit behind their members: no edge bends around one, and no
-        // label has to keep clear of one.
-        var frames: Set<CanvasCardID> = []
+        // No edge bends around a frame or a stroke, and no label has to keep
+        // clear of one.
+        var background: Set<CanvasCardID> = []
         var obstacles: [CGRect] = []
         for stored in board.cards {
             var card = stored
@@ -60,14 +60,14 @@ enum CanvasEdgeScene {
             let rect = CanvasConnectionDrag.screenRect(of: card, viewport: viewport)
             rects[card.id] = rect
             titles[card.id] = card.title
-            if card.content.hasDerivedSize {
-                frames.insert(card.id)
-            } else {
+            if card.content.isEdgeObstacle {
                 obstacles.append(rect)
+            } else {
+                background.insert(card.id)
             }
         }
         let inputs = connections.map { CanvasEdgeInput(id: $0.id, from: $0.from, to: $0.to) }
-        let routes = CanvasEdgeGeometry.routes(for: inputs, rects: rects, background: frames)
+        let routes = CanvasEdgeGeometry.routes(for: inputs, rects: rects, background: background)
         let byID = Dictionary(
             connections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let states = bridge.linkStates(in: board)

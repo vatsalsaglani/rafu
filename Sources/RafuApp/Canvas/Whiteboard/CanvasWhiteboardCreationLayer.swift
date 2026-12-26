@@ -17,6 +17,14 @@ struct CanvasWhiteboardCreationLayer: View {
     let tool: CanvasWhiteboardTool
     let viewportProject: (CGPoint) -> CGPoint
     let unproject: (CGPoint) -> CGPoint
+    /// The scale of a second surface with its own viewport (the side panel of
+    /// the chat). Nil on the board.
+    var surfaceScale: Double?
+    /// Puts a new item somewhere other than on the board, and selects it
+    /// there. The board then selects nothing and opens no editor.
+    var place: ((CanvasCard) -> Void)?
+
+    private var scale: Double { surfaceScale ?? board.viewport.scale }
 
     /// Board-space samples of the gesture in progress (bounded).
     @State private var samples: [CGPoint] = []
@@ -34,7 +42,9 @@ struct CanvasWhiteboardCreationLayer: View {
                     .contentShape(.rect)
                     .gesture(drag)
                     .pointerStyle(pointer)
-                    .accessibilityLabel("\(tool.kind.title) tool. Drag on the board to draw.")
+                    .accessibilityLabel(
+                        "\(tool.kind.title) tool. Drag on the \(place == nil ? "board" : "frame") to draw."
+                    )
                 preview
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -67,7 +77,7 @@ struct CanvasWhiteboardCreationLayer: View {
                     samples.count < CanvasWhiteboardGeometry.maximumRawPoints
                 else { return }
                 // Keep samples at least ~1 screen point apart.
-                let spacing = 1 / max(0.1, board.viewport.scale)
+                let spacing = 1 / max(0.1, scale)
                 if hypot(Double(point.x - last.x), Double(point.y - last.y)) >= spacing {
                     samples.append(point)
                 }
@@ -102,12 +112,15 @@ struct CanvasWhiteboardCreationLayer: View {
 
     // MARK: Commit
 
+    private func add(_ card: CanvasCard) {
+        if let place { place(card) } else { CanvasWhiteboardEdit.place(card, on: board) }
+    }
+
     private func commitShape(from start: CGPoint, to end: CGPoint) {
         let square = NSEvent.modifierFlags.contains(.shift)
         let rect = CanvasWhiteboardGeometry.shapeRect(from: start, to: end, square: square)
         let shape = tool.shapeStyle
-        CanvasWhiteboardEdit.place(
-            CanvasCard(title: shape.kind.title, rect: rect, content: .shape(shape)), on: board)
+        add(CanvasCard(title: shape.kind.title, rect: rect, content: .shape(shape)))
         tool.didCreate()
     }
 
@@ -117,9 +130,7 @@ struct CanvasWhiteboardCreationLayer: View {
             let made = CanvasWhiteboardGeometry.strokeCard(
                 kind: kind, samples: samples, style: tool.strokeStyle(kind))
         else { return }
-        CanvasWhiteboardEdit.place(
-            CanvasCard(title: kind.title, rect: made.rect, content: .stroke(made.stroke)),
-            on: board)
+        add(CanvasCard(title: kind.title, rect: made.rect, content: .stroke(made.stroke)))
         tool.didCreate()
     }
 
@@ -135,10 +146,10 @@ struct CanvasWhiteboardCreationLayer: View {
             x: Double(point.x) - 210, y: Double(point.y) - 150, width: 420, height: 300)
         let card = CanvasCard(
             title: "Diagram", rect: rect, content: .mermaid(source: Self.mermaidTemplate))
-        CanvasWhiteboardEdit.place(card, on: board)
+        add(card)
         tool.didCreate()
         // Open the source editor right away for the new diagram.
-        CanvasWhiteboardEditing.shared.request(card.id)
+        if place == nil { CanvasWhiteboardEditing.shared.request(card.id) }
     }
 
     private func commitText(_ text: String, at point: CGPoint) {
@@ -150,18 +161,17 @@ struct CanvasWhiteboardCreationLayer: View {
         let rect = CanvasWhiteboardGeometry.clamped(
             x: Double(point.x), y: Double(point.y) - 8, width: size.0, height: size.1)
         let value = CanvasText(text: text, size: tool.textSize, ink: tool.ink)
-        CanvasWhiteboardEdit.place(
+        add(
             CanvasCard(
                 title: CanvasWhiteboardEdit.title(from: text, fallback: "Text"), rect: rect,
-                content: .text(value)),
-            on: board)
+                content: .text(value)))
     }
 
     // MARK: Preview
 
     @ViewBuilder private var preview: some View {
         let ink = tool.ink.color(in: theme.palette)
-        let width = CGFloat(tool.weight.points * board.viewport.scale)
+        let width = CGFloat(tool.weight.points * scale)
         let style = StrokeStyle(
             lineWidth: width, lineCap: .round, lineJoin: .round,
             dash: tool.dashed ? [width * 3, width * 2.5] : [])
@@ -169,7 +179,6 @@ struct CanvasWhiteboardCreationLayer: View {
             let rect = CanvasWhiteboardGeometry.shapeRect(
                 from: samples[0], to: samples[1], square: NSEvent.modifierFlags.contains(.shift))
             let origin = viewportProject(CGPoint(x: rect.x, y: rect.y))
-            let scale = board.viewport.scale
             CanvasShapeOutline(kind: kind)
                 .fill(tool.fill.color(ink: ink))
                 .overlay { CanvasShapeOutline(kind: kind).strokeBorder(ink, style: style) }
@@ -187,7 +196,6 @@ struct CanvasWhiteboardCreationLayer: View {
 
     private func textEditor(at point: CGPoint) -> some View {
         let origin = viewportProject(point)
-        let scale = board.viewport.scale
         let fontSize = CGFloat(tool.textSize.points * scale)
         return CanvasWhiteboardTextEditor(
             initialText: "", fontSize: fontSize,

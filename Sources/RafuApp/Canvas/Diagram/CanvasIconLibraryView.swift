@@ -7,6 +7,15 @@ import UniformTypeIdentifiers
 final class CanvasIconLibraryTarget {
     weak var board: CanvasBoardState?
     weak var session: WorkspaceSession?
+    /// Nil adds to the board.
+    var place: CanvasIconLibraryPlace?
+}
+
+/// What takes an icon in the place of the board: a frame in the side panel of
+/// the chat.
+struct CanvasIconLibraryPlace {
+    let title: String
+    let add: (CanvasServiceIcon) -> Void
 }
 
 /// The Icon Library grid (UX Round C): five 72 pt tiles with 32 pt icons and
@@ -116,7 +125,7 @@ struct CanvasIconLibraryView: View {
     private var subtitle: String {
         if let notice = library.notice { return notice }
         guard let board = target.board else { return "Open an Ensemble to add icons." }
-        return "Click an icon to add it to “\(board.title)”."
+        return "Click an icon to add it to “\(target.place?.title ?? board.title)”."
     }
 
     private var searchKey: String {
@@ -171,6 +180,10 @@ struct CanvasIconLibraryView: View {
     }
 
     private func add(_ match: CanvasServiceIconMatch) {
+        if let place = target.place {
+            place.add(match.icon)
+            return
+        }
         guard let board = target.board, let session = target.session else { return }
         session.performCanvasEdit(board) { try board.addServiceIcon(match.icon) }
     }

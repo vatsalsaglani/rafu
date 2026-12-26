@@ -7,6 +7,7 @@ import Foundation
 final class EnsembleChatViewState {
     let panel = ChatPanelSelection()
     let screen = ChatScreenModel()
+    let frames = ChatFrameSurfaceStates()
     /// The card that the board must bring into view when it shows.
     var pendingReveal: CanvasCardID?
 

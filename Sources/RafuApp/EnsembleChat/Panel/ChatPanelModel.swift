@@ -39,8 +39,8 @@ nonisolated enum ChatPanelFace: Equatable, Sendable {
     case generatedView(CanvasGeneratedView)
     case terminal
     case links
-    /// Shown on the board only: a frame until the panel can draw one, and the
-    /// loose board items (shapes, strokes, text, icons).
+    case frame
+    /// Shown on the board only: the loose items (shapes, strokes, text, icons).
     case boardOnly
     /// The card is no longer on the board.
     case missing
@@ -56,7 +56,8 @@ nonisolated enum ChatPanelFace: Equatable, Sendable {
         case .mermaid: return .mermaid
         case .generatedView(let view): return .generatedView(view)
         case .terminal: return .terminal
-        case .frame, .shape, .stroke, .text, .serviceIcon: return .boardOnly
+        case .frame: return .frame
+        case .shape, .stroke, .text, .serviceIcon: return .boardOnly
         }
     }
 }

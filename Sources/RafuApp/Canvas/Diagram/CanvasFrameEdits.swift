@@ -19,7 +19,7 @@ nonisolated enum CanvasFrameEditError: Error, LocalizedError, Equatable, Sendabl
 /// Edits of a frame from the side panel of the chat and from an agent. Each
 /// one is one undo step, and none of them selects a card on the board.
 extension CanvasBoardState {
-    static let emptyFrameSize = CGSize(width: 640, height: 400)
+    nonisolated static let emptyFrameSize = CGSize(width: 640, height: 400)
 
     /// Adds a frame with no members, centred on `center` (board points) and
     /// behind the other cards. It keeps its size until it has a member.
