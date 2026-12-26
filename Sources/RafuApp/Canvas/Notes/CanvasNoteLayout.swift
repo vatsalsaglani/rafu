@@ -93,7 +93,7 @@ nonisolated struct CanvasNoteLayout: Equatable, Sendable {
     }
 
     func mono(_ share: CGFloat = 0.9) -> NSFont {
-        .monospacedSystemFont(ofSize: body * share, weight: .regular)
+        .rafuMonospaced(ofSize: body * share, weight: .regular)
     }
 
     /// The space that a line of `font` needs more to be `height` times its size.

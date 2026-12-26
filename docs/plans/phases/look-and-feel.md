@@ -165,8 +165,8 @@ when they run without the others (56 tests). By the triage table in
 [`AGENTS.md`](../../../AGENTS.md) that is scheduler starvation under load, not a failure and not a passing
 run either. One of them, "Memory and first draw stay in the limits, and the sample goes at close", ended
 with SIGABRT in its exit-test process; the cause is not known. **The open parallel run is done:
-it passes on `main` with Round 2 (1,777 and 6,130 tests). The SIGABRT is still open**: it is intermittent, so one
-passing run does not close it.
+it passes on `main` with Round 2 (1,777 and 6,130 tests). The SIGABRT is explained and corrected on 2026-12-27**
+(a nil font from AppKit; see [the reference note](../../references/monospaced-system-font-nil.md)).
 
 ### Hand checks for the user at the end of Round 1
 

@@ -63,7 +63,7 @@ struct CanvasNoteEmptyView: View {
                 inline: inline,
                 look: CanvasNoteTextLook(
                     font: font, boldFont: font, italicFont: font,
-                    codeFont: .monospacedSystemFont(ofSize: 11 * typeScale, weight: .semibold),
+                    codeFont: .rafuMonospaced(ofSize: 11 * typeScale, weight: .semibold),
                     lineHeight: 1.45, color: theme.palette.textSecondary),
                 nodeIcons: [:], codeLine: theme.palette.borderStrong)
         }

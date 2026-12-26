@@ -246,7 +246,7 @@ nonisolated struct RafuTheme: Decodable, Sendable {
         {
             return font
         }
-        return .monospacedSystemFont(ofSize: size, weight: weight)
+        return .rafuMonospaced(ofSize: size, weight: weight)
     }
 
     /// Status colours for a theme that does not set them.

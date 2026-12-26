@@ -77,7 +77,7 @@ struct CanvasWhiteboardTextEditor: NSViewRepresentable {
     private func configure(_ textView: NSTextView, coordinator: Coordinator) {
         let font =
             monospaced
-            ? NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+            ? NSFont.rafuMonospaced(ofSize: fontSize, weight: .regular)
             : NSFont.systemFont(ofSize: fontSize)
         if textView.font != font { textView.font = font }
         if textView.textColor != textColor { textView.textColor = textColor }
