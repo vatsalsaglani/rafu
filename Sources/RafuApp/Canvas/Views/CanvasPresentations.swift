@@ -54,13 +54,15 @@ struct CanvasPresentations: ViewModifier {
         var actions: [RafuConfirmPopup.Action] = [
             .init("Remove from Ensemble") {
                 session.pendingCanvasRemoval = nil
+                board.restoreSelectionForRemoval()
                 session.removeCanvasCards(id)
             }
         ]
-        if board.selection.count == 1, hasTerminal(board) {
+        if board.removalCards.count == 1, hasTerminal(board) {
             actions.append(
                 .init("Close Terminal and Remove Card", isDestructive: true) {
                     session.pendingCanvasRemoval = nil
+                    board.restoreSelectionForRemoval()
                     session.closeCanvasTerminalCard(id)
                 })
         }
@@ -69,7 +71,7 @@ struct CanvasPresentations: ViewModifier {
 
     private func hasTerminal(_ board: CanvasBoardState) -> Bool {
         board.cards.contains { card in
-            guard board.selection.contains(card.id) else { return false }
+            guard board.removalCards.contains(card.id) else { return false }
             // A closed terminal leaves its card. There is nothing to close then.
             if case .terminal(let groupID) = card.content {
                 return session.terminal.terminalGroup(groupID) != nil

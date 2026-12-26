@@ -711,6 +711,25 @@ final class CanvasBoardState: Identifiable {
         if marqueeConnectionIDs != links { marqueeConnectionIDs = links }
     }
 
+    /// Keeps what a "Remove from Ensemble?" question is about.
+    func holdSelectionForRemoval() {
+        removalSelection = (selection, marqueeConnectionIDs)
+    }
+
+    /// The cards of the open question that still exist.
+    var removalCards: Set<CanvasCardID> {
+        (removalSelection?.cards ?? selection).intersection(cards.map(\.id))
+    }
+
+    /// The answer acts on the items of the question. An agent can change the
+    /// selection while the question is open.
+    func restoreSelectionForRemoval() {
+        guard let held = removalSelection else { return }
+        let cards = removalCards
+        removalSelection = nil
+        selectByMarquee(cards: cards, links: held.links)
+    }
+
     func clearMarqueeConnections() {
         if !marqueeConnectionIDs.isEmpty { marqueeConnectionIDs = [] }
     }
@@ -889,6 +908,8 @@ final class CanvasBoardState: Identifiable {
     /// only by `selectByMarquee`; every other selection change clears it, so
     /// no agent and no menu can put a link here for Delete to remove.
     fileprivate(set) var marqueeConnectionIDs: Set<UUID> = []
+    /// See `holdSelectionForRemoval`.
+    private var removalSelection: (cards: Set<CanvasCardID>, links: Set<UUID>)?
     /// The edge under the pointer; drawn emphasized, still below every card.
     var hoveredConnectionID: UUID?
     /// The edge whose label popover is open, and whether it was just created.

@@ -262,6 +262,7 @@ extension WorkspaceSession {
 
     func requestCanvasCardRemoval(_ id: CanvasID) {
         guard let board = canvas.boards[id], board.hasSelectedItems else { return }
+        board.holdSelectionForRemoval()
         pendingCanvasRemoval = id
     }
 

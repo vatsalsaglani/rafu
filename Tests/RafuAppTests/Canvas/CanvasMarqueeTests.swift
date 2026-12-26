@@ -139,6 +139,23 @@ struct CanvasMarqueeTests {
         #expect(await session.canvas.flushAll())
     }
 
+    @Test("The answer removes the items of the question, not what an agent selected since")
+    func answerActsOnTheQuestion() async throws {
+        let (session, board, scratch) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let cards = try fill(board)
+        let link = try #require(board.connections.last)
+        board.selectByMarquee(cards: [cards[0].id], links: [link.id])
+        session.requestCanvasCardRemoval(board.id)
+        board.select([cards[1].id])
+        #expect(board.removalCards == [cards[0].id])
+        board.restoreSelectionForRemoval()
+        #expect(board.selection == [cards[0].id] && board.selectedLinkIDs == [link.id])
+        session.removeCanvasCards(board.id)
+        #expect(board.cards.map(\.id) == [cards[1].id, cards[2].id])
+        #expect(await session.canvas.flushAll())
+    }
+
     @Test("A selection an agent makes drops the user's links, so Delete never removes them")
     func agentSelectionDropsLinks() async throws {
         let (session, board, scratch) = try await fixture()
