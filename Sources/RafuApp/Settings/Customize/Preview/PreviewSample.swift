@@ -57,6 +57,7 @@ final class PreviewSample {
             // Not `installCanvasResources`: it also cleans the stored agent profiles.
             session.canvasResources[board.id] = CanvasBoardResources(board: board, session: session)
         }
+        session.canvasResources[noteBoard.id]?.present(owner: presentationID)
         session.canvas.showSample(board)
 
         // A store reads its values only when it is made.

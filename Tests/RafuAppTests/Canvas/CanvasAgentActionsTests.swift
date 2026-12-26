@@ -13,7 +13,7 @@ private final class CanvasAgentScratchFolder: Sendable {
 }
 
 @MainActor
-private struct CanvasAgentFixture {
+struct CanvasAgentFixture {
     let session: WorkspaceSession
     let board: CanvasBoardState
     let cards: [CanvasCard]

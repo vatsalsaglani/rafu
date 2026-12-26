@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The small card, on a board that is zoomed out. 25% to 50%: the title, two
@@ -14,6 +15,8 @@ struct CanvasNoteSummaryFace: View {
     let scale: Double
     let cardWidth: Double
     let titleOnly: Bool
+    /// The first picture of the note, a band over the text.
+    var picture: NSImage?
 
     static func screenPoints(_ points: Double, floor: Double, cardWidth: Double, scale: Double)
         -> Double
@@ -31,6 +34,23 @@ struct CanvasNoteSummaryFace: View {
     var body: some View {
         let titleSize = size(titleOnly ? 12 : 14, floor: 11)
         let bodySize = size(11, floor: 9)
+        VStack(spacing: 0) {
+            if let picture, !titleOnly {
+                Color.clear
+                    .frame(height: size(58, floor: 24))
+                    .overlay {
+                        Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
+                    }
+                    .clipped()
+                    .accessibilityHidden(true)
+            }
+            words(titleSize, bodySize)
+        }
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .clipped()
+    }
+
+    private func words(_ titleSize: CGFloat, _ bodySize: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: bodySize * 0.3) {
             Text(title)
                 .font(.rafu(titleSize, weight: .semibold, design: .serif))

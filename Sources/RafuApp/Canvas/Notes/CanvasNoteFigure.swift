@@ -158,8 +158,10 @@ struct CanvasNoteFigure: View {
                 "", text: $caption,
                 prompt: Text("Caption")
                     .foregroundStyle(
-                        isHovering || isWriting ? theme.palette.textMuted : .clear)
+                        isHovering || isWriting ? theme.palette.textMuted : .clear),
+                axis: .vertical
             )
+            .lineLimit(1...3)
             .textFieldStyle(.plain).labelsHidden()
             .font(font).foregroundStyle(theme.palette.textSecondary)
             .focused($isWriting)

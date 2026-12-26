@@ -275,7 +275,14 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     /// The pictures of the text, for both modes.
     let pictures = CanvasNotePictureImages()
     /// What agents changed, and what waits for the user.
-    private(set) lazy var agentChanges = CanvasNoteAgentChanges(buffer: self)
+    var agentChanges: CanvasNoteAgentChanges {
+        if let madeChanges { return madeChanges }
+        let made = CanvasNoteAgentChanges(buffer: self)
+        madeChanges = made
+        return made
+    }
+    /// `deinit` must not make it.
+    private var madeChanges: CanvasNoteAgentChanges?
     /// Where Read mode drew its rows, for a drop.
     let rowFrames = CanvasNoteRowFrames()
     /// The drawing of Edit mode. It never changes the text.
@@ -290,6 +297,7 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     private let undoOwner = UndoManager()
     var edited: (() -> Void)?
     private(set) var revision: UInt64 = 0
+    private var revisionBeforeUndo: UInt64?
     private var style: CanvasNoteEditStyle?
     private var pendingEdit: NSRange?
     private var fenceSignature: [Int] = []
@@ -335,6 +343,7 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         textView.tools = tools
         pictures.changed = { [weak self] in self?.live?.drawPicturesAgain() }
         rememberPictures()
+        watchUndo()
         model.buffer = self
         model.refreshSummary()
     }
@@ -366,11 +375,38 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
+        textChanged(isUndo: undoOwner.isUndoing)
+    }
+
+    /// `NSTextView` with TextKit 2 does not tell its delegate about Undo and
+    /// Redo, so the undo manager does.
+    private func watchUndo() {
+        let center = NotificationCenter.default
+        for name in [Notification.Name.NSUndoManagerWillUndoChange, .NSUndoManagerWillRedoChange] {
+            center.addObserver(
+                self, selector: #selector(undoStarts), name: name, object: undoOwner)
+        }
+        for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+            center.addObserver(self, selector: #selector(undoEnds), name: name, object: undoOwner)
+        }
+    }
+
+    @objc private func undoStarts() { revisionBeforeUndo = revision }
+
+    @objc private func undoEnds(_ notification: Notification) {
+        guard revisionBeforeUndo == revision else { return }
+        let length = (textView.string as NSString).length
+        pendingEdit = NSRange(location: 0, length: length)
+        if textView.string.contains(CanvasNotePictureFiles.folder) { hasNewPicture = true }
+        textChanged(isUndo: notification.name == .NSUndoManagerDidUndoChange)
+    }
+
+    private func textChanged(isUndo: Bool) {
         revision &+= 1
         restyleAfterEdit()
         live?.textDidChange()
         if hasNewPicture { rememberPictures() }
-        agentChanges.textChanged(isUndo: undoOwner.isUndoing)
+        madeChanges?.textChanged(isUndo: isUndo)
         model.refreshIsEmpty()
         model.scheduleSummaryRefresh()
         tools.textChanged()
@@ -456,11 +492,21 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
             actionName: actionName)
     }
 
-    /// Runs `body` as an Undo step of its own, also when the user typed in the
-    /// same turn of the run loop.
+    /// Waits until the Undo step of the last key ends. AppKit ends it with the
+    /// turn of the run loop, and aborts when another caller ends it.
+    func undoStepEnds() async {
+        for _ in 0..<100 where undoOwner.groupingLevel > 0 {
+            await withCheckedContinuation { turn in
+                RunLoop.main.perform(inModes: [.common]) { turn.resume() }
+            }
+        }
+    }
+
+    /// Runs `body` as an Undo step of its own. After a key in the same turn of
+    /// the run loop (see `undoStepEnds`) it joins the step of that key.
     func asOneStep(_ body: () -> Bool) -> Bool {
         textView.breakUndoCoalescing()
-        while undoOwner.groupingLevel > 0 { undoOwner.endUndoGrouping() }
+        guard undoOwner.groupingLevel == 0 else { return body() }
         undoOwner.groupsByEvent = false
         undoOwner.beginUndoGrouping()
         defer {
@@ -814,10 +860,11 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
 
     isolated deinit {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        NotificationCenter.default.removeObserver(self)
         textView.delegate = nil
         undoOwner.removeAllActions()
         for wait in compositionWaits { wait.resume() }
-        agentChanges.closeAll()
+        madeChanges?.closeAll()
         closed?(id, textView.string)
     }
 }

@@ -567,6 +567,26 @@ struct CustomizeLivePreviewTests {
         #expect(Self.share(before, try await Self.stillPicture(rig, note), over: 80) <= 0.003)
     }
 
+    @Test(
+        "The cover of a note and live Markdown show in the picture, and go away again",
+        arguments: [AppearanceOption.notesCovers, .notesLiveMarkdown])
+    func noteOptions(_ option: AppearanceOption) async throws {
+        var note = PreviewInput(
+            theme: RafuThemeCatalog.indigo, scene: .note, zoom: .actualSize,
+            target: .option(option))
+        note.look.values.motion = .calm
+        var changed = note
+        if option == .notesCovers {
+            changed.look.values.notesCovers = false
+        } else {
+            changed.look.values.notesLiveMarkdown = true
+        }
+        let rig = PreviewRig(note)
+        let before = try await Self.stillPicture(rig, note)
+        #expect(Self.share(before, try await Self.stillPicture(rig, changed), over: 16) > 0.003)
+        #expect(Self.share(before, try await Self.stillPicture(rig, note), over: 80) <= 0.003)
+    }
+
     /// The picture when two in a row are equal: the camera is still. The input
     /// needs calm motion: with full motion the ring rests, and only then fades.
     private static func stillPicture(_ rig: PreviewRig, _ input: PreviewInput) async throws

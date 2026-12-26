@@ -171,8 +171,7 @@ struct CanvasNoteHeader: View {
     private var document: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
-                if look.icon == nil { CanvasNoteAddButtons(look: look, actions: actions) }
-                if look.cover == nil { CanvasNoteAddButtons(look: look, actions: actions) }
+                CanvasNoteAddButtons(look: look, actions: actions)
             }
             .frame(height: CanvasNoteHeaderLook.toolsHeight)
             .opacity(isHovering ? 1 : 0)
@@ -180,7 +179,7 @@ struct CanvasNoteHeader: View {
             .padding(.leading, -4)
             if let icon = look.icon {
                 Button(action: actions.chooseIconAtPointer) {
-                    Text(icon).font(.system(size: 24)).fixedSize()
+                    Text(icon).font(Font(NSFont.systemFont(ofSize: 24))).fixedSize()
                         .frame(height: 24).padding(3)
                         .background(
                             isOnIcon ? theme.palette.hover : .clear, in: .rect(cornerRadius: 8)
@@ -333,11 +332,11 @@ struct CanvasNoteIconPicker: View {
         {
             ForEach(Self.icons, id: \.self) { icon in
                 CanvasNoteIconCell(name: "Icon \(icon)", action: { pick(icon) }) {
-                    Text(icon).font(.system(size: 16))
+                    Text(icon).font(.rafu(16))
                 }
             }
             CanvasNoteIconCell(name: "No icon", action: { pick(nil) }) {
-                Text("✕").font(.system(size: 13)).foregroundStyle(theme.palette.textSecondary)
+                Text("✕").font(.rafu(13)).foregroundStyle(theme.palette.textSecondary)
             }
         }
         .padding(5)

@@ -179,11 +179,23 @@ private struct CanvasNoteSurface: View {
             CanvasNoteSummaryFace(
                 title: model.derivedTitle ?? card.title, excerpt: model.excerpt,
                 progress: model.progressText, scale: scale, cardWidth: card.rect.width,
-                titleOnly: face == .titleOnly
+                titleOnly: face == .titleOnly,
+                picture: firstPicture.flatMap { buffer.pictures.image(for: $0) }
             )
+            .task(id: firstPicture) {
+                if let firstPicture {
+                    _ = buffer.pictures.image(for: firstPicture, isNeeded: true)
+                }
+            }
             .contentShape(.rect)
             .onTapGesture { if !Self.isSelectionClick { board.selection = [card.id] } }
         }
+    }
+
+    private var firstPicture: CanvasNotePicture? {
+        rows?.lazy.compactMap {
+            if case .picture(let picture) = $0.face, !picture.path.isEmpty { picture } else { nil }
+        }.first
     }
 
     /// The change of an agent, the tools of a note with no header, and the

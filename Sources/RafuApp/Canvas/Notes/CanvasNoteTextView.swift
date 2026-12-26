@@ -170,9 +170,7 @@ final class CanvasNoteTextView: NSTextView {
         guard !hasMarkedText(), isEditable, let addPictures,
             let pictures = CanvasNotePasteboard.pictures(.general)
         else {
-            isPasting = true
             super.paste(sender)
-            isPasting = false
             return
         }
         addPictures(pictures)
@@ -194,8 +192,6 @@ final class CanvasNoteTextView: NSTextView {
     }
 
     // MARK: Accessibility
-
-    private(set) var isPasting = false
 
     /// Live Markdown gives a silent sign for each hidden character. A client
     /// that writes the text back gets the source in place of those signs, so
@@ -222,6 +218,26 @@ final class CanvasNoteTextView: NSTextView {
     override func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
         super.setAccessibilitySelectedText(
             restored(accessibilitySelectedText, in: selectedRange()) as? String)
+    }
+
+    /// The way of a client that uses the older calls. Without this it writes
+    /// past the two setters above.
+    @available(macOS, deprecated: 10.10)
+    nonisolated override func accessibilitySetValue(
+        _ value: Any?, forAttribute attribute: NSAccessibility.Attribute
+    ) {
+        let isAll = attribute == .value
+        guard isAll || attribute == .selectedText, Thread.isMainThread,
+            let text = value as? String ?? (value as? NSAttributedString)?.string
+        else {
+            super.accessibilitySetValue(value, forAttribute: attribute)
+            return
+        }
+        let source = MainActor.assumeIsolated {
+            let all = NSRange(location: 0, length: (string as NSString).length)
+            return live?.restored(text, in: isAll ? all : selectedRange()) ?? text
+        }
+        super.accessibilitySetValue(source, forAttribute: attribute)
     }
 
     override func accessibilityString(for range: NSRange) -> String? {

@@ -64,7 +64,7 @@ nonisolated final class CanvasNoteLiveFragment: NSTextLayoutFragment {
                 let label = NSAttributedString(
                     string: language,
                     attributes: [
-                        .font: NSFont.monospacedSystemFont(
+                        .font: NSFont.rafuMonospaced(
                             ofSize: style.layout.body * 0.75, weight: .regular),
                         .foregroundColor: style.muted,
                     ])
@@ -148,10 +148,11 @@ nonisolated final class CanvasNoteLiveFragment: NSTextLayoutFragment {
         let words = NSAttributedString(
             string: caption,
             attributes: [
-                .font: NSFont.systemFont(ofSize: style.layout.body * 0.84),
+                .font: CanvasNoteDecoration.captionFont(style.layout.body),
                 .foregroundColor: style.secondary,
             ])
-        let below = caption.isEmpty ? 0 : ceil(style.layout.body * 0.84 * 1.5) + 4
+        let below = CanvasNoteDecoration.captionHeight(
+            caption, width: size.width, body: style.layout.body)
         let frame = CGRect(
             x: area.minX, y: area.maxY - gap - below - size.height, width: size.width,
             height: size.height)

@@ -619,11 +619,14 @@ enum CanvasAgentActions {
         else {
             throw CanvasAgentToolError.missingArgument("text")
         }
+        let open = caller.session.canvasResources[board.id]?.note(for: card)
+        // The text is read after this wait.
+        await open?.undoStepEnds()
         let existing = try noteText(card, board: board)
         let edit = try CanvasAgentNoteEditor.edit(
             existing, mode: mode, text: text, heading: call.heading,
             limit: CanvasLimits.noteBytes)
-        if let buffer = caller.session.canvasResources[board.id]?.note(for: card) {
+        if let buffer = open {
             guard !buffer.textView.hasMarkedText() else { return .init(error: noteBusyMessage) }
             let agent = CanvasNoteAgent(
                 name: CanvasAgentNoticeText.vendor(provider: caller.provider),
@@ -655,6 +658,8 @@ enum CanvasAgentActions {
         "The user is typing in this note. Nothing changed. Call note_write again in a few seconds."
     static let noteKeptMessage =
         "The user kept their own text. The note has changed since you read it: call note_read before you write again."
+    static let noteDroppedMessage =
+        "This change was not applied: a newer change of the same agent came, or the note closed. Call note_read before you write again."
     static let notePendingMessage =
         "The user is editing this note and decides in Rafu. Call action_status with this request_id later."
     static let noteWaitingLimitMessage =
@@ -679,13 +684,17 @@ enum CanvasAgentActions {
         let controllerID = caller.controllerID
         let boardID = caller.board.id
         let (answers, answered) = AsyncStream.makeStream(of: Void.self)
-        let proposal = CanvasNoteAgentChanges.Proposal(agent: agent, text: text) { isApplied in
+        let proposal = CanvasNoteAgentChanges.Proposal(agent: agent, text: text) { answer in
             center.record(
                 boardID, agent: caller.agentName, action: CanvasAgentTool.noteWrite.actionTitle,
-                outcome: isApplied ? "Applied by the user" : "The user kept their text")
+                outcome: answer == .applied
+                    ? "Applied by the user"
+                    : (answer == .kept ? "The user kept their text" : "Not applied"))
             center.endNoteQuestion(
                 id,
-                isApplied ? noteWritten(card, bytes: bytes) : .init(error: noteKeptMessage),
+                answer == .applied
+                    ? noteWritten(card, bytes: bytes)
+                    : .init(error: answer == .kept ? noteKeptMessage : noteDroppedMessage),
                 controllerID: controllerID)
             answered.finish()
         }

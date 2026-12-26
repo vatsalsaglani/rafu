@@ -28,6 +28,19 @@ nonisolated enum CanvasNoteDecoration: Equatable {
     /// The space at the bottom of the line that a picture or a frame needs.
     static let pictureGap: CGFloat = 6
     static let frameHeight: CGFloat = 46
+
+    static func captionFont(_ body: CGFloat) -> NSFont { .systemFont(ofSize: body * 0.84) }
+
+    /// The space below a picture for its caption, three lines at most.
+    static func captionHeight(_ caption: String, width: CGFloat, body: CGFloat) -> CGFloat {
+        guard !caption.isEmpty else { return 0 }
+        let font = captionFont(body)
+        let line = ceil(NSAttributedString(string: "x", attributes: [.font: font]).size().height)
+        let words = NSAttributedString(string: caption, attributes: [.font: font]).boundingRect(
+            with: NSSize(width: max(20, width - 4), height: 0),
+            options: [.usesLineFragmentOrigin])
+        return min(3 * line, ceil(words.height)) + 4 + ceil(body * 0.2)
+    }
 }
 
 /// One drawn source line. Holds what was hidden when it was made.
@@ -711,7 +724,9 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
         plan.decorationWhenOpen = plan.decoration
         if hidesSigns { plan.hiddenHeight = 1 }
         plan.space =
-            size.height + 2 * gap + (caption.isEmpty ? 0 : ceil(style.baseSize * 0.84 * 1.5) + 4)
+            size.height + 2 * gap
+            + CanvasNoteDecoration.captionHeight(
+                caption, width: size.width, body: style.baseSize)
     }
 
     /// The card shows each picture in the full width, not higher than 92.
@@ -788,7 +803,8 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
             switch element.decoration {
             case .picture(_, let size, let caption):
                 guard case .picture(let picture) = element.kind else { return }
-                let below = caption.isEmpty ? 0 : ceil(self.style.baseSize * 0.84 * 1.5) + 4
+                let below = CanvasNoteDecoration.captionHeight(
+                    caption, width: size.width, body: self.style.baseSize)
                 result.append(
                     Widget(
                         kind: .picture(picture), offset: offset,
