@@ -1,7 +1,7 @@
 # Look and feel: prototypes (2026-12-26)
 
 Clickable HTML prototypes for the next visual round. Open a file in a browser; it needs no server and no network. They
-are drawings, not a specification: text, model names and data are examples. The user likes all four ("I love all of
+are drawings, not a specification: text, model names and data are examples. The user likes the first four ("I love all of
 them") and asked for a Customize page where a user can turn options on and see the result. The final set of options is
 not decided yet.
 
@@ -11,6 +11,7 @@ not decided yet.
 | [`sidebar.html`](sidebar.html) | The icon strip as a centred pill; it opens as a floating card, grows, or docks; peek and pinned | Floating card |
 | [`notes.html`](notes.html) | Notes with a slash menu, format bar, images, and agent edits | Live Markdown, in two steps (styled Markdown first) |
 | [`board.html`](board.html) | Terminal cards, links, message field, focus with glow, spotlight or mascot, empty states | State edge, glow with mascot, pocket |
+| [`terminals.html`](terminals.html) | Sleeker terminal cards; out of focus as a gradient slab, a bent screen, or real frost | Gradient slab |
 
 Screenshots of each option are in [`screenshots/`](screenshots/), named by prototype and number.
 
