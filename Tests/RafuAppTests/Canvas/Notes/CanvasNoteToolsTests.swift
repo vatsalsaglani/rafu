@@ -353,6 +353,25 @@ struct CanvasNoteToolsTests {
             #expect(
                 ratio(NSColor(palette.onAccent), NSColor(palette.accent)) >= 3,
                 "\(choice) check")
+            #expect(
+                ratio(
+                    NSColor(palette.onAccent), NSColor(CanvasNoteColors(palette: palette).button))
+                    >= 4.5, "\(choice) Apply")
+            // The words of an agent change: the banner, the chip and the diff.
+            let colors = CanvasNoteColors(palette: palette)
+            for (share, ground) in [
+                (0.09, mixed(NSColor(palette.violet), base, 0.09)),
+                (0.12, mixed(NSColor(palette.violet), base, CanvasNoteColors.agentShare)),
+                (0, NSColor(palette.elevatedBackground)),
+            ] {
+                for (name, color) in [
+                    ("text", palette.textPrimary), ("word", colors.agentWord(palette.accent)),
+                    ("new", colors.agentWord(palette.success)),
+                    ("old", colors.agentWord(palette.error)),
+                ] {
+                    #expect(ratio(NSColor(color), ground) >= 4.5, "\(choice) \(name) \(share)")
+                }
+            }
         }
     }
 

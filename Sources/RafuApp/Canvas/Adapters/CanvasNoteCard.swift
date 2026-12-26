@@ -39,6 +39,11 @@ private struct CanvasNoteSurface: View {
     @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuTextSizes) private var sizes
     @Environment(\.canvasNoteFormatBar) private var showsBarOnSelection
+    @Environment(\.canvasNoteCovers) private var hasCovers
+    @Environment(\.canvasNoteLiveMarkdown) private var isLive
+    @Environment(\.canvasNoteSamplePicture) private var samplePicture
+    @Environment(\.canvasNoteSampleEditing) private var showsSampleEditing
+    @Environment(\.rafuMotionLevel) private var motion
     let card: CanvasCard
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -51,6 +56,8 @@ private struct CanvasNoteSurface: View {
     @State private var rows: [CanvasNoteRow]?
     @State private var nodeIcons: [UUID: ConductorCLIID] = [:]
     @State private var isHovering = false
+    /// The icon at the start of the title.
+    @State private var icon: String?
     @FocusState private var readFocused: Bool
 
     private var model: CanvasNoteModel { buffer.model }
@@ -60,7 +67,75 @@ private struct CanvasNoteSurface: View {
         CanvasNoteLayout(showsInlineChrome ? .panel : .card, reading: sizes.reading)
     }
 
+    /// Edit mode, or the picture of it on the Customize page.
+    private var showsEditor: Bool { model.isEditing || showsSampleEditing }
+
+    private var header: CanvasNoteHeaderLook {
+        guard hasCovers else { return .none }
+        return CanvasNoteHeaderLook(
+            cover: CanvasNoteCover(card: card), icon: showsInlineChrome ? icon : nil,
+            isCard: !showsInlineChrome)
+    }
+
+    private var headerActions: CanvasNoteHeaderActions {
+        CanvasNoteHeaderActions(
+            setCover: setCover,
+            chooseIcon: {
+                buffer.tools.theme = theme
+                buffer.tools.showIcons(
+                    anchor: $0, over: buffer.rowFrames.anchor?.window ?? buffer.textView.window,
+                    title: card.title)
+            })
+    }
+
     var body: some View {
+        VStack(spacing: 0) {
+            if let proposal = buffer.agentChanges.waiting.first,
+                let diff = buffer.agentChanges.diff
+            {
+                CanvasNoteAgentBanner(
+                    proposal: proposal, diff: diff, changes: buffer.agentChanges
+                )
+            }
+            note.overlay(alignment: .topTrailing) { corner }
+        }
+        .onHover { isHovering = $0 }
+        .overlay {
+            if showsInlineChrome, isActive {
+                Rectangle().strokeBorder(theme.palette.focusRing, lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+        }
+        .focusedSceneValue(\.canvasNoteEditing, model.isEditing ? model : nil)
+        .modifier(
+            CanvasNotePictureDrop(
+                isOn: showsInlineChrome && samplePicture == nil, card: card.id, board: board,
+                session: session, buffer: buffer)
+        )
+        .onAppear {
+            bind()
+            refreshRows()
+            if isActive, !model.isEditing { readFocused = true }
+        }
+        .onChange(of: model.readRevision) { _, _ in refreshRows() }
+        .onChange(of: model.titleIcon) { _, new in icon = new }
+        .onChange(of: hasCovers) { refreshRows() }
+        .onChange(of: motion, initial: true) { buffer.agentChanges.motion = motion }
+        .onChange(of: isActive) { _, active in
+            if !active, model.isEditing { model.endEditing() }
+            if active, !model.isEditing { readFocused = true }
+        }
+        .onDisappear {
+            buffer.tools.closeAll()
+            buffer.tools.closeIcons()
+            buffer.pictures.releaseAll()
+        }
+        .onChange(of: scale) { _, newScale in
+            if model.isEditing, !CanvasNoteZoom.canEdit(atScale: newScale) { model.endEditing() }
+        }
+    }
+
+    private var note: some View {
         VStack(spacing: 0) {
             if model.isEditing, showsInlineChrome, !showsBarOnSelection {
                 CanvasNoteFormatBar(
@@ -68,15 +143,17 @@ private struct CanvasNoteSurface: View {
                 Divider()
             }
             ZStack {
-                if model.isEditing {
+                if showsEditor {
                     CanvasNoteEditor(
                         card: card, board: board, session: session,
                         presentationID: presentationID,
-                        isCurrentPresentation: isCurrentPresentation, layout: layout
+                        isCurrentPresentation: isCurrentPresentation, layout: layout,
+                        header: header, headerActions: headerActions
                     )
                     .overlay(alignment: .top) {
                         if model.isEmpty {
                             CanvasNoteEmptyView(layout: layout, start: start)
+                                .padding(.top, header.space)
                         }
                     }
                     .transition(.opacity)
@@ -87,31 +164,6 @@ private struct CanvasNoteSurface: View {
                 }
             }
             .animation(reduceMotion ? nil : RafuMotion.noteModeSwap, value: model.mode)
-        }
-        .overlay(alignment: .topTrailing) {
-            if showsInlineChrome { modeButton }
-        }
-        .onHover { isHovering = $0 }
-        .overlay {
-            if showsInlineChrome, isActive {
-                Rectangle().strokeBorder(theme.palette.focusRing, lineWidth: 1.5)
-                    .allowsHitTesting(false)
-            }
-        }
-        .focusedSceneValue(\.canvasNoteEditing, model.isEditing ? model : nil)
-        .onAppear {
-            bind()
-            refreshRows()
-            if isActive, !model.isEditing { readFocused = true }
-        }
-        .onChange(of: model.readRevision) { _, _ in refreshRows() }
-        .onChange(of: isActive) { _, active in
-            if !active, model.isEditing { model.endEditing() }
-            if active, !model.isEditing { readFocused = true }
-        }
-        .onDisappear { buffer.tools.closeAll() }
-        .onChange(of: scale) { _, newScale in
-            if model.isEditing, !CanvasNoteZoom.canEdit(atScale: newScale) { model.endEditing() }
         }
     }
 
@@ -131,11 +183,58 @@ private struct CanvasNoteSurface: View {
             CanvasNoteSummaryFace(
                 title: model.derivedTitle ?? card.title, excerpt: model.excerpt,
                 progress: model.progressText, scale: scale, cardWidth: card.rect.width,
-                titleOnly: face == .titleOnly
+                titleOnly: face == .titleOnly,
+                picture: firstPicture.flatMap { buffer.pictures.image(for: $0) }
             )
+            .task(id: firstPicture) {
+                if let firstPicture {
+                    _ = buffer.pictures.image(for: firstPicture, isNeeded: true)
+                }
+            }
             .contentShape(.rect)
             .onTapGesture { if !Self.isSelectionClick { board.selection = [card.id] } }
         }
+    }
+
+    private var firstPicture: CanvasNotePicture? {
+        rows?.lazy.compactMap {
+            if case .picture(let picture) = $0.face, !picture.path.isEmpty { picture } else { nil }
+        }.first
+    }
+
+    /// The change of an agent, the tools of a note with no header, and the
+    /// pencil.
+    @ViewBuilder private var corner: some View {
+        let mark = buffer.agentChanges.mark
+        VStack(alignment: .trailing, spacing: 4) {
+            HStack(spacing: 2) {
+                if let mark {
+                    CanvasNoteAgentChip(
+                        mark: mark, changes: buffer.agentChanges, isCard: !showsInlineChrome
+                    )
+                    .transition(
+                        motion == .full
+                            ? .opacity.combined(with: .offset(y: -3)) : .opacity)
+                } else if showsInlineChrome, hasCovers, header.space == 0, isHovering || isActive {
+                    CanvasNoteAddButtons(look: header, actions: headerActions)
+                        .opacity(isHovering ? 1 : 0)
+                }
+                if showsInlineChrome { modeButton }
+            }
+            if let mark, buffer.agentChanges.showsMarkDiff {
+                CanvasNoteDiffView(diff: mark.diff)
+                    .padding(8)
+                    .background(theme.palette.elevatedBackground, in: .rect(cornerRadius: 9))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 9)
+                            .strokeBorder(theme.palette.borderSubtle, lineWidth: 1)
+                    }
+                    .frame(maxWidth: 420)
+                    .padding(.leading, 10).padding(.trailing, 4)
+            }
+        }
+        .padding(.top, 6).padding(.trailing, 6)
+        .animation(motion.once(.easeOut(duration: 0.18)), value: mark?.id)
     }
 
     /// The pencil, and the check mark that ends Edit mode.
@@ -150,7 +249,6 @@ private struct CanvasNoteSurface: View {
         }
         .opacity(isHovering || isActive ? 1 : 0)
         .animation(reduceMotion ? nil : RafuMotion.hoverIn, value: isHovering)
-        .padding(6)
     }
 
     private func readView(_ rows: [CanvasNoteRow], collapsesCode: Bool) -> some View {
@@ -166,7 +264,11 @@ private struct CanvasNoteSurface: View {
                 move: { block, place in
                     if buffer.tools.move(block, to: place) { model.invalidateReadView() }
                 }, showMenu: showBlockMenu, openLink: openLink, copyMarkdown: copyMarkdown,
-                start: start),
+                start: start, changePicture: changePicture, choosePicture: choosePicture,
+                header: headerActions),
+            header: header, hasCovers: hasCovers, images: buffer.pictures,
+            frames: buffer.rowFrames, fresh: buffer.agentChanges.freshLines,
+            isFading: buffer.agentChanges.isFading,
             siblings: { block in
                 let outline = CanvasNoteOutline(buffer.markdown)
                 return outline.blocks.indices.contains(block) ? outline.siblings(of: block) : []
@@ -244,6 +346,41 @@ private struct CanvasNoteSurface: View {
             block, anchor: CGRect(origin: NSEvent.mouseLocation, size: .zero))
     }
 
+    private func changePicture(_ block: Int, _ change: CanvasNotePictureEdits.Change) {
+        if !isActive { board.focus(card.id) }
+        let outline = CanvasNoteOutline(buffer.markdown)
+        if buffer.apply(
+            CanvasNotePictureEdits.change(
+                change, of: block, in: buffer.markdown, outline: outline),
+            actionName: change == .remove ? "Remove Image" : "Change Image")
+        {
+            model.invalidateReadView()
+        }
+    }
+
+    private func choosePicture(_ block: Int) {
+        let blocks = CanvasNoteOutline(buffer.markdown).blocks
+        guard blocks.indices.contains(block) else { return }
+        // The picture replaces the frame that has the caret.
+        buffer.textView.setSelectedRange(
+            NSRange(location: blocks[block].range.location, length: 0))
+        buffer.tools.choosePicture()
+    }
+
+    /// One Undo step of the board: the cover is not in the Markdown.
+    private func setCover(_ cover: CanvasNoteCover?) {
+        do {
+            try board.edit { document in
+                guard let index = document.cards.firstIndex(where: { $0.id == card.id }) else {
+                    return
+                }
+                document.cards[index].noteCover = cover?.rawValue
+            }
+        } catch {
+            board.showNotice(error.localizedDescription)
+        }
+    }
+
     private func start(_ kind: CanvasNoteBlockKind) {
         guard model.beginEditing() else { return }
         buffer.start(kind)
@@ -276,7 +413,15 @@ private struct CanvasNoteSurface: View {
     private func refreshRows() {
         rows = CanvasNoteRow.rows(
             in: buffer.markdown, layout: layout,
-            baseURL: CanvasNoteLink.baseURL(for: session.rootURL))
+            // The sample picture stands for a file of any workspace.
+            baseURL: CanvasNoteLink.baseURL(
+                for: session.rootURL
+                    ?? (samplePicture == nil
+                        ? nil : URL(filePath: "/", directoryHint: .isDirectory))),
+            showsIcon: hasCovers && showsInlineChrome)
+        buffer.pictures.count =
+            rows?.count { if case .picture = $0.face { true } else { false } } ?? 1
+        icon = model.titleIcon
         nodeIcons = session.canvasNoteNodeIcons(board: board)
     }
 
@@ -284,6 +429,24 @@ private struct CanvasNoteSurface: View {
     private func bind() {
         let id = card.id
         buffer.tools.theme = theme
+        buffer.pictures.use(
+            root: session.rootURL, pool: session.canvasImages, sample: samplePicture)
+        let boardID = board.id
+        let target = CanvasNotePictureTarget(card: id)
+        buffer.tools.choosePicture = { [weak session] in
+            session?.chooseNotePicture(for: target, on: boardID)
+        }
+        buffer.textView.addPictures = { [weak session] content in
+            guard let session else { return }
+            Task {
+                switch content {
+                case .files(let urls):
+                    await session.addNotePictures(files: urls, to: target, on: boardID)
+                case .data(let data):
+                    await session.addNotePictures([data], to: target, on: boardID)
+                }
+            }
+        }
         buffer.tools.targets = { [weak session, weak board] in
             guard let session, let board else { return [] }
             return session.canvasNoteTargets(board: board, excluding: id)

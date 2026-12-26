@@ -173,6 +173,48 @@ nonisolated enum CanvasNoteSyntax {
         return runs
     }
 
+    /// The signs of one bold, italic, code, struck or highlighted part, or of
+    /// one link, in a line. `whole` holds the signs and the text between them.
+    struct InlineSigns: Equatable, Sendable {
+        let signs: [NSRange]
+        let whole: NSRange
+    }
+
+    static func inlineSigns(in line: String) -> [InlineSigns] {
+        let text = Array(line.utf16)
+        let runs = inlineRuns(text, from: 0, to: text.count)
+        var result: [InlineSigns] = []
+        for (index, run) in runs.enumerated() {
+            switch run.style {
+            case .strong, .emphasis, .code, .strikethrough, .highlight:
+                guard index > 0, runs[index - 1].style == .marker,
+                    let close = runs[(index + 1)...].first(where: {
+                        $0.style == .marker && $0.range.location == NSMaxRange(run.range)
+                    })?.range
+                else { continue }
+                let open = runs[index - 1].range
+                result.append(
+                    InlineSigns(
+                        signs: [open, close],
+                        whole: NSRange(
+                            location: open.location, length: NSMaxRange(close) - open.location)))
+            case .link:
+                // `![…](…)` in a line of text stays as source.
+                guard index + 1 < runs.count, runs[index + 1].style == .marker,
+                    run.range.location == 0 || text[run.range.location - 1] != 33
+                else { continue }
+                result.append(
+                    InlineSigns(
+                        signs: [
+                            NSRange(location: run.range.location, length: 1),
+                            runs[index + 1].range,
+                        ], whole: run.range))
+            default: continue
+            }
+        }
+        return result
+    }
+
     private static func inlineRuns(_ text: [UInt16], from start: Int, to end: Int) -> [Run] {
         var runs: [Run] = []
         var index = start

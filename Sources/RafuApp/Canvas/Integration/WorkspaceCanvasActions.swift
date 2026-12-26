@@ -336,6 +336,10 @@ extension WorkspaceSession {
     ) async {
         canvas.boards[id]?.clearDropPreview()
         guard let root = rootURL, let board = canvas.boards[id], !urls.isEmpty else { return }
+        if let note = canvasNote(at: location, on: board, for: urls) {
+            await dropNotePictures(urls, on: note, board: board)
+            return
+        }
         guard urls.count <= CanvasLimits.cards - board.cards.count else {
             board.showNotice(CanvasError.capacity.localizedDescription)
             return
@@ -396,6 +400,10 @@ extension WorkspaceSession {
     /// Copies the request's external images into the workspace, then adds
     /// the whole batch in drop order as one undoable edit.
     private func importCanvasAssets(_ request: CanvasAssetImportRequest) async {
+        guard request.note == nil else {
+            await importNotePictures(request)
+            return
+        }
         guard let root = rootURL, let board = canvas.boards[request.boardID] else { return }
         let id = request.boardID
         guard request.plan.items.count <= CanvasLimits.cards - board.cards.count else {

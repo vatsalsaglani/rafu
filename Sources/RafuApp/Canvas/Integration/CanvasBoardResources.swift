@@ -71,6 +71,13 @@ final class CanvasBoardResources {
         let note = CanvasNoteBuffer(snapshot: snapshot)
         note.edited = { [weak board] in board?.markNoteEdited() }
         board?.noteSnapshots[card.id] = { [weak note] in try note?.snapshot() ?? snapshot }
+        note.closed = { [weak board, weak session] note, text in
+            // A note of a board that was not saved keeps its pictures.
+            guard let board, !board.isDirty else { return }
+            CanvasNotePictureFiles.shared.noteClosed(
+                note, text: board.cards.contains { $0.id == card.id } ? text : nil
+            ) { await session?.canvasNoteTexts() }
+        }
         notes[card.id] = note
         return note
     }

@@ -94,6 +94,8 @@ nonisolated extension CustomizeRow {
 
     var showsModelPicker: Bool { previewPart == .modelPicker }
     var showsEmptyBoard: Bool { previewPart == .emptyBoard }
+    /// Live Markdown is a look of Edit mode.
+    var showsNoteEditing: Bool { self == .option(.notesLiveMarkdown) }
 }
 
 /// The rows that a click on the preview goes to.

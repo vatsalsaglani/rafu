@@ -14,6 +14,7 @@ nonisolated struct CanvasNoteRow: Equatable, Identifiable, Sendable {
         case code
         case table
         case rule
+        case picture(CanvasNotePicture)
     }
 
     /// The first source line. It is stable while the text above stays.
@@ -32,8 +33,13 @@ nonisolated struct CanvasNoteRow: Equatable, Identifiable, Sendable {
     /// The space above, in points.
     let gap: CGFloat
 
-    static func rows(in source: String, layout: CanvasNoteLayout, baseURL: URL?) -> [CanvasNoteRow]
-    {
+    /// The number of source lines.
+    let lineCount: Int
+
+    /// `showsIcon`: the header shows the icon, so the title does not.
+    static func rows(
+        in source: String, layout: CanvasNoteLayout, baseURL: URL?, showsIcon: Bool = false
+    ) -> [CanvasNoteRow] {
         let outline = CanvasNoteOutline(source)
         let text = source as NSString
         let tasks = CanvasNoteMarkdown.tasks(in: source)
@@ -54,7 +60,20 @@ nonisolated struct CanvasNoteRow: Equatable, Identifiable, Sendable {
             case .heading(let level):
                 face = .heading(level, isTitle: index == 0 && level == 1)
                 markdown = headingText(content())
-            case .paragraph: face = .paragraph
+                if showsIcon, face == .heading(1, isTitle: true),
+                    let icon = CanvasNoteTitleIcon.find(in: "# " + markdown)
+                {
+                    markdown = (("# " + markdown) as NSString).substring(
+                        from: icon.range.length)
+                }
+            case .paragraph:
+                face = .paragraph
+                if let picture = CanvasNotePicture(line: markdown), !picture.isVector,
+                    picture.path.isEmpty
+                        || picture.file(baseURL: baseURL, root: baseURL) != nil
+                {
+                    (face, isInline) = (.picture(picture), false)
+                }
             case .bullet, .ordered, .task:
                 markdown = dedented(content(), by: block.contentStart - block.range.location)
                 isInline = !markdown.contains("\n") || isOneParagraph(markdown)
@@ -100,7 +119,8 @@ nonisolated struct CanvasNoteRow: Equatable, Identifiable, Sendable {
                     block: index, startLine: block.startLine, face: face, depth: block.depth,
                     inline: isInline ? CanvasNoteInline(markdown, baseURL: baseURL) : nil,
                     markdown: markdown, firstTaskIndex: inside.first?.index ?? 0,
-                    taskCount: inside.count, gap: gap))
+                    taskCount: inside.count, gap: gap,
+                    lineCount: block.endLine - block.startLine))
         }
         return rows
     }

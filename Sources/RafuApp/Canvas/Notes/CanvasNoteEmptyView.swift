@@ -15,7 +15,8 @@ struct CanvasNoteEmptyView: View {
 
     private static let tiles: [(String, CanvasNoteIcon, CanvasNoteBlockKind)] = [
         ("To-do list", .task, .task), ("Heading", .text, .heading2),
-        ("Bulleted list", .bullets, .bullets), ("Diagram", .diagram, .diagram),
+        ("Bulleted list", .bullets, .bullets), ("Image", .image, .image),
+        ("Diagram", .diagram, .diagram),
     ]
 
     var body: some View {
@@ -54,7 +55,7 @@ struct CanvasNoteEmptyView: View {
     }
 
     private static let hintText = CanvasNoteInline(
-        "Type to start, or press `/` for blocks.", baseURL: nil)
+        "Type to start, or press `/` for blocks. Paste or drop an image.", baseURL: nil)
 
     @ViewBuilder private var hint: some View {
         if let inline = Self.hintText {

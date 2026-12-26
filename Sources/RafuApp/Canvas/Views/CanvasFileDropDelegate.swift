@@ -532,6 +532,13 @@ enum CanvasFileDrop {
         boardID: CanvasID, session: WorkspaceSession
     ) -> CanvasDropPreview? {
         guard let board = session.canvas.boards[boardID] else { return nil }
+        if session.rootURL != nil, case .files(let urls, _) = content,
+            let note = session.canvasNote(at: location, on: board, for: urls)
+        {
+            return CanvasDropPreview(
+                label: "Add to this note", tone: .accept, shape: .card(note.rect.cgRect),
+                glyph: "photo", name: urls.first?.lastPathComponent)
+        }
         let context = previewContext(for: content, boardID: boardID, session: session)
         return CanvasDropAction.resolve(
             content: content, at: location, surface: surface, viewport: board.viewport,

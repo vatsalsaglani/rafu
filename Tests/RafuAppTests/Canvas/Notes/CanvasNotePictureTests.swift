@@ -19,7 +19,7 @@ struct CanvasNotePictureTests {
         uuidString: "00000000-0000-0000-0000-000000004C1E")!
     private static let icons: [UUID: ConductorCLIID] = [claude: .claudeCode, codex: .codex]
 
-    static let flow = """
+    nonisolated static let flow = """
         # Board flow
 
         How a message goes from [@Claude](rafu://node/\(claude)) to [@Codex](rafu://node/\(codex)) \
@@ -41,7 +41,7 @@ struct CanvasNotePictureTests {
 
         > Every change an agent makes is visible and can be undone.
         """
-    static let blocks = """
+    nonisolated static let blocks = """
         ---
 
         | Agent  | Task  | State |
@@ -226,6 +226,12 @@ struct CanvasNotePictureTests {
     }
 
     private func save(_ view: some View, _ size: CGSize?, _ part: String, _ theme: RafuTheme)
+        async throws
+    {
+        try await Self.save(view, size, part, theme)
+    }
+
+    static func save(_ view: some View, _ size: CGSize?, _ part: String, _ theme: RafuTheme)
         async throws
     {
         let folder = URL(filePath: try #require(Self.folder))

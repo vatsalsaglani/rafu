@@ -15,6 +15,10 @@ struct CanvasNoteReadActions {
     var openLink: (URL) -> Void
     var copyMarkdown: () -> Void
     var start: (CanvasNoteBlockKind) -> Void
+    var changePicture: (_ block: Int, CanvasNotePictureEdits.Change) -> Void = { _, _ in }
+    /// Opens the panel that chooses a picture for the empty frame `block`.
+    var choosePicture: (_ block: Int) -> Void = { _ in }
+    var header = CanvasNoteHeaderActions()
 }
 
 let canvasNoteViewportSpace = "canvasNoteViewport"
@@ -34,10 +38,17 @@ struct CanvasNoteReadView: View {
     let anchor: CanvasNoteModel.ExitAnchor?
     let consumeAnchor: () -> Void
     let actions: CanvasNoteReadActions
+    var header = CanvasNoteHeaderLook.none
+    /// Covers and icons are on, so the menu has them.
+    var hasCovers = false
+    var images = CanvasNotePictureImages()
+    var frames = CanvasNoteRowFrames()
+    /// Lines that an agent wrote now, and whether their colour goes away.
+    var fresh = IndexSet()
+    var isFading = false
     /// The rows that can change places, for each row: `CanvasNoteOutline`.
     let siblings: (Int) -> [Int]
     @State private var inView = RafuRowsInView<Int>()
-    @State private var frames = CanvasNoteRowFrames()
     @State private var drag: Drag?
 
     fileprivate struct Drag: Equatable {
@@ -49,12 +60,19 @@ struct CanvasNoteReadView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                if rows.isEmpty {
-                    CanvasNoteEmptyView(layout: layout, start: actions.start)
-                        .contentShape(.rect)
-                        .onTapGesture(count: 2) { actions.edit(nil, nil) }
-                } else {
-                    list
+                VStack(spacing: 0) {
+                    if header.space > 0 {
+                        CanvasNoteHeader(look: header, layout: layout, actions: actions.header)
+                            .frame(height: header.space, alignment: .top)
+                            .zIndex(1)
+                    }
+                    if rows.isEmpty {
+                        CanvasNoteEmptyView(layout: layout, start: actions.start)
+                            .contentShape(.rect)
+                            .onTapGesture(count: 2) { actions.edit(nil, nil) }
+                    } else {
+                        list
+                    }
                 }
             }
             .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) {
@@ -79,6 +97,16 @@ struct CanvasNoteReadView: View {
         .contextMenu {
             Button("Edit Note") { actions.edit(nil, nil) }
             Button("Copy Note as Markdown", action: actions.copyMarkdown)
+            if hasCovers {
+                Divider()
+                Button(header.cover == nil ? "Add a Cover" : "Change the Cover") {
+                    actions.header.setCover(header.cover?.next ?? .thread)
+                }
+                if header.cover != nil {
+                    Button("Remove the Cover") { actions.header.setCover(nil) }
+                }
+                Button("Choose an Icon…", action: actions.header.chooseIconAtPointer)
+            }
         }
     }
 
@@ -88,7 +116,7 @@ struct CanvasNoteReadView: View {
                 CanvasNoteRowView(
                     row: row, layout: layout, collapsesCode: collapsesCode, nodeIcons: nodeIcons,
                     baseURL: baseURL, imageRoot: imageRoot, isDragged: drag?.block == row.block,
-                    actions: actions
+                    images: images, actions: actions
                 )
                 .equatable()
                 .padding(.leading, layout.gutter)
@@ -98,6 +126,12 @@ struct CanvasNoteReadView: View {
                         height: max(20, layout.body * layout.lineHeight),
                         showMenu: { actions.showMenu(row.block) },
                         drag: { dragged(row.block, to: $0) }, drop: { drop(row.block) })
+                )
+                .modifier(
+                    CanvasNoteFreshRow(
+                        isFresh: fresh.intersects(
+                            integersIn: row.startLine..<(row.startLine + max(1, row.lineCount))),
+                        isFading: isFading)
                 )
                 .onGeometryChange(for: CGRect.self) {
                     $0.frame(in: .named(Self.listSpace))
@@ -114,7 +148,11 @@ struct CanvasNoteReadView: View {
             if let drag {
                 CanvasNoteDropLine().padding(.leading, layout.gutter).offset(y: drag.lineY - 1)
             }
+            if let y = frames.dropLine {
+                CanvasNoteDropLine().padding(.leading, layout.gutter).offset(y: y - 1)
+            }
         }
+        .background { CanvasNoteRowAnchor(frames: frames) }
         .coordinateSpace(.named(Self.listSpace))
         .padding(.leading, layout.leading - layout.gutter)
         .padding(.trailing, layout.trailing)
@@ -161,9 +199,27 @@ struct CanvasNoteReadView: View {
     }
 }
 
-/// Frames of the rows in view. Not observed: only a drag reads them.
+/// Frames of the rows in view. Not observed: only a drag and a drop read them.
+@Observable
 final class CanvasNoteRowFrames {
-    var rows: [Int: CGRect] = [:]
+    @ObservationIgnored var rows: [Int: CGRect] = [:]
+    /// Behind the rows, with the same edges.
+    @ObservationIgnored weak var anchor: NSView?
+    /// Where a picture lands.
+    var dropLine: CGFloat?
+}
+
+/// Gives a drop on the window its place between the rows.
+private struct CanvasNoteRowAnchor: NSViewRepresentable {
+    let frames: CanvasNoteRowFrames
+
+    final class Anchor: NSView {
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) { frames.anchor = view }
 }
 
 // MARK: - The block handle
@@ -271,6 +327,7 @@ private struct CanvasNoteRowView: View, Equatable {
     let baseURL: URL?
     let imageRoot: URL?
     let isDragged: Bool
+    let images: CanvasNotePictureImages
     let actions: CanvasNoteReadActions
 
     static func == (left: CanvasNoteRowView, right: CanvasNoteRowView) -> Bool {
@@ -332,6 +389,12 @@ private struct CanvasNoteRowView: View, Equatable {
                 )
                 .frame(height: 1).frame(height: 22)
                 .accessibilityLabel("Divider")
+        case .picture(let picture) where picture.path.isEmpty:
+            CanvasNoteEmptyFrame(layout: layout) { actions.choosePicture(row.block) }
+        case .picture(let picture):
+            CanvasNoteFigure(picture: picture, images: images, layout: layout) {
+                actions.changePicture(row.block, $0)
+            }
         }
     }
 

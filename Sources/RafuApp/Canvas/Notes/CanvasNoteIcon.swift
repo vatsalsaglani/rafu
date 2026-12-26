@@ -6,6 +6,7 @@ import SwiftUI
 nonisolated enum CanvasNoteIcon: String, CaseIterable, Sendable {
     case text, task, bullets, numbers, quote, note, tip, warning, code, rule, table, diagram
     case mention, link, up, down, duplicate, delete, card, frame, web, terminal
+    case image, small, medium, wide, cover, smile, close, eye, file
 
     fileprivate var paths: String {
         switch self {
@@ -43,6 +44,21 @@ nonisolated enum CanvasNoteIcon: String, CaseIterable, Sendable {
             #"<rect x="2.5" y="3" width="11" height="10" rx="2" stroke-dasharray="2.4 1.8"/>"#
         case .web:
             #"<circle cx="8" cy="8" r="5.6"/><path d="M2.4 8h11.2M8 2.4c2 2 2 9.2 0 11.2M8 2.4c-2 2-2 9.2 0 11.2"/>"#
+        case .image:
+            #"<rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="5.6" cy="6.4" r="1.1"/><path d="M2.4 11.6l3.4-3 2.4 2 2.1-1.8 3.2 2.8"/>"#
+        case .small:
+            #"<rect x="2" y="5" width="5" height="6" rx="1.2"/><path d="M10 8h4" opacity=".4"/>"#
+        case .medium:
+            #"<rect x="2" y="4.5" width="8" height="7" rx="1.2"/><path d="M12.5 8H14" opacity=".4"/>"#
+        case .wide: #"<rect x="2" y="4" width="12" height="8" rx="1.2"/>"#
+        case .cover:
+            #"<rect x="2" y="2.5" width="12" height="5" rx="1.6"/><path d="M3 10.5h10M3 13h6"/>"#
+        case .smile:
+            #"<circle cx="8" cy="8" r="5.6"/><path d="M5.8 9.4a2.7 2.7 0 0 0 4.4 0M6.2 6.6v.2M9.8 6.6v.2"/>"#
+        case .close: #"<path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/>"#
+        case .eye:
+            #"<path d="M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.8"/>"#
+        case .file: #"<path d="M4 2.5h4.8L12 5.7v7.8H4zM8.8 2.5v3.2H12"/>"#
         case .terminal:
             #"<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M4.8 6.2L6.6 8 4.8 9.8M8.4 10h2.8"/>"#
         }

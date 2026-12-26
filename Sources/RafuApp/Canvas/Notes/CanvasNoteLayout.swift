@@ -23,6 +23,9 @@ nonisolated struct CanvasNoteLayout: Equatable, Sendable {
 
     static let maximumWidth: CGFloat = 720
 
+    /// The card on the board. It has no room for the tools of the panel.
+    var isCard: Bool { gutter < 20 }
+
     init(_ place: Place, reading: AppearanceReadingTextSize = .standard) {
         switch place {
         case .panel:
@@ -137,10 +140,24 @@ struct CanvasNoteColors {
     /// Two light themes have an information colour that is weak as text.
     var link: Color { readable(palette.info, ratio: 4.5) }
 
+    /// The accent colour below the word of a button.
+    var button: Color {
+        Self.tone(palette.accent).readable(
+            on: Self.tone(palette.onAccent), text: Self.tone(palette.textPrimary), minimum: 4.5
+        ).color
+    }
+
+    /// A coloured word on the violet ground of an agent change.
+    func agentWord(_ color: Color) -> Color {
+        let ground = NSColor(palette.editorBackground).blended(
+            withFraction: Self.agentShare, of: NSColor(palette.violet))
+        return readable(color, ratio: 4.6, on: ground.map { Color(nsColor: $0) })
+    }
+
     /// The colour, or as little of the text colour in it as `ratio` needs.
-    private func readable(_ color: Color, ratio: Double) -> Color {
+    private func readable(_ color: Color, ratio: Double, on ground: Color? = nil) -> Color {
         Self.tone(color).readable(
-            on: Self.tone(palette.editorBackground), text: Self.tone(palette.textPrimary),
+            on: Self.tone(ground ?? palette.editorBackground), text: Self.tone(palette.textPrimary),
             minimum: ratio
         ).color
     }
@@ -159,6 +176,8 @@ struct CanvasNoteColors {
 
     static let calloutShare = 0.10
     static let highlightShare = 0.26
+    /// The strongest violet below the words of an agent change.
+    static let agentShare = 0.12
 }
 
 // MARK: - Options
@@ -166,6 +185,16 @@ struct CanvasNoteColors {
 extension EnvironmentValues {
     /// Whether the format bar shows over a selection. The window root sets it.
     @Entry var canvasNoteFormatBar = true
+    /// Covers and icons on notes.
+    @Entry var canvasNoteCovers = true
+    /// Live Markdown: Edit mode hides the signs away from the caret.
+    @Entry var canvasNoteLiveMarkdown = false
+    /// A drawn picture in place of each picture file. Only the live preview on
+    /// the Customize page sets it, because the preview reads no file.
+    @Entry var canvasNoteSamplePicture: NSImage?
+    /// The note looks as in Edit mode, with no keys. Only the live preview on
+    /// the Customize page sets it.
+    @Entry var canvasNoteSampleEditing = false
     /// Words that a note draws as selected, with the format bar over them. Only
     /// the live preview on the Customize page sets it.
     @Entry var canvasNoteSampleSelection: String?
@@ -178,7 +207,9 @@ extension View {
 
 private struct CanvasNoteOptionsScope: ViewModifier {
     func body(content: Content) -> some View {
-        content.environment(
-            \.canvasNoteFormatBar, AppearanceSettings.shared.effective.notesFormatBar)
+        let values = AppearanceSettings.shared.effective
+        content.environment(\.canvasNoteFormatBar, values.notesFormatBar)
+            .environment(\.canvasNoteCovers, values.notesCovers)
+            .environment(\.canvasNoteLiveMarkdown, values.notesLiveMarkdown)
     }
 }

@@ -30,7 +30,6 @@ nonisolated struct CanvasNoteMenuItem: Equatable, Sendable, Identifiable {
 
     var id: String { group + "/" + title + "/" + hint + "/" + words }
 
-    // Pictures are missing: they need the picture store of notes, step 2.
     static let slash: [CanvasNoteMenuItem] = [
         block("Basic", .text, "Text", .drawn(.text), "", "text plain paragraph"),
         block("Basic", .heading1, "Heading 1", .letters("H1"), "#", "h1 heading title"),
@@ -45,6 +44,7 @@ nonisolated struct CanvasNoteMenuItem: Equatable, Sendable, Identifiable {
         block("Lists", .task, "To-do list", .drawn(.task), "- [ ]", "todo task check list"),
         block("Lists", .bullets, "Bulleted list", .drawn(.bullets), "-", "bullets ul list"),
         block("Lists", .numbers, "Numbered list", .drawn(.numbers), "1.", "numbers ol list"),
+        block("Media", .image, "Image", .drawn(.image), "![]()", "image picture photo screenshot"),
         block("Media", .table, "Table", .drawn(.table), "| |", "table grid"),
         block(
             "Rafu", .diagram, "Diagram", .drawn(.diagram), "```mermaid",

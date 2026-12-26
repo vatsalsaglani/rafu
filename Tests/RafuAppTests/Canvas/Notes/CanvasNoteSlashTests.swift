@@ -30,20 +30,19 @@ struct CanvasNoteSlashTests {
         #expect(query("|/") == nil)
     }
 
-    @Test("Groups and order of the prototype; no entry for pictures")
+    @Test("Groups and order of the prototype")
     func order() {
         let items = CanvasNoteMenuItem.slash
         #expect(
             items.map(\.title) == [
                 "Text", "Heading 1", "Heading 2", "Heading 3", "Quote", "Callout", "Code",
-                "Divider", "To-do list", "Bulleted list", "Numbered list", "Table", "Diagram",
-                "Link to an agent or card",
+                "Divider", "To-do list", "Bulleted list", "Numbered list", "Image", "Table",
+                "Diagram", "Link to an agent or card",
             ])
         var groups: [String] = []
         for item in items where groups.last != item.group { groups.append(item.group) }
         #expect(groups == ["Basic", "Lists", "Media", "Rafu"])
-        #expect(CanvasNoteMenuItem.filtered("image").isEmpty)
-        #expect(CanvasNoteMenuItem.filtered("picture").isEmpty)
+        #expect(CanvasNoteMenuItem.filtered("picture").map(\.title) == ["Image"])
         #expect(Set(items.map(\.id)).count == items.count)
     }
 

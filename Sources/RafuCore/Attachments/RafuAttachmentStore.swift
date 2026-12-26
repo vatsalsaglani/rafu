@@ -102,6 +102,17 @@ public actor RafuAttachmentStore {
         _ = makeRoom(in: folder, for: nil, keeping: keeping)
     }
 
+    /// Removes these files, for a caller that knows that nothing uses them. A
+    /// path of another folder or with another form of name changes nothing.
+    public func remove(_ paths: Set<String>) throws(RafuAttachmentError) {
+        guard let folder = try openFolder(isCreating: false) else { return }
+        defer { close(folder) }
+        for url in paths.map({ URL(filePath: $0) }) where isInRoot(url) {
+            let name = url.lastPathComponent
+            if Self.isStoredName(name) { unlinkat(folder, name, 0) }
+        }
+    }
+
     // MARK: Limits
 
     private struct Stored {

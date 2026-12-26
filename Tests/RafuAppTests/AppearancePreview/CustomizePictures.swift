@@ -53,6 +53,9 @@ struct CustomizePictures {
             Shot(name: "ring-field", row: .option(.boardMessageField)),
             Shot(name: "ring-mascot", row: .option(.boardMascot)),
             Shot(name: "ring-cover", row: .option(.notesCovers), showsMore: true),
+            Shot(
+                name: "ring-live", row: .option(.notesLiveMarkdown), showsMore: true,
+                changes: [(.notesLiveMarkdown, .flag(true))]),
             Shot(name: "look-quiet", look: .quiet, scene: .ensemble),
             Shot(name: "look-rafu", look: .rafu, scene: .ensemble),
             Shot(name: "look-playful", look: .playful, scene: .ensemble),

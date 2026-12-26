@@ -110,6 +110,8 @@ final class CanvasAgentCenter {
     /// An agent CLI the caller typed into a terminal as a `command`. A hint for
     /// `ensemble_describe` only; it never allows `text` input.
     @ObservationIgnored private var launchedAgents: [CanvasCardID: String] = [:]
+    /// New texts for a note that wait for the user in the note itself.
+    @ObservationIgnored private var noteQuestions: [UUID: UUID] = [:]
     @ObservationIgnored let now: @MainActor () -> Date
 
     static let approvalWait: Duration = .seconds(12)
@@ -225,13 +227,25 @@ final class CanvasAgentCenter {
         if let result = results[id], result.controllerID == controllerID {
             return result.response
         }
-        if approvals.contains(where: { $0.id == id && $0.controllerID == controllerID }) {
+        let waitsInNote = noteQuestions[id] == controllerID
+        if waitsInNote
+            || approvals.contains(where: { $0.id == id && $0.controllerID == controllerID })
+        {
             var pending = CanvasAgentToolResult(
-                status: .pendingApproval, message: CanvasAgentActions.pendingMessage)
+                status: .pendingApproval,
+                message: waitsInNote
+                    ? CanvasAgentActions.notePendingMessage : CanvasAgentActions.pendingMessage)
             pending.requestID = id.uuidString
             return CanvasBridgeResponse(toolResult: pending)
         }
         return CanvasBridgeResponse(error: "No action matches that request_id.")
+    }
+
+    func beginNoteQuestion(_ id: UUID, controllerID: UUID) { noteQuestions[id] = controllerID }
+
+    func endNoteQuestion(_ id: UUID, _ response: CanvasBridgeResponse, controllerID: UUID) {
+        noteQuestions[id] = nil
+        store(response, for: id, controllerID: controllerID)
     }
 
     /// Questions expire after ten minutes; an expired question is a denial.
@@ -420,8 +434,11 @@ enum CanvasAgentActions {
                 outcome: response.error.map { "Failed: \($0)" } ?? response.toolResult?.message
                     ?? "Done")
             // Round B (B9): an 8 s agent badge on the card and an "· Undo" notice.
-            CanvasAgentProvenanceStore.shared.noteEdit(
-                call, response: response, caller: caller, before: before)
+            // Nothing is written while the user decides in the note.
+            if response.toolResult?.status != .pendingApproval {
+                CanvasAgentProvenanceStore.shared.noteEdit(
+                    call, response: response, caller: caller, before: before)
+            }
         }
         return response
     }
@@ -442,7 +459,7 @@ enum CanvasAgentActions {
         switch call.tool {
         case .ensembleDescribe: return .init(toolResult: describe(caller))
         case .noteRead: return try noteRead(call, board: board)
-        case .noteWrite: return try noteWrite(call, caller: caller)
+        case .noteWrite: return try await noteWrite(call, caller: caller)
         case .noteCreate:
             var create = call
             create.kind = "note"
@@ -592,8 +609,8 @@ enum CanvasAgentActions {
         return .init(toolResult: result.bounded(maximumBytes: resultBytes))
     }
 
-    private static func noteWrite(_ call: CanvasAgentToolCall, caller: CanvasAgentCaller) throws
-        -> CanvasBridgeResponse
+    private static func noteWrite(_ call: CanvasAgentToolCall, caller: CanvasAgentCaller)
+        async throws -> CanvasBridgeResponse
     {
         let board = caller.board
         let card = try findCard(call.nodeID, in: board)
@@ -602,17 +619,29 @@ enum CanvasAgentActions {
         else {
             throw CanvasAgentToolError.missingArgument("text")
         }
+        let open = caller.session.canvasResources[board.id]?.note(for: card)
+        // The text is read after this wait.
+        await open?.undoStepEnds()
         let existing = try noteText(card, board: board)
         let edit = try CanvasAgentNoteEditor.edit(
             existing, mode: mode, text: text, heading: call.heading,
             limit: CanvasLimits.noteBytes)
-        if let buffer = caller.session.canvasResources[board.id]?.note(for: card) {
+        if let buffer = open {
+            guard !buffer.textView.hasMarkedText() else { return .init(error: noteBusyMessage) }
+            let agent = CanvasNoteAgent(
+                name: CanvasAgentNoticeText.vendor(provider: caller.provider),
+                cli: caller.provider == CanvasAgentCaller.voiceProvider
+                    ? nil : caller.session.canvasNoteProgram(of: caller.card))
+            // An addition takes nothing away. A new text for the whole note
+            // waits for the user while the user writes in it.
+            if edit.length > 0, edit.result != existing, buffer.model.isEditing {
+                return await askInNote(
+                    edit.result, agent: agent, buffer: buffer, card: card, caller)
+            }
             // The note's own undo manager records the change, like typing.
-            guard
-                buffer.replace(
-                    NSRange(location: edit.location, length: edit.length), with: edit.replacement,
-                    actionName: "Agent Note Edit")
-            else { throw CanvasAgentToolError.noteTooLarge }
+            guard buffer.agentChanges.write(edit.result, by: agent) else {
+                throw CanvasAgentToolError.noteTooLarge
+            }
         } else {
             try board.edit { document in
                 guard let index = document.cards.firstIndex(where: { $0.id == card.id }) else {
@@ -622,8 +651,64 @@ enum CanvasAgentActions {
             }
         }
         board.select([card.id])
-        return ok(
-            "Note \"\(card.title)\" updated (\(edit.result.utf8.count) bytes).", node: card.id)
+        return noteWritten(card, bytes: edit.result.utf8.count)
+    }
+
+    static let noteBusyMessage =
+        "The user is typing in this note. Nothing changed. Call note_write again in a few seconds."
+    static let noteKeptMessage =
+        "The user kept their own text. The note has changed since you read it: call note_read before you write again."
+    static let noteDroppedMessage =
+        "This change was not applied: a newer change of the same agent came, or the note closed. Call note_read before you write again."
+    static let notePendingMessage =
+        "The user is editing this note and decides in Rafu. Call action_status with this request_id later."
+    static let noteWaitingLimitMessage =
+        "Too many changes wait for the user in this note. Nothing changed. Wait for the user."
+    /// With the wait for an approval it stays below the 20 s of the bridge.
+    static let noteWait: Duration = .seconds(5)
+
+    private static func noteWritten(_ card: CanvasCard, bytes: Int) -> CanvasBridgeResponse {
+        ok("Note \"\(card.title)\" updated (\(bytes) bytes).", node: card.id)
+    }
+
+    /// Shows the new text in the note, with Keep mine and Apply. The agent gets
+    /// the answer now, or a `request_id` for `action_status`, as for each other
+    /// action that waits for the user.
+    private static func askInNote(
+        _ text: String, agent: CanvasNoteAgent, buffer: CanvasNoteBuffer, card: CanvasCard,
+        _ caller: CanvasAgentCaller
+    ) async -> CanvasBridgeResponse {
+        let id = UUID()
+        let center = CanvasAgentCenter.shared
+        let bytes = text.utf8.count
+        let controllerID = caller.controllerID
+        let boardID = caller.board.id
+        let (answers, answered) = AsyncStream.makeStream(of: Void.self)
+        let proposal = CanvasNoteAgentChanges.Proposal(agent: agent, text: text) { answer in
+            center.record(
+                boardID, agent: caller.agentName, action: CanvasAgentTool.noteWrite.actionTitle,
+                outcome: answer == .applied
+                    ? "Applied by the user"
+                    : (answer == .kept ? "The user kept their text" : "Not applied"))
+            center.endNoteQuestion(
+                id,
+                answer == .applied
+                    ? noteWritten(card, bytes: bytes)
+                    : .init(error: answer == .kept ? noteKeptMessage : noteDroppedMessage),
+                controllerID: controllerID)
+            answered.finish()
+        }
+        guard buffer.agentChanges.hold(proposal) else {
+            return .init(error: noteWaitingLimitMessage)
+        }
+        center.beginNoteQuestion(id, controllerID: controllerID)
+        let limit = Task {
+            try? await Task.sleep(for: noteWait)
+            answered.finish()
+        }
+        for await _ in answers {}
+        limit.cancel()
+        return center.status(of: id, for: controllerID)
     }
 
     // MARK: Nodes

@@ -281,6 +281,9 @@ nonisolated struct CanvasCard: Codable, Equatable, Identifiable, Sendable {
     /// Who added a terminal node, and the agent it was added for. A record
     /// only: a saved board never starts a process. Absent in older files.
     var startedBy: CanvasTerminalOrigin?
+    /// The `CanvasNoteCover` of a note, by name. A name from a newer Rafu
+    /// shows no cover. Absent in older files, and in a note with no cover.
+    var noteCover: String?
 }
 
 nonisolated struct CanvasTerminalOrigin: Codable, Equatable, Sendable {

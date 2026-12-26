@@ -55,7 +55,11 @@ struct CustomizeLivePreviewTests {
 
     private static func walkInSandbox() async throws {
         _ = NSApplication.shared
-        let inputs = PreviewRig.inputs
+        // Edit mode of the note, with its drawn picture.
+        var live = PreviewInput(
+            theme: RafuThemeCatalog.indigo, scene: .note, target: .option(.notesLiveMarkdown))
+        live.look.values.notesLiveMarkdown = true
+        let inputs = PreviewRig.inputs + [live]
         let warm = PreviewRig()
         await warm.settle(5)
         let trace = ProcessInfo.processInfo.environment["RAFU_PREVIEW_TRACE"].map {
@@ -568,6 +572,26 @@ struct CustomizeLivePreviewTests {
         let rig = PreviewRig(note)
         let before = try await Self.stillPicture(rig, note)
         #expect(Self.share(before, try await Self.stillPicture(rig, off), over: 16) > 0.0003)
+        #expect(Self.share(before, try await Self.stillPicture(rig, note), over: 80) <= 0.003)
+    }
+
+    @Test(
+        "The cover of a note and live Markdown show in the picture, and go away again",
+        arguments: [AppearanceOption.notesCovers, .notesLiveMarkdown])
+    func noteOptions(_ option: AppearanceOption) async throws {
+        var note = PreviewInput(
+            theme: RafuThemeCatalog.indigo, scene: .note, zoom: .actualSize,
+            target: .option(option))
+        note.look.values.motion = .calm
+        var changed = note
+        if option == .notesCovers {
+            changed.look.values.notesCovers = false
+        } else {
+            changed.look.values.notesLiveMarkdown = true
+        }
+        let rig = PreviewRig(note)
+        let before = try await Self.stillPicture(rig, note)
+        #expect(Self.share(before, try await Self.stillPicture(rig, changed), over: 16) > 0.003)
         #expect(Self.share(before, try await Self.stillPicture(rig, note), over: 80) <= 0.003)
     }
 
