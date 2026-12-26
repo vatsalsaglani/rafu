@@ -217,8 +217,10 @@ struct LauncherIPCServerTests {
         let socketURL = LauncherIPCSocketPath.resolve(baseDirectory: temporaryRoot)
         defer { try? FileManager.default.removeItem(at: temporaryRoot) }
 
+        // The timeout must not end the first connection before the second one
+        // arrives; on a busy Mac this test can take many seconds.
         let server = LauncherIPCServer(
-            socketURL: socketURL, connectionTimeout: 2, maxConnections: 1)
+            socketURL: socketURL, connectionTimeout: 60, maxConnections: 1)
         try await server.startListening()
 
         // Occupies the only connection slot by never finishing its handshake.
