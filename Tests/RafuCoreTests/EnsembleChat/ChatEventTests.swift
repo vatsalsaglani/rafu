@@ -17,6 +17,10 @@ struct ChatEventTests {
                 ChatStep(
                     callID: marker, toolName: marker, summary: marker, detail: marker,
                     result: ChatStepResult(text: marker), subagentLabel: marker)),
+            .subagent(
+                ChatSubagent(
+                    callID: marker, agentID: marker, name: marker, type: marker, model: marker,
+                    state: .done, result: ChatStepResult(text: marker))),
             .taskList([ChatTask(title: marker, state: .inProgress)]),
             .peerMessage(
                 ChatPeerMessage(
@@ -63,7 +67,14 @@ struct ChatEventTests {
             ChatPeerMessage(
                 direction: .sent, peerName: Self.marker, text: Self.marker, state: .delivered,
                 form: .channelUserLine),
-            ChatPendingMessage(text: Self.marker, sentAt: .now),
+            ChatPendingMessage(
+                text: Self.marker,
+                attachments: [
+                    try #require(ChatAttachmentRef(path: "/\(Self.marker)", kind: .file))
+                ],
+                sentAt: .now),
+            ChatSubagent(callID: Self.marker, name: Self.marker, state: .working),
+            ChatAttachmentLine.Parts(text: Self.marker, attachments: []),
         ]
         for value in values { #expect(!Self.printed(value).contains(Self.marker)) }
     }
@@ -74,6 +85,19 @@ struct ChatEventTests {
             id: .init(sessionID: "s", line: 0), order: 0, timestamp: nil,
             kind: .userMessage(text: "hello", attachments: []))
         #expect("\(event)" == "ChatEvent(userMessage, 5 bytes, 0 attachments)")
+    }
+
+    @Test("A subagent counts its text and not its ids, and says its size")
+    func subagentBytesAndSummary() {
+        let subagent = ChatSubagent(
+            callID: "call", agentID: "agent", name: "name", type: "type", model: "model",
+            state: .failed, result: ChatStepResult(text: "result"))
+        let kind = ChatEvent.Kind.subagent(subagent)
+        #expect(kind.textByteCount == "nametypemodelresult".utf8.count)
+        #expect("\(kind)" == "subagent, 19 bytes")
+        #expect("\(subagent)" == "ChatSubagent(19 bytes)")
+        let bare = ChatSubagent(callID: "call", name: "name", state: .working)
+        #expect(ChatEvent.Kind.subagent(bare).textByteCount == 4)
     }
 
     @Test("An attachment needs a short absolute path with no control character")

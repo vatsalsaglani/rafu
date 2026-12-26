@@ -34,7 +34,9 @@ struct ChatRowMapperTests {
         ]
         let peer = ChatPeerMessage(
             direction: .received, peerName: "Codex", text: "Hi", state: .held, form: .bridgeLog)
+        let subagent = ChatSubagent(callID: "a", name: "Fix the rail", state: .working)
         let table: [(ChatEvent.Kind, ChatRow.Content)] = [
+            (.subagent(subagent), .subagent(subagent)),
             (.userMessage(text: "Go", attachments: []), .user(text: "Go", attachments: [])),
             (.agentReply(text: "Done"), .reply(text: "Done", isMarkdown: true)),
             (.thinking(text: "Hm"), .thinking(text: "Hm")),
@@ -304,6 +306,25 @@ struct ChatRowMapperTests {
         #expect(content.usage != nil && content.usageHelp != nil)
     }
 
+    @Test("The files of a sent line show on its row, before and after the file has it")
+    func attachmentsOfSentLines() throws {
+        let file = try #require(ChatAttachmentRef(path: "/tmp/a.png", kind: .image))
+        let waiting = ChatPendingMessage(
+            text: "Look at /tmp/a.png", displayText: "Look", attachments: [file],
+            sentAt: ChatFixtures.time(1))
+        #expect(
+            rows([], pending: [waiting]).map(\.content)
+                == [.pending(text: "Look", attachments: [file], delivery: .waiting)])
+        let recorded = ChatPendingMessage(
+            text: "Look at /tmp/a.png", displayText: "Look", attachments: [file],
+            sentAt: ChatFixtures.time(0),
+            state: .recorded(ChatEvent.ID(sessionID: "fixture", line: 0)))
+        #expect(
+            rows(
+                [.userMessage(text: "Look at /tmp/a.png", attachments: [])], pending: [recorded]
+            ).map(\.content) == [.user(text: "Look", attachments: [file])])
+    }
+
     @Test("The fixtures have each kind of event")
     func fixturesAreComplete() {
         let kinds =
@@ -316,6 +337,7 @@ struct ChatRowMapperTests {
                 case .agentReply: "reply"
                 case .thinking: "thinking"
                 case .step: "step"
+                case .subagent: "subagent"
                 case .taskList: "tasks"
                 case .peerMessage: "peer"
                 case .compaction: "compaction"
