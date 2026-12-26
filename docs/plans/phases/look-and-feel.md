@@ -95,6 +95,17 @@ Looks: **Quiet** = dock, quiet cards, plain focus, flat, calm motion. **Rafu** =
 Icons in place of button text are not an option. The user asked for them everywhere, so they change for all users. This is
 the one visible change with all defaults.
 
+## Rule for all lanes: the app looks like the prototype
+
+User direction (2026-12-26): "I want the implementation output as at is in the proto". The prototypes in
+[`docs/plans/look-and-feel/`](../look-and-feel/README.md) are the visual contract, not only an idea.
+
+- Take sizes, radii, colours, texts and order from the prototype's HTML and CSS, and use the theme tokens for its variables.
+- Do not put a plain system control or a grey form group where the prototype has a designed one.
+- Each lane makes side-by-side pictures (prototype and app, one dark and one light theme), looks at them, and lists each
+  remaining difference with its reason. The coordinator checks these pictures before the merge.
+- Accessibility, the macOS settings and the architecture rules stay stronger than the prototype. Say so when they cause a difference.
+
 ## Lanes
 
 | Lane | Owns (only these) | Needs | Delivers | Tests | Size, model |
