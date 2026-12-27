@@ -20,7 +20,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Changed
 
-- Rafu is now an optimized (Release) build. Before, the download held a Debug build.
+- Rafu is now an optimized (Release) build, so the download is smaller. Before, the download held a Debug build.
 - When nothing waits for you, Up next shows Rafu as a 3D ball of yarn. It walks from side to side while agents work. At other times it jumps, rolls over, ducks and shakes a tangle out one time, and then it sleeps until you point at it. It follows your theme colour, and it stays still with Reduce Motion or with the Calm and Off motion options.
 - The mascot on an Ensemble board, on a stopped card, in an empty Ensemble, in the notch, in the Dynamic Island and in the Live Activity is now the ball of yarn too. In the notch it is still when nothing happens. With Increase Contrast you see the earlier drawing, and the Live Activity keeps the Indigo colors in every theme.
 
