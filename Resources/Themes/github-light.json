@@ -6,12 +6,18 @@
     "elevatedBackground": "#F6F8FA", "textPrimary": "#1F2328",
     "textSecondary": "#636C76", "accent": "#0969DA", "focusRing": "#0969DA",
     "borderSubtle": "#D0D7DE", "borderStrong": "#636C76", "selection": "#DDF4FF",
-    "remoteIndicator": "#1B7C83",
-    "violet": "#8250DF"
+    "remoteIndicator": "#167980",
+    "violet": "#8250DF",
+    "error": "#CF222E", "warning": "#956401",
+    "info": "#0969DA", "success": "#197E36"
   },
   "editor": {
     "background": "#FFFFFF", "foreground": "#1F2328", "cursor": "#0969DA",
     "selectionBackground": "#B6D7F5", "lineHighlight": "#F6F8FA"
+  },
+  "diff": {
+    "addedBackground": "#7CC08A26", "removedBackground": "#E06C7526",
+    "addedWordBackground": "#7CC08A4D", "removedWordBackground": "#E06C754D"
   },
   "syntax": {
     "comment": {"color": "#6E7781", "fontStyle": "italic"},

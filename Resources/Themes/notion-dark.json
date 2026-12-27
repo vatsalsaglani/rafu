@@ -4,14 +4,19 @@
   "ui": {
     "appBackground": "#191919", "editorBackground": "#202020",
     "elevatedBackground": "#2C2C2C", "textPrimary": "#EBEBEB",
-    "textSecondary": "#9B9B9B", "accent": "#529CCA", "focusRing": "#529CCA",
-    "borderSubtle": "#373737", "borderStrong": "#9B9B9B", "selection": "#2F4B5B",
+    "textSecondary": "#9B9B9B", "accent": "#59A3D1", "focusRing": "#59A3D1",
+    "borderSubtle": "#373737", "borderStrong": "#9B9B9B", "selection": "#213642",
     "remoteIndicator": "#4DAB9A",
-    "violet": "#A98BE0"
+    "violet": "#A98BE0",
+    "error": "#FF7369"
   },
   "editor": {
     "background": "#202020", "foreground": "#EBEBEB", "cursor": "#529CCA",
     "selectionBackground": "#2F4B5B", "lineHighlight": "#262626"
+  },
+  "diff": {
+    "addedBackground": "#7CC08A26", "removedBackground": "#E06C7526",
+    "addedWordBackground": "#7CC08A4D", "removedWordBackground": "#E06C754D"
   },
   "syntax": {
     "comment": {"color": "#7A7A7A", "fontStyle": "italic"},
