@@ -81,8 +81,9 @@ public enum RafuActivityIntentNames {
     }
 }
 
-/// The PNG files the build draws from the vendored SVG files and puts in
-/// `RafuWidgets.appex/Contents/Resources`. WidgetKit shows an SVG drawn
+/// The PNG files that the build puts in `RafuWidgets.appex/Contents/Resources`:
+/// it copies the pictures of the yarn mascot, and draws the others from the
+/// vendored SVG files. WidgetKit shows an SVG drawn
 /// through `NSImage` as a grey placeholder, so the view draws these as a
 /// `CGImage`.
 public enum RafuActivityArt {
@@ -100,13 +101,35 @@ public enum RafuActivityArt {
     /// From `Resources/Mascot/<name>.svg`, in colour.
     public static let mascotFiles = [mascotIdle, mascotWorking, mascotNeedsYou, mascotReplyReady]
 
+    /// The ball of yarn for each mascot file, from
+    /// `Resources/Mascot/Stills/<name>.png`. The extension cannot use the
+    /// renderer of the app, so the app's renderer drew them in the colours of
+    /// Indigo (`LiveActivityYarnStillTests`). The SVG art is what shows with
+    /// Increase Contrast, or when a picture is missing.
+    public static func yarnFile(forMascot file: String) -> String? {
+        switch file {
+        case mascotIdle: "rafu-yarn-idle"
+        case mascotWorking: "rafu-yarn-working"
+        case mascotNeedsYou: "rafu-yarn-needs-you"
+        case mascotReplyReady: "rafu-yarn-reply-ready"
+        default: nil
+        }
+    }
+
+    public static let yarnFiles = mascotFiles.compactMap(yarnFile(forMascot:))
+
+    /// The mascot files to try, the best one first.
+    public static func mascotChoices(for file: String, increasedContrast: Bool) -> [String] {
+        ((increasedContrast ? nil : yarnFile(forMascot: file)).map { [$0] } ?? []) + [file]
+    }
+
     /// From `Resources/FileIcons/<name>.svg`, drawn white (template).
     public static let agentMarkFiles = [
         "agent-claude-code", "agent-codex", "agent-grok", "agent-antigravity",
     ]
 
     /// Every file name, without the extension.
-    public static let allFiles = mascotFiles + [iconSeam] + agentMarkFiles
+    public static let allFiles = mascotFiles + yarnFiles + [iconSeam] + agentMarkFiles
 
     /// The mark file of a front-line agent, or `nil` (the view then draws
     /// `fallbackLetter`). Takes a terminal agent id (`"claudeCode"`,

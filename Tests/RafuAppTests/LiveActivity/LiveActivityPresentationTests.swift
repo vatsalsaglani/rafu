@@ -527,8 +527,8 @@ private func facts(
     }
 
     @Test func artFiles() {
-        #expect(RafuActivityArt.allFiles.count == 9)
-        #expect(Set(RafuActivityArt.allFiles).count == 9)
+        #expect(RafuActivityArt.allFiles.count == 13)
+        #expect(Set(RafuActivityArt.allFiles).count == 13)
         #expect(RafuActivityArt.markFile(forAgentID: "claudeCode") == "agent-claude-code")
         #expect(RafuActivityArt.markFile(forAgentID: "claude.1a2b3c4d") == "agent-claude-code")
         #expect(RafuActivityArt.markFile(forAgentID: "grokBuild") == "agent-grok")
@@ -536,6 +536,16 @@ private func facts(
         #expect(RafuActivityArt.markFile(forAgentID: "cline") == nil)
         #expect(RafuActivityArt.fallbackLetter(forAgentID: "cline") == "C")
         #expect(RafuActivityArt.fallbackLetter(forAgentID: "openCode") == "O")
+    }
+
+    @Test func everyFaceHasAYarnFileAndAFallback() {
+        #expect(RafuActivityArt.yarnFiles.count == RafuActivityArt.mascotFiles.count)
+        for file in RafuActivityArt.mascotFiles {
+            let choices = RafuActivityArt.mascotChoices(for: file, increasedContrast: false)
+            #expect(choices == [RafuActivityArt.yarnFile(forMascot: file), file])
+            #expect(RafuActivityArt.mascotChoices(for: file, increasedContrast: true) == [file])
+        }
+        #expect(RafuActivityArt.yarnFile(forMascot: RafuActivityArt.iconSeam) == nil)
     }
 
     @Test func mascotFollowsTheScene() {
