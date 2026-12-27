@@ -25,6 +25,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 ### Fixed
 
 - Shift-Command-Z redoes a change on an Ensemble board.
+- Text, state and Git colors in Notion Light, GitHub Light, Dracula, Notion Dark and GitHub Dark are easier to read, also on a selected row.
 
 ## [0.1.38-beta] - 2026-12-20
 
