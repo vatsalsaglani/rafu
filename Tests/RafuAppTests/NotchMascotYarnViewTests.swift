@@ -406,11 +406,17 @@ struct NotchMascotYarnViewTests {
             let lit = RafuMascotLight.lit(RafuMascotColors(theme: theme).body)
             let yarn = RafuMascotLight.readable(lit)
             #expect(RafuMascotLight.luminance(yarn) >= RafuMascotLight.leastYarnLuminance - 0.002)
+            #expect(
+                (yarn != lit)
+                    == (RafuMascotLight.luminance(lit) < RafuMascotLight.leastYarnLuminance),
+                "\(theme.name)")
             if yarn != lit { lifted.insert(theme.name) }
             let turn = abs(Self.hue(yarn) - Self.hue(lit))
             #expect(min(turn, 360 - turn) < 6, "\(theme.name): \(turn) degrees")
         }
-        #expect(lifted == ["Khadi", "Chalk", "GitHub Dark", "GitHub Light"])
+        // The themes of Rafu. The colours of the others follow their own products.
+        #expect(lifted.isSuperset(of: ["Khadi", "Chalk"]))
+        #expect(lifted.isDisjoint(with: ["Indigo", "Moss", "Slate"]))
     }
 
     private static func hue(_ color: Color.Resolved) -> Double {
