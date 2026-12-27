@@ -102,6 +102,29 @@ case "$MODE" in
     ;;
 esac
 
+# `--package` is what ships, so it builds Release. The local modes stay Debug
+# and quick. RAFU_BUILD_CONFIGURATION overrides the mode. The Meetings speech
+# helper is always Release, whatever this value is.
+case "$MODE" in
+  --package|package) BUILD_CONFIGURATION="release" ;;
+  *) BUILD_CONFIGURATION="debug" ;;
+esac
+BUILD_CONFIGURATION="${RAFU_BUILD_CONFIGURATION:-$BUILD_CONFIGURATION}"
+case "$BUILD_CONFIGURATION" in
+  debug|release) ;;
+  *)
+    echo "RAFU_BUILD_CONFIGURATION must be 'debug' or 'release'." >&2
+    exit 2
+    ;;
+esac
+BUILD_CONFIG_ARGS=(-c "$BUILD_CONFIGURATION")
+# A Debug package of the release app must never exist: stop before any build.
+if [[ "$APP_NAME" == "Rafu" && "$BUILD_CONFIGURATION" != "release" ]] &&
+  [[ "$MODE" == "--package" || "$MODE" == "package" ]]; then
+  echo "error: a package of Rafu must be a Release build; unset RAFU_BUILD_CONFIGURATION or set it to 'release'." >&2
+  exit 2
+fi
+
 if [[ "$STAGE_ONLY" == true ]]; then
   APP_BUNDLE="$DIST_DIR/.$APP_EXECUTABLE-stage.app"
 else
@@ -116,6 +139,8 @@ APP_HELPERS="$APP_CONTENTS/Helpers"
 APP_FRAMEWORKS="$APP_CONTENTS/Frameworks"
 APP_ENTITLEMENTS="$ROOT_DIR/script/Rafu.entitlements"
 APP_BINARY="$APP_MACOS/$APP_EXECUTABLE"
+# Debug symbols of a Release build. Outside the bundle: they never ship.
+DSYM_DIR="${APP_BUNDLE%.app}.dSYMs"
 CLI_BINARY="$APP_SHARED_BIN/$CLI_PRODUCT"
 HOOK_HELPER_BINARY="$APP_HELPERS/$HOOK_HELPER_PRODUCT"
 MEETINGS_WORKER_BINARY="$APP_HELPERS/$MEETINGS_WORKER_PRODUCT"
@@ -186,24 +211,24 @@ if [[ "$REQUIRE_LIVE_ACTIVITY" == true ]]; then
   fi
 fi
 
-swift build --product "$GUI_PRODUCT" "${SDK_LINK_FLAGS[@]}"
-swift build --product "$CLI_PRODUCT" "${SDK_LINK_FLAGS[@]}"
-swift build --product "$HOOK_HELPER_PRODUCT" "${SDK_LINK_FLAGS[@]}"
+swift build --product "$GUI_PRODUCT" "${SDK_LINK_FLAGS[@]}" "${BUILD_CONFIG_ARGS[@]}"
+swift build --product "$CLI_PRODUCT" "${SDK_LINK_FLAGS[@]}" "${BUILD_CONFIG_ARGS[@]}"
+swift build --product "$HOOK_HELPER_PRODUCT" "${SDK_LINK_FLAGS[@]}" "${BUILD_CONFIG_ARGS[@]}"
 # The Meetings speech helper is always built in release: its engines
 # (FluidAudio, WhisperKit, SpeakerKit) do Swift-side audio work per chunk,
 # and every measured speed and memory number in
 # docs/references/meeting-speech-worker.md comes from a release build.
 swift build -c release --product "$MEETINGS_WORKER_PRODUCT" "${SDK_LINK_FLAGS[@]}"
-swift build --product "$WIDGET_PRODUCT" "${SDK_LINK_FLAGS[@]}"
+swift build --product "$WIDGET_PRODUCT" "${SDK_LINK_FLAGS[@]}" "${BUILD_CONFIG_ARGS[@]}"
 
-BUILD_BIN_DIR="$(swift build --show-bin-path)"
+BUILD_BIN_DIR="$(swift build --show-bin-path "${BUILD_CONFIG_ARGS[@]}")"
 BUILD_APP_BINARY="$BUILD_BIN_DIR/$GUI_PRODUCT"
 BUILD_CLI_BINARY="$BUILD_BIN_DIR/$CLI_PRODUCT"
 BUILD_HOOK_HELPER_BINARY="$BUILD_BIN_DIR/$HOOK_HELPER_PRODUCT"
 BUILD_MEETINGS_WORKER_BINARY="$(swift build -c release --show-bin-path)/$MEETINGS_WORKER_PRODUCT"
 BUILD_WIDGET_BINARY="$BUILD_BIN_DIR/$WIDGET_PRODUCT"
 
-rm -rf "$APP_BUNDLE"
+rm -rf "$APP_BUNDLE" "$DSYM_DIR"
 mkdir -p "$APP_MACOS" "$APP_RESOURCES" "$APP_SHARED_BIN" "$APP_HELPERS"
 
 cp "$BUILD_APP_BINARY" "$APP_BINARY"
@@ -214,6 +239,20 @@ cp "$BUILD_HOOK_HELPER_BINARY" "$HOOK_HELPER_BINARY"
 # Meetings speech helper. Started by the app only for a Meetings job.
 cp "$BUILD_MEETINGS_WORKER_BINARY" "$MEETINGS_WORKER_BINARY"
 chmod +x "$APP_BINARY" "$CLI_BINARY" "$HOOK_HELPER_BINARY" "$MEETINGS_WORKER_BINARY"
+
+# Proof of the configuration: `ChatFixtures` exists only under `#if DEBUG`.
+# Release must not have it. Debug must have it, or the check proves nothing.
+# No `grep -q`: with pipefail an early exit fails the pipeline.
+nm "$APP_BINARY" >/dev/null
+if nm "$APP_BINARY" | grep -F "ChatFixtures" >/dev/null; then
+  if [[ "$BUILD_CONFIGURATION" == "release" ]]; then
+    echo "error: the app binary has Debug-only code (ChatFixtures) in a Release build." >&2
+    exit 1
+  fi
+elif [[ "$BUILD_CONFIGURATION" == "debug" ]]; then
+  echo "error: the Debug marker is gone (ChatFixtures); update the check." >&2
+  exit 1
+fi
 
 # SPIKE: WidgetKit extension. SwiftPM cannot emit an .appex, so the script
 # assembles one around the RafuWidgets executable. Package.swift links it with
@@ -285,6 +324,32 @@ cat >"$WIDGET_ENTITLEMENTS" <<PLIST
 </plist>
 PLIST
 plutil -lint "$WIDGET_APPEX/Contents/Info.plist" "$WIDGET_ENTITLEMENTS" >/dev/null
+
+# Release only: keep the dSYM of each shipped executable, next to the bundle.
+# Each must have the UUID of the staged binary, or it cannot read its crashes.
+# usage: keep_dsym <product> <build-binary> <staged-binary>
+keep_dsym() {
+  local source="$2.dSYM" kept="$DSYM_DIR/$1.dSYM" kept_uuid staged_uuid
+  if [[ ! -d "$source" ]]; then
+    echo "error: $source is missing." >&2
+    exit 1
+  fi
+  ditto "$source" "$kept"
+  kept_uuid="$(xcrun dwarfdump --uuid "$kept" | awk '{ print $2, $3 }')"
+  staged_uuid="$(xcrun dwarfdump --uuid "$3" | awk '{ print $2, $3 }')"
+  if [[ -z "$staged_uuid" || "$kept_uuid" != "$staged_uuid" ]]; then
+    echo "error: the UUID of $kept does not match $3." >&2
+    exit 1
+  fi
+}
+if [[ "$BUILD_CONFIGURATION" == "release" ]]; then
+  mkdir -p "$DSYM_DIR"
+  keep_dsym "$GUI_PRODUCT" "$BUILD_APP_BINARY" "$APP_BINARY"
+  keep_dsym "$CLI_PRODUCT" "$BUILD_CLI_BINARY" "$CLI_BINARY"
+  keep_dsym "$HOOK_HELPER_PRODUCT" "$BUILD_HOOK_HELPER_BINARY" "$HOOK_HELPER_BINARY"
+  keep_dsym "$MEETINGS_WORKER_PRODUCT" "$BUILD_MEETINGS_WORKER_BINARY" "$MEETINGS_WORKER_BINARY"
+  keep_dsym "$WIDGET_PRODUCT" "$BUILD_WIDGET_BINARY" "$WIDGET_APPEX/Contents/MacOS/$WIDGET_PRODUCT"
+fi
 
 # Live Activity art: PNG files in the extension's Contents/Resources, drawn
 # from the vendored SVG files, and the committed pictures of the ball of yarn. WidgetKit shows an SVG drawn through NSImage as
@@ -879,6 +944,14 @@ test "$(plutil -extract CFBundleIconFile raw "$INFO_PLIST")" = "$APP_ICON_NAME"
 # Meetings: the microphone and system-audio usage texts must be present.
 plutil -extract NSMicrophoneUsageDescription raw "$INFO_PLIST" >/dev/null
 plutil -extract NSAudioCaptureUsageDescription raw "$INFO_PLIST" >/dev/null
+# App Transport Security: the one exception is web content (web cards). The app's
+# own connections stay strict, and the widget extension has no exception.
+test "$(plutil -extract NSAppTransportSecurity raw "$INFO_PLIST")" = "NSAllowsArbitraryLoadsInWebContent"
+test "$(plutil -extract NSAppTransportSecurity.NSAllowsArbitraryLoadsInWebContent raw "$INFO_PLIST")" = "true"
+if plutil -extract NSAppTransportSecurity raw "$WIDGET_APPEX/Contents/Info.plist" >/dev/null 2>&1; then
+  echo "error: the widget extension must not have an App Transport Security exception." >&2
+  exit 1
+fi
 # The widget link scheme (`RafuDeepLink`): one scheme per variant, so a
 # Lightning widget never opens the release app.
 test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$INFO_PLIST")" = "$URL_SCHEME"
@@ -1004,7 +1077,7 @@ case "$MODE" in
     # RAFU_KEEP_STAGE=1 keeps the staged bundle so script/verify.sh can
     # register it with Launch Services before the tests. verify.sh removes it.
     if [[ "${RAFU_KEEP_STAGE:-}" != 1 ]]; then
-      rm -rf "$APP_BUNDLE"
+      rm -rf "$APP_BUNDLE" "$DSYM_DIR"
     fi
     ;;
   --package|package)

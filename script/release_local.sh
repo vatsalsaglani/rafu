@@ -13,6 +13,8 @@
 #               the disk image and its checks, sign, notarize and staple the
 #               image, the checksum, the notes and the appcast. Then it STOPS.
 #               Everything is in dist/release-local/v<version>/. Nothing is
+#               uploaded. The app is a Release build; its debug symbols are in
+#               dSYMs/ there. Keep them to read crash reports. They are never
 #               uploaded.
 #   --dry-run   Only the checks. Builds nothing, sends nothing to Apple,
 #               uploads nothing.
@@ -366,6 +368,8 @@ build_release() {
   codesign --verify --deep --strict --verbose=2 "$app"
   codesign -dvv "$app" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier|Timestamp|CodeDirectory)'
   test "$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')" = "$TEAM_ID"
+  # The debug symbols stay with this release on this Mac (--publish ignores them).
+  ditto "$ROOT_DIR/dist/Rafu.dSYMs" "$OUT/dSYMs"
 
   step "Notarize and staple the app"
   ditto -c -k --keepParent "$app" "$TEMP_DIR/Rafu-notarize.zip"

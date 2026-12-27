@@ -59,6 +59,26 @@ struct SDKStampScriptTests {
         #expect(script.contains("check_sdk_stamp.sh"))
     }
 
+    @Test("build_and_run.sh packages a Release build of every product")
+    func packageIsReleaseBuild() throws {
+        let script = try String(
+            contentsOf: Self.repositoryRoot().appending(path: "script/build_and_run.sh"),
+            encoding: .utf8)
+        #expect(script.contains(#"BUILD_CONFIG_ARGS=(-c "$BUILD_CONFIGURATION")"#))
+        #expect(script.contains(#"--package|package) BUILD_CONFIGURATION="release" ;;"#))
+        for product in ["GUI_PRODUCT", "CLI_PRODUCT", "HOOK_HELPER_PRODUCT", "WIDGET_PRODUCT"] {
+            let line =
+                #"swift build --product "$\#(product)" "${SDK_LINK_FLAGS[@]}" "${BUILD_CONFIG_ARGS[@]}""#
+            #expect(
+                script.contains(line + "\n"),
+                "\(product) does not follow the build configuration")
+        }
+        #expect(
+            script.contains(
+                #"swift build -c release --product "$MEETINGS_WORKER_PRODUCT" "${SDK_LINK_FLAGS[@]}""#
+            ))
+    }
+
     private static func repositoryRoot(file: StaticString = #filePath) throws -> URL {
         var directory = URL(fileURLWithPath: "\(file)").deletingLastPathComponent()
         while directory.path != "/" {
