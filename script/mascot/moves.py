@@ -103,6 +103,12 @@ def walk(t):
     return p
 
 
+def work(t):
+    """At work in one place, for the strip of the notch, which has no room for a
+    walk: the thread turns and the antenna nods."""
+    return dict(spin=360 * 6 * t / 8.4, ant=6 * (1 - math.cos(2 * math.pi * 6 * t / 8.4)), blink=wink(t, 2.8, 7.0))
+
+
 def jump(t, height=150, up=.34, air=.62):
     top = up + air
     u = (t - up) / air
@@ -194,7 +200,8 @@ def reply_ready(t):
 
 # name: (function, seconds, repeats without a jump, face)
 MOVES = {
-    "idle": (idle, 10.0, True, "Idle"), "walk": (walk, 8.4, True, "Working"), "jump": (jump, 1.9, False, "Idle"),
+    "idle": (idle, 10.0, True, "Idle"), "walk": (walk, 8.4, True, "Working"), "work": (work, 8.4, True, "Working"),
+    "jump": (jump, 1.9, False, "Idle"),
     "duck": (duck, 2.8, False, "Idle"), "roll": (roll, 5.2, False, "Idle"), "shake": (shake, 1.7, False, "Idle"),
     "nap": (nap, 5.0, True, "Asleep"), "needs-you": (needs_you, 2.8, False, "NeedsYou"),
     "reply-ready": (reply_ready, 4.0, False, "ReplyReady"),

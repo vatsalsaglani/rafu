@@ -54,21 +54,26 @@ struct NotchMascotYarnViewTests {
         #expect(plain != other)
     }
 
-    @Test("The paint keeps the last two themes")
+    @Test("The paint keeps a dark theme, and a light one for the notch and the board")
     func paint() throws {
         let assets = try #require(RafuMascotYarnAssets.shared)
         let paint = RafuMascotYarnPaint()
         let colours = [RafuThemeCatalog.indigo, RafuThemeCatalog.khadi, RafuThemeCatalog.moss]
-            .map(RafuMascotColors.init(theme:))
-        let tints = colours.map(RafuMascotTints.init)
-        #expect(Set(tints).count == 3)
+            .map { RafuMascotColors(theme: $0) }
+        let tints = colours.map { RafuMascotTints($0) }
+        let board = RafuMascotSurface.board(RafuThemeCatalog.khadi)
+        let onBoard = RafuMascotTints(colours[1], on: board)
+        #expect(Set(tints + [onBoard]).count == 4)
+        #expect(RafuMascotSurface.board(RafuThemeCatalog.indigo) == .notch)
         #expect(paint.images(assets, colours[0]).count == RafuMascotLayer.allCases.count)
         _ = paint.images(assets, colours[1])
         // Used again, so the second one is the oldest now.
         _ = paint.images(assets, colours[0])
         #expect(paint.entries.map(\.tints) == [tints[1], tints[0]])
+        _ = paint.images(assets, colours[1], on: board)
+        #expect(paint.entries.map(\.tints) == [tints[1], tints[0], onBoard])
         _ = paint.images(assets, colours[2])
-        #expect(paint.entries.map(\.tints) == [tints[0], tints[2]])
+        #expect(paint.entries.map(\.tints) == [tints[0], onBoard, tints[2]])
     }
 
     @Test("A white pixel takes the bytes of the theme colour, and keeps its transparency")
@@ -106,6 +111,17 @@ struct NotchMascotYarnViewTests {
         ).picture()
         #expect(contrast == vector)
         #expect(contrast != plain)
+
+        let strip = RafuMascotStrip(engaged: false, claimBounce: { _ in false })
+        let small = try MascotStage(
+            Self.idle, level: .off, contrast: .increased, strip: strip
+        ).picture()
+        #expect(
+            try small
+                == MascotStage(
+                    Self.idle, level: .off, contrast: .increased, showsVector: true, strip: strip
+                ).picture())
+        #expect(try small != MascotStage(Self.idle, level: .off, strip: strip).picture())
     }
 
     // MARK: When it moves
@@ -146,13 +162,16 @@ struct NotchMascotYarnViewTests {
         }
     }
 
-    @Test("A nap writes 8 times a second, a walk 20, and nothing more than 30")
+    @Test("A nap wakes 8 times a second, a walk 20, and nothing more than 30")
     func rates() async throws {
         let log = await Self.play(.idle)
-        for (act, count) in zip(log.acts, log.writes) {
-            let rate = Double(count) / act.seconds
+        #expect(log.wakes.count == RafuMascotRoutine.idle.count)
+        for (act, (wakes, writes)) in zip(log.acts, zip(log.wakes, log.writes)) {
+            let rate = Double(wakes) / act.seconds
             // The blend into a nap keeps the rate of breathing.
             #expect(abs(rate - act.move.framesPerSecond) < 0.7, "\(act.move): \(rate)")
+            // A frame that is equal to the last one is not written.
+            #expect(writes > 0 && writes <= wakes, "\(act.move): \(writes) of \(wakes)")
         }
         #expect(RafuMascotMove.nap.framesPerSecond == 8)
         #expect(RafuMascotMove.walk.framesPerSecond == 20)
@@ -163,6 +182,94 @@ struct NotchMascotYarnViewTests {
     func cancels() async {
         let log = await Self.play(.working, cancelAfter: 7)
         #expect(log.poses.count == 7)
+    }
+
+    // MARK: The strip
+
+    private static let strip = { (mood: RafuMascotMood, engaged: Bool, hops: Bool) in
+        { RafuMascotRoutine.stripAct($0, mood: mood, engaged: engaged, hops: hops) }
+    }
+
+    @Test("In the strip only working and needs you go on")
+    func stripEnds() async {
+        #expect(Self.strip(.idle, false, false)(0) == nil)
+        #expect(Self.strip(.replyReady, false, false)(0) == nil)
+        #expect(Self.strip(.replyReady, true, false)(0) == nil)
+        for step in [0, 1, 900] {
+            #expect(Self.strip(.working, false, false)(step)?.move == .work)
+            #expect(Self.strip(.needsYou, false, false)(step)?.move == .needsYou)
+        }
+
+        // At rest: no act, no sleep and no write.
+        let still = await Self.play(Self.strip(.idle, false, false))
+        #expect(still.poses.isEmpty && still.acts.isEmpty && still.sleeps == 0)
+        // Hovered: some breaths for 10 seconds, and one hop for a new reply.
+        for (acts, move, seconds) in [
+            (Self.strip(.idle, true, false), RafuMascotMove.idle, 10.0),
+            (Self.strip(.replyReady, false, true), .replyReady, 4),
+        ] {
+            let log = await Self.play(acts)
+            #expect(log.acts == [.init(move: move, seconds: seconds)])
+            #expect(log.poses.last == RafuMascotPose(), "\(move) ends at rest")
+            #expect(Double(log.sleeps) <= seconds * move.framesPerSecond + 1)
+        }
+    }
+
+    @Test("Work writes 20 times a second and stays in its place")
+    func work() async throws {
+        let log = await Self.play(Self.strip(.working, false, false), cancelAfter: 400)
+        // Each wake writes. The last sleep is the one that sees the cancel.
+        #expect(log.sleeps == 401)
+        #expect(log.writes.first.map { abs($0 - 168) <= 1 } == true, "8.4 seconds")
+        for channel in [RafuMascotPose.Channel.x, .lift, .turn, .roll] {
+            #expect(log.poses.allSatisfy { $0[channel] == 0 }, "\(channel)")
+        }
+        #expect(log.poses.contains { $0[.antennaTilt] > 11 })
+        #expect(log.poses.contains { $0[.blink] < 0.5 })
+    }
+
+    @Test("A pose that is equal to the last one makes no write")
+    func noEqualWrites() async {
+        let log = await Self.play(Self.strip(.needsYou, false, false), cancelAfter: 200)
+        for (now, next) in zip(log.poses, log.poses.dropFirst()) { #expect(now != next) }
+        // It stands still for a moment after the two hops. One sleep more than the
+        // writes is the one that sees the cancel.
+        #expect(log.sleeps > 201, "\(log.sleeps)")
+    }
+
+    @Test("The strip view: still at rest, moving while it works, one claim for a reply")
+    func stripView() async throws {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let reply = UUID()
+        var ledger = MascotBounceLedger()
+        var claims = 0
+        let strip = RafuMascotStrip(engaged: false) {
+            claims += 1
+            return ledger.claim($0)
+        }
+        let rest = MascotStage(Self.idle, level: .full, strip: strip)
+        let working = MascotStage(Self.working, level: .full, strip: strip)
+        let calm = MascotStage(
+            RafuMascotState(mood: .replyReady, label: "", replyID: UUID()), level: .calm,
+            strip: strip)
+        let done = MascotStage(
+            RafuMascotState(mood: .replyReady, label: "", replyID: reply), level: .full,
+            strip: strip)
+        let first = try (rest.picture(), working.picture(), calm.picture())
+        #expect(first.0.opaquePixels > 60 && first.0.opaquePixels < 700)
+        var moved = false
+        let limit = ContinuousClock.now + .seconds(20)
+        // The hop has an end, so a slow Mac can miss it between two pictures. The
+        // claim shows that it began; `stripEnds` has its frames.
+        while !(moved && claims > 0), ContinuousClock.now < limit {
+            try await Task.sleep(for: .milliseconds(20))
+            if try working.picture() != first.1 { moved = true }
+            _ = try done.picture()
+            #expect(try rest.picture() == first.0)
+        }
+        #expect(moved)
+        #expect(claims == 1 && !ledger.claim(reply))
+        #expect(try calm.picture() == first.2)
     }
 
     // MARK: From one act into the next
@@ -299,11 +406,17 @@ struct NotchMascotYarnViewTests {
             let lit = RafuMascotLight.lit(RafuMascotColors(theme: theme).body)
             let yarn = RafuMascotLight.readable(lit)
             #expect(RafuMascotLight.luminance(yarn) >= RafuMascotLight.leastYarnLuminance - 0.002)
+            #expect(
+                (yarn != lit)
+                    == (RafuMascotLight.luminance(lit) < RafuMascotLight.leastYarnLuminance),
+                "\(theme.name)")
             if yarn != lit { lifted.insert(theme.name) }
             let turn = abs(Self.hue(yarn) - Self.hue(lit))
             #expect(min(turn, 360 - turn) < 6, "\(theme.name): \(turn) degrees")
         }
-        #expect(lifted == ["Khadi", "Chalk", "GitHub Dark", "GitHub Light"])
+        // The themes of Rafu. The colours of the others follow their own products.
+        #expect(lifted.isSuperset(of: ["Khadi", "Chalk"]))
+        #expect(lifted.isDisjoint(with: ["Indigo", "Moss", "Slate"]))
     }
 
     private static func hue(_ color: Color.Resolved) -> Double {
@@ -323,7 +436,7 @@ struct NotchMascotYarnViewTests {
         var assets: RafuMascotYarnAssets?
         let load = clock.measure { assets = RafuMascotYarnAssets.load() }
         let loaded = try #require(assets)
-        let tint = clock.measure { _ = loaded.painted(colors) }
+        let tint = clock.measure { _ = loaded.painted(RafuMascotTints(colors)) }
         print("yarn mascot, this build: load \(load), tint \(tint)")
     }
 
@@ -334,21 +447,37 @@ struct NotchMascotYarnViewTests {
         _ mood: RafuMascotMood, from start: RafuMascotPose = RafuMascotPose(),
         cancelAfter limit: Int = .max
     ) async -> PlayLog {
+        await play(
+            {
+                $0 == 0 || RafuMascotRoutine.step(after: $0 - 1, mood: mood) != nil
+                    ? RafuMascotRoutine.act($0, mood: mood) : nil
+            }, from: start, cancelAfter: limit)
+    }
+
+    private static func play(
+        _ acts: @escaping (Int) -> RafuMascotRoutine.Act?,
+        from start: RafuMascotPose = RafuMascotPose(), cancelAfter limit: Int = .max
+    ) async -> PlayLog {
         // A task of its own: the test cancels it from inside.
         await Task {
             var log = PlayLog()
             guard let moves = RafuMascotYarnAssets.shared?.moves else { return log }
+            let clock = SkipClock()
+            var starts: [Int] = []
             await RafuMascotRoutine.play(
-                mood, from: start, moves: moves, clock: SkipClock(),
+                acts, from: start, moves: moves, clock: clock,
                 begin: {
                     log.acts.append($0)
                     log.writes.append(0)
+                    starts.append(clock.sleeps)
                 },
                 write: {
                     log.poses.append($0)
                     log.writes[log.writes.count - 1] += 1
                     if log.poses.count == limit { withUnsafeCurrentTask { $0?.cancel() } }
                 })
+            log.sleeps = clock.sleeps
+            log.wakes = zip(starts, starts.dropFirst() + [log.sleeps]).map { $1 - $0 }
             return log
         }.value
     }
@@ -357,7 +486,10 @@ struct NotchMascotYarnViewTests {
         var acts: [RafuMascotRoutine.Act] = []
         /// The writes of each act.
         var writes: [Int] = []
+        /// The sleeps of each act.
+        var wakes: [Int] = []
         var poses: [RafuMascotPose] = []
+        var sleeps = 0
     }
 
     private static func indigo(appearance: String, error: String? = nil) throws -> RafuTheme {
@@ -402,10 +534,13 @@ private final class SkipClock: Clock {
     }
 
     private let time = Mutex(Instant())
+    private let count = Mutex(0)
+    var sleeps: Int { count.withLock { $0 } }
     var now: Instant { time.withLock { $0 } }
     var minimumResolution: Duration { .zero }
     func sleep(until deadline: Instant, tolerance: Duration?) async throws {
         time.withLock { $0 = max($0, deadline) }
+        count.withLock { $0 += 1 }
     }
 }
 
@@ -428,14 +563,15 @@ private final class SkipClock: Clock {
     init(
         _ state: RafuMascotState, level: RafuMotionLevel, gateOpen: Bool = true,
         theme: RafuTheme = RafuThemeCatalog.indigo,
-        contrast: ColorSchemeContrast = .standard, showsVector: Bool = false
+        contrast: ColorSchemeContrast = .standard, showsVector: Bool = false,
+        strip: RafuMascotStrip? = nil
     ) {
         let model = MascotStageModel(theme: theme)
         let frame = CGRect(x: 0, y: 0, width: 320, height: 160)
         let hosting = NSHostingView(
             rootView: Page(
                 model: model, state: state, level: level, gateOpen: gateOpen,
-                contrast: contrast, showsVector: showsVector))
+                contrast: contrast, showsVector: showsVector, strip: strip))
         hosting.frame = frame
         let window = NSWindow(
             contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -472,14 +608,16 @@ private final class SkipClock: Clock {
         let gateOpen: Bool
         let contrast: ColorSchemeContrast
         let showsVector: Bool
+        let strip: RafuMascotStrip?
 
         var body: some View {
             Group {
                 if showsVector {
                     RafuMascotView(
-                        state: state, engaged: true, size: 88, claimBounce: { _ in false })
+                        state: state, engaged: strip == nil, size: strip == nil ? 88 : 20,
+                        claimBounce: { _ in false })
                 } else {
-                    RafuMascotYarnView(state: state)
+                    RafuMascotYarnView(state: state, size: strip == nil ? 88 : 20, strip: strip)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

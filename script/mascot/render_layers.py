@@ -1,6 +1,11 @@
 """Renders the mascot as the still layers that the app moves.
 
     python render_layers.py OUTPUT_FOLDER
+    python render_layers.py OUTPUT_FOLDER --small [STRAND]
+
+The second form renders only `ball-small`, the ball with thick strands for 18 to
+44 points, and leaves the other files as they are. STRAND is for a comparison;
+the value in use is SMALL_STRAND in build_mascot.py.
 
 Each layer is a front view of one part of the round ball, cut to its edges.
 layers.json gives the place of each picture in ball space: design points from
@@ -27,6 +32,7 @@ LIT = 0.93             # the light on a white part that shows its theme colour u
 LIFT = 1.35            # the brightest light kept, over LIT; RafuMascotLight.lift repeats it
 SHADOW = 0.45          # how much of the shadow round the eyes and mouth stays
 RELIEF = 1.15          # how deep the strands look
+SMALL_RELIEF = 1.9     # the same for the thick strands
 SPAN = 680             # the side of the square that is rendered, in design points
 FINE = 2               # rendered pixels for each saved pixel
 SCALE = 0.5            # saved pixels for each design point
@@ -40,10 +46,11 @@ def objs(names):
     return out
 
 
-def setup():
+def setup(strand):
     m.clean()
     m.build()
     o = bpy.data.objects
+    m.small_ball(o["Ball"], bpy.data.materials["Body.Core"], strand)
     o["Squash"].scale = (1, 1, 1)
     # A smooth ball takes the light of the room, and the shadows of the face.
     m.child("Smooth", *m.core(m.R), bpy.data.materials["Body"].copy(), o["Ball"])
@@ -117,10 +124,16 @@ def grey(value, a):
     return np.concatenate([encode(np.repeat(value, 3, -1)), a], -1)
 
 
-def main(out):
+def write_layout(out, data):
+    with open(f"{out}/layers.json", "w") as f:
+        json.dump(data, f, indent=1, sort_keys=True)
+        f.write("\n")
+
+
+def main(out, only_small=False, strand=m.SMALL_STRAND):
     from PIL import Image, PngImagePlugin
     os.makedirs(out, exist_ok=True)
-    sc = setup()
+    sc = setup(strand)
     places = {}
 
     def save(name, px, at=(0, 0)):
@@ -141,20 +154,29 @@ def main(out):
         value, a = light(shoot(sc, show, hide))
         save(name, grey(np.minimum(value / (LIT * LIFT), 1), a))
 
-    yarn = ["BallCore", "BallYarn", "BallThread"]
     skins = [bpy.data.materials["Body"], bpy.data.materials["Rim"],
              bpy.data.objects["Smooth"].data.materials[0], bpy.data.materials["Body.Core"]]
     def paint(level):                          # darker yarn keeps its shadows
         for mat, k in zip(skins, (1, 1.25, 1, 1)):
             mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (level * k,) * 3 + (1,)
     paint(.4)
-    value, a = light(shoot(sc, yarn, even=True))
     smooth, inside = light(shoot(sc, ["Smooth"], even=True))
-    # Only the strands stay: divide by the light on a smooth ball.
     edge = np.min(smooth[inside[..., 0] > .99])
-    strands = value / np.maximum(smooth, edge)
-    strands = strands / np.percentile(strands[a[..., 0] > .99], 64)
-    save("ball", grey(np.clip(strands, 0, 1) ** RELIEF, a))
+
+    def wound(name, yarn, bright=64, relief=RELIEF):
+        """Only the strands stay: divide by the light on a smooth ball."""
+        value, a = light(shoot(sc, yarn, even=True))
+        strands = value / np.maximum(smooth, edge)
+        strands = strands / np.percentile(strands[a[..., 0] > .99], bright)
+        save(name, grey(np.clip(strands, 0, 1) ** relief, a))
+    wound("ball-small", ["SmallCore", "SmallYarn"], 80, SMALL_RELIEF)
+    if only_small:
+        with open(f"{out}/layers.json") as f:
+            data = json.load(f)
+        data["layers"].update(places)
+        write_layout(out, data)
+        return
+    wound("ball", ["BallCore", "BallYarn", "BallThread"])
     paint(.8)
     skins[2].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (1, 1, 1, 1)
     value, a = light(shoot(sc, ["Smooth"]))
@@ -212,11 +234,10 @@ def main(out):
         anchors["eyeRight" + mood] = spot(o[f"Eye{mood}Right"])
     data = {"layers": places, "anchors": anchors, "radius": m.R, "tuck": moves.TUCK,
             "hub": round(o["Ball"].location.z / m.S, 2), "rest": [m.REST_SCALE[0], m.REST_SCALE[2]]}
-    with open(f"{out}/layers.json", "w") as f:
-        json.dump(data, f, indent=1, sort_keys=True)
-        f.write("\n")
+    write_layout(out, data)
     moves.write(f"{out}/moves.json")
 
 
 if __name__ == "__main__":
-    main(os.path.abspath(sys.argv[1]))
+    small = "--small" in sys.argv
+    main(os.path.abspath(sys.argv[1]), small, float(sys.argv[3]) if len(sys.argv) > 3 else m.SMALL_STRAND)

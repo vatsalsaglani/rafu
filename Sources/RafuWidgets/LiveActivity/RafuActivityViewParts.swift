@@ -25,14 +25,21 @@
         }
     }
 
-    /// Full-colour Rafu art (a mascot face, the app icon seam). Draws
-    /// nothing when the file is missing.
+    /// Full-colour Rafu art (a mascot face, the app icon seam). Draws the
+    /// first file that is there, or nothing.
     struct RafuArtImage: View {
-        let file: String
+        let files: [String]
         let size: CGFloat
 
+        init(file: String, size: CGFloat) { self.init(files: [file], size: size) }
+
+        init(files: [String], size: CGFloat) {
+            self.files = files
+            self.size = size
+        }
+
         var body: some View {
-            if let image = WidgetArt.image(named: file) {
+            if let image = files.lazy.compactMap(WidgetArt.image(named:)).first {
                 Image(decorative: image, scale: 2)
                     .resizable()
                     .interpolation(.high)
@@ -44,13 +51,26 @@
         }
     }
 
-    /// The mascot face for the state on screen.
+    /// The mascot face for the state on screen: the ball of yarn, or the
+    /// vector art with Increase Contrast or without its picture.
     struct MascotFace: View {
-        let state: RafuActivityState
-        var size: CGFloat = 20
+        let file: String
+        let size: CGFloat
+        @Environment(\.colorSchemeContrast) private var contrast
+
+        init(state: RafuActivityState, size: CGFloat = 20) {
+            self.init(file: RafuActivityArt.mascotFile(for: state), size: size)
+        }
+
+        init(file: String, size: CGFloat) {
+            self.file = file
+            self.size = size
+        }
 
         var body: some View {
-            RafuArtImage(file: RafuActivityArt.mascotFile(for: state), size: size)
+            RafuArtImage(
+                files: RafuActivityArt.mascotChoices(
+                    for: file, increasedContrast: contrast == .increased), size: size)
         }
     }
 

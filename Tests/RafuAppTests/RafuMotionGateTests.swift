@@ -68,27 +68,6 @@ func mascotIdleMotionResolves() {
     #expect(RafuMascotIdleMotion.resolve(engaged: true) == .breathing)
 }
 
-@Test("RafuMascotIdleMotion.stillCycle: discrete beats, animating under a tenth of the time")
-func mascotStillCycleIsDiscrete() {
-    let cycle = RafuMascotIdleMotion.stillCycle
-    #expect(!cycle.isEmpty)
-    #expect(cycle.contains { $0.action == .blink })
-    // Every beat holds still for at least a second before it acts, so no
-    // animation is ever chained to the next.
-    for beat in cycle {
-        #expect(beat.pause >= .seconds(1))
-    }
-    let still = cycle.reduce(Duration.zero) { $0 + $1.pause } / .seconds(1)
-    let animated = Double(cycle.count) * RafuMascotIdleMotion.longestActionSeconds
-    #expect(animated / (still + animated) < 0.1)
-    // A glance away always looks back before the cycle repeats.
-    let glances = cycle.compactMap { beat -> CGSize? in
-        if case .glance(let offset) = beat.action { return offset }
-        return nil
-    }
-    #expect(glances.last == .zero)
-}
-
 @Test("RafuMascotIdleMotion.breathPose: phase 0 is the still pose and the breath stays small")
 func mascotBreathPose() {
     let rest = RafuMascotIdleMotion.breathPose(phase: 0)
@@ -102,6 +81,9 @@ func mascotBreathPose() {
         #expect(pose.inhale >= 0 && pose.inhale <= 1)
         #expect(abs(pose.sway) <= 5)
     }
+    // It stops after whole breaths, so the end is the still pose.
+    let breaths = RafuMascotIdleMotion.engagedSeconds / RafuMascotIdleMotion.breathPeriod
+    #expect(breaths == breaths.rounded() && breaths > 0)
     // At most 15 writes a second, not one per display frame.
     #expect(RafuMascotIdleMotion.breathFrameInterval >= 1.0 / 15)
 }

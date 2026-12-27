@@ -344,9 +344,10 @@ struct CompanionLeadingMarkView: View {
         if voice.blobState != .idle {
             VoiceNotchOrb(session: voice)
         } else if model.isMascotEnabled {
-            RafuMascotView(
-                state: model.mascotState, engaged: model.isStripExpanded, size: 20,
-                claimBounce: model.claimMascotBounce)
+            RafuMascotYarnView(
+                state: model.mascotState, size: 20,
+                strip: RafuMascotStrip(
+                    engaged: model.isStripExpanded, claimBounce: model.claimMascotBounce))
         } else {
             RafuBrandMarkView()
                 .frame(width: 14, height: 14)

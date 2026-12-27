@@ -103,7 +103,7 @@ nonisolated extension CustomizeRow {
             case .boardMessageField:
                 "Off: the board is clear, a small button brings the field back, and the mascot goes too."
             case .boardMascot:
-                "The thread mascot sits on the terminal that gets your message, so it shows only with the message field. It does not loop. The notch mascot has its own switch in General."
+                "The mascot sits on the terminal that gets your message, so it shows only with the message field. It does not loop. The notch mascot has its own switch in General."
             case .boardEmptyState:
                 "The drawing on a board with no cards: the pocket with the mascot, or one line of thread."
             case .motion:

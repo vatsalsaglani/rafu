@@ -287,7 +287,7 @@ PLIST
 plutil -lint "$WIDGET_APPEX/Contents/Info.plist" "$WIDGET_ENTITLEMENTS" >/dev/null
 
 # Live Activity art: PNG files in the extension's Contents/Resources, drawn
-# from the vendored SVG files. WidgetKit shows an SVG drawn through NSImage as
+# from the vendored SVG files, and the committed pictures of the ball of yarn. WidgetKit shows an SVG drawn through NSImage as
 # a grey placeholder. The names match `RafuActivityArt` in
 # Sources/RafuWidgetShared/LiveActivity/RafuActivityNames.swift (the mascot
 # stills and the app icon seam in colour, the agent marks white). Only with
@@ -306,6 +306,14 @@ LIVE_ACTIVITY_TEMPLATE_ART=(
   "FileIcons/agent-grok"
   "FileIcons/agent-antigravity"
 )
+# The ball of yarn: PNG files that the app's renderer drew (`yarnFiles`). The
+# mascot SVG files above stay as its fallback.
+LIVE_ACTIVITY_YARN_ART=(
+  "Mascot/Stills/rafu-yarn-idle"
+  "Mascot/Stills/rafu-yarn-working"
+  "Mascot/Stills/rafu-yarn-needs-you"
+  "Mascot/Stills/rafu-yarn-reply-ready"
+)
 LIVE_ACTIVITY_ART_FILES=()
 if [[ "$LIVE_ACTIVITY_SDK" == true ]]; then
   WIDGET_RESOURCES="$WIDGET_APPEX/Contents/Resources"
@@ -320,6 +328,10 @@ if [[ "$LIVE_ACTIVITY_SDK" == true ]]; then
     LIVE_ACTIVITY_ART_FILES+=("$WIDGET_RESOURCES/$(basename "$art").png")
   done
   xcrun swift "$ROOT_DIR/script/rasterize_widget_art.swift" "$LIVE_ACTIVITY_ART_PIXELS" "${art_arguments[@]}"
+  for art in "${LIVE_ACTIVITY_YARN_ART[@]}"; do
+    cp "$ROOT_DIR/Resources/$art.png" "$WIDGET_RESOURCES/$(basename "$art").png"
+    LIVE_ACTIVITY_ART_FILES+=("$WIDGET_RESOURCES/$(basename "$art").png")
+  done
   for art_file in "${LIVE_ACTIVITY_ART_FILES[@]}"; do
     test -s "$art_file"
   done

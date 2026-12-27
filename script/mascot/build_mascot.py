@@ -341,12 +341,17 @@ def sparkle(cx, cy, r, thick):
 # --- yarn ------------------------------------------------------------------
 STRAND = 9.4            # distance between two strands, in design points
 TWIST = 15.0            # length of one turn of the ply
+# The same distance for the ball that the app draws at 18 to 44 points. There a
+# strand of STRAND is less than one pixel, and the ball looks like a flat disc.
+# To change it, run `render_layers.py Resources/Mascot/3D --small`.
+SMALL_STRAND = 28.0
 
 
-def wind(bands, radius, strand=STRAND, segments=72, seed=1, squash=(1, 1, 1)):
+def wind(bands, radius, strand=STRAND, segments=72, seed=1, squash=(1, 1, 1), thick=.59):
     """Winds yarn round a ball. A band is (axis, first, last, height): strands on
     parallel circles round `axis`, from offset `first` to `last` (in strands),
-    `height` points above the ball. Only the outer half of a strand is made."""
+    `height` points above the ball. `thick` is the radius of a strand, in strands.
+    Only the outer half of a strand is made."""
     rnd = np.random.default_rng(seed)
     verts, faces, uvs = [], [], []
     arc = [math.radians(a) for a in (-105, -55, -18, 18, 55, 105)]
@@ -361,7 +366,7 @@ def wind(bands, radius, strand=STRAND, segments=72, seed=1, squash=(1, 1, 1)):
                 continue
             r = math.sqrt(base * base - d * d)
             phase, sway = rnd.uniform(0, 6.28, 2), rnd.uniform(.5, 1.0) * strand / 9
-            w = strand * rnd.uniform(.56, .62)
+            w = strand * rnd.uniform(thick - .03, thick + .03)
             segs = max(int(segments * r / base), 14)
             start = len(verts)
             turns = max(round(2 * math.pi * r / TWIST), 3)
@@ -406,6 +411,23 @@ def core(radius, squash=(1, 1, 1)):
     """A plain ball under the strands, so no gap shows through."""
     v, f = ellipsoid((0, 0, 0), radius * squash[0], radius * squash[1], radius * squash[2], seg=40, rings=24)
     return v, f
+
+
+def small_ball(parent, skin, strand=SMALL_STRAND):
+    """The ball with few, thick strands, wound in the directions of `build`. A
+    band is (axis, first, last, top): offsets, and the height of the outside of
+    a strand over R, in design points. The outline stays that of the fine ball,
+    because `shade` lies on both. The strands have no ply: it is smaller than a
+    pixel, and only makes noise."""
+    thick = .53
+    half = thick * strand
+    bands = [((.05, .02, 1), -150, 150, 2), ((-.85, .25, -.62), -50, 50, 5), ((.80, -.30, -.62), -17, 56, 8)]
+    wound = [(axis, round(a / strand), round(b / strand), top - half) for axis, a, b, top in bands]
+    axis = Vector(wound[0][0]).normalized()
+    inner = R - half - 5
+    caps = [ellipsoid(axis * side * (inner - 6) * S, 40, 15, 40, axis * side, 20, 10) for side in (1, -1)]
+    child("SmallCore", *merge([core(inner), *caps]), skin, parent)
+    yarn_object("SmallYarn", wind(wound, R, strand, thick=thick), skin, parent)
 
 
 # --- the mascot ------------------------------------------------------------

@@ -1,7 +1,8 @@
 # The mascot in 3D
 
 These scripts build Rafu as a ball of yarn in Blender, and make the files that
-the app draws in Up next (`Resources/Mascot/3D`). The app build does not run them.
+the app draws in Up next, in the notch strip and on the board
+(`Resources/Mascot/3D`). The app build does not run them.
 They need Python 3.13 and three packages, in an environment outside the
 repository:
 
@@ -16,7 +17,7 @@ uv pip install --python /tmp/rafu-mascot/bin/python bpy==5.3.1 numpy pillow
 | Script | What it does |
 |---|---|
 | `build_mascot.py` | Builds the model from the numbers in `NotchMascotGeometry.swift` |
-| `moves.py` | Every move, as numbers: idle, walk, jump, duck, roll, shake, nap, needs you, reply ready |
+| `moves.py` | Every move, as numbers: idle, walk, jump, duck, roll, shake, nap, work in one place, needs you, reply ready |
 | `studio.py` | Lights and camera; renders one face to a picture |
 | `render_layers.py` | Renders the still layers, and writes `layers.json` and `moves.json` |
 | `preview_layers.py` | Draws the moves from the layers the way the app does, without a Mac |
@@ -33,15 +34,36 @@ python3 script/mascot/moves.py Resources/Mascot/3D/moves.json
 `Resources`, so a change to only one of the two fails. It skips the comparison
 when the Mac has no `python3`.
 
+## The small ball
+
+Up next draws `ball` at 88 points. At 18 to 44 points its strands are less than a
+pixel wide, so the strip, the board and the Live Activity draw `ball-small`: the
+same ball with thick strands. `SMALL_STRAND` in `build_mascot.py` is the distance
+between two of them. To change it, edit the number, then render only that layer
+and the four pictures for the Live Activity (`Resources/Mascot/Stills`):
+
+```bash
+/tmp/rafu-mascot/bin/python script/mascot/render_layers.py "$PWD/Resources/Mascot/3D" --small
+RAFU_YARN_STILLS="$PWD/Resources/Mascot/Stills" \
+  ./script/test.sh --filter LiveActivityYarnStillTests
+```
+
+To compare distances first, make a copy of `Resources/Mascot/3D` for each one,
+with the number as its name, and render into it with `--small NUMBER`. Then
+`RAFU_YARN_CANDIDATES=<folder of the copies>` with `RAFU_YARN_PICS` (below) and
+`--filter NotchMascotSmall` writes `yarn-small-candidates.png`.
+
+## Pictures
+
 To see what macOS draws, write the labelled sheets. `preview_layers.py` is a
 copy of the drawing code; the sheets come from the drawing code itself:
 
 ```bash
 RAFU_YARN_PICS="$PWD/docs/plans/look-and-feel/comparisons" \
-  ./script/test.sh --filter NotchMascotYarnPictureTests
+  ./script/test.sh --filter 'NotchMascotYarnPictureTests|NotchMascotSmall|LiveActivityYarnStill'
 ```
 
-This writes `yarn-mascot-*.png` and prints the contrast in each theme and the
+This writes `yarn-*.png` and prints the contrast in each theme and the
 cost of one frame. Without the variable the tests write no file.
 
 Do not add the `.blend`, USDZ or GLB files to `Resources/`: the app bundle copies

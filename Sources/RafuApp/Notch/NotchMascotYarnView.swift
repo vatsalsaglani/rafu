@@ -7,6 +7,8 @@ import SwiftUI
 nonisolated enum RafuMascotLayer: String, CaseIterable, Sendable {
     /// The strands. The light on them is even, so the ball can roll.
     case ball
+    /// The same ball with few, thick strands (`RafuMascotYarnDetail.small`).
+    case ballSmall = "ball-small"
     /// The light and shade of the room on the ball. It does not roll.
     case shade
     case foot, antenna, bead, trail, tail
@@ -36,7 +38,7 @@ nonisolated enum RafuMascotLayer: String, CaseIterable, Sendable {
     /// The theme colour that this layer takes. `nil`: it has its own colours.
     var tint: Tint? {
         switch self {
-        case .ball, .foot, .tail: .body
+        case .ball, .ballSmall, .foot, .tail: .body
         case .antenna, .bead, .trail: .thread
         case .sparkleBig, .sparkleSmall: .rim
         case .blushLeft, .blushRight: .blush
@@ -51,6 +53,37 @@ nonisolated enum RafuMascotLayer: String, CaseIterable, Sendable {
         case .needsYou: .mouthNeedsYou
         case .replyReady: .mouthReplyReady
         }
+    }
+}
+
+/// How the ball is drawn. A strand of the fine ball is less than a pixel wide at
+/// 20 points, so the small one has strands of about three times the width and a
+/// larger face. All the other layers are the same.
+nonisolated enum RafuMascotYarnDetail: Sendable {
+    /// Up next, at 88 points.
+    case fine
+    /// The strip, the board and the Live Activity.
+    case small
+
+    /// The layer with the strands.
+    var ball: RafuMascotLayer { self == .fine ? .ball : .ballSmall }
+
+    /// The size of the eyes and the mouth.
+    var faceScale: Double { self == .fine ? 1 : 1.2 }
+}
+
+/// What is behind the yarn. The colours are made for the black notch.
+nonisolated enum RafuMascotSurface: Equatable, Sendable {
+    case notch
+    /// A light surface with this relative luminance.
+    case paper(Double)
+
+    /// The board of a theme. A dark one is near enough to black.
+    static func board(_ theme: RafuTheme) -> RafuMascotSurface {
+        guard !theme.isDark else { return .notch }
+        return .paper(
+            RafuMascotLight.luminance(
+                theme.palette.editorBackground.resolve(in: EnvironmentValues())))
     }
 }
 
@@ -158,6 +191,27 @@ nonisolated enum RafuMascotLight {
         return result
     }
 
+    /// A part that shows on a light surface: a colour that is too light gets less
+    /// light, which keeps its hue. `contrast` (WCAG) is that of its brightest
+    /// light.
+    static func onPaper(
+        _ lit: Color.Resolved, luminance paper: Double, contrast: Double
+    ) -> Color.Resolved {
+        let most = (paper + 0.05) / contrast - 0.05
+        let now = luminance(lit)
+        guard now > most, now > 0 else { return lit }
+        let part = Float(max(most, 0) / now)
+        return Color.Resolved(
+            colorSpace: .sRGBLinear, red: lit.linearRed * part, green: lit.linearGreen * part,
+            blue: lit.linearBlue * part)
+    }
+
+    /// The antenna and what is on it are thin and have almost no shade.
+    static let leastThreadContrast: Double = 3.05
+    /// The ball has grooves and a shaded side. Its middle tone has 1.7 times the
+    /// contrast of its brightest light, so this gives it 3.
+    static let leastBallContrast: Double = 1.8
+
     static func luminance(_ color: Color.Resolved) -> Double {
         0.2126 * Double(color.linearRed) + 0.7152 * Double(color.linearGreen)
             + 0.0722 * Double(color.linearBlue)
@@ -198,9 +252,14 @@ struct RafuMascotYarnAssets {
 
     static let shared: RafuMascotYarnAssets? = load()
 
-    /// Reads the files again. Only `shared` and a measurement use it.
-    static func load() -> RafuMascotYarnAssets? {
+    /// Reads the files again. Only `shared` and the picture tests use it; they
+    /// give a `folder` to compare another ball.
+    static func load(from folder: URL? = nil) -> RafuMascotYarnAssets? {
         let decoder = JSONDecoder()
+        func data(_ name: String, _ type: String) -> Data? {
+            guard let folder else { return Self.data(name, type) }
+            return try? Data(contentsOf: folder.appending(path: "\(name).\(type)"))
+        }
         guard let layoutData = data("layers", "json"), let movesData = data("moves", "json"),
             let layout = try? decoder.decode(RafuMascotLayout.self, from: layoutData),
             let moves = try? decoder.decode(RafuMascotMoveTable.self, from: movesData),
@@ -227,22 +286,19 @@ struct RafuMascotYarnAssets {
     }
 
     /// Every layer in the colours of a theme.
-    func painted(_ colors: RafuMascotColors) -> [RafuMascotLayer: Image] {
+    func painted(_ tints: RafuMascotTints) -> [RafuMascotLayer: Image] {
         var painted: [RafuMascotLayer: Image] = [:]
         for (layer, picture) in pictures {
             var result = picture
             if let tint = layer.tint {
                 let color =
                     switch tint {
-                    case .body: colors.body
-                    case .thread: colors.thread
-                    case .rim: colors.rim
-                    case .blush: colors.blush
+                    case .body: tints.body
+                    case .thread: tints.thread
+                    case .rim: tints.rim
+                    case .blush: tints.blush
                     }
-                let lit = RafuMascotLight.lit(color)
-                result =
-                    RafuMascotLight.tinted(
-                        picture, tint == .body ? RafuMascotLight.readable(lit) : lit) ?? picture
+                result = RafuMascotLight.tinted(picture, color) ?? picture
             }
             painted[layer] = Image(decorative: result, scale: 1).interpolation(.high)
         }
@@ -250,7 +306,8 @@ struct RafuMascotYarnAssets {
     }
 }
 
-/// The four theme colours that the layers take, resolved. Two themes with one
+/// The four colours that white in a layer becomes: a theme colour in the light of
+/// the render, made readable on what is behind it. Two themes with one
 /// accent can differ here: a light theme lifts the accent, and the blush has
 /// the error colour in it.
 struct RafuMascotTints: Hashable {
@@ -259,38 +316,54 @@ struct RafuMascotTints: Hashable {
     let rim: Color.Resolved
     let blush: Color.Resolved
 
-    init(_ colors: RafuMascotColors) {
-        let plain = EnvironmentValues()
-        body = colors.body.resolve(in: plain)
-        thread = colors.thread.resolve(in: plain)
-        rim = colors.rim.resolve(in: plain)
-        blush = colors.blush.resolve(in: plain)
+    init(_ colors: RafuMascotColors, on surface: RafuMascotSurface = .notch) {
+        let lit = (
+            body: RafuMascotLight.lit(colors.body), thread: RafuMascotLight.lit(colors.thread),
+            rim: RafuMascotLight.lit(colors.rim)
+        )
+        blush = RafuMascotLight.lit(colors.blush)
+        switch surface {
+        case .notch:
+            body = RafuMascotLight.readable(lit.body)
+            thread = lit.thread
+            rim = lit.rim
+        case .paper(let paper):
+            body = RafuMascotLight.onPaper(
+                RafuMascotLight.readable(lit.body), luminance: paper,
+                contrast: RafuMascotLight.leastBallContrast)
+            thread = RafuMascotLight.onPaper(
+                lit.thread, luminance: paper, contrast: RafuMascotLight.leastThreadContrast)
+            rim = RafuMascotLight.onPaper(
+                lit.rim, luminance: paper, contrast: RafuMascotLight.leastThreadContrast)
+        }
     }
 }
 
 /// The painted layers of the last themes in use, so that the first frame of an
-/// opened panel has its pictures and a new theme is painted once. About 0.3 MB
-/// for each theme.
+/// opened panel has its pictures and a new theme is painted once. About 0.4 MB
+/// for each entry.
 @MainActor
 final class RafuMascotYarnPaint {
     static let shared = RafuMascotYarnPaint()
 
-    /// The dark and the light theme of a Mac that changes with the day.
-    static let capacity = 2
+    /// The dark and the light theme of a Mac that changes with the day. A light
+    /// theme has two entries: the notch and the board.
+    static let capacity = 3
 
     /// The newest is last.
     private(set) var entries: [(tints: RafuMascotTints, images: [RafuMascotLayer: Image])] = []
 
     func images(
-        _ assets: RafuMascotYarnAssets, _ colors: RafuMascotColors
+        _ assets: RafuMascotYarnAssets, _ colors: RafuMascotColors,
+        on surface: RafuMascotSurface = .notch
     ) -> [RafuMascotLayer: Image] {
-        let tints = RafuMascotTints(colors)
+        let tints = RafuMascotTints(colors, on: surface)
         if let index = entries.firstIndex(where: { $0.tints == tints }) {
             let entry = entries.remove(at: index)
             entries.append(entry)
             return entry.images
         }
-        let images = assets.painted(colors)
+        let images = assets.painted(tints)
         entries.append((tints, images))
         if entries.count > Self.capacity { entries.removeFirst() }
         return images
@@ -303,6 +376,19 @@ nonisolated enum RafuMascotYarnGeometry {
     /// 210.5 in the squash before it rolls home; the rest is one point of the
     /// panel at 88 points.
     static let edgeInset: Double = 217
+
+    /// A pose for the strip, which has 2 points above the mascot on the lowest
+    /// menu bar: a low hop with little stretch, so the screen edge does not cut
+    /// the antenna.
+    static func inStrip(_ pose: RafuMascotPose) -> RafuMascotPose {
+        var low = pose
+        low[.lift] = pose[.lift] * 0.2
+        if pose[.height] > 1 {
+            low[.height] = 1 + (pose[.height] - 1) * 0.3
+            low[.width] = 1 + (pose[.width] - 1) * 0.3
+        }
+        return low
+    }
 
     /// How far the walk goes to each side. `WALK` in `script/mascot/moves.py`.
     static let walkTravel: Double = 150
@@ -386,6 +472,7 @@ struct RafuMascotYarnRenderer {
     let images: [RafuMascotLayer: Image]
     /// The side of the square that the mascot stands in, in points.
     let size: CGFloat
+    var detail = RafuMascotYarnDetail.fine
 
     /// The ground is this far above the bottom, as in the vector artwork.
     static let groundInset: CGFloat = 53
@@ -408,8 +495,18 @@ struct RafuMascotYarnRenderer {
         let feet = footPlaces(step: travel.step)
         drawTail(in: context, travel, nearFoot: feet[0].applying(hub).x)
         drawAntenna(in: context, ball: ball)
-        draw(.ball, in: context, at: ball)
-        draw(.shade, in: context, at: hub)
+        // The outline of the small ball is not round, so its shade must stay on it.
+        // On a light board it is a grey edge if it does not.
+        if detail == .small {
+            context.drawLayer { layer in
+                draw(.ballSmall, in: layer, at: ball)
+                layer.blendMode = .sourceAtop
+                draw(.shade, in: layer, at: hub)
+            }
+        } else {
+            draw(.ball, in: context, at: ball)
+            draw(.shade, in: context, at: hub)
+        }
         drawFace(in: context, ball: ball)
         drawFeet(in: context, hub: hub, at: feet)
     }
@@ -468,7 +565,7 @@ struct RafuMascotYarnRenderer {
             guard shown > 0 else { continue }
             var part = context
             part.opacity = 0.85 * shown
-            drawFeature(layer, in: part, ball: ball, from: center, to: center)
+            drawFeature(layer, in: part, ball: ball, from: center, to: center, scale: 1)
         }
         switch mood {
         case .idle: drawEyes(.eyeIdle, .eyeIdle, .eyeRightIdle, in: context, ball: ball)
@@ -512,15 +609,16 @@ struct RafuMascotYarnRenderer {
     /// along the surface and makes it narrow near the side.
     private func drawFeature(
         _ layer: RafuMascotLayer, in context: GraphicsContext, ball: CGAffineTransform,
-        from: CGPoint, to: CGPoint, gaze: CGSize = .zero, blink: Double = 1
+        from: CGPoint, to: CGPoint, gaze: CGSize = .zero, blink: Double = 1, scale: Double? = nil
     ) {
+        let scale = scale ?? detail.faceScale
         let turn = radians(pose[.turn]) + Double(gaze.width) / layout.radius
         guard
             let place = RafuMascotYarnGeometry.place(
                 x: to.x, y: to.y, radius: layout.radius, turn: turn)
         else { return }
         let feature = ball.translatedBy(x: place.x, y: to.y + gaze.height)
-            .scaledBy(x: place.narrowing, y: blink)
+            .scaledBy(x: place.narrowing * scale, y: blink * scale)
             .translatedBy(x: -from.x, y: -from.y)
         draw(layer, in: context, at: feature)
     }
@@ -579,7 +677,78 @@ struct RafuMascotYarnRenderer {
     private func radians(_ degrees: Double) -> Double { degrees * .pi / 180 }
 }
 
-/// The large mascot: Rafu as a ball of yarn, made in Blender. While nothing
+/// The yarn mascot as a still picture, for the board and the pocket pictures. It
+/// has no task and no state, so it costs nothing after it is drawn.
+///
+/// Increase Contrast shows the vector artwork, which has a solid outline. So does
+/// a missing picture.
+struct RafuMascotYarnFigure: View {
+    nonisolated enum Still: Sendable {
+        case awake
+        /// It stands, with its eyes shut.
+        case shutEyes
+        /// It lies down, as at the start of a nap.
+        case nap
+    }
+
+    let mood: RafuMascotMood
+    var still = Still.awake
+    let size: CGFloat
+    var detail = RafuMascotYarnDetail.small
+    /// The layer of a `Canvas` has the pixels of its own size, also below a
+    /// `scaleEffect`, so a zoom in makes it soft. A figure that is zoomed is drawn
+    /// this many times larger and made smaller again.
+    var pixelRoom: CGFloat = 1
+    private static let headroom: CGFloat = 0.1
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.rafuTheme) private var theme
+
+    var body: some View {
+        if contrast != .increased, let assets = RafuMascotYarnAssets.shared {
+            let renderer = RafuMascotYarnRenderer(
+                pose: Self.pose(still, assets.moves), mood: mood, layout: assets.layout,
+                images: RafuMascotYarnPaint.shared.images(
+                    assets, RafuMascotColors(theme: theme), on: .board(theme)),
+                size: size * pixelRoom, detail: detail)
+            Canvas { context, canvas in
+                renderer.draw(in: &context, canvas: canvas)
+            }
+            // The working thread touches the top of the square, so there is a
+            // little more room. It takes no place.
+            .frame(width: size * pixelRoom, height: size * pixelRoom * (1 + Self.headroom))
+            .scaleEffect(1 / pixelRoom, anchor: .bottom)
+            .frame(width: size, height: size, alignment: .bottom)
+            .accessibilityHidden(true)
+        } else {
+            RafuMascotArtwork(
+                mood: mood, colors: RafuMascotColors(theme: theme), size: size,
+                outlined: contrast == .increased, blink: still == .awake ? 1 : 0.001
+            )
+            .overlay { if still != .awake { CanvasMascotShutEyes(size: size) } }
+        }
+    }
+
+    static func pose(_ still: Still, _ moves: RafuMascotMoveTable) -> RafuMascotPose {
+        var pose = RafuMascotPose()
+        switch still {
+        case .awake: break
+        case .shutEyes: pose[.blink] = 0.09
+        case .nap: pose = moves.pose(.nap, at: 0)
+        }
+        return pose
+    }
+}
+
+/// What the mascot does in the strip of the notch and in the Dynamic Island
+/// capsule: `RafuMascotRoutine.stripAct`.
+struct RafuMascotStrip {
+    /// The strip is hovered, expanded or pinned.
+    let engaged: Bool
+    /// `true` one time for each reply, so the mascot hops one time for it.
+    let claimBounce: (UUID) -> Bool
+}
+
+/// The mascot of Up next: Rafu as a ball of yarn, made in Blender. While nothing
 /// runs, it jumps, rolls over, ducks, shakes a tangle out and falls asleep.
 /// While agents work, it walks up and down.
 ///
@@ -590,11 +759,14 @@ struct RafuMascotYarnRenderer {
 /// Calm and Off motion levels: they show the pose at rest with the face of the
 /// mood.
 ///
-/// Increase Contrast shows `RafuMascotView`, which has a solid outline. The
-/// strip always does: strands of yarn blur at 20 points.
+/// With a `strip` it is the small mascot of the notch strip and the Dynamic
+/// Island capsule. That one stays in its place, and at rest it runs no task.
+///
+/// Increase Contrast shows `RafuMascotView`, which has a solid outline.
 struct RafuMascotYarnView: View {
     let state: RafuMascotState
     var size: CGFloat = 88
+    var strip: RafuMascotStrip?
     @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
     @Environment(\.colorSchemeContrast) private var contrast
@@ -607,9 +779,11 @@ struct RafuMascotYarnView: View {
             RafuMascotYarnStage(
                 state: state, size: size, assets: assets,
                 images: RafuMascotYarnPaint.shared.images(assets, RafuMascotColors(theme: theme)),
-                animates: motionAllowed && !reduceMotion)
+                animates: motionAllowed && !reduceMotion, strip: strip)
         } else {
-            RafuMascotView(state: state, engaged: true, size: size, claimBounce: { _ in false })
+            RafuMascotView(
+                state: state, engaged: strip?.engaged ?? true, size: size,
+                claimBounce: strip?.claimBounce ?? { _ in false })
         }
     }
 }
@@ -624,6 +798,7 @@ private struct RafuMascotYarnStage: View {
     let assets: RafuMascotYarnAssets
     let images: [RafuMascotLayer: Image]
     let animates: Bool
+    let strip: RafuMascotStrip?
     @State private var pose = RafuMascotPose()
     /// The last act is a nap, also after its end. `body` does not read it.
     @State private var naps = false
@@ -634,14 +809,18 @@ private struct RafuMascotYarnStage: View {
     private static let headroom: CGFloat = 0.45
 
     var body: some View {
+        let shown = animates ? pose : RafuMascotPose()
         let renderer = RafuMascotYarnRenderer(
-            pose: animates ? pose : RafuMascotPose(), mood: state.mood, layout: assets.layout,
-            images: images, size: size)
+            pose: strip == nil ? shown : RafuMascotYarnGeometry.inStrip(shown), mood: state.mood,
+            layout: assets.layout, images: images, size: size,
+            detail: strip == nil ? .fine : .small)
         Canvas { context, canvas in
             renderer.draw(in: &context, canvas: canvas)
         }
         .frame(height: size * (1 + Self.headroom))
-        .frame(maxWidth: .infinity)
+        // The strip has no room for a walk, and its wing holds other things.
+        .frame(width: strip == nil ? nil : size)
+        .frame(maxWidth: strip == nil ? .infinity : nil)
         // The headroom covers the empty space above and takes no room.
         .padding(.top, -size * Self.headroom)
         .allowsHitTesting(false)
@@ -659,7 +838,8 @@ private struct RafuMascotYarnStage: View {
         .accessibilityValue(state.label)
         .task(
             id: MotionKey(
-                mood: state.mood, reply: state.replyID, enabled: animates, wakes: wakes)
+                mood: state.mood, reply: state.replyID, enabled: animates, wakes: wakes,
+                engaged: strip?.engaged == true && state.mood == .idle)
         ) {
             await perform()
         }
@@ -670,6 +850,13 @@ private struct RafuMascotYarnStage: View {
         let reply: UUID?
         let enabled: Bool
         let wakes: Int
+        /// Changes only the idle mood.
+        let engaged: Bool
+    }
+
+    /// At rest already, it writes nothing.
+    private func rest() {
+        if pose != RafuMascotPose() { pose = RafuMascotPose() }
     }
 
     /// Starts from the pose that the last act left, also when the mood changes
@@ -677,8 +864,23 @@ private struct RafuMascotYarnStage: View {
     private func perform() async {
         naps = false
         guard animates else {
-            // Ready for the next start. At rest already, it writes nothing.
-            if pose != RafuMascotPose() { pose = RafuMascotPose() }
+            // Ready for the next start.
+            rest()
+            return
+        }
+        if let strip {
+            let mood = state.mood
+            let hops = mood == .replyReady && state.replyID.map(strip.claimBounce) == true
+            func act(_ step: Int) -> RafuMascotRoutine.Act? {
+                RafuMascotRoutine.stripAct(step, mood: mood, engaged: strip.engaged, hops: hops)
+            }
+            guard act(0) != nil else {
+                rest()
+                return
+            }
+            await RafuMascotRoutine.play(
+                act, from: pose, moves: assets.moves, clock: ContinuousClock(),
+                write: { pose = $0 })
             return
         }
         await RafuMascotRoutine.play(

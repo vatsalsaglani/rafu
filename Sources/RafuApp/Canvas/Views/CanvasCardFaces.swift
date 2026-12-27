@@ -101,8 +101,8 @@ struct CanvasCardMainButton: View {
     }
 }
 
-/// The pocket of a card that stopped: a paper with a square, the thread
-/// sprite asleep, and a stitched pocket. A still picture in theme colours,
+/// The pocket of a card that stopped: a paper with a square, the ball of
+/// yarn asleep, and a stitched pocket. A still picture in theme colours,
 /// drawn in the 240 by 180 space of its design.
 ///
 /// The pocket of an empty Ensemble has a terminal, a note and a web page.
@@ -136,13 +136,10 @@ struct CanvasPocketArt: View {
         .allowsHitTesting(false)
     }
 
-    /// The sprite of the app. With a card that stopped it sleeps.
+    /// The mascot of the app. With a card that stopped it sleeps.
     private var sprite: some View {
-        RafuMascotArtwork(
-            mood: .idle, colors: RafuMascotColors(theme: theme), size: 42,
-            blink: papers == .terminal ? 0.001 : 1
-        )
-        .overlay { if papers == .terminal { CanvasMascotShutEyes(size: 42) } }
+        RafuMascotYarnFigure(
+            mood: .idle, still: papers == .terminal ? .shutEyes : .awake, size: 42)
     }
 
     private func back(_ context: GraphicsContext) {

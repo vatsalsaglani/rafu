@@ -214,7 +214,7 @@
                 }
             } else {
                 HStack(spacing: 10) {
-                    RafuArtImage(file: RafuActivityArt.mascotReplyReady, size: 28)
+                    MascotFace(file: RafuActivityArt.mascotReplyReady, size: 28)
                     Text("Meeting summary ready")
                         .font(.system(size: 14, weight: .semibold))
                     Spacer(minLength: 0)
