@@ -61,6 +61,19 @@ struct BundledThemeContrastTests {
         #expect(button >= 4.5, "\(theme.name): button label is \(button):1")
     }
 
+    /// The fill of a selected row is the sign of the keyboard highlight in
+    /// menus and popups, which sit on the elevated background. The two light
+    /// themes that are below 1.1 keep their measured floor: their selection
+    /// differs by hue more than by lightness.
+    @Test("A selected row differs from the elevated background", arguments: names)
+    func selectionIsVisible(name: String) throws {
+        let theme = try theme(name)
+        let floor = ["notionLight": 1.0, "githubLight": 1.06][name] ?? 1.1
+        let ratio = try tone(theme.palette.selection)
+            .contrast(with: tone(theme.palette.elevatedBackground))
+        #expect(ratio >= floor, "\(theme.name): \(ratio):1")
+    }
+
     /// The marks of the two programs take `info` and `remoteIndicator`.
     @Test("Codex and Antigravity marks differ, and Claude's orange shows", arguments: names)
     func agentMarks(name: String) throws {

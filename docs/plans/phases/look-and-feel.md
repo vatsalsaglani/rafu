@@ -305,8 +305,10 @@ The user answered yes on 2026-12-27. Notion Light, GitHub Light, Dracula, Notion
 now obey the rule of Rafu's own themes: text, accent, state and Git colours and the remote indicator reach
 4.5:1 on each surface, also on a selected row, and the button label reaches 4.5:1 on the accent. Only the
 five theme files changed. The shared fallbacks did not change, because user-made themes use them.
-`BundledThemeContrastTests` now measures the resolved colours of all ten themes, and also checks that the
-Codex and Antigravity marks differ and that the orange of Claude shows.
+`BundledThemeContrastTests` now measures the resolved colours of all ten themes. It also checks that the
+Codex and Antigravity marks differ, that the orange of Claude shows, and that a selected row differs from
+the elevated background (menus and popups) by 1.1:1 or more. Two light themes are below that and were not
+changed: Notion Light has 1.005 and GitHub Light has 1.07. The test holds them at these values.
 
 "Lowest" is the lowest ratio of that colour on all surfaces. A colour that is not in a table passed before
 and did not change. A Git colour has the value of its state colour: added and staged = success, modified =
@@ -337,12 +339,12 @@ warning, deleted and conflict = error, renamed and untracked = info, ignored = s
 
 | Colour | Old → new | Lowest, old → new |
 |---|---|---|
-| selection | `#44475A` → `#3A3C4D` | |
-| error | `#E06C75` → `#FF827C` (the Dracula red `#FF5555`, made lighter) | 2.86 → 4.52 |
-| warning | `#E8894A` → `#FFB86C` (the Dracula orange) | 3.53 → 6.37 |
-| accent `#BD93F9` | not changed | 3.79 → 4.50 |
-| info `#82A7F0` | not changed | 3.81 → 4.52 |
-| success `#7CC08A` | not changed | 4.25 → 5.05 |
+| selection | `#44475A` → `#404355` | |
+| accent and focus ring | `#BD93F9` → `#C5A0FA` (the Dracula purple, made lighter) | 3.79 → 4.55 |
+| error | `#E06C75` → `#FF928C` (the Dracula red `#FF5555`, made lighter) | 2.86 → 4.53 |
+| warning | `#E8894A` → `#FFB86C` (the Dracula orange) | 3.53 → 5.73 |
+| info | `#82A7F0` → `#90B1F2` | 3.81 → 4.53 |
+| success `#7CC08A` | not changed | 4.25 → 4.54 |
 
 **Notion Dark**
 
@@ -367,7 +369,7 @@ warning, deleted and conflict = error, renamed and untracked = info, ignored = s
 | secondary text `#8B949E` | not changed | 3.73 → 4.57 |
 | warning `#E8894A` | not changed | 4.43 → 5.43 |
 
-The Dracula red and orange are in the table of the Dracula project's README, and `#4493F8`, `#CF222E` and
+The Dracula purple, red and orange are in the table of the Dracula project's README, and `#4493F8`, `#CF222E` and
 `#9A6700` (the start of the new warning) are in GitHub's Primer colour files; both were read on 2026-12-27.
 No published Notion palette was checked.
 
@@ -377,14 +379,15 @@ No published Notion palette was checked.
   them, and cyan follows the remote indicator (GitHub Light). A dark theme that sets no warning keeps the
   terminal yellow `#D4A24E`.
 - Hover rows and chips use the selection colour, so they are darker in the three dark themes. A selected
-  row on a card is weaker than before: against the card, Dracula 1.29 → 1.09, Notion Dark 1.52 → 1.11 and
+  row on a card is weaker than before: against the card, Dracula 1.29 → 1.21, Notion Dark 1.52 → 1.11 and
   GitHub Dark 1.51 → 1.23 (Indigo has 1.11).
-- Find matches and the matching bracket follow the accent (Notion Light, Notion Dark, GitHub Dark). The
+- Find matches and the matching bracket follow the accent (Notion Light, Dracula, Notion Dark, GitHub
+  Dark). The
   Git marks in the editor margin follow the state colours. The diff line backgrounds did not change,
   because the five files now give them as explicit values.
 - Glass slab, Bent screen and Real frost count the colours that a theme now sets. Real frost: Dracula
-  opacity 0.50 → 0.68, GitHub Light 0.87 → 0.82. The light and shade of Glass slab and Bent screen are
-  weaker in Dracula and stronger in GitHub Light.
+  opacity 0.50 → 0.51, GitHub Light 0.87 → 0.82. The side shade of Bent screen is weaker in Dracula
+  (0.21 → 0.16). Glass slab and Bent screen are stronger in GitHub Light.
 - The notch surfaces are black also in a light theme. There, the colours of the two light themes go from
   4.0 to 9.8 down to 3.7 to 4.1. Khadi and Chalk have 2.7 to 3.6.
 - Widgets, usage rings, the notch mascot and the menu bar mark take the new colours.
