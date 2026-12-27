@@ -16,10 +16,15 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Ensemble Chat shows the subagents of a run, takes images and files that you paste or drop, has a model picker, and an explicit Start takes up the last conversation again.
 - A web card can show any website that you type, in an address bar on the card. There is no limit of two pages, and a page that you do not use goes to sleep. Agents can still open only addresses on this Mac.
 - Three new themes: Moss, Slate and Chalk.
+- Ensemble Chat has frames in its side panel. You can draw in a frame, or ask an agent to fill it with a diagram.
 
 ### Changed
 
 - When nothing waits for you, Up next shows Rafu as a 3D ball of yarn. It walks from side to side while agents work. At other times it jumps, rolls over, ducks and shakes a tangle out one time, and then it sleeps until you point at it. It follows your theme colour, and it stays still with Reduce Motion or with the Calm and Off motion options. The mascot in the notch does not change.
+
+### Fixed
+
+- Shift-Command-Z redoes a change on an Ensemble board.
 
 ## [0.1.38-beta] - 2026-12-20
 

@@ -1388,6 +1388,50 @@ and floating below; V/H/R/O and Escape in both placements; no letters while a
 note, terminal or Find field has focus; drop labels just under the bar on a
 wide window; silhouettes in Open Ensemble).
 
+## 2026-12-27: frames in the side panel of Ensemble Chat
+
+Applies to `Sources/RafuApp/EnsembleChat/Frame/`,
+`EnsembleChat/Panel/ChatPanelAddList.swift` and
+`Canvas/Diagram/CanvasFrameEdits.swift` (`createEmptyFrame`, `appendToFrame`,
+`removeFromBoard`). Last verified: 2026-12-27, macOS Darwin 27.3.0. Format lint,
+build and 136 focused frame and chat tests on `main`. Not verified: the running
+app, a real agent, VoiceOver, and large text sizes on the new cards. The full
+test suites on `main` have not run.
+
+### Behaviour
+
+- The panel has its own viewport and its own selection. An action in the panel
+  does not change the selection of the board.
+- Each edit in the panel is one undo step in the history of the board.
+- A frame always fits its members, so the board frame shrinks round its first
+  item. The panel keeps its own drawing area of at least 640 x 400, so the view
+  does not jump.
+- Delete asks first for a terminal and for a note with text, as on the board.
+
+### SwiftUI facts
+
+- **A shifted letter key.** With Shift, the key event has the character "Z", and
+  `.onKeyPress("z")` does not get it. Use `keys: ["z", "Z"]`. For this reason
+  Redo (Shift-Command-Z) did nothing on the board.
+- A `Link` takes the button style of its parent.
+- In a `Layout`, `subviews[(n+1)...]` stops the app when there are too few
+  subviews.
+- Off-screen, a default button shows its accent only when
+  `controlActiveState` is `.key`.
+- **Text can make the window grow.** At width zero, text wraps to one letter for
+  each line. The chat approval card for a diagram then had a minimum height of
+  1,917 pt. A test now holds the limit.
+
+### Test and memory facts
+
+- SwiftUI drags reach a test window only after the window is ordered in.
+- A drawing as large as the view, drawn again at each scroll step, holds its
+  buffers for some seconds.
+- Measured in a Debug build with 90 strokes: panel memory 36 to 46 MB, stroke
+  p95 6.4 ms, 0.0 % CPU at rest.
+- **Open:** the memory of the board view still grows while it scrolls (62 to
+  166 MB peak, 85 MB after a rest).
+
 ## Why it matters
 
 Canvas mixes gesture-driven custom views with native responders (terminal, web,

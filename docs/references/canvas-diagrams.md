@@ -9,6 +9,11 @@ animated GIF export.
 
 ## Last verified
 
+- Frame fill by an agent, one undo step, and pen strokes in link routing:
+  2026-12-27, macOS Darwin 27.3.0. Format lint, build and 136 focused frame and
+  chat tests on `main`. Not verified: the running app, a real agent, VoiceOver,
+  and large text sizes on the new cards. The full test suites on `main` have not
+  run.
 - Mac review: Apple Swift 6.4, macOS 27.0.1 (26A434), arm64, 2026-10-18.
   Canonical Lightning build/launch and full package tests. Live Mermaid
   editing exposed the export path issue described below; the fixed PNG export
@@ -88,8 +93,7 @@ animated GIF export.
 ### Diagram layout (`diagram_build`)
 
 `CanvasAgentDiagramLayout` (RafuCore, pure and deterministic) places the
-nodes; the app then adds the cards and links in one edit and the frame in a
-second edit.
+nodes; the app then adds the cards, the links and a new frame as one undo step.
 
 - Layers: one layer after the furthest predecessor; cycles break in node order.
 - Main chain: the longest forward path is on one axis (slot 0). Ties prefer an
@@ -111,11 +115,43 @@ second edit.
 - `bounds(_:)` uses the app's frame padding and title band, so it equals
   `CanvasFrameLayout.enclosingRect` (a RafuApp test checks both).
 
+### Fill a frame (`diagram_build` with `frame_id`)
+
+Code: `Canvas/Integration/CanvasAgentActions.swift` (`diagramBuild`),
+`Sources/RafuCore/EnsembleChat/ChatFrameLine.swift` and `ChatBoardChange.swift`,
+and in `Sources/RafuApp/EnsembleChat/`: `Feed/ChatBoardChangeLog.swift`,
+`Screen/ChatFrameResultRow.swift` and
+`Approvals/ChatDiagramApprovalCard.swift`.
+
+- New items go at the right of what is in the frame. They go below when the
+  frame would be wider than the 2,000 pt limit. No card moves and the selection
+  does not change.
+- With `frame_id`, the arguments `spec.frame`, `near`, `x` and `y` are refused.
+- An ID that is not a frame on the board of the caller is refused before the
+  approval question.
+- The chat types this line: `In the frame “Title”: text (Rafu frame_id: UUID)`.
+  The chat hides the end only when the line has this exact form.
+- The title in that line has no control characters, no direction characters, no
+  `@` and no double quotes, and has at most 80 characters.
+- The title in the approval question comes from the board, never from the
+  request.
+- Approve also opens the frame in the panel. With Agent control on Allow, the
+  panel does not open by itself.
+- The result card has a picture, counts, Undo (only for the newest diagram of a
+  board) and Open. A denied, blocked, unanswered (time limit) or failed request
+  shows a short card.
+- The change log is in memory only: names, counts and IDs, with 50 entries for
+  each terminal.
+- The voice can fill a frame, but it makes no card.
+- **Limit:** a frame that grows can cover cards beside it.
+
 ### Edge routing and labels
 
 - `CanvasEdgeGeometry.routes(for:rects:background:)`: frames are passed as
   `background`, so they can be edge ends but never obstacles. Before, every
   edge inside a frame "crossed" the frame and got a 24 pt bend.
+- Pen strokes are not obstacles (`isEdgeObstacle`): links do not bend round
+  them, on the board, in the chat panel or in exports.
 - When the straight segment crosses a card, the bend (perpendicular, away from
   the nearest crossed card) grows through 24, 60, 108, 156 and 216 pt until the
   sampled curve crosses no card; otherwise the fewest crossings win. A long

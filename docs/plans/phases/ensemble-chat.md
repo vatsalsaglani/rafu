@@ -2,7 +2,8 @@
 
 Status: in progress. Design saved 2026-12-23. The chat is on `main`; subagent
 rows and attachments were added on 2026-12-26 (see "Subagent rows and
-attachments"). Hand tests are open.
+attachments"). Frames in the side panel are built and merged on 2026-12-27 (see
+"Frames in the side panel"). Hand tests are open.
 
 A chat view of an Ensemble. The same agents, terminals, message links and cards
 as the board, shown as conversations. Prototype with sample data:
@@ -39,8 +40,11 @@ Useful addresses: `#frame`, `#fill`, `#fillgo`, `#empty`, `#board`, `#theme=khad
 - Whether `+` starts an agent at once (proposed: yes, options behind a second button).
 - Which view a new Ensemble opens in (proposed: the current one).
 - The shortcut for the view switch (proposed: Control-Command-B).
-- Whether an agent adds beside the user's own drawing in a frame (proposed: yes, and never changes it).
-- The name "Frame" in the `+` list.
+
+Answered with the frames work (2026-12-27):
+
+- An agent adds beside the user's items in a frame. It never changes them.
+- The name in the `+` list stays "Frame".
 
 ## Effort and lanes
 
@@ -343,11 +347,59 @@ runs.
 
 Open:
 
-- Chat frames in the side panel.
 - Model change for Grok Build from the chat.
 - Hand tests in the running app: a real paste, a drop from Finder, a send to a
   running and to a stopped agent, VoiceOver, input methods.
 - macOS 15.
+
+### Frames in the side panel, 2026-12-27
+
+Built and merged on `main`, in two parts:
+
+- **Draw** (commit `9c7d803a`, merge `66842825`). The `+` list of the panel has
+  Note, File, Image, Web Page, Frame and Diagram. The panel has the drawing tools
+  of the board, the icon library, Fit and full size, its own viewport and its own
+  selection. Each edit is one undo step in the history of the board. Redo
+  (Shift-Command-Z) now works, also on the board.
+- **An agent fills a frame** (commit `3cfbfd45`, merge `d370b90b`).
+  `diagram_build` takes `frame_id`. The agent adds beside what is in the frame.
+  The chat shows the question and then a result card. The voice can also fill a
+  frame, but it makes no card.
+
+What differs from the mock:
+
+- The approval is above the composer.
+- The `+` list says "Web Page" in place of "Web App".
+- Links are dashed curves.
+- There is no "History of this item".
+
+Facts and limits: [`canvas-interaction.md`](../../references/canvas-interaction.md)
+(the panel) and [`canvas-diagrams.md`](../../references/canvas-diagrams.md)
+(the agent fill).
+
+Verification: on `main` with the two parts, format lint is clean, the build
+passes and 136 focused frame and chat tests pass. Before its merge, each part
+passed its own parallel run (drawing: 1,777 + 6,319 tests; agent fill: 1,783 +
+6,318 tests). The agent fill part also passed its `--no-parallel` run. The full
+test suites on `main` with the two parts have not run.
+
+Open hand checks (the running app and a real agent are not checked):
+
+- In the panel and on the board: draw, scroll, pinch, Undo and Redo.
+- The full flow with Claude Code, Codex, Antigravity and Grok Build, with Agent
+  control on Ask, Allow and Off.
+- The message shows one time and without the ID.
+- VoiceOver on the new cards.
+- Large text sizes on the new cards.
+- Memory while you draw.
+- A note in edit mode on the board must not take the keyboard back from the panel
+  (seen in the prototype, not checked again).
+
+The other fault of the prototype is gone in the code: Delete in the panel removes
+only the items of the panel's own selection, and never a link that is selected on
+the board.
+
+Open problem: the memory of the board view grows while it scrolls.
 
 ### Colour and look
 
