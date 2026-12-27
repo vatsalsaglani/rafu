@@ -107,7 +107,7 @@ struct ChatConversationView: View {
                     ChatColumn(
                         rows: content.rows, droppedCount: conversation?.droppedCount ?? 0,
                         eventCount: conversation?.events.count ?? 0,
-                        agent: agent, agents: agents, model: model, panel: panel,
+                        agent: agent, agents: agents, model: model, panel: panel, board: board,
                         arrivals: $arrivals
                     )
                     .previewPart(.chatRows)
@@ -156,6 +156,7 @@ private struct ChatColumn: View {
     let agents: [ChatAgentEntry]
     let model: ChatScreenModel
     let panel: ChatPanelSelection
+    let board: CanvasBoardState
     @Binding var arrivals: Set<ChatRow.ID>
 
     @State private var position = ScrollPosition(edge: .bottom)
@@ -168,8 +169,11 @@ private struct ChatColumn: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if droppedCount > 0 { ChatNewestOnlyLine(count: eventCount) }
                 ForEach(rows) { row in
-                    ChatRowView(row: row, agent: agent, agents: agents, model: model, panel: panel)
-                        .chatRise(isNew: arrivals.contains(row.id)) { arrivals.remove(row.id) }
+                    ChatRowView(
+                        row: row, agent: agent, agents: agents, model: model, panel: panel,
+                        board: board
+                    )
+                    .chatRise(isNew: arrivals.contains(row.id)) { arrivals.remove(row.id) }
                 }
                 if agent.status == .working { ChatWorkingLine(name: agent.name) }
             }

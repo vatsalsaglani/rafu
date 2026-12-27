@@ -9,6 +9,7 @@ struct ChatRowView: View {
     let agents: [ChatAgentEntry]
     let model: ChatScreenModel
     let panel: ChatPanelSelection
+    let board: CanvasBoardState
     @Environment(\.rafuDensity) private var density
 
     var body: some View {
@@ -23,7 +24,7 @@ struct ChatRowView: View {
             ChatUserRow(
                 text: text, attachments: attachments, author: author, agents: agents,
                 date: row.date, delivery: delivery
-            ) { model.putBack(text, attachments: attachments) }
+            ) { model.putBack(text, attachments: attachments, frame: row.frame) }
             .padding(.top, density.chatGap(RafuMetrics.space5))
         case .reply(let text, let isMarkdown):
             ChatReplyRow(text: text, isMarkdown: isMarkdown, name: agent.name)
@@ -55,6 +56,9 @@ struct ChatRowView: View {
                 panel: panel
             )
             .padding(.top, density.chatGap(RafuMetrics.space4))
+        case .boardChange(let change):
+            ChatFrameResultRow(change: change, agent: agent, board: board, panel: panel)
+                .padding(.top, density.chatGap(RafuMetrics.space4))
         case .separator(let title, let detail):
             ChatSeparatorRow(title: title, detail: detail, isOpen: isOpen, toggle: toggle)
                 .padding(.vertical, density.chatGap(RafuMetrics.space4))

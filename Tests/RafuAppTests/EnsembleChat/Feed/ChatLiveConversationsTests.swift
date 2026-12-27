@@ -116,6 +116,7 @@ struct ChatLiveConversationsTests {
         var signal: ChatTerminalSignal
         let live: ChatLiveConversations
         let prompts = ChatTypedPrompts()
+        let changes = ChatBoardChangeLog()
 
         init(program: ChatProgram = .grokBuild, mark: ChatIndexReadMark? = nil) {
             store = Store(mark: mark)
@@ -130,7 +131,7 @@ struct ChatLiveConversationsTests {
             parts.saveInterval = .milliseconds(1)
             live = ChatLiveConversations(
                 parts: parts, locate: { [board] _, _ in board.place },
-                peerLog: { [log] in log }, prompts: prompts)
+                peerLog: { [log] in log }, boardChanges: changes, prompts: prompts)
         }
 
         func model() throws -> ChatConversationModel {
@@ -355,6 +356,25 @@ struct ChatLiveConversationsTests {
         try await until("the bridge message") { rig.texts(model) == ["m"] }
         #expect(rig.finder.calls == 0)
         #expect(model.problem == nil)
+    }
+
+    @Test("A diagram of the agent shows with no line in its session file")
+    func boardChange() async throws {
+        let rig = Rig()
+        rig.signal.program = nil
+        rig.show()
+        let model = try rig.model()
+        let call = CanvasAgentToolCall(tool: .diagramBuild)
+        rig.changes.noteRefused(call, .denied, controllerID: UUID(), now: rig.clock.time)
+        rig.changes.noteRefused(
+            call, .blocked, controllerID: rig.signal.controllerID, now: rig.clock.time)
+        try await until("the diagram") { !model.events.isEmpty }
+        #expect(model.events.count == 1)
+        guard case .boardChange(let change) = model.events.first?.kind else {
+            Issue.record("No board change")
+            return
+        }
+        #expect(change.outcome == .blocked)
     }
 
     @Test("The read mark comes from the index and goes back to it")

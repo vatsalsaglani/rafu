@@ -388,6 +388,7 @@ struct ChatRowMapperTests {
                 case .subagent: "subagent"
                 case .taskList: "tasks"
                 case .peerMessage: "peer"
+                case .boardChange: "diagram"
                 case .compaction: "compaction"
                 case .sessionBoundary: "boundary"
                 case .usage: "usage"
@@ -396,7 +397,7 @@ struct ChatRowMapperTests {
                 case .notice: "notice"
                 }
             })
-        #expect(names.count == 11)
+        #expect(names.count == 12)
     }
 
     @Test("A row does not print the text of a message")

@@ -263,6 +263,13 @@ usage.
      branches go beside it. Gaps grow with the edge labels, so keep labels
      short (a few words); a label that does not fit between two nodes is
      shortened with "…" on the board.
+- To add to a frame that exists, call `diagram_build` with `frame_id` (the
+  frame's node ID from the user's message, after `Rafu frame_id:`, or from
+  `ensemble_describe`) and no `spec.frame`, `near`, `x` or `y`. Rafu puts the
+  new nodes beside what is in the frame, in one undoable step. Do not move,
+  change or remove nodes in a frame that you did not create.
+- You make diagrams (icons, shapes, text, notes, links); you do not draw by
+  hand.
 - Single nodes: `node_create` kinds `service_icon` (`pack_id`, `icon_id`,
   `label`), `shape` (`shape`: rectangle, ellipse, diamond), `text`, `note`.
 - Frames group nodes: `frame_create {"title": "Backend", "member_ids": [...]}`.

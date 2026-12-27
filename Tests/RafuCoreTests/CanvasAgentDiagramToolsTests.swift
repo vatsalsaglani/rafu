@@ -176,3 +176,33 @@ private func spec(_ edges: [[String: Any]], direction: String? = nil) -> [String
         try CanvasAgentToolCall.parse(tool: "node_create", arguments: ["kind": "frame"])
     }
 }
+
+@Test func diagramBuildTakesTheFrameToAddTo() throws {
+    var plain = spec([["from": "web", "to": "api"]])
+    plain["frame"] = nil
+    var call = try CanvasAgentToolCall.parse(
+        tool: "diagram_build", arguments: ["spec": plain, "frame_id": frameNode])
+    #expect(call.frameID == frameNode)
+    // Only the app knows the title, so without it the question has none.
+    #expect(!call.approvalSummary.contains { $0.hasPrefix("Frame:") })
+    call.frameTitle = "Message flow"
+    #expect(call.approvalSummary.contains("Frame: Message flow"))
+    #expect(throws: CanvasAgentToolError.self) {
+        try CanvasAgentToolCall.parse(
+            tool: "diagram_build",
+            arguments: ["spec": plain, "frame_id": frameNode, "frame_title": "Other"])
+    }
+    #expect(throws: CanvasAgentToolError.self) {
+        try CanvasAgentToolCall.parse(
+            tool: "diagram_build", arguments: ["spec": plain, "frame_id": "the first one"])
+    }
+    // The place comes from the frame, and a new frame is another request.
+    for extra: [String: Any] in [
+        ["spec": spec([])], ["near": frameNode], ["x": 10, "y": 10], ["x": 10],
+    ] {
+        let arguments = ["spec": plain, "frame_id": frameNode].merging(extra) { $1 }
+        #expect(throws: CanvasAgentToolError.self) {
+            try CanvasAgentToolCall.parse(tool: "diagram_build", arguments: arguments)
+        }
+    }
+}

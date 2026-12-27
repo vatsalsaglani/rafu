@@ -96,13 +96,15 @@
         /// Set it to hold each message.
         var hold: ChatPendingMessage.HoldReason?
         private(set) var sent: [(text: String, card: CanvasCardID)] = []
+        private(set) var frames: [CanvasCardID?] = []
 
         func send(
-            _ text: String, attachments: [ChatAttachmentRef], to card: CanvasCardID,
-            on board: CanvasBoardState, session: WorkspaceSession
+            _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID?,
+            to card: CanvasCardID, on board: CanvasBoardState, session: WorkspaceSession
         ) -> ChatSendResult {
             if let refusal { return .refused(refusal) }
             sent.append((text, card))
+            frames.append(frame)
             if let hold {
                 return .held(
                     ChatPendingMessage(

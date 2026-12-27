@@ -32,8 +32,8 @@ struct ChatMessageSender: ChatMessageSending {
     var queue: ChatSendQueue = .shared
 
     func send(
-        _ text: String, attachments: [ChatAttachmentRef], to card: CanvasCardID,
-        on board: CanvasBoardState, session: WorkspaceSession
+        _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID?,
+        to card: CanvasCardID, on board: CanvasBoardState, session: WorkspaceSession
     ) -> ChatSendResult {
         guard attachments.count <= ChatAttachmentLimits.countPerMessage else {
             return .refused(Self.countReason)
@@ -43,7 +43,7 @@ struct ChatMessageSender: ChatMessageSending {
         else { return .refused(Self.stoppedReason) }
         let agents = ChatBoardAgentDirectory().agents(on: board, session: session)
         let words = Self.typedLine(
-            text, target: CanvasBridgePeer.mention(for: target.title),
+            text, frame: frame, target: CanvasBridgePeer.mention(for: target.title),
             agents: Set(agents.map(\.mention)))
         if let reason = Self.refusal(for: words, attachments: attachments) {
             return .refused(reason)
@@ -96,6 +96,14 @@ struct ChatMessageSender: ChatMessageSending {
             || ChatStartHealth.resolve(
                 record: records[card], runState: .running, isStarting: records.isStarting(card),
                 isAgentSeen: false, hasPendingLines: hasLines, now: now()) == .starting
+    }
+
+    /// `typedLine(_:target:agents:)` with the node ID of the frame at the end.
+    static func typedLine(
+        _ text: String, frame: CanvasCardID?, target: String, agents: Set<String>
+    ) -> String {
+        let words = typedLine(text, target: target, agents: agents)
+        return frame.map { ChatFrameLine.make(text: words, frameID: $0.rawValue) } ?? words
     }
 
     /// The one line to type: line breaks become one space, a leading mention of

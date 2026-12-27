@@ -204,7 +204,11 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
     public var memberIDs: [String]?
     /// Export target: board, selection or frame (with `frameID`).
     public var target: String?
+    /// `export`: the frame to export. `diagram_build`: the frame to add to.
     public var frameID: String?
+    /// `diagram_build`: set by the app, never parsed. The title that the frame of
+    /// `frameID` has on the board.
+    public var frameTitle: String?
     /// Export format: png, pdf or gif.
     public var format: String?
     public var scale: Double?
@@ -385,7 +389,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         add("Format", format)
         if let diagram {
             lines.append("Diagram: \(diagram.nodes.count) nodes, \(diagram.edges.count) links")
-            add("Frame", diagram.frame)
+            add("Frame", frameID == nil ? diagram.frame : frameTitle)
         }
         if let viewSpec { lines.append("View: \(CanvasAgentViewSummary.line(specJSON: viewSpec))") }
         if let viewPatches {
@@ -434,7 +438,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         case .iconSearch: return ["query", "limit"]
         case .frameCreate: return ["title", "member_ids"]
         case .export: return ["target", "frame_id", "format", "scale", "seconds", "fps"]
-        case .diagramBuild: return placement.union(["spec"])
+        case .diagramBuild: return placement.union(["spec", "frame_id"])
         case .viewRender: return placement.union(["title", "spec"])
         case .viewUpdate: return ["node_id", "spec", "patches", "reset"]
         case .agentConfigure:
@@ -847,7 +851,14 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
             }
             if scale != nil, format != "png" { throw .invalidArgument("scale") }
             if seconds != nil || fps != nil, format != "gif" { throw .invalidArgument("seconds") }
-        case .diagramBuild: try require(diagram, "spec")
+        case .diagramBuild:
+            try require(diagram, "spec")
+            if frameID != nil,
+                diagram?.frame != nil || near != nil || x != nil || y != nil
+            {
+                throw .invalidArgumentReason(
+                    key: "frame_id", reason: "do not give spec.frame, near, x or y with it")
+            }
         case .viewRender: try require(viewSpec, "spec")
         case .agentConfigure:
             try require(nodeID, "node_id")
@@ -1898,7 +1909,7 @@ public nonisolated enum CanvasAgentToolCatalog {
             )
         default:
             return (
-                "Build a whole diagram in one undoable step (a frame adds a second step). spec.nodes: [{id, kind (service_icon, note, text or shape), label, pack_id, icon_id, shape}]; spec.edges: [{from, to, label}] using the local ids; spec.frame: optional frame title; spec.direction: right (default) or down. Rafu lays nodes out in layers: the longest chain on one line, branches beside it, and gaps wide enough for the edge labels. Keep labels short (a few words). Returns the created node IDs keyed by local id.",
+                "Build a whole diagram in one undoable step. spec.nodes: [{id, kind (service_icon, note, text or shape), label, pack_id, icon_id, shape}]; spec.edges: [{from, to, label}] using the local ids; spec.frame: optional title of a new frame; spec.direction: right (default) or down. To add to a frame that exists, give frame_id and no spec.frame, near, x or y: Rafu puts the new nodes beside what is in the frame and changes no node that is there. Rafu lays nodes out in layers: the longest chain on one line, branches beside it, and gaps wide enough for the edge labels. Keep labels short (a few words). Returns the created node IDs keyed by local id.",
                 schema(
                     [
                         "spec": property(
@@ -1918,6 +1929,8 @@ public nonisolated enum CanvasAgentToolCatalog {
                                 ],
                                 "required": ["nodes"],
                             ]),
+                        "frame_id": property(
+                            "string", "Node ID of the frame to add to. Omit for a new diagram."),
                         "near": near, "x": x, "y": y,
                     ], required: ["spec"])
             )

@@ -137,7 +137,7 @@ private struct ChatDock: View {
             if let controllerID = agent.controllerID {
                 ChatApprovalBlock(
                     controllerID: controllerID, board: board, session: session, panel: panel,
-                    question: question)
+                    agents: agents, question: question)
             }
             ChatComposer(
                 agents: agents, model: model, board: board, session: session, sender: sender

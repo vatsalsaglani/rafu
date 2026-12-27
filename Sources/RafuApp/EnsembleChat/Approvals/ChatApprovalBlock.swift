@@ -9,6 +9,8 @@ struct ChatApprovalBlock: View {
     let board: CanvasBoardState
     let session: WorkspaceSession
     let panel: ChatPanelSelection
+    /// The agents of the board, for the names in a question.
+    var agents: [ChatAgentEntry] = []
     /// The agent asks something, by its state.
     var question: ChatTerminalQuestion?
 
@@ -39,16 +41,40 @@ struct ChatApprovalBlock: View {
                     ChatTerminalQuestionCard(question: question, openTerminal: openTerminal)
                 }
                 if let approval = queue.approval {
-                    ChatBoardApprovalCard(approval: approval, moreCount: queue.moreApprovals) {
-                        choice in
-                        guard clickGuard.allowsClick else { return }
-                        ChatBoardApprovalAnswer.send(choice, to: approval.id, on: board.id)
-                    }
-                    .id(approval.id)
+                    card(for: approval, moreCount: queue.moreApprovals).id(approval.id)
                 }
             }
             .onChange(of: queue.shownKeys, initial: true) { _, keys in clickGuard.noteRows(keys) }
             .onChange(of: controllerID) { feedback = nil }
+        }
+    }
+
+    @ViewBuilder
+    private func card(for approval: CanvasAgentApproval, moreCount: Int) -> some View {
+        if approval.call.tool == .diagramBuild {
+            ChatDiagramApprovalCard(
+                approval: approval,
+                agent: agents.first { $0.controllerID == approval.controllerID },
+                addsToDiagram: ChatBoardChangeLog.hasDiagram(
+                    approval.call.frameID, in: board.cards),
+                moreCount: moreCount
+            ) { answer(approval, $0) }
+        } else {
+            ChatBoardApprovalCard(approval: approval, moreCount: moreCount) {
+                answer(approval, $0)
+            }
+        }
+    }
+
+    private func answer(_ approval: CanvasAgentApproval, _ choice: CanvasAgentApprovalChoice) {
+        guard clickGuard.allowsClick,
+            ChatBoardApprovalAnswer.send(choice, to: approval.id, on: board.id)
+        else { return }
+        // The user sees the diagram come into the frame.
+        if choice != .deny, approval.call.tool == .diagramBuild,
+            let id = approval.call.frameID.flatMap(UUID.init(uuidString:))
+        {
+            panel.item = .frame(CanvasCardID(rawValue: id))
         }
     }
 

@@ -27,6 +27,7 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
         case subagentGroup(ChatSubagentCounts, isClosed: Bool)
         case tasks([ChatTask], doneCount: Int)
         case peer(ChatPeerMessage)
+        case boardChange(ChatBoardChange)
         case separator(title: String, detail: String?)
         case notice(String)
     }
@@ -36,6 +37,9 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
     let content: Content
     /// The row belongs to the group above it, so it sits close to it.
     var isInGroup = false
+    /// The frame that a sent message is about, for a message that goes back in
+    /// the composer.
+    var frame: CanvasCardID?
 }
 
 extension ChatRow: ChatRedactedDescription {
@@ -290,7 +294,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     /// Shows a thing only when the program is known to record it.
     private func isShown(_ event: ChatEvent, lastTaskList: ChatEvent.ID?) -> Bool {
         switch event.kind {
-        case .userMessage, .agentReply, .step, .subagent, .peerMessage, .sessionBoundary, .notice:
+        case .userMessage, .agentReply, .step, .subagent, .peerMessage, .boardChange,
+            .sessionBoundary, .notice:
             true
         // An empty block tells the user nothing.
         case .thinking(let text):
@@ -375,7 +380,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
                 id: .pending(message.id), date: message.sentAt,
                 content: .pending(
                     text: message.displayText, attachments: message.attachments,
-                    author: message.author, delivery: $0))
+                    author: message.author, delivery: $0),
+                frame: Self.frame(inLine: message.text))
         }
     }
 
@@ -403,6 +409,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         case .taskList(let tasks):
             .tasks(tasks, doneCount: tasks.count { $0.state == .completed })
         case .peerMessage(let message): .peer(message)
+        case .boardChange(let change): .boardChange(change)
         case .compaction(let summary):
             .separator(title: "The agent made its context shorter", detail: summary)
         case .sessionBoundary(let change): .separator(title: Self.title(of: change), detail: nil)
@@ -412,10 +419,20 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         }
     }
 
-    /// A line that names files shows the words of the user and the files.
+    /// A line that names files shows the words of the user and the files. A line
+    /// about a frame shows the words with the title, and not the node ID. Any
+    /// other line shows in full.
     private func userContent(_ text: String, attachments: [ChatAttachmentRef]) -> ChatRow.Content {
         let line = ChatAttachmentLine.parse(text)
-        return .user(text: line?.text ?? text, attachments: line?.attachments ?? attachments)
+        let words = line?.text ?? text
+        return .user(
+            text: ChatFrameLine.parse(words)?.text ?? words,
+            attachments: line?.attachments ?? attachments)
+    }
+
+    private static func frame(inLine line: String) -> CanvasCardID? {
+        ChatFrameLine.parse(ChatAttachmentLine.parse(line)?.text ?? line)
+            .map { CanvasCardID(rawValue: $0.frameID) }
     }
 
     /// The step with words that a person can read: `~` for the home folder, and
