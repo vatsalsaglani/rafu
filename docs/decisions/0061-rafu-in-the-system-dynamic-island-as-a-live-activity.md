@@ -169,6 +169,9 @@ Buttons with ad-hoc signing:
     characters (grapheme clusters, at most 16 Unicode scalars, control and format characters removed). The name
     goes in the content state as the optional field `wordmark` (no name: the key is absent; an old state decodes
     with no name). Was: "રફૂ" always.
+    Amended 2026-12-27 at the user's request: the mascot faces are committed pictures of the ball of yarn
+    (`Resources/Mascot/Stills/`, in the Indigo colours in every theme). The pictures made from the SVG files are
+    the fallback when a yarn picture is missing, and the form for Increase Contrast.
 13. **Buttons and signing.** The app sets `showsControls` only when its signature has a Team ID and the bundle
     has `Metadata.appintents`. With it off, no button shows. Rafu Lightning is ad-hoc signed and is display
     only. Each intent type is declared in the app and in the extension with the same name; the system runs the

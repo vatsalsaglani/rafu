@@ -40,8 +40,9 @@ onboarding glow.
   already-running `repeatForever`.
 - **`TimelineView` is not an idle-safe clock.** With *any* schedule it kept the
   view at roughly 240 updates/s. The idle mascot therefore writes state at
-  **15 Hz** instead, and breathes only while engaged; at rest it blinks or
-  glances once every 4–6 s and is otherwise still.
+  **15 Hz** instead, and breathes only while engaged. At rest it runs no task
+  and writes nothing (since 2026-12-27; before that it blinked or glanced once
+  every 4–6 s).
 - **Measured and rejected:** `.help`, `sizingOptions`, and `drawingGroup` gave
   no gain on this view, and `drawingGroup` was **worse**.
 - Periodic timers are coalesced, carry a tolerance, and pause while locked.
@@ -68,6 +69,21 @@ Measured with the app idle and the screen locked:
 
 Raw traces and `top` captures are in the session scratchpad under `perf/`
 (before) and `perf2/` (after).
+
+The mascot rows are history: they measured the vector mascot, and the idle row
+(≈1.4 %) is from the time when the idle strip blinked at rest. No number is
+measured for the ball of yarn that replaced it.
+
+### Mascot schedule in the notch strip and the Dynamic Island (2026-12-27)
+
+At rest: no task and no write. Hovered, expanded or pinned at rest: 10 s of
+breathing at 15 writes a second, then still. Working: the move `work`, in place,
+at 20 writes a second, for as long as the state holds. Needs you: 30 a second,
+for as long as the state holds. Reply ready: one hop of 4 s for each reply. A
+frame equal to the one before is not written, so a test of the frame rate counts
+wakes, not writes. The limits to measure are in
+[`notch-companion.md`](notch-companion.md), section "Mascot: the yarn ball in all
+places (2026-12-27)".
 
 ## Verification
 
@@ -130,7 +146,9 @@ No known leftovers remain from 716370a.
 - `RafuMotionGate` and the `\.rafuMotionAllowed` environment key; the notch
   companion views.
 - `RafuMascotWorkingMotion` and `NotchPlaybackIndicator` in
-  `Sources/RafuApp/Notch/NotchMascotView.swift`; the accept thread in
+  `Sources/RafuApp/Notch/NotchMascotView.swift` (the vector mascot, shown only
+  with Increase Contrast or a missing picture); `RafuMascotRoutine` in
+  `NotchMascotMoves.swift`; the accept thread in
   `Sources/RafuApp/Launcher/LauncherIPCServer.swift`.
 - [`notch-companion.md`](notch-companion.md),
   [`memory-attribution-and-timeline.md`](memory-attribution-and-timeline.md),

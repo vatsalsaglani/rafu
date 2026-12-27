@@ -224,7 +224,14 @@ updates (the keep-alive is 15 minutes).
 WidgetKit. `script/rasterize_widget_art.swift` draws 96 px PNG files at build
 time (mascot stills and the icon seam in colour, four agent marks as white
 template images) into `RafuWidgets.appex/Contents/Resources`; the view draws
-them as `CGImage`.
+them as `CGImage`. Since 2026-12-27 the mascot is the ball of yarn: four
+committed 96 x 96 px pictures in the Indigo colours
+(`Resources/Mascot/Stills/`), which `build_and_run.sh` copies, because the
+extension cannot use the app's renderer. `RafuActivityArt.mascotChoices` tries
+the yarn picture and then the PNG from the SVG; with Increase Contrast it uses
+only the latter. The extension now has 13 art files (before: 9).
+`LiveActivityYarnStillTests` compares the committed pictures with the app's
+renderer. Not yet seen in a real Live Activity.
 
 **20. Request safety rules.** The island answers only through
 `AgentRequestStore.choose`.

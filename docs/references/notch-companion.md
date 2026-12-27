@@ -230,8 +230,10 @@ possibly stale until a macOS pass; geometry and focus rules were not re-checked.
 
 What the code now has:
 
-- Mascot: `Sources/RafuApp/Notch/NotchMascotView.swift`,
-  `NotchMascotState.swift`, `NotchMascotGeometry.swift`.
+- Mascot: `Sources/RafuApp/Notch/NotchMascotYarnView.swift` and
+  `NotchMascotMoves.swift` (the ball of yarn, see below);
+  `NotchMascotView.swift` and `NotchMascotGeometry.swift` (the vector form);
+  `NotchMascotState.swift`.
 - Sections in `Sources/RafuApp/Views/NotchSectionViews.swift`: Ensembles
   (open windows, their Ensembles, and agents, including agents outside any
   Ensemble), Up next, Now Playing, Usage (compact meters from the existing usage
@@ -260,6 +262,10 @@ inside it), a thin antenna that ends in a thread loop like the eye of a
 needle, big dark glossy eyes with white catch-lights, a small smile, blush and
 two tiny feet.
 
+Since 2026-12-27 the app shows the ball of yarn in all places. This vector form
+shows only with Increase Contrast, or when a picture of the ball is missing (see
+"Mascot: the yarn ball in all places").
+
 - Design source: `Resources/Mascot/rafu-{idle,working,needs-you,reply-ready}{,-still}.svg`,
   512 × 512. The animated variants use CSS keyframes and stop under
   `prefers-reduced-motion`; with no animation they show the still pose. The
@@ -277,7 +283,9 @@ two tiny feet.
   mouth ink and the catch-lights are fixed colours. Increase Contrast replaces
   the soft rim with a solid outline in the light end of the theme.
 - States (still pose / motion): idle — smile / slow breathing (about 1.5 %),
-  antenna sway, a blink every other breath, a glance now and then. Working —
+  antenna sway, a blink every other breath, a glance now and then, only while
+  the strip is hovered, expanded or pinned and for at most 10 s. At rest it is
+  still: the endless blinks (`stillCycle`) are gone since 2026-12-27. Working —
   eyes lower and look at the work, antenna leans −6° / antenna bobs, a short
   thread trail circles the loop. Needs you — wide eyes, small open mouth, a
   bead fills the loop / a small hop and a bead pulse every 2.8 s. Reply ready
@@ -291,28 +299,32 @@ two tiny feet.
 
 ### Mascot: the 3D ball of yarn (2026-12-26)
 
-How it is made. The layers were rendered with Blender 5.3.1 (the `bpy` package)
-on Linux. `script/mascot/preview_layers.py` draws them in Python with the same
-matrices as the Swift code; that script did not run on this Mac (it needs numpy).
-The next section has the state on macOS and the numbers of the merged code.
+How it is made. The first layers were rendered with Blender 5.3.1 (the `bpy`
+package) on Linux. `bpy` 5.3.1 also works on an Apple silicon Mac with Python
+3.13 (checked 2026-12-27: the install took 54 s, and a render with `--small`
+takes about 5 s). `script/mascot/preview_layers.py` draws the layers in Python
+with the same matrices as the Swift code. The next sections have the state on
+macOS and the numbers of the merged code.
 
 - Up next's empty state shows `RafuMascotYarnView` at 88 points: Rafu as a ball
-  of yarn, with the face, the antenna loop and the feet of the sprite. The strip
-  (20 points) keeps the vector artwork, because strands blur at that size. So
-  does Increase Contrast, which needs a solid outline.
+  of yarn, with the face, the antenna loop and the feet of the sprite. The
+  smaller places have their own ball with thick strands (see "Mascot: the yarn
+  ball in all places"), because the fine strands blur at those sizes. Increase
+  Contrast shows the vector artwork, which has a solid outline.
 - **The app shows still layers of the model, not a live 3D scene.** SceneKit's
   SwiftUI view is deprecated from macOS 26. RealityKit's `RealityView` has no
   public pause, on-demand or frame-rate control (its documentation lists none,
   checked 2026-12-26), so a live scene would break the rules in
   [`motion-gate-and-idle-cpu.md`](motion-gate-and-idle-cpu.md).
-- Files: `Resources/Mascot/3D/` has 20 pictures, `layers.json` (their places)
-  and `moves.json` (the moves), about 120 KB together. The app reads them once,
+- Files: `Resources/Mascot/3D/` has 20 pictures (about 120 KB with the two JSON
+  files) and, since 2026-12-27, `ball-small.png`; `layers.json` has their places
+  and `moves.json` the moves. The app reads them once,
   on first use. When one is missing, it shows the vector artwork.
 - Moves: `script/mascot/moves.py` is the only source. Blender and the app use
   the same table, 30 samples a second. A channel is a place, a turn or a
   stretch of one part.
-- Schedule (`RafuMascotRoutine`): while nothing runs, breathing with a jump, a
-  roll, a duck and a shake between, then a nap; about 90 seconds in all, one
+- Schedule of Up next (`RafuMascotRoutine`): while nothing runs, breathing with
+  a jump, a roll, a duck and a shake between, then a nap; about 90 seconds in all, one
   time. While agents work, a walk from side to side. Each act starts from the last pose.
 - Cost: plain state writes in one task. One `Canvas` draws at most 12 pictures.
   A closed `rafuMotionAllowed` and `\.rafuReduceMotion` stop it at the pose at rest. The state is in this view, so a write does not
@@ -336,7 +348,7 @@ yet seen in the running panel, and its CPU is not measured. A user request.
 Code: `Sources/RafuApp/Notch/NotchMascotYarnView.swift`,
 `NotchMascotMoves.swift`; render and move scripts in `script/mascot/`.
 
-- **The idle routine plays one time and ends asleep.** The last act is a nap
+- **The idle routine of Up next plays one time and ends asleep.** The last act is a nap
   (`NotchMascotMoves`), and when it ends the mascot stays asleep: no task runs
   and nothing is written. It wakes on the pointer, on a mood change, when the
   panel is opened again, or when a window becomes visible.
@@ -344,10 +356,11 @@ Code: `Sources/RafuApp/Notch/NotchMascotYarnView.swift`,
   (jump, duck, roll, shake, Needs you, Reply ready) 30 — a quarter of the frames
   of a 120 Hz display.
 - Motion follows `\.rafuReduceMotion`.
-- **Paint cache of two themes** (`RafuMascotYarnPaint.capacity = 2`, the dark
-  and the light theme of a Mac that changes with the day), keyed on the four
-  resolved tints (body, thread, rim, blush — `RafuMascotTints`), about 0.3 MB
-  for each theme.
+- **Paint cache of 3 entries** (`RafuMascotYarnPaint.capacity = 3`), keyed on the
+  four resolved tints (body, thread, rim, blush — `RafuMascotTints`), about
+  0.4 MB for each entry. It holds the dark and the light theme of a Mac that
+  changes with the day, and a light theme has two entries: the notch and the
+  board.
 - **`RafuMascotLight.readable(_:)` gives the yarn a least relative luminance**
   (`leastYarnLuminance` 0.325) by adding light that keeps the hue and, only when
   a component is at its limit, white. The panel is black and the eyes are almost
@@ -366,6 +379,85 @@ Code: `Sources/RafuApp/Notch/NotchMascotYarnView.swift`,
 - **Limits still to measure** (no number yet): 3 % of one core for breathing,
   the nap and the walk; 6 % for a trick; 0.0 % asleep, with the motion gate
   closed, under Reduce Motion, and at the motion levels Calm and Off.
+
+### Mascot: the yarn ball in all places (2026-12-27)
+
+Last verified: merged on `main` 2026-12-27 (merge `b97840da`; user direction of
+the same day: the ball also on the terminals of the board and in the notch and
+the Dynamic Island). The parallel run of the implementing agent passed (6,337 +
+1,777 tests). No result of the full runs on `main` is recorded here. NOT checked:
+the running app, CPU, the real Live Activity, VoiceOver, a second window.
+
+**Places**
+
+| Place | Size | What it shows |
+|---|---|---|
+| Board mascot and its Customize preview | 44 pt | Still picture, no task; asleep it lies down |
+| Pocket picture of a stopped card and of an empty Ensemble | 42 pt | Still picture; the stopped card has shut eyes |
+| Notch strip and Dynamic Island capsule | 20 pt | The schedule below |
+| Live Activity | 18, 20, 28 pt | Four committed pictures (see [`macos-live-activities.md`](macos-live-activities.md)) |
+| Up next | 88 pt | Looks the same as before (fine ball) |
+
+Increase Contrast, or a missing picture, shows the vector mascot in all places.
+
+**Code** (`NotchMascotYarnView.swift` and `NotchMascotMoves.swift` in
+`Sources/RafuApp/Notch/`): `RafuMascotYarnDetail` (`.fine`, `.small`),
+`RafuMascotYarnFigure` (still picture), `RafuMascotStrip`,
+`RafuMascotRoutine.stripAct`, `RafuMascotSurface`.
+
+**Strip and capsule schedule**
+
+| State | Motion | Writes a second |
+|---|---|---|
+| At rest | None: no task and no write | 0 |
+| Hovered, expanded or pinned (at rest) | 10 s of breathing, then still | 15 |
+| Working | The move `work`, in place; goes on | 20 |
+| Needs you | Goes on | 30 |
+| Reply ready | One hop of 4 s for each reply | — |
+
+- The hop is at most 1.5 pt high, because the lowest strip has 2 pt above the
+  mascot.
+- The vector mascot (Increase Contrast) also ends its rest motion after 10 s now.
+
+**The small ball**
+
+- A Blender render, `Resources/Mascot/3D/ball-small.png`. The strand distance is
+  28 design points (`SMALL_STRAND` in `script/mascot/build_mascot.py`); the ball
+  of Up next has 9.4.
+- 23, 28 and 34 were compared
+  ([`yarn-small-candidates.png`](../plans/look-and-feel/comparisons/yarn-small-candidates.png)):
+  at 23 the ball is almost flat at 20 pt, at 34 it looks like a pumpkin.
+- The eyes and the mouth are 1.2 times larger.
+- After a change, render the ball and the four still pictures again with the two
+  commands in [`script/mascot/README.md`](../../script/mascot/README.md).
+
+**Rules learned**
+
+- A frame that is equal to the one before is not written. A test of the frame
+  rate must therefore count wakes, not writes.
+- A SwiftUI `Canvas` has the pixels of its own size, also below a `scaleEffect`,
+  so a zoom in makes it soft. The board figure is drawn two times larger and made
+  smaller again (`pixelRoom: 2`).
+- The outline of the small ball is not round, so its shade is drawn with
+  `.sourceAtop`. Without that, a grey edge shows on a light board.
+- On a light board only the thin parts (antenna, rim, sparkles) become clearly
+  darker, to 3.05:1. A darker ball would make the eyes hard to see.
+- Measured in all ten themes, on the board and in the strip: middle tone of the
+  yarn 3.96 or more, eyes on yarn 3.33 or more, antenna 3.23 or more. The
+  lightest yarn is 1.88 to 3.61 against the board; the 3:1 test does not cover
+  it.
+
+**Known differences**
+
+- The Live Activity has the Indigo colours in every theme.
+- At 18 to 20 pt the strands are soft.
+- The `customize-*` comparison sheets were not made again, so they can show the
+  old help text.
+
+**Limits still to measure** (no number yet) for the strip and the capsule: 3 % of
+one core for breathing and work; 6 % for Needs you; 0.0 % at rest, with the
+motion gate closed, under Reduce Motion, at the motion levels Calm and Off, and
+with a locked screen.
 
 ## Companion chrome: glow border, open outline, tabs, cards (2026-11-15)
 

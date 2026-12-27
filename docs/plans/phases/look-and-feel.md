@@ -228,12 +228,21 @@ stay for Round 3.
 | Fun mode places | The places where Fun mode shows, with the usage rings drawn by `UsageRingClusterView.swift` and `TerminalTitleUsageRings.swift` | — |
 | Notes, step 2 | Covers, icons, pictures and live Markdown (`notes.liveMarkdown`, off by default) | A mention pill shows an `@`; Mermaid and SVG stay as source in live mode; a table has no hover tools; "Use a sample picture" is not built |
 | Bent screen and Real frost | The two glass looks of a terminal card that has no keyboard focus | Real frost uses the terminal's own colour and has no shadow |
-| The yarn mascot | A user request, outside the prototype: the 3D ball of yarn in the Up next panel | — |
+| The yarn mascot | A user request, outside the prototype: the 3D ball of yarn in the Up next panel, and after Round 3 in all places that show the mascot | The Live Activity has the Indigo colours in every theme |
 
-- **The yarn mascot** is built and tested on macOS 27.3 through its picture sheets
-  only. It is not yet seen in the running panel and its CPU is not measured. The
-  rules are in [`notch-companion.md`](../../references/notch-companion.md),
-  section "Mascot: the yarn ball as merged (2026-12-27)".
+- **The yarn mascot** in Up next is built and tested on macOS 27.3 through its
+  picture sheets only. It is not yet seen in the running panel and its CPU is not
+  measured. The rules are in
+  [`notch-companion.md`](../../references/notch-companion.md), section "Mascot:
+  the yarn ball as merged (2026-12-27)".
+- **The yarn mascot in all places** (user direction of 2026-12-27, merged on
+  `main` the same day, merge `b97840da`): the board and its Customize preview,
+  the pictures of a stopped card and of an empty Ensemble, the notch strip, the
+  Dynamic Island capsule and the Live Activity. Increase Contrast keeps the vector
+  mascot. The parallel run of the implementing agent passed (6,337 + 1,777
+  tests). The running app, CPU, the real Live Activity, VoiceOver and a second
+  window are not checked. The rules are in the same note, section "Mascot: the
+  yarn ball in all places (2026-12-27)".
 - **Real frost** is experimental and shows the blur only while the board is still
   (0.32 s after the last movement). A card over a card, and every card while one
   is dragged, stays solid; Reduce Transparency and Increase Contrast give Flat.
@@ -298,6 +307,16 @@ run on the later `main`, with nothing else running, passes. So the cause was the
 - The pointer over words in the diff view at Larger.
 - A frosted window and Real frost at Larger.
 - A second window, and keyboard only.
+
+### Hand checks for the user — added by the yarn mascot in all places
+
+- **CPU:** the notch strip and the capsule in each state, against the limits in
+  [`notch-companion.md`](../../references/notch-companion.md).
+- **Notch strip and Dynamic Island capsule:** at rest, working, needs you and
+  reply ready; the hop at the top edge of the screen.
+- **Live Activity:** each size, also with Increase Contrast.
+- **Board:** the mascot at zoom 0.5, 1 and 2 in a light and a dark theme, two
+  windows, VoiceOver.
 
 ### Result: the contrast of the older themes
 
