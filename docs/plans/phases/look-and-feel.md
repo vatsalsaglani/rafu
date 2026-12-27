@@ -299,17 +299,105 @@ run on the later `main`, with nothing else running, passes. So the cause was the
 - A frosted window and Real frost at Larger.
 - A second window, and keyboard only.
 
-### Open work: the contrast of the older themes (the user is asked)
+### Result: the contrast of the older themes
 
-The contrast numbers below are under the target. Indigo, Khadi, Moss, Slate and Chalk have none.
+The user answered yes on 2026-12-27. Notion Light, GitHub Light, Dracula, Notion Dark and GitHub Dark
+now obey the rule of Rafu's own themes: text, accent, state and Git colours and the remote indicator reach
+4.5:1 on each surface, also on a selected row, and the button label reaches 4.5:1 on the accent. Only the
+five theme files changed. The shared fallbacks did not change, because user-made themes use them.
+`BundledThemeContrastTests` now measures the resolved colours of all ten themes, and also checks that the
+Codex and Antigravity marks differ and that the orange of Claude shows.
 
-| Theme | Pairs under the target (contrast ratio) |
-|---|---|
-| Notion Light | accent 3.43 to 3.88, error 2.83 to 3.20, warning 2.29 to 2.59, success 1.90 to 2.15, info 2.13 to 2.40, text on accent 3.59 |
-| GitHub Light | error 2.81 to 3.20, warning 2.28 to 2.59, success 1.89 to 2.15, info 2.11 to 2.40 |
-| Dracula | error 4.46, and 3.69 on cards, 2.86 when selected; on a selected row accent 3.79, warning 3.53, success 4.25, info 3.81 |
-| Notion Dark | error 4.37 on cards, 2.88 when selected; on a selected row secondary text 3.32, accent 3.06, warning 3.56, success 4.29, info 3.83 |
-| GitHub Dark | on a selected row secondary text 3.73, accent 3.06, error 3.59, warning 4.43 |
+"Lowest" is the lowest ratio of that colour on all surfaces. A colour that is not in a table passed before
+and did not change. A Git colour has the value of its state colour: added and staged = success, modified =
+warning, deleted and conflict = error, renamed and untracked = info, ignored = secondary text.
+
+**Notion Light**
+
+| Colour | Old → new | Lowest, old → new |
+|---|---|---|
+| accent and focus ring | `#2383E2` → `#016EC9` | 3.43 → 4.56 |
+| button label (window background on the accent) | value not changed | 3.59 → 4.77 |
+| error | `#E06C75` → `#CA373C` | 2.83 → 4.50 |
+| warning | `#E8894A` → `#A45A22` (the number colour of this theme) | 2.29 → 4.57 |
+| info | `#82A7F0` → `#0B6E99` (the function colour of this theme) | 2.13 → 5.01 |
+| success | `#7CC08A` → `#3B7A59` | 1.90 → 4.51 |
+
+**GitHub Light**
+
+| Colour | Old → new | Lowest, old → new |
+|---|---|---|
+| error | `#E06C75` → `#CF222E` | 2.81 → 4.71 |
+| warning | `#E8894A` → `#956401` | 2.28 → 4.50 |
+| info | `#82A7F0` → `#0969DA` (the accent) | 2.11 → 4.56 |
+| success | `#7CC08A` → `#197E36` | 1.89 → 4.53 |
+| remote indicator | `#1B7C83` → `#167980` | 4.34 → 4.52 |
+
+**Dracula**
+
+| Colour | Old → new | Lowest, old → new |
+|---|---|---|
+| selection | `#44475A` → `#3A3C4D` | |
+| error | `#E06C75` → `#FF827C` (the Dracula red `#FF5555`, made lighter) | 2.86 → 4.52 |
+| warning | `#E8894A` → `#FFB86C` (the Dracula orange) | 3.53 → 6.37 |
+| accent `#BD93F9` | not changed | 3.79 → 4.50 |
+| info `#82A7F0` | not changed | 3.81 → 4.52 |
+| success `#7CC08A` | not changed | 4.25 → 5.05 |
+
+**Notion Dark**
+
+| Colour | Old → new | Lowest, old → new |
+|---|---|---|
+| selection | `#2F4B5B` → `#213642` | |
+| accent and focus ring | `#529CCA` → `#59A3D1` | 3.06 → 4.54 |
+| error | `#E06C75` → `#FF7369` (the code colour of this theme) | 2.88 → 4.73 |
+| secondary text `#9B9B9B` | not changed | 3.32 → 4.52 |
+| warning `#E8894A` | not changed | 3.56 → 4.85 |
+| info `#82A7F0` | not changed | 3.83 → 5.23 |
+| success `#7CC08A` | not changed | 4.29 → 5.84 |
+| remote indicator `#4DAB9A` | not changed | 3.34 → 4.55 |
+
+**GitHub Dark**
+
+| Colour | Old → new | Lowest, old → new |
+|---|---|---|
+| selection | `#1F3A5F` → `#162C4A` | |
+| accent and focus ring | `#2F81F7` → `#4493F8` | 3.06 → 4.54 |
+| error | `#E06C75` → `#FF7B72` (the keyword colour of this theme) | 3.59 → 5.58 |
+| secondary text `#8B949E` | not changed | 3.73 → 4.57 |
+| warning `#E8894A` | not changed | 4.43 → 5.43 |
+
+The Dracula red and orange are in the table of the Dracula project's README, and `#4493F8`, `#CF222E` and
+`#9A6700` (the start of the new warning) are in GitHub's Primer colour files; both were read on 2026-12-27.
+No published Notion palette was checked.
+
+**What also changes, because it follows these colours**
+
+- Terminal: red, green, yellow and blue follow error, success, warning and info where a theme now sets
+  them, and cyan follows the remote indicator (GitHub Light). A dark theme that sets no warning keeps the
+  terminal yellow `#D4A24E`.
+- Hover rows and chips use the selection colour, so they are darker in the three dark themes. A selected
+  row on a card is weaker than before: against the card, Dracula 1.29 → 1.09, Notion Dark 1.52 → 1.11 and
+  GitHub Dark 1.51 → 1.23 (Indigo has 1.11).
+- Find matches and the matching bracket follow the accent (Notion Light, Notion Dark, GitHub Dark). The
+  Git marks in the editor margin follow the state colours. The diff line backgrounds did not change,
+  because the five files now give them as explicit values.
+- Glass slab, Bent screen and Real frost count the colours that a theme now sets. Real frost: Dracula
+  opacity 0.50 → 0.68, GitHub Light 0.87 → 0.82. The light and shade of Glass slab and Bent screen are
+  weaker in Dracula and stronger in GitHub Light.
+- The notch surfaces are black also in a light theme. There, the colours of the two light themes go from
+  4.0 to 9.8 down to 3.7 to 4.1. Khadi and Chalk have 2.7 to 3.6.
+- Widgets, usage rings, the notch mascot and the menu bar mark take the new colours.
+
+The orange of Claude did not change. In the light themes it is 2.7 to 2.9 on a card or a selected row, as
+before.
+
+Pictures, old at the left and new at the right:
+[Notion Light](../look-and-feel/comparisons/theme-contrast-notion-light.png),
+[GitHub Light](../look-and-feel/comparisons/theme-contrast-github-light.png),
+[Dracula](../look-and-feel/comparisons/theme-contrast-dracula.png),
+[Notion Dark](../look-and-feel/comparisons/theme-contrast-notion-dark.png),
+[GitHub Dark](../look-and-feel/comparisons/theme-contrast-github-dark.png).
 
 **Decision record written:** the record about the interface text size and density (ADR 0072), accepted on
 the user's direction of 2026-12-26.
