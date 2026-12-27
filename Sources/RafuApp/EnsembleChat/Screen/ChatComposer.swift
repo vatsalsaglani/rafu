@@ -80,6 +80,10 @@ struct ChatComposer: View {
             return true
         }
         .task { model.sweepFiles() }
+        .onChange(of: model.focusRequest, initial: true) {
+            if model.answerFocusRequest(on: board) { fieldHandle.focus() }
+        }
+        .onChange(of: isFrameGone, initial: true) { model.checkFrame(on: board) }
         if let target = route.target {
             ChatModelNoticeLine(
                 agent: target, settings: model.conversations[target.id]?.settings)
@@ -89,6 +93,10 @@ struct ChatComposer: View {
                 // The agent started or stopped, so the reason is old.
                 if let old, let new, old != new { model.clearRefusal() }
             }
+    }
+
+    private var isFrameGone: Bool {
+        model.frameReference.map { ChatScreenModel.frame($0, on: board) == nil } ?? false
     }
 
     /// In focus: from the accent to the colour of the open agent.
@@ -181,7 +189,7 @@ struct ChatComposer: View {
 }
 
 /// What happens with the files: Rafu still reads one, one was not added, or the
-/// message is too long with them.
+/// message is too long with them. Also when the frame of the message is gone.
 private struct ChatAttachmentStatus: View {
     let model: ChatScreenModel
     let sizeProblem: String?
@@ -193,6 +201,7 @@ private struct ChatAttachmentStatus: View {
             Text("Adding…").font(.rafu(12)).foregroundStyle(theme.palette.textMuted)
         }
         if let notice = model.attachmentNotice { line(notice, tone: .warning) }
+        if let notice = model.frameNotice { line(notice, tone: .warning) }
         if let sizeProblem { line(sizeProblem, tone: .error) }
     }
 

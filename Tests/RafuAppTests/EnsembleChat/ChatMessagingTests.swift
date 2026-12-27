@@ -51,8 +51,8 @@ private struct ChatMessagingFixture {
     }
 
     func send(
-        _ text: String, attachments: [ChatAttachmentRef] = [], to card: CanvasCardID? = nil,
-        readiness: ChatTerminalReadiness.State = .ready
+        _ text: String, attachments: [ChatAttachmentRef] = [], frame: CanvasCardID? = nil,
+        to card: CanvasCardID? = nil, readiness: ChatTerminalReadiness.State = .ready
     ) -> ChatSendResult {
         let typed = typed
         let sender = ChatMessageSender(
@@ -67,7 +67,8 @@ private struct ChatMessagingFixture {
                 return typed.canStart
             }, records: records, queue: queue)
         return sender.send(
-            text, attachments: attachments, to: card ?? live, on: board, session: session)
+            text, attachments: attachments, frame: frame, to: card ?? live, on: board,
+            session: session)
     }
 }
 
@@ -223,6 +224,37 @@ struct ChatMessagingTests {
             fixture.send("d", to: fixture.stopped) == .refused(ChatMessageSender.fullReason))
         #expect(fixture.typed.started.count == 1)
         #expect(fixture.typed.lines.isEmpty)
+    }
+
+    @Test("A message about a frame has its node ID in the line, before the files")
+    func frameLine() throws {
+        let fixture = try ChatMessagingFixture()
+        let frame = CanvasCardID()
+        let suffix = " (Rafu frame_id: \(frame.rawValue.uuidString))"
+        let text = "In the frame “Flow”:\ndraw it"
+        guard case .sent(let sent) = fixture.send(text, frame: frame) else {
+            Issue.record("The message was refused")
+            return
+        }
+        #expect(fixture.typed.lines == ["In the frame “Flow”: draw it" + suffix])
+        #expect(sent.text == fixture.typed.lines[0] && sent.displayText == text)
+
+        let file = try #require(ChatAttachmentRef(path: "/a/b.png", kind: .image))
+        guard
+            case .held(let held) = fixture.send(
+                "@code-reviewer In the frame “Flow”: draw it", attachments: [file], frame: frame,
+                to: fixture.stopped)
+        else {
+            Issue.record("The message was not held")
+            return
+        }
+        #expect(
+            held.text
+                == "In the frame “Flow”: draw it\(suffix) Read these files first: \"/a/b.png\"")
+        // The node ID counts for the size of the line.
+        let long = "In the frame “F”: " + String(repeating: "x", count: 4_050)
+        #expect(fixture.send(long) != .refused(ChatMessageSender.sizeReason))
+        #expect(fixture.send(long, frame: frame) == .refused(ChatMessageSender.sizeReason))
     }
 
     @Test("A question and a start hold the message, and a later one stays behind it")

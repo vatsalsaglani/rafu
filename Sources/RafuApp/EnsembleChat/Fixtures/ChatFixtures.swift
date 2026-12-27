@@ -169,6 +169,9 @@
             ], earlierCount: 9)
 
         nonisolated static let codexKinds: [ChatEvent.Kind] = [
+            .boardChange(
+                ChatBoardChange(
+                    place: .filledFrame, frameID: UUID(), title: "Message flow", outcome: .denied)),
             .userMessage(text: "Run the orb tests and tell me what fails.", attachments: []),
             .step(
                 ChatStep(

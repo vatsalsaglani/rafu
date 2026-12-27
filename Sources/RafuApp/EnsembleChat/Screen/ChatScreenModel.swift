@@ -20,6 +20,9 @@ final class ChatScreenModel {
             clearRefusal()
             sentElsewhere = nil
             startedCardID = nil
+            if !draft.isEmpty { frameNotice = nil }
+            // The words are the reference: without them, it is gone.
+            if let frameWords, !draft.contains(frameWords) { dropFrame() }
         }
     }
     /// The files of the message in the composer, in the order of the user.
@@ -46,8 +49,14 @@ final class ChatScreenModel {
 
     /// The frame that the message in the composer is about.
     private(set) var frameReference: CanvasCardID?
+    /// The words in `draft` that stand for the frame. Nil until the composer puts
+    /// them there.
+    private var frameWords: String?
+    /// Why the message is no longer about a frame.
+    private(set) var frameNotice: String?
     /// Goes up when the composer must take the keyboard.
     var focusRequest = 0
+    @ObservationIgnored private var answeredFocusRequest = 0
 
     /// The rows with a hidden part that the user opened.
     private(set) var openRows: Set<ChatRow.ID> = []
@@ -105,7 +114,14 @@ final class ChatScreenModel {
 
     // MARK: Composer
 
-    var isDraftEmpty: Bool { draft.allSatisfy(\.isWhitespace) }
+    /// True also when the draft has only the words for a frame.
+    var isDraftEmpty: Bool {
+        guard let frameWords, let range = draft.range(of: frameWords) else {
+            return draft.allSatisfy(\.isWhitespace)
+        }
+        return draft[..<range.lowerBound].allSatisfy(\.isWhitespace)
+            && draft[range.upperBound...].allSatisfy(\.isWhitespace)
+    }
 
     func route(in agents: [ChatAgentEntry]) -> ChatRoute {
         ChatRouting.route(
@@ -141,6 +157,65 @@ final class ChatScreenModel {
     func ask(aboutFrame frame: CanvasCardID) {
         frameReference = frame
         focusRequest += 1
+    }
+
+    /// Puts the words for the frame before the text of the user. The composer
+    /// calls it when it shows, because only it has the board.
+    ///
+    /// - Returns: False when the composer answered the last request already.
+    func answerFocusRequest(on board: CanvasBoardState) -> Bool {
+        guard focusRequest != answeredFocusRequest else { return false }
+        answeredFocusRequest = focusRequest
+        guard let frameReference else { return true }
+        guard let frame = Self.frame(frameReference, on: board) else {
+            removeFrame()
+            return true
+        }
+        setFrame(frame.id, words: ChatFrameLine.reference(title: frame.title))
+        return true
+    }
+
+    /// Takes the frame and its words out of the message when the board has the
+    /// frame no longer. The text of the user stays.
+    ///
+    /// - Returns: True when it did that.
+    @discardableResult
+    func checkFrame(on board: CanvasBoardState) -> Bool {
+        guard focusRequest == answeredFocusRequest, let frameReference,
+            Self.frame(frameReference, on: board) == nil
+        else { return false }
+        removeFrame()
+        frameNotice = "The frame is no longer in this Ensemble, so the message is not about it."
+        return true
+    }
+
+    static func frame(_ id: CanvasCardID, on board: CanvasBoardState) -> CanvasCard? {
+        board.cards.first { $0.id == id && $0.content.diagramFrame != nil }
+    }
+
+    private func setFrame(_ frame: CanvasCardID, words: String) {
+        let rest = draftWithoutFrame()
+        dropFrame()
+        draft = words + " " + rest
+        frameReference = frame
+        frameWords = words
+    }
+
+    private func removeFrame() {
+        let rest = draftWithoutFrame()
+        dropFrame()
+        draft = rest
+    }
+
+    private func dropFrame() {
+        frameReference = nil
+        frameWords = nil
+    }
+
+    private func draftWithoutFrame() -> String {
+        guard let frameWords, let range = draft.range(of: frameWords) else { return draft }
+        return String(draft[..<range.lowerBound])
+            + draft[range.upperBound...].drop { $0 == " " }
     }
 
     // MARK: Files
@@ -202,8 +277,15 @@ final class ChatScreenModel {
     /// Puts a message that was not sent in the composer again, below the text
     /// that is there now.
     @discardableResult
-    func putBack(_ text: String, attachments: [ChatAttachmentRef]) -> Task<Void, Never> {
+    func putBack(
+        _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID? = nil
+    ) -> Task<Void, Never> {
         if !text.isEmpty { draft = isDraftEmpty ? text : draft + "\n" + text }
+        // One message is about one frame.
+        if let frame, frameReference == nil, let words = ChatFrameLine.reference(in: text) {
+            frameReference = frame
+            frameWords = words
+        }
         guard !attachments.isEmpty else { return Task {} }
         return addFiles(attachments.map { URL(filePath: $0.path, directoryHint: .notDirectory) })
     }
@@ -218,7 +300,7 @@ final class ChatScreenModel {
             isLong
             ? draft
             : ChatMessageSender.typedLine(
-                draft, target: route(in: agents).target?.mention ?? "",
+                draft, frame: frameReference, target: route(in: agents).target?.mention ?? "",
                 agents: Set(agents.map(\.mention)))
         let byteCount = ChatAttachmentLine.make(text: words, attachments: attachments).utf8.count
         guard byteCount > ChatMessageSender.maximumBytes else { return nil }
@@ -239,8 +321,10 @@ final class ChatScreenModel {
         agents: [ChatAgentEntry], board: CanvasBoardState, session: WorkspaceSession,
         sender: (any ChatMessageSending)?
     ) {
+        // The user reads first that the message is not about the frame now.
+        if checkFrame(on: board) { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !attachments.isEmpty, addingCount == 0,
+        guard !isDraftEmpty || !attachments.isEmpty, addingCount == 0,
             let target = route(in: agents).target
         else { return }
         guard let sender else {
@@ -248,7 +332,8 @@ final class ChatScreenModel {
             return
         }
         switch sender.send(
-            text, attachments: attachments, to: target.cardID, on: board, session: session)
+            text, attachments: attachments, frame: frameReference, to: target.cardID, on: board,
+            session: session)
         {
         case .sent(let message), .held(let message):
             conversations[target.id]?.addPending(message)

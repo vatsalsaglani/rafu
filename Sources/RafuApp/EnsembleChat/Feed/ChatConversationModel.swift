@@ -44,6 +44,7 @@ final class ChatConversationModel: ChatConversationViewing {
 
     @ObservationIgnored private var log: ChatConversationLog
     @ObservationIgnored private var bridgeEntries: [ChatPeerLogEntry] = []
+    @ObservationIgnored private var boardChanges: [ChatBoardChangeLog.Entry] = []
     @ObservationIgnored private var sessionID: String?
     @ObservationIgnored private var lastLines: [String: Int64] = [:]
     /// The user never opened this agent before, so its old lines are not news.
@@ -232,6 +233,12 @@ final class ChatConversationModel: ChatConversationViewing {
         rebuild()
     }
 
+    func setBoardChanges(_ entries: [ChatBoardChangeLog.Entry]) {
+        guard entries != boardChanges else { return }
+        boardChanges = entries
+        rebuild()
+    }
+
     func stop() {
         confirmation?.cancel()
         confirmation = nil
@@ -285,7 +292,7 @@ final class ChatConversationModel: ChatConversationViewing {
     }
 
     private func rebuild() {
-        let content = log.content(with: bridgeEntries)
+        let content = log.content(with: bridgeEntries, changes: boardChanges)
         events = content.events
         droppedCount = content.droppedCount
         let unreadBridge = events.count { event in

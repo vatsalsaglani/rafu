@@ -29,6 +29,9 @@ nonisolated struct ChatStyle: Equatable, Sendable {
     let rafuDot: Color
     let errorDot: Color
     let subagentDot: Color
+    /// The words of a card about a diagram: built, and not built.
+    let goodText: Color
+    let badText: Color
 
     private enum StatusKind: Hashable, Sendable, CaseIterable {
         case working, needsYou, failed, done, quiet
@@ -105,6 +108,12 @@ nonisolated struct ChatStyle: Equatable, Sendable {
                 return (tone, word.color)
             })
 
+        let card = ChatTone(hex: ui.elevatedBackground)
+        func word(_ hex: String) -> Color {
+            ChatTone(hex: hex).readable(on: card, text: text, minimum: Self.textContrast).color
+        }
+        goodText = word(ui.success ?? RafuTheme.defaultSuccessHex)
+        badText = word(error)
         toolDot = otherTint
         rafuDot = mark(ui.remoteIndicator ?? info).color
         errorDot = mark(error).color

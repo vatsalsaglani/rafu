@@ -83,15 +83,16 @@ struct CanvasMessageFieldSender: ChatMessageSending {
             -> Start = { CanvasMessageFieldSender.startAgent($0, request: $1, on: $2, session: $3) }
 
     func send(
-        _ text: String, attachments: [ChatAttachmentRef], to card: CanvasCardID,
-        on board: CanvasBoardState, session: WorkspaceSession
+        _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID?,
+        to card: CanvasCardID, on board: CanvasBoardState, session: WorkspaceSession
     ) -> ChatSendResult {
         guard let sender = services.sender else {
             return .refused("Rafu cannot send messages at this time.")
         }
         guard card == state.newCard else {
             let result = sender.send(
-                text, attachments: attachments, to: card, on: board, session: session)
+                text, attachments: attachments, frame: frame, to: card, on: board,
+                session: session)
             if !result.isRefused {
                 state.address(card)
                 board.showAboveMessageField(card)
@@ -104,7 +105,8 @@ struct CanvasMessageFieldSender: ChatMessageSending {
             return .refused(ChatMessageSender.countReason)
         }
         let names = services.directory?.agents(on: board, session: session).map(\.mention) ?? []
-        let words = ChatMessageSender.typedLine(text, target: "", agents: Set(names))
+        let words = ChatMessageSender.typedLine(
+            text, frame: frame, target: "", agents: Set(names))
         if let reason = ChatMessageSender.refusal(for: words, attachments: attachments) {
             return .refused(reason)
         }
@@ -116,7 +118,8 @@ struct CanvasMessageFieldSender: ChatMessageSending {
         }
         settings.clearNextStart(for: card)
         let result = sender.send(
-            text, attachments: attachments, to: started, on: board, session: session)
+            text, attachments: attachments, frame: frame, to: started, on: board,
+            session: session)
         // The composer knows the new agent by its first id only.
         switch result {
         case .sent(let message), .held(let message):

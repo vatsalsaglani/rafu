@@ -113,12 +113,20 @@ final class CanvasAgentCenter {
     /// New texts for a note that wait for the user in the note itself.
     @ObservationIgnored private var noteQuestions: [UUID: UUID] = [:]
     @ObservationIgnored let now: @MainActor () -> Date
+    /// The diagrams, for the chat.
+    @ObservationIgnored let boardChanges: ChatBoardChangeLog
 
     static let approvalWait: Duration = .seconds(12)
     static let maximumPendingPerBoard = 4
     static let retention: TimeInterval = 600
 
-    init(now: @escaping @MainActor () -> Date = { Date() }) { self.now = now }
+    init(
+        now: @escaping @MainActor () -> Date = { Date() },
+        boardChanges: ChatBoardChangeLog = .shared
+    ) {
+        self.now = now
+        self.boardChanges = boardChanges
+    }
 
     func approvals(for board: CanvasID) -> [CanvasAgentApproval] {
         approvals.filter { $0.boardID == board }
@@ -194,10 +202,15 @@ final class CanvasAgentCenter {
 
     /// The user's answer. A late answer runs the action now and keeps its
     /// result for `action_status`.
-    func decide(_ id: UUID, _ choice: CanvasAgentApprovalChoice) {
+    func decide(_ id: UUID, _ choice: CanvasAgentApprovalChoice, isExpired: Bool = false) {
         guard let index = approvals.firstIndex(where: { $0.id == id }) else { return }
         let approval = approvals.remove(at: index)
         approval.choice = choice
+        if choice == .deny {
+            boardChanges.noteRefused(
+                approval.call, isExpired ? .expired : .denied,
+                controllerID: approval.controllerID, now: now())
+        }
         if choice == .always, approval.allowsAlways {
             always.insert(Self.grantKey(approval.call.tool, approval.boardID))
         }
@@ -254,7 +267,7 @@ final class CanvasAgentCenter {
         let expired = approvals.filter {
             current.timeIntervalSince($0.created) > Self.retention
         }
-        for approval in expired { decide(approval.id, .deny) }
+        for approval in expired { decide(approval.id, .deny, isExpired: true) }
     }
 
     private static func grantKey(_ tool: CanvasAgentTool, _ board: CanvasID) -> String {
@@ -299,6 +312,7 @@ enum CanvasAgentActions {
         var call = original
         // Set only by the app below; never trusted from a request.
         call.profileLines = nil
+        call.frameTitle = nil
         do { try call.validate() } catch { return .init(error: error.message) }
         let center = CanvasAgentCenter.shared
         if call.tool == .actionStatus, let id = call.requestID.flatMap(UUID.init(uuidString:)) {
@@ -328,6 +342,12 @@ enum CanvasAgentActions {
         // name the strategy in the question. A resume always asks.
         let denied: Bool
         if case .deny = decision { denied = true } else { denied = false }
+        // Before the question, so that the user never answers for a wrong ID.
+        if !denied {
+            do {
+                try nameFrame(&call, on: board)
+            } catch { return .init(error: Self.failureText(error)) }
+        }
         // A start on another account always asks, also in Allow, and the
         // question names the profile. Off still refuses.
         if !denied,
@@ -376,6 +396,8 @@ enum CanvasAgentActions {
                 outcome: reason == CanvasAgentFullAccess.switchOffMessage
                     ? "Blocked: \(CanvasAgentFullAccess.switchName) is off"
                     : "Blocked: Agent control is Off")
+            center.boardChanges.noteRefused(
+                call, .blocked, controllerID: caller.controllerID, now: center.now())
             return .init(error: reason)
         case .allow:
             return await perform(call, caller: caller)
@@ -433,6 +455,8 @@ enum CanvasAgentActions {
                 caller.board.id, agent: caller.agentName, action: call.tool.actionTitle,
                 outcome: response.error.map { "Failed: \($0)" } ?? response.toolResult?.message
                     ?? "Done")
+            CanvasAgentCenter.shared.boardChanges.noteRun(
+                call, response: response, caller: caller, before: before)
             // Round B (B9): an 8 s agent badge on the card and an "· Undo" notice.
             // Nothing is written while the user decides in the note.
             if response.toolResult?.status != .pendingApproval {
@@ -503,6 +527,23 @@ enum CanvasAgentActions {
         result.edgeID = edge?.uuidString
         result.state = state
         return .init(toolResult: result)
+    }
+
+    /// The frame that `diagram_build` adds to. It must be on the caller's board.
+    private static func findFrame(_ id: String?, in board: CanvasBoardState) throws -> CanvasCard {
+        guard let card = try? findCard(id, in: board), card.content.diagramFrame != nil else {
+            throw CanvasAgentToolError.invalidArgumentReason(
+                key: "frame_id", reason: "it is not a frame in this Ensemble")
+        }
+        return card
+    }
+
+    /// Gives a `diagram_build` with `frame_id` the title that the frame has on
+    /// the board, for the question to the user. A call from an agent cannot set it.
+    static func nameFrame(_ call: inout CanvasAgentToolCall, on board: CanvasBoardState) throws {
+        call.frameTitle = nil
+        guard call.tool == .diagramBuild, call.frameID != nil else { return }
+        call.frameTitle = ChatFrameLine.plainTitle(try findFrame(call.frameID, in: board).title)
     }
 
     static func findCard(_ id: String?, in board: CanvasBoardState) throws -> CanvasCard {
@@ -1482,20 +1523,26 @@ enum CanvasAgentActions {
         return .init(toolResult: result)
     }
 
-    /// Adds every node and link of the spec in one undoable edit. A frame,
-    /// when requested, is a second step through the diagram service.
+    /// Adds every node and link of the spec in one undoable edit, with the new
+    /// frame when the spec has one. With `frame_id` they go into that frame,
+    /// beside what it has: no card that was there changes, and no selection.
     private static func diagramBuild(_ call: CanvasAgentToolCall, caller: CanvasAgentCaller) throws
         -> CanvasBridgeResponse
     {
         guard let spec = call.diagram else { throw CanvasAgentToolError.missingArgument("spec") }
         let board = caller.board
-        guard board.cards.count + spec.nodes.count <= CanvasLimits.cards,
+        let frame = call.frameID == nil ? nil : try findFrame(call.frameID, in: board)
+        let newCount = spec.nodes.count + (spec.frame == nil ? 0 : 1)
+        guard board.cards.count + newCount <= CanvasLimits.cards,
             board.connections.count + spec.edges.count <= CanvasLimits.connections
         else { throw CanvasError.capacity }
         var anchor = call
         anchor.width = 160
         anchor.height = 128
-        let origin = placement(anchor, kind: "service_icon", caller: caller)
+        let place = placement(anchor, kind: "service_icon", caller: caller)
+        let origin =
+            frame.map { diagramOrigin(of: spec, in: $0, on: board) }
+            ?? CGPoint(x: place.x, y: place.y)
         let rects = CanvasAgentDiagramLayout.rects(
             for: spec, originX: origin.x, originY: origin.y)
         var ids: [String: CanvasCardID] = [:]
@@ -1527,21 +1574,49 @@ enum CanvasAgentActions {
                 label: edge.label ?? CanvasConnection.relationshipPlaceholderLabel,
                 behavior: .related)
         }
-        try board.edit { document in
-            document.cards.append(contentsOf: cards)
-            document.connections.append(contentsOf: connections)
+        var newFrame: CanvasCard?
+        if let frame {
+            try board.appendToFrame(frame.id, cards: cards, connections: connections)
+        } else {
+            if let title = spec.frame?.trimmingCharacters(in: .whitespacesAndNewlines),
+                let rect = CanvasFrameLayout.enclosingRect(cards.map(\.rect))
+            {
+                newFrame = CanvasCard(
+                    title: title, rect: rect,
+                    content: .frame(CanvasFrame(title: title, memberIDs: cards.map(\.id))))
+            }
+            try board.edit { document in
+                document.cards += [newFrame].compactMap(\.self) + cards
+                document.connections += connections
+            }
+            board.select(newFrame.map { [$0.id] } ?? Set(cards.map(\.id)))
         }
-        board.select(Set(cards.map(\.id)))
         var result = CanvasAgentToolResult(
             message: "Built a diagram with \(cards.count) nodes and \(connections.count) links.")
         result.createdNodes = ids.mapValues { $0.rawValue.uuidString }
-        if let title = spec.frame,
-            let frame = CanvasAgentKinds.createFrame(
-                title: title, members: cards.map(\.id), board: board, session: caller.session)
-        {
-            result.nodeID = frame.rawValue.uuidString
-        }
+        result.nodeID = (frame ?? newFrame)?.id.rawValue.uuidString
         return .init(toolResult: result.bounded(maximumBytes: resultBytes))
+    }
+
+    /// Where a diagram starts in a frame: at the top left of an empty one, else
+    /// at the right of what is there, or below it when the frame gets too wide.
+    private static func diagramOrigin(
+        of spec: CanvasAgentDiagramSpec, in frame: CanvasCard, on board: CanvasBoardState
+    ) -> CGPoint {
+        let members = Set(frame.content.diagramFrame?.memberIDs ?? [])
+        let rects = board.cards.filter { members.contains($0.id) }.map(\.rect.cgRect)
+        guard let first = rects.first else {
+            return CGPoint(
+                x: frame.rect.x + CanvasFrameLayout.padding,
+                y: frame.rect.y + CanvasFrameLayout.padding + CanvasFrameLayout.titleBand)
+        }
+        let used = rects.dropFirst().reduce(first) { $0.union($1) }
+        let gap = CanvasAgentDiagramLayout.rowGap
+        let width = CanvasAgentDiagramLayout.rects(for: spec).values.map { $0.x + $0.width }.max()
+        let whole = used.width + gap + (width ?? 0) + 2 * CanvasFrameLayout.padding
+        return whole > CanvasLayoutMath.maximumDimension
+            ? CGPoint(x: used.minX, y: used.maxY + gap)
+            : CGPoint(x: used.maxX + gap, y: used.minY)
     }
 }
 

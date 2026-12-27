@@ -16,12 +16,13 @@ final class ChatLiveConversations: ChatConversationProviding {
         let coordinator: ChatFeedCoordinator
         /// The card can come into view a moment after the first request.
         var wasOnBoard = false
-        var bridgeState: BridgeState?
+        var bridgeState: LogState?
+        var boardState: LogState?
         /// The typed prompts that the conversation has.
         var promptIDs: Set<UUID> = []
     }
 
-    private struct BridgeState: Equatable {
+    private struct LogState: Equatable {
         let revision: UInt64
         let controllerID: UUID
     }
@@ -30,11 +31,13 @@ final class ChatLiveConversations: ChatConversationProviding {
         var places: [Key: ChatCardPlace] = [:]
         var prompts: [Key: [ChatPendingMessage]] = [:]
         var bridgeRevision: UInt64?
+        var boardRevision: UInt64 = 0
     }
 
     private let parts: ChatFeedParts
     private let locate: Locate
     private let peerLog: @MainActor () -> (any ChatPeerLogProviding)?
+    private let boardChanges: ChatBoardChangeLog
     private let prompts: ChatTypedPrompts
     private var entries: [Key: Entry] = [:]
     private var observation: LiveActivityObservation<Reading>?
@@ -45,8 +48,9 @@ final class ChatLiveConversations: ChatConversationProviding {
         peerLog: @escaping @MainActor () -> (any ChatPeerLogProviding)? = {
             EnsembleChatServices.shared.peerLog
         },
-        prompts: ChatTypedPrompts = .shared
+        boardChanges: ChatBoardChangeLog = .shared, prompts: ChatTypedPrompts = .shared
     ) {
+        self.boardChanges = boardChanges
         self.prompts = prompts
         self.parts = parts
         self.locate = locate
@@ -85,7 +89,8 @@ final class ChatLiveConversations: ChatConversationProviding {
     }
 
     private func read() -> Reading {
-        var reading = Reading(bridgeRevision: peerLog()?.revision)
+        var reading = Reading(
+            bridgeRevision: peerLog()?.revision, boardRevision: boardChanges.revision)
         for key in entries.keys {
             reading.places[key] = locate(key.board, key.card)
             reading.prompts[key] = prompts.messages(for: key.card)
@@ -110,11 +115,18 @@ final class ChatLiveConversations: ChatConversationProviding {
             entry.wasOnBoard = true
             // With no terminal the last messages stay.
             if let revision = reading.bridgeRevision, let id = place.signal?.controllerID {
-                let state = BridgeState(revision: revision, controllerID: id)
+                let state = LogState(revision: revision, controllerID: id)
                 if entry.bridgeState != state {
                     entry.bridgeState = state
                     entry.coordinator.model.setBridgeEntries(
                         peerLog()?.entries(controllerID: id) ?? [])
+                }
+            }
+            if let id = place.signal?.controllerID {
+                let state = LogState(revision: reading.boardRevision, controllerID: id)
+                if entry.boardState != state {
+                    entry.boardState = state
+                    entry.coordinator.model.setBoardChanges(boardChanges.entries(controllerID: id))
                 }
             }
             entries[key] = entry

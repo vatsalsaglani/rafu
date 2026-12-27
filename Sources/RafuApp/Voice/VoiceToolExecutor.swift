@@ -383,7 +383,7 @@ enum VoiceToolExecutor {
         // The voice card is not on the board, so a new node goes beside what
         // the user is looking at instead of the board's default spot.
         if let tool, placementTools.contains(tool), arguments["near"] == nil,
-            arguments["x"] == nil, arguments["y"] == nil,
+            arguments["x"] == nil, arguments["y"] == nil, arguments["frame_id"] == nil,
             let anchor = selection.count == 1 ? selection.first : focus
         {
             arguments["near"] = anchor
@@ -393,6 +393,7 @@ enum VoiceToolExecutor {
             call = try CanvasAgentToolCall.parse(tool: name, arguments: arguments)
             // Set only by the app below; never trusted from a request.
             call.profileLines = nil
+            call.frameTitle = nil
             try call.validate()
         } catch {
             return failure("invalid_arguments", error.message)
@@ -409,6 +410,10 @@ enum VoiceToolExecutor {
             return failure("agent_control_off", reason)
         case .confirm, .run, .runWithNotice:
             break
+        }
+        do { try CanvasAgentActions.nameFrame(&call, on: board) } catch {
+            return failure(
+                "invalid_arguments", (error as? CanvasAgentToolError)?.message ?? "Unknown frame.")
         }
         // Full access needs the user's Settings switch and always shows the
         // Confirm card.

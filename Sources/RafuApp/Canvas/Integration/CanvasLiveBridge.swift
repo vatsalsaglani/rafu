@@ -381,6 +381,7 @@ final class CanvasLiveBridge {
         }
         dropHeld { $0 == controller.id || $1.sourceController == controller.id }
         peerLog.clear(controllerID: controller.id)
+        ChatBoardChangeLog.shared.clear(controllerID: controller.id)
         updateActivity()
         revision &+= 1
         noteLinkChanges(.terminalEnded)

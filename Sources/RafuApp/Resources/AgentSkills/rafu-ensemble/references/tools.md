@@ -30,7 +30,7 @@ Off blocks edit and sensitive tools.
 | `mermaid_set` | edit | `node_id`, `source` (≤ 16 KiB) |
 | `icon_search` | read | `query`, `limit`? (1–50) |
 | `frame_create` | edit | `title`, `member_ids` (≤ 100) |
-| `diagram_build` | edit | `spec` {`nodes` (≤ 40), `edges` (≤ 80), `frame`?, `direction`?}, `near`?, `x`?, `y`? |
+| `diagram_build` | edit | `spec` {`nodes` (≤ 40), `edges` (≤ 80), `frame`?, `direction`?}, and `near`?, `x`?, `y`? for a new diagram, or `frame_id` (no `spec.frame`) to add to a frame |
 | `export` | sensitive | `format` (png, pdf, gif), `target`? (board, selection, frame), `frame_id`?, `scale`? (png 0.5–4), `seconds`? (gif 1–10), `fps`? (gif 1–30) |
 | `view_render` | edit | `spec` {`root`, `elements`, `state`?} (≤ 48 KiB per call), `title`?, `near`?, `x`?, `y`? |
 | `view_update` | edit | `node_id`, and one of `spec`, `patches` (JSON Lines), `reset` (true) |

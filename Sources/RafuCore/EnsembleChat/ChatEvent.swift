@@ -34,6 +34,8 @@ public struct ChatEvent: Identifiable, Equatable, Sendable {
         case subagent(ChatSubagent)
         case taskList([ChatTask])
         case peerMessage(ChatPeerMessage)
+        /// A diagram that the agent asked for. It comes from Rafu, not from a file.
+        case boardChange(ChatBoardChange)
         case compaction(summary: String?)
         case sessionBoundary(ChatSessionChange)
         case usage(ChatUsage)
@@ -77,6 +79,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .subagent(let subagent): subagent.textByteCount
         case .taskList(let tasks): tasks.reduce(0) { $0 + $1.title.utf8.count }
         case .peerMessage(let message): message.textByteCount
+        case .boardChange(let change): change.textByteCount
         case .sessionBoundary, .usage, .settings: 0
         }
     }
@@ -91,6 +94,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .subagent: "subagent, \(textByteCount) bytes"
         case .taskList(let tasks): "taskList, \(tasks.count) tasks"
         case .peerMessage: "peerMessage, \(textByteCount) bytes"
+        case .boardChange: "boardChange, \(textByteCount) bytes"
         case .compaction: "compaction, \(textByteCount) bytes"
         case .sessionBoundary: "sessionBoundary"
         case .usage: "usage"

@@ -75,6 +75,10 @@ struct ChatEventTests {
                 sentAt: .now),
             ChatSubagent(callID: Self.marker, name: Self.marker, state: .working),
             ChatAttachmentLine.Parts(text: Self.marker, attachments: []),
+            ChatFrameLine.Parts(text: Self.marker, frameID: UUID()),
+            ChatBoardChange(
+                place: .newFrame, frameID: UUID(), title: Self.marker,
+                outcome: .failed(reason: Self.marker)),
         ]
         for value in values { #expect(!Self.printed(value).contains(Self.marker)) }
     }
@@ -98,6 +102,18 @@ struct ChatEventTests {
         #expect("\(subagent)" == "ChatSubagent(19 bytes)")
         let bare = ChatSubagent(callID: "call", name: "name", state: .working)
         #expect(ChatEvent.Kind.subagent(bare).textByteCount == 4)
+    }
+
+    @Test("A board change counts its title and its reason")
+    func boardChangeBytes() {
+        let built = ChatBoardChange(
+            place: .filledFrame, frameID: UUID(), title: "Flow",
+            outcome: .built(nodeIDs: [UUID()], links: 1))
+        #expect(ChatEvent.Kind.boardChange(built).textByteCount == 4)
+        #expect("\(ChatEvent.Kind.boardChange(built))" == "boardChange, 4 bytes")
+        let failed = ChatBoardChange(
+            place: .board, frameID: nil, title: nil, outcome: .failed(reason: "Full"))
+        #expect(failed.textByteCount == 4)
     }
 
     @Test("An attachment needs a short absolute path with no control character")

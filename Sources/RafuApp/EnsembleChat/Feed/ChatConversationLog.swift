@@ -8,7 +8,8 @@ nonisolated struct ChatConversationLimits: Equatable, Sendable {
 }
 
 /// The events of one agent, across its sessions, in the order Rafu read them.
-/// `content(with:)` joins them with the messages of the bridge log.
+/// `content(with:changes:)` joins them with what Rafu itself knows: the messages
+/// of the bridge log and the diagrams on the board.
 nonisolated struct ChatConversationLog {
     struct Content {
         var events: [ChatEvent] = []
@@ -148,42 +149,74 @@ nonisolated struct ChatConversationLog {
         for index in items.indices { items[index].isUnread = false }
     }
 
-    /// The conversation with the bridge messages at their time. A message that
-    /// a session file also has shows one time, as the file has it.
-    func content(with bridge: [ChatPeerLogEntry]) -> Content {
+    /// The conversation with the bridge messages and the board changes at their
+    /// time. A message that a session file also has shows one time, as the file
+    /// has it.
+    func content(with bridge: [ChatPeerLogEntry], changes: [ChatBoardChangeLog.Entry] = [])
+        -> Content
+    {
         let dropped = droppedBySession.values.reduce(0, +)
         var (bridgeOnly, cards) = split(bridge)
         bridgeOnly.sort { $0.date < $1.date }
-        var peers = bridgeOnly[...]
+        let peers = bridgeOnly.map {
+            Own(
+                sessionID: "bridge:\($0.id.uuidString)", date: $0.date,
+                kind: .peerMessage($0.message.with(peerCardID: $0.peerCardID.rawValue)))
+        }
+        let diagrams = changes.map {
+            Own(
+                sessionID: "board:\($0.id.uuidString)", date: $0.date,
+                kind: .boardChange($0.change))
+        }
+        var own = Self.merged(peers, diagrams)[...]
         if dropped > 0, let oldest = items.lazy.compactMap(\.date).first {
             // Older than what is left of the conversation.
-            peers = peers.drop { $0.date < oldest }
+            own = own.drop { $0.date < oldest }
         }
 
         var events: [ChatEvent] = []
-        events.reserveCapacity(items.count + peers.count)
+        events.reserveCapacity(items.count + own.count)
         var order = (items.first?.event.order ?? nextOrder) - Self.gap
-        func appendPeer(_ entry: ChatPeerLogEntry) {
+        func appendOwn(_ item: Own) {
             order += 1
             events.append(
                 ChatEvent(
-                    id: .init(sessionID: "bridge:\(entry.id.uuidString)", line: 0), order: order,
-                    timestamp: entry.date,
-                    kind: .peerMessage(
-                        entry.message.with(peerCardID: entry.peerCardID.rawValue))))
+                    id: .init(sessionID: item.sessionID, line: 0), order: order,
+                    timestamp: item.date, kind: item.kind))
         }
         for item in items {
             if let date = item.date {
-                while let peer = peers.first, peer.date < date { appendPeer(peers.removeFirst()) }
+                while let next = own.first, next.date < date { appendOwn(own.removeFirst()) }
             }
             events.append(Self.naming(item.event, from: &cards))
             order = item.event.order
         }
-        peers.forEach(appendPeer)
+        own.forEach(appendOwn)
 
         var buffer = ChatConversationBuffer(itemLimit: limits.items, byteLimit: limits.bytes)
         buffer.append(events)
         return Content(events: buffer.events, droppedCount: dropped + buffer.droppedCount)
+    }
+
+    /// An item that no session file has.
+    private struct Own {
+        let sessionID: String
+        let date: Date
+        let kind: ChatEvent.Kind
+    }
+
+    /// The two lists by date. Each one keeps its own order.
+    private static func merged(_ first: [Own], _ second: [Own]) -> [Own] {
+        guard !second.isEmpty else { return first }
+        var result: [Own] = []
+        var rest = first[...]
+        for item in second {
+            while let next = rest.first, next.date <= item.date {
+                result.append(rest.removeFirst())
+            }
+            result.append(item)
+        }
+        return result + rest
     }
 
     /// The file has only a name for the other agent. The bridge knows its card.
