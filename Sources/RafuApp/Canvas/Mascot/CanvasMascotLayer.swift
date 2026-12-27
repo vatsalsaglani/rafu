@@ -2,7 +2,7 @@ import AppKit
 import RafuCore
 import SwiftUI
 
-/// The thread mascot on the card of the agent that gets the message. A view of
+/// The mascot on the card of the agent that gets the message. A view of
 /// its own: it alone reads who has the mascot, and only the small modifier
 /// below reads the viewport. A card never runs for it.
 struct CanvasMascotLayer: View {
@@ -136,23 +136,21 @@ private struct CanvasMascotStep: ViewModifier, Animatable {
     }
 }
 
-/// The drawing of the notch mascot, in one still pose.
+/// The mascot of the notch, a ball of yarn, in one still pose.
 struct CanvasMascotFigure: View {
-    @Environment(\.rafuTheme) private var theme
-    @Environment(\.colorSchemeContrast) private var contrast
     let mood: CanvasMascotMood
     var size: CGFloat = CanvasMascotMetrics.size
+    var detail = RafuMascotYarnDetail.small
 
     var body: some View {
-        RafuMascotArtwork(
-            mood: mood.pose, colors: RafuMascotColors(theme: theme), size: size,
-            outlined: contrast == .increased, blink: mood == .asleep ? 0.001 : 1
-        )
-        .overlay { if mood == .asleep { CanvasMascotShutEyes(size: size) } }
+        RafuMascotYarnFigure(
+            mood: mood.pose, still: mood == .asleep ? .nap : .awake, size: size, detail: detail,
+            // Sharp up to a zoom of 2.
+            pixelRoom: 2)
     }
 }
 
-/// The shut eyes of a mascot that sleeps, in the 512-point space of the art.
+/// The shut eyes of the vector mascot, in the 512-point space of the art.
 struct CanvasMascotShutEyes: View {
     let size: CGFloat
 

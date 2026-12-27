@@ -16,8 +16,7 @@ nonisolated enum CanvasMascotMood: Equatable, Sendable {
             }
     }
 
-    /// The pose of the one drawing that Rafu has. Asleep is the idle pose with
-    /// its eyes shut.
+    /// The face of the mascot. Asleep is the idle face with its eyes shut.
     var pose: RafuMascotMood {
         switch self {
         case .working: .working
