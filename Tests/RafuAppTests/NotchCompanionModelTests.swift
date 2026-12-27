@@ -290,9 +290,13 @@ func isSearchFieldVisibleAtThreshold() {
     #expect(model.editorRows.count == 5)
     #expect(model.isSearchFieldVisible == false)
 
-    model.register(sessions[5])
-    #expect(model.editorRows.count == 6)
-    #expect(model.isSearchFieldVisible == true)
+    // The model holds a session weakly, and an optimized build frees the list
+    // after its last use.
+    withExtendedLifetime(sessions) {
+        model.register(sessions[5])
+        #expect(model.editorRows.count == 6)
+        #expect(model.isSearchFieldVisible == true)
+    }
 }
 
 @MainActor

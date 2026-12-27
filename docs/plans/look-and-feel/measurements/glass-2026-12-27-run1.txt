@@ -1,0 +1,40 @@
+Glass bench
+Time: 2026-12-27 11:06   Mac: Mac17,13 (Apple M5 Pro)   macOS 27.3
+Power: Now drawing from 'AC Power'   Load at start: 2.67
+Commit: 7db86a8f   Theme: indigo   Build: Release
+Display: 120 Hz   Window: 1440x873   Board scale: 0.68
+
+WINDOW: solid
+style           pan ms p50/p95/max   zoom ms p50/p95/max   type p50/p95   Rafu CPU % rest/pan/zoom/print    WindowServer % same order  GPU % rest/pan/zoom     MB  notes
+flat                16.7/25.0/58.3        33.3/33.3/50.0      33.2/39.0              0.1/84.4/101.7/21.5          22.9/39.3/35.8/31.8        6.0/33.0/28.0    269  
+slab                         -/-/-                 -/-/-            -/-                          -/-/-/-                      -/-/-/-                -/-/-      -  the run did not end; None live terminals
+bent                         -/-/-                 -/-/-            -/-                          -/-/-/-                      -/-/-/-                -/-/-      -  the run did not end; None live terminals
+frost               16.7/25.0/25.0        33.3/41.7/50.0      33.2/38.5              0.1/86.7/100.9/19.9          21.5/35.9/24.4/29.6        4.6/39.7/28.2    273  
+frost-rest          16.7/25.0/45.8        33.3/41.7/50.0      33.9/39.0              0.1/84.8/101.6/20.0          21.2/37.9/24.7/29.4        4.5/31.2/22.7    274  
+flat again          16.7/25.0/25.0        33.3/33.3/41.7      33.4/38.8              0.1/84.2/102.3/21.1          20.5/39.5/25.3/31.3        4.4/32.7/24.3    269  
+
+Against the limits of the plan (each style minus the first flat run):
+  slab        no result: a phase is missing
+  bent        no result: a phase is missing
+  frost       ok typing p95 -0.5 ms (limit +1)   NO frame p95 41.7 ms (limit 8.3)   ok WindowServer -3.5 points (limit +10)   ok memory +4 MB (limit +30)   ok rest CPU -1.4 points (limit +0.5)
+  frost-rest  ok typing p95 -0.0 ms (limit +1)   NO frame p95 41.7 ms (limit 8.3)   ok WindowServer -1.4 points (limit +10)   ok memory +5 MB (limit +30)   ok rest CPU -1.7 points (limit +0.5)
+  flat again  ok typing p95 -0.2 ms (limit +1)   NO frame p95 33.3 ms (limit 8.3)   ok WindowServer +0.2 points (limit +10)   ok memory +0 MB (limit +30)   ok rest CPU -2.4 points (limit +0.5)
+  flat again = the noise of this Mac now. A difference smaller than it says nothing.
+
+WINDOW: frosted
+style           pan ms p50/p95/max   zoom ms p50/p95/max   type p50/p95   Rafu CPU % rest/pan/zoom/print    WindowServer % same order  GPU % rest/pan/zoom     MB  notes
+flat                         -/-/-                 -/-/-            -/-                          -/-/-/-                      -/-/-/-                -/-/-      -  the run did not end; None live terminals
+slab                16.7/25.0/66.7        33.3/41.7/50.0      33.1/39.0              0.1/85.9/102.3/19.4          34.5/36.3/27.1/51.1        5.9/46.0/35.2    268  
+bent                16.7/25.0/66.7        33.3/41.7/50.0      32.7/38.8              0.1/86.1/100.5/18.8          38.8/39.0/28.5/44.8        5.8/44.3/34.2    263  
+frost               16.7/25.0/66.7        33.3/41.7/50.0      33.3/38.5              0.1/85.7/101.2/18.4          37.5/41.3/28.9/46.3        5.1/61.8/40.5    271  
+frost-rest          16.7/25.0/75.0        33.3/41.7/50.0      33.2/39.0              0.1/85.2/100.7/18.2          41.2/39.0/25.1/45.6        6.6/43.8/29.2    275  
+flat again          16.7/25.0/66.7        25.0/37.5/41.7      34.1/38.9              0.1/84.8/101.8/20.8          34.8/37.3/26.6/51.6        7.8/42.5/32.2    269  
+
+Against the limits of the plan (each style minus the first flat run):
+  slab        no result: a phase is missing
+  bent        no result: a phase is missing
+  frost       no result: a phase is missing
+  frost-rest  no result: a phase is missing
+  flat again  no result: a phase is missing
+  flat again = the noise of this Mac now. A difference smaller than it says nothing.
+

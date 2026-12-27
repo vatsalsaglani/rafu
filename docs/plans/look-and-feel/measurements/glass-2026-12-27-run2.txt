@@ -1,0 +1,23 @@
+Glass bench
+Time: 2026-12-27 11:15   Mac: Mac17,13 (Apple M5 Pro)   macOS 27.3
+Power: Now drawing from 'AC Power'   Load at start: 1.97
+Commit: 7db86a8f   Theme: indigo   Build: Release
+Display: 120 Hz   Window: 1440x873   Board scale: 0.68
+
+WINDOW: solid
+style           pan ms p50/p95/max   zoom ms p50/p95/max   type p50/p95   Rafu CPU % rest/pan/zoom/print    WindowServer % same order  GPU % rest/pan/zoom     MB  notes
+flat                16.7/25.0/66.7        25.0/41.7/41.7      32.7/38.3              0.1/83.0/102.3/19.2          22.6/39.4/26.0/30.1        4.5/31.8/24.5    269  
+slab                16.7/25.0/33.3        33.3/41.7/41.7      34.0/38.4              0.1/85.2/101.5/19.1          20.9/35.4/25.4/30.9        5.6/36.5/27.7    272  
+bent                16.7/25.0/66.7        33.3/41.7/50.0      32.8/38.3              0.1/87.4/101.3/19.7          20.3/36.8/27.2/34.1        5.6/43.0/33.2    270  
+frost               16.7/25.0/25.0        33.3/41.7/50.0      33.2/38.8              0.1/86.0/101.5/18.6          21.0/34.8/24.7/29.0        5.4/39.8/28.3    273  
+frost-rest          16.7/25.0/29.2        33.3/41.7/41.7            -/-                0.1/84.5/81.5/2.8          21.9/39.7/34.9/35.7        4.9/32.2/12.8    226  the run did not end; window covered; not the front app
+flat again          16.7/25.0/41.7        33.3/41.7/41.7      33.7/38.4              0.1/83.3/101.8/20.8          21.0/37.9/25.1/31.5        6.0/31.7/23.6    269  
+
+Against the limits of the plan (each style minus the first flat run):
+  slab        ok typing p95 +0.1 ms (limit +1)   NO frame p95 41.7 ms (limit 8.3)   ok WindowServer -0.6 points (limit +10)   ok memory +3 MB (limit +30)   ok rest CPU -1.6 points (limit +0.5)
+  bent        ok typing p95 -0.0 ms (limit +1)   NO frame p95 41.7 ms (limit 8.3)   ok WindowServer +1.2 points (limit +10)   ok memory +1 MB (limit +30)   ok rest CPU -2.3 points (limit +0.5)
+  frost       ok typing p95 +0.5 ms (limit +1)   NO frame p95 41.7 ms (limit 8.3)   ok WindowServer -1.3 points (limit +10)   ok memory +4 MB (limit +30)   ok rest CPU -1.6 points (limit +0.5)
+  frost-rest  no result: a phase is missing
+  flat again  ok typing p95 +0.0 ms (limit +1)   NO frame p95 41.7 ms (limit 8.3)   ok WindowServer -0.9 points (limit +10)   ok memory +0 MB (limit +30)   ok rest CPU -1.6 points (limit +0.5)
+  flat again = the noise of this Mac now. A difference smaller than it says nothing.
+
