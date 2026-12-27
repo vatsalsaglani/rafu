@@ -6,7 +6,7 @@ import Testing
 
 /// One frame of the yarn mascot, drawn with an explicit pose. No task and no
 /// timeline runs in it, so the picture is the same each time.
-private struct YarnFrame: View {
+struct YarnFrame: View {
     let renderer: RafuMascotYarnRenderer
     let width: CGFloat
     /// The height of the drawing in Up next: `RafuMascotYarnView.headroom`
@@ -23,7 +23,7 @@ private struct YarnFrame: View {
 
 /// Draws views in a window that never shows (`offscreen-view-pictures.md`).
 @MainActor
-private final class YarnRig {
+final class YarnRig {
     /// The width of Up next's empty state in the notch panel (440 - 2 x 16)
     /// and in the menu bar card (380 - 2 x 16).
     static let notchWidth: CGFloat = 408
@@ -47,7 +47,7 @@ private final class YarnRig {
 
     func images(_ theme: RafuTheme) -> [RafuMascotLayer: Image] {
         if let done = paint[theme.name] { return done }
-        let done = assets.painted(RafuMascotColors(theme: theme))
+        let done = assets.painted(RafuMascotTints(RafuMascotColors(theme: theme)))
         paint[theme.name] = done
         return done
     }
@@ -55,12 +55,14 @@ private final class YarnRig {
     func frame(
         _ pose: RafuMascotPose, _ mood: RafuMascotMood = .idle,
         theme: RafuTheme = RafuThemeCatalog.indigo, size: CGFloat = size, width: CGFloat? = nil,
-        without: Set<RafuMascotLayer> = []
+        without: Set<RafuMascotLayer> = [], detail: RafuMascotYarnDetail = .fine,
+        images: [RafuMascotLayer: Image]? = nil
     ) -> YarnFrame {
         YarnFrame(
             renderer: RafuMascotYarnRenderer(
                 pose: pose, mood: mood, layout: assets.layout,
-                images: images(theme).filter { !without.contains($0.key) }, size: size),
+                images: (images ?? self.images(theme)).filter { !without.contains($0.key) },
+                size: size, detail: detail),
             width: width ?? size * 1.7)
     }
 
@@ -81,7 +83,7 @@ private final class YarnRig {
     }
 
     /// WCAG contrast at rest: the yarn, its darkest twentieth and the antenna
-    /// on the black panel, and the eyes on the yarn.
+    /// on the black panel, or on a board, and the eyes on the yarn.
     struct Contrast {
         let yarn: Double
         let edge: Double
@@ -94,29 +96,46 @@ private final class YarnRig {
         }
     }
 
-    func contrast(_ theme: RafuTheme) async throws -> Contrast {
+    /// With `board`, the small ball in the colours that it has there. The edge is
+    /// then the lightest twentieth on a light board.
+    func contrast(
+        _ theme: RafuTheme, board: Bool = false, corrected: Bool = true,
+        detail: RafuMascotYarnDetail? = nil
+    ) async throws -> Contrast {
+        let surface = board && corrected ? RafuMascotSurface.board(theme) : .notch
+        let images = assets.painted(
+            RafuMascotTints(RafuMascotColors(theme: theme), on: surface))
+        let detail = detail ?? (board ? .small : .fine)
+        let behind =
+            board
+            ? RafuMascotLight.luminance(
+                theme.palette.editorBackground.resolve(in: EnvironmentValues())) : 0
+        let isLight = behind > 0.4
         func only(_ layers: Set<RafuMascotLayer>) async throws -> [Double] {
             try await pixels(
                 frame(
                     RafuMascotPose(), .idle, theme: theme, size: 256,
-                    without: Set(RafuMascotLayer.allCases).subtracting(layers))
+                    without: Set(RafuMascotLayer.allCases).subtracting(layers), detail: detail,
+                    images: images)
             ).luminances
         }
         func ratio(_ a: Double, _ b: Double) -> Double {
             (max(a, b) + 0.05) / (min(a, b) + 0.05)
         }
-        let yarn = try await only([.ball, .shade])
+        let yarn = try await only([detail.ball, .shade])
         let ink = try await only([.eyeIdle])
         let thread = try await only([.antenna])
         let middle = yarn[yarn.count / 2]
         return Contrast(
-            yarn: ratio(middle, 0), edge: ratio(yarn[yarn.count / 20], 0),
-            eyes: ratio(middle, ink[ink.count / 2]), antenna: ratio(thread[thread.count / 2], 0))
+            yarn: ratio(middle, behind),
+            edge: ratio(yarn[isLight ? yarn.count * 19 / 20 : yarn.count / 20], behind),
+            eyes: ratio(middle, ink[ink.count / 2]),
+            antenna: ratio(thread[thread.count / 2], behind))
     }
 }
 
 /// The bytes of a picture: red, green, blue, alpha, multiplied by alpha.
-private struct YarnPixels {
+struct YarnPixels {
     let width: Int
     let height: Int
     private let bytes: [UInt8]
@@ -144,6 +163,11 @@ private struct YarnPixels {
         var found = 0
         for y in 0..<height { for x in 0..<width where alpha(x, y) == 255 { found += 1 } }
         return found
+    }
+
+    /// The first row that the drawing touches.
+    var firstRow: Int? {
+        (0..<height).first { y in (0..<width).contains { alpha($0, y) > 40 } }
     }
 
     /// The last column that the drawing touches.
@@ -223,7 +247,7 @@ extension RafuMascotMove {
     /// The face that the app shows with a move.
     fileprivate var mood: RafuMascotMood {
         switch self {
-        case .walk: .working
+        case .walk, .work: .working
         case .needsYou: .needsYou
         case .replyReady: .replyReady
         default: .idle
@@ -235,6 +259,7 @@ extension RafuMascotMove {
         switch self {
         case .idle: [0, 1.25, 2.4, 4.4, 8.9]
         case .walk: [0.2, 1.2, 2.2, 4, 6.8]
+        case .work: [0, 0.4, 0.8, 2.8, 5]
         case .jump: [0.26, 0.45, 0.65, 0.98, 1.2]
         case .duck: [0.12, 0.5, 0.8, 1.5, 2]
         case .roll: [0.24, 1.1, 1.9, 2.4, 3.6]
@@ -372,13 +397,15 @@ struct NotchMascotYarnDrawingTests {
         rolled[.x] = 900
         rolled[.tail] = 1
         var unseen = Set(RafuMascotLayer.allCases)
-        for (pose, mood) in RafuMascotMood.allCases.map({ (RafuMascotPose(), $0) })
-            + [(asleep, .idle), (rolled, .idle)]
-        {
-            let all = try await rig.pixels(rig.frame(pose, mood, width: YarnRig.notchWidth))
+        for (pose, mood, detail) in RafuMascotMood.allCases.map({
+            (RafuMascotPose(), $0, RafuMascotYarnDetail.fine)
+        }) + [(asleep, .idle, .fine), (rolled, .idle, .fine), (asleep, .idle, .small)] {
+            let all = try await rig.pixels(
+                rig.frame(pose, mood, width: YarnRig.notchWidth, detail: detail))
             for layer in unseen {
                 let less = try await rig.pixels(
-                    rig.frame(pose, mood, width: YarnRig.notchWidth, without: [layer]))
+                    rig.frame(
+                        pose, mood, width: YarnRig.notchWidth, without: [layer], detail: detail))
                 if all.difference(less) > 3 { unseen.remove(layer) }
             }
         }
@@ -673,7 +700,7 @@ struct NotchMascotYarnPictureTests {
         let rig = try YarnRig()
         let colors = RafuMascotColors(theme: RafuThemeCatalog.indigo)
         for run in 1...3 {
-            let tint = await milliseconds { _ = rig.assets.painted(colors) }
+            let tint = await milliseconds { _ = rig.assets.painted(RafuMascotTints(colors)) }
             print("YARN tint of all layers, run \(run): \(text(tint)) ms")
         }
 

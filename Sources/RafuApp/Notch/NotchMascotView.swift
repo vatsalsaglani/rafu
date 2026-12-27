@@ -254,12 +254,13 @@ struct RafuMascotArtwork: View {
 /// matches `rafu-*-still.svg`. Motion runs in one task, so no timer runs and
 /// hiding the notch or changing mood cancels it.
 ///
-/// The idle mood is the resting state of the strip, so it is cheap: the
-/// still pose with a discrete blink or glance every few seconds. It breathes
-/// only while the person engages with the strip (`engaged`), and the breath
-/// is 15 plain state writes a second, not an animation: an animation in
-/// flight re-renders the whole panel on every display frame (120 Hz on
-/// ProMotion). The working mood's spin and antenna bob are plain writes at
+/// It is what Increase Contrast shows in place of the ball of yarn.
+///
+/// The idle mood is the resting state of the strip, so it costs nothing: the
+/// still pose, with no task. It breathes for a short time when the person
+/// engages with the strip (`engaged`), and the breath is 15 plain state writes
+/// a second, not an animation: an animation in flight re-renders the whole
+/// panel on every display frame (120 Hz on ProMotion). The working mood's spin and antenna bob are plain writes at
 /// 20 a second for the same reason. Only short blinks, glances and hops are
 /// animations.
 struct RafuMascotView: View {
@@ -327,15 +328,12 @@ struct RafuMascotView: View {
         }
     }
 
-    /// Engaged: slow breathing and a gentle antenna sway, with a blink every
-    /// five seconds and a glance now and then. The breath is a plain state
+    /// Engaged: two slow breaths and a gentle antenna sway, with a blink every
+    /// five seconds and a glance, then the still pose. The breath is a plain state
     /// write every `breathFrameInterval`; blinks and glances are short
-    /// animations. At rest: the still pose, with `stillCycle`'s beats.
+    /// animations. At rest: the still pose, and the task ends.
     private func rest() async throws {
-        guard idleMotion == .breathing else {
-            try await restStill()
-            return
-        }
+        guard idleMotion == .breathing else { return }
         let clock = ContinuousClock()
         let start = clock.now
         var beat = 0
@@ -348,6 +346,10 @@ struct RafuMascotView: View {
                 tolerance: .milliseconds(10))
             let now = clock.now
             let elapsed = (now - start) / .seconds(1)
+            guard elapsed < RafuMascotIdleMotion.engagedSeconds else {
+                reset()
+                return
+            }
             withTransaction(still) {
                 motion.breathPhase = RafuMascotIdleMotion.breathPhase(elapsed: elapsed)
             }
@@ -367,20 +369,6 @@ struct RafuMascotView: View {
             if !beat.isMultiple(of: 2) {
                 withAnimation(.linear(duration: 0.08)) { motion.blink = 0.09 }
                 reopenAt = now + .milliseconds(100)
-            }
-        }
-    }
-
-    /// Nothing animates between beats, so the panel renders only while a
-    /// blink or glance runs.
-    private func restStill() async throws {
-        while !Task.isCancelled {
-            for beat in RafuMascotIdleMotion.stillCycle {
-                try await Task.sleep(for: beat.pause, tolerance: .milliseconds(250))
-                switch beat.action {
-                case .blink: try await blinkOnce()
-                case .glance(let offset): glance(offset)
-                }
             }
         }
     }
@@ -436,8 +424,7 @@ struct RafuMascotView: View {
         }
     }
 
-    /// One bounce per reply, then the sparkle twinkles now and then while the
-    /// happy face waits.
+    /// One bounce per reply, then the happy face waits, still.
     private func celebrate() async throws {
         if let replyID = state.replyID, claimBounce(replyID) {
             withAnimation(.easeOut(duration: 0.16)) {
@@ -448,22 +435,10 @@ struct RafuMascotView: View {
             withAnimation(.spring(duration: 0.32, bounce: 0.25)) { motion.lift = 0 }
             withAnimation(.easeInOut(duration: 0.4)) { motion.twinkle = 1 }
         }
-        while !Task.isCancelled {
-            try await Task.sleep(for: .milliseconds(3600))
-            withAnimation(.easeInOut(duration: 0.3)) { motion.twinkle = 1.3 }
-            try await Task.sleep(for: .milliseconds(300))
-            withAnimation(.easeInOut(duration: 0.4)) { motion.twinkle = 1 }
-        }
     }
 
     private func glance(_ offset: CGSize) {
         withAnimation(.easeInOut(duration: 0.4)) { motion.gaze = offset }
-    }
-
-    private func blinkOnce() async throws {
-        withAnimation(.linear(duration: 0.08)) { motion.blink = 0.09 }
-        try await Task.sleep(for: .milliseconds(100))
-        withAnimation(.easeOut(duration: 0.14)) { motion.blink = 1 }
     }
 }
 
@@ -491,41 +466,17 @@ private struct MascotMotionKey: Equatable {
 /// What the idle mood does. Pure, so the schedule is testable.
 nonisolated enum RafuMascotIdleMotion: Equatable, Sendable {
     /// Slow breathing and antenna sway at 15 fps, only while the person
-    /// engages with the strip.
+    /// engages with the strip, and not longer than `engagedSeconds`.
     case breathing
-    /// The still pose with a discrete blink or glance every few seconds.
-    /// Nothing animates between beats.
+    /// The still pose. No task runs.
     case still
-
-    enum Action: Equatable, Sendable {
-        case blink
-        /// Eye offset in the 512-point design space; `.zero` looks back.
-        case glance(CGSize)
-    }
-
-    struct Beat: Equatable, Sendable {
-        /// The still time before the action.
-        let pause: Duration
-        let action: Action
-    }
-
-    /// The longest action in `stillCycle`, in seconds (a glance).
-    static let longestActionSeconds = 0.4
-
-    /// One cycle of the still schedule; it repeats. About 21 s with six
-    /// short actions, so the mascot animates under a tenth of the time.
-    static let stillCycle: [Beat] = [
-        Beat(pause: .seconds(5), action: .blink),
-        Beat(pause: .milliseconds(4500), action: .glance(CGSize(width: 9, height: -2))),
-        Beat(pause: .milliseconds(1400), action: .glance(.zero)),
-        Beat(pause: .milliseconds(5500), action: .blink),
-        Beat(pause: .seconds(4), action: .glance(CGSize(width: -8, height: 1))),
-        Beat(pause: .milliseconds(1400), action: .glance(.zero)),
-    ]
 
     static func resolve(engaged: Bool) -> RafuMascotIdleMotion {
         engaged ? .breathing : .still
     }
+
+    /// Two breaths, then the still pose.
+    static let engagedSeconds: Double = 10
 
     /// One full breath, in seconds: in for half, out for half.
     static let breathPeriod: TimeInterval = 5

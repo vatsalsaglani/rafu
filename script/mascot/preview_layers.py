@@ -26,7 +26,8 @@ LEAST_YARN = .325                   # RafuMascotLight.leastYarnLuminance
 WALK = 150                          # RafuMascotYarnGeometry.walkTravel
 EDGE = 217                          # RafuMascotYarnGeometry.edgeInset
 CLOSED_EYE = .6                     # RafuMascotYarnGeometry.closedEye
-FACES = {"walk": "Working", "needs-you": "NeedsYou", "reply-ready": "ReplyReady"}
+SMALL_FACE = 1.2                    # RafuMascotYarnDetail.small.faceScale
+FACES = {"walk": "Working", "work": "Working", "needs-you": "NeedsYou", "reply-ready": "ReplyReady"}
 SLUGS = {"Idle": "idle", "Working": "working", "NeedsYou": "needs-you", "ReplyReady": "reply-ready"}
 AT_REST = dict.fromkeys(("sx", "sz", "feet", "reel", "blink", "bead", "star"), 1)
 CHANNELS = ("x lift sx sz lean roll turn lx ly rx ry feet ant reel blink gx gy spin bead star tail").split()
@@ -130,7 +131,7 @@ class Stage:
         a = np.asarray(Image.open(f"{LAYERS}/{name}.png").convert("RGBA"), np.float32) / 255
         a = a.copy()
         if tint is not None:
-            a[..., :3] *= readable(lit(tint)) if name in ("ball", "foot", "tail") else lit(tint)
+            a[..., :3] *= readable(lit(tint)) if name in ("ball", "ball-small", "foot", "tail") else lit(tint)
         a[..., :3] *= a[..., 3:]
         h, w = a.shape[:2]
         full = self.view @ place @ move(box["x"], box["y"]) @ grow(box["width"] / w, box["height"] / h)
@@ -162,8 +163,9 @@ def reach(half, travel):
     return min(max((half - EDGE) / travel, 0), 1)
 
 
-def draw(stage, face, p, colors, half=math.inf):
-    """`half` is half of the panel's width, in design points."""
+def draw(stage, face, p, colors, half=math.inf, small=False):
+    """`half` is half of the panel's width, in design points. `small` is
+    RafuMascotYarnDetail.small: thick strands and a larger face."""
     body, thread = colors["body"], colors["thread"]
     turn = 2 * math.pi * RADIUS
     roll, step = reach(half, turn), reach(half, WALK)
@@ -191,8 +193,8 @@ def draw(stage, face, p, colors, half=math.inf):
     if face == "ReplyReady":
         for name, anchor in (("sparkle-big", "sparkleBig"), ("sparkle-small", "sparkleSmall")):
             stage.draw(name, about(antenna, ANCHORS[anchor], (p["star"] - 1) * 57, p["star"]), colors["rim"])
-    stage.draw("ball", ball, body)
-    stage.draw("shade", hub)
+    stage.draw("ball-small" if small else "ball", ball, body)
+    stage.draw("shade", hub)                # the app keeps it on the small ball
 
     def feature(name, at, source, gaze=(0, 0), blink=1, tint=None, opacity=1):
         turn = math.radians(p["turn"]) + gaze[0] / RADIUS
@@ -201,6 +203,8 @@ def draw(stage, face, p, colors, half=math.inf):
         if math.cos(begin + turn) > .05:
             narrow = math.cos(begin + turn) / math.cos(begin)
             place = ball @ move(ring * math.sin(begin + turn), at[1] + gaze[1]) @ grow(narrow, blink)
+            if small and tint is None:
+                place = place @ grow(SMALL_FACE, SMALL_FACE)
             stage.draw(name, place @ move(-source[0], -source[1]), tint, opacity)
 
     for name in ("blush-left", "blush-right"):
@@ -228,11 +232,11 @@ def draw(stage, face, p, colors, half=math.inf):
             stage.draw("foot", hub @ move(*at) @ grow(p["feet"], p["feet"]) @ move(-fx, -fy), body)
 
 
-def frame(name, t, width, height, scale, theme="indigo", half=math.inf, middle_x=None):
+def frame(name, t, width, height, scale, theme="indigo", half=math.inf, middle_x=None, small=False):
     """One moment of a move. `scale` is pixels for each design point."""
     at = width / 2 if middle_x is None else middle_x
     stage = Stage(width, height, move(at, height - 53 * scale) @ grow(scale, scale))
-    draw(stage, FACES.get(name, "Idle"), pose(name, t), theme_colors(theme), half)
+    draw(stage, FACES.get(name, "Idle"), pose(name, t), theme_colors(theme), half, small)
     return stage.pixels
 
 

@@ -4,7 +4,8 @@ import Foundation
 /// The moves of the yarn mascot. `script/mascot/moves.py` is their source: it
 /// writes `Resources/Mascot/3D/moves.json`, and Blender uses the same table.
 nonisolated enum RafuMascotMove: String, CaseIterable, Sendable {
-    case idle, walk, jump, duck, roll, shake, nap
+    /// `work` is the walk of a mascot that has no room: it stays in its place.
+    case idle, walk, work, jump, duck, roll, shake, nap
     case needsYou = "needs-you"
     case replyReady = "reply-ready"
 
@@ -14,7 +15,7 @@ nonisolated enum RafuMascotMove: String, CaseIterable, Sendable {
         switch self {
         case .nap: 8
         case .idle: 15
-        case .walk: 20
+        case .walk, .work: 20
         case .jump, .duck, .roll, .shake, .needsYou, .replyReady: 30
         }
     }
@@ -184,19 +185,44 @@ nonisolated enum RafuMascotRoutine {
         mood == .idle && step + 1 >= idle.count ? nil : step + 1
     }
 
-    /// Plays a mood from the pose `start`: one `write` for each frame. It
-    /// returns after the last act, and the pose of the last write stays. It
-    /// also returns when the task is cancelled, with no write after that.
-    /// `begin` hears of each act before its first frame.
+    /// The act number `step`, from 0, in the strip, or `nil` at the end. Only
+    /// `working` and `needsYou` go on; at rest nothing runs.
+    /// - Parameters:
+    ///   - engaged: The strip is hovered, expanded or pinned: some breaths.
+    ///   - hops: This reply is new.
+    static func stripAct(_ step: Int, mood: RafuMascotMood, engaged: Bool, hops: Bool) -> Act? {
+        switch mood {
+        case .idle: engaged && step == 0 ? Act(move: .idle, seconds: 10) : nil
+        case .working: Act(move: .work, seconds: 8.4)
+        case .needsYou: Act(move: .needsYou, seconds: 2.8)
+        case .replyReady: hops && step == 0 ? Act(move: .replyReady, seconds: 4) : nil
+        }
+    }
+
+    /// Plays a mood as Up next does.
     @MainActor
     static func play<C: Clock>(
         _ mood: RafuMascotMood, from start: RafuMascotPose, moves: RafuMascotMoveTable, clock: C,
         begin: (Act) -> Void = { _ in }, write: (RafuMascotPose) -> Void
     ) async where C.Duration == Duration {
+        await play(
+            { $0 == 0 || step(after: $0 - 1, mood: mood) != nil ? act($0, mood: mood) : nil },
+            from: start, moves: moves, clock: clock, begin: begin, write: write)
+    }
+
+    /// Plays the acts 0, 1 and so on from the pose `start`: one `write` for each
+    /// frame that has another pose than the one before. It returns when `acts`
+    /// gives `nil`, and the pose of the last write stays. It also returns when
+    /// the task is cancelled, with no write after that. `begin` hears of each act
+    /// before its first frame.
+    @MainActor
+    static func play<C: Clock>(
+        _ acts: (Int) -> Act?, from start: RafuMascotPose, moves: RafuMascotMoveTable, clock: C,
+        begin: (Act) -> Void = { _ in }, write: (RafuMascotPose) -> Void
+    ) async where C.Duration == Duration {
         var pose = start
-        var next: Int? = 0
-        while let step = next {
-            let act = act(step, mood: mood)
+        var step = 0
+        while let act = acts(step) {
             begin(act)
             let from = pose
             let blend = blendSeconds(from: from, to: moves.pose(act.move, at: 0))
@@ -213,11 +239,13 @@ nonisolated enum RafuMascotRoutine {
                     return
                 }
                 elapsed = min(began.duration(to: clock.now) / .seconds(1), act.seconds)
-                pose = RafuMascotPose.mix(
+                let now = RafuMascotPose.mix(
                     from, moves.pose(act.move, at: elapsed), by: elapsed / blend)
+                guard now != pose else { continue }
+                pose = now
                 write(pose)
             }
-            next = self.step(after: step, mood: mood)
+            step += 1
         }
     }
 }
