@@ -45,7 +45,6 @@ private struct ChatPanelContainer: View {
     @State private var interaction = CanvasInteractionState()
     @State private var shownWidth = ChatPanelWidth.standard
     @State private var lastTerminal: CanvasCardID?
-    @State private var addWatch: ChatPanelAddWatch?
     @FocusState private var tabsFocused: Bool
 
     private var resources: CanvasBoardResources? { session.canvasResources[board.id] }
@@ -110,7 +109,6 @@ private struct ChatPanelContainer: View {
             EnsembleChatViewStates.shared.state(for: board).frames.prune(
                 keeping: Set(board.cards.map(\.id)))
         }
-        .onChange(of: board.cards.map(\.id)) { _, _ in openAddedCard() }
         .onChange(of: item, initial: true) { _, item in
             if case .terminal(let id) = item { lastTerminal = id }
             // Another card is open now: the keyboard no longer belongs to the old one.
@@ -251,36 +249,7 @@ private struct ChatPanelContainer: View {
     }
 
     private func add(_ choice: ChatPanelAddChoice) {
-        switch choice {
-        case .card(let kind):
-            addWatch = ChatPanelAddWatch(kind: kind, cards: board.cards)
-            kind.perform(on: board, session: session)
-        case .frame:
-            session.performCanvasEdit(board) {
-                let id = try board.addFrameForPanel()
-                EnsembleChatViewStates.shared.state(for: board).frames.state(for: id).wantsName =
-                    true
-                selection.item = .frame(id)
-            }
-        case .diagram:
-            session.performCanvasEdit(board) {
-                let id = try board.addDiagramForPanel()
-                // The new diagram opens with its source.
-                CanvasWhiteboardEditing.shared.request(id)
-                selection.item = .card(id)
-            }
-        }
-    }
-
-    private func openAddedCard() {
-        guard var watch = addWatch else { return }
-        let byAgents = Set(CanvasAgentProvenanceStore.shared.records.map(\.cardID))
-        if let id = watch.match(in: board.cards, byAgents: byAgents) {
-            addWatch = nil
-            selection.item = .card(id)
-        } else {
-            addWatch = watch
-        }
+        ChatPanelAdding.perform(choice, on: board, session: session, view: .chat)
     }
 }
 

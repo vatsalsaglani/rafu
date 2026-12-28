@@ -7,7 +7,7 @@ enum ChatPanelAddChoice: Equatable, Identifiable {
     case diagram
 
     static let all: [ChatPanelAddChoice] =
-        ChatPanelAddWatch.kinds.map(ChatPanelAddChoice.card) + [.frame, .diagram]
+        [.card(.note), .card(.file), .card(.image), .card(.webApp), .frame, .diagram]
 
     var id: String { title }
 
@@ -27,14 +27,34 @@ enum ChatPanelAddChoice: Equatable, Identifiable {
         }
     }
 
+    /// ⌃⌘1 for the first kind of `all`.
+    var shortcut: KeyboardShortcut? {
+        guard let index = Self.all.firstIndex(of: self),
+            CanvasNavigationShortcuts.addCard.indices.contains(index)
+        else { return nil }
+        return CanvasNavigationShortcuts.addCard[index]
+    }
+
+    /// "⌃⌘1"
+    var key: String { shortcut.map(RafuKeyHint.text(for:)) ?? "" }
+
+    /// The kind that a plain 1 to 6 chooses in an empty search field. No title
+    /// has a digit in it, so the digit is never the start of a search.
+    static func typed(_ query: String, after old: String) -> ChatPanelAddChoice? {
+        guard old.isEmpty, query.count == 1, let number = Int(query),
+            all.indices.contains(number - 1)
+        else { return nil }
+        return all[number - 1]
+    }
+
     static func matches(_ query: String) -> [ChatPanelAddChoice] {
         let text = query.trimmingCharacters(in: .whitespaces)
         return text.isEmpty ? all : all.filter { $0.title.localizedCaseInsensitiveContains(text) }
     }
 }
 
-/// The list behind the `+`. Type to filter, the arrows move, Return adds and
-/// Escape closes.
+/// The list behind the `+`. Type to filter, or press 1 to 6 for a kind. The
+/// arrows move, Return adds and Escape closes.
 struct ChatPanelAddList: View {
     @Environment(\.rafuTheme) private var theme
     let isFull: Bool
@@ -89,7 +109,10 @@ struct ChatPanelAddList: View {
         .padding(10)
         .rafuFrame(width: 336, alignment: .topLeading)
         .onAppear { isSearching = true }
-        .onChange(of: query) { _, _ in highlighted = 0 }
+        .onChange(of: query) { old, query in
+            highlighted = 0
+            if !isFull, let choice = ChatPanelAddChoice.typed(query, after: old) { choose(choice) }
+        }
         .onExitCommand(perform: dismiss)
     }
 
@@ -116,8 +139,14 @@ struct ChatPanelAddList: View {
                     .font(.rafu(12, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
+                Text(choice.key)
+                    .font(.rafu(10))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .lineLimit(1)
+                    .padding(.top, -4)
+                    .accessibilityHidden(true)
             }
-            .rafuFrame(maxWidth: .infinity, minHeight: 70)
+            .rafuFrame(maxWidth: .infinity, minHeight: 78)
             .background(
                 hovered == choice.id ? theme.palette.hover : theme.palette.editorBackground,
                 in: shape
@@ -133,7 +162,7 @@ struct ChatPanelAddList: View {
         .onHover { inside in
             if inside { hovered = choice.id } else if hovered == choice.id { hovered = nil }
         }
-        .help("Add \(choice.title)")
+        .help("Add \(choice.title) (\(choice.key))")
         .accessibilityLabel(choice.title)
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
     }

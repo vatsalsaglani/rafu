@@ -70,8 +70,9 @@ nonisolated struct CanvasCardPalette: Equatable, Sendable {
 
     func state(_ status: AgentCardStatus) -> Color { stateTone(status).color }
 
-    func border(of status: AgentCardStatus?, isFar: Bool = false) -> Color {
-        base.border.mixed(with: status.map(stateTone) ?? base.strong, isFar ? 0.70 : 0.30).color
+    func border(of status: AgentCardStatus?, isStateFace: Bool = false) -> Color {
+        base.border
+            .mixed(with: status.map(stateTone) ?? base.strong, isStateFace ? 0.70 : 0.30).color
     }
 
     /// The border of a card with the glow: the accent, with some of the agent.

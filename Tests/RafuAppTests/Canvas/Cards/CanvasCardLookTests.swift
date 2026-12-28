@@ -39,6 +39,20 @@ struct CanvasCardLookTests {
         #expect(border(.init(status: nil), .stateEdge) == .rest)
     }
 
+    @Test("A zoomed-out card keeps its state border, and selection or the keyboard is a ring")
+    func zoomedOut() {
+        for card in [
+            Look.Card(isLive: false, status: .working, isFocused: true),
+            Look.Card(isLive: false, status: .working, isSelected: true),
+        ] {
+            let look = Look.resolve(.init(cards: .stateEdge), card: card)
+            #expect(look.border == .state)
+            #expect(look.showsRing)
+        }
+        #expect(!Look.resolve(.init(), card: .init(isLive: false, status: .working)).showsRing)
+        #expect(!Look.resolve(.init(), card: .init(isSelected: true)).showsRing)
+    }
+
     @Test("Glass is only on a live terminal without the keyboard, and weaker on a card that waits")
     func glass() {
         func glass(

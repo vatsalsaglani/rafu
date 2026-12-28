@@ -19,9 +19,14 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - A web card can show any website that you type, in an address bar on the card. There is no limit of two pages, and a page that you do not use goes to sleep. Agents can still open only addresses on this Mac.
 - Three new themes: Moss, Slate and Chalk.
 - Ensemble Chat has frames in its side panel. You can draw in a frame, or ask an agent to fill it with a diagram.
+- After a restart of Rafu, tell any agent on the board "resume all your links". It starts the stopped agents again with their last conversations and sets its message links live. With Agent control on Ask, Rafu asks you one time for all of them.
+- Resume All Agents, in the Ensemble menu and in the bar of the board, starts all stopped agents one after the other. A Codex conversation with Full access stays stopped until you select Resume on its card.
+- Control-Command-1 to 6 add a note, file, image, web page, frame or diagram, also when the side panel of Ensemble Chat is closed. Control-Command-N opens the Add list, which shows these keys.
+- In Ensemble Chat, a click on a mention in a note opens the chat of that agent, or that card in the side panel.
 
 ### Changed
 
+- At a medium zoom, each card on an Ensemble board has its state colour, a state label and one useful line. A stopped agent shows when it was last active, and a large card has its Resume button.
 - Moving and zooming an Ensemble board does less work for each step: a card draws again only when it changes, and a long pan makes only a few saves.
 - Rafu is now an optimized (Release) build, so the download is smaller. Before, the download held a Debug build.
 - When nothing waits for you, Up next shows Rafu as a 3D ball of yarn. It walks from side to side while agents work. At other times it jumps, rolls over, ducks and shakes a tangle out one time, and then it sleeps until you point at it. It follows your theme colour, and it stays still with Reduce Motion or with the Calm and Off motion options.
@@ -30,6 +35,9 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 ### Fixed
 
 - Shift-Command-Z redoes a change on an Ensemble board.
+- A stopped agent is no longer an empty box on a zoomed-out Ensemble board after a restart of Rafu.
+- The label of a short message link is no longer cut. It shows its symbol, and all of the label when you point at it.
+- Ensemble Chat no longer says that an agent did not run when the agent runs.
 - Text, state and Git colors in Notion Light, GitHub Light, Dracula, Notion Dark and GitHub Dark are easier to read, also on a selected row.
 
 ## [0.1.38-beta] - 2026-12-20

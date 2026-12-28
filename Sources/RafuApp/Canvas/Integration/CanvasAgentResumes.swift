@@ -39,6 +39,10 @@ final class CanvasAgentResumes {
             if case .found(let session) = lookup { return session.fileURL }
             return nil
         }
+        /// When a program last wrote in the file of a session.
+        var lastWrite: @MainActor (URL) async -> Date? = {
+            await CanvasAgentResumes.modificationDate(of: $0)
+        }
         /// The folder that the program itself recorded for a session.
         var recordedFolder: @MainActor (ChatIndexSession, AgentHistoryLocations) async -> String? =
             {
@@ -77,6 +81,8 @@ final class CanvasAgentResumes {
     private var derived: [Key: ChatResumePointer?] = [:]
     /// The user started a new conversation, so an older one does not come back.
     private var forgotten: Set<Key> = []
+    /// When the agent of a stopped node last did something. In memory only.
+    private var activity: [Key: Date] = [:]
     @ObservationIgnored private var derivations: [Key: Task<ChatResumePointer?, Never>] = [:]
     @ObservationIgnored private var store: (any ChatResumeStore)?
     @ObservationIgnored private var index: (any ChatIndexStore)?
@@ -126,6 +132,43 @@ final class CanvasAgentResumes {
         ChatProgram.allCases
             .compactMap { pointers[Key(board: board, card: card, program: $0)] }
             .max { $0.savedAt < $1.savedAt }?.program
+    }
+
+    /// What a stopped card says about its last conversation.
+    enum LastActivity: Equatable {
+        /// Rafu did not look yet.
+        case unknown
+        case noConversation
+        case date(Date)
+    }
+
+    func lastActivity(board: CanvasID, card: CanvasCardID, program: ChatProgram) -> LastActivity {
+        let key = Key(board: board, card: card, program: program)
+        if let date = activity[key] { return .date(date) }
+        guard pointer(board: board, card: card, program: program) == nil else { return .unknown }
+        return loaded.contains(board) && !needsLook(key) ? .noConversation : .unknown
+    }
+
+    /// Reads the date one time for each stop of the agent. `savedAt` of a
+    /// pointer is the time when Rafu first saw the conversation, thus only the
+    /// value when its file is gone.
+    func prepareLastActivity(board: CanvasID, card: CanvasCardID, program: ChatProgram) async {
+        await prepare(board: board, card: card, program: program)
+        let key = Key(board: board, card: card, program: program)
+        guard activity[key] == nil,
+            let pointer = pointer(board: board, card: card, program: program)
+        else { return }
+        let file = await parts.file(
+            program, pointer.sessionID, locations(program, account: pointer.account))
+        var date: Date?
+        if let file { date = await parts.lastWrite(file) }
+        guard self.pointer(board: board, card: card, program: program) == pointer else { return }
+        activity[key] = max(date ?? pointer.savedAt, pointer.savedAt)
+    }
+
+    @concurrent
+    private nonisolated static func modificationDate(of file: URL) async -> Date? {
+        try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
     /// False when a Start is surely a new conversation.
@@ -219,6 +262,7 @@ final class CanvasAgentResumes {
         guard let store, let program else { return }
         let key = Key(board: board, card: card, program: program)
         pointers[key] = nil
+        activity[key] = nil
         forgotten.insert(key)
         let now = parts.now()
         let keepsMark = index != nil
@@ -243,6 +287,7 @@ final class CanvasAgentResumes {
 
     private func dropMemory(of board: CanvasID) {
         pointers = pointers.filter { $0.key.board != board }
+        activity = activity.filter { $0.key.board != board }
         derived = derived.filter { $0.key.board != board }
         derivations = derivations.filter { $0.key.board != board }
         forgotten = forgotten.filter { $0.board != board }
@@ -319,6 +364,11 @@ final class CanvasAgentResumes {
         seen = seen.filter { terminals.contains($0.key) }
         for watch in look.watches where seen[watch.signal.controllerID] != watch {
             seen[watch.signal.controllerID] = watch
+            // It works again, so the date is not the last one.
+            if let program = watch.signal.program {
+                let key = Key(board: watch.place.board, card: watch.place.card, program: program)
+                if activity[key] != nil { activity[key] = nil }
+            }
             read(watch.signal.controllerID)
         }
     }

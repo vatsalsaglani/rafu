@@ -144,14 +144,20 @@ extension CanvasAddKind {
     }
 }
 
-/// Grouped items: [Note, Terminal (with Shell)] [File…, Image…] [Web Page].
+/// The menu bar's Add list: the kinds of the side panel's + list with their
+/// keys, then the terminals, the agents and the icons.
 struct CanvasAddMenuItems: View {
     let board: CanvasBoardState
     let session: WorkspaceSession
+    /// The view of the Ensemble that is in front.
+    let view: CanvasViewMode
 
     var body: some View {
-        item(.note)
-        item(.terminal)
+        ChatPanelAddMenuItems(board: board, session: session, view: view)
+        Divider()
+        Button(CanvasAddKind.terminal.title, systemImage: CanvasAddKind.terminal.symbol) {
+            CanvasAddKind.terminal.perform(on: board, session: session)
+        }
         Menu("Agent") { CanvasAgentAddMenuItems(board: board, session: session) }
         let shells = session.availableTerminalShells
         if shells.count >= 2 {
@@ -163,18 +169,7 @@ struct CanvasAddMenuItems: View {
                 }
             }
         }
-        Divider()
-        item(.file)
-        item(.image)
-        Divider()
-        item(.webApp)
         CanvasDiagramAddMenuItem(board: board, session: session)  // X9 diagrams
-    }
-
-    private func item(_ kind: CanvasAddKind) -> some View {
-        Button(kind.title, systemImage: kind.symbol) {
-            kind.perform(on: board, session: session)
-        }
     }
 }
 
@@ -184,22 +179,22 @@ struct CanvasAddMenuItems: View {
 struct CanvasAddCardMenu: View {
     let board: CanvasBoardState
     let session: WorkspaceSession
-    @State private var isPresented = false
 
     var body: some View {
+        @Bindable var board = board
         Button {
-            isPresented = true
+            board.isAddListPresented = true
         } label: {
             Label("Add to Ensemble", systemImage: "plus")
         }
         .buttonStyle(RafuIconButtonStyle(size: 24, iconSize: 13))
         .disabled(board.cards.count >= CanvasLimits.cards)
-        .help("Add to Ensemble")
+        .help("Add to Ensemble (\(RafuKeyHint.text(for: CanvasNavigationShortcuts.addList)))")
         .accessibilityLabel("Add to Ensemble")
-        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+        .popover(isPresented: $board.isAddListPresented, arrowEdge: .bottom) {
             CanvasAddPopover(
                 board: board, session: session, boardPoint: nil,
-                dismiss: { isPresented = false })
+                dismiss: { board.isAddListPresented = false })
         }
     }
 }

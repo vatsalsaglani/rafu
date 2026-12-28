@@ -15,6 +15,7 @@ final class MountedFieldBoard {
         var rect: CanvasRect
         var elapsed: String?
         var settings: String?
+        var line: String?
         var content = AnyView(Color.clear)
     }
 
@@ -91,7 +92,7 @@ final class MountedFieldBoard {
                         card.id,
                         CanvasCardStandIn(
                             cli: agent.cli, status: agent.status, elapsed: agent.elapsed,
-                            settings: agent.settings, content: agent.content)
+                            settings: agent.settings, line: agent.line, content: agent.content)
                     )
                 }))
         window.contentView = NSHostingView(

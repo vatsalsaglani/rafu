@@ -39,6 +39,12 @@ enum ChatAgentActions {
         agent.runState == .stopped || agent.runState == .noTerminal
     }
 
+    /// The start of this agent is not done: Rafu does not see it run yet. The
+    /// line about a start goes away when this is false.
+    static func isStartOpen(_ agent: ChatAgentEntry) -> Bool {
+        offersStart(agent) || agent.isStarting || !agent.isAgentSeen
+    }
+
     static func canStart(_ agent: ChatAgentEntry, records: ChatStartRecords = .shared) -> Bool {
         offersStart(agent) && startLine(agent) != nil && !records.isStarting(agent.id)
     }
@@ -112,12 +118,14 @@ enum ChatAgentActions {
 
     /// Starts the program again in the same node. The state is read again here,
     /// because `agent` can be old. A resume that does not work types nothing
-    /// more, and it never becomes a new conversation.
+    /// more, and it never becomes a new conversation. `reveals` false starts it
+    /// in the background: the view of the board does not move.
     @discardableResult
     static func start(
         _ agent: ChatAgentEntry, on board: CanvasBoardState, session: WorkspaceSession,
         mode: Mode = .resume, records: ChatStartRecords = .shared,
-        choices: ChatAgentSettingsStore = .shared, check: ResumeCheck = .init()
+        choices: ChatAgentSettingsStore = .shared, check: ResumeCheck = .init(),
+        reveals: Bool = true
     ) -> Bool {
         let isAllowed =
             mode == .resume
@@ -147,7 +155,7 @@ enum ChatAgentActions {
 
         let start = Start(
             card: card.id, cli: cli, board: board, session: session, records: records,
-            plain: plain, line: line, request: request,
+            plain: plain, line: line, request: request, reveals: reveals,
             choiceIsUsed: { if let choice { choices.endNextStart(choice, for: card.id) } })
         // A start with an instruction that still waits is the start that was asked for.
         if mode == .resume, let program,
@@ -220,6 +228,7 @@ enum ChatAgentActions {
         /// The line of a new conversation, with the choice of the user.
         let line: String
         let request: CanvasAgentConfigureRequest
+        let reveals: Bool
         /// Call it when the terminal has a line with the choice. A start that
         /// types nothing keeps the choice for the next one.
         let choiceIsUsed: @MainActor () -> Void
@@ -373,6 +382,7 @@ enum ChatAgentActions {
                 line: isReplaced ? nil : line,
                 board: start.board, session: start.session,
                 lineStartsAntigravity: CanvasAgentStartLine.startsAntigravity(start.cli),
+                reveals: start.reveals,
                 onGiveUp: { start.fail(ChatAgentStarter.giveUpReason) })
             if report.running, !report.queueFull {
                 if !isReplaced { start.choiceIsUsed() }
@@ -389,7 +399,8 @@ enum ChatAgentActions {
     ) -> Bool {
         let (board, session) = (start.board, start.session)
         guard let card = start.node, let oldGroupID = start.groupID else { return false }
-        session.startTerminalHere(card.id, on: board.id, startingIn: folder)
+        session.startTerminalHere(
+            card.id, on: board.id, startingIn: folder, reveals: start.reveals)
         guard let groupID = start.groupID, groupID != oldGroupID else {
             start.fail(startFailed)
             return false

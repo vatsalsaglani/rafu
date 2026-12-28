@@ -5,7 +5,7 @@ import Testing
 @testable import RafuApp
 
 /// Keeps the rows in memory. No test opens the app data or a home folder.
-private actor MemoryResumeStore: ChatResumeStore {
+actor MemoryResumeStore: ChatResumeStore {
     private(set) var rows: [ChatResumePointer]
 
     init(_ rows: [ChatResumePointer] = []) { self.rows = rows }
@@ -243,6 +243,32 @@ struct CanvasAgentResumeTests {
                     ChatAgentActions.resumes))
         }
         #expect(await store.rows.count == 1)
+    }
+
+    @Test("A stopped card tells the age of its last conversation, and not when Rafu saw it first")
+    func lastActivity() async throws {
+        let card = try addAgent()
+        let board = fixture.board.id
+        let write = Date(timeIntervalSince1970: 2_000)
+        var parts = CanvasAgentResumes.Parts()
+        parts.file = { _, _, _ in URL(filePath: "/dev/null") }
+        parts.lastWrite = { _ in write }
+        let resumes = CanvasAgentResumes(store: store, parts: parts)
+        func activity(_ card: CanvasCardID) -> CanvasAgentResumes.LastActivity {
+            resumes.lastActivity(board: board, card: card, program: .antigravity)
+        }
+        await store.save(
+            ChatResumePointer(
+                boardID: board.rawValue, cardID: card.rawValue, program: .antigravity,
+                sessionID: "conv-1", folder: "/", account: ChatResumePointer.defaultAccount,
+                savedAt: Date(timeIntervalSince1970: 1_000)))
+        #expect(activity(card) == .unknown)
+        let new = try addAgent()
+        for card in [card, new] {
+            await resumes.prepareLastActivity(board: board, card: card, program: .antigravity)
+        }
+        #expect(activity(card) == .date(write))
+        #expect(activity(new) == .noConversation)
     }
 
     @Test("A resume that does not work types nothing more and holds the messages")

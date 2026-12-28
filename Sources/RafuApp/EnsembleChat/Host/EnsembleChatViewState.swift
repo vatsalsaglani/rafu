@@ -11,6 +11,18 @@ final class EnsembleChatViewState {
     /// The card that the board must bring into view when it shows.
     var pendingReveal: CanvasCardID?
 
+    /// A click on a mention in a note: an agent opens in the chat, and another
+    /// card opens in the side panel.
+    func show(_ card: CanvasCard, on board: CanvasBoardState, session: WorkspaceSession) {
+        guard ChatBoardAgentDirectory().agent(card, on: board, session: session) != nil else {
+            panel.item = ChatPanelTabs.normalized(.card(card.id), cards: board.cards)
+            return
+        }
+        // A panel at full size hides the chat.
+        panel.isFullSize = false
+        screen.open(card.id)
+    }
+
     /// "Ask the open agent about this frame", from the side panel. A panel at
     /// full size hides the composer, so it goes back to the side.
     func ask(aboutFrame frame: CanvasCardID) {

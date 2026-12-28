@@ -19,6 +19,8 @@ final class ChatPanelSelection {
     /// In points.
     var width: Double
     var isFullSize: Bool
+    /// The `+` list is open.
+    var isAdding = false
 
     init(item: ChatPanelItem? = nil, width: Double = 420, isFullSize: Bool = false) {
         self.item = item

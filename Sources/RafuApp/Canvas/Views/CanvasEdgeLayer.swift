@@ -545,9 +545,14 @@ private struct CanvasEdgeView: View {
             case .wordAndGlyph:
                 let label = tier.showsLabels ? display.connection.customLabel : nil
                 let words = CanvasLinkText.badge(state: state, count: count, label: label)
-                return .text(
+                let text =
                     differentAccounts
-                        ? "\(words) · \(CanvasAgentProfiles.differentAccountsText)" : words)
+                    ? "\(words) · \(CanvasAgentProfiles.differentAccountsText)" : words
+                // Under the pointer the badge gets its full width.
+                return isHovered
+                    || CanvasLinkText.fitsBadge(
+                        text, maximumWidth: Double(display.label.maximumWidth))
+                    ? .text(text) : .glyph(state.glyph)
             }
         }
         guard tier.showsLabels, let label = display.connection.customLabel else { return .none }

@@ -114,6 +114,7 @@ public nonisolated enum CanvasAgentTool: String, CaseIterable, Codable, Sendable
     case nodeRemove = "node_remove"
     case terminalCreate = "terminal_create"
     case terminalStart = "terminal_start"
+    case agentsResume = "agents_resume"
     case terminalSend = "terminal_send"
     case edgeCreate = "edge_create"
     case edgeRemove = "edge_remove"
@@ -143,6 +144,7 @@ public nonisolated enum CanvasAgentTool: String, CaseIterable, Codable, Sendable
         case .nodeRemove: "Remove a node"
         case .terminalCreate: "Add a terminal"
         case .terminalStart: "Start a terminal"
+        case .agentsResume: "Resume stopped agents"
         case .terminalSend: "Type into a terminal"
         case .edgeCreate: "Add a link"
         case .edgeRemove: "Remove a link"
@@ -230,6 +232,18 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
     public var effort: String?
     /// `agent_configure` and `terminal_create`: a `CodexSpeed` token (Codex only).
     public var speed: String?
+    /// `terminal_start`: a `CanvasAgentTerminalStart` token. Nil is `resume`.
+    public var start: String?
+    /// `agents_resume`: the agents to resume. Nil is each agent of the Ensemble.
+    public var nodeIDs: [String]?
+    /// `agents_resume`: false leaves the caller's message links as they are.
+    public var links: Bool?
+    /// `agents_resume`: set by the app, never parsed. The agents that the call
+    /// starts, by name, for the question to the user.
+    public var agentLines: [String]?
+    /// `agents_resume`: set by the app, never parsed. The nodes that the question
+    /// named. The call starts no other one.
+    public var startIDs: [String]?
     /// `agent_configure`: `in_place` or `resume`. The app fills in the
     /// agent's default before it asks the user, so the question names it.
     public var strategy: String?
@@ -271,6 +285,8 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
     public static let exportTargets = ["board", "selection", "frame"]
     public static let exportFormats = ["png", "pdf", "gif"]
     public static let maximumFrameMembers = 100
+    /// `agents_resume`: an Ensemble holds at most this many nodes.
+    public static let maximumResumeNodes = 100
     public static let edgeKinds = ["relationship", "message"]
     public static let linkStates = ["live", "paused"]
     public static let shapes = ["rectangle", "ellipse", "diamond"]
@@ -304,7 +320,8 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         case .ensembleDescribe, .noteRead, .actionStatus, .iconSearch, .meetingAccess,
             .meetingSearch, .meetingRead:
             .read
-        case .nodeRemove, .edgeRemove, .terminalStart, .terminalSend, .export, .agentConfigure:
+        case .nodeRemove, .edgeRemove, .terminalStart, .agentsResume, .terminalSend, .export,
+            .agentConfigure:
             .sensitive
         case .terminalCreate: startsProcess ? .sensitive : .edit
         default: .edit
@@ -322,10 +339,15 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         }
     }
 
+    /// What a `terminal_start` call asks for.
+    public var startChoice: CanvasAgentTerminalStart {
+        start.flatMap(CanvasAgentTerminalStart.init(rawValue:)) ?? .resume
+    }
+
     /// True when the call starts a shell, an agent or a command.
     public var startsProcess: Bool {
         switch tool {
-        case .terminalStart: true
+        case .terminalStart, .agentsResume: true
         case .terminalCreate: agent != nil || command != nil
         default: false
         }
@@ -340,6 +362,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
             lines.append("\(name): \(CanvasAgentText.singleLine(value, limit: 160))")
         }
         add("Node", nodeID)
+        if tool == .terminalStart { add("Start", startChoice.approvalLine) }
         add("From", from)
         add("To", to)
         add("Link", edgeID)
@@ -350,6 +373,13 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         add("Label", label)
         add("Folder", cwd)
         add("Agent", agent)
+        if tool == .agentsResume {
+            lines.append(
+                contentsOf: (agentLines ?? []).map { CanvasAgentText.singleLine($0, limit: 240) })
+            if links != false {
+                lines.append("Links: the message links of this agent to them turn Live")
+            }
+        }
         if let profileLines {
             lines.append(
                 contentsOf: profileLines.map { CanvasAgentText.singleLine($0, limit: 240) })
@@ -423,7 +453,9 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
                 "width", "height", "pack_id", "icon_id", "label", "member_ids",
             ])
         case .nodeUpdate: return ["node_id", "title", "x", "y", "width", "height"]
-        case .nodeRemove, .terminalStart: return ["node_id"]
+        case .nodeRemove: return ["node_id"]
+        case .terminalStart: return ["node_id", "start"]
+        case .agentsResume: return ["node_ids", "links"]
         case .terminalCreate:
             return placement.union([
                 "title", "cwd", "agent", "command", "prompt", "link", "model", "effort",
@@ -531,6 +563,16 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
             }
             call.memberIDs = strings
         }
+        if let value = arguments["node_ids"] {
+            guard let list = value as? [Any], let strings = list as? [String] else {
+                throw .invalidArgument("node_ids")
+            }
+            call.nodeIDs = strings
+        }
+        if let value = arguments["links"] {
+            guard let flag = value as? Bool else { throw .invalidArgument("links") }
+            call.links = flag
+        }
         call.target = try string("target")?.lowercased()
         call.frameID = try string("frame_id")
         call.format = try string("format")?.lowercased()
@@ -556,6 +598,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         call.effort = try string("effort")?.lowercased()
         call.speed = try string("speed")?.lowercased()
         call.strategy = try string("strategy")?.lowercased()
+        call.start = try string("start")?.lowercased()
         call.access = try string("access")?.lowercased()
         call.profile = try string("profile")?.trimmingCharacters(in: .whitespaces)
         if let value = arguments["queue"] {
@@ -686,6 +729,13 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         if let strategy, CanvasAgentConfigureStrategy(rawValue: strategy) == nil {
             throw .invalidArgument("strategy")
         }
+        if let start, CanvasAgentTerminalStart(rawValue: start) == nil {
+            throw .invalidArgumentReason(
+                key: "start",
+                reason: "use "
+                    + CanvasAgentTerminalStart.allCases.map(\.rawValue)
+                    .joined(separator: ", "))
+        }
         try validateDiagramFieldBounds()
     }
 
@@ -695,6 +745,17 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
             guard memberIDs.count <= Self.maximumFrameMembers,
                 memberIDs.allSatisfy({ UUID(uuidString: $0) != nil })
             else { throw .invalidArgument("member_ids") }
+        }
+        if let nodeIDs {
+            guard !nodeIDs.isEmpty, nodeIDs.count <= Self.maximumResumeNodes,
+                nodeIDs.allSatisfy({ UUID(uuidString: $0) != nil })
+            else {
+                throw .invalidArgumentReason(
+                    key: "node_ids",
+                    reason:
+                        "give node IDs from ensemble_describe, or leave node_ids out for each agent"
+                )
+            }
         }
         if let packID, !CanvasAgentText.validIdentifier(packID) {
             throw .invalidArgument("pack_id")
@@ -747,7 +808,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
             if value == nil { throw .missingArgument(key) }
         }
         switch tool {
-        case .ensembleDescribe: break
+        case .ensembleDescribe, .agentsResume: break
         case .noteRead, .nodeRemove, .terminalStart: try require(nodeID, "node_id")
         case .noteWrite:
             try require(nodeID, "node_id")
@@ -1385,6 +1446,8 @@ public nonisolated struct CanvasAgentToolResult: Codable, Hashable, Sendable {
     public var profiles: [CanvasAgentProfileSummary]?
     public var nodes: [CanvasAgentNodeSummary]?
     public var edges: [CanvasAgentEdgeSummary]?
+    /// `agents_resume`: one row for each agent.
+    public var agents: [CanvasAgentResumeRow]?
     public var nodeID: String?
     public var edgeID: String?
     public var requestID: String?
@@ -1446,6 +1509,11 @@ public nonisolated struct CanvasAgentToolResult: Codable, Hashable, Sendable {
                 copy.path = node.path.map { CanvasAgentText.singleLine($0, limit: limit * 2) }
                 return copy
             }
+            value.agents = value.agents?.map { row in
+                var copy = row
+                copy.title = CanvasAgentText.singleLine(row.title, limit: limit)
+                return copy
+            }
             value.edges = value.edges?.map { edge in
                 var copy = edge
                 copy.label = edge.label.map { CanvasAgentText.singleLine($0, limit: limit) }
@@ -1459,6 +1527,8 @@ public nonisolated struct CanvasAgentToolResult: Codable, Hashable, Sendable {
                 value.edges = Array(edges.dropLast(max(1, edges.count / 4)))
             } else if let icons = value.icons, !icons.isEmpty {
                 value.icons = Array(icons.dropLast(max(1, icons.count / 4)))
+            } else if let agents = value.agents, !agents.isEmpty {
+                value.agents = Array(agents.dropLast(max(1, agents.count / 4)))
             } else if let nodes = value.nodes, !nodes.isEmpty {
                 value.nodes = Array(nodes.dropLast(max(1, nodes.count / 4)))
             } else if let text = value.text, !text.isEmpty {
@@ -1677,8 +1747,32 @@ public nonisolated enum CanvasAgentToolCatalog {
             )
         case .terminalStart:
             return (
-                "Start the shell in a stopped terminal node and type any lines queued for it. Can move the user's view to the node. The reply has state (running or stopped); stopped means queued lines are still not typed. Asks the user unless Agent control is Allow.",
-                schema(["node_id": nodeID], required: ["node_id"])
+                "Start a stopped terminal node. A node that had an agent starts that agent again with its last conversation, also after Rafu restarts; you do not have to be its creator, and you never type its launch line. For more than one agent, or when you have a link to it, use agents_resume. Any other node gets its shell, and Rafu types the lines queued for it. Can move the user's view to the node. The reply has state: starting (wait until list_connections shows the agent connected), running (the shell is up) or stopped (queued lines are still not typed). Asks the user unless Agent control is Allow.",
+                schema(
+                    [
+                        "node_id": nodeID,
+                        "start": property(
+                            "string",
+                            "What starts in a node that had an agent. resume (default): the agent with its last conversation, or a new one when Rafu knows none. new_conversation: the agent with a new conversation; use it only when the user asks. shell: only the shell.",
+                            ["enum": CanvasAgentTerminalStart.allCases.map(\.rawValue)]),
+                    ], required: ["node_id"])
+            )
+        case .agentsResume:
+            return (
+                "Start the stopped agents of your Ensemble again, each with its last conversation, and set your message links to them Live. Use it when the user says things like: resume all your links, activate your connections, start the others again, wake up Codex, bring the agents back; also after Rafu restarts, and when a tool says that a linked agent is not running. With no arguments it takes every agent; node_ids names some. You do not have to be the creator of a node. Do not ask the user to start a terminal or to type a command, and do not make a new terminal in place of the old one. It returns at once with one row for each agent: node_id, title, agent, state (resuming, starting_new_conversation, already_running or skipped with a reason) and link. Then end your turn or continue with other work, and read list_connections later until they are connected; never sleep or poll. Asks the user one time for the whole call unless Agent control is Allow.",
+                schema([
+                    "node_ids": property(
+                        "array",
+                        "Optional. Node IDs from ensemble_describe. Omit it for every agent of the Ensemble.",
+                        [
+                            "items": ["type": "string"], "minItems": 1,
+                            "maxItems": CanvasAgentToolCall.maximumResumeNodes,
+                        ]),
+                    "links": property(
+                        "boolean",
+                        "Optional, true by default: your own message links to these agents turn Live. false leaves the links as they are."
+                    ),
+                ])
             )
         case .terminalSend:
             return (

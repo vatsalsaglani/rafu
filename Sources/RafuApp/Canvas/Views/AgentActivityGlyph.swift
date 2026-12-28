@@ -110,13 +110,19 @@ struct AgentStatusPill: View {
     /// The word's size in the view's own units. A zoomed-out card face passes
     /// `CanvasCompactFaceMetrics.pillFont` so the pill stays 11 screen points.
     var fontSize: Double = 11
+    /// The state colour of a zoomed-out card. With it the pill has the size of
+    /// that face: a glyph of 10 and a height of 18.
+    var tint: Color?
+    /// Nil gives the fill of the header pill.
+    var fill: Color?
 
     var body: some View {
         let unit = fontSize / 11
+        let isBold = status.readsTitleBold || (tint != nil && status.needsUser)
         HStack(spacing: 4 * unit) {
-            AgentActivityGlyph(status: status, size: 9 * unit)
+            AgentActivityGlyph(status: status, size: (tint == nil ? 9 : 10) * unit, tint: tint)
             Text(status.word)
-                .fontWeight(status.readsTitleBold ? .semibold : .regular)
+                .fontWeight(isBold ? .semibold : .regular)
             if let elapsed {
                 Text(elapsed).foregroundStyle(theme.palette.textMuted)
             }
@@ -125,8 +131,9 @@ struct AgentStatusPill: View {
         .foregroundStyle(theme.palette.textPrimary)
         .lineLimit(1)
         .padding(.horizontal, 7 * unit)
-        .padding(.vertical, 2 * unit)
-        .background(Capsule().fill(background))
+        .padding(.vertical, tint == nil ? 2 * unit : 0)
+        .frame(height: tint == nil ? nil : CanvasCompactFaceMetrics.pillHeight * unit)
+        .background(Capsule().fill(fill ?? background))
         .fixedSize()
         .layoutPriority(-1)
         .accessibilityHidden(true)

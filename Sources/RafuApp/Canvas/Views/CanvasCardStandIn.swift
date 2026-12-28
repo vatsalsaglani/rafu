@@ -10,6 +10,8 @@ struct CanvasCardStandIn {
     var elapsed: String?
     /// "Opus 5.6 · High". Nil draws none.
     var settings: String?
+    /// The last line of the card at a medium zoom. Nil draws the usual line.
+    var line: String?
     /// Draws the card as with the pointer on it.
     var isHovered = false
     let content: AnyView

@@ -1,6 +1,6 @@
 ---
 name: rafu-ensemble
-description: Work inside a Rafu Ensemble (a visual board of terminals, notes and diagrams). Use whenever you are asked to start, ask or run another agent or model (Codex, Claude Code, Antigravity, Grok Build, for example "an Astra agent"): it runs on the board, never as a hidden codex exec, claude -p, agy -p or grok -p. Also use when the rafu MCP tools are available, even when they are deferred (ensemble_describe, note_write, terminal_create, edge_create, send_message, diagram_build) to inspect the board, start a peer agent such as Codex or Claude Code, link it with a message edge, delegate a task, read replies, keep shared notes, draw diagrams, and export them.
+description: Work inside a Rafu Ensemble (a visual board of terminals, notes and diagrams). Use whenever you are asked to start, ask or run another agent or model (Codex, Claude Code, Antigravity, Grok Build, for example "an Astra agent"): it runs on the board, never as a hidden codex exec, claude -p, agy -p or grok -p. Also use when the user says to resume your links, activate your connections, start the others again or wake up an agent: agents_resume starts stopped agents again. Also use when the rafu MCP tools are available, even when they are deferred (ensemble_describe, note_write, terminal_create, edge_create, send_message, diagram_build) to inspect the board, start a peer agent such as Codex or Claude Code, link it with a message edge, delegate a task, read replies, keep shared notes, draw diagrams, and export them.
 ---
 
 # Working in a Rafu Ensemble
@@ -57,6 +57,41 @@ logged under "Agents" in the Ensemble bar, and undoable by the user.
   (id, from, to, kind, label, state).
 - `note_read` — a note's Markdown. Page long notes with `offset`/`length`.
 - `list_connections` — peers linked to you, with `@mentions` and link state.
+  `next` on a peer names the call that starts its stopped agent again.
+
+## Resume stopped agents
+
+After Rafu restarts, the agents of the Ensemble are stopped and the links are
+paused. The conversations are still there. **You** bring them back with one
+call: `agents_resume {}`.
+
+- Use it when the user says, for example: "resume all your links", "activate
+  your connections", "start the others again", "wake up Codex", "bring the
+  agents back". Use it also when `ensemble_describe`, `list_connections`,
+  `link_set_state`, `send_message` or `terminal_send` says that a linked agent
+  is stopped and you need it for what the user asked.
+- With no arguments it starts every stopped agent of the Ensemble, each with
+  its last conversation, one after the other, and sets your message links to
+  them Live. For one agent give its node:
+  `agents_resume {"node_ids": ["..."]}`. `"links": false` leaves the links as
+  they are. You do not have to be the creator of a node.
+- **Never** tell the user to start each terminal or to type a command, never
+  offer new terminals in place of the old ones, and never type a launch line
+  with `terminal_send`, while a stopped agent can be resumed. The user talks
+  to you, and you make it work.
+- It returns at once with one row for each agent: `state` is `resuming`,
+  `starting_new_conversation` (Rafu knows no earlier one), `already_running`,
+  or `skipped` with a `reason`; `link` is `live`, `live_when_connected`,
+  `paused` or `none`. Tell the user which agents come back, and name each
+  skipped one with its reason.
+- Then end your turn or do other work. Read `list_connections` later, and send
+  a message when the peer is `connected`. Do not sleep or poll.
+- In Ask, Rafu asks the user one time for the whole call. In Off it refuses.
+- A Codex conversation with Full access is always skipped: only the user can
+  resume it, on its card.
+- For one node you can also call `terminal_start` with `start`: `resume` (the
+  default), `new_conversation` (only when the user asks for it) or `shell`
+  (only the shell).
 
 ## Delegate to a peer agent
 
@@ -291,9 +326,10 @@ usage.
 - `node_remove`, `edge_remove` — always confirmed by the user in Ask mode.
   Removing a terminal node stops its process and removes its links; Rafu asks
   nothing more after that approval.
-- `terminal_start` starts a stopped terminal node and can move the user's view
-  to it. Read the result `state`; lines queued for the node are typed when
-  its shell is up.
+- `terminal_start` starts one stopped terminal node and can move the user's
+  view to it. A node that had an agent gets its agent back (`state` is
+  `starting`); another node gets its shell, and lines queued for it are typed
+  when the shell is up. For linked agents use `agents_resume`.
 
 See `references/tools.md` for every tool and its limits, and
 `references/recipes.md` for longer workflows.

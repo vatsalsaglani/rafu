@@ -91,8 +91,8 @@ nonisolated struct CanvasCardLook: Equatable, Sendable {
         /// It shows its content, not the zoomed-out face.
         var isLive = true
         var status: AgentCardStatus?
-        /// It shows only its icon and its state (`CanvasZoomFace.silhouette`).
-        var isFar = false
+        /// A zoomed-out agent card: the colour of its state is on all of it.
+        var usesStateFace = false
         /// The keyboard is in this card, or the message field talks to it.
         var isFocused = false
         /// The same for another card of the board.
@@ -106,6 +106,9 @@ nonisolated struct CanvasCardLook: Equatable, Sendable {
     }
 
     var border = Border.rest
+    /// A zoomed-out card shows selection and the keyboard as a ring outside
+    /// it, so that the border keeps the state.
+    var showsRing = false
     var glass = Glass.none
     /// Weaker glass: the card waits for the user and stays awake.
     var isAwake = false
@@ -129,13 +132,13 @@ nonisolated struct CanvasCardLook: Equatable, Sendable {
         let edge = appearance.cards == .stateEdge && card.status != nil
 
         look.border =
-            if card.isFocused {
+            if card.isFocused, card.isLive {
                 .focused
             } else if needsUser {
                 .attention
-            } else if card.isSelected {
+            } else if card.isSelected, card.isLive {
                 .selected
-            } else if edge || (card.isFar && card.status != nil) {
+            } else if edge || (card.usesStateFace && card.status != nil) {
                 .state
             } else {
                 card.isHovering ? .hover : .rest
@@ -153,6 +156,9 @@ nonisolated struct CanvasCardLook: Equatable, Sendable {
                 case .plain: .none
                 }
         }
+        // The glow and the halo of a zoomed-out card already show the focus.
+        look.showsRing =
+            !card.isLive && (card.isSelected || card.isFocused && look.focusEffect == .none)
         // A card that waits for the user never goes dim.
         look.isDimmed =
             appearance.focus == .spotlight && card.isAnotherCardFocused && !card.isFocused
@@ -187,6 +193,8 @@ nonisolated extension AgentCardStatus {
 /// Sizes of the card, in board points.
 nonisolated enum CanvasCardMetrics {
     static let radius: CGFloat = 12
+    /// The part of the state colour in the fill of a zoomed-out agent card.
+    static let stateFill = 0.09
     /// In the far zoom the corners grow with the glyph, to a limit.
     static func radius(scale: Double, isFar: Bool) -> CGFloat {
         isFar ? radius * min(1 / max(scale, 0.05), 2.2) : radius

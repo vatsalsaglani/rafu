@@ -398,7 +398,8 @@ private struct ChatSendResultLine: View {
             .font(.rafu(12))
             .foregroundStyle(theme.palette.textPrimary)
         } else if let agent = agents.first(where: {
-            $0.id == model.startedCardID || $0.id == model.sentElsewhere
+            $0.id == model.startedCardID && ChatAgentActions.isStartOpen($0)
+                || $0.id == model.sentElsewhere
         }) {
             HStack(spacing: RafuMetrics.space2) {
                 if agent.id == model.startedCardID {

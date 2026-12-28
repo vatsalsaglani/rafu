@@ -392,7 +392,7 @@ private struct CanvasNoteSurface: View {
 
     private func openLink(_ url: URL) {
         if let id = CanvasNoteMentionTarget.node(of: url) {
-            Self.show(id, on: board)
+            Self.show(id, on: board, session: session)
             return
         }
         switch CanvasNoteLink.classify(url, root: session.rootURL) {
@@ -403,10 +403,17 @@ private struct CanvasNoteSurface: View {
     }
 
     /// Shows the card. It starts nothing and takes no keyboard focus.
-    private static func show(_ node: UUID, on board: CanvasBoardState) {
+    /// In Chat view the board is not visible, so the chat shows it.
+    private static func show(
+        _ node: UUID, on board: CanvasBoardState, session: WorkspaceSession
+    ) {
         let target = CanvasCardID(rawValue: node)
-        guard board.cards.contains(where: { $0.id == target }) else {
+        guard let card = board.cards.first(where: { $0.id == target }) else {
             NSSound.beep()
+            return
+        }
+        if EnsembleViewSwitching.mode(for: board.id, in: .ensemble) == .chat {
+            EnsembleChatViewStates.shared.state(for: board).show(card, on: board, session: session)
             return
         }
         board.revealCard(target)
@@ -472,9 +479,9 @@ private struct CanvasNoteSurface: View {
             }
             return session.canvasNoteProgram(of: card).map(CanvasNoteNode.agent) ?? .card
         }
-        buffer.tools.openNode = { [weak board] node in
-            guard let board else { return }
-            Self.show(node, on: board)
+        buffer.tools.openNode = { [weak board, weak session] node in
+            guard let board, let session else { return }
+            Self.show(node, on: board, session: session)
         }
         buffer.live?.drawMentionsAgain()
         // The side panel stays where it is when the board moves.

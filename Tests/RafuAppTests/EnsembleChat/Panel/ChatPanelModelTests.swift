@@ -111,16 +111,14 @@ struct ChatPanelModelTests {
                 == "View · made by you")
     }
 
-    @Test("Add opens the user's new card, not another kind and not an agent's card")
-    func addWatch() {
-        let old = CanvasCard(title: "Old", content: .file(path: "old.txt"))
-        var watch = ChatPanelAddWatch(kind: .file, cards: [old])
-        #expect(watch.match(in: [old], byAgents: []) == nil)
-        let note = CanvasCard(title: "Note", content: .note(snapshot: ""))
-        let agents = CanvasCard(title: "Agent", content: .file(path: "agent.txt"))
-        #expect(watch.match(in: [old, note, agents], byAgents: [agents.id]) == nil)
-        let mine = CanvasCard(title: "Mine", content: .file(path: "mine.txt"))
-        #expect(watch.match(in: [old, note, agents, mine], byAgents: []) == mine.id)
+    @Test("Each kind of the + list has its key, and a plain digit chooses it in an empty field")
+    func addKeys() {
+        #expect(ChatPanelAddChoice.all.map(\.key) == (1...6).map { "⌃⌘\($0)" })
+        #expect(ChatPanelAddChoice.typed("1", after: "") == .card(.note))
+        #expect(ChatPanelAddChoice.typed("6", after: "") == .diagram)
+        for (query, old) in [("7", ""), ("0", ""), ("12", ""), ("1", "12"), ("n", "")] {
+            #expect(ChatPanelAddChoice.typed(query, after: old) == nil)
+        }
     }
 
     @Test("Held messages count for one pair only")

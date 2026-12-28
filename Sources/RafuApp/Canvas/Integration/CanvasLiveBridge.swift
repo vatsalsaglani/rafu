@@ -1087,7 +1087,8 @@ final class CanvasLiveBridge {
                     ? pausedPeerIDs(for: controller.id, mention: destination) : matches.map(\.id)
                 guard !ids.isEmpty else {
                     return .init(
-                        error: "No connected agent matches that mention. Use list_connections.")
+                        error: "No connected agent matches that mention. Use list_connections."
+                            + startHint(from: controller.id, mention: destination))
                 }
                 guard ids.count == 1 else {
                     return .init(
@@ -1103,7 +1104,9 @@ final class CanvasLiveBridge {
             guard let route = live ?? messageRoute(from: controller.id, cardID: destinationID),
                 let sourceCard = location(of: controller.id)?.card
             else {
-                return .init(error: "Connect two live terminal nodes before sending a message.")
+                return .init(
+                    error: "Connect two live terminal nodes before sending a message."
+                        + startHint(from: controller.id, cardID: destinationID))
             }
             let message = CanvasBridgeMessage(
                 id: UUID().uuidString, source: sourceCard.id.rawValue.uuidString, text: text,
@@ -1122,6 +1125,7 @@ final class CanvasLiveBridge {
                     return .init(
                         error:
                             "This link is paused, and no agent is connected in that node. Resume the link in Rafu Ensemble when an agent runs there."
+                            + startHint(from: controller.id, cardID: destinationID)
                     )
                 }
                 return hold(message, route: route, source: controller.id, reason: .linkPaused)
@@ -1129,7 +1133,9 @@ final class CanvasLiveBridge {
             guard let targetToken, hasLiveEndpoint(route.target) else {
                 // Still starting: hold the message and send it when the peer connects.
                 guard peerIsStarting(route, token: targetToken) else {
-                    return .init(error: "Connect two live terminal nodes before sending a message.")
+                    return .init(
+                        error: "Connect two live terminal nodes before sending a message."
+                            + startHint(from: controller.id, cardID: destinationID))
                 }
                 return hold(message, route: route, source: controller.id, reason: .peerStarting)
             }
@@ -1724,7 +1730,10 @@ final class CanvasLiveBridge {
                                 workspace: source.session.canvas.workspace),
                             kind: kind))
                 },
-                linkReason: states[edge.id]?.reasonCode)
+                linkReason: states[edge.id]?.reasonCode,
+                next: edge.isMessageLink
+                    ? CanvasAgentActions.nextCall(
+                        for: card, on: source.board, session: source.session) : nil)
         }
         // Bound both the launcher response and the MCP result's second JSON encoding.
         if let encoded = try? JSONEncoder().encode(CanvasBridgeResponse(peers: peers)),
@@ -1734,6 +1743,7 @@ final class CanvasLiveBridge {
                 var bounded = peer
                 bounded.title = String(
                     String.UnicodeScalarView(peer.title.unicodeScalars.prefix(16)))
+                bounded.next = nil
                 return bounded
             }
         }
@@ -1829,6 +1839,32 @@ final class CanvasLiveBridge {
         return LiveRoute(
             edge: edge, board: source.board, sourceCard: source.card.id, targetCard: card.id,
             target: target)
+    }
+
+    /// The call that starts the peer again, when its terminal does not run.
+    private func startHint(from controllerID: UUID, cardID: String) -> String {
+        guard let source = location(of: controllerID),
+            let id = UUID(uuidString: cardID),
+            let card = source.board.cards.first(where: { $0.id.rawValue == id })
+        else { return "" }
+        return CanvasAgentActions.startHint(
+            [card], on: source.board, session: source.session, own: source.card.id)
+    }
+
+    /// The same for the linked peers whose name gives this mention.
+    private func startHint(from controllerID: UUID, mention: String) -> String {
+        guard let source = location(of: controllerID) else { return "" }
+        let linked = Set(
+            source.board.connections.filter {
+                $0.isMessageLink && ($0.from == source.card.id || $0.to == source.card.id)
+            }
+            .flatMap { [$0.from, $0.to] })
+        let cards = source.board.cards.filter {
+            $0.id != source.card.id && linked.contains($0.id)
+                && CanvasBridgePeer.mention(for: $0.title) == mention.lowercased()
+        }
+        return CanvasAgentActions.startHint(
+            cards, on: source.board, session: source.session, own: source.card.id)
     }
 
     private func liveTarget(from controllerID: UUID, cardID: String) -> UUID? {
