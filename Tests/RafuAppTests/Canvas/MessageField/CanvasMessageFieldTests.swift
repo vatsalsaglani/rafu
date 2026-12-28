@@ -383,12 +383,12 @@ struct CanvasMessageFieldWorkTests {
         return (CanvasCardShell.bodyRuns[id] ?? 0) - before
     }
 
-    private func moves(_ mounted: MountedFieldBoard) async -> Int {
+    private func moves(_ mounted: MountedFieldBoard, zooms: Bool) async -> Int {
         await runs(mounted) {
-            for step in 1...20 {
+            for _ in 1...10 {
                 var next = mounted.board.viewport
                 next.x += 3
-                if step > 10 { next.scale *= 0.99 }
+                if zooms { next.scale *= 0.99 }
                 mounted.board.setViewport(next)
                 mounted.window.contentView?.layoutSubtreeIfNeeded()
                 try? await Task.sleep(for: .milliseconds(5))
@@ -397,11 +397,18 @@ struct CanvasMessageFieldWorkTests {
         }
     }
 
-    @Test("Typing, a state change and a walk run no card; a pan and a zoom run as many as before")
+    /// A test of another suite can change a shared store during one try.
+    private func panRunsNoCard(_ mounted: MountedFieldBoard) async -> Bool {
+        for _ in 1...3 where await moves(mounted, zooms: false) == 0 { return true }
+        return false
+    }
+
+    @Test("Typing, a state change, a walk and a pan run no card; a zoom runs as many as before")
     func counts() async throws {
         let plain = MountedFieldBoard(.init(), Self.agents)
         await plain.rest()
-        let before = await moves(plain)
+        #expect(await panRunsNoCard(plain))
+        let before = await moves(plain, zooms: true)
         plain.close()
 
         let mounted = MountedFieldBoard(
@@ -410,7 +417,8 @@ struct CanvasMessageFieldWorkTests {
         await mounted.rest()
         mounted.field.address(mounted.board.cards[1].id)
         await mounted.rest()
-        let after = await moves(mounted)
+        #expect(await panRunsNoCard(mounted))
+        let after = await moves(mounted, zooms: true)
         #expect(before > 0)
         #expect(after <= before, "\(after) with the field, \(before) without")
 
@@ -445,6 +453,6 @@ struct CanvasMessageFieldWorkTests {
             await mounted.rest()
         }
         #expect(walk == 0)
-        print("CARD RUNS move \(before) \(after), typing \(typing), hop \(hop), walk \(walk)")
+        print("CARD RUNS zoom \(before) \(after), typing \(typing), hop \(hop), walk \(walk)")
     }
 }

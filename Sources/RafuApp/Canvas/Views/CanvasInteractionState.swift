@@ -13,6 +13,9 @@ final class CanvasInteractionState {
     var marquee: CGRect?
     /// The marquee drag in progress. Not observed: only gesture code reads it.
     @ObservationIgnored var marqueeDrag: CanvasMarqueeDrag?
+    /// The scale of the last step of a pinch. Not observed: a step must not run
+    /// the board body.
+    @ObservationIgnored var magnifyLastScale = 1.0
     /// "Hold ⇧ and drag to select" is on screen (`CanvasSelectHint`).
     private(set) var showsSelectHint = false
     @ObservationIgnored private var selectHintTask: Task<Void, Never>?

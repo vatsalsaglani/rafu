@@ -211,7 +211,7 @@ struct CanvasEdgeLayeringTests {
         let start = try #require(board.range(of: "private func boardLayers("))
         let layers = String(board[start.upperBound...])
         let edges = try #require(layers.range(of: "CanvasEdgeLayer("))
-        let cards = try #require(layers.range(of: "ForEach(visibleCards(in: geometry.size))"))
+        let cards = try #require(layers.range(of: "CanvasCardLayer("))
         let overlay = try #require(layers.range(of: "CanvasEdgeOverlay("))
         #expect(edges.lowerBound < cards.lowerBound)
         #expect(cards.lowerBound < overlay.lowerBound)

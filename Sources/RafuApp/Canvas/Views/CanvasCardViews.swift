@@ -28,6 +28,9 @@ struct CanvasCardShell: View {
     let session: WorkspaceSession
     var focusBoard: () -> Void = {}
     var isConnectionTarget = false
+    /// The owner of the board's notes and web pages. `canvasResources` is not
+    /// observed, so a new owner must make the card unequal.
+    var resources: ObjectIdentifier?
     var updateConnectionDrag: (CanvasCardID, CGPoint) -> Void = { _, _ in }
     var finishConnectionDrag: (CanvasCardID, CGPoint) -> Void = { _, _ in }
     var cancelConnectionDrag: (CanvasCardID) -> Void = { _ in }
@@ -41,7 +44,9 @@ struct CanvasCardShell: View {
     @State private var resizeStart: CanvasRect?
     @State private var frozenBodySize: CGSize?
     @State private var resizeHapticPlayed = false
-    @State private var titleFrame = CGRect.zero
+    /// A plain box: the frame moves with each step of a pan, and only a click
+    /// reads it.
+    @State private var titleFrame = CanvasCardTitleFrame()
     @State private var isDraggingPort = false
     @State private var isPortHovered = false
     @FocusState private var focusedAction: HeaderAction?
@@ -96,7 +101,7 @@ struct CanvasCardShell: View {
     }
 
     private var standardCard: some View {
-        let scale = board.viewport.scale
+        let scale = board.viewportScale
         let face = CanvasZoomFace(scale: scale)
         let selected = board.selection.contains(card.id)
         let contentFocused = board.contentIsActive && board.focusedCardID == card.id
@@ -216,7 +221,7 @@ struct CanvasCardShell: View {
     /// its face fills the frame and is itself the move handle. Selection,
     /// resize and ports stay the same as for every other card.
     private var whiteboardItem: some View {
-        let scale = board.viewport.scale
+        let scale = board.viewportScale
         let selected = board.selection.contains(card.id)
         return CanvasWhiteboardCardFace(card: card, board: board)
             .canvasCardFill(alignment: .center)
@@ -550,7 +555,7 @@ struct CanvasCardShell: View {
                     .onGeometryChange(for: CGRect.self) {
                         $0.frame(in: .global)
                     } action: {
-                        titleFrame = $0
+                        titleFrame.value = $0
                     }
             }
             if isDirtyFile { CanvasModifiedDot().padding(.leading, -5) }
@@ -763,7 +768,7 @@ struct CanvasCardShell: View {
                 presentationID: presentationID,
                 isCurrentPresentation: session.canvasResources[board.id]?.canPresent(
                     owner: presentationID) == true,
-                scale: board.viewport.scale, showsInlineChrome: false)
+                scale: board.viewportScale, showsInlineChrome: false)
         } else if case .generatedView(let view) = card.content {
             GeneratedViewCard(card: card, content: view, board: board, session: session)
         } else if case .image(let path) = card.content {
@@ -978,7 +983,7 @@ struct CanvasCardShell: View {
         raiseIfNeeded()
         guard clicks >= 2 else { return }
         if CanvasWhiteboardEditing.shared.requestEditing(card) { return }  // X5 whiteboard
-        if titleFrame.contains(location) {
+        if titleFrame.value.contains(location) {
             board.renamingCardID = card.id
         } else {
             commands.zoomToCard()
@@ -1002,7 +1007,7 @@ struct CanvasCardShell: View {
     }
 
     private func updateMove(_ translation: CGSize) {
-        let scale = board.viewport.scale
+        let scale = board.viewportScale
         var dx = Double(translation.width) / scale
         var dy = Double(translation.height) / scale
         let ids = Set(moveOrigins.keys)
@@ -1079,7 +1084,7 @@ struct CanvasCardShell: View {
             }
         }
         guard let start = resizeStart else { return }
-        let scale = board.viewport.scale
+        let scale = board.viewportScale
         let outcome = CanvasLayoutMath.resize(
             start, edges: edges,
             dx: Double(value.translation.width) / scale,
@@ -1109,6 +1114,23 @@ struct CanvasCardShell: View {
         resizeStart = nil
         frozenBodySize = nil
     }
+}
+
+/// A card that is equal keeps its body when the view around it runs, as it does
+/// for each step of a pan. Everything else that a card shows comes from the
+/// environment or from an observed model, which run the body themselves. The
+/// closures are not compared: they may hold only the board, the session,
+/// reference models and state boxes, and never a value of the parent.
+extension CanvasCardShell: Equatable {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.card == rhs.card && lhs.board === rhs.board && lhs.session === rhs.session
+            && lhs.isConnectionTarget == rhs.isConnectionTarget && lhs.resources == rhs.resources
+    }
+}
+
+/// Where the title of a card is in the window. Not observed.
+final class CanvasCardTitleFrame {
+    var value = CGRect.zero
 }
 
 extension View {

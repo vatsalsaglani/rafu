@@ -22,11 +22,17 @@ final class WorkspaceCanvasStore {
     /// False for the sample workspace of the live preview: the store never gets
     /// a workspace, so it makes no folder and no lock file, and saves nothing.
     @ObservationIgnored private let usesDisk: Bool
+    @ObservationIgnored private let clock: any Clock<Duration>
+
+    /// The wait before the first write of a change, and before the next write
+    /// when only the viewport moved during one.
+    static let saveDelay = Duration.milliseconds(250)
 
     init(
         persistence: CanvasPersistenceStore = .shared, files: CanvasEnsembleFileStore = .shared,
-        usesDisk: Bool = true
+        usesDisk: Bool = true, clock: any Clock<Duration> = ContinuousClock()
     ) {
+        self.clock = clock
         self.usesDisk = usesDisk
         self.persistence = persistence
         self.files = files
@@ -328,9 +334,14 @@ final class WorkspaceCanvasStore {
 
     func save(_ id: CanvasID) async -> Bool {
         guard let board = boards[id] else { return true }
-        if let pending = board.saveTask { return await pending.value }
+        if let pending = board.saveTask {
+            board.saveIsAwaited = true
+            board.savePause?.cancel()
+            return await pending.value
+        }
         board.refreshResources(prepareResourceSnapshot)
         guard board.isDirty else { return true }
+        board.saveIsAwaited = true
         let task = Task(name: "Flush Ensemble changes") { [weak self, weak board] in
             guard let self, let board else { return false }
             let result = await self.writeUntilClean(board)
@@ -411,9 +422,10 @@ final class WorkspaceCanvasStore {
             guard let self, let board, self.boards[board.id] === board, board.saveTask == nil else {
                 return
             }
+            board.saveIsAwaited = false
             board.saveTask = Task(name: "Save Ensemble changes") { [weak self, weak board] in
-                try? await Task.sleep(for: .milliseconds(250))
                 guard let self, let board else { return false }
+                await self.pauseSave(of: board)
                 let result = await self.writeUntilClean(board)
                 board.saveTask = nil
                 return result
@@ -424,10 +436,28 @@ final class WorkspaceCanvasStore {
         return board
     }
 
+    /// Waits for `saveDelay`. A flush ends the wait and lets the save go on; a
+    /// cancel of the save task ends the wait too.
+    private func pauseSave(of board: CanvasBoardState) async {
+        guard !board.saveIsAwaited else { return }
+        let pause = Task { [clock] in
+            do { try await clock.sleep(for: Self.saveDelay) } catch { return }
+        }
+        board.savePause = pause
+        await withTaskCancellationHandler {
+            await pause.value
+        } onCancel: {
+            pause.cancel()
+        }
+        board.savePause = nil
+    }
+
     private func writeUntilClean(_ board: CanvasBoardState) async -> Bool {
         guard let workspace else { return !board.isDirty }
         // Each repeat consumes edits that arrived during a real save. There is
         // no polling timer and no detached process or unbounded snapshot queue.
+        // A pan moves the viewport during every write, so the next write of
+        // only a viewport waits: a long pan makes a few saves, not a busy loop.
         while board.isDirty {
             guard boards[board.id] === board, !Task.isCancelled else { return false }
             let stamp = board.changeStamp
@@ -449,7 +479,8 @@ final class WorkspaceCanvasStore {
                         snapshot, expectedRevision: board.revision, workspace: workspace)
                 }
                 board.acceptSaved(saved, stamp: stamp)
-                board.saveFailureMessage = nil
+                if board.saveFailureMessage != nil { board.saveFailureMessage = nil }
+                if board.isDirty, board.changeStamp == stamp { await pauseSave(of: board) }
             } catch {
                 board.isSaving = false
                 board.saveFailureMessage = error.localizedDescription

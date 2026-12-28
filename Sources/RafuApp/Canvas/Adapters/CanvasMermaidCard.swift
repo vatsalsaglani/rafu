@@ -34,7 +34,7 @@ struct CanvasMermaidCard: View {
     /// made at twice the display scale to stay sharp. Two steps only, so
     /// zooming does not re-render on every frame.
     private var rasterScale: CGFloat {
-        displayScale * (board.viewport.scale > 1.25 ? 2 : 1)
+        displayScale * (board.viewportScale > 1.25 ? 2 : 1)
     }
 
     var body: some View {

@@ -340,7 +340,7 @@ private struct PreviewBoard: View {
                 .environment(\.ensembleViewModes, sample.boardOnlyModes)
             Divider()
             ZStack(alignment: .topLeading) {
-                CanvasDotGrid(viewport: board.viewport)
+                CanvasDotGrid(board: board)
                 if board.cards.isEmpty {
                     CanvasEmptyBoard(
                         board: board, session: sample.session, interaction: sample.interaction
@@ -411,9 +411,7 @@ private struct PreviewBoard: View {
             ForEach(board.cards) { card in
                 CanvasCardShell(card: card, board: board, session: sample.session)
                     .modifier(
-                        CanvasCardPlacement(
-                            id: card.id, rect: card.rect, viewport: board.viewport,
-                            live: board.liveGeometry))
+                        CanvasCardPlacement(id: card.id, rect: card.rect, board: board))
             }
         }
         // The zoom of a board scales its text, not the interface text size.

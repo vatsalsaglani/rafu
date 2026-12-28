@@ -34,7 +34,9 @@ final class GeneratedViewStreamSession: GeneratedViewStreamHandle {
     /// The board's change stamp just after the skeleton step. The gate compares
     /// only cards and links; a rename or a consent change is also an undo step,
     /// and the stamp catches it.
-    private let skeletonStamp: UInt64
+    /// With the viewport: Undo also puts the old viewport back, so a pan
+    /// after the skeleton keeps it from a collapse.
+    private let skeletonStamp: CanvasBoardStamp
     private var continuation: AsyncThrowingStream<String, any Error>.Continuation?
     private var run: Task<Void, Never>?
     private var received = 0
@@ -51,7 +53,7 @@ final class GeneratedViewStreamSession: GeneratedViewStreamHandle {
         self.host = host
         gate = CanvasAgentUndoGate(
             boardID: board.id, cards: board.cards, connections: board.connections)
-        skeletonStamp = board.changeStamp
+        skeletonStamp = board.stamp
         model = StreamModel(catalog: RafuCatalog.rafu)
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: String.self)
         self.continuation = continuation
@@ -125,7 +127,7 @@ final class GeneratedViewStreamSession: GeneratedViewStreamHandle {
     }
 
     private func canCollapse(_ board: CanvasBoardState) -> Bool {
-        board.canUndo && !board.contentIsActive && board.changeStamp == skeletonStamp
+        board.canUndo && !board.contentIsActive && board.stamp == skeletonStamp
             && gate.allows(cards: board.cards, connections: board.connections)
     }
 

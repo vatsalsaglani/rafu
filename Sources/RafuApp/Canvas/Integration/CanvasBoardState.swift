@@ -32,10 +32,16 @@ final class CanvasBoardState: Identifiable {
 
     let id: CanvasID
     @ObservationIgnored private var document: CanvasDocument
+    /// Moves with each change of the document, but not with a pan or a zoom.
     private(set) var changeStamp: UInt64 = 0
+    /// Moves with each step of a pan or a zoom. Only a view that must follow
+    /// each step reads it, through `viewport`.
+    private(set) var viewportStamp: UInt64 = 0
+    /// Moves with a step that changes the scale.
+    private(set) var scaleStamp: UInt64 = 0
     private(set) var isDirty = false
     var isSaving = false
-    /// When the last save that left the board clean finished. The tab shows
+    /// When the last save that left the content clean finished. The tab shows
     /// a brief saved tick for each new value (UX Round C, W2).
     private(set) var lastSavedAt: Date?
     @ObservationIgnored private var lastSavedContent: SavedContent
@@ -135,6 +141,10 @@ final class CanvasBoardState: Identifiable {
     @ObservationIgnored var revokeSessionLinks: (([UUID]) -> Void)?
     @ObservationIgnored var stopLiveContent: (@MainActor () -> Void)?
     @ObservationIgnored var saveTask: Task<Bool, Never>?
+    /// The wait of `saveTask` before its next write. A flush cancels it.
+    @ObservationIgnored var savePause: Task<Void, Never>?
+    /// A flush or a close waits for `saveTask`, so it writes with no wait.
+    @ObservationIgnored var saveIsAwaited = false
     /// Fires after `performUndo()`/`performRedo()` swaps `document`, naming
     /// the cards that disappeared and the cards that (re)appeared, matched by
     /// id. `WorkspaceSession` uses this to restore or re-park a moved
@@ -186,10 +196,22 @@ final class CanvasBoardState: Identifiable {
         _ = changeStamp
         return document.connections
     }
+    /// A view that reads it runs for each step of a pan and a zoom.
     var viewport: CanvasViewport {
         _ = changeStamp
+        _ = viewportStamp
         return document.viewport
     }
+    /// The scale of `viewport`, for a view that does not follow a pan. A card
+    /// reads this one, never `viewport`.
+    var viewportScale: Double {
+        _ = changeStamp
+        _ = scaleStamp
+        return document.viewport.scale
+    }
+    /// The document and the viewport as they are now, for work that is valid
+    /// only until either one moves.
+    var stamp: CanvasBoardStamp { .init(content: changeStamp, viewport: viewportStamp) }
     var revision: UInt64 { document.revision }
     var canUndo: Bool {
         _ = changeStamp
@@ -244,11 +266,16 @@ final class CanvasBoardState: Identifiable {
         }
     }
 
+    /// `stamp` is the `changeStamp` of the snapshot. A pan or a zoom during the
+    /// write does not change it: the board keeps its newer viewport, and stays
+    /// dirty until that one is saved too.
     func acceptSaved(_ saved: CanvasDocument, stamp: UInt64, at date: Date = Date()) {
         document.revision = saved.revision
         if changeStamp == stamp {
+            let viewport = document.viewport
             document = saved
-            isDirty = false
+            document.viewport = viewport
+            if viewport == saved.viewport { isDirty = false }
             // A pan or zoom also saves; only a change the user made to the
             // cards, links or name shows the saved tick.
             let content = SavedContent(saved)
@@ -572,8 +599,14 @@ final class CanvasBoardState: Identifiable {
 
     func setViewport(_ value: CanvasViewport) {
         guard value.isValid, value != document.viewport else { return }
+        let isZoom = value.scale != document.viewport.scale
         document.viewport = value
-        markDirty()
+        // Not `markDirty()`: a step must not run each view that reads the
+        // cards. Observation tells its readers about every write, also an
+        // equal one, so each value here is written only when it changes.
+        viewportStamp &+= 1
+        if isZoom { scaleStamp &+= 1 }
+        if !isDirty { isDirty = true }
         requestSave?()
     }
 
@@ -895,7 +928,7 @@ final class CanvasBoardState: Identifiable {
 
     private func markDirty() {
         changeStamp &+= 1
-        isDirty = true
+        if !isDirty { isDirty = true }
     }
 
     /// Conservative accounting also bounds retained note snapshots in history.
@@ -936,6 +969,12 @@ final class CanvasBoardState: Identifiable {
     /// The edge whose label popover is open, and whether it was just created.
     var labelEditorConnectionID: UUID?
     var labelEditorIsForNewConnection = false
+}
+
+/// One moment of a board: its content and its viewport.
+nonisolated struct CanvasBoardStamp: Equatable, Sendable {
+    let content: UInt64
+    let viewport: UInt64
 }
 
 /// A short, dismissible message over the board, separate from the save-failure

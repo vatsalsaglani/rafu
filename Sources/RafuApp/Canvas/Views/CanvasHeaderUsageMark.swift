@@ -52,7 +52,7 @@ struct CanvasHeaderUsageMark: View {
         if let account = resolvedAccount() {
             let companion = NotchCompanionModel.shared
             let plan = CanvasHeaderMarkPlan.resolve(
-                cardWidth: card.rect.width, scale: board.viewport.scale,
+                cardWidth: card.rect.width, scale: board.viewportScale,
                 showsReturnToBoard: showsReturnToBoard, ringsOn: ringsOn)
             let value = TerminalTitleUsageValue.make(
                 accountName: account.name, snapshot: account.card?.snapshot,

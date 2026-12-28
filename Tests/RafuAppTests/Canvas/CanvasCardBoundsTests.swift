@@ -101,8 +101,8 @@ struct CanvasCardBoundsTests {
             }
             .modifier(
                 CanvasCardPlacement(
-                    id: CanvasCardID(), rect: rect, viewport: CanvasViewport(),
-                    live: CanvasLiveGeometry()))
+                    id: CanvasCardID(), rect: rect,
+                    board: CanvasBoardState(document: CanvasDocument(title: "Bounds"))))
         }
         .frame(width: 1000, height: 1000, alignment: .topLeading)
         .coordinateSpace(.named("board"))
