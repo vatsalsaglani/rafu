@@ -11,6 +11,7 @@ are drawings, not a specification: text, model names and data are examples. The 
 | [`board.html`](board.html) | Terminal cards, links, message field, focus with glow, spotlight or mascot, empty states | State edge, glow with mascot, pocket |
 | [`terminals.html`](terminals.html) | Sleeker terminal cards; out of focus as a gradient slab, a bent screen, or real frost | Gradient slab |
 | [`customize.html`](customize.html) | The Appearance settings with ready-made looks, all options, and a live preview | One large preview; changes apply at once |
+| [`whats-new/`](whats-new/index.html) | The What's New window after an update: one page for each feature, playful text, the real mascot | Tour, chosen by the user on 2026-12-28 |
 
 Screenshots of each option are in [`screenshots/`](screenshots/), named by prototype and number.
 

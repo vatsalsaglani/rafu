@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rafu: What's New window (prototype)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--ease-out:cubic-bezier(.23,1,.32,1);--thread:linear-gradient(100deg,#E3A857,#9D8CE8 55%,#82A7F0)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:#3a3d44;color:#e8e8ea;display:flex;flex-direction:column;align-items:center;padding:14px 14px 40px}
+/* ---------- mock strip (not part of the window) ---------- */
+.strip{width:min(1100px,100%);background:#22242a;border:1px dashed #6b7080;border-radius:10px;padding:10px 12px;margin-bottom:18px}
+.strip h1{font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px;color:#f0c27a;font-weight:700}
+.strip .rows{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.strip .grp{display:flex;align-items:center;gap:6px}
+.strip .grp>span{color:#a9aebb;font-size:12px}
+.seg{display:inline-flex;background:#15171b;border-radius:7px;padding:2px}
+.seg button{all:unset;cursor:pointer;padding:3px 10px;border-radius:5px;font-size:12px;color:#c9cdd6}
+.seg button[aria-pressed=true]{background:#4a5060;color:#fff}
+.seg button:focus-visible{outline:2px solid #f0c27a}
+.strip details{margin-top:8px;color:#a9aebb;font-size:12px}
+.strip details ul{margin:6px 0 0;padding-left:18px}
+.strip #log{margin-top:8px;font:12px ui-monospace,Menlo,monospace;color:#9fd3a8;min-height:16px}
+/* ---------- theme tokens (from Resources/Themes/indigo.json and khadi.json) ---------- */
+.win[data-theme=indigo]{--app:#090B10;--surface:#181D29;--raised:#1E2432;--sel:#242C3C;--hover:#202735;--line:#262E3E;--text:#E7EAF2;--text2:#9AA3B8;--accent:#E3A857;--on-accent:#201709;--stage1:#2a2350;--stage2:#3a2a2a;--shadow:rgba(0,0,0,.55)}
+.win[data-theme=khadi]{--app:#EBE5D8;--surface:#FAF7F0;--raised:#FFFFFF;--sel:#DDD3BE;--hover:#E4DCCB;--line:#DAD2BF;--text:#2B2F3A;--text2:#494E5B;--accent:#7A5417;--on-accent:#FFF9EE;--stage1:#cfd3de;--stage2:#e6dccb;--shadow:rgba(60,45,20,.28)}
+/* ---------- the window ---------- */
+.win{width:880px;height:620px;max-width:100%;background:var(--app);color:var(--text);border-radius:12px;box-shadow:0 30px 80px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08);display:flex;flex-direction:column;overflow:hidden;position:relative}
+.bar{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px 0 14px}
+.lights{display:flex;gap:8px;margin-right:6px}.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.bar .yarn{height:30px;width:auto;margin:-4px 0 0}
+.bar .t{font-weight:600}
+.bar .v{font-size:11px;color:var(--text2);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.bar .sub{color:var(--text2);font-size:12px;margin-left:4px}
+.bar .sp{flex:1}
+.ib{all:unset;cursor:pointer;width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--text2)}
+.ib:hover{background:var(--hover);color:var(--text)}
+.ib:active{transform:scale(.96)}
+.ib:focus-visible,.btn:focus-visible,.row:focus-visible,.dot:focus-visible,.link:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.body{flex:1;min-height:0;display:flex}
+.foot{flex:none;height:40px;display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--text2);font-size:12px;border-top:1px solid var(--line)}
+.foot .sp{flex:1}
+.link{all:unset;cursor:pointer;color:var(--accent);font-size:12px}
+.link:hover{text-decoration:underline}
+.btn{all:unset;cursor:pointer;height:26px;padding:0 11px;border-radius:7px;font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--raised);color:var(--text);transition:transform 140ms var(--ease-out)}
+.btn:hover{background:var(--hover)}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.btn.pri:hover{filter:brightness(1.06)}
+.acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:26px}
+.ok{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text2)}
+h2{font:600 19px/1.2 "New York","Iowan Old Style",Georgia,serif;margin:0;letter-spacing:-.01em}
+p.s{margin:0;color:var(--text2);max-width:52ch}
+/* stage with a gradient thread border */
+.stage{position:relative;border-radius:12px;padding:1.5px;background:var(--thread);min-height:0}
+.stage>.in{position:absolute;inset:1.5px;border-radius:10.5px;background:linear-gradient(160deg,var(--stage1),var(--surface) 55%,var(--stage2));display:grid;place-items:center;overflow:hidden;padding:14px}
+.shot{position:relative;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px var(--shadow)}
+.shot img{display:block;width:100%;height:100%}
+.pair{display:flex;gap:14px;align-items:center;justify-content:center}
+/* stand-in motion */
+.fade2 img+img{position:absolute;inset:0;object-fit:contain;background:var(--app);opacity:0;animation:fade2 9s infinite}
+@keyframes fade2{0%,42%{opacity:0}50%,92%{opacity:1}100%{opacity:0}}
+.ring{position:absolute;top:1.2%;height:9.4%;width:25%;left:1%;border-radius:8px;box-shadow:0 0 0 2px var(--accent),0 0 18px color-mix(in srgb,var(--accent) 60%,transparent);animation:ring 7.5s infinite var(--ease-out)}
+@keyframes ring{0%,28%{left:1%}33%,61%{left:26.4%}66%,95%{left:51.8%}100%{left:1%}}
+.glow{position:absolute;left:24.6%;top:85.6%;width:50.6%;height:13%;border-radius:9px;box-shadow:0 0 0 1.5px #E3A857,0 6px 26px rgba(227,168,87,.5);animation:glow 3.6s infinite ease-in-out}
+@keyframes glow{0%,100%{opacity:.25}50%{opacity:1}}
+.sheen{position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.16) 50%,transparent 60%);background-size:260% 100%;animation:sheen 6s infinite linear}
+@keyframes sheen{0%{background-position:130% 0}60%,100%{background-position:-60% 0}}
+.yard{position:relative;width:min(78%,480px)}
+.yard .tcard{margin-top:112px;border:1.5px solid var(--accent);border-radius:12px;background:var(--surface);color:var(--text);font:12px/1.7 ui-monospace,Menlo,monospace;padding:10px 14px 16px;box-shadow:0 10px 30px var(--shadow)}
+.yard .tcard b{display:flex;justify-content:space-between;font:600 13px -apple-system,sans-serif;margin-bottom:6px}
+.yard .mood{position:relative;width:120px;height:16px;font:500 11px/16px -apple-system,sans-serif;color:var(--text2);text-align:right}
+.yard .mood i{position:absolute;right:0;font-style:normal;opacity:0;animation:mood 12s infinite}
+.walk{position:absolute;left:0;top:0;width:104px;height:114px;animation:walk 12s infinite cubic-bezier(.45,0,.55,1)}
+.walk img{position:absolute;left:0;bottom:0;width:100%;transform-origin:50% 100%;opacity:0;animation:mood 12s infinite}
+.walk .hop{position:absolute;inset:0;animation:hop .55s infinite ease-in-out alternate}
+.walk .m1,.yard .mood .m1{opacity:1}.walk .m2,.yard .mood .m2{animation-name:mood}.walk .m3,.yard .mood .m3{animation-name:mood3}
+.walk .m1,.yard .mood .m1{animation-name:mood1}
+@keyframes mood1{0%,49%{opacity:1}50%,100%{opacity:0}}
+@keyframes mood{0%,49%{opacity:0}50%,74%{opacity:1}75%,100%{opacity:0}}
+@keyframes mood3{0%,74%{opacity:0}75%,99%{opacity:1}100%{opacity:0}}
+@keyframes walk{0%{transform:translateX(12px)}24%{transform:translateX(340px)}49%,100%{transform:translateX(180px)}}
+@keyframes hop{to{transform:translateY(-7%) rotate(4deg)}}
+.swatches{display:flex;gap:14px;width:100%;height:100%;align-items:center;justify-content:center}
+.sw{flex:1;max-width:210px;aspect-ratio:1.25;border-radius:9px;padding:10px;display:flex;flex-direction:column;gap:6px;box-shadow:0 10px 26px var(--shadow);font:10px ui-monospace,Menlo,monospace}
+.sw b{font:600 12px -apple-system,sans-serif;margin-bottom:2px}
+.sw .ed{flex:1;border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:5px}
+.sw .ed i{display:block;height:5px;border-radius:3px}
+.win[data-motion=reduced] .fade2 img+img,.win[data-motion=reduced] .ring,.win[data-motion=reduced] .glow,.win[data-motion=reduced] .sheen,.win[data-motion=reduced] .walk,.win[data-motion=reduced] .walk *,.win[data-motion=reduced] .mood i,
+.win[data-paused=true] .fade2 img+img,.win[data-paused=true] .ring,.win[data-paused=true] .glow,.win[data-paused=true] .sheen,.win[data-paused=true] .walk,.win[data-paused=true] .walk *,.win[data-paused=true] .mood i{animation-play-state:paused}
+.win[data-motion=reduced] .sheen{display:none}
+.win[data-motion=reduced] .glow{opacity:1;animation:none}
+.enter{animation:enter 260ms var(--ease-out)}
+@keyframes enter{from{opacity:0;transform:translateY(6px) scale(.985)}}
+.win[data-motion=reduced] .enter{animation:fadein 120ms linear}
+@keyframes fadein{from{opacity:0}}
+.win[data-motion=reduced] .btn,.win[data-motion=reduced] .ib{transition:none}
+/* ---------- layout A: tour ---------- */
+.tour{flex:1;display:flex;flex-direction:column;padding:4px 18px 12px;gap:12px;min-width:0}
+.tour .stage{flex:1}
+.tour .txt{display:flex;gap:18px;align-items:flex-end}
+.tour .txt>div:first-child{flex:1;display:flex;flex-direction:column;gap:5px}
+.tag{display:inline-block;margin-left:10px;padding:2px 9px;border-radius:999px;border:1px dashed var(--accent);color:var(--accent);font:600 11px/1.4 -apple-system,sans-serif;vertical-align:middle;transform:rotate(-3deg)}
+.fine{margin:0;font-size:11px;color:var(--text2);font-style:italic}
+.tour .nav{display:flex;align-items:center;gap:4px;justify-content:center}
+.dot{all:unset;cursor:pointer;width:28px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--text2)}
+.dot:hover{background:var(--hover)}
+.dot[aria-current=true]{color:var(--accent);background:var(--sel)}
+.tour .nav .gap{width:14px}
+@media (prefers-reduced-motion:reduce){.enter{animation:none}}
+</style>
+</head>
+<body>
+
+<div class="strip" id="strip">
+  <h1>Mock only: these switches are not part of the window</h1>
+  <div class="rows">
+    <div class="grp"><span>Theme</span><div class="seg" data-key="theme">
+      <button data-v="indigo">Indigo</button><button data-v="khadi">Khadi</button></div></div>
+    <div class="grp"><span>Motion</span><div class="seg" data-key="motion">
+      <button data-v="full">Full</button><button data-v="reduced">Reduced</button></div></div>
+    <div class="grp"><span>Opened</span><div class="seg" data-key="opened">
+      <button data-v="update">After an update</button><button data-v="menu">From the menu</button></div></div>
+  </div>
+  <details>
+    <summary>Stand-ins in this prototype (the real window uses recordings or live views)</summary>
+    <ul>
+      <li>Version "0.1.39-beta" is a sample number.</li>
+      <li>Ensemble Chat: two real app pictures that change places. Stand-in for a 10 s recording.</li>
+      <li>Looks: one real app picture with a ring that moves across the three looks. Stand-in for the live Customize preview.</li>
+      <li>Message field: one real app picture with a glow on the field. Stand-in for a 6 s recording.</li>
+      <li>Notes: one real app picture, no motion. The slash menu needs a recording.</li>
+      <li>Glass cards: one real app picture (the picture omits the blur) with a light sweep. Stand-in for the live card view.</li>
+      <li>Effort: two real app pictures, no motion.</li>
+      <li>Yarn mascot: the real mascot from the app pictures (working, needs you, reply ready), moved with CSS. The real window shows the live mascot view.</li>
+      <li>Themes: CSS drawings with the real colours of moss.json, slate.json and chalk.json.</li>
+      <li>Buttons do nothing in the app. Each click writes one line below.</li>
+    </ul>
+  </details>
+  <div id="log" aria-live="polite"></div>
+</div>
+
+<div class="win" id="win" role="dialog" aria-label="What's New in Rafu"></div>
+
+<script>
+const I={
+ chat:'<path d="M3 4.5h10v6.5H7.5L5 13v-2H3z"/>',
+ look:'<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11M8 5.5h5M8 8h5.5M8 10.5h5"/>',
+ field:'<rect x="2.5" y="5" width="11" height="6" rx="2"/><path d="M5.5 7v2"/>',
+ note:'<path d="M4 2.5h8v11H4zM6 5.5h4M6 8h4M6 10.5h2.5"/>',
+ glass:'<rect x="2.5" y="4.5" width="8" height="8" rx="1.5"/><path d="M5.5 4.5v-2h8v8h-3"/>',
+ effort:'<path d="M3 11a5 5 0 0 1 10 0M8 11l2.5-3.5"/>',
+ yarn:'<circle cx="8" cy="8.5" r="5"/><path d="M4 6.5c3 1 6 1 8 0M3.5 10c3-1 6-1 9 .5M8 3.5V2M6 4c2 3 2 6 1 9.3"/>',
+ theme:'<path d="M8 2.5a5.5 5.5 0 1 0 0 11c1 0 1.2-.8.8-1.5-.5-.9.1-2 1.2-2h1.2A2.3 2.3 0 0 0 13.5 7.700C13.500 4.800 11 2.500 8 2.500z"/><circle cx="5.500" cy="7.500" r=".6"/><circle cx="7.500" cy="5" r=".6"/>',
+ prev:'<path d="M10 3.500 5.500 8l4.500 4.500"/>',next:'<path d="M6 3.500 10.500 8 6 12.500"/>',
+ pause:'<path d="M5.500 3.500v9M10.500 3.500v9"/>',play:'<path d="M5 3.500 12 8l-7 4.500z"/>',
+ close:'<path d="M4 4l8 8M12 4l-8 8"/>',check:'<path d="M3.500 8.500 6.500 11.500 12.500 4.500"/>',undo:'<path d="M5.500 4 3 6.500 5.500 9M3 6.500h6.500a3 3 0 0 1 0 6H7"/>'
+};
+const ic=n=>`<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${I[n]}</svg>`;
+const F=[
+ {id:'chat',icon:'chat',short:'Ensemble Chat',title:'Ensemble Chat',tag:'beta-ish*',
+  s:'Tired of hopping between terminals? Stay in one chat and talk to every agent from there. The terminals keep running underneath, and the board is one switch away.',
+  note:'*Somewhere between a beta and an experiment. It works, it has loose threads, and we are still stitching.',
+  acts:[{l:'Take it for a spin',pri:true,m:'opens Ensemble Chat in the front window'}]},
+ {id:'look',icon:'look',short:'Looks',title:'New wardrobe, same Rafu',
+  s:'Quiet, Rafu or Playful. We left your look alone, so try one on. Undo takes it straight off again.',
+  acts:[{l:'Try the Rafu look',pri:true,look:true},{l:'See them all',m:'opens Settings, Appearance'}]},
+ {id:'field',icon:'field',short:'Message field',title:'Just say it to the board',
+  s:'Press Control-Command-K, pick an agent and type. No need to go and find its terminal first.',
+  acts:[{l:'Say something',pri:true,m:'opens the Ensemble and puts the caret in the message field'}]},
+ {id:'note',icon:'note',short:'Notes',title:'Notes got dressed up',
+  s:'Covers, icons and pictures. Type / to see everything a note can hold. Underneath, it is still plain Markdown.',
+  acts:[{l:'Start a note',pri:true,m:'adds a note to the Ensemble'}]},
+ {id:'glass',icon:'glass',short:'Glass cards',title:'Eyes on the one you are in',
+  s:'The terminal you type in stays sharp. The others turn to glass, and you can still read every line.',
+  acts:[{l:'Pick your glass',m:'opens Settings, Appearance, at Unfocused terminals'}]},
+ {id:'effort',icon:'effort',short:'Effort',title:'How hard should it think?',
+  s:'Slide it, or climb the ladder. Turn on Fun mode and you get a gear lever. Yes, really.',
+  acts:[{l:'Choose a control',m:'opens Settings, Appearance, at Effort control'}]},
+ {id:'mascot',icon:'yarn',short:'Yarn mascot',title:'Meet the ball of yarn',
+  s:'It paces while your agents work, looks up when one needs you, and beams when a reply is ready.',acts:[]},
+ {id:'themes',icon:'theme',short:'Themes',title:'Moss, Slate and Chalk',
+  s:'Three new themes: a deep green, a soft grey and a clean light one. We also made faint colours in the older themes easier to read.',
+  acts:[{l:'Try a theme',m:'opens Settings, Appearance, at Theme'}]}
+];
+const DIM={chat:[727,770],frame:[1133,708],look:[1268,990],field:[900,568],note:[660,800],glass:[410,460],'effort-ladder':[372,451],'effort-gear':[372,602],mascot:[700,325]};
+const S={theme:'indigo',motion:'full',opened:'update',index:0,lookOn:false,paused:false};
+const win=document.getElementById('win'),log=document.getElementById('log');
+const say=t=>{log.textContent='Mock action: '+t};
+const src=n=>`img/${n}-${S.theme}.jpg`;
+const shot=(n,extra='',alt='')=>`<div class="shot" data-r="${DIM[n][0]/DIM[n][1]}"><img src="${src(n)}" alt="${alt}">${extra}</div>`;
+const TH=[['Moss','#0C1210','#151D19','#E6ECE4','#C8D96A','#A5CC8A','#7DB7E8','#65786B'],['Slate','#2F3541','#383F4C','#F4F6FA','#FFCF7A','#BDE0A8','#A9CBFF','#9AA4B6'],['Chalk','#EEF1F5','#FFFFFF','#1B2230','#4338CA','#2F7A3E','#1D5FBF','#7D8796']];
+function media(f){
+ switch(f.id){
+  case 'chat':return shot('chat',`<img src="${src('frame')}" alt="">`,'Ensemble Chat with four agents in a rail, and a frame with a diagram').replace('class="shot"','class="shot fade2"');
+  case 'look':return shot('look','<div class="ring"></div>','The Appearance page with the looks Quiet, Rafu and Playful and a live preview');
+  case 'field':return shot('field','<div class="glow"></div>','An Ensemble board with a floating message field at the bottom');
+  case 'note':return shot('note','','A note with a cover, an icon, a list and a diagram');
+  case 'glass':return shot('glass','<div class="sheen"></div>','Terminal cards on a board; the cards without focus look like glass');
+  case 'effort':return `<div class="pair">${shot('effort-ladder','','The ladder effort control')}${shot('effort-gear','','The gear lever effort control of Fun mode')}</div>`;
+  case 'mascot':return `<div class="yard" role="img" aria-label="The yarn mascot walks on a terminal card, asks for you, and smiles when a reply is ready"><div class="walk"><div class="hop"><img class="m1" src="img/yarn-working.png" alt=""><img class="m2" src="img/yarn-needs.png" alt=""><img class="m3" src="img/yarn-ready.png" alt=""></div></div><div class="tcard"><b>Astra review<span class="mood"><i class="m1">Working</i><i class="m2">Needs you</i><i class="m3">Reply ready</i></span></b>&rsaquo; review the edge routing change<br><br>&bull; Ran git diff --stat<br>&nbsp;&nbsp;3 files changed, 41 insertions(+)</div></div>`;
+  case 'themes':return `<div class="swatches" role="img" aria-label="The themes Moss, Slate and Chalk">${TH.map(t=>`<div class="sw" style="background:${t[1]};color:${t[3]}"><b>${t[0]}</b><div class="ed" style="background:${t[2]}"><i style="background:${t[7]};width:55%"></i><i style="background:${t[4]};width:38%"></i><i style="background:${t[5]};width:72%"></i><i style="background:${t[6]};width:48%"></i><i style="background:${t[3]};width:64%;opacity:.7"></i></div></div>`).join('')}</div>`;
+ }
+}
+function acts(f){
+ return `<div class="acts">`+f.acts.map((a,i)=>{
+  if(a.look&&S.lookOn)return `<span class="ok">${ic('check')}Rafu look is on</span><button class="btn" data-act="undo">${ic('undo')}Undo</button>`;
+  return `<button class="btn ${a.pri?'pri':''}" data-act="${f.id}:${i}">${a.l}</button>`}).join('')+`</div>`;
+}
+const stage=f=>`<div class="stage"><div class="in">${media(f)}</div></div>`;
+function head(){
+ return `<div class="bar"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+ <img class="yarn" src="img/yarn-idle.png" alt=""><span class="t">What's New</span><span class="v">0.1.39-beta</span>
+ ${S.opened==='update'?'<span class="sub">Freshly mended. Your look stayed as it was.</span>':''}
+ <span class="sp"></span>
+ ${S.motion==='full'?`<button class="ib" data-act="pause" aria-label="${S.paused?'Play motion':'Pause motion'}" title="${S.paused?'Play motion':'Pause motion'}">${ic(S.paused?'play':'pause')}</button>`:''}
+ <button class="ib" data-act="close" aria-label="Close" title="Close">${ic('close')}</button></div>`;
+}
+function foot(){
+ return `<div class="foot"><span>Also in the basket: any website in a web card, bigger text, a smoother board.</span>
+ <button class="link" data-act="all">All changes</button><span class="sp"></span>
+ <button class="btn ${S.index===F.length-1?'pri':''}" data-act="done">Done</button></div>`;
+}
+function body(){
+ const f=F[S.index];
+ return `<div class="tour"><div class="enter" style="flex:1;display:flex;flex-direction:column;gap:12px;min-height:0">${stage(f)}
+  <div class="txt"><div><h2>${f.title}${f.tag?`<span class="tag">${f.tag}</span>`:''}</h2><p class="s">${f.s}</p>${f.note?`<p class="fine">${f.note}</p>`:''}</div>${acts(f)}</div></div>
+  <div class="nav" role="tablist" aria-label="Features"><button class="ib" data-act="prev" aria-label="Back" ${S.index===0?'disabled style="opacity:.3"':''}>${ic('prev')}</button><span class="gap"></span>
+  ${F.map((x,i)=>`<button class="dot" role="tab" data-go="${i}" aria-current="${i===S.index}" aria-label="${x.short}" title="${x.short}">${ic(x.icon)}</button>`).join('')}
+  <span class="gap"></span><button class="ib" data-act="next" aria-label="Next" ${S.index===F.length-1?'disabled style="opacity:.3"':''}>${ic('next')}</button></div></div>`;
+}
+function fit(){
+ win.querySelectorAll('.stage>.in').forEach(box=>{
+  const shots=[...box.querySelectorAll('.shot')];if(!shots.length)return;
+  const cs=getComputedStyle(box),W=box.clientWidth-parseFloat(cs.paddingLeft)*2,H=box.clientHeight-parseFloat(cs.paddingTop)*2;
+  const gap=14*(shots.length-1),sum=shots.reduce((a,s)=>a+ +s.dataset.r,0);
+  const h=Math.max(20,Math.min(H,(W-gap)/sum));
+  shots.forEach(s=>{s.style.height=h+'px';s.style.width=h*s.dataset.r+'px'});
+ });
+}
+function render(){
+ win.dataset.theme=S.theme;win.dataset.motion=S.motion;win.dataset.paused=S.paused;
+ win.innerHTML=head()+`<div class="body">${body()}</div>`+foot();
+ document.querySelectorAll('.seg').forEach(seg=>seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S[seg.dataset.key])));
+ fit();
+}
+document.getElementById('strip').addEventListener('click',e=>{
+ const b=e.target.closest('.seg button');if(!b)return;
+ S[b.parentElement.dataset.key]=b.dataset.v;if(S.motion==='reduced')S.paused=false;render();
+});
+win.addEventListener('click',e=>{
+ const go=e.target.closest('[data-go]');
+ if(go){S.index=+go.dataset.go;render();win.querySelector(`[data-go="${S.index}"]`)?.focus();return}
+ const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+ const a=b.dataset.act;
+ if(a==='prev'||a==='next'){S.index=Math.max(0,Math.min(F.length-1,S.index+(a==='next'?1:-1)));render();win.querySelector(`[data-act="${a}"]`)?.focus();return}
+ if(a==='pause'){S.paused=!S.paused;render();win.querySelector('[data-act="pause"]').focus();return}
+ if(a==='undo'){S.lookOn=false;say('Undo: the look that you had comes back');render();return}
+ if(a==='close'||a==='done'){say('closes the window');return}
+ if(a==='all'){say('opens the full list of changes (the CHANGELOG section of this version)');return}
+ const [id,i]=a.split(':'),act=F.find(x=>x.id===id).acts[+i];
+ if(act.look){S.lookOn=true;say('the Rafu look is applied at once; Undo takes it back in one step');render();return}
+ say(act.m);
+});
+document.addEventListener('keydown',e=>{
+ if(e.target.closest('.strip'))return;
+ const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(!d)return;
+ e.preventDefault();S.index=Math.max(0,Math.min(F.length-1,S.index+d));render();win.querySelector(`[data-go="${S.index}"]`)?.focus();
+});
+addEventListener('resize',fit);
+render();
+</script>
+</body>
+</html>
