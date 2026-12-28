@@ -3,8 +3,9 @@
     python render_layers.py OUTPUT_FOLDER
     python render_layers.py OUTPUT_FOLDER --small [STRAND]
 
-The second form renders only `ball-small`, the ball with thick strands for 18 to
-44 points, and leaves the other files as they are. STRAND is for a comparison;
+The second form renders only the layers for 18 to 44 points: `ball-small`, the
+ball with thick strands, and the three `mouth-...-small`. It leaves the other
+files as they are. STRAND is for a comparison;
 the value in use is SMALL_STRAND in build_mascot.py.
 
 Each layer is a front view of one part of the round ball, cut to its edges.
@@ -51,6 +52,7 @@ def setup(strand):
     m.build()
     o = bpy.data.objects
     m.small_ball(o["Ball"], bpy.data.materials["Body.Core"], strand)
+    m.small_mouths(o["Ball"], bpy.data.materials["Ink"])
     o["Squash"].scale = (1, 1, 1)
     # A smooth ball takes the light of the room, and the shadows of the face.
     m.child("Smooth", *m.core(m.R), bpy.data.materials["Body"].copy(), o["Ball"])
@@ -169,8 +171,23 @@ def main(out, only_small=False, strand=m.SMALL_STRAND):
         strands = value / np.maximum(smooth, edge)
         strands = strands / np.percentile(strands[a[..., 0] > .99], bright)
         save(name, grey(np.clip(strands, 0, 1) ** relief, a))
+    def inked(name, show):
+        """Ink in its own colours over a softened shadow on the yarn."""
+        ink = shoot(sc, show)
+        shadow = shoot(sc, show, catch=["Smooth"])[..., 3:4] * SHADOW
+        px = ink.copy()
+        px[..., 3:4] = ink[..., 3:4] + (1 - ink[..., 3:4]) * np.where(shadow > .02, shadow, 0)
+        rgb, a = straight(px)
+        save(name, np.concatenate([encode(rgb), a], -1))
+
+    def small_mouths():
+        for mood, slug in (("Idle", "idle"), ("Working", "working"), ("NeedsYou", "needs-you")):
+            inked(f"mouth-{slug}-small", [f"Mouth{mood}Small"])
+
     wound("ball-small", ["SmallCore", "SmallYarn"], 80, SMALL_RELIEF)
     if only_small:
+        paint(1)
+        small_mouths()
         with open(f"{out}/layers.json") as f:
             data = json.load(f)
         data["layers"].update(places)
@@ -192,21 +209,13 @@ def main(out, only_small=False, strand=m.SMALL_STRAND):
     tinted("sparkle-big", ["SparkleBig"])
     tinted("sparkle-small", ["SparkleSmall"])
 
-    def inked(name, show):
-        """Ink in its own colours over a softened shadow on the yarn."""
-        ink = shoot(sc, show)
-        shadow = shoot(sc, show, catch=["Smooth"])[..., 3:4] * SHADOW
-        px = ink.copy()
-        px[..., 3:4] = ink[..., 3:4] + (1 - ink[..., 3:4]) * np.where(shadow > .02, shadow, 0)
-        rgb, a = straight(px)
-        save(name, np.concatenate([encode(rgb), a], -1))
-
     for mood, slug in (("Idle", "idle"), ("Working", "working"), ("NeedsYou", "needs-you")):
         inked(f"eye-{slug}", [f"Eye{mood}Left"])
     inked("eyes-reply-ready", ["EyesReplyReady"])
     inked("eyes-asleep", ["EyesAsleep"])
     for mood, slug in (("Idle", "idle"), ("Working", "working"), ("NeedsYou", "needs-you"), ("ReplyReady", "reply-ready")):
         inked(f"mouth-{slug}", [f"Mouth{mood}"])
+    small_mouths()
 
     # The loose yarn is longer than the picture, so the camera follows it.
     strip = []

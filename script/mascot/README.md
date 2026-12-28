@@ -39,8 +39,10 @@ when the Mac has no `python3`.
 Up next draws `ball` at 88 points. At 18 to 44 points its strands are less than a
 pixel wide, so the strip, the board and the Live Activity draw `ball-small`: the
 same ball with thick strands. `SMALL_STRAND` in `build_mascot.py` is the distance
-between two of them. To change it, edit the number, then render only that layer
-and the four pictures for the Live Activity (`Resources/Mascot/Stills`):
+between two of them. The small ball also has three mouths of its own
+(`small_mouths`: idle, working and needs you), wider and thicker than those of Up
+next. The smile of a ready reply is the same picture. To change the strands or a
+mouth, edit the numbers, then render only these four layers and the four pictures for the Live Activity (`Resources/Mascot/Stills`):
 
 ```bash
 /tmp/rafu-mascot/bin/python script/mascot/render_layers.py "$PWD/Resources/Mascot/3D" --small

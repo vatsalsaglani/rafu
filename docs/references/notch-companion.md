@@ -429,6 +429,11 @@ Increase Contrast, or a missing picture, shows the vector mascot in all places.
   ([`yarn-small-candidates.png`](../plans/look-and-feel/comparisons/yarn-small-candidates.png)):
   at 23 the ball is almost flat at 20 pt, at 34 it looks like a pumpkin.
 - The eyes and the mouth are 1.2 times larger.
+- Idle, working and needs you have mouths of their own, `mouth-*-small.png`
+  (`small_mouths` in `build_mascot.py`). The line of the fine mouths is 9 design
+  points thick, which is less than one point at 44 pt, so the mouth was almost not
+  there. The small ones are 17 points thick and wider
+  ([before and after](../plans/look-and-feel/comparisons/yarn-small-mouths.png)).
 - After a change, render the ball and the four still pictures again with the two
   commands in [`script/mascot/README.md`](../../script/mascot/README.md).
 

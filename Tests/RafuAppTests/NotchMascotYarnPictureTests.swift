@@ -399,7 +399,12 @@ struct NotchMascotYarnDrawingTests {
         var unseen = Set(RafuMascotLayer.allCases)
         for (pose, mood, detail) in RafuMascotMood.allCases.map({
             (RafuMascotPose(), $0, RafuMascotYarnDetail.fine)
-        }) + [(asleep, .idle, .fine), (rolled, .idle, .fine), (asleep, .idle, .small)] {
+        })
+            + [
+                (asleep, .idle, .fine), (rolled, .idle, .fine), (asleep, .idle, .small),
+                (RafuMascotPose(), .working, .small), (RafuMascotPose(), .needsYou, .small),
+            ]
+        {
             let all = try await rig.pixels(
                 rig.frame(pose, mood, width: YarnRig.notchWidth, detail: detail))
             for layer in unseen {
