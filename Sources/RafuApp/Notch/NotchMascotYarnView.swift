@@ -27,6 +27,10 @@ nonisolated enum RafuMascotLayer: String, CaseIterable, Sendable {
     case mouthWorking = "mouth-working"
     case mouthNeedsYou = "mouth-needs-you"
     case mouthReplyReady = "mouth-reply-ready"
+    /// Wider and thicker mouths (`RafuMascotYarnDetail.small`).
+    case mouthIdleSmall = "mouth-idle-small"
+    case mouthWorkingSmall = "mouth-working-small"
+    case mouthNeedsYouSmall = "mouth-needs-you-small"
 
     /// Pixels for each point of the 512-point design space. The layers stay
     /// sharp up to 128 points on a 2x display.
@@ -45,20 +49,11 @@ nonisolated enum RafuMascotLayer: String, CaseIterable, Sendable {
         default: nil
         }
     }
-
-    static func mouth(for mood: RafuMascotMood) -> RafuMascotLayer {
-        switch mood {
-        case .idle: .mouthIdle
-        case .working: .mouthWorking
-        case .needsYou: .mouthNeedsYou
-        case .replyReady: .mouthReplyReady
-        }
-    }
 }
 
 /// How the ball is drawn. A strand of the fine ball is less than a pixel wide at
 /// 20 points, so the small one has strands of about three times the width and a
-/// larger face. All the other layers are the same.
+/// larger face with stronger mouths. All the other layers are the same.
 nonisolated enum RafuMascotYarnDetail: Sendable {
     /// Up next, at 88 points.
     case fine
@@ -70,6 +65,16 @@ nonisolated enum RafuMascotYarnDetail: Sendable {
 
     /// The size of the eyes and the mouth.
     var faceScale: Double { self == .fine ? 1 : 1.2 }
+
+    /// The open smile of a reply reads at each size, so it has one picture.
+    func mouth(for mood: RafuMascotMood) -> RafuMascotLayer {
+        switch mood {
+        case .idle: self == .fine ? .mouthIdle : .mouthIdleSmall
+        case .working: self == .fine ? .mouthWorking : .mouthWorkingSmall
+        case .needsYou: self == .fine ? .mouthNeedsYou : .mouthNeedsYouSmall
+        case .replyReady: .mouthReplyReady
+        }
+    }
 }
 
 /// What is behind the yarn. The colours are made for the black notch.
@@ -575,7 +580,7 @@ struct RafuMascotYarnRenderer {
             drawEyes(.eyeNeedsYou, .eyeNeedsYou, .eyeRightNeedsYou, in: context, ball: ball)
         case .replyReady: drawMiddle(.eyesReplyReady, in: context, ball: ball)
         }
-        drawMiddle(.mouth(for: mood), in: context, ball: ball)
+        drawMiddle(detail.mouth(for: mood), in: context, ball: ball)
     }
 
     private func drawEyes(

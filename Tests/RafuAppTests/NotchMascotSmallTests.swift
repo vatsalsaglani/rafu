@@ -25,6 +25,31 @@ struct NotchMascotSmallDrawingTests {
         #expect(fine.difference(try await drawn(.fine, [.ballSmall])) == 0)
     }
 
+    @Test("The small ball has mouths of its own, and Up next keeps the fine ones")
+    func mouths() async throws {
+        let rig = try YarnRig()
+        for (mood, fine, small) in [
+            (RafuMascotMood.idle, RafuMascotLayer.mouthIdle, RafuMascotLayer.mouthIdleSmall),
+            (.working, .mouthWorking, .mouthWorkingSmall),
+            (.needsYou, .mouthNeedsYou, .mouthNeedsYouSmall),
+        ] {
+            for (detail, used, unused) in [
+                (RafuMascotYarnDetail.fine, fine, small), (.small, small, fine),
+            ] {
+                func drawn(_ without: Set<RafuMascotLayer>) async throws -> YarnPixels {
+                    try await rig.pixels(
+                        rig.frame(
+                            RafuMascotPose(), mood, size: 88, without: without, detail: detail))
+                }
+                let all = try await drawn([])
+                #expect(all.difference(try await drawn([used])) > 3, "\(mood) \(detail)")
+                #expect(all.difference(try await drawn([unused])) == 0, "\(mood) \(detail)")
+            }
+        }
+        #expect(RafuMascotYarnDetail.small.mouth(for: .replyReady) == .mouthReplyReady)
+        #expect(RafuMascotYarnDetail.fine.mouth(for: .replyReady) == .mouthReplyReady)
+    }
+
     @Test("In the strip no part goes more than 1.5 points above the mascot, or beside it")
     func hopFitsTheStrip() async throws {
         let rig = try YarnRig()
