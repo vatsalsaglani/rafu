@@ -16,6 +16,12 @@ final class CanvasNoteTextView: NSTextView {
         didSet { if headerHeight != oldValue { fitContainer() } }
     }
 
+    /// The space of a picture on the last line. `NSTextView` leaves the margin
+    /// of the last line out of its height.
+    private var endSpace: CGFloat = 0 {
+        didSet { if endSpace != oldValue { fitContainer() } }
+    }
+
     func showHeader(_ content: AnyView?) {
         guard let content else {
             header?.removeFromSuperview()
@@ -54,7 +60,7 @@ final class CanvasNoteTextView: NSTextView {
     /// block handle, and the text stays at most 720 points wide.
     func fitContainer() {
         textContainerInset = NSSize(
-            width: 0, height: (noteLayout.top + headerHeight + noteLayout.bottom) / 2)
+            width: 0, height: (noteLayout.top + headerHeight + noteLayout.bottom + endSpace) / 2)
         let width = frame.width - 2 * sideSpace - noteLayout.leading - noteLayout.trailing
         let size = NSSize(width: max(20, width), height: .greatestFiniteMagnitude)
         if textContainer?.size != size {
@@ -67,6 +73,7 @@ final class CanvasNoteTextView: NSTextView {
 
     /// The last check before the lines are drawn. It also covers scrolling.
     override func layout() {
+        endSpace = live?.endSpace ?? 0
         super.layout()
         if live?.checkVisibleLines() == true { super.layout() }
         tools?.placeWidgets()
@@ -156,7 +163,12 @@ final class CanvasNoteTextView: NSTextView {
 
     /// `super` returns when the button goes up, so the selection is complete.
     override func mouseDown(with event: NSEvent) {
-        if tools?.click(at: convert(event.locationInWindow, from: nil)) == true { return }
+        if tools?.click(
+            at: convert(event.locationInWindow, from: nil),
+            follows: event.modifierFlags.contains(.command)) == true
+        {
+            return
+        }
         live?.isFrozen = true
         super.mouseDown(with: event)
         live?.isFrozen = false
@@ -241,13 +253,13 @@ final class CanvasNoteTextView: NSTextView {
     }
 
     override func accessibilityString(for range: NSRange) -> String? {
-        guard let live, live.hidesSigns else { return super.accessibilityString(for: range) }
+        guard let live, live.hidesText else { return super.accessibilityString(for: range) }
         return live.spokenText(in: range)
     }
 
     override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
         let original = super.accessibilityAttributedString(for: range)
-        guard let live, live.hidesSigns, let original, original.length == range.length else {
+        guard let live, live.hidesText, let original, original.length == range.length else {
             return original
         }
         let result = NSMutableAttributedString(attributedString: original)
@@ -264,7 +276,10 @@ final class CanvasNoteTextView: NSTextView {
                 element.setAccessibilityParent(self)
                 element.setAccessibilityFrameInParentSpace(widget.frame)
                 let place = CGPoint(x: widget.frame.midX, y: widget.frame.midY)
-                element.press = { [weak self] in _ = self?.tools?.click(at: place) }
+                element.press = { [weak self] in
+                    _ =
+                        self?.tools?.click(at: place, follows: true)
+                }
                 switch widget.kind {
                 case .picture(let picture):
                     element.setAccessibilityRole(.image)
@@ -280,6 +295,10 @@ final class CanvasNoteTextView: NSTextView {
                 case .emptyFrame:
                     element.setAccessibilityRole(.button)
                     element.setAccessibilityLabel("Choose an image")
+                case .mention(let mention, let node):
+                    element.setAccessibilityRole(.link)
+                    element.setAccessibilityLabel(mention.name)
+                    element.setAccessibilityHelp(node.help(mention.name))
                 }
                 return element
             }

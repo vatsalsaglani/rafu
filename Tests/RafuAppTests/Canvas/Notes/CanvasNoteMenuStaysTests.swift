@@ -8,14 +8,14 @@ import Testing
 /// Two notes on a board that saves to a temporary folder, in the real board
 /// view or in the real side panel of the chat. The window is never shown.
 @MainActor
-private final class MountedNotes {
+final class MountedNotes {
     enum Place: CaseIterable { case board, chatPanel }
 
     let session: WorkspaceSession
     let board: CanvasBoardState
     let notes: [CanvasNoteBuffer]
     private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    private let window: NSWindow
+    let window: NSWindow
     private var savedRevision: UInt64
 
     init(_ place: Place, text: String = "") async throws {
@@ -169,11 +169,13 @@ struct CanvasNoteMenuStaysTests {
         #expect(tools.bar != nil)
         tools.closeAll()
 
-        tools.showIcons(anchor: .zero, over: note.textView.window, title: "Note")
-        #expect(tools.showsIcons)
-        try await change()
-        #expect(tools.showsIcons)
-        tools.closeIcons()
+        for picker in [CanvasNoteTools.Picker.icons, .covers] {
+            tools.openPicker(picker, nil)
+            #expect(tools.picker == picker)
+            try await change()
+            #expect(tools.picker == picker)
+            tools.closePicker()
+        }
     }
 
     @Test(
@@ -246,10 +248,14 @@ struct CanvasNoteMenuStaysTests {
         #expect(tools.bar == nil)
         mounted.board.endGesture()
 
-        tools.showIcons(anchor: .zero, over: note.textView.window, title: "Note")
-        try move(step, mounted.board)
-        await mounted.rest()
-        #expect(!tools.showsIcons)
+        for picker in [CanvasNoteTools.Picker.icons, .covers] {
+            tools.openPicker(picker, nil)
+            #expect(tools.picker == picker)
+            try move(step, mounted.board)
+            await mounted.rest()
+            #expect(tools.picker == nil)
+            mounted.board.endGesture()
+        }
     }
 
     @Test("A move of the board leaves a menu in the side panel", .timeLimit(.minutes(5)))

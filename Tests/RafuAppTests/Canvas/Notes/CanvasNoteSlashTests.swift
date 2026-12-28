@@ -37,11 +37,11 @@ struct CanvasNoteSlashTests {
             items.map(\.title) == [
                 "Text", "Heading 1", "Heading 2", "Heading 3", "Quote", "Callout", "Code",
                 "Divider", "To-do list", "Bulleted list", "Numbered list", "Image", "Table",
-                "Diagram", "Link to an agent or card",
+                "Diagram", "Link to an agent or card", "Icon", "Cover",
             ])
         var groups: [String] = []
         for item in items where groups.last != item.group { groups.append(item.group) }
-        #expect(groups == ["Basic", "Lists", "Media", "Rafu"])
+        #expect(groups == ["Basic", "Lists", "Media", "Rafu", "Note"])
         #expect(CanvasNoteMenuItem.filtered("picture").map(\.title) == ["Image"])
         #expect(Set(items.map(\.id)).count == items.count)
     }

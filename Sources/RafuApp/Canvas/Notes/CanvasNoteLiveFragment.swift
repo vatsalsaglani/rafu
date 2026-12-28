@@ -6,6 +6,23 @@ nonisolated final class CanvasNoteLiveFragment: NSTextLayoutFragment {
     var style: CanvasNoteEditStyle?
     /// Made on the main thread, because drawing makes no icon.
     var icons: [CanvasNoteIcon: NSImage] = [:]
+    /// The paragraph spacing of the line: the space of the box or the picture.
+    var space: CGFloat = 0
+    /// The last line of the note, with no line break after it. TextKit gives
+    /// no paragraph spacing to that line, so the space is a margin.
+    var isUnterminated = false
+
+    override var bottomMargin: CGFloat { isUnterminated ? space : super.bottomMargin }
+
+    /// The lower edge of the line with its space, from the top of the fragment.
+    /// After a line break at the end of the note, the fragment also has the
+    /// empty line below, which is not a part of the picture or the box.
+    var ownHeight: CGFloat {
+        guard let last = textLineFragments.last(where: { $0.characterRange.length > 0 }) else {
+            return layoutFragmentFrame.height
+        }
+        return last.typographicBounds.maxY + space
+    }
 
     private var containerWidth: CGFloat {
         textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width
@@ -16,7 +33,7 @@ nonisolated final class CanvasNoteLiveFragment: NSTextLayoutFragment {
             CGRect(
                 x: -layoutFragmentFrame.minX - 3, y: -7,
                 width: max(containerWidth, layoutFragmentFrame.width) + 6,
-                height: layoutFragmentFrame.height + 8))
+                height: max(ownHeight, layoutFragmentFrame.height) + 8))
     }
 
     /// The icon of a callout, in the space at the left of its first line.
@@ -30,7 +47,7 @@ nonisolated final class CanvasNoteLiveFragment: NSTextLayoutFragment {
         // An indent moves the fragment; the box starts at the edge of the text.
         let area = CGRect(
             x: point.x - layoutFragmentFrame.minX, y: point.y, width: containerWidth,
-            height: layoutFragmentFrame.height)
+            height: ownHeight)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.restoreGraphicsState() }

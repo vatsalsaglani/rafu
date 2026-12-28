@@ -51,22 +51,22 @@ struct CanvasNoteHeaderTests {
     @Test("A note with no cover and no icon keeps its place")
     func space() {
         #expect(CanvasNoteHeaderLook().space == 0)
-        #expect(CanvasNoteHeaderLook(cover: .thread, isCard: true).space == 5)
-        #expect(CanvasNoteHeaderLook(cover: .thread).space == 84)
-        #expect(CanvasNoteHeaderLook(cover: .thread, icon: "🧵").space == 109)
-        #expect(CanvasNoteHeaderLook(icon: "🧵").space == 58)
+        #expect(CanvasNoteHeaderLook(cover: .drawn(.thread), isCard: true).space == 5)
+        #expect(CanvasNoteHeaderLook(cover: .picture("a.png"), isCard: true).space == 28)
+        #expect(CanvasNoteHeaderLook(cover: .drawn(.thread)).space == 84)
+        #expect(CanvasNoteHeaderLook(cover: .drawn(.thread), icon: .emoji("🧵")).space == 109)
+        #expect(CanvasNoteHeaderLook(icon: .emoji("🧵")).space == 58)
     }
 
     @Test("The cover is saved with the card; older and newer files open")
     func saved() throws {
         var card = CanvasCard(title: "Note", content: .note(snapshot: "x"))
-        #expect(CanvasNoteCover(card: card) == nil)
+        #expect(CanvasNoteCoverChoice(card: card) == nil)
         #expect(!String(decoding: try JSONEncoder().encode(card), as: UTF8.self).contains("Cover"))
         card.noteCover = CanvasNoteCover.dusk.rawValue
         let copy = try JSONDecoder().decode(CanvasCard.self, from: JSONEncoder().encode(card))
-        #expect(CanvasNoteCover(card: copy) == .dusk)
+        #expect(CanvasNoteCoverChoice(card: copy) == .drawn(.dusk))
         card.noteCover = "a cover from later"
-        #expect(CanvasNoteCover(card: card) == nil)
-        #expect(CanvasNoteCover.field.next == .thread)
+        #expect(CanvasNoteCoverChoice(card: card) == nil)
     }
 }

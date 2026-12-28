@@ -9,8 +9,8 @@ import AppKit
 // (bullet, check box, tab) replaces exactly one character. Offsets in the
 // layout and offsets in the storage are therefore always equal.
 //
-// With live Markdown off, only a picture is drawn, below its line; each other
-// line is the styled source.
+// With live Markdown off, only a picture is drawn, below its line, and a link
+// to an agent or a card, which is one pill; the rest is the styled source.
 
 /// How a source line is drawn, beyond its text attributes.
 nonisolated enum CanvasNoteDecoration: Equatable {
@@ -49,6 +49,8 @@ nonisolated final class CanvasNoteLiveParagraph: NSTextParagraph {
     var decoration: CanvasNoteDecoration = .none
     /// Offset of `[` in the line, when a check box replaces it.
     var checkboxOffset: Int?
+    /// The links to agents and cards that are drawn as pills.
+    var mentions: [CanvasNoteSyntax.Mention] = []
     fileprivate var kind: CanvasNoteLiveContext.Kind = .text
 }
 
@@ -66,6 +68,8 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
     private struct Plan {
         var text: NSMutableAttributedString
         var hideables: [Hideable] = []
+        /// Offsets in the line. They never show their source.
+        var mentions: [CanvasNoteSyntax.Mention] = []
         var decoration: CanvasNoteDecoration = .none
         /// When the source of the line shows, there is no drawing around it.
         var decorationWhenOpen: CanvasNoteDecoration = .none
@@ -82,6 +86,8 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
     private var style: CanvasNoteEditStyle
     /// Nil: the picture is not there yet, or it cannot be read.
     var picture: (CanvasNotePicture) -> NSImage? = { _ in nil }
+    /// What the board has for a link.
+    var node: (UUID) -> CanvasNoteNode = { _ in .card }
     private(set) var hidesSigns: Bool
     /// The icon at the start of the title is drawn above the text.
     var hidesTitleIcon = false { didSet { if hidesTitleIcon != oldValue { drawAgain() } } }
@@ -241,7 +247,7 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
                 }
                 let old = line < first ? line : line - after.count + before.count
                 guard !before.indices.contains(old) || before[old] != after[line],
-                    hidesSigns || isPicture(after[line])
+                    hidesSigns || isPicture(after[line]) || hasMention(context.range(of: line))
                         || before.indices.contains(old) && isPicture(before[old])
                 else { continue }
                 // Table source has no columns; it is drawn again at close.
@@ -259,6 +265,55 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
     private var lastDrawnKinds: [CanvasNoteLiveContext.Kind] = []
     /// Text changed since the last `textDidChange`, in offsets of the new text.
     private var edited: NSRange?
+
+    private func hasMention(_ range: NSRange) -> Bool {
+        let source = textView.string as NSString
+        return NSMaxRange(range) <= source.length
+            && source.range(of: CanvasNoteSyntax.mentionStart, options: [], range: range).location
+                != NSNotFound
+    }
+
+    /// An agent or a card of the board came, changed or went away.
+    func drawMentionsAgain() {
+        guard textView.textStorage?.editedMask.isEmpty == true else { return }
+        rebuildContextIfNeeded()
+        for line in context.kinds.indices where hasMention(context.range(of: line)) {
+            invalidate(context.range(of: line))
+        }
+    }
+
+    /// The links in the line at `offset`, in offsets of the text.
+    func mentions(near offset: Int) -> [CanvasNoteSyntax.Mention] {
+        rebuildContextIfNeeded()
+        guard !context.starts.isEmpty else { return [] }
+        let range = context.range(of: context.line(at: offset))
+        guard hasMention(range) else { return [] }
+        return plan(for: range).mentions.map { $0.moved(by: range.location) }
+    }
+
+    /// The space below the last line, when it has a picture and no line break.
+    var endSpace: CGFloat {
+        guard textView.textStorage?.editedMask.isEmpty == true else { return 0 }
+        rebuildContextIfNeeded()
+        guard let last = context.kinds.last, isPicture(last),
+            textView.string.last?.isNewline == false
+        else { return 0 }
+        return plan(for: context.range(of: context.kinds.count - 1)).space
+    }
+
+    /// The empty frame of the line at `offset`: the range of `![]()`.
+    func emptyFrame(at offset: Int) -> NSRange? {
+        rebuildContextIfNeeded()
+        guard !context.starts.isEmpty else { return nil }
+        let line = context.line(at: offset)
+        guard case .picture(let picture) = context.kinds[line], picture.path.isEmpty else {
+            return nil
+        }
+        // The empty line after the last line break is not a line here.
+        let range = context.range(of: line)
+        let end = (textView.string as NSString).substring(with: range).last?.isNewline == true
+        return end && offset >= NSMaxRange(range) ? nil : range
+    }
 
     private func isPicture(_ kind: CanvasNoteLiveContext.Kind) -> Bool {
         if case .picture = kind { true } else { false }
@@ -339,7 +394,10 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
     private func rebuildContextIfNeeded() {
         guard contextIsStale else { return }
         contextIsStale = false
-        guard hidesSigns || textView.string.contains("![") else {
+        guard
+            hidesSigns || textView.string.contains("![")
+                || textView.string.contains(CanvasNoteSyntax.mentionStart)
+        else {
             context = CanvasNoteLiveContext()
             return
         }
@@ -369,7 +427,7 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
         rebuildContextIfNeeded()
         guard !context.starts.isEmpty else { return nil }
         let kind = context.kinds[context.line(at: range.location)]
-        guard hidesSigns || isPicture(kind) else { return nil }
+        guard hidesSigns || isPicture(kind) || hasMention(range) else { return nil }
         paragraphsMade += 1
         let plan = plan(for: range)
         let text = plan.text
@@ -400,6 +458,7 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
                     range: place)
             }
         }
+        for mention in plan.mentions { draw(mention, in: text) }
         let whole = NSRange(location: 0, length: text.length)
         var isHiddenLine = false
         if let height = plan.hiddenHeight, !isOpen {
@@ -425,6 +484,7 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
         result.key = key
         result.kind = kind
         result.checkboxOffset = checkbox
+        result.mentions = plan.mentions
         result.decoration = isOpen ? plan.decorationWhenOpen : plan.decoration
         return result
     }
@@ -448,6 +508,35 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
         paragraph.headIndent = max(place, width)
         text.addAttribute(
             .paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
+    }
+
+    /// The pill takes the first character; the others are hidden.
+    private func draw(_ mention: CanvasNoteSyntax.Mention, in text: NSMutableAttributedString) {
+        guard mention.range.length > 1, NSMaxRange(mention.range) <= text.length else { return }
+        let first = NSRange(location: mention.range.location, length: 1)
+        let paragraph = text.attribute(.paragraphStyle, at: first.location, effectiveRange: nil)
+        let node = node(mention.node)
+        if case .missing = node {
+            text.addAttributes(Self.hidden, range: mention.range)
+            text.setAttributes(style.baseAttributes, range: mention.label)
+            text.addAttribute(.foregroundColor, value: style.muted, range: mention.label)
+            if let paragraph {
+                text.addAttribute(.paragraphStyle, value: paragraph, range: mention.range)
+            }
+            return
+        }
+        text.replaceCharacters(in: first, with: "\u{FFFC}")
+        text.addAttributes(Self.hidden, range: mention.range)
+        text.setAttributes(
+            [
+                .attachment: CanvasNoteNodePill.attachment(
+                    mention.name, node, style,
+                    maximumWidth: (textView.textContainer?.size.width ?? 400) - 60),
+                .font: style.baseFont,
+            ], range: first)
+        if let paragraph {
+            text.addAttribute(.paragraphStyle, value: paragraph, range: mention.range)
+        }
     }
 
     private func checkboxAttachment(_ isDone: Bool) -> NSTextAttachment {
@@ -506,7 +595,14 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
         let line = NSRange(location: range.location, length: length)
         guard length > 0, length <= CanvasNoteLiveContext.maximumLineLength else { return plan }
         let whole = NSRange(location: 0, length: plan.text.length)
-        switch context.kinds[context.line(at: range.location)] {
+        let kind = context.kinds[context.line(at: range.location)]
+        switch kind {
+        case .fence, .code, .rule, .picture, .label: break
+        case .row, .separator: if !hidesSigns { fallthrough }
+        default: plan.mentions = CanvasNoteSyntax.mentions(in: source.substring(to: length))
+        }
+        guard hidesSigns || isPicture(kind) else { return plan }
+        switch kind {
         case .text: inline(&plan, source, line, from: 0)
         case .heading(let level, let isTitle):
             var hashes = 0
@@ -657,7 +753,10 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
         func global(_ range: NSRange) -> NSRange {
             NSRange(location: base + range.location, length: range.length)
         }
-        for sign in CanvasNoteSyntax.inlineSigns(in: part) {
+        for sign in CanvasNoteSyntax.inlineSigns(in: part)
+        where !plan.mentions.contains(where: {
+            $0.range.location + line.location == global(sign.whole).location
+        }) {
             plan.hideables.append(
                 Hideable(ranges: sign.signs.map(global), owner: global(sign.whole)))
         }
@@ -714,6 +813,10 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
             plan.decoration = .emptyFrame
             plan.decorationWhenOpen = .emptyFrame
             if hidesSigns { plan.hiddenHeight = 1 }
+            // The box is what the user works with, not its source.
+            plan.text.addAttribute(
+                .foregroundColor, value: style.muted,
+                range: NSRange(location: 0, length: plan.text.length))
             plan.space = CanvasNoteDecoration.frameHeight + 2 * gap
             return
         }
@@ -757,6 +860,12 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
             textElement: textElement, range: textElement.elementRange)
         fragment.decoration = paragraph.decoration
         fragment.style = style
+        let text = paragraph.attributedString
+        if text.length > 0 {
+            let spacing = text.attribute(.paragraphStyle, at: 0, effectiveRange: nil)
+            fragment.space = (spacing as? NSParagraphStyle)?.paragraphSpacing ?? 0
+            fragment.isUnterminated = text.string.last?.isNewline == false
+        }
         fragment.icons = Dictionary(
             uniqueKeysWithValues: [CanvasNoteIcon.note, .tip, .warning, .image].map {
                 ($0, $0.image)
@@ -773,6 +882,8 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
             /// The icon of a callout.
             case callout(CanvasNoteCallout)
             case emptyFrame
+            /// A link to an agent or a card of the board.
+            case mention(CanvasNoteSyntax.Mention, CanvasNoteNode)
         }
         let kind: Kind
         /// The start of the line, or the `[` of a box.
@@ -787,8 +898,21 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
         let text = textView.string as NSString
         var result: [Widget] = []
         forEachVisibleLine { element, offset, fragment in
-            let frame = fragment.layoutFragmentFrame.offsetBy(dx: origin.x, dy: origin.y)
-            if let box = element.checkboxOffset, let place = self.frame(of: box, in: fragment) {
+            var frame = fragment.layoutFragmentFrame.offsetBy(dx: origin.x, dy: origin.y)
+            if let own = fragment as? CanvasNoteLiveFragment { frame.size.height = own.ownHeight }
+            for mention in element.mentions {
+                let node = self.node(mention.node)
+                let part = if case .missing = node { mention.label } else { mention.range }
+                guard let place = self.frame(of: part, in: fragment) else { continue }
+                result.append(
+                    Widget(
+                        kind: .mention(mention, node), offset: offset + mention.range.location,
+                        frame: place.offsetBy(dx: origin.x, dy: origin.y)))
+            }
+            if let box = element.checkboxOffset,
+                let place = self.frame(
+                    of: NSRange(location: box, length: 1), in: fragment)
+            {
                 let range = NSRange(location: offset, length: element.attributedString.length)
                 let source = text.substring(with: range)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -834,10 +958,16 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
         return result
     }
 
-    private func frame(of offset: Int, in fragment: NSTextLayoutFragment) -> CGRect? {
-        guard let line = fragment.textLineFragments.first else { return nil }
-        let start = line.locationForCharacter(at: offset)
-        let end = line.locationForCharacter(at: offset + 1)
+    /// The part of `range` that is in its first text line.
+    private func frame(of range: NSRange, in fragment: NSTextLayoutFragment) -> CGRect? {
+        guard
+            let line = fragment.textLineFragments.first(where: {
+                NSLocationInRange(range.location, $0.characterRange)
+            })
+        else { return nil }
+        let start = line.locationForCharacter(at: range.location)
+        let end = line.locationForCharacter(
+            at: min(NSMaxRange(range), NSMaxRange(line.characterRange) - 1))
         return CGRect(
             x: fragment.layoutFragmentFrame.minX + line.typographicBounds.minX + start.x,
             y: fragment.layoutFragmentFrame.minY + line.typographicBounds.minY,
@@ -859,15 +989,27 @@ final class CanvasNoteLiveDrawing: NSObject, NSTextContentStorageDelegate,
     static let silent = "\u{2060}"
     static let silentUnit: UInt16 = 0x2060
 
+    /// Some part of the text does not show.
+    var hidesText: Bool {
+        hidesSigns || textView.string.contains(CanvasNoteSyntax.mentionStart)
+    }
+
     /// The parts of `range` that are hidden now.
     private func hiddenRanges(in range: NSRange) -> [NSRange] {
-        guard hidesSigns, range.length > 0 else { return [] }
+        guard hidesSigns || hasMention(range), range.length > 0 else { return [] }
         rebuildContextIfNeeded()
         guard !context.starts.isEmpty else { return [] }
         var result: [NSRange] = []
         for index in context.line(at: range.location)...context.line(at: NSMaxRange(range) - 1) {
             let plan = plan(for: context.range(of: index))
             if case .picture = plan.decoration { continue }
+            for mention in plan.mentions {
+                let place = mention.moved(by: context.range(of: index).location)
+                for part in place.signs {
+                    let common = NSIntersectionRange(part, range)
+                    if common.length > 0 { result.append(common) }
+                }
+            }
             for (item, isShown) in zip(plan.hideables, key(for: plan.hideables)) where !isShown {
                 for part in item.ranges {
                     let common = NSIntersectionRange(part, range)

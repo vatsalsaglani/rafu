@@ -229,7 +229,9 @@ extension WorkspaceSession {
         {
             content = current.content
         }
-        let copy = CanvasCard(title: title, rect: rect, content: content)
+        var copy = CanvasCard(title: title, rect: rect, content: content)
+        copy.noteCover = original.noteCover
+        copy.noteIcon = original.noteIcon
         performCanvasEdit(board) {
             try CanvasMotion.animateThrowing(RafuMotion.nodeCreate) {
                 try board.edit { $0.cards.append(copy) }

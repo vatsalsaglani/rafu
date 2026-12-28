@@ -236,9 +236,7 @@ final class WorkspaceCanvasStore {
     }
 
     private static func noteTexts(_ document: CanvasDocument) -> [String] {
-        document.cards.compactMap { card in
-            if case .note(let text) = card.content { text } else { nil }
-        }
+        document.cards.flatMap(\.noteTexts)
     }
 
     /// The text of each note of the open and the saved boards of the workspace,

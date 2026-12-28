@@ -69,6 +69,10 @@ final class CanvasBoardResources {
         if let note = notes[card.id] { return note }
         guard case .note(let snapshot) = card.content else { return nil }
         let note = CanvasNoteBuffer(snapshot: snapshot)
+        // A copy of a card has the cover file of the first card.
+        if case .picture(let path) = CanvasNoteCoverChoice(card: card) {
+            CanvasNotePictureFiles.shared.noteHas([path], note: note.id)
+        }
         note.edited = { [weak board] in board?.markNoteEdited() }
         board?.noteSnapshots[card.id] = { [weak note] in try note?.snapshot() ?? snapshot }
         note.closed = { [weak board, weak session] note, text in

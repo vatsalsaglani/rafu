@@ -18,6 +18,11 @@ changes for the look. The signs (`**`, `#`, list markers) hide while the caret
 is away from them and come back on the line with the caret, in **one** TextKit 2
 text view. The option is `notes.liveMarkdown`, **off by default**.
 
+With the option off, Edit mode shows the source, with two exceptions (2026-12-28,
+the user's direction): a picture or its empty frame is drawn below its line, and a
+link to an agent or a card (`rafu://node/`) is one pill, because its address tells
+the user nothing. A link to a card that is gone shows only its name.
+
 **Pictures are files in the workspace.** A picture goes to
 `.rafu/ensemble-assets` through `RafuAttachmentStore`
 (`Sources/RafuCore/Attachments/RafuAttachmentStore.swift`), which has its own
@@ -30,6 +35,22 @@ readable.
 that no open board, no saved board and no Undo step still uses. When a board
 cannot be read, it removes nothing. Consent for a picture that comes from
 outside the workspace stays as it is.
+
+**The icon and the cover** (added 2026-12-28, on the user's explicit direction).
+
+- An emoji icon is the emoji at the start of the note's title, so it is in the
+  Markdown and an agent can set it. A symbol icon is an SF Symbol name in
+  `CanvasCard.noteIcon`. When a note has both, the emoji wins. A symbol that this
+  macOS does not have shows nothing.
+- A cover is `CanvasCard.noteCover`: the name of one of the 12 drawn covers, or
+  `file:` and a path in the workspace. A value that Rafu does not know, or a path
+  that leaves the workspace, shows no cover. Both fields are optional, so an older
+  file opens, and an older Rafu ignores a value that it does not know.
+- A cover picture follows the rules above for a picture: the same folder, the same
+  limits and the same consent. The clean-up reads the covers of the boards and of
+  the Undo steps as well as the texts.
+- Each choice is one Undo step of the note and of the board.
+- An agent cannot set a symbol or a cover in this version.
 
 **An agent's change to a note the user has open.**
 
