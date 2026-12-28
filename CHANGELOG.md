@@ -52,6 +52,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - A Grok Build agent continues its last conversation after a restart of Rafu. Before, the empty session that Grok Build makes at each start could replace it, so the agent started a new conversation.
 - With the light look of the system, you can see the buttons of a question in the notch.
 - Rafu recognises the empty prompt of Grok Build 2.0.25, so Deliver works there again. It does not type while Grok Build opens an earlier conversation or has a line in its queue.
+- When Rafu refuses the Ensemble link of an agent session, the agent gets the reason. Before, it always got a general text about the connection.
 
 ## [0.1.38-beta] - 2026-12-20
 
