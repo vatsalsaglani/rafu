@@ -315,7 +315,7 @@ struct CanvasNotePicturesTests {
         #expect(CanvasNotePasteboard.pictures(board) == .files([file]))
     }
 
-    @Test("The slash menu makes the empty frame, selected")
+    @Test("The slash menu makes the empty frame, with the caret after it")
     func slashEntry() throws {
         #expect(CanvasNoteMenuItem.filtered("photo").map(\.title) == ["Image"])
         let source = "One\n\n/im"
@@ -324,6 +324,7 @@ struct CanvasNotePicturesTests {
                 .image, in: source, trigger: NSRange(location: 5, length: 3)))
         let text = applied(result, source)
         #expect(text == "One\n\n![]()")
-        #expect((text as NSString).substring(with: result.selection) == "![]()")
+        // The box is there, so its source needs no selection.
+        #expect(result.selection == NSRange(location: 10, length: 0))
     }
 }

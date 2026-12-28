@@ -8,6 +8,7 @@ struct CanvasCardShell: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTypeScale) private var typeScale
     @Environment(\.canvasCardAppearance) private var appearance
+    @Environment(\.canvasNoteCovers) private var showsNoteIcons
     @Environment(\.rafuMotionLevel) private var motionLevel
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.canvasPresentationID) private var presentationID
@@ -512,11 +513,22 @@ struct CanvasCardShell: View {
                 .help(cli.displayName)
                 .accessibilityHidden(true)
         } else {
-            Image(systemName: card.content.symbol)
+            Image(systemName: noteSymbol ?? card.content.symbol)
                 .font(.rafu(size, weight: .medium))
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityHidden(true)
         }
+    }
+
+    /// The symbol that the user chose for this note. An emoji in the title of
+    /// the note wins, and shows there.
+    private var noteSymbol: String? {
+        guard showsNoteIcons, card.noteIcon != nil, case .note = card.content,
+            let icon = CanvasNoteHeaderIcon(
+                emoji: session.canvasNoteModel(boardID: board.id, card: card)?.titleIcon,
+                symbol: card.noteIcon), icon.isAvailable, case .symbol(let name) = icon
+        else { return nil }
+        return name
     }
 
     private func header(

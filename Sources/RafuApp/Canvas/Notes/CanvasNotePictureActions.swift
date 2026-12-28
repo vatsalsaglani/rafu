@@ -8,6 +8,8 @@ nonisolated struct CanvasNotePictureTarget: Equatable, Sendable {
     let card: CanvasCardID
     /// Nil: at the caret at the time of the insertion.
     var before: Int?
+    /// The picture becomes the cover, and does not go into the text.
+    var isCover = false
 }
 
 /// Paste, drop and pick. Each one ends in one insertion, which is one Undo step.
@@ -100,6 +102,17 @@ extension WorkspaceSession {
                 await files.remove(saved)
                 return
             }
+            if target.isCover {
+                // One file, from the open panel.
+                guard let path = paths.first else { return }
+                if let cover = CanvasNoteCoverChoice(file: path) {
+                    if setNoteCover(cover, of: target.card, on: board) { return }
+                } else {
+                    board.showNotice("The path of this picture is too long for a cover.")
+                }
+                await files.remove(saved)
+                return
+            }
             let place: CanvasNotePictureEdits.Place =
                 target.before.map { .before($0) }
                 ?? .caret(buffer.textView.selectedRange().location)
@@ -138,6 +151,27 @@ extension WorkspaceSession {
             guard response == .OK, let self else { return }
             let urls = panel.urls
             Task { await self.addNotePictures(files: urls, to: target, on: boardID) }
+        }
+    }
+
+    /// The open panel for the picture that becomes the cover.
+    func chooseNoteCover(for card: CanvasCardID, on boardID: CanvasID) {
+        guard rootURL != nil else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = rootURL
+        panel.prompt = "Use as Cover"
+        panel.message = "Choose a picture for the cover of the note."
+        // Rafu draws no vector file here.
+        panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff, .gif, .webP, .bmp]
+        panel.begin { [weak self] response in
+            guard response == .OK, let self, let url = panel.url else { return }
+            Task {
+                await self.addNotePictures(
+                    files: [url], to: CanvasNotePictureTarget(card: card, isCover: true),
+                    on: boardID)
+            }
         }
     }
 

@@ -50,7 +50,17 @@ struct CanvasNoteCommands: Commands {
             Divider()
             move("Move Block Up", -1, .upArrow, enabled: isEditing)
             move("Move Block Down", 1, .downArrow, enabled: isEditing)
+            Divider()
+            picker("Choose Icon…", .icons)
+            picker("Choose Cover…", .covers)
         }
+    }
+
+    /// For the note that has the keys, in Read mode too.
+    private func picker(_ title: String, _ picker: CanvasNoteTools.Picker) -> some View {
+        let tools = (editing ?? focusedNote)?.buffer?.tools
+        return Button(title) { tools?.openPicker(picker, nil) }
+            .disabled(tools?.hasHeader != true)
     }
 
     private func plain(_ command: CanvasNoteFormatCommand, enabled: Bool) -> some View {

@@ -9,6 +9,8 @@ nonisolated struct CanvasNoteMenuItem: Equatable, Sendable, Identifiable {
         /// Writes `@`, which opens the list of agents and cards.
         case mention
         case link(CanvasNoteMentionTarget)
+        /// Opens the icon list or the cover gallery.
+        case choose(CanvasNoteTools.Picker)
         case moveUp, moveDown, duplicate, delete
     }
 
@@ -52,7 +54,16 @@ nonisolated struct CanvasNoteMenuItem: Equatable, Sendable, Identifiable {
         CanvasNoteMenuItem(
             group: "Rafu", title: "Link to an agent or card", icon: .drawn(.mention), hint: "@",
             words: "link agent card mention board at", action: .mention),
+        CanvasNoteMenuItem(
+            group: "Note", title: "Icon", icon: .drawn(.smile), hint: "",
+            words: "icon emoji symbol", action: .choose(.icons)),
+        CanvasNoteMenuItem(
+            group: "Note", title: "Cover", icon: .drawn(.cover), hint: "",
+            words: "cover banner image top", action: .choose(.covers)),
     ]
+
+    /// For a window where covers and icons are off.
+    private var isOfHeader: Bool { if case .choose = action { true } else { false } }
 
     private static func block(
         _ group: String, _ kind: CanvasNoteBlockKind, _ title: String, _ icon: Icon,
@@ -91,8 +102,9 @@ nonisolated struct CanvasNoteMenuItem: Equatable, Sendable, Identifiable {
 
     /// An entry with a word that starts with the filter comes before one that
     /// only contains it.
-    static func filtered(_ query: String) -> [CanvasNoteMenuItem] {
+    static func filtered(_ query: String, hasHeader: Bool = true) -> [CanvasNoteMenuItem] {
         let query = query.lowercased()
+        let slash = hasHeader ? slash : slash.filter { !$0.isOfHeader }
         guard !query.isEmpty else { return slash }
         let found = slash.filter { ($0.title + " " + $0.words).lowercased().contains(query) }
         let starts = found.filter {

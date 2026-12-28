@@ -298,6 +298,7 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     var edited: (() -> Void)?
     private(set) var revision: UInt64 = 0
     private var revisionBeforeUndo: UInt64?
+    private var textBeforeUndo = ""
     private var style: CanvasNoteEditStyle?
     private var pendingEdit: NSRange?
     private var fenceSignature: [Int] = []
@@ -391,14 +392,27 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         }
     }
 
-    @objc private func undoStarts() { revisionBeforeUndo = revision }
+    @objc private func undoStarts() {
+        revisionBeforeUndo = revision
+        textBeforeUndo = textView.string
+    }
 
     @objc private func undoEnds(_ notification: Notification) {
-        guard revisionBeforeUndo == revision else { return }
+        // A step can also hold only the cover or the symbol of the card.
+        guard revisionBeforeUndo == revision, textBeforeUndo != textView.string else { return }
         let length = (textView.string as NSString).length
         pendingEdit = NSRange(location: 0, length: length)
         if textView.string.contains(CanvasNotePictureFiles.folder) { hasNewPicture = true }
         textChanged(isUndo: notification.name == .NSUndoManagerDidUndoChange)
+        model.refreshTitleIcon()
+    }
+
+    /// The card changed, not the text. Undo in the note takes it back too, in
+    /// one step with a text change of the same action.
+    func rememberCardChange(_ name: String, undo: @escaping @MainActor () -> Void) {
+        textView.breakUndoCoalescing()
+        undoOwner.registerUndo(withTarget: self) { _ in undo() }
+        undoOwner.setActionName(name)
     }
 
     private func textChanged(isUndo: Bool) {
@@ -422,6 +436,78 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         endCompositionWaits()
     }
 
+    /// Return in an empty frame chooses its picture. The Down key at the end of
+    /// the note starts a line below the frame.
+    private func runFrameKey(_ selector: Selector) -> Bool {
+        let caret = textView.selectedRange()
+        guard caret.length == 0, let frame = live?.emptyFrame(at: caret.location) else {
+            return false
+        }
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)):
+            tools.fillFrame(at: frame.location)
+            return true
+        case #selector(NSResponder.moveDown(_:)):
+            let end = (textView.string as NSString).length
+            guard NSMaxRange(frame) == end, !textView.string.hasSuffix("\n") else { return false }
+            return replace(
+                NSRange(location: end, length: 0), with: "\n",
+                selecting: NSRange(location: end + 1, length: 0), actionName: "Typing")
+        default: return false
+        }
+    }
+
+    // MARK: Links to agents and cards
+
+    /// Backspace takes away a whole link, as one step.
+    private func deleteMention(_ selector: Selector) -> Bool {
+        let caret = textView.selectedRange()
+        let isBack =
+            selector == #selector(NSResponder.deleteBackward(_:))
+            || selector == #selector(NSResponder.deleteWordBackward(_:))
+        let isForward =
+            selector == #selector(NSResponder.deleteForward(_:))
+            || selector == #selector(NSResponder.deleteWordForward(_:))
+        guard isBack || isForward, caret.length == 0,
+            let mention = live?.mentions(near: caret.location).first(where: {
+                (isBack ? NSMaxRange($0.range) : $0.range.location) == caret.location
+            })
+        else { return false }
+        return replace(
+            mention.range, with: "",
+            selecting: NSRange(location: mention.range.location, length: 0),
+            actionName: "Delete Link")
+    }
+
+    /// The caret passes a link as one character.
+    func textView(
+        _ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange,
+        toCharacterRange new: NSRange
+    ) -> NSRange {
+        guard let live, !isReplacing, !textView.hasMarkedText() else { return new }
+        let isPointer = NSEvent.pressedMouseButtons != 0
+        func place(_ offset: Int, from old: Int) -> Int {
+            guard
+                let range = live.mentions(near: offset).first(where: {
+                    $0.range.location < offset && offset < NSMaxRange($0.range)
+                })?.range
+            else { return offset }
+            // The pill is one character at the start; each hidden character
+            // is at its right edge.
+            return !isPointer && old >= NSMaxRange(range) ? range.location : NSMaxRange(range)
+        }
+        let start = place(new.location, from: old.location)
+        guard new.length > 0 else { return NSRange(location: start, length: 0) }
+        let end = place(NSMaxRange(new), from: NSMaxRange(old))
+        // A selection with the pointer that starts in a link takes all of it.
+        let isInside = start > new.location && isPointer
+        let first =
+            isInside
+            ? live.mentions(near: new.location).last { $0.range.location < start }?.range.location
+                ?? start : start
+        return NSRange(location: min(first, end), length: abs(end - first))
+    }
+
     /// Waits until the input method gives its text to the note.
     func compositionEnds() async {
         guard textView.hasMarkedText() else { return }
@@ -436,10 +522,10 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard model.isEditing, !textView.hasMarkedText() else { return false }
+        if deleteMention(selector) || runFrameKey(selector) { return true }
         // Return in a list starts the next item. Without a list it is a line.
-        guard selector == #selector(NSResponder.insertNewline(_:)), model.isEditing,
-            !textView.hasMarkedText()
-        else { return false }
+        guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
         return apply(
             CanvasNoteBlockEdits.newline(
                 in: textView.string, selection: textView.selectedRange()), actionName: "Typing",
@@ -745,6 +831,7 @@ final class CanvasNoteBuffer: NSObject, NSTextViewDelegate {
         } else {
             let made = CanvasNoteLiveDrawing(
                 textView: textView, style: style, hidesSigns: hidesSigns)
+            made.node = { [weak self] in self?.tools.node($0) ?? .card }
             made.picture = { [weak self] in self?.pictures.image(for: $0, isNeeded: true) }
             live = made
             textView.live = made
@@ -907,12 +994,15 @@ struct CanvasNoteEditor: NSViewRepresentable {
         buffer.hidesSigns = context.environment.canvasNoteLiveMarkdown
         buffer.textView.headerHeight = header.space
         buffer.apply(style: CanvasNoteEditStyle(palette: theme.palette, layout: layout))
-        buffer.live?.hidesTitleIcon = header.showsIcon
+        buffer.live?.hidesTitleIcon = header.hidesTitleEmoji
         buffer.textView.showHeader(
             header.space > 0
                 ? AnyView(
-                    CanvasNoteHeader(look: header, layout: layout, actions: headerActions)
-                        .rafuTheme(theme).rafuMotionScope())
+                    CanvasNoteHeader(
+                        look: header, layout: layout, actions: headerActions,
+                        images: buffer.pictures
+                    )
+                    .rafuTheme(theme).rafuMotionScope())
                 : nil)
         buffer.tools.showsFormatBar = context.environment.canvasNoteFormatBar
         // A note being edited is editor-like content: opaque, or clear over

@@ -215,6 +215,74 @@ nonisolated enum CanvasNoteSyntax {
         return result
     }
 
+    /// A link to an agent or a card: `[@Codex](rafu://node/…)`.
+    struct Mention: Equatable, Sendable {
+        /// The whole link.
+        let range: NSRange
+        /// The text between the brackets, without `@`.
+        let label: NSRange
+        let name: String
+        let node: UUID
+
+        /// What is not the name.
+        var signs: [NSRange] {
+            [
+                NSRange(location: range.location, length: label.location - range.location),
+                NSRange(
+                    location: NSMaxRange(label), length: NSMaxRange(range) - NSMaxRange(label)),
+            ]
+        }
+
+        func moved(by offset: Int) -> Mention {
+            Mention(
+                range: NSRange(location: range.location + offset, length: range.length),
+                label: NSRange(location: label.location + offset, length: label.length),
+                name: name, node: node)
+        }
+    }
+
+    static let mentionStart = "](rafu://node/"
+
+    /// The links to agents and cards in a line, also inside bold text. Code
+    /// has none.
+    static func mentions(in line: String) -> [Mention] {
+        guard line.contains(mentionStart) else { return [] }
+        let text = Array(line.utf16)
+        var result: [Mention] = []
+        var index = 0
+        while index < text.count {
+            if text[index] == 96 {
+                var open = 0
+                while index + open < text.count, text[index + open] == 96 { open += 1 }
+                let close = findRun(text, of: 96, length: open, from: index + open, to: text.count)
+                index = (close ?? index) + open
+            } else if text[index] == 91, index == 0 || text[index - 1] != 33,
+                let end = linkEnd(text, from: index, to: text.count),
+                let close = text[index..<end].firstIndex(of: 93)
+            {
+                let target = String(decoding: text[(close + 2)..<(end - 1)], as: UTF16.self)
+                if let node = URL(string: target).flatMap(CanvasNoteMentionTarget.node(of:)) {
+                    let isAt = text[index + 1] == 64 && close > index + 2
+                    let start = index + (isAt ? 2 : 1)
+                    result.append(
+                        Mention(
+                            range: NSRange(location: index, length: end - index),
+                            label: NSRange(location: start, length: close - start),
+                            name: String(decoding: text[start..<close], as: UTF16.self),
+                            node: node))
+                }
+                index = end
+            } else {
+                index += 1
+            }
+        }
+        return result
+    }
+
+    private static func isWord(_ unit: UInt16) -> Bool {
+        Unicode.Scalar(unit).map(CharacterSet.alphanumerics.contains) ?? true
+    }
+
     private static func inlineRuns(_ text: [UInt16], from start: Int, to end: Int) -> [Run] {
         var runs: [Run] = []
         var index = start
@@ -237,8 +305,13 @@ nonisolated enum CanvasNoteSyntax {
                 } else {
                     index += open
                 }
-            } else if unit == 42 {
-                let double = index + 1 < end && text[index + 1] == 42
+            } else if unit == 42 || unit == 95 {
+                if unit == 95, index > start, isWord(text[index - 1]) {
+                    // `snake_case_name` has no emphasis.
+                    while index < end, text[index] == 95 { index += 1 }
+                    continue
+                }
+                let double = index + 1 < end && text[index + 1] == unit
                 let width = double ? 2 : 1
                 let contentStart = index + width
                 guard contentStart < end, text[contentStart] != 32, text[contentStart] != 9
@@ -246,7 +319,9 @@ nonisolated enum CanvasNoteSyntax {
                     index += width
                     continue
                 }
-                if let close = findEmphasisClose(text, width: width, from: contentStart, to: end) {
+                if let close = findEmphasisClose(
+                    text, of: unit, width: width, from: contentStart, to: end)
+                {
                     runs.append(Run(range: NSRange(location: index, length: width), style: .marker))
                     runs.append(
                         Run(
@@ -317,12 +392,12 @@ nonisolated enum CanvasNoteSyntax {
     }
 
     private static func findEmphasisClose(
-        _ text: [UInt16], width: Int, from start: Int, to end: Int
+        _ text: [UInt16], of sign: UInt16, width: Int, from start: Int, to end: Int
     ) -> Int? {
         var index = start
         while index < end {
             if text[index] == 96 {
-                // Skip code spans so `*` inside them does not close emphasis.
+                // Skip code spans so a sign inside them does not close emphasis.
                 var open = 0
                 while index + open < end, text[index + open] == 96 { open += 1 }
                 if let close = findRun(text, of: 96, length: open, from: index + open, to: end) {
@@ -330,10 +405,13 @@ nonisolated enum CanvasNoteSyntax {
                 } else {
                     index += open
                 }
-            } else if text[index] == 42 {
+            } else if text[index] == sign {
                 var run = 0
-                while index + run < end, text[index + run] == 42 { run += 1 }
-                if run == width, index > start, text[index - 1] != 32, text[index - 1] != 9 {
+                while index + run < end, text[index + run] == sign { run += 1 }
+                let isInWord = sign == 95 && index + run < end && isWord(text[index + run])
+                if run == width, index > start, text[index - 1] != 32, text[index - 1] != 9,
+                    !isInWord
+                {
                     return index
                 }
                 index += run

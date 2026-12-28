@@ -9,8 +9,15 @@ import SwiftUI
 /// change and Remove write to `selection`; the picker never closes itself
 /// except through `close` on Escape, so a user can pick a symbol and then a
 /// colour.
+///
+/// The second initializer is for a place that can have no icon: `pick` gets each
+/// choice of the user, and nil for Remove.
 struct AgentProfileIconPicker: View {
     @Binding var selection: AgentProfileIcon
+    /// Nil: write each choice to `selection`.
+    private let pick: ((_ icon: AgentProfileIcon?, _ isRandom: Bool) -> Void)?
+    private let hasIcon: Bool
+    private let canRemove: Bool
     let showsColourRow: Bool
     let showsEmojiTab: Bool
     let catalogue: AgentProfileIconCatalogue
@@ -28,6 +35,9 @@ struct AgentProfileIconPicker: View {
         close: @escaping () -> Void = {}
     ) {
         _selection = selection
+        pick = nil
+        hasIcon = true
+        canRemove = true
         self.showsColourRow = showsColourRow
         self.showsEmojiTab = showsEmojiTab
         self.catalogue = catalogue
@@ -35,10 +45,31 @@ struct AgentProfileIconPicker: View {
         self.close = close
     }
 
+    /// `canRemove` is also true for an icon that this type cannot hold.
+    init(
+        icon: AgentProfileIcon?,
+        canRemove: Bool,
+        recents: AgentProfileIconRecents = .standard,
+        pick: @escaping (_ icon: AgentProfileIcon?, _ isRandom: Bool) -> Void,
+        close: @escaping () -> Void
+    ) {
+        _selection = .constant(icon ?? .fallback)
+        self.pick = pick
+        hasIcon = icon != nil
+        self.canRemove = canRemove
+        showsColourRow = false
+        showsEmojiTab = true
+        catalogue = .bundled
+        self.recents = recents
+        self.close = close
+    }
+
     var body: some View {
         Group {
             if let model {
-                AgentProfileIconPickerContent(model: model, close: close)
+                AgentProfileIconPickerContent(
+                    model: model, close: close, canRemove: canRemove,
+                    remove: pick.map { pick in { pick(nil, false) } })
             } else {
                 Color.clear
             }
@@ -49,11 +80,16 @@ struct AgentProfileIconPicker: View {
         .onAppear {
             guard model == nil else { return }
             model = AgentProfileIconPickerModel(
-                catalogue: catalogue, recents: recents, selection: catalogue.validated(selection),
-                showsColourRow: showsColourRow, showsEmojiTab: showsEmojiTab)
+                catalogue: catalogue, recents: recents,
+                // An icon that is not in the list selects no tile.
+                selection: pick == nil ? catalogue.validated(selection) : selection,
+                showsColourRow: showsColourRow, showsEmojiTab: showsEmojiTab, hasIcon: hasIcon)
+        }
+        .onChange(of: model?.choice) { _, choice in
+            if let choice { pick?(choice.icon, choice.isRandom) }
         }
         .onChange(of: model?.selection) { _, chosen in
-            guard let chosen, chosen != selection else { return }
+            guard pick == nil, let chosen, chosen != selection else { return }
             selection = chosen
         }
     }
@@ -63,6 +99,9 @@ private struct AgentProfileIconPickerContent: View {
     @Environment(\.rafuTheme) private var theme
     let model: AgentProfileIconPickerModel
     let close: () -> Void
+    let canRemove: Bool
+    /// Nil: go back to the default icon.
+    var remove: (() -> Void)?
     @FocusState private var searchFocused: Bool
 
     private let columns = Array(
@@ -73,7 +112,7 @@ private struct AgentProfileIconPickerContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            RafuPopupHeader(symbol: "face.smiling", title: "Choose Icon") {
+            RafuPopupHeader(symbol: "face.smiling", title: remove == nil ? "Choose Icon" : "Icon") {
                 if model.tabs.count > 1 { tabPicker }
             }
             RafuPopupSearchField(
@@ -101,13 +140,20 @@ private struct AgentProfileIconPickerContent: View {
             }
             RafuPopupDivider()
             grid
-            RafuPopupFooter(hints: [("↑↓←→", "Move"), ("↩", "Select"), ("esc", "Close")]) {
+            // A note has less space: the words of three hints do not fit.
+            RafuPopupFooter(
+                hints: remove == nil
+                    ? [("↑↓←→", "Move"), ("↩", "Select"), ("esc", "Close")] : [("↩", "Select")]
+            ) {
                 Button("Random") { model.random() }
                     .buttonStyle(RafuSecondaryButtonStyle(compact: true))
                     .accessibilityHint("Chooses a random icon")
-                Button("Remove") { model.remove() }
-                    .buttonStyle(RafuSecondaryButtonStyle(compact: true))
-                    .accessibilityHint("Goes back to the default icon")
+                if canRemove || model.hasIcon {
+                    Button("Remove") { if let remove { remove() } else { model.remove() } }
+                        .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+                        .accessibilityHint(
+                            remove == nil ? "Goes back to the default icon" : "Removes the icon")
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

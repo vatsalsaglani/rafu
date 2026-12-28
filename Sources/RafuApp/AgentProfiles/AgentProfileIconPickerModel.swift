@@ -102,6 +102,16 @@ final class AgentProfileIconPickerModel {
     private(set) var tint: TerminalSessionColor?
     private(set) var highlighted = 0
     private(set) var selection: AgentProfileIcon
+    /// False: `selection` is only a stand-in, and no tile shows as selected.
+    private(set) var hasIcon: Bool
+    /// The last choice of the user. Its number makes the same icon a new choice.
+    private(set) var choice: Choice?
+
+    struct Choice: Equatable, Sendable {
+        let number: Int
+        let icon: AgentProfileIcon
+        let isRandom: Bool
+    }
     /// Stored, and rebuilt only when the tab or the query changes.
     private(set) var sections: [Section] = []
 
@@ -112,7 +122,8 @@ final class AgentProfileIconPickerModel {
         recents: AgentProfileIconRecents,
         selection: AgentProfileIcon,
         showsColourRow: Bool = false,
-        showsEmojiTab: Bool = true
+        showsEmojiTab: Bool = true,
+        hasIcon: Bool = true
     ) {
         self.catalogue = catalogue
         self.recents = recents
@@ -121,8 +132,9 @@ final class AgentProfileIconPickerModel {
         let tabs: [Tab] = hasEmoji ? [.symbols, .emoji] : [.symbols]
         self.tabs = tabs
         self.selection = selection
+        self.hasIcon = hasIcon
         self.tint = selection.sessionColor
-        self.tab = selection.kind == .emoji && hasEmoji ? .emoji : .symbols
+        self.tab = (selection.kind == .emoji || !hasIcon) && hasEmoji ? .emoji : .symbols
         recentIcons = recents.load(in: catalogue)
         rebuild()
         if let found = flatTiles.first(where: { $0.entry.value == selection.value }),
@@ -149,7 +161,7 @@ final class AgentProfileIconPickerModel {
 
     /// True when `tile` shows the selected icon.
     func isSelected(_ tile: Tile) -> Bool {
-        selection.kind == tab.kind && selection.value == tile.entry.value
+        hasIcon && selection.kind == tab.kind && selection.value == tile.entry.value
     }
 
     // MARK: Input
@@ -194,12 +206,16 @@ final class AgentProfileIconPickerModel {
     /// colour row is on; an emoji never does. The choice goes to recents; the
     /// grid keeps its order until the next tab or query change, so it does not
     /// move under the pointer.
-    func select(_ entry: AgentProfileIconCatalogue.Entry) {
+    func select(_ entry: AgentProfileIconCatalogue.Entry) { select(entry, isRandom: false) }
+
+    private func select(_ entry: AgentProfileIconCatalogue.Entry, isRandom: Bool) {
         let tinted = tab == .symbols && showsColourRow ? tint?.storageValue : nil
         guard let icon = catalogue.icon(for: entry, kind: tab.kind, tint: tinted),
             catalogue.contains(icon)
         else { return }
         selection = icon
+        hasIcon = true
+        choice = Choice(number: (choice?.number ?? 0) + 1, icon: icon, isRandom: isRandom)
         recents.record(icon)
         recentIcons = recents.load(in: catalogue)
     }
@@ -209,7 +225,7 @@ final class AgentProfileIconPickerModel {
         guard let entry = catalogue.entries(tab.kind).randomElement(using: &generator) else {
             return
         }
-        select(entry)
+        select(entry, isRandom: true)
     }
 
     func random() {

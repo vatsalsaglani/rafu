@@ -141,14 +141,22 @@ nonisolated struct CanvasNoteInline: Equatable, Sendable {
     }
 }
 
+extension EnvironmentValues {
+    /// The cards of the board of the note. Nil: not known, so each link is good.
+    @Entry var canvasNoteBoardNodes: Set<UUID>?
+}
+
 // MARK: - Drawing
 
 /// What is drawn behind a run.
 nonisolated struct CanvasNoteMark: TextAttribute {
-    enum Kind: Equatable, Sendable { case code, highlight, node, selection }
+    enum Kind: Equatable, Sendable { case code, highlight, node, missing, selection }
     let kind: Kind
     /// The last character, which has the space on its right.
     var isEnd = false
+    /// The words for the pointer on a link to an agent or a card.
+    var help: String?
+    var link: URL?
 
     /// The space between the text and the edge of its box.
     static func inset(_ kind: Kind) -> CGFloat {
@@ -156,7 +164,7 @@ nonisolated struct CanvasNoteMark: TextAttribute {
         case .code: 4
         case .node: 7
         case .highlight: 1.5
-        case .selection: 0
+        case .selection, .missing: 0
         }
     }
 }
@@ -209,6 +217,7 @@ struct CanvasNoteMarkRenderer: TextRenderer {
                         with: .color(highlight))
                 case .selection:
                     context.fill(Path(box.rect), with: .color(selection))
+                case .missing: break
                 case .node:
                     let rect = box.rect.insetBy(dx: -CanvasNoteMark.inset(.node), dy: -1)
                     let path = Path(roundedRect: rect, cornerRadius: rect.height / 2)
@@ -243,6 +252,8 @@ struct CanvasNoteInlineText: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.canvasNoteSampleSelection) private var sample
     @Environment(\.canvasNoteFormatBar) private var showsFormatBar
+    @Environment(\.canvasNoteBoardNodes) private var boardNodes
+    @Environment(\.openURL) private var openURL
     let inline: CanvasNoteInline
     let look: CanvasNoteTextLook
     let nodeIcons: [UUID: ConductorCLIID]
@@ -256,6 +267,9 @@ struct CanvasNoteInlineText: View {
             .textRenderer(CanvasNoteMarkRenderer(palette: theme.palette, codeLine: codeLine))
             .lineSpacing(extra)
             .padding(.vertical, extra / 2 + 1)
+            .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                if inline.runs.contains(where: { $0.node != nil }) { nodeHelp(layouts) }
+            }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topLeading) {
@@ -321,8 +335,57 @@ struct CanvasNoteInlineText: View {
         .kerning(look.kerning)
     }
 
+    /// SwiftUI gives a link in a text no help of its own.
+    private func nodeHelp(_ layouts: Text.LayoutKey.Value) -> some View {
+        GeometryReader { geometry in
+            ForEach(places(layouts, geometry)) { place in
+                Color.clear
+                    .contentShape(.rect)
+                    .onTapGesture { if let link = place.link { openURL(link) } }
+                    .pointerStyle(place.link == nil ? nil : .link)
+                    .help(place.help)
+                    .frame(width: place.frame.width, height: place.frame.height)
+                    .offset(x: place.frame.minX, y: place.frame.minY)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private struct Place: Identifiable {
+        let id: Int
+        var frame: CGRect
+        let help: String
+        let link: URL?
+    }
+
+    private func places(_ layouts: Text.LayoutKey.Value, _ geometry: GeometryProxy) -> [Place] {
+        var result: [Place] = []
+        for item in layouts {
+            let origin = geometry[item.origin]
+            for line in item.layout {
+                for run in line {
+                    guard let mark = run[CanvasNoteMark.self], let help = mark.help else {
+                        continue
+                    }
+                    let frame = run.typographicBounds.rect.offsetBy(dx: origin.x, dy: origin.y)
+                    if let last = result.last, last.help == help, last.link == mark.link,
+                        abs(frame.minX - last.frame.maxX) < 0.5
+                    {
+                        result[result.count - 1].frame = last.frame.union(frame)
+                    } else {
+                        result.append(
+                            Place(id: result.count, frame: frame, help: help, link: mark.link))
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private func isMissing(_ node: UUID) -> Bool { boardNodes?.contains(node) == false }
+
     private func kind(_ run: CanvasNoteInline.Run) -> CanvasNoteMark.Kind? {
-        if run.node != nil { return .node }
+        if let node = run.node { return isMissing(node) ? .missing : .node }
         if run.text == sample { return .selection }
         return run.isHighlighted ? .highlight : (run.isCode ? .code : nil)
     }
@@ -350,7 +413,20 @@ struct CanvasNoteInlineText: View {
     private func styled(_ run: CanvasNoteInline.Run, space: CGFloat, isEnd: Bool) -> Text {
         var part = AttributedString(run.text)
         if space > 0 { part.kern = space }
+        if let node = run.node, isMissing(node) {
+            if part.characters.first == "@" { part.characters.removeFirst() }
+            part.font = Font(look.font)
+            part.foregroundColor = theme.palette.textMuted
+            return Text(part).customAttribute(
+                CanvasNoteMark(kind: .missing, help: CanvasNoteNode.missingHelp))
+        }
         if let node = run.node {
+            let title = run.text.hasPrefix("@") ? String(run.text.dropFirst()) : run.text
+            func pill(_ isEnd: Bool) -> CanvasNoteMark {
+                CanvasNoteMark(
+                    kind: .node, isEnd: isEnd, help: CanvasNoteNode.card.help(title),
+                    link: run.link)
+            }
             part.link = run.link
             part.foregroundColor = theme.palette.textPrimary
             part.font = Font(
@@ -364,15 +440,15 @@ struct CanvasNoteInlineText: View {
             last.mergeAttributes(name.runs.first?.attributes ?? .init())
             last.kern = space
             if !name.characters.isEmpty { name.characters.removeLast() }
-            let end = Text(last).customAttribute(CanvasNoteMark(kind: .node, isEnd: true))
+            let end = Text(last).customAttribute(pill(true))
             guard let cli, let mark = Self.mark(cli, look.font.pointSize) else {
-                return Text(name).customAttribute(CanvasNoteMark(kind: .node)) + end
+                return Text(name).customAttribute(pill(false)) + end
             }
             return
                 (Text(Image(nsImage: mark)).font(Font(look.font))
                 .baselineOffset(-look.font.pointSize * 0.12)
                 + Text(verbatim: "\u{2009}").font(Font(look.font)).kerning(2) + Text(name))
-                .customAttribute(CanvasNoteMark(kind: .node)) + end
+                .customAttribute(pill(false)) + end
         }
         if run.isCode {
             part.font = Font(look.codeFont)
@@ -395,7 +471,7 @@ struct CanvasNoteInlineText: View {
     private static var marks: [String: NSImage] = [:]
 
     /// The mark of the program at the size of the text beside it.
-    private static func mark(_ cli: ConductorCLIID, _ size: CGFloat) -> NSImage? {
+    static func mark(_ cli: ConductorCLIID, _ size: CGFloat) -> NSImage? {
         let side = (size * 0.79).rounded()
         let key = "\(cli.rawValue)-\(side)"
         if let image = marks[key] { return image }
