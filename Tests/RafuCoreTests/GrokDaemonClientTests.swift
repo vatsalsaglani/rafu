@@ -278,7 +278,7 @@ struct GrokDaemonDeliveryTests {
                 (
                     .init(
                         name: Self.grok.name, executablePath: "/x/agent-host-2.0.22-macos-aarch64"),
-                    [lease(daemon.home)], .unavailable("version")
+                    [lease(daemon.home)], .unavailable("version=2.0.22")
                 ),
                 (.init(name: Self.grok.name, executablePath: nil), [], .unavailable("version")),
                 (Self.grok, [], .unavailable("lease=0")),

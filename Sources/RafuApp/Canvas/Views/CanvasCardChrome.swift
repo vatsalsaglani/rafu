@@ -94,28 +94,34 @@ struct CanvasCardCommands {
     }
 
     /// "Deliver Messages" while Ensemble messages wait for this node's
-    /// Antigravity agent; "Open Terminal" after a Deliver that failed a
+    /// Antigravity or Grok Build agent, also after a Deliver that failed a
     /// check. `nil` when no message waits.
     var deliverMessages: Action? {
         guard let id = terminalControllerID,
             CanvasLiveBridge.shared.antigravityWaitingCount(for: id) > 0
         else { return nil }
-        let nudge = AntigravityMessageNudge.shared
-        if nudge.deliverFails(id) {
-            return Action(id: "deliverMessages", title: "Open Terminal", symbol: "terminal") {
-                board.focus(card.id)
-            }
-        }
         return Action(
             id: "deliverMessages", title: "Deliver Messages", symbol: "tray.and.arrow.down"
         ) {
-            nudge.deliver(id)
+            AntigravityMessageNudge.current.deliver(id)
+        }
+    }
+
+    /// "Open Terminal" beside "Deliver Messages" after a Deliver that typed
+    /// nothing.
+    private var openTerminalAfterRefusal: Action? {
+        guard let id = terminalControllerID, AntigravityMessageNudge.current.deliverFails(id)
+        else { return nil }
+        return Action(id: "openTerminal", title: "Open Terminal", symbol: "terminal") {
+            board.focus(card.id)
         }
     }
 
     /// Extra primary-group items that appear only in the menu.
     var secondary: [Action] {
-        if let deliverMessages { return [deliverMessages] }
+        if let deliverMessages {
+            return [deliverMessages, openTerminalAfterRefusal].compactMap(\.self)
+        }
         switch card.content {
         case .web:
             guard let web = resources?.web(for: card) else { return [] }

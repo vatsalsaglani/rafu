@@ -38,6 +38,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Rafu is now an optimized (Release) build, so the download is smaller. Before, the download held a Debug build.
 - When nothing waits for you, Up next shows Rafu as a 3D ball of yarn. It walks from side to side while agents work. At other times it jumps, rolls over, ducks and shakes a tangle out one time, and then it sleeps until you point at it. It follows your theme colour, and it stays still with Reduce Motion or with the Calm and Off motion options.
 - The mascot on an Ensemble board, on a stopped card, in an empty Ensemble, in the notch, in the Dynamic Island and in the Live Activity is now the ball of yarn too. In the notch it is still when nothing happens. With Increase Contrast you see the earlier drawing, and the Live Activity keeps the Indigo colors in every theme.
+- When Ensemble messages wait for a Grok Build or Antigravity agent, the notch card has a Deliver button too. After a Deliver that typed nothing, the button stays, and the card, Up next and Ensemble Chat show the reason beside it.
+- When Grok Build updates to a version that Rafu did not check for direct delivery, the waiting-message row says so and gives the version. Rafu then types its note at the empty prompt.
 
 ### Fixed
 
@@ -48,6 +50,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Ensemble Chat no longer says that an agent did not run when the agent runs.
 - Text, state and Git colors in Notion Light, GitHub Light, Dracula, Notion Dark and GitHub Dark are easier to read, also on a selected row.
 - A Grok Build agent continues its last conversation after a restart of Rafu. Before, the empty session that Grok Build makes at each start could replace it, so the agent started a new conversation.
+- With the light look of the system, you can see the buttons of a question in the notch.
+- Rafu recognises the empty prompt of Grok Build 2.0.25, so Deliver works there again. It does not type while Grok Build opens an earlier conversation or has a line in its queue.
 
 ## [0.1.38-beta] - 2026-12-20
 

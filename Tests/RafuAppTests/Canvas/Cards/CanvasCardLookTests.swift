@@ -315,12 +315,15 @@ struct CanvasCardLookTests {
     @Test("The waiting messages keep their number and their reason in the tooltip")
     @MainActor
     func messagesTooltip() {
-        let deliver = CanvasWaitingMessagesButton.tooltip(count: 1, agent: "Grok", fails: false)
+        let deliver = CanvasWaitingMessagesButton.tooltip(count: 1, agent: "Grok", problem: nil)
         #expect(deliver.hasPrefix(AntigravityMessageNudge.badgeText(count: 1)))
         #expect(deliver.contains("Rafu types it only when Grok waits at an empty prompt."))
+        let refused = CanvasWaitingMessagesButton.tooltip(
+            count: 2, agent: "Grok", problem: "The terminal did not take the line.")
         #expect(
-            CanvasWaitingMessagesButton.tooltip(count: 2, agent: "Grok", fails: true)
-                .contains("Open the terminal"))
+            refused
+                == "2 messages wait. Not delivered. The terminal did not take the line. Click to try again."
+        )
     }
 }
 

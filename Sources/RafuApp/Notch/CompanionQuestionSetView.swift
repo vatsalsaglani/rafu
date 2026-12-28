@@ -455,7 +455,10 @@ struct CompanionNoticeView: View {
     var body: some View {
         let ink = NotchInk(theme: theme)
         if let text = request.text, !text.isEmpty {
-            let long = ApprovalPeekFit.wrappedLines(text) > Self.collapsedLines
+            // The words of Rafu itself are short and always whole.
+            let long =
+                !CompanionNoticeActions.handles(request)
+                && ApprovalPeekFit.wrappedLines(text) > Self.collapsedLines
             VStack(alignment: .leading, spacing: RafuMetrics.space1) {
                 Text(verbatim: text)
                     .font(.system(size: 11))

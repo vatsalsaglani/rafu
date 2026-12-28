@@ -17,6 +17,21 @@ public nonisolated enum GrokProtocolOutcome: Equatable, Sendable {
         .unavailable("state=\(status)")
     }
 
+    /// The version of `grok` is not in `GrokDaemonSchema.verifiedVersions`.
+    static func unverified(version: String) -> GrokProtocolOutcome {
+        .unavailable(versionPrefix + version)
+    }
+
+    private static let versionPrefix = "version="
+
+    /// The version that Rafu did not check, when that is the reason.
+    public var unverifiedVersion: String? {
+        guard case .unavailable(let reason) = self, reason.hasPrefix(Self.versionPrefix) else {
+            return nil
+        }
+        return String(reason.dropFirst(Self.versionPrefix.count))
+    }
+
     /// Whether this is the "session not idle" result.
     public var isNotIdle: Bool {
         if case .unavailable(let reason) = self { return reason.hasPrefix("state=") }
@@ -51,7 +66,8 @@ public nonisolated struct GrokProcessIdentity: Equatable, Sendable {
 /// 7. a second lease read gives the same id;
 /// 8. `SendAction` QUEUE. Nothing runs between 7 and the first byte of 8.
 ///
-/// Every outcome reason is a fixed word: never the line, a path or an id.
+/// Every outcome reason is a fixed word: never the line, a path or an id. A
+/// version that is not verified adds its digits and dots (`version=2.0.25`).
 public nonisolated struct GrokDaemonDelivery: Sendable {
     /// This user's resolved home folder, or `nil` when it is not readable.
     public var home: String?
@@ -86,9 +102,9 @@ public nonisolated struct GrokDaemonDelivery: Sendable {
             identity.name.hasPrefix(AgentHookGrokInput.processNamePrefix)
         else { return .unavailable("not-grok") }
         guard let path = identity.executablePath,
-            let version = GrokDaemonSchema.version(executablePath: path),
-            verifiedVersions.contains(version)
+            let version = GrokDaemonSchema.version(executablePath: path)
         else { return .unavailable("version") }
+        guard verifiedVersions.contains(version) else { return .unverified(version: version) }
         guard let home else { return .unavailable("fds") }
         // Step 3.
         let lease: String
