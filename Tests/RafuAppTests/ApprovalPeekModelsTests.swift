@@ -575,6 +575,16 @@ func approvalPeekAnnouncement() {
     #expect(
         ApprovalPeekText.announcement(for: notice)
             == "Codex needs you: Network request. Open the terminal to answer.")
+    // The card has the Deliver button for messages that wait.
+    let messages = ApprovalPeekEntry(
+        controllerID: UUID(), title: "t", cli: .grokBuild,
+        request: CanvasAgentRequest(
+            kind: .notice, reason: AntigravityMessageNudge.noticeReason, text: "1 message waits."))
+    #expect(CompanionNoticeActions.handles(messages.request))
+    #expect(!CompanionNoticeActions.handles(notice.request))
+    #expect(
+        ApprovalPeekText.announcement(for: messages)
+            == "Grok Build needs you: Ensemble messages. Answer on the card.")
     // A Codex notice reason already says where to answer: not said twice.
     let codexNotice = ApprovalPeekEntry(
         controllerID: UUID(), title: "t", cli: .codex,

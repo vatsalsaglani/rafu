@@ -78,13 +78,10 @@ struct CompanionRequestView: View {
     private func controls(_ controls: CompanionRequestPresentation.Controls) -> some View {
         switch controls {
         case .terminal:
-            if AntigravityMessageNudge.isMessageNotice(request) {
-                HStack(spacing: RafuMetrics.space2) {
-                    Button(AntigravityMessageNudge.deliverTitle, action: deliverMessages)
-                        .accessibilityLabel(
-                            AntigravityMessageNudge.shared.deliverAccessibilityLabel(for: row.id))
-                    Button("Open terminal", action: openTerminal)
-                }
+            if CompanionNoticeActions.handles(request) {
+                CompanionNoticeActions(
+                    controllerID: row.id, request: request, allowsClick: allowsClick,
+                    openTerminal: openTerminal)
             } else {
                 Button("Open terminal", action: openTerminal)
             }
@@ -103,15 +100,6 @@ struct CompanionRequestView: View {
         case .readOnlyQuestions:
             CompanionQuestionSetView(
                 request: request, readOnly: true, choose: { _ in }, openTerminal: openTerminal)
-        }
-    }
-
-    /// Types the fixed Ensemble message line after its checks; on a
-    /// failed check the row says so and the terminal stays one click away.
-    private func deliverMessages() {
-        guard allowsClick() else { return }
-        if !AntigravityMessageNudge.shared.deliver(row.id) {
-            report("Could not deliver. Open the terminal.")
         }
     }
 

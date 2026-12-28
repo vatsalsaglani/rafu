@@ -35,11 +35,21 @@ import Foundation
 ///      `Enter:send`, the scrollback and the panes show other hints;
 ///    - the bracket tag alone (the welcome screen at 80 columns and wider);
 ///    - `Grok Build` and the version, then the bracket tag (the welcome
-///      screen under 80 columns).
+///      screen under 80 columns);
+///    - the menus of the welcome screen (`demo ▾  main ▾  Local ▾`) and then
+///      that version text (`grok` 2.0.25 at 78 columns).
+/// 5. The last rows above the frame show no work (`workSign`). `grok` 2.0.25
+///    draws the empty input row and the idle hint row also while it loads a
+///    session: only `⠸ Resuming session…` above the frame tells it. The same
+///    for a prompt that waits for the start of the session (`▾ Queued 1`,
+///    then `#1 <text>`); its hint row differs at 78 columns, and a narrow
+///    screen of it was not captured.
 ///
 /// The rule is strict on purpose: an unknown screen reads "not idle", and
 /// Rafu then offers "Open terminal" instead of typing. A narrow terminal
-/// shows a shorter idle hint row (`isNarrowIdleHint`). Screens that were not captured: the tasks pane with a task in
+/// shows a shorter idle hint row (`isNarrowIdleHint`). The rows of `grok`
+/// 2.0.25 come from pty captures at 78 columns (2026-12-28): the welcome
+/// screen, a resume, a start with a prompt, a turn and its end. Screens that were not captured: the tasks pane with a task in
 /// it (Ctrl+g with no task changes nothing on the screen), the prompt queue,
 /// vim keys (only a setting in `~/.grok/config.toml` turns them on), and
 /// other `grok` versions. The frame row's model and mode words are not read:
@@ -90,8 +100,9 @@ public nonisolated enum GrokPromptScreen {
     }
 
     /// Why `classify` gave its verdict, in fixed words only (never screen
-    /// text), for the delivery log: `bar-or-stop`, `no-frame`, `no-bottom`,
-    /// `input-text`, `rows-below=N`, `hint-unknown`, `idle`, `scrollback`.
+    /// text), for the delivery log: `bar`, `stop`, `no-frame`, `no-bottom`,
+    /// `resuming`, `spinner`, `queued`, `input-text`, `rows-below=N`,
+    /// `hint-unknown`, `idle`, `scrollback`.
     public static func shapeReport(_ lines: [String]) -> String {
         let rows = lines.map { $0.trimmingCharacters(in: .whitespaces) }
         if rows.contains(where: { $0.hasSuffix("[stop]") }) { return "stop" }
@@ -101,6 +112,7 @@ public nonisolated enum GrokPromptScreen {
         else { return "no-frame rows=\(rows.count)" }
         let bottom = rows[top + 2]
         guard bottom.hasPrefix("╰─"), bottom.hasSuffix("─╯") else { return "no-bottom" }
+        if let work = workSign(above: top, in: rows) { return work }
         let below = rows[(top + 3)...].filter { !$0.isEmpty }
         switch classify(lines) {
         case .idle: return "idle"
@@ -123,12 +135,14 @@ public nonisolated enum GrokPromptScreen {
         else { return .other }
         let bottom = rows[top + 2]
         guard bottom.hasPrefix("╰─"), bottom.hasSuffix("─╯") else { return .other }
+        guard workSign(above: top, in: rows) == nil else { return .other }
         let below = rows[(top + 3)...].filter { !$0.isEmpty }
         let input = rows[top + 1]
         if isEmptyInputRow(input) {
             guard below.count <= 1 else { return .other }
             guard let hint = below.first else { return .idle }
             return isBracketTag(hint) || isIdleHint(hint) || isVersionRow(hint)
+                || isWelcomeMenuRow(hint)
                 || isNarrowIdleHint(hint, frameTop: rows[top]) ? .idle : .other
         }
         if inputRowText(input) == scrollbackPlaceholder, below.count == 1,
@@ -151,6 +165,27 @@ public nonisolated enum GrokPromptScreen {
     static func hasCardBar(_ rows: [String]) -> Bool {
         let top = rows.lastIndex(where: { $0.hasPrefix("╭") && $0.hasSuffix("╮") }) ?? 0
         return rows[top...].contains(where: { $0.hasPrefix("┃") })
+    }
+
+    /// Rule 5: the sign of work in the last rows above the input frame, as a
+    /// fixed word. A spinner is one Braille character that is not blank, then a
+    /// space; the rows of the welcome logo have no such space.
+    static func workSign(above top: Int, in rows: [String]) -> String? {
+        let above = rows[..<top].reversed().drop(while: \.isEmpty)
+        if above.drop(while: isQueuedPrompt).first?.hasPrefix("▾ Queued ") == true {
+            return "queued"
+        }
+        guard let row = above.first, let mark = row.unicodeScalars.first,
+            ("\u{2801}"..."\u{28FF}").contains(mark), row.dropFirst().first == " "
+        else { return nil }
+        return row.dropFirst(2).hasPrefix("Resuming session") ? "resuming" : "spinner"
+    }
+
+    /// `#1 <text>`, one row of the queue.
+    private static func isQueuedPrompt(_ row: String) -> Bool {
+        guard row.hasPrefix("#"), let space = row.firstIndex(of: " ") else { return false }
+        let number = row[..<space].dropFirst()
+        return !number.isEmpty && number.allSatisfy(\.isNumber)
     }
 
     /// `│ ❯` and then only spaces up to the closing `│`.
@@ -207,6 +242,16 @@ public nonisolated enum GrokPromptScreen {
             words[2].allSatisfy({ $0.isNumber || $0 == "." })
         else { return false }
         return isBracketTag(String(words[3]))
+    }
+
+    /// One to three menus, each with `▾` after it, and then the version row, such
+    /// as `demo ▾  main ▾  Local ▾      Grok Build  2.0.25 [unified]`.
+    static func isWelcomeMenuRow(_ row: String) -> Bool {
+        let words = row.split(separator: " ")
+        let menus = words.dropLast(4)
+        return isVersionRow(words.suffix(4).joined(separator: " ")) && menus.last == "▾"
+            && menus.first != "▾" && (1...3).contains(row.count { $0 == "▾" })
+            && !menus.contains { $0.contains { "│[:".contains($0) } }
     }
 
     /// `text` without a bracket tag at its end (after at least one space).

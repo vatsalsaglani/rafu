@@ -23,6 +23,8 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
         /// Uptime in nanoseconds before which the heartbeat does no work.
         var retryAt: UInt64 = 0
         var lastDiagnostic: String?
+        /// Why the app refused the last register. Nil when the link itself failed.
+        var refusal: String?
     }
 
     /// What a Codex client gets from `receive_messages`. Codex has no inbox: Rafu
@@ -278,7 +280,7 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
                 return callAgentTool(id: id, name: name, arguments: arguments)
             }
             guard let response else {
-                return toolReply(id: id, text: Self.unreachableText, failed: true)
+                return toolReply(id: id, text: noAnswerText, failed: true)
             }
             // The app call above still ran: it is the heartbeat that retries held
             // messages. Codex gets a fixed note, never a message list.
@@ -336,7 +338,7 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
             return toolReply(id: id, text: error.message, failed: true)
         }
         guard let response = perform("tool", call: call) else {
-            return toolReply(id: id, text: Self.unreachableText, failed: true)
+            return toolReply(id: id, text: noAnswerText, failed: true)
         }
         if let error = response.error {
             return toolReply(
@@ -443,13 +445,19 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
                     executable: operation == "register" ? executable : nil,
                     destination: destination, text: text, agentCall: call))
         } catch {
-            state.withLock { $0.registered = false }
+            state.withLock {
+                $0.registered = false
+                $0.refusal = nil
+            }
             noteFailure(transport: error)
             return nil
         }
         if operation == "register" {
             if let error = response.error {
-                state.withLock { $0.registered = false }
+                state.withLock {
+                    $0.registered = false
+                    $0.refusal = CanvasAgentText.singleLine(error, limit: 300)
+                }
                 noteFailure(refused: error)
                 return nil
             }
@@ -475,6 +483,7 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
             state.backoffMilliseconds = Self.initialBackoffMilliseconds
             state.retryAt = 0
             state.lastDiagnostic = nil
+            state.refusal = nil
             return wasDegraded
         }
         if restored { diagnose("Ensemble link restored.") }
@@ -525,6 +534,13 @@ public nonisolated final class CanvasBridgeMCPServer: Sendable {
 
     private static let unreachableText =
         "Rafu is not reachable right now. The Ensemble link is reconnecting. Try again in a few seconds."
+
+    /// The reply when a call has no answer. After a refused register Rafu is
+    /// reachable, so the agent gets the reason that the app gave.
+    private var noAnswerText: String {
+        state.withLock { $0.refusal }.map { "Rafu refused this session: \($0)" }
+            ?? Self.unreachableText
+    }
 
     private func disconnect() { state.withLock { $0.connected = false } }
 

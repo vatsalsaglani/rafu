@@ -43,6 +43,9 @@ final class CanvasAgentResumes {
         var lastWrite: @MainActor (URL) async -> Date? = {
             await CanvasAgentResumes.modificationDate(of: $0)
         }
+        /// The size of the file of a session. Grok Build writes an empty file at
+        /// its start, before the first message.
+        var size: @MainActor (URL) async -> Int64? = { await CanvasAgentResumes.size(of: $0) }
         /// The folder that the program itself recorded for a session.
         var recordedFolder: @MainActor (ChatIndexSession, AgentHistoryLocations) async -> String? =
             {
@@ -84,6 +87,8 @@ final class CanvasAgentResumes {
     /// When the agent of a stopped node last did something. In memory only.
     private var activity: [Key: Date] = [:]
     @ObservationIgnored private var derivations: [Key: Task<ChatResumePointer?, Never>] = [:]
+    /// One check of each saved pointer for each time that its board loads.
+    @ObservationIgnored private var repairs: [Key: Task<Void, Never>] = [:]
     @ObservationIgnored private var store: (any ChatResumeStore)?
     @ObservationIgnored private var index: (any ChatIndexStore)?
     @ObservationIgnored private let parts: Parts
@@ -171,6 +176,11 @@ final class CanvasAgentResumes {
         try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
+    @concurrent
+    private nonisolated static func size(of file: URL) async -> Int64? {
+        ChatFileStamp.read(file)?.size
+    }
+
     /// False when a Start is surely a new conversation.
     func mayResume(board: CanvasID, card: CanvasCardID, program: ChatProgram?) -> Bool {
         guard store != nil, let program else { return false }
@@ -185,6 +195,11 @@ final class CanvasAgentResumes {
     func prepare(board: CanvasID, card: CanvasCardID, program: ChatProgram) async {
         let key = Key(board: board, card: card, program: program)
         await waitForRows(of: board)
+        if pointers[key] != nil {
+            let repair = repairs[key] ?? Task { await self.repair(key) }
+            repairs[key] = repair
+            await repair.value
+        }
         guard needsLook(key) else { return }
         let look = derivations[key] ?? Task { await derive(key) }
         derivations[key] = look
@@ -199,20 +214,68 @@ final class CanvasAgentResumes {
             && !derived.keys.contains(key)
     }
 
+    /// A saved pointer to a conversation with no message (Rafu before this check
+    /// saved one) gives its place to the last conversation that has messages.
+    private func repair(_ key: Key) async {
+        guard let store, let pointer = pointers[key],
+            let file = await parts.file(
+                key.program, pointer.sessionID, locations(key.program, account: pointer.account)),
+            await parts.size(file) == 0, pointers[key] == pointer
+        else { return }
+        let older = await derive(key, without: pointer.sessionID)
+        guard pointers[key] == pointer else { return }
+        pointers[key] = older
+        activity[key] = nil
+        if let older {
+            try? await store.save(older)
+        } else {
+            derived.updateValue(nil, forKey: key)
+            try? await store.removeResumePointer(
+                boardID: pointer.boardID, cardID: pointer.cardID, program: pointer.program)
+        }
+    }
+
     /// Only from recorded data: the folder from the program, and the account
-    /// from the place of the session file. Else nil.
-    private func derive(_ key: Key) async -> ChatResumePointer? {
-        let rows = try? await index?.sessions(
+    /// from the place of the session file. Else nil. A conversation with no
+    /// message, or one that another card of this board has, does not count.
+    private func derive(_ key: Key, without skipped: String? = nil) async -> ChatResumePointer? {
+        let all = try? await index?.sessions(
             boardID: key.board.rawValue, cardID: key.card.rawValue)
+        let rows = (all ?? []).filter { $0.program == key.program }
+        var withMessages: Set<String> = []
+        for row in rows where await parts.size(URL(filePath: row.filePath)) ?? 0 > 0 {
+            withMessages.insert(row.sessionID)
+        }
+        let taken = Set(
+            pointers.filter { $0.key.board == key.board && $0.key.card != key.card }
+                .filter { $0.key.program == key.program }.map { $0.value.sessionID.lowercased() })
         guard
-            let row = (rows ?? []).filter({ $0.program == key.program && $0.supersededBy == nil })
-                .max(by: { $0.lastSeenAt < $1.lastSeenAt }),
+            let row = rows.filter({
+                withMessages.contains($0.sessionID) && $0.sessionID != skipped
+                    && !taken.contains($0.sessionID.lowercased())
+                    && !Self.isReplaced($0, in: rows, withMessages: withMessages)
+            }).max(by: { $0.lastSeenAt < $1.lastSeenAt }),
             let account = account(ofFile: row.filePath, program: key.program),
             let folder = await parts.recordedFolder(row, parts.locations)
         else { return nil }
         return ChatResumePointer(
             boardID: key.board.rawValue, cardID: key.card.rawValue, program: key.program,
             sessionID: row.sessionID, folder: folder, account: account, savedAt: row.lastSeenAt)
+    }
+
+    /// A newer session took the place of this one, and it has messages.
+    private static func isReplaced(
+        _ row: ChatIndexSession, in rows: [ChatIndexSession], withMessages: Set<String>
+    ) -> Bool {
+        var next = row.supersededBy
+        var seen: Set<String> = [row.sessionID]
+        while let id = next, seen.insert(id).inserted {
+            // The newer session has no row, so Rafu does not know if it is empty.
+            guard !withMessages.contains(id), let newer = rows.first(where: { $0.sessionID == id })
+            else { return true }
+            next = newer.supersededBy
+        }
+        return false
     }
 
     /// The plan for a Start. A `.resume` holds a claim until `release`.
@@ -290,6 +353,7 @@ final class CanvasAgentResumes {
         activity = activity.filter { $0.key.board != board }
         derived = derived.filter { $0.key.board != board }
         derivations = derivations.filter { $0.key.board != board }
+        repairs = repairs.filter { $0.key.board != board }
         forgotten = forgotten.filter { $0.board != board }
     }
 
@@ -387,18 +451,24 @@ final class CanvasAgentResumes {
         }
     }
 
-    /// Saves the conversation that a terminal shows. A session with no file has
-    /// no message, so the conversation before it stays the last one.
+    /// Saves the conversation that a terminal shows. A session with no file, or
+    /// with an empty one, has no message, so the conversation before it stays the
+    /// last one. The first message changes the state of the terminal, and then
+    /// Rafu looks again.
     func record(
         _ signal: ChatTerminalSignal, at place: CanvasAgentProfilePlace, account: String
     ) async {
-        guard let store, let program = signal.program, let shell = signal.shellProcessID,
-            let id = await parts.liveSessionID(signal, locations(program, account: account)),
+        guard let store, let program = signal.program, let shell = signal.shellProcessID else {
+            return
+        }
+        let places = locations(program, account: account)
+        guard let id = await parts.liveSessionID(signal, places),
             AgentHistoryResumeCommand.arguments(
                 for: AgentHistorySessionKey(provider: program.historyProvider, sessionID: id))
                 != nil,
             let folder = parts.folder(shell)
         else { return }
+        if let file = await parts.file(program, id, places), await parts.size(file) == 0 { return }
         let pointer = ChatResumePointer(
             boardID: place.board.rawValue, cardID: place.card.rawValue, program: program,
             sessionID: id, folder: folder, account: account, savedAt: parts.now())

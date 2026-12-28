@@ -264,6 +264,78 @@ struct GrokPromptScreenTests {
         #expect(!GrokPromptScreen.showsIdlePrompt(screen(above: "     ok", width: 60)))
     }
 
+    @Test("grok 2.0.25: the welcome screen, a resumed chat and a turn end are the idle prompt")
+    func idle2025() {
+        typealias C = GrokScreenCaptures2025
+        let cases: [(String, [String])] = [
+            ("welcome with a tip", C.welcomeTip78),
+            ("welcome with the Claude Code row", C.welcomeClaudeRow78),
+            ("resumed chat", C.resumed78),
+            ("resumed chat with the clipboard row", C.resumedClipboard78),
+            ("turn end", C.turnEnd78),
+        ]
+        for (name, screen) in cases {
+            #expect(GrokPromptScreen.classify(screen) == .idle, "\(name)")
+            #expect(GrokPromptScreen.shapeReport(screen) == "idle", "\(name)")
+        }
+    }
+
+    @Test("grok 2.0.25: a resume, a start with a prompt and a running turn are not idle")
+    func busy2025() {
+        typealias C = GrokScreenCaptures2025
+        let cases: [(String, [String], String)] = [
+            ("resuming", C.resuming78, "resuming"),
+            ("resuming with an id", C.resumingWithID78, "resuming"),
+            ("a prompt waits for the session", C.starting78, "queued"),
+            ("no answer yet", C.waiting78, "stop"),
+            ("a shell command runs", C.command78, "stop"),
+        ]
+        for (name, screen, report) in cases {
+            #expect(GrokPromptScreen.classify(screen) == .other, "\(name)")
+            #expect(GrokPromptScreen.shapeReport(screen) == report, "\(name)")
+        }
+        // The hint row alone refuses state 1, and so does the queue alone. A
+        // narrow screen can lose hints.
+        var noQueue = C.starting78
+        noQueue.removeAll { $0.contains("▾ Queued") || $0.contains("#1") || $0.contains("⠋") }
+        #expect(GrokPromptScreen.shapeReport(noQueue) == "hint-unknown parts=3")
+        var idleHint = C.starting78
+        idleHint[idleHint.count - 1] = "  Shift+Tab:mode  │  Ctrl+x:shortcuts   [unified]"
+        #expect(GrokPromptScreen.classify(idleHint) == .other)
+        // Another spinner text, and text that only looks like a sign of work.
+        let spinner = C.resuming78.map { $0.replacingOccurrences(of: "Resuming", with: "Loading") }
+        #expect(GrokPromptScreen.shapeReport(spinner) == "spinner")
+        for text in ["     #1 is the best answer.", "     ⠿Braille", "     ◆ Resuming session"] {
+            let answer = C.turnEnd78.map { $0.contains("Worked for") ? text : $0 }
+            #expect(GrokPromptScreen.classify(answer) == .idle, "\(text)")
+        }
+    }
+
+    @Test("The menu row of the welcome screen needs its menus and the version at the end")
+    func welcomeMenuRow() {
+        func isIdle(_ row: String, input: String? = nil) -> Bool {
+            var screen = GrokScreenCaptures2025.welcomeTip78
+            screen[screen.count - 1] = row
+            if let input, let index = screen.lastIndex(where: { $0.contains("│ ❯") }) {
+                screen[index] = screen[index].replacingOccurrences(of: "❯      ", with: input)
+            }
+            return GrokPromptScreen.showsIdlePrompt(screen)
+        }
+        let version = "Grok Build  2.0.25 [unified]"
+        #expect(isIdle("  demo ▾  main ▾  Local ▾      \(version)"))
+        #expect(isIdle("  demo ▾  \(version)"))
+        #expect(isIdle("  my demo ▾  main ▾  \(version)"))
+        #expect(!isIdle("  demo ▾  main ▾  Local ▾      \(version)", input: "❯ hello"))
+        for row in [
+            "  demo  \(version)", "  ▾  \(version)", "  demo ▾  main  \(version)",
+            "  a ▾  b ▾  c ▾  d ▾  \(version)", "  demo ▾  │  main ▾  \(version)",
+            "  Ctrl+c:cancel ▾  \(version)", "  [demo] ▾  \(version)", "  demo ▾  main ▾  Local ▾",
+            "  demo ▾  Grok Build  beta [unified]", "  demo ▾  \(version)  Enter:send",
+        ] {
+            #expect(!isIdle(row), "\(row)")
+        }
+    }
+
     @Test("The idle session recap and the scrollback captures read scrollback focus")
     func scrollbackFocus() {
         typealias C = GrokIdleScreenCaptures

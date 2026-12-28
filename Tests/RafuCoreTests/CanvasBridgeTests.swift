@@ -440,6 +440,32 @@ private func canvasRPC(_ method: String, params: [String: Any] = [:], id: Int? =
     #expect(server.isRegistered)
 }
 
+@Test("A refused session gets the reason of the app, and a lost link the old text")
+func canvasRefusedRegisterGivesTheReason() throws {
+    let capture = CanvasExchangeCapture()
+    let refusal = "Another agent is already connected in this terminal."
+    capture.responses.withLock { $0["register"] = CanvasBridgeResponse(error: refusal) }
+    let server = capture.server()
+    #expect(!server.register())
+    _ = try server.handle(canvasRPC("notifications/initialized", id: nil))
+    func call(_ tool: String) throws -> String {
+        let reply = try #require(
+            server.handle(canvasRPC("tools/call", params: ["name": tool])))
+        return String(decoding: reply, as: UTF8.self)
+    }
+    for tool in ["list_connections", "ensemble_describe"] {
+        let text = try call(tool)
+        #expect(text.contains("Rafu refused this session: \(refusal)"))
+        #expect(text.contains("\"isError\":true") && !text.contains("not reachable"))
+    }
+    capture.fail.withLock { $0 = true }
+    #expect(try call("list_connections").contains("not reachable"))
+    capture.fail.withLock { $0 = false }
+    capture.responses.withLock { $0["register"] = nil }
+    #expect(try call("list_connections").contains("\"isError\":false"))
+    #expect(server.isRegistered)
+}
+
 @Test func canvasHeartbeatBackoffIsBounded() {
     var delay = CanvasBridgeMCPServer.initialBackoffMilliseconds
     var sequence: [Int] = []

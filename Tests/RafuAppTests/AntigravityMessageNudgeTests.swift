@@ -268,7 +268,7 @@ struct AntigravityMessageNudgeTests {
         #expect(world.notice == nil)
     }
 
-    @Test("Deliver works with the switch off; a failed check turns it into Open terminal")
+    @Test("Deliver works with the switch off; a failed check gives the reason")
     func deliver() {
         let world = NudgeWorld()
         world.setting = .init(tellsIdleAgent: false, mode: .off)
@@ -476,7 +476,7 @@ struct AntigravityMessageNudgeTests {
         #expect(world.spaces == 2)
     }
 
-    @Test("Deliver on the recap: true, then the line or Open terminal")
+    @Test("Deliver on the recap: true, then the line or the reason")
     func deliverOnRecap() {
         let world = grokWorld()
         world.setting = .init(tellsIdleAgent: false, mode: .ask)
@@ -679,6 +679,50 @@ struct GrokProtocolNudgeTests {
         #expect(busy.hasWait(AntigravityMessageNudge.retryDelays[0]))
     }
 
+    @Test("An unchecked grok version: the notice names it until the batch ends")
+    func uncheckedVersion() async {
+        let sentence =
+            "1 message waits. Grok Build updated to version 2.0.25. Rafu did not check direct delivery for this version, so it types the note at the empty prompt."
+        let world = grokWorld(.unavailable("version=2.0.25"))
+        world.screen = GrokIdleScreen.typed
+        world.nudge.waitingChanged(world.id)
+        await world.finishProtocol()
+        #expect(world.typed.isEmpty)
+        #expect(world.notice?.text == sentence)
+        // The prompt is empty again: the line goes, and the notice with it.
+        world.screen = GrokIdleScreen.rows
+        world.run(delay: AntigravityMessageNudge.retryDelays[0])
+        await world.finishProtocol()
+        #expect(world.typed == [line])
+        #expect(world.notice == nil)
+        world.waiting = 0
+        world.nudge.waitingChanged(world.id)
+        world.protocolOutcome = .notIdle(GrokDaemonSchema.SessionStatus.awaitingInput)
+        world.waiting = 1
+        world.nudge.waitingChanged(world.id)
+        await world.finishProtocol()
+        #expect(world.notice?.text == "1 message waits.")
+
+        // A Deliver that types nothing brings the open notice up to date.
+        let manual = grokWorld(.unavailable("version=2.0.25"))
+        manual.setting = .init(tellsIdleAgent: false, mode: .ask)
+        manual.screen = GrokIdleScreen.typed
+        manual.nudge.waitingChanged(manual.id)
+        #expect(manual.notice?.text == "1 message waits.")
+        #expect(manual.nudge.deliver(manual.id))
+        await manual.finishProtocol()
+        #expect(manual.typed.isEmpty)
+        #expect(manual.notice?.text == sentence)
+        #expect(
+            manual.nudge.deliverProblemText(for: manual.id)?.contains("did not recognise") == true)
+        // With no version in the reason the notice has no version sentence.
+        let unknown = grokWorld(.unavailable("version"))
+        unknown.screen = GrokIdleScreen.typed
+        unknown.nudge.waitingChanged(unknown.id)
+        await unknown.finishProtocol()
+        #expect(unknown.notice?.text == "1 message waits.")
+    }
+
     @Test("state: nothing typed, the notice, and a second look later")
     func notIdle() async {
         let world = grokWorld(.notIdle(GrokDaemonSchema.SessionStatus.awaitingInput))
@@ -760,7 +804,7 @@ struct GrokProtocolNudgeTests {
         #expect(world.nudge.protocolRunTask(world.id) == nil)
     }
 
-    @Test("Deliver: sent by protocol; unavailable types; state turns into Open terminal")
+    @Test("Deliver: sent by protocol; unavailable types; state gives the reason")
     func deliver() async {
         let world = grokWorld(.sent)
         world.setting = .init(tellsIdleAgent: false, mode: .ask)

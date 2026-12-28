@@ -37,7 +37,8 @@ import RafuCore
 ///   and widths from 40 to 100 columns.
 /// - **Deliver** (always offered, also with the switch off): the person's
 ///   click runs checks 2 to 5 (with no 5 s wait) and types the same line.
-///   When a check fails, the action turns into "Open terminal".
+///   When a check fails, the action stays and gives the reason, with "Open
+///   terminal" beside it.
 ///
 /// Three additions make delivery reliable without loosening a check:
 ///
@@ -78,6 +79,12 @@ import RafuCore
 @MainActor
 final class AntigravityMessageNudge {
     static let shared = AntigravityMessageNudge()
+
+    /// Tests set this for one task tree instead of the shared instance.
+    @TaskLocal static var override: AntigravityMessageNudge?
+
+    /// The instance that a view reads.
+    static var current: AntigravityMessageNudge { override ?? shared }
 
     /// The agents that receive Ensemble messages by a typed line.
     static let agents: Set<ConductorCLIID> = [.antigravity, .grokBuild]
@@ -181,7 +188,7 @@ final class AntigravityMessageNudge {
     /// Seconds after a typed line before Rafu checks that a turn started.
     static let confirmWait: TimeInterval = 10
 
-    static let noticeReason = "Ensemble messages"
+    nonisolated static let noticeReason = "Ensemble messages"
     static let deliverTitle = "Deliver"
     static let openTerminalTitle = "Open terminal"
 
@@ -206,8 +213,7 @@ final class AntigravityMessageNudge {
         (lookup(id)?.agent ?? .antigravity).displayName
     }
 
-    /// Why the last Deliver of a terminal failed: its action reads "Open
-    /// terminal" until the state changes.
+    /// Why the last Deliver of a terminal failed, until the state changes.
     private(set) var deliverProblems: [UUID: DeliverProblem] = [:]
 
     @ObservationIgnored private let requests: AgentRequestStore
@@ -247,6 +253,11 @@ final class AntigravityMessageNudge {
     /// The protocol route was not available: the next look uses the typed
     /// line with its screen check.
     @ObservationIgnored private var protocolFallback: Set<UUID> = []
+    /// The `grok` version of a terminal that direct delivery refused in this
+    /// batch, because Rafu did not check that version. The notice says it.
+    @ObservationIgnored private var uncheckedVersions: [UUID: String] = [:]
+    /// The versions that this run of Rafu wrote in the log.
+    @ObservationIgnored private var loggedVersions: Set<String> = []
 
     init(
         requests: AgentRequestStore = .shared,
@@ -325,6 +336,7 @@ final class AntigravityMessageNudge {
         protocolRuns.removeValue(forKey: id)?.task.cancel()
         protocolBatch.remove(id)
         protocolFallback.remove(id)
+        uncheckedVersions[id] = nil
     }
 
     /// The Ensemble switch or Agent control changed: look at each terminal
@@ -333,7 +345,8 @@ final class AntigravityMessageNudge {
         for id in ids { evaluate(id) }
     }
 
-    /// Whether the Deliver action of a terminal reads "Open terminal".
+    /// Whether the last Deliver of a terminal typed nothing. Deliver stays, with
+    /// the reason, and "Open terminal" comes beside it.
     func deliverFails(_ id: UUID) -> Bool { deliverProblems[id] != nil }
 
     /// Why the last Deliver of a terminal typed nothing. A Deliver to Grok Build
@@ -542,7 +555,7 @@ final class AntigravityMessageNudge {
     // MARK: Deliver
 
     /// The person's Deliver: checks 2 to 5, then types the line. `false`
-    /// (and the action reads "Open terminal") when a check fails.
+    /// (and `deliverProblemText` gives the reason) when a check fails.
     /// On Grok Build's scrollback focus screen it sends one Space, returns
     /// `true`, and types the line after `spaceRecheck` seconds only when the
     /// screen then shows the idle prompt.
@@ -576,13 +589,13 @@ final class AntigravityMessageNudge {
             waits[id] = schedule(Self.spaceRecheck) { [weak self] in self?.finishDeliver(id) }
             return true
         case .refused(let problem):
-            deliverProblems[id] = problem
+            refuseDeliver(id, problem)
             return false
         }
     }
 
     /// The second half of a Deliver after the Space: all checks again on a
-    /// fresh read, then the line or "Open terminal".
+    /// fresh read, then the line or the reason.
     private func finishDeliver(_ id: UUID) {
         guard manualPending.remove(id) != nil else { return }
         waits[id] = nil
@@ -592,9 +605,16 @@ final class AntigravityMessageNudge {
         }
         switch typeChecked(id, terminal: terminal) {
         case .typed: delivered(id)
-        case .spaceSent: deliverProblems[id] = .screen
-        case .refused(let problem): deliverProblems[id] = problem
+        case .spaceSent: refuseDeliver(id, .screen)
+        case .refused(let problem): refuseDeliver(id, problem)
         }
+    }
+
+    /// Keeps the reason, and brings an open notice up to date.
+    private func refuseDeliver(_ id: UUID, _ problem: DeliverProblem) {
+        deliverProblems[id] = problem
+        let count = waiting(id)
+        if notices[id] != nil, count > 0 { openNotice(id, count: count) }
     }
 
     private func delivered(_ id: UUID) {
@@ -668,6 +688,7 @@ final class AntigravityMessageNudge {
             }
         case .unavailable(let reason):
             Self.protocolNote(id, "fallback", reason)
+            if let version = outcome.unverifiedVersion { noteVersion(version, for: id) }
             if manual {
                 guard let terminal = lookup(id) else {
                     deliverProblems[id] = .notIdle
@@ -689,14 +710,33 @@ final class AntigravityMessageNudge {
         )
     }
 
+    /// Grok Build updated itself to a version that Rafu did not check, so Rafu
+    /// sends nothing through its local interface.
+    private func noteVersion(_ version: String, for id: UUID) {
+        uncheckedVersions[id] = version
+        guard loggedVersions.insert(version).inserted else { return }
+        Self.log.notice(
+            "Grok Build \(version, privacy: .public) is not a checked version: direct delivery is off, Rafu types the line"
+        )
+    }
+
     // MARK: Up next
 
-    static func isMessageNotice(_ request: CanvasAgentRequest) -> Bool {
+    /// The words of the notice: the number of messages, and the version of Grok
+    /// Build when it turns direct delivery off.
+    static func noticeText(count: Int, uncheckedVersion: String?) -> String {
+        let waits = badgeText(count: count) + "."
+        guard let uncheckedVersion else { return waits }
+        return waits
+            + " Grok Build updated to version \(uncheckedVersion). Rafu did not check direct delivery for this version, so it types the note at the empty prompt."
+    }
+
+    nonisolated static func isMessageNotice(_ request: CanvasAgentRequest) -> Bool {
         request.kind == .notice && request.reason == noticeReason
     }
 
     private func openNotice(_ id: UUID, count: Int) {
-        let text = Self.badgeText(count: count) + "."
+        let text = Self.noticeText(count: count, uncheckedVersion: uncheckedVersions[id])
         if let key = notices[id],
             let open = requests.requests(for: id).first(where: { $0.key == key })
         {
