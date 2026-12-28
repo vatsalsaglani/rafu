@@ -473,3 +473,191 @@ struct CanvasAgentResumeTests {
         }
     }
 }
+
+/// The files are in a temporary folder, laid out like the folder of Grok Build.
+@Suite("Grok Build writes an empty session at its start")
+@MainActor
+struct CanvasEmptySessionResumeTests {
+    private actor IndexStore: ChatIndexStore {
+        private var rows: [ChatIndexSession] = []
+
+        func sessions(boardID: UUID, cardID: UUID) -> [ChatIndexSession] {
+            rows.filter { $0.boardID == boardID && $0.cardID == cardID }
+        }
+        func save(_ session: ChatIndexSession) { rows.append(session) }
+        func readMark(boardID: UUID, cardID: UUID) -> ChatIndexReadMark? { nil }
+        func save(_ mark: ChatIndexReadMark) {}
+        func removeBoard(_ boardID: UUID) {}
+    }
+
+    @MainActor private final class Live { var id: String? }
+
+    private static let old = "bbbbbbbb-1111-4111-8111-111111111111"
+    private static let new = "bbbbbbbb-2222-4222-8222-222222222222"
+
+    private let fixture: CanvasAgentProfileBoard
+    private let store = MemoryResumeStore()
+    private let index = IndexStore()
+    private let live = Live()
+    private let grok: URL
+    private let resumes: CanvasAgentResumes
+
+    init() async throws {
+        fixture = try await CanvasAgentProfileBoard()
+        let root = try #require(fixture.session.rootURL)
+        grok = root.appending(path: "grok-home")
+        var parts = CanvasAgentResumes.Parts()
+        parts.liveSessionID = { [live] _, _ in live.id }
+        parts.terminals = { [] }
+        parts.folder = { _ in "/work" }
+        parts.locations = AgentHistoryLocations(
+            claudeProjectsDirectory: root, codexHomeDirectory: root, grokDirectory: grok)
+        resumes = CanvasAgentResumes(store: store, index: index, parts: parts)
+    }
+
+    private var board: CanvasID { fixture.board.id }
+    private var card: CanvasCardID { fixture.lead.id }
+
+    @discardableResult
+    private func transcript(_ id: String, _ text: String) throws -> URL {
+        let folder = grok.appending(path: "projects/work/agent-transcripts/\(id)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "\(id).jsonl")
+        try Data(text.utf8).write(to: file)
+        return file
+    }
+
+    private func meta(_ id: String) throws {
+        let folder = grok.appending(path: "sessions/\(id)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let text =
+            #"{"schemaVersion":1,"sessionId":"\#(id)","updatedAtMs":5,"workspacePaths":["/work"]}"#
+        try Data(text.utf8).write(to: folder.appending(path: "meta.json"))
+    }
+
+    private func row(_ id: String, _ file: URL, seen: TimeInterval, supersededBy: String? = nil)
+        async
+    {
+        await index.save(
+            ChatIndexSession(
+                boardID: board.rawValue, cardID: card.rawValue, program: .grokBuild,
+                sessionID: id, filePath: file.path(percentEncoded: false), readOffset: 0,
+                fileSize: 0, modifiedAt: Date(timeIntervalSince1970: seen),
+                firstSeenAt: Date(timeIntervalSince1970: seen),
+                lastSeenAt: Date(timeIntervalSince1970: seen), supersededBy: supersededBy))
+    }
+
+    private func pointer(_ id: String, card: CanvasCardID? = nil) -> ChatResumePointer {
+        ChatResumePointer(
+            boardID: board.rawValue, cardID: (card ?? self.card).rawValue, program: .grokBuild,
+            sessionID: id, folder: "/work", account: ChatResumePointer.defaultAccount,
+            savedAt: Date(timeIntervalSince1970: 9_000))
+    }
+
+    private func prepared() async -> ChatResumePointer? {
+        await resumes.prepare(board: board, card: card, program: .grokBuild)
+        return resumes.pointer(board: board, card: card, program: .grokBuild)
+    }
+
+    private func record(_ id: String) async {
+        live.id = id
+        var signal = ChatTerminalSignal(controllerID: UUID())
+        signal.shellProcessID = 42
+        signal.program = .grokBuild
+        await resumes.record(
+            signal, at: fixture.place, account: ChatResumePointer.defaultAccount)
+    }
+
+    @Test("An empty session does not replace the pointer, and its first message does")
+    func emptyIsNotRecorded() async throws {
+        try transcript(Self.old, "one")
+        try transcript(Self.new, "")
+        await record(Self.old)
+        await record(Self.new)
+        #expect(await store.rows.map(\.sessionID) == [Self.old])
+        try transcript(Self.new, "one")
+        await record(Self.new)
+        #expect(await store.rows.map(\.sessionID) == [Self.new])
+        // The user types /resume in Grok Build and takes the older chat.
+        await record(Self.old)
+        #expect(await store.rows.map(\.sessionID) == [Self.old])
+        #expect(
+            resumes.pointer(board: board, card: card, program: .grokBuild)?.sessionID == Self.old)
+    }
+
+    @Test("A saved pointer to an empty session goes back to the older chat")
+    func emptyPointerIsRepaired() async throws {
+        try meta(Self.old)
+        await row(Self.old, try transcript(Self.old, "one"), seen: 1, supersededBy: Self.new)
+        await row(Self.new, try transcript(Self.new, ""), seen: 2)
+        await store.save(pointer(Self.new))
+        #expect(await prepared()?.sessionID == Self.old)
+        #expect(await store.rows.map(\.sessionID) == [Self.old])
+        #expect(await store.rows.first?.folder == "/work")
+        let plan = await resumes.plan(
+            at: fixture.place, program: .grokBuild, folderIsUsable: { _ in true },
+            startFolder: { _ in "/work" })
+        guard case .resume(_, let line) = plan else {
+            Issue.record("The older chat does not resume: \(plan)")
+            return
+        }
+        #expect(line == "grok --resume \(Self.old)")
+    }
+
+    @Test("A saved pointer to an empty session with no older chat starts new")
+    func emptyPointerIsRemoved() async throws {
+        await row(Self.new, try transcript(Self.new, ""), seen: 2)
+        await store.save(pointer(Self.new))
+        let plan = await resumes.plan(
+            at: fixture.place, program: .grokBuild, folderIsUsable: { _ in true },
+            startFolder: { _ in "/work" })
+        #expect(plan == .newConversation)
+        #expect(await store.rows.isEmpty)
+        #expect(!resumes.mayResume(board: board, card: card, program: .grokBuild))
+    }
+
+    @Test("A saved pointer whose file is gone stays, so the start says so")
+    func missingFileStays() async throws {
+        await store.save(pointer(Self.old))
+        #expect(await prepared()?.sessionID == Self.old)
+        #expect(await store.rows.count == 1)
+    }
+
+    @Test("A card with no pointer gets its newest chat that has messages")
+    func derives() async throws {
+        try meta(Self.old)
+        await row(Self.old, try transcript(Self.old, "one"), seen: 1)
+        await row(Self.new, try transcript(Self.new, ""), seen: 2)
+        #expect(await prepared()?.sessionID == Self.old)
+    }
+
+    @Test("A chat that another card has is not taken")
+    func takenByAnotherCard() async throws {
+        try meta(Self.old)
+        await row(Self.old, try transcript(Self.old, "one"), seen: 1)
+        await store.save(pointer(Self.old, card: CanvasCardID()))
+        #expect(await prepared() == nil)
+    }
+
+    @Test("A chat that a newer one with messages replaced does not come back")
+    func replacedChat() async throws {
+        for id in [Self.old, Self.new] { try meta(id) }
+        let empty = "bbbbbbbb-3333-4333-8333-333333333333"
+        await row(Self.old, try transcript(Self.old, "one"), seen: 9, supersededBy: empty)
+        await row(empty, try transcript(empty, ""), seen: 2, supersededBy: Self.new)
+        await row(Self.new, try transcript(Self.new, "one"), seen: 3)
+        #expect(await prepared()?.sessionID == Self.new)
+    }
+
+    @Test("A forgotten card stays forgotten")
+    func forgotten() async throws {
+        try meta(Self.old)
+        await row(Self.old, try transcript(Self.old, "one"), seen: 1)
+        await store.save(
+            .forgotten(
+                boardID: board.rawValue, cardID: card.rawValue, program: .grokBuild,
+                savedAt: Date()))
+        #expect(await prepared() == nil)
+        #expect(await store.rows.first?.isForgotten == true)
+    }
+}

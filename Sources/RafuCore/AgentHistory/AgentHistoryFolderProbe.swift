@@ -6,8 +6,8 @@ public enum AgentHistoryFolderProbe {
     /// The newest Antigravity conversations that it looks through.
     static let antigravityRowLimit = 2_000
 
-    /// Nil when the program did not record one folder, when the file is another
-    /// session, and for Grok Build: its folder needs its own index.
+    /// Nil when the program did not record one folder, and when the file is
+    /// another session.
     @concurrent
     public static func folder(
         _ program: ChatProgram, sessionID: String, fileURL: URL, locations: AgentHistoryLocations
@@ -30,7 +30,9 @@ public enum AgentHistoryFolderProbe {
                 AntigravityHistoryParser.onlyProjectPath(workspaceURIs: $0.workspaceURIs)
             }
         case .grokBuild:
-            return nil
+            return locations.grokSessionsDirectory.flatMap {
+                GrokHistoryIndex.meta(sessionID: sessionID, sessionsDirectory: $0)?.projectPath
+            }
         }
         guard let summary, summary.key.sessionID.lowercased() == sessionID.lowercased(),
             let path = summary.projectPath, path.hasPrefix("/")

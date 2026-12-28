@@ -253,6 +253,30 @@ struct GrokHistoryIndexTests {
         #expect(result.entries.map(\.sessionID) == [GrokFixtures.topID])
     }
 
+    @Test("The folder probe gives the folder that the meta of the session names")
+    func folderProbe() async throws {
+        let home = try GrokFixtures.standardHome()
+        defer { home.remove() }
+        func folder(_ id: String, grok: URL? = home.directory) async -> String? {
+            await AgentHistoryFolderProbe.folder(
+                .grokBuild, sessionID: id, fileURL: home.transcript(GrokFixtures.topID),
+                locations: locations(grok: grok))
+        }
+        #expect(await folder(GrokFixtures.topID) == "/work/alpha")
+        #expect(await folder(GrokFixtures.secondID) == "/work/beta")
+        // No turn, so its meta has no `updatedAtMs`.
+        #expect(await folder(GrokFixtures.noTurnID) == nil)
+        #expect(await folder("../\(GrokFixtures.topID)") == nil)
+        #expect(await folder("bbbbbbbb-9999-4999-8999-999999999999") == nil)
+        #expect(await folder(GrokFixtures.topID, grok: nil) == nil)
+        // A link is not a session folder.
+        let link = "bbbbbbbb-6666-4666-8666-666666666666"
+        try FileManager.default.createSymbolicLink(
+            at: home.sessions.appendingPathComponent(link),
+            withDestinationURL: home.meta(GrokFixtures.topID).deletingLastPathComponent())
+        #expect(await folder(link) == nil)
+    }
+
     @Test("A symbolic link session folder, meta.json or transcript is not followed")
     func symbolicLinks() throws {
         let home = try GrokFixtures.makeHome()
