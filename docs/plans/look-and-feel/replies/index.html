@@ -346,6 +346,63 @@ body.folded .foldb{display:grid} body.folded .comp{display:none}
 .card.addr .surf{box-shadow:0 0 0 1px color-mix(in srgb,var(--ag) 30%,transparent),0 0 26px -2px color-mix(in srgb,var(--ag) 50%,transparent),0 6px 14px rgba(0,0,0,calc(var(--shadow)*.6))}
 .card.addr.arrive .fxb{animation:sweep .8s var(--ease) 1}
 .mascot.on{display:block}
+
+/* ================= D: Flow (sheet and slips are one object, real glass) ================= */
+:root{--flow:cubic-bezier(.3,.1,.2,1)}
+body[data-look=dark]{--g2:#D6DBE6}
+body[data-look=light]{--g2:#33384A}
+body.ic{--g2:var(--text)}
+.stack.dmode{gap:0;bottom:calc(var(--fh,70px) + 14px)}
+.fl{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr;transition:grid-template-rows .52s var(--flow)}
+.fl.new,.fl.gone{grid-template-rows:0fr}
+.fli{min-height:0;min-width:0;display:flex;flex-direction:column}
+.fli>.grp{margin-bottom:6px;flex:none;transition:opacity .32s ease-out,transform .52s var(--flow),border-radius .52s var(--flow)}
+.fl.new>.fli>.grp{opacity:0;transform:translateY(10px)}
+.fl.gone>.fli>.grp{opacity:0;transform:scale(.985);pointer-events:none}
+.flo.glassy{border-radius:16px;
+  background:linear-gradient(180deg,color-mix(in srgb,#fff 12%,transparent),color-mix(in srgb,#fff 3%,transparent) 38%,transparent 70%),linear-gradient(color-mix(in srgb,var(--ag) 9%,transparent),color-mix(in srgb,var(--ag) 9%,transparent)),color-mix(in srgb,var(--elev) var(--dt,24%),transparent);
+  -webkit-backdrop-filter:blur(6px) saturate(1.9) brightness(.62);backdrop-filter:blur(6px) saturate(1.9) brightness(.62);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 46%,transparent),inset 0 0 0 1px color-mix(in srgb,#fff 11%,transparent),inset 0 0 14px color-mix(in srgb,#fff 5%,transparent),0 0 0 .5px rgba(0,0,0,.5),0 24px 46px -18px rgba(0,0,0,.6),0 5px 12px -5px rgba(0,0,0,.35)}
+body[data-look=light] .flo.glassy{
+  background:linear-gradient(180deg,color-mix(in srgb,#fff 46%,transparent),color-mix(in srgb,#fff 18%,transparent) 38%,color-mix(in srgb,#fff 8%,transparent)),linear-gradient(color-mix(in srgb,var(--ag) 7%,transparent),color-mix(in srgb,var(--ag) 7%,transparent)),color-mix(in srgb,var(--elev) var(--dt,22%),transparent);
+  -webkit-backdrop-filter:blur(6px) saturate(1.7) brightness(1.05);backdrop-filter:blur(6px) saturate(1.7) brightness(1.05);
+  box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px color-mix(in srgb,#fff 55%,transparent),0 0 0 .5px rgba(60,50,30,.28),0 22px 44px -18px rgba(60,45,20,.34),0 4px 10px -5px rgba(60,45,20,.2)}
+.flo.thin{border-radius:12px}
+.flo.glassy::before{opacity:.6}
+.flo.ask::before,.flo.err::before{opacity:1}
+.flo::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;background:linear-gradient(105deg,transparent 32%,color-mix(in srgb,#fff 20%,transparent) 50%,transparent 68%);background-size:260% 100%;background-position:130% 0}
+.flo.sw::after{animation:lightpass .9s var(--flow) 1}
+@keyframes lightpass{0%{opacity:0;background-position:130% 0}25%{opacity:1}100%{opacity:0;background-position:-70% 0}}
+body[data-surface=solid] .flo.glassy,body.rt .flo.glassy,body.ic .flo.glassy{background:var(--elev);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 10px 28px rgba(0,0,0,calc(var(--shadow)*1.25))}
+body[data-surface=solid] .flo::after,body.rt .flo::after,body.ic .flo::after,body.rm .flo::after{display:none}
+body.moving .flo.glassy{background:color-mix(in srgb,var(--elev) 95%,transparent);-webkit-backdrop-filter:none;backdrop-filter:none}
+.flo .gh{cursor:pointer}
+.flo.fixed .gh{cursor:default}
+.flo .one,.flo .tm{color:var(--g2)}
+.flo .one{display:block;transition:opacity .2s ease-out}
+.flo:not(.thin) .one{opacity:0}
+.flo.fixed .one,.flo.err .one{opacity:1}
+.flo.err .one{display:none} .flo.err .gh .sp{display:block}
+.flo .gh .sp{display:none}
+.flo .acts,.flo.thin .acts{display:flex;max-width:calc(150px*var(--k));overflow:hidden;transition:max-width .52s var(--flow),opacity .2s ease-out .09s}
+.flo.thin:not(.fixed) .acts{max-width:0;opacity:0;transition:max-width .52s var(--flow),opacity .1s ease-out}
+.flo .bdw{transition:grid-template-rows .52s var(--flow)}
+.flo .bdi{transition:opacity .2s ease-out .06s}
+.flo.thin .bdi{opacity:0;transition:opacity .12s ease-out}
+.flo:hover.thin{filter:brightness(1.06)}
+.flo .rp pre{background:color-mix(in srgb,var(--app) 55%,transparent)}
+.flo .qa .btn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+body.rm .fl,body.rm .fli>.grp,body.rm .flo *{transition:opacity .15s linear!important}
+body.rm .fl.new>.fli>.grp,body.rm .fl.gone>.fli>.grp{transform:none}
+body.noanim *,body.noanim *::after,body.noanim *::before{transition:none!important;animation:none!important}
+body.bare .flo .gh>*,body.bare .flo .scr>*{visibility:hidden}
+body:not([data-opt=D]) .notes .forD{display:none}
+.notes table{border-collapse:collapse;width:100%;margin:0 0 8px;font-size:11px}
+.notes td,.notes th{border-bottom:1px solid var(--border);padding:3px 4px 3px 0;text-align:left;vertical-align:top;color:var(--text2)}
+.notes th{color:var(--muted);font-weight:600}
+.notes code{font:10.5px var(--mono);color:var(--text)}
+.flo .sep,.flo .askrow .lb,.flo .via,.flo .rp th,.flo .prow .pp{color:var(--g2)}
+.flo .sep::before,.flo .sep::after{background:color-mix(in srgb,var(--g2) 35%,transparent)}
 </style></head><body data-theme="indigo" data-look="dark" data-card="b" data-opt="A" data-surface="glass">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="mk-claude" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"/></symbol>
@@ -398,7 +455,7 @@ body.folded .foldb{display:grid} body.folded .comp{display:none}
 </defs></svg>
 <div class="pbar" id="pbar">
   <span class="tag">Prototype controls</span>
-  <div class="pg"><span>Option</span><div class="seg" data-opt="opt"><button data-v="A">A Sheet</button><button data-v="B">B On the card</button><button data-v="C">C Slips</button></div></div>
+  <div class="pg"><span>Option</span><div class="seg" data-opt="opt"><button data-v="D">D Flow</button><button data-v="A">A Sheet</button><button data-v="B">B On the card</button><button data-v="C">C Slips</button></div></div>
   <div class="pg"><span>Scenario</span><div class="seg" data-opt="sc" id="scseg"></div><span class="scl" id="scl"></span><button class="pbtn" id="replay">Play again</button></div>
   <div class="pg"><span>Theme</span><select id="themesel"><option value="indigo">Indigo</option><option value="khadi">Khadi</option><option value="moss">Moss</option><option value="slate">Slate</option><option value="chalk">Chalk</option></select></div>
   <div class="pg"><span>Surface</span><div class="seg" data-opt="surface"><button data-v="glass">Glass</button><button data-v="solid">Solid</button></div></div>
@@ -439,6 +496,29 @@ body.folded .foldb{display:grid} body.folded .comp{display:none}
   </div>
   <aside class="notes" id="notes">
     <h5>Rules of this option</h5>
+    <div class="forD">
+      <p><b>D Flow.</b> A mix of the sheet and the slips. Each agent has one glass object above the field. It is a thin slip, or it is the sheet; it changes its shape and is never replaced.</p>
+      <ul><li>One reply, and you do not type: it comes as the sheet.</li>
+      <li>More agents, or you type: each new reply joins as a slip at the top of the stack. The text that you read does not move and does not change its size.</li>
+      <li>A click on a slip opens it into the sheet. The sheet that was open flows back into its slip. A click on the top row of the sheet closes it. Only one is open.</li>
+      <li>A new reply of the agent that is open is added below, out of view; the count goes up and the sheet keeps its height.</li>
+      <li>A question is always a slip with Deny and Allow in view, next to the sheet that you read (or next to the field). It is never in a stack and never closed. There is no key for Allow while you type: click, or go to the button with <kbd>⇧Tab</kbd> and press <kbd>Return</kbd>.</li>
+      <li>Slips do not open on hover. Why: a pointer that crosses the stack to get to the board must not move anything.</li></ul>
+      <h5>Motion of D (no bounce, each one ends)</h5>
+      <table><tr><th>Part</th><th>This page</th><th>SwiftUI</th></tr>
+      <tr><td>Slip to sheet and back: height, corners, icon row</td><td>520 ms, <code>cubic-bezier(.3,.1,.2,1)</code>: soft start, long soft end</td><td><code>.smooth(duration: 0.5)</code> (spring, no bounce)</td></tr>
+      <tr><td>Text of the sheet</td><td>fade 200 ms ease-out, starts after 60 ms</td><td><code>.easeOut(duration: 0.2).delay(0.06)</code></td></tr>
+      <tr><td>Icons of the sheet</td><td>fade 200 ms, starts after 90 ms</td><td><code>.easeOut(duration: 0.2).delay(0.09)</code></td></tr>
+      <tr><td>One line of the slip</td><td>fade 200 ms (out), 120 ms (text out on close)</td><td><code>.easeOut(duration: 0.2)</code></td></tr>
+      <tr><td>New slip: its space opens, it rises 10 pt and fades in</td><td>520 ms, same curve; fade 320 ms ease-out</td><td><code>.transition(.opacity.combined(with: .offset(y: 10)))</code> in <code>.smooth(duration: 0.5)</code></td></tr>
+      <tr><td>Light on the glass when it comes</td><td>one pass, 900 ms</td><td>one <code>.easeOut(duration: 0.9)</code> on a mask offset</td></tr>
+      <tr><td>Leaves</td><td>fade 320 ms, space closes 520 ms</td><td>same transition, removed</td></tr>
+      <tr><td>Board moves</td><td>glass becomes solid at once; glass returns 260 ms after the stop</td><td>cross-fade 0.2 s</td></tr>
+      <tr><td>Reduce Motion</td><td>fade 150 ms linear, no shape motion, no light</td><td><code>.linear(duration: 0.15)</code></td></tr></table>
+      <p>The text can be read after about 0.2 s; the shape comes to rest after 0.52 s. A click during a change turns it back from where it is.</p>
+      <h5>Glass of D</h5>
+      <p>Blur 6, more colour (saturation 1.9 dark, 1.7 light). In a dark theme the board behind the glass is dimmed to 62 %, so that white text stays clear above a bright card edge. A tint of the surface colour (24 % dark, 22 % light) plus the agent colour (9 % dark, 7 % light), a bright 1 pt top edge, a fine inner line, two soft shadows, one pass of light when it comes. Body text is the full text colour; small text is a stronger grey than on a solid panel. While the board moves, the glass is solid.</p>
+    </div>
     <div class="forA">
       <p><b>A Sheet.</b> One glass sheet grows up out of the message field and has its width. It shows one agent at a time. Other agents wait as marks in its top row.</p>
       <ul><li>The sheet in front never changes by itself. Only a question or an error moves to the front.</li>
@@ -465,7 +545,7 @@ body.folded .foldb{display:grid} body.folded .comp{display:none}
     <li><b>Always:</b> Escape, the close button, or a reply to the agent dismisses it.</li>
     <li><b>Get it back:</b> the tray button in the field (it has the count of replies not seen), or <kbd>⌃⌘U</kbd>. Chat has all text.</li></ul>
     <h5>Keyboard (the field keeps the keys)</h5>
-    <div class="kt"><kbd>⌃⌘U</kbd><span>Open the last reply, or get it back</span><kbd>⌃⌘.</kbd><span>Next agent</span><kbd>⌃⌘,</kbd><span>Previous agent</span><kbd>Esc</kbd><span>Dismiss the reply in front. With no reply: as today</span><kbd>⌃⌘↩</kbd><span>Reply to this agent</span><kbd>⌃⌘O</kbd><span>Show the card</span><kbd>⌃⌘⇧O</kbd><span>Open in Chat</span><kbd>⌃⌘P</kbd><span>Keep (pin)</span><kbd>⌃⌘Y</kbd><span>Allow one time</span><kbd>⌃⌘⌫</kbd><span>Deny</span></div>
+    <div class="kt"><kbd>⌃⌘U</kbd><span>Open the last reply, or get it back</span><kbd>⌃⌘.</kbd><span>Next agent</span><kbd>⌃⌘,</kbd><span>Previous agent</span><kbd>Esc</kbd><span>Dismiss the reply in front. With no reply: as today</span><kbd>⌃⌘↩</kbd><span>Reply to this agent</span><kbd>⌃⌘O</kbd><span>Show the card</span><kbd>⌃⌘⇧O</kbd><span>Open in Chat</span><kbd>⌃⌘P</kbd><span>Keep (pin)</span><kbd>⌃⌘Y</kbd><span>Allow one time (A, B, C only)</span><kbd>⌃⌘⌫</kbd><span>Deny (A, B, C only)</span></div>
     <p>In this page Option plus the same key also works.</p>
     <h5>The agent of the field</h5>
     <p>A reply never changes the agent of the field. Only the reply button or <kbd>⌃⌘↩</kbd> does. The text you typed stays. The card gets the focus look and the mascot walks to it.</p>
@@ -531,7 +611,8 @@ function mascotSVG(mood,live,attrs){
 }
 
 /* ---------- state ---------- */
-const S={opt:'A',sc:'1',theme:'indigo',surface:'glass',rm:false,rt:false,ic:false,xl:false,small:false,hold:false,notes:false};
+let wantWorst=false,extraFlags=[];
+const S={opt:'D',sc:'1',theme:'indigo',surface:'glass',rm:false,rt:false,ic:false,xl:false,small:false,hold:false,notes:false};
 const vp=$('#vp'),world=$('#world'),cardsEl=$('#cards'),linksEl=$('#links'),ov=$('#ov'),stack=$('#stack'),comp=$('#comp'),msg=$('#msg'),mascot=$('#mascot');
 const CARDS0=[
  {id:'claude',a:'claude',t:'Removing other agents',x:40,y:40,w:440,h:290,lines:['<span class="a">⏺</span> Read AgentRoster.swift <span class="m">(212 lines)</span>','<span class="a">⏺</span> Update(AgentRoster.swift)','  <span class="m">⎿</span> <span class="o">+4</span> <span class="m">−38</span>','','<span class="m">✻ Cogitated for 4s</span>','','<span class="m">❯</span> <span class="cur"></span>']},
@@ -539,7 +620,13 @@ const CARDS0=[
  {id:'agy',a:'agy',t:'Chess',x:1020,y:40,w:340,h:290,lines:['<span class="o">●</span> Called 4 tools','<span class="a">●</span> Ran the board check','','PONG. The board is ready.','','<span class="m">&gt;</span> ']},
  {id:'note',k:'note',t:'Plan',x:40,y:420,w:240,h:190},
  {id:'grok',a:'grok',t:'Edge routing',x:1020,y:400,w:340,h:210,lines:['<span class="m">&gt;</span> fix the edge routing','','<span class="v">◆</span> Reading EdgeLayer.swift','','<span class="m">&gt;</span> ']}];
-const LINKS=[{id:'l1',a:'claude',b:'codex'},{id:'l2',a:'codex',b:'agy'},{id:'l3',a:'agy',b:'grok'}];
+const LINKS_ABC=[{id:'l1',a:'claude',b:'codex'},{id:'l2',a:'codex',b:'agy'},{id:'l3',a:'agy',b:'grok'}];
+const LINKS_D=[{id:'l1',a:'claude',b:'codex'},{id:'l2',a:'codex',b:'agy'},{id:'l3',a:'codex',b:'grok'}];
+let LINKS=LINKS_ABC;
+/* D shows its glass above a busy part of the board: one terminal lies below the field */
+const CARDS_D=CARDS0.map(c=>c.id!=='grok'?c:Object.assign({},c,{x:340,y:392,w:720,h:230,lines:['<span class="m">&gt;</span> fix the edge routing','','<span class="v">◆</span> Reading EdgeLayer.swift <span class="m">(698 lines)</span>','<span class="v">◆</span> The route makes one curve for each link and','  draws the arrow at the port of the card.','<span class="o">✓</span> Update(EdgeLayer.swift)  <span class="o">+12</span> <span class="m">−3</span>','<span class="a">●</span> Ran the focused tests: 18 passed','','<span class="m">&gt;</span> <span class="cur"></span>']}));
+let dOpen=null,dOrder=[],mvT=0;
+function moved(){document.body.classList.add('moving');clearTimeout(mvT);mvT=setTimeout(()=>document.body.classList.remove('moving'),260)}
 let cards=[],view={x:0,y:0,s:1},target='claude';
 let items=[],seq=0,front=null,prevFront=null,away=false,peers=[],parked=null,trav=null,linkOpen=null;
 const opened=new Set(),pins=new Set(),held=new Set(),readEnd=new Set(),fresh=new Set();
@@ -605,25 +692,29 @@ function sayReply(it){if(instant){say(`${AG[it.a].n} replied: ${it.line}`);retur
 /* ---------- replies: model ---------- */
 function post(o){const it=Object.assign({id:++seq,kind:'reply',t:'now',seen:false,gone:false},o);if(!it.line)it.line=plain(it.html||'');
   items.push(it);const k=gk(it);fresh.add(k);
+  if(S.opt==='D'&&it.kind==='reply'){if(groups().length===1&&!msg.value&&!away)dOpen=k;
+    else if(dOpen===k&&!it.stream&&!instant){const e=grpEl(k),sc=e&&$('.scr',e);if(sc)sc.style.maxHeight=sc.clientHeight+'px'}}
   if(it.kind==='ask'){if(front&&front!==k)prevFront=front;front=k;setCard(it.a,'needs');say(`${AG[it.a].n} asks: Run ${it.cmd}. Allow or Deny.`,true)}
   else if(it.kind==='err'){if(front&&front!==k)prevFront=front;front=k;setCard(it.a,'failed');say(`Not delivered to ${AG[it.a].n}. ${it.reason}`,true)}
   else{setCard(it.a,it.stream?'working':'unread');if(!it.stream)sayReply(it);if(it.a===target)hop()}
   if(!front&&!away)front=k;render();return it}
 function fix(){const gs=groups();if(front&&!gs.some(g=>g.k===front))front=null;
-  if(!front&&!away&&gs.length){const p=gs.find(g=>g.k===prevFront);front=(gs.find(g=>g.kind!=='reply')||p||gs[0]).k;prevFront=null}}
+  if(!front&&!away&&gs.length){const p=gs.find(g=>g.k===prevFront);front=(gs.find(g=>g.kind!=='reply')||p||gs[0]).k;prevFront=null}
+  if(S.opt==='D'){if(dOpen&&!gs.some(g=>g.k===dOpen))dOpen=null;const r=gs.filter(g=>g.kind==='reply');front=dOpen||(r.length?r[r.length-1].k:null)}}
 function markSeen(k){let ch=false;for(const it of items)if(gk(it)===k&&!it.gone&&!it.seen){it.seen=true;ch=true}
   if(ch){const g=k.replace(/[?!]$/,''),c=byId(g);if(c&&c.s==='unread'&&!items.some(i=>i.a===g&&!i.seen&&i.kind==='reply'))setCard(g,'idle');syncField()}}
 function foldGroup(k,quiet){const el=grpEl(k);const done=()=>{for(const it of items)if(gk(it)===k&&!it.gone){it.gone=true}markSeen2(k);opened.delete(k);pins.delete(k);held.delete(k);readEnd.delete(k);if(front===k)front=null;if(!groups().length)away=false;render()};
-  if(el&&!instant&&!S.rm&&!quiet){el.classList.add('out');setTimeout(done,170)}else done()}
+  if(el&&!instant&&!S.rm&&!quiet&&S.opt!=='D'){el.classList.add('out');setTimeout(done,170)}else done()}
 function markSeen2(k){for(const it of items)if(gk(it)===k)it.seen=true;const g=k.replace(/[?!]$/,''),c=byId(g);if(c&&c.s==='unread'&&!items.some(i=>i.a===g&&!i.seen))setCard(g,'idle');syncField()}
 function recall(){const last=[...items].reverse().find(i=>i.kind==='reply');if(!last){say('There is no reply yet.');return}
-  const its=items.filter(i=>i.a===last.a&&i.kind==='reply').slice(-3);its.forEach(i=>i.gone=false);const k=gk(last);held.add(k);opened.add(k);front=k;away=false;fresh.add(k);render();say(`${AG[last.a].n}, last reply: ${last.line}`)}
+  const its=items.filter(i=>i.a===last.a&&i.kind==='reply').slice(-3);its.forEach(i=>i.gone=false);const k=gk(last);held.add(k);opened.add(k);front=k;dOpen=k;away=false;fresh.add(k);render();say(`${AG[last.a].n}, last reply: ${last.line}`)}
 function answer(k,ok){const g=groups().find(x=>x.k===k);if(!g)return;setCard(g.a,ok?'working':'idle');say(ok?`Allowed one time for ${AG[g.a].n}.`:`Denied for ${AG[g.a].n}.`);foldGroup(k)}
-function cycle(d){const gs=groups();if(!gs.length)return;away=false;let i=gs.findIndex(g=>g.k===front);i=(i+d+gs.length)%gs.length;front=gs[i].k;if(S.opt==='C'){opened.clear()}opened.add(front);unpeek=true;render();markSeen(front);say(`${AG[gs[i].a].n}: ${gs[i].its[gs[i].its.length-1].line}`)}
+function cycle(d){const gs=groups().filter(g=>S.opt!=='D'||g.kind==='reply');if(!gs.length)return;away=false;let i=gs.findIndex(g=>g.k===front);i=(i+d+gs.length)%gs.length;front=gs[i].k;dOpen=front;if(S.opt==='C'){opened.clear()}opened.add(front);unpeek=true;render();markSeen(front);say(`${AG[gs[i].a].n}: ${gs[i].its[gs[i].its.length-1].line}`)}
 function act(name,k,el){const g=groups().find(x=>x.k===k);
   switch(name){
-    case 'front':away=false;front=k;if(S.opt==='C')opened.clear();opened.add(k);unpeek=true;render();markSeen(k);break;
-    case 'open':if(g){opened.add(k);if(S.opt!=='C'){front=k;away=false}unpeek=true;render();markSeen(k)}break;
+    case 'slip':dOpen=null;render();break;
+    case 'front':away=false;front=k;if(g&&g.kind==='reply')dOpen=k;if(S.opt==='C')opened.clear();opened.add(k);unpeek=true;render();markSeen(k);break;
+    case 'open':if(g){if(g.kind==='reply')dOpen=k;const sc0=grpEl(k)&&$('.scr',grpEl(k));if(sc0)sc0.style.maxHeight='';opened.add(k);if(S.opt!=='C'){front=k;away=false}unpeek=true;render();markSeen(k)}break;
     case 'reply':if(g){setTarget(g.a,true);say(`The field now writes to ${AG[g.a].n}.`);foldGroup(k)}break;
     case 'jump':if(g)glideTo(g.a);break;
     case 'term':if(g){glideTo(g.a);foldGroup(k)}break;
@@ -652,7 +743,7 @@ function actsHTML(g){const n=AG[g.a].n,b=(a,i,t,k,c)=>`<button class="ib ${c||''
   return (g.kind==='reply'?b('reply','i-reply',`Reply to ${n}`,'⌃⌘↩'):'')+b('jump','i-locate','Show the card','⌃⌘O')+(g.kind!=='err'?b('chat','i-chat','Open in Chat','⌃⌘⇧O'):'')+(g.kind==='reply'?b('pin','i-pin',pins.has(g.k)?'Do not keep':'Keep on the board','⌃⌘P',pins.has(g.k)?'lit':''):'')+b('close','i-close',g.kind==='ask'?'Later. The request stays on the card':'Dismiss','Esc')}
 function grpHTML(g,o){const a=g.a,last=g.its[g.its.length-1],n=g.its.length,streaming=g.its.some(i=>i.stream);
   const title=g.kind==='ask'?`${AG[a].n} asks`:g.kind==='err'?`Not delivered to ${AG[a].n}`:AG[a].n;
-  const cls=['grp','glassy',o.cls||'',g.kind!=='reply'?g.kind:'',g.k===front?'front':'',fresh.has(g.k)&&!instant?'in':''].join(' ');
+  const cls=['grp','glassy',o.cls||'',g.kind!=='reply'?g.kind:'',g.k===front?'front':'',fresh.has(g.k)&&!instant&&!o.noin?'in':''].join(' ');
   const qa=g.kind==='ask'?`<span class="qa"><button class="btn sec" tabindex="-1" data-act="deny" data-tip="Deny" data-kbd="⌃⌘⌫">Deny</button><button class="btn pri" tabindex="-1" data-act="allow" data-tip="Allow one time" data-kbd="⌃⌘Y">Allow</button></span>`:'';
   const line=g.kind==='ask'?last.cmd:g.kind==='err'?last.reason:last.line;
   const body=o.nobody?'':`<div class="bdw"><div class="bdi"><div class="scr" data-sc="${g.k}">${bodyHTML(g)}</div></div></div>`;
@@ -676,16 +767,42 @@ function peerHTML(){let h='';
   if(linkOpen){const l=LINKS.find(x=>x.id===linkOpen),ps=peers.filter(p=>p.l===linkOpen);
     h+=`<div class="lpop glassy ${fresh.has('lpop')&&!instant?'in':''}" id="lpop"><div class="gh"><span class="gm">${ic('i-swap')}</span><b>${AG[l.a].n} and ${AG[l.b].n}</b><span class="sp"></span><span class="acts"><button class="ib" tabindex="-1" data-act="linkpop" data-l="${l.id}" data-tip="Close" data-kbd="Esc">${ic('i-close')}</button></span></div>${ps.length?ps.map(prowHTML).join(''):'<div class="prow"><span>No message on this link yet.</span></div>'}</div>`}
   return h}
+function dCls(g){return 'flo'+(g.kind==='ask'?' thin fixed':g.kind==='reply'&&g.k!==dOpen?' thin':'')}
+const dSig=g=>g.its.map(i=>i.id+(i.stream?'s':'')+(i.html||'').length).join()+'|'+pins.has(g.k);
+function dHTML(g){return grpHTML(g,{cls:dCls(g),nobody:g.kind==='ask',noin:true}).replace(/tabindex="-1" data-act="(deny|allow)"/g,'data-act="$1"').replace(/ data-kbd="⌃⌘[Y⌫]"/g,'')}
+function renderD(gs){
+  if(stack.dataset.mode!=='D'){stack.innerHTML='';stack.dataset.mode='D'}
+  dOrder=dOrder.filter(k=>gs.some(g=>g.k===k));
+  for(const g of gs)if(!dOrder.includes(g.k)){if(g.kind==='reply')dOrder.push(g.k);else dOrder.splice(dOpen&&dOrder.includes(dOpen)?dOrder.indexOf(dOpen)+1:0,0,g.k)}
+  for(const w of $$('.fl',stack)){if(w.classList.contains('gone')||dOrder.includes(w.dataset.fk))continue;
+    const e=$('.grp',w);if(e)e.removeAttribute('data-grp');
+    if(instant)w.remove();else{w.classList.add('gone');setTimeout(()=>w.remove(),S.rm?170:540)}}
+  const live=k=>$$('.fl',stack).find(w=>w.dataset.fk===k&&!w.classList.contains('gone'));
+  dOrder.forEach((k,i)=>{const g=gs.find(x=>x.k===k);let w=live(k);
+    if(!w){w=document.createElement('div');w.className='fl new';w.dataset.fk=k;w.innerHTML=`<div class="fli">${dHTML(g)}</div>`;
+      const below=i>0?live(dOrder[i-1]):null;if(below)stack.insertBefore(w,below);else stack.appendChild(w);
+      $('.grp',w).dataset.sig=dSig(g);
+      if(instant)w.classList.remove('new');else{void w.offsetHeight;w.classList.remove('new');$('.grp',w).classList.add('sw')}
+      return}
+    const el=$('.grp',w),thin=/thin/.test(dCls(g));
+    if(el.classList.contains('thin')!==thin){el.classList.toggle('thin',thin);if(thin){const sc=$('.scr',el);if(sc)sc.style.maxHeight=''}}
+    el.classList.toggle('front',k===front);
+    if(el.dataset.sig!==dSig(g)){const t=document.createElement('div');t.innerHTML=dHTML(g);const n=t.firstElementChild;
+      $('.gh',el).innerHTML=$('.gh',n).innerHTML;const sc=$('.scr',el),ns=$('.scr',n);if(sc&&ns){const end=sc.scrollTop+sc.clientHeight>=sc.scrollHeight-3&&g.its.some(x=>x.stream);sc.innerHTML=ns.innerHTML;if(end)sc.scrollTop=sc.scrollHeight}
+      el.dataset.sig=dSig(g)}})}
 function render(){
   const keep={};$$('.scr[data-sc]').forEach(s=>keep[s.dataset.sc]={t:s.scrollTop,end:s.scrollTop+s.clientHeight>=s.scrollHeight-3});
   saveTimer();fix();const gs=groups();
   vp.style.setProperty('--vh',vp.clientHeight+'px');vp.style.setProperty('--fh',fieldH()+'px');
   document.body.dataset.opt=S.opt;
-  stack.innerHTML=S.opt==='A'?sheetHTML(gs):S.opt==='C'?slipsHTML(gs):'';
+  stack.classList.toggle('dmode',S.opt==='D');
+  if(S.opt==='D')renderD(gs);else{stack.dataset.mode=S.opt;stack.innerHTML=S.opt==='A'?sheetHTML(gs):S.opt==='C'?slipsHTML(gs):''}
   ov.innerHTML=(S.opt==='B'?bubsHTML(gs):'')+peerHTML();
   fresh.clear();offSig=offSignature();
   $$('.scr[data-sc]').forEach(s=>{const k=keep[s.dataset.sc];if(k)s.scrollTop=k.end&&gs.some(g=>g.k===s.dataset.sc&&g.its.some(i=>i.stream))?s.scrollHeight:k.t});
-  drawLinks();place();syncField();armTimer()}
+  drawLinks();place();syncField();armTimer();
+  document.body.dataset.ih=innerHeight;
+  if(document.body.classList.contains('bare'))document.body.dataset.rects=JSON.stringify($$('.flo').map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height),e.className.includes('thin')?1:0]}))}
 function place(){
   if(S.opt==='B')placeB();
   const mid=l=>{const p=$('#lk-'+l);if(!p)return {x:0,y:0};const m=p.getPointAtLength(p.getTotalLength()/2);return {x:m.x*view.s+view.x,y:m.y*view.s+view.y}};
@@ -738,15 +855,16 @@ vp.addEventListener('mousedown',e=>{if(e.target!==msg)e.preventDefault()});
 vp.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
   if(b){const g=b.closest('[data-grp]');act(b.dataset.act,b.dataset.k||(g&&g.dataset.grp),b);return}
   const t=e.target.closest('.grp.thin:not(.fixed)');if(t){act('open',t.dataset.grp);return}
+  if(e.target.closest('.flo:not(.thin):not(.err) .gh')){act('slip');return}
   const c=e.target.closest('.card.agent');if(c&&!drag.moved){setTarget(c.dataset.id,true);return}
   if(linkOpen&&!e.target.closest('.lpop')){linkOpen=null;render()}});
 const drag={on:false,moved:false,x:0,y:0};
 vp.addEventListener('pointerdown',e=>{if(e.target.closest('.grp,.comp,.tslip,.lpop,.foldb,[data-act]'))return;drag.on=true;drag.moved=false;drag.x=e.clientX;drag.y=e.clientY});
-window.addEventListener('pointermove',e=>{if(!drag.on)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.abs(dx)+Math.abs(dy)<4)return;drag.moved=true;vp.classList.add('panning');drag.x=e.clientX;drag.y=e.clientY;setView({x:view.x+dx,y:view.y+dy,s:view.s})});
+window.addEventListener('pointermove',e=>{if(!drag.on)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.abs(dx)+Math.abs(dy)<4)return;drag.moved=true;vp.classList.add('panning');drag.x=e.clientX;drag.y=e.clientY;moved();setView({x:view.x+dx,y:view.y+dy,s:view.s})});
 window.addEventListener('pointerup',()=>{drag.on=false;vp.classList.remove('panning');setTimeout(()=>{drag.moved=false},0)});
 vp.addEventListener('wheel',e=>{const s=e.target.closest&&e.target.closest('.scr');
   if(s&&!e.ctrlKey&&s.scrollHeight>s.clientHeight+1){const up=e.deltaY<0;if((up&&s.scrollTop>0)||(!up&&s.scrollTop+s.clientHeight<s.scrollHeight-1))return}
-  e.preventDefault();
+  e.preventDefault();moved();
   if(e.ctrlKey){const r=vp.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,ns=clamp(view.s*Math.exp(-e.deltaY*.01),.2,2);setView({s:ns,x:px-(px-view.x)*ns/view.s,y:py-(py-view.y)*ns/view.s})}
   else setView({x:view.x-e.deltaX,y:view.y-e.deltaY,s:view.s})},{passive:false});
 msg.addEventListener('input',()=>{lastType=Date.now();pauseTm(true);setTimeout(()=>{if(!typing()&&!hover)pauseTm(false)},1600);if(!msg.value)unpeek=false;$('#send').disabled=!msg.value});
@@ -761,8 +879,8 @@ document.addEventListener('keydown',e=>{const chord=(e.ctrlKey&&e.metaKey)||(e.a
     case 'Enter':if(f)act('reply',f);break;
     case 'KeyO':if(f)act(e.shiftKey?'chat':'jump',f);break;
     case 'KeyP':if(f)act('pin',f);break;
-    case 'KeyY':if(f&&f.endsWith('?'))act('allow',f);break;
-    case 'Backspace':if(f&&f.endsWith('?'))act('deny',f);break;
+    case 'KeyY':if(S.opt!=='D'&&f&&f.endsWith('?'))act('allow',f);break;
+    case 'Backspace':if(S.opt!=='D'&&f&&f.endsWith('?'))act('deny',f);break;
     case 'KeyK':act(document.body.classList.contains('folded')?'unfold':'fold');break;
     default:used=false}
   if(used)e.preventDefault()});
@@ -812,6 +930,7 @@ const SC={
     q.forEach(([a,h,t])=>{const it={id:++seq,kind:'reply',a,html:h,line:plain(h),t,seen:false,gone:false};items.push(it);fresh.add(a);setCard(a,'unread')});say('6 replies from 3 agents while you were away.');render()}],
  '8':['The message was not delivered',()=>{setTarget('grok');msg.value='Check the link test';at(700,()=>{msg.value='';setCard('grok','working');render()});at(1700,()=>{msg.value='Check the link test';unpeek=true;post({a:'grok',kind:'err',reason:'Rafu does not know this Grok screen, so it cannot type the message. Your text is back in the field.'})})}]};
 function sceneView(){const W=vp.clientWidth,H=vp.clientHeight,v=fitView();
+  if(wantWorst){const c=byId('claude');return {s:1,x:W/2-(c.x+c.w-110),y:H-fieldH()-120-c.y}}
   if(S.sc==='6')return {s:v.s,x:v.x-520*v.s,y:v.y};
   if(S.sc==='6b')return {s:.34,x:W/2-700*.34,y:Math.max(30,(H-fieldH()-650*.34)/2-20)};
   if(S.sc==='6c'){const s=Math.min(1,v.s*1.2);return {s,x:W/2-750*s,y:H-fieldH()-40-330*s}}
@@ -819,8 +938,9 @@ function sceneView(){const W=vp.clientWidth,H=vp.clientHeight,v=fitView();
 function run(){
   timers.forEach(clearTimeout);ivs.forEach(clearInterval);timers=[];ivs=[];clearTimeout(sayT);sayQ=[];stopTm();tm=null;
   items=[];seq=0;front=null;prevFront=null;away=false;peers=[];parked=null;trav=null;linkOpen=null;unpeek=false;hover=false;lastType=0;
-  [opened,pins,held,readEnd,fresh].forEach(s=>s.clear());document.body.classList.remove('folded');msg.value='';
-  cards=CARDS0.map(c=>Object.assign({},c,{s:'idle'}));target='claude';renderCards();
+  [opened,pins,held,readEnd,fresh].forEach(s=>s.clear());dOpen=null;dOrder=[];if(S.opt==='D'){stack.innerHTML='';stack.dataset.mode='D'}
+  document.body.classList.toggle('noanim',instant);LINKS=S.opt==='D'?LINKS_D:LINKS_ABC;document.body.classList.remove('folded');msg.value='';
+  cards=(S.opt==='D'?CARDS_D:CARDS0).map(c=>Object.assign({},c,{s:'idle'}));target='claude';renderCards();
   vp.style.setProperty('--fh',fieldH()+'px');world.classList.remove('glide');view=sceneView();applyView();
   say('Nothing yet.');$('#scl').textContent=SC[S.sc][0];
   try{SC[S.sc][1]()}catch(e){logErr('scenario '+S.sc+': '+e.message)}
@@ -833,17 +953,17 @@ function apply(){const b=document.body;b.dataset.theme=S.theme;b.dataset.look=(S
   for(const f of ['rm','rt','ic','xl','small','notes'])b.classList.toggle(f,S[f]);
   $$('.seg').forEach(s=>$$('button',s).forEach(x=>x.setAttribute('aria-pressed',String(S[s.dataset.opt])===x.dataset.v)));
   $$('[data-flag]').forEach(x=>x.setAttribute('aria-pressed',!!S[x.dataset.flag]));$('#themesel').value=S.theme;
-  const h='#'+[S.opt,S.sc,S.theme].concat(['solid','rm','rt','ic','xl','small','hold','notes'].filter(f=>f==='solid'?S.surface==='solid':S[f])).join('-');
+  const h='#'+[S.opt,S.sc,S.theme].concat(['solid','rm','rt','ic','xl','small','hold','notes'].filter(f=>f==='solid'?S.surface==='solid':S[f])).concat(instant?extraFlags:[]).join('-');
   if(location.hash!==h&&!/selftest/.test(location.hash))history.replaceState(null,'',h)}
 function readHash(){const p=location.hash.replace('#','').split('-').filter(Boolean);if(!p.length)return;
-  if(/^[ABC]$/i.test(p[0]))S.opt=p[0].toUpperCase();if(p[1]&&SC[p[1]])S.sc=p[1];if(p[2]&&/^(indigo|khadi|moss|slate|chalk)$/.test(p[2]))S.theme=p[2];
+  if(/^[ABCD]$/i.test(p[0]))S.opt=p[0].toUpperCase();if(p[1]&&SC[p[1]])S.sc=p[1];if(p[2]&&/^(indigo|khadi|moss|slate|chalk)$/.test(p[2]))S.theme=p[2];
   const fl=p.slice(3);S.surface=fl.includes('solid')?'solid':'glass';for(const f of ['rm','rt','ic','xl','small','hold','notes'])S[f]=fl.includes(f);
-  if(fl.includes('end')){instant=true;S.hold=true}wantOpen=fl.includes('open');wantLink=fl.includes('link')}
-let wantOpen=false,wantLink=false;
+  if(fl.includes('end')){instant=true;S.hold=true}wantWorst=fl.includes('worst');extraFlags=fl.filter(x=>/^(end|open|link|bare|worst|f\d+)$/.test(x));wantOpen=fl.includes('open');wantLink=fl.includes('link');document.body.classList.toggle('bare',fl.includes('bare'));const fr=fl.find(x=>/^f\d+$/.test(x));wantFrame=fr?+fr.slice(1):-1}
+let wantOpen=false,wantLink=false,wantFrame=-1;
 const ORDER=['1','1b','1c','2','3','4','5','6','6b','6c','6d','7','8'];
 $('#scseg').innerHTML=ORDER.map(k=>`<button data-v="${k}" title="${SC[k][0]}">${k}</button>`).join('');
-$('#pbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const seg=b.closest('.seg');instant=false;
-  if(seg){S[seg.dataset.opt]=b.dataset.v;apply();if(seg.dataset.opt==='sc')run();else render()}
+$('#pbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const seg=b.closest('.seg');instant=false;document.body.classList.remove('noanim');
+  if(seg){const was=S.opt;S[seg.dataset.opt]=b.dataset.v;apply();if(seg.dataset.opt==='sc'||(was==='D')!==(S.opt==='D'))run();else render()}
   else if(b.dataset.flag){S[b.dataset.flag]=!S[b.dataset.flag];apply();if(b.dataset.flag==='small'||b.dataset.flag==='notes'||b.dataset.flag==='xl'){vp.style.setProperty('--fh',fieldH()+'px');view=sceneView();applyView()}render()}
   else if(b.id==='replay')run()});
 $('#themesel').addEventListener('change',e=>{S.theme=e.target.value;apply()});
@@ -855,7 +975,7 @@ function check(tag){const V=vp.getBoundingClientRect(),bad=m=>logErr(`${tag}: ${
   const boxes=$$('.grp,.tslip,.lpop',vp).filter(vis);
   for(const el of boxes){const r=el.getBoundingClientRect();if(r.left<V.left-1||r.right>V.right+1||r.top<V.top-1||r.bottom>V.bottom+1)bad(`outside the board: ${el.className.slice(0,40)} ${Math.round(r.left-V.left)},${Math.round(r.top-V.top)} ${Math.round(r.width)}x${Math.round(r.height)}`)}
   const f=(document.body.classList.contains('folded')?$('#foldb'):comp).getBoundingClientRect();
-  for(const el of $$('.bub,.slip,.tslip,.lpop',vp).filter(vis)){const r=el.getBoundingClientRect();if(ovl({x:r.left,y:r.top,w:r.width,h:r.height},{x:f.left,y:f.top,w:f.width,h:f.height})>4)bad(`over the field: ${el.className.slice(0,30)}`)}
+  for(const el of $$('.bub,.slip,.flo,.tslip,.lpop',vp).filter(vis)){const r=el.getBoundingClientRect();if(ovl({x:r.left,y:r.top,w:r.width,h:r.height},{x:f.left,y:f.top,w:f.width,h:f.height})>4)bad(`over the field: ${el.className.slice(0,30)}`)}
   const bs=$$('.bub',vp).filter(vis).map(el=>el.getBoundingClientRect());
   for(let i=0;i<bs.length;i++)for(let j=i+1;j<bs.length;j++)if(ovl({x:bs[i].left,y:bs[i].top,w:bs[i].width,h:bs[i].height},{x:bs[j].left,y:bs[j].top,w:bs[j].width,h:bs[j].height})>4)bad('two bubbles overlap');
   for(const el of $$('.gh',vp).filter(vis)){if(el.scrollWidth>el.clientWidth+1)bad(`header too wide: ${el.textContent.slice(0,30)}`);
@@ -864,7 +984,7 @@ function check(tag){const V=vp.getBoundingClientRect(),bad=m=>logErr(`${tag}: ${
   for(const b of $$('.btn',vp).filter(vis))if(b.scrollWidth>b.clientWidth+1)bad(`button text cut: ${b.textContent}`);
   const cr=comp.getBoundingClientRect();if(vis(comp)&&(cr.left<V.left||cr.right>V.right))bad('field outside the board')}
 function selftest(){instant=true;S.hold=true;let n=0;
-  for(const o of ['A','B','C'])for(const sc of ORDER)for(const th of ['indigo','khadi'])for(const fl of [[],['xl'],['small'],['xl','small','ic','rt'],['rm','solid']]){
+  for(const o of ['D','A','B','C'])for(const sc of ORDER)for(const th of ['indigo','khadi'])for(const fl of [[],['xl'],['small'],['xl','small','ic','rt'],['rm','solid']]){
     S.opt=o;S.sc=sc;S.theme=th;for(const f of ['rm','rt','ic','xl','small'])S[f]=fl.includes(f);S.surface=fl.includes('solid')?'solid':'glass';
     const tag=[o,sc,th].concat(fl).join('-');
     try{apply();run();check(tag);
@@ -873,6 +993,9 @@ function selftest(){instant=true;S.hold=true;let n=0;
     }catch(e){logErr(`${tag}: threw ${e.message}`)}n++}
   document.body.dataset.done=n;document.title=`selftest ${n} states, ${errs.length} problems`;$('#errs').style.display='block'}
 ebar();readHash();apply();
-if(/selftest/.test(location.hash))selftest();else{run();if(wantOpen&&front)act('open',front);if(wantLink)act('linkpop',null,$('#lp-l1'))}
+if(/selftest/.test(location.hash))selftest();else{run();if(wantOpen&&front)act('open',front);if(wantLink)act('linkpop',null,$('#lp-l1'));
+  if(wantWorst){const c=byId('claude');world.classList.remove('glide');view=sceneView();applyView();render()}
+  if(wantFrame>=0&&S.opt==='D'){document.body.classList.remove('noanim');void stack.offsetHeight;const r=groups().filter(g=>g.kind==='reply'&&g.k!==dOpen).pop();if(r)act('open',r.k);void stack.offsetHeight;document.getAnimations().forEach(a=>{try{a.pause();a.currentTime=wantFrame}catch(e){}})}
+}
 })();
 </script></body></html>

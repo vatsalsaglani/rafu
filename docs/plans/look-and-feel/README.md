@@ -12,7 +12,7 @@ are drawings, not a specification: text, model names and data are examples. The 
 | [`terminals.html`](terminals.html) | Sleeker terminal cards; out of focus as a gradient slab, a bent screen, or real frost | Gradient slab |
 | [`customize.html`](customize.html) | The Appearance settings with ready-made looks, all options, and a live preview | One large preview; changes apply at once |
 | [`whats-new/`](whats-new/index.html) | The What's New window after an update: one page for each feature, playful text, the real mascot | Tour, chosen by the user on 2026-12-28 |
-| [`replies/`](replies/index.html) | Replies of agents on the board, with no move to Chat: a sheet above the message field, a bubble at the card, thin slips, and messages on a link; 13 situations to play | Sheet as standard and slips as the quiet choice, recommended; the user has not chosen yet |
+| [`replies/`](replies/index.html) | Replies of agents on the board, with no move to Chat: a sheet above the message field, a bubble at the card, thin slips, and messages on a link; 13 situations to play | "Flow" (option D), asked for by the user on 2026-12-28: slips that flow into a glass sheet; the user has not approved the look yet |
 
 Screenshots of each option are in [`screenshots/`](screenshots/), named by prototype and number.
 
