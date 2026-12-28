@@ -1109,7 +1109,7 @@ final class WorkspaceTerminalController: Identifiable {
     private lazy var replyWriter = TerminalReplyWriter(
         write: { [weak self] text in self?.writeToLiveProcess(text) ?? false },
         isBracketedPaste: { [weak self] in
-            self?.terminalView?.getTerminal().bracketedPasteMode ?? false
+            self?.isBracketedPasteOn ?? false
         })
     @ObservationIgnored
     private var pendingShellStartup: Task<Void, Never>?
@@ -1292,6 +1292,12 @@ final class WorkspaceTerminalController: Identifiable {
     /// True between a typed line's text and its delayed Return. The Ensemble
     /// drain waits for it before the next line.
     var isReturnPending: Bool { replyWriter.owesReturn }
+
+    /// The program in the terminal asked for bracketed paste, as a line editor
+    /// does at its prompt.
+    var isBracketedPasteOn: Bool {
+        terminalView?.getTerminal().bracketedPasteMode ?? false
+    }
 
     /// Seconds since the terminal last printed output, or `nil` when it has
     /// printed nothing since the process started. The Ensemble line drain

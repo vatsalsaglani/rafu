@@ -1010,6 +1010,62 @@ struct CanvasTerminalStartTests {
         #expect(answers.isEmpty)
     }
 
+    @Test("The quiet wait of a terminal that printed nothing starts at its first output")
+    func drainWaitsForTheFirstOutput() async throws {
+        let fixture = try await CanvasAgentFixture()
+        let lead = fixture.cards[0]
+        #expect(fixture.board.queueTerminalLine("claude", for: lead.id))
+        var (checks, quietChecks) = (0, 0)
+        var sentAfterChecks: [Int] = []
+        let done = await CanvasTerminalStarter.drain(
+            card: lead.id, groupID: terminalGroupID(of: lead), board: fixture.board,
+            session: fixture.session, settle: 0, quietWait: 2, isReady: { _ in true },
+            isQuiet: { _ in
+                quietChecks += 1
+                return false
+            },
+            hasPrinted: { _ in
+                checks += 1
+                return checks > 3
+            },
+            send: { _, _ in
+                sentAfterChecks.append(checks)
+                return true
+            })
+        #expect(done)
+        // Its first output comes at step 3, so step 2 types nothing.
+        #expect(sentAfterChecks == [4])
+        // Steps 0 to 4 ask. Step 5 types without a question.
+        #expect(quietChecks == 5)
+    }
+
+    @Test("A silent terminal keeps its line in the queue, so the agent is told")
+    func silentTerminalKeepsItsLine() async throws {
+        let fixture = try await CanvasAgentFixture()
+        let lead = fixture.cards[0]
+        #expect(fixture.board.queueTerminalLine("claude", for: lead.id))
+        var asks = 0
+        // The default rules read the real terminal of the fixture: it has no
+        // process here and printed nothing.
+        let task = Task {
+            await CanvasTerminalStarter.drain(
+                card: lead.id, groupID: terminalGroupID(of: lead), board: fixture.board,
+                session: fixture.session, settle: 0, quietWait: 1,
+                isReady: { _ in
+                    asks += 1
+                    return true
+                },
+                send: { _, _ in
+                    Issue.record("A line went into a silent terminal")
+                    return true
+                })
+        }
+        #expect(await waitUntil { asks > 5 })
+        task.cancel()
+        #expect(await task.value == false)
+        #expect(fixture.board.pendingTerminalLineCount(for: lead.id) == 1)
+    }
+
     @Test("A terminal that never goes quiet gets its line after the quiet wait, one line a step")
     func drainTypesAfterTheQuietWait() async throws {
         let fixture = try await CanvasAgentFixture()
@@ -1025,6 +1081,7 @@ struct CanvasTerminalStartTests {
                 checks += 1
                 return false
             },
+            hasPrinted: { _ in true },
             send: { _, _ in
                 sentAfterChecks.append(checks)
                 return true
