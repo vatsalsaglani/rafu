@@ -41,19 +41,25 @@ struct WhatsNewStage: View {
         }
     }
 
+    /// 160 degrees, as in the prototype, in a box about two times as wide as high.
     private var backdrop: LinearGradient {
         let palette = theme.palette
-        let part = theme.isDark ? 0.2 : 0.16
+        let ends =
+            theme.isDark
+            ? (
+                palette.violet.mix(with: .black, by: 0.54),
+                palette.accent.mix(with: .black, by: 0.68)
+            )
+            : (
+                palette.editorBackground.mix(with: palette.info, by: 0.2),
+                palette.editorBackground.mix(with: palette.accent, by: 0.14)
+            )
         return LinearGradient(
             stops: [
-                .init(
-                    color: palette.editorBackground.mix(with: palette.violet, by: part),
-                    location: 0),
+                .init(color: ends.0, location: 0),
                 .init(color: palette.editorBackground, location: 0.55),
-                .init(
-                    color: palette.editorBackground.mix(with: palette.accent, by: part),
-                    location: 1),
-            ], startPoint: .init(x: 0.3, y: 0), endPoint: .init(x: 0.7, y: 1))
+                .init(color: ends.1, location: 1),
+            ], startPoint: .init(x: 0.365, y: -0.28), endPoint: .init(x: 0.635, y: 1.28))
     }
 
     private var border: AnyShapeStyle {

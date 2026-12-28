@@ -1,5 +1,5 @@
 {
-  "also": "Also in the basket: any website in a web card, bigger text, icons on top of the sidebar, a board that works less when it moves.",
+  "also": "Also in the basket: any website in a web card, bigger text, icons on top of the sidebar, a lighter board.",
   "features": [
     {
       "id": "chat",
@@ -28,7 +28,7 @@
     },
     {
       "id": "field",
-      "symbol": "character.cursor.ibeam",
+      "symbol": "rafu:message-field",
       "name": "Message field",
       "title": "Just say it to the board",
       "text": "On a board, press Control-Command-K for the message field, pick an agent and type. No need to go and find its terminal first.",
@@ -43,7 +43,7 @@
       "title": "Notes got dressed up",
       "text": "Covers, icons and pictures. Type / to see everything a note can hold. Underneath, it is still plain Markdown.",
       "scene": "note",
-      "picture": "A note with a cover, an icon, a check list and the menu of blocks",
+      "picture": "A note with a cover, an icon, a check list, a picture and the format bar",
       "buttons": [{ "title": "Start a note", "action": "newNote", "main": true }]
     },
     {

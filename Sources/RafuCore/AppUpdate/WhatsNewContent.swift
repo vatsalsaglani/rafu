@@ -59,7 +59,9 @@ public struct WhatsNewContent: Decodable, Equatable, Sendable {
     public let features: [Feature]
 
     public enum Failure: Error, Equatable {
-        case tooLarge, noFeatures, badStillName(String), noMedia(String)
+        case tooLarge, noFeatures
+        case badStillName(String)
+        case noMedia(String)
     }
 
     public static func decode(_ data: Data) throws -> WhatsNewContent {

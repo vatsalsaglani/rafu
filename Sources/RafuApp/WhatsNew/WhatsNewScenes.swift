@@ -136,7 +136,7 @@ struct WhatsNewEffortScene: View {
     }
 }
 
-/// Makes a drawing smaller when it is larger than its box.
+/// Fits a drawing in its box, at most a quarter larger than it is.
 private struct WhatsNewFit<Content: View>: View {
     @State private var size = CGSize.zero
     @ViewBuilder let content: Content
@@ -157,7 +157,7 @@ private struct WhatsNewFit<Content: View>: View {
 
     private func scale(in box: CGSize) -> CGFloat {
         guard size.width > 0, size.height > 0 else { return 1 }
-        return max(0.1, min(1, box.width / size.width, box.height / size.height))
+        return max(0.1, min(1.25, box.width / size.width, box.height / size.height))
     }
 }
 
@@ -167,8 +167,7 @@ struct WhatsNewMascotScene: View {
     let step: Int
     let moves: Bool
 
-    /// The layers of the drawing are sharp up to this size.
-    private static let size: CGFloat = 128
+    private static let size: CGFloat = 150
     private static let states: [(RafuMascotState, String)] = [
         (.init(mood: .working, label: "Agents are running", replyID: nil), "Working"),
         (.init(mood: .needsYou, label: "An agent needs you", replyID: nil), "Needs you"),
@@ -187,7 +186,8 @@ struct WhatsNewMascotScene: View {
                 .padding(
                     .bottom,
                     -Self.size * RafuMascotYarnRenderer.groundInset
-                        / RafuMascotGeometry.designSize)
+                        / RafuMascotGeometry.designSize
+                )
                 .zIndex(1)
             card(word)
         }

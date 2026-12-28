@@ -27,7 +27,8 @@ struct WhatsNewPictures {
         for theme in Self.themes {
             func save(_ name: String, _ image: NSBitmapImageRep) throws {
                 let data = try #require(
-                    image.representation(using: .jpeg, properties: [.compressionFactor: 0.8]))
+                    Self.shrunk(image).representation(
+                        using: .jpeg, properties: [.compressionFactor: 0.62]))
                 try data.write(
                     to: root.appending(path: "\(theme.name.lowercased())/\(name).jpg"))
             }
@@ -39,10 +40,24 @@ struct WhatsNewPictures {
         }
     }
 
+    /// The pixels of the stage on a 2x display, so the files stay small.
+    private static func shrunk(_ image: NSBitmapImageRep) -> NSBitmapImageRep {
+        let size = CGSize(width: image.size.width * 380 / image.size.height, height: 380)
+        let result = bitmap(size, scale: 2)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        let context = NSGraphicsContext(bitmapImageRep: result)
+        context?.imageInterpolation = .high
+        NSGraphicsContext.current = context
+        image.draw(in: CGRect(origin: .zero, size: size))
+        return result
+    }
+
     /// The sample window of the Appearance page, larger, so nothing is cut.
     private static func chat(_ theme: RafuTheme) async throws -> NSBitmapImageRep {
         var input = PreviewInput(theme: theme)
         input.scene = .chat
+        input.look.values = AppearanceLook.rafu.values
         input.look.values.sidebarPinned = false
         let sample = PreviewSample()
         sample.show(.chat, values: input.look.values)
@@ -81,9 +96,9 @@ struct WhatsNewPictures {
         let origin = try #require(board.cards.first { $0.id == frame }?.rect)
         try board.edit { $0.cards[0].title = "Orb architecture" }
         let cards = [
-            ("desktop-app", "Agent program", 30.0, 170.0), ("api", "Event helper", 180, 170),
-            ("database", "Agent tracking", 330, 170), ("user", "Status bar orb", 510, 80),
-            ("mobile-app", "Live Activity", 510, 260),
+            ("desktop-app", "Agent program", 30.0, 170.0), ("api", "Event helper", 225, 170),
+            ("database", "Agent tracking", 420, 170), ("user", "Status bar orb", 620, 80),
+            ("mobile-app", "Live Activity", 620, 260),
         ].map { id, label, x, y in
             CanvasCard(
                 title: label,
