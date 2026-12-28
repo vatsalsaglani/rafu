@@ -260,6 +260,11 @@ check_changelog() {
   else
     problem "the CHANGELOG.md section of $VERSION lacks the Live Activity line"
   fi
+  if "${CHECKS[@]}" check-whats-new --folder Resources/WhatsNew --version "$VERSION"; then
+    ok "the content of the What's New window is valid"
+  else
+    problem "Resources/WhatsNew is broken"
+  fi
 }
 
 # Downloads the published appcast to $1. Fails when there is none: this

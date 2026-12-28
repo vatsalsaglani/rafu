@@ -27,6 +27,9 @@ final class AppearanceSettings {
     /// The built options whose choice is not the one of the look.
     private(set) var changed: Set<AppearanceOption> = []
     private(set) var canUndo = false
+    /// Rises with each change and each Undo. A window that keeps the value of
+    /// its own change knows if Undo still takes back that change.
+    private(set) var changeSerial = 0
 
     let built: Set<AppearanceOption>
 
@@ -100,6 +103,7 @@ final class AppearanceSettings {
         for (key, value) in undoValues { defaults.set(value, forKey: key) }
         undoValues = [:]
         canUndo = false
+        changeSerial += 1
         read()
         return true
     }
@@ -132,6 +136,7 @@ final class AppearanceSettings {
         guard !old.isEmpty else { return false }
         undoValues = old
         canUndo = true
+        changeSerial += 1
         read()
         return true
     }

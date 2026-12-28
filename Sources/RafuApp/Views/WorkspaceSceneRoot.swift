@@ -14,6 +14,7 @@ struct WorkspaceSceneRoot: View {
     @AppStorage("themeRevision") private var themeRevision = 0
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.controlActiveState) private var controlActiveState
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ZStack {
@@ -57,7 +58,7 @@ struct WorkspaceSceneRoot: View {
             if let file = ExternalOpenRequests.shared.takeWorkspaceFile() {
                 WorkspaceRestorationGate.hasRestored = true
                 session.openWorkspaceFile(at: file)
-                FirstLaunchExperienceModel.shared.offerOnFirstLaunch(hostedBy: session)
+                offerLaunchScreens()
                 return
             }
             if let url = ExternalOpenRequests.shared.takeForNewWindow()
@@ -65,14 +66,14 @@ struct WorkspaceSceneRoot: View {
             {
                 WorkspaceRestorationGate.hasRestored = true
                 session.openLocalWorkspace(at: url)
-                FirstLaunchExperienceModel.shared.offerOnFirstLaunch(hostedBy: session)
+                offerLaunchScreens()
                 return
             }
             if !WorkspaceRestorationGate.hasRestored {
                 WorkspaceRestorationGate.hasRestored = true
                 await session.restoreLastWorkspaceIfAvailable()
             }
-            FirstLaunchExperienceModel.shared.offerOnFirstLaunch(hostedBy: session)
+            offerLaunchScreens()
         }
         .onChange(of: ExternalOpenRequests.shared.hasPending) { _, hasPending in
             // While running, the key window consumes CLI/Finder opens.
@@ -92,6 +93,12 @@ struct WorkspaceSceneRoot: View {
             NotchCompanionModel.shared.unregister(session)
             FirstLaunchExperienceModel.shared.relinquishHost(session)
         }
+    }
+
+    /// The introduction for a new user, or What's New after an update.
+    private func offerLaunchScreens() {
+        FirstLaunchExperienceModel.shared.offerOnFirstLaunch(hostedBy: session)
+        WhatsNewStore.shared.offerAfterLaunch(with: openWindow)
     }
 
     private var choice: RafuThemeChoice? { RafuThemeChoice(rawValue: themeChoice) }

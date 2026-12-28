@@ -7,6 +7,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Added
 
+- What's New: after an update, Rafu opens a short tour of the new features one time, with pictures and a button to try each one. Help ▸ What's New in Rafu opens it at any time.
 - Settings ▸ Appearance is a new page for the look of Rafu. It has three looks to start from (Quiet, Rafu and Playful) and a live preview that shows each choice at once. Undo and Reset take a choice back.
 - Settings ▸ Appearance ▸ Interface text and Density set the size of the text in all windows (Standard, Large or Larger) and the spacing of the rows (Compact or Comfortable). Code, terminal, chat and note sizes stay their own options.
 - The sidebar has new styles (Float, Grow and Top, beside Dock), and a terminal card has new looks, with two glass looks (Bent screen and Real frost) for a card that does not have the keyboard focus.
