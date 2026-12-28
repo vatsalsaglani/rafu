@@ -26,7 +26,6 @@ struct WorkspaceCanvasView: View {
     @State private var interaction = CanvasInteractionState()
     @State private var pan = CanvasBoardPan()
     @State private var magnifyStart: CanvasViewport?
-    @State private var magnifyLastScale = 1.0
     @State private var dragOrigin: CGPoint?
     @State private var presentationID = UUID()
     @State private var spaceIsDown = false
@@ -55,7 +54,22 @@ struct WorkspaceCanvasView: View {
         CanvasLiveBridge.shared.linkStates(in: board).values.count { $0.kind == .paused }
     }
 
+    #if DEBUG
+        /// How many times the body of a board ran. Only tests read it.
+        static var bodyRuns: [CanvasID: Int] = [:]
+
+        private static func countRun(_ id: CanvasID) {
+            bodyRuns[id, default: 0] += 1
+        }
+    #endif
+
+    /// It never reads `board.viewport`: a pan or a zoom runs only the small
+    /// views that follow it (the grid, the card layer, each card's placement,
+    /// the edges, the overview and the zoom control).
     var body: some View {
+        #if DEBUG
+            let _ = Self.countRun(board.id)
+        #endif
         VStack(spacing: 0) {
             // Save failures only. Every other message is the board notice
             // under the tool palette (`CanvasBoardNoticeView`).
@@ -177,14 +191,6 @@ struct WorkspaceCanvasView: View {
         }
     }
 
-    private var cardTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .asymmetric(
-                insertion: .scale(scale: 0.96).combined(with: .opacity),
-                removal: .scale(scale: 0.98).combined(with: .opacity))
-    }
-
     private var boardSurface: some View {
         GeometryReader { geometry in
             boardKeys(boardChrome(boardLayers(geometry), geometry: geometry))
@@ -207,26 +213,14 @@ struct WorkspaceCanvasView: View {
         }
     }
 
-    /// The only card a connection drag may drop on, or nil.
-    private var validConnectionTarget: CanvasCardID? {
-        guard let source = connectionDrag.source,
-            let target = connectionDrag.target(in: board.cards, viewport: board.viewport),
-            board.canConnect(from: source, to: target)
-        else { return nil }
-        return target
-    }
-
     /// Stage 1: the grid, edges, cards, overlays and the board coordinate space.
     private func boardLayers(_ geometry: GeometryProxy) -> some View {
-        // Only a valid target gets the shell's outline; invalid ones are dimmed
-        // by the edge overlay.
-        let connectionTarget = validConnectionTarget
-        return ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
             // Pan and marquee have one owner at a time: this grid gesture for
             // a plain drag, or the board's high-priority gesture while Space
             // is held or the Hand tool is on (see `boardChrome`). The masks
             // never enable both.
-            CanvasDotGrid(viewport: board.viewport)
+            CanvasDotGrid(board: board)
                 .contentShape(.rect)
                 .gesture(
                     backgroundDrag(live: $gridDragIsLive),
@@ -255,39 +249,10 @@ struct WorkspaceCanvasView: View {
             }
             CanvasEdgeLayer(
                 board: board, session: session, focusBoard: { boardHasKeyboardFocus = true })
-            ForEach(visibleCards(in: geometry.size)) { card in
-                CanvasCardShell(
-                    card: card, board: board, session: session,
-                    focusBoard: { boardHasKeyboardFocus = true },
-                    isConnectionTarget: connectionTarget == card.id,
-                    updateConnectionDrag: { source, point in
-                        if connectionDrag.source == nil {
-                            board.backToBoard()
-                            boardHasKeyboardFocus = true
-                        }
-                        connectionDrag.update(from: source, at: point)
-                    },
-                    finishConnectionDrag: { source, point in
-                        if let drop = connectionDrag.finish(
-                            from: source, at: point, cards: board.cards,
-                            viewport: board.viewport)
-                        {
-                            session.connectCanvasCards(
-                                boardID: board.id, from: drop.from, to: drop.to)
-                        }
-                    },
-                    cancelConnectionDrag: { source in
-                        if connectionDrag.source == source { connectionDrag.reset() }
-                    }
-                )
-                .modifier(
-                    CanvasCardPlacement(
-                        id: card.id, rect: card.rect, viewport: board.viewport,
-                        live: board.liveGeometry)
-                )
-                .transition(cardTransition)
-                .accessibilityRotorEntry(id: card.id, in: cardRotorNamespace)
-            }
+            CanvasCardLayer(
+                board: board, session: session, connectionDrag: $connectionDrag,
+                size: geometry.size, cardRotorNamespace: cardRotorNamespace,
+                focusBoard: { boardHasKeyboardFocus = true })
             CanvasSetDownRing(board: board)
             if appearance.showsMascot {
                 CanvasMascotLayer(
@@ -300,7 +265,7 @@ struct WorkspaceCanvasView: View {
                 unproject: unproject)
             // Its own view: guides change on many drag frames, and only this
             // layer reads them, so the board body does not re-run with them.
-            CanvasSnapGuideLayer(interaction: interaction, viewport: board.viewport)
+            CanvasSnapGuideLayer(interaction: interaction, board: board)
             CanvasMarqueeLayer(interaction: interaction)
             if let dropPreview = board.dropPreview {
                 dropPreviewOverlay(dropPreview, in: geometry.size)
@@ -418,16 +383,16 @@ struct WorkspaceCanvasView: View {
                 MagnifyGesture().onChanged { value in
                     if magnifyStart == nil {
                         magnifyStart = board.viewport
-                        magnifyLastScale = board.viewport.scale
+                        interaction.magnifyLastScale = board.viewport.scale
                     }
                     guard let start = magnifyStart else { return }
                     // Hand zoom stops at 25 % (B2); Fit may have gone lower.
                     let raw = CanvasZoomMetrics.interactiveClamped(
                         start.scale * value.magnification, from: start.scale)
-                    if CanvasZoomDetent.crossed(from: magnifyLastScale, to: raw) {
+                    if CanvasZoomDetent.crossed(from: interaction.magnifyLastScale, to: raw) {
                         RafuHaptics.alignment(channel: "zoom")
                     }
-                    magnifyLastScale = raw
+                    interaction.magnifyLastScale = raw
                     setScale(
                         CanvasZoomDetent.apply(raw), from: start, size: geometry.size,
                         anchor: value.startLocation)
@@ -1087,18 +1052,6 @@ struct WorkspaceCanvasView: View {
             y: (point.y - board.viewport.y) / board.viewport.scale)
     }
 
-    private func visibleCards(in size: CGSize) -> [CanvasCard] {
-        let visible = CGRect(origin: .zero, size: size).insetBy(dx: -40, dy: -40)
-        return board.cards.filter {
-            visible.intersects(
-                CGRect(
-                    origin: project(CGPoint(x: $0.rect.x, y: $0.rect.y)),
-                    size: CGSize(
-                        width: $0.rect.width * board.viewport.scale,
-                        height: $0.rect.height * board.viewport.scale)))
-        }
-    }
-
     /// Pinch and scroll zoom set the viewport directly, 1:1 with the pointer.
     /// Both stop at the hand-zoom floor (25 %).
     private func setScale(
@@ -1110,9 +1063,87 @@ struct WorkspaceCanvasView: View {
     }
 }
 
+/// The cards in view. It reads the viewport to leave out the cards that are not,
+/// so its body runs for each step of a pan; an equal card keeps its own body
+/// (`CanvasCardShell`'s `==`).
+private struct CanvasCardLayer: View {
+    @Environment(\.rafuReduceMotion) private var reduceMotion
+    let board: CanvasBoardState
+    let session: WorkspaceSession
+    /// A binding: a closure that an equal card keeps reads the live drag.
+    @Binding var connectionDrag: CanvasConnectionDrag
+    let size: CGSize
+    let cardRotorNamespace: Namespace.ID
+    let focusBoard: () -> Void
+
+    var body: some View {
+        // Only a valid target gets the shell's outline; invalid ones are dimmed
+        // by the edge overlay.
+        let connectionTarget = validConnectionTarget
+        let resources = session.canvasResources[board.id].map(ObjectIdentifier.init)
+        ForEach(visibleCards) { card in
+            CanvasCardShell(
+                card: card, board: board, session: session,
+                focusBoard: focusBoard,
+                isConnectionTarget: connectionTarget == card.id,
+                resources: resources,
+                updateConnectionDrag: { source, point in
+                    if connectionDrag.source == nil {
+                        board.backToBoard()
+                        focusBoard()
+                    }
+                    connectionDrag.update(from: source, at: point)
+                },
+                finishConnectionDrag: { source, point in
+                    if let drop = connectionDrag.finish(
+                        from: source, at: point, cards: board.cards,
+                        viewport: board.viewport)
+                    {
+                        session.connectCanvasCards(
+                            boardID: board.id, from: drop.from, to: drop.to)
+                    }
+                },
+                cancelConnectionDrag: { source in
+                    if connectionDrag.source == source { connectionDrag.reset() }
+                }
+            )
+            .equatable()
+            .modifier(CanvasCardPlacement(id: card.id, rect: card.rect, board: board))
+            .transition(cardTransition)
+            .accessibilityRotorEntry(id: card.id, in: cardRotorNamespace)
+        }
+    }
+
+    private var cardTransition: AnyTransition {
+        reduceMotion
+            ? .opacity
+            : .asymmetric(
+                insertion: .scale(scale: 0.96).combined(with: .opacity),
+                removal: .scale(scale: 0.98).combined(with: .opacity))
+    }
+
+    /// The only card a connection drag may drop on, or nil.
+    private var validConnectionTarget: CanvasCardID? {
+        guard let source = connectionDrag.source,
+            let target = connectionDrag.target(in: board.cards, viewport: board.viewport),
+            board.canConnect(from: source, to: target)
+        else { return nil }
+        return target
+    }
+
+    private var visibleCards: [CanvasCard] {
+        let visible = CGRect(origin: .zero, size: size).insetBy(dx: -40, dy: -40)
+        let viewport = board.viewport
+        return board.cards.filter {
+            visible.intersects(CanvasConnectionDrag.screenRect(of: $0, viewport: viewport))
+        }
+    }
+}
+
 /// Places one card on the board: its size, the zoom and its position. It
-/// reads the live rect of a move or resize (`CanvasLiveGeometry`), so a drag
-/// frame re-runs this small modifier for each card. It never re-runs the
+/// reads the viewport and the live rect of a move or resize
+/// (`CanvasLiveGeometry`), so a frame of a pan, a zoom or a drag re-runs this
+/// small modifier for each card. It never re-runs the
 /// card's own body or the board's: a modifier's `content` is not re-evaluated
 /// when only the modifier body runs. The frame is top-leading: should a card
 /// ever report more than its rect, it overflows downward, so its header and
@@ -1120,11 +1151,11 @@ struct WorkspaceCanvasView: View {
 struct CanvasCardPlacement: ViewModifier {
     let id: CanvasCardID
     let rect: CanvasRect
-    let viewport: CanvasViewport
-    let live: CanvasLiveGeometry
+    let board: CanvasBoardState
 
     func body(content: Content) -> some View {
-        let shown = live.rect(for: id) ?? rect
+        let shown = board.liveGeometry.rect(for: id) ?? rect
+        let viewport = board.viewport
         content
             // The board zoom scales the card text, and the file holds the
             // card's rect: the interface text size must not scale it again.
@@ -1144,15 +1175,15 @@ struct CanvasCardPlacement: ViewModifier {
 private struct CanvasSnapGuideLayer: View {
     @Environment(\.rafuTheme) private var theme
     let interaction: CanvasInteractionState
-    let viewport: CanvasViewport
+    let board: CanvasBoardState
 
     var body: some View {
         ForEach(interaction.guides, id: \.key) { guide in
-            guideLine(guide)
+            guideLine(guide, viewport: board.viewport)
         }
     }
 
-    private func guideLine(_ guide: CanvasSnapGuide) -> some View {
+    private func guideLine(_ guide: CanvasSnapGuide, viewport: CanvasViewport) -> some View {
         let scale = viewport.scale
         let isVertical = guide.axis == .vertical
         let point =

@@ -87,7 +87,7 @@ struct CanvasCommands: Commands {
             Button("Zoom In") { shownBoard?.zoom(1.2) }.disabled(shownBoard == nil)
             Button("Zoom Out") { shownBoard?.zoom(1 / 1.2) }
                 .disabled(
-                    shownBoard.map { CanvasZoomMetrics.isAtInteractiveFloor($0.viewport.scale) }
+                    shownBoard.map { CanvasZoomMetrics.isAtInteractiveFloor($0.viewportScale) }
                         ?? true)
             // ⌥⌘M is the system's Minimize All, and ⌃⌥M (no ⌘) would take a
             // key from a focused terminal card, so the overview uses ⌃⌘M.

@@ -1,8 +1,9 @@
-# Canvas drag observation and live geometry
+# Canvas drag, pan and zoom: observation and live geometry
 
 ## Applies to
 
-Ensemble (Canvas) card moves and resizes: `CanvasCardShell` header and resize
+Pan and zoom of the Ensemble (Canvas) board (`setViewport`), its saves, and
+card moves and resizes: `CanvasCardShell` header and resize
 gestures, `CanvasBoardState.showLiveRects` / `commitLiveRects`,
 `CanvasLiveGeometry`, the board's `CanvasCardPlacement` modifier, the edge
 layers (`CanvasEdgeScene.displays`), snap guides, card shadows, and the
@@ -14,6 +15,8 @@ mounting of resize zones and connection ports.
 - Verified by build and by the pure tests below. The frame-time and memory
   effect was diagnosed by a profiler pass before the change; it was **not**
   re-measured after the change (see "Still to measure").
+- The pan and zoom part (rule 2): Apple Swift 6.4.4 (swiftlang-6.4.4.3.6),
+  macOS 27.3 (26C62), arm64, 2026-12-28.
 
 ## Rule
 
@@ -22,11 +25,35 @@ mounting of resize zones and connection ports.
    `board.liveGeometry.rects`. Release commits once with
    `commitLiveRects(_:)` and then `endGesture()`: one undo step (ADR 0025
    semantics are unchanged), one dirty mark, one `requestSave`.
-2. **`changeStamp` is a broad dependency.** `cards`, `connections`, `viewport`,
-   `title`, `canUndo` and `canRedo` all read `changeStamp`, and every card body
-   reads `board.viewport.scale`. Any `markDirty()` therefore re-runs the board
-   body and every `CanvasCardShell` body. Do not put per-frame state behind
-   `changeStamp`.
+2. **`changeStamp` is for the content; a viewport step does not move it.**
+   `cards`, `connections`, `title`, `canUndo` and `canRedo` read `changeStamp`,
+   and any `markDirty()` re-runs the board body and every `CanvasCardShell`
+   body. Do not put per-frame state behind it. `setViewport` moves
+   `viewportStamp`, and `scaleStamp` only when the scale changes.
+   - `board.viewport` reads `changeStamp` and `viewportStamp`: its readers run
+     for each step. Only small views read it: `CanvasCardLayer` (culling),
+     `CanvasCardPlacement`, `CanvasDotGrid`, `CanvasSnapGuideLayer`, the edge
+     layers, the mascot's place, the overview and the zoom control. The body of
+     `WorkspaceCanvasView` and the body of a card must not read it.
+   - `board.viewportScale` reads `changeStamp` and `scaleStamp`. A card reads
+     this one, so a pan runs no card and a zoom step runs each card once.
+   - Work that is valid only until the content **or** the view moves compares
+     `board.stamp` (both stamps): the marquee's link cache, and the collapse of
+     a generated view's skeleton, because Undo also puts the old viewport back.
+   - `CanvasCardLayer` runs for each step, so `CanvasCardShell` is `Equatable`
+     and has `.equatable()`. Its `==` holds each value that the parent gives.
+     A new parent value must go into `==`; the closures may hold only the
+     board, the session, reference models and state boxes. Everything else must
+     come from the environment or an observed property. A value that is
+     `@ObservationIgnored` (`session.canvasResources`, the set of read replies)
+     needs its identity in `==` or a read of an observed revision, or the card
+     stays stale until something else runs it.
+   - `@State` that a step writes also runs the body. The title frame of a card
+     and the last pinch scale are in unobserved reference objects.
+   - A pan does not end a save as "changed": `acceptSaved` keeps the live
+     viewport and leaves the board dirty. `writeUntilClean` then waits
+     `WorkspaceCanvasStore.saveDelay` before the next write. A flush or a close
+     (`save(_:)`) cancels that wait and the first one.
 3. **Per-frame readers are small.** Only these read `liveGeometry.rects`:
    `CanvasCardPlacement` (a `ViewModifier` that applies frame, scale and
    offset for each card), `CanvasEdgeScene.displays` (read after its
@@ -74,6 +101,7 @@ during a drag.
 swift test --filter CanvasLiveGeometryTests
 swift test --filter CanvasFrameBoardTests
 swift test --filter CanvasBoardStateTests
+swift test --filter CanvasViewportStep
 ```
 
 `CanvasLiveGeometryTests` proves: 30 drag frames change no `changeStamp`, no
@@ -81,7 +109,16 @@ swift test --filter CanvasBoardStateTests
 bump, one save request and one undo step; a frame refits live; equal rects are
 not live; an invalid rect keeps the last live rect; `endGesture` clears.
 
+`CanvasViewportStep…` proves, on the real board view in a window that never
+shows: 20 pan steps run no card and no board body; 20 zoom steps run each card
+at most once for a step; after a pan each input of a card still shows; and the
+saves of a pan, with a clock that the test moves.
+`CanvasCardShell.bodyRuns` and `WorkspaceCanvasView.bodyRuns` exist only in Debug.
+
 ## Still to measure
+
+The frame time of a pan and a zoom in a Release build after the split of the
+stamps (2026-12-28). It was not measured with the change.
 
 Record an Instruments SwiftUI + Allocations trace of a card drag on a board of
 about 20 cards in a Release build: card body counts per frame should be near

@@ -458,7 +458,7 @@ private struct CanvasNoteSurface: View {
                 Task { @MainActor in changed() }
             }
         }
-        model.scale = { [weak board] in board?.viewport.scale ?? 1 }
+        model.scale = { [weak board] in board?.viewportScale ?? 1 }
         model.focusCard = { [weak board] in board?.focus(id) }
         model.zoomToCard = { [weak board] in
             guard let board, board.visibleSize.width > 0, board.visibleSize.height > 0,

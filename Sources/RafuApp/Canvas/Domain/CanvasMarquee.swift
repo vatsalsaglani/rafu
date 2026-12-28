@@ -73,7 +73,7 @@ nonisolated enum CanvasMarquee {
 struct CanvasMarqueeDrag {
     let start: CGPoint
     /// `nil` until the first move, and stale once the board's stamp moves.
-    private var linkPaths: (stamp: UInt64, paths: [CanvasMarquee.LinkPath])?
+    private var linkPaths: (stamp: CanvasBoardStamp, paths: [CanvasMarquee.LinkPath])?
 
     init(start: CGPoint) { self.start = start }
 
@@ -89,12 +89,12 @@ struct CanvasMarqueeDrag {
         let rects = cards.map {
             (id: $0.id, rect: CanvasConnectionDrag.screenRect(of: $0, viewport: viewport))
         }
-        if linkPaths?.stamp != board.changeStamp {
+        if linkPaths?.stamp != board.stamp {
             // A frame sits behind its members and hides no link.
             let covers = zip(cards, rects).filter { !$0.0.content.hasDerivedSize }
                 .map { $0.1.rect.insetBy(dx: 1, dy: 1) }
             linkPaths = (
-                board.changeStamp,
+                board.stamp,
                 curves().map {
                     CanvasMarquee.LinkPath(id: $0.id, curve: $0.curve, covers: covers)
                 }

@@ -24,7 +24,7 @@ struct CanvasWhiteboardCreationLayer: View {
     /// there. The board then selects nothing and opens no editor.
     var place: ((CanvasCard) -> Void)?
 
-    private var scale: Double { surfaceScale ?? board.viewport.scale }
+    private var scale: Double { surfaceScale ?? board.viewportScale }
 
     /// Board-space samples of the gesture in progress (bounded).
     @State private var samples: [CGPoint] = []

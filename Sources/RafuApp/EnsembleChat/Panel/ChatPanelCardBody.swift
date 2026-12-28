@@ -61,7 +61,7 @@ struct ChatPanelCardBody: View {
 
     private func restoreBoardScale() {
         session.canvasNoteModel(boardID: board.id, card: card)?.scale = { [weak board] in
-            board?.viewport.scale ?? 1
+            board?.viewportScale ?? 1
         }
     }
 }

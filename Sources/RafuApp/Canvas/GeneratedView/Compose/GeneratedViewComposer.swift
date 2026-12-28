@@ -34,7 +34,7 @@ enum GeneratedViewComposer {
     /// The board right after the preview step.
     struct PreviewMark {
         let cardID: CanvasCardID
-        let stamp: UInt64
+        let stamp: CanvasBoardStamp
         let gate: CanvasAgentUndoGate
     }
 
@@ -68,13 +68,13 @@ enum GeneratedViewComposer {
 
     static func mark(_ cardID: CanvasCardID, on board: CanvasBoardState) -> PreviewMark {
         PreviewMark(
-            cardID: cardID, stamp: board.changeStamp,
+            cardID: cardID, stamp: board.stamp,
             gate: CanvasAgentUndoGate(
                 boardID: board.id, cards: board.cards, connections: board.connections))
     }
 
     static func canCollapse(_ mark: PreviewMark, on board: CanvasBoardState) -> Bool {
-        board.canUndo && !board.contentIsActive && board.changeStamp == mark.stamp
+        board.canUndo && !board.contentIsActive && board.stamp == mark.stamp
             && mark.gate.allows(cards: board.cards, connections: board.connections)
     }
 

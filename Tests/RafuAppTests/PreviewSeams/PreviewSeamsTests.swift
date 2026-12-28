@@ -242,14 +242,12 @@ struct PreviewSeamsTests {
             VStack(spacing: 0) {
                 CanvasBar(board: board, session: session, interaction: interaction)
                 ZStack(alignment: .topLeading) {
-                    CanvasDotGrid(viewport: board.viewport)
+                    CanvasDotGrid(board: board)
                     CanvasEdgeLayer(board: board, session: session)
                     ForEach(board.cards) { card in
                         CanvasCardShell(card: card, board: board, session: session)
                             .modifier(
-                                CanvasCardPlacement(
-                                    id: card.id, rect: card.rect, viewport: board.viewport,
-                                    live: board.liveGeometry))
+                                CanvasCardPlacement(id: card.id, rect: card.rect, board: board))
                     }
                 }
             })

@@ -536,7 +536,10 @@ final class AgentActivityStore {
     }
 
     func isReplyAcknowledged(replyEventID: UUID) -> Bool {
-        acknowledgedReplies.contains(replyEventID)
+        // The set is not observed. Without this read a card shows "unread"
+        // until something else runs its body.
+        _ = acknowledgedRevision
+        return acknowledgedReplies.contains(replyEventID)
     }
 
     static func candidate(_ controller: WorkspaceTerminalController) -> AgentTerminalCandidate {
