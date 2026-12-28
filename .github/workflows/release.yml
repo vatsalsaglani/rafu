@@ -112,6 +112,7 @@ jobs:
         run: |
           python3 -I script/changelog.py --check --file CHANGELOG.md
           python3 -I script/changelog.py --file CHANGELOG.md --version "$VERSION" --output "$RUNNER_TEMP/changes.md"
+          python3 -I script/release_checks.py check-whats-new --folder Resources/WhatsNew --version "$VERSION"
 
       # This is the one step that reads the signing secrets only to test that
       # they exist. It prints names, never a value. A half-set group is a
