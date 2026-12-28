@@ -311,7 +311,11 @@ final class CanvasWebPreviewController: NSObject, WKNavigationDelegate, WKUIDele
         guard let isMainFrame else {
             // A page can also click its own link. It gets nothing from that: it
             // can send its own frame to the same address.
-            if destination.access == .open, isLink, let browser { return .openHere(browser) }
+            if destination.access == .open, isLink, let browser,
+                destination.permitsNavigation(to: browser)
+            {
+                return .openHere(browser)
+            }
             return .refuse(Notice(text: "Rafu does not open new windows.", url: browser))
         }
         guard let url else { return .refuse(Notice(text: "The page used a wrong address.")) }

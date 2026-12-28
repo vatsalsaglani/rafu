@@ -1,10 +1,11 @@
 import Foundation
+import RafuCore
 
 /// The address a web card keeps.
 ///
-/// `.localApp` is the address of a web app on this Mac. An agent can make only
-/// this kind. `.open` comes only from the address bar, so only the user can
-/// send a card to another site.
+/// `.localApp` is the address of a web app on this Mac. `.open` comes from the
+/// address bar, so the user can send a card to any site. An agent makes a local
+/// app, or a page on the one site that the user approved (`staysOnSite`).
 nonisolated struct CanvasWebDestination: Equatable, Sendable {
     enum Access: String, Codable, Sendable {
         case localApp
@@ -14,6 +15,9 @@ nonisolated struct CanvasWebDestination: Equatable, Sendable {
     /// Empty for a new card that waits for its first address.
     let address: String
     let access: Access
+    /// The user approved this address for an agent. The page stays on its site
+    /// until the user types another address.
+    let staysOnSite: Bool
 
     /// A new web card: no address yet, and the address bar has the focus.
     static let blank = CanvasWebDestination(address: "", access: .open)
@@ -22,9 +26,16 @@ nonisolated struct CanvasWebDestination: Equatable, Sendable {
     private static let localBytes = 2_048
     private static let openBytes = 4_096
 
-    private init(address: String, access: Access) {
+    private init(address: String, access: Access, staysOnSite: Bool = false) {
         self.address = address
         self.access = access
+        self.staysOnSite = staysOnSite
+    }
+
+    /// The address that the user approved for an agent.
+    init(approved outside: CanvasAgentWebAddress) throws {
+        self.init(address: outside.address, access: .open, staysOnSite: true)
+        try validate()
     }
 
     /// An app on this Mac. The query and the fragment are not kept.
@@ -47,6 +58,7 @@ nonisolated struct CanvasWebDestination: Equatable, Sendable {
         }
         address = url.absoluteString
         access = .localApp
+        staysOnSite = false
     }
 
     /// What the user typed in the address bar. A name with no scheme gets
@@ -76,6 +88,7 @@ nonisolated struct CanvasWebDestination: Equatable, Sendable {
         }
         address = url.absoluteString
         access = .open
+        staysOnSite = false
     }
 
     var url: URL? { address.isEmpty ? nil : URL(string: address) }
@@ -87,7 +100,7 @@ nonisolated struct CanvasWebDestination: Equatable, Sendable {
     /// What agents and exports get. An address that the user typed can hold
     /// private data in its path and its query, so only its site goes out.
     var sharedAddress: String {
-        guard access == .open else { return address }
+        guard access == .open, !staysOnSite else { return address }
         guard let url, let scheme = url.scheme, let site = Self.authority(url) else { return "" }
         return "\(scheme)://\(site)"
     }
@@ -101,6 +114,9 @@ nonisolated struct CanvasWebDestination: Equatable, Sendable {
     /// Whether the card's page may go to `candidate`.
     func permitsNavigation(to candidate: URL) -> Bool {
         switch access {
+        case .open where staysOnSite:
+            return candidate.scheme?.lowercased() == "https" && Self.isWebAddress(candidate)
+                && url.flatMap(Self.siteLabel) == Self.siteLabel(candidate)
         case .open:
             return Self.isWebAddress(candidate)
         case .localApp:
@@ -117,6 +133,10 @@ nonisolated struct CanvasWebDestination: Equatable, Sendable {
         switch access {
         case .localApp:
             guard try Self(address).address == address else { throw CanvasError.invalidURL }
+        case .open where staysOnSite:
+            guard try CanvasAgentWebAddress.outside(address)?.address == address else {
+                throw CanvasError.invalidWebAddress
+            }
         case .open:
             guard !isBlank else { return }
             guard try Self(typed: address).address == address else {
@@ -177,19 +197,21 @@ nonisolated struct CanvasWebDestination: Equatable, Sendable {
 /// A board saved before the address bar has no `access`: it stays a local app,
 /// with the same bytes when it is saved again.
 nonisolated extension CanvasWebDestination: Codable {
-    private enum CodingKeys: String, CodingKey { case address, access }
+    private enum CodingKeys: String, CodingKey { case address, access, staysOnSite }
 
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             address: try values.decode(String.self, forKey: .address),
-            access: try values.decodeIfPresent(Access.self, forKey: .access) ?? .localApp)
+            access: try values.decodeIfPresent(Access.self, forKey: .access) ?? .localApp,
+            staysOnSite: try values.decodeIfPresent(Bool.self, forKey: .staysOnSite) ?? false)
     }
 
     func encode(to encoder: any Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(address, forKey: .address)
         if access != .localApp { try values.encode(access, forKey: .access) }
+        if staysOnSite { try values.encode(true, forKey: .staysOnSite) }
     }
 }
 

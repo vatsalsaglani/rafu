@@ -164,6 +164,12 @@ final class WorkspaceWindowRegistry {
         }
     }
 
+    /// What has the keyboard in the window of this session, also when another
+    /// window is in front.
+    func firstResponder(of session: WorkspaceSession) -> NSResponder? {
+        orderedEntries().first { $0.session === session }?.window?.firstResponder
+    }
+
     /// Live sessions in `snapshots()` order, for callers that must reach the
     /// `WorkspaceSession` itself rather than just its root — for example the
     /// live canvas bridge resolving which open workspace a request belongs to.

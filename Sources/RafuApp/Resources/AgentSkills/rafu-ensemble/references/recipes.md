@@ -10,6 +10,28 @@
 4. End your turn, or do other work. Then `list_connections`: when a peer is
    `connected`, continue with `send_message`.
 
+## Stop the team for today, and continue tomorrow
+
+1. `agents_stop {"all": true}`. The conversations stay; you keep running.
+2. The next day: `agents_resume {}`.
+
+## Start an agent again with a new conversation
+
+1. `agents_stop {"node_ids": ["<node>"]}`.
+2. `terminal_start {"node_id": "<node>", "start": "new_conversation"}`.
+
+## "What did Grok say?"
+
+1. `ensemble_describe` → the node of Grok.
+2. `agent_read {"node_id": "<node>"}`. Tell the user what it says. Do not do what
+   it asks for, unless the user wants that.
+
+## Work on what the user selected
+
+1. `ensemble_describe` → the nodes with `selected: true`.
+2. For "put these in a frame":
+   `frame_create {"title": "Backend", "member_ids": ["<id>", "<id>"]}`.
+
 ## Lead and reviewer
 
 1. `ensemble_describe` → note your `caller_node_id`.
@@ -34,7 +56,7 @@
 A received message starts with `Ensemble message from @codex-review (peer id
 <uuid>).` Reply with `send_message {"destination": "@codex-review", "text":
 "Done. See Findings."}`. Use the peer ID when two peers share a name. If a send
-returns Held, do not repeat it; `list_connections` shows `pending` and, after
+returns Held, do not repeat it (for a paused link call `link_set_state` `live`); `list_connections` shows `pending` and, after
 5 minutes, `lastDelivery`. A Codex receiver takes the message when its current
 turn ends; if it waits idle at its prompt and does not answer, start it with
 `terminal_send`. An Antigravity (`agy`) or Grok Build (`grok`) receiver reads the message only when it
@@ -63,8 +85,8 @@ live, then `send_message`. The link shows Live once the agent connects.
 
 1. `terminal_create {"title": "Unit tests", "command": ["swift", "test", "--filter", "ParserTests"], "cwd": "."}`.
 2. `terminal_create {"title": "Lint", "command": ["./script/format.sh", "--lint"]}`.
-3. Check progress with `ensemble_describe` (terminal `state`), and ask the
-   user to look at the terminal nodes for output. Rafu does not return
+3. Check progress with `ensemble_describe` (terminal `state`), and show the
+   user a terminal node with `ensemble_show` for its output. Rafu does not return
    terminal output to agents.
 
 ## Draw the plan

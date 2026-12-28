@@ -395,10 +395,7 @@ enum VoiceToolExecutor {
         do {
             call = try CanvasAgentToolCall.parse(tool: name, arguments: arguments)
             // Set only by the app below; never trusted from a request.
-            call.profileLines = nil
-            call.frameTitle = nil
-            call.agentLines = nil
-            call.startIDs = nil
+            call.clearAppFields()
             try call.validate()
         } catch {
             return failure("invalid_arguments", error.message)
@@ -410,7 +407,7 @@ enum VoiceToolExecutor {
         switch decision {
         case .deny(let reason):
             CanvasAgentCenter.shared.record(
-                board.id, agent: caller.agentName, action: call.tool.actionTitle,
+                board.id, agent: caller.agentName, action: call.actionTitle,
                 outcome: "Blocked: Agent control is Off")
             return failure("agent_control_off", reason)
         case .confirm, .run, .runWithNotice:
@@ -422,10 +419,14 @@ enum VoiceToolExecutor {
         }
         // The card names the agents that the call starts.
         do {
-            if try await CanvasAgentActions.prepareResume(&call, caller: caller) { decision = .run }
+            if try await CanvasAgentActions.prepareResume(&call, caller: caller)
+                || CanvasAgentActions.prepareBoardChange(&call, caller: caller)
+            {
+                decision = .run
+            }
+            if call.outsideAddress != nil { decision = .confirm }
         } catch {
-            return failure(
-                "invalid_arguments", (error as? CanvasAgentToolError)?.message ?? "Unknown node.")
+            return failure("invalid_arguments", CanvasAgentActions.failureText(error))
         }
         // Full access needs the user's Settings switch and always shows the
         // Confirm card.
@@ -475,7 +476,7 @@ enum VoiceToolExecutor {
         }
         if case .confirm = decision {
             let request = VoiceConfirmRequest(call: call, board: board)
-            if request.crossesAccounts || !host.hasSessionGrant(request.grantKey) {
+            if request.asksEachTime || !host.hasSessionGrant(request.grantKey) {
                 if let refused = await askConfirm(request, call: call, caller: caller, host: host) {
                     return refused
                 }
@@ -492,7 +493,7 @@ enum VoiceToolExecutor {
                 host.undoLedger.record(board)
                 if CanvasAgentNoticeText.verb(for: call) == nil {
                     // Links and builds leave no card mark; the notice still offers Undo.
-                    showUndoNotice("Rafu (voice): \(call.tool.actionTitle)", board: board)
+                    showUndoNotice("Rafu (voice): \(call.actionTitle)", board: board)
                 }
             }
         }
@@ -506,13 +507,13 @@ enum VoiceToolExecutor {
         host: any VoiceToolHost
     ) async -> VoiceToolOutcome? {
         let answer = await host.confirm(request)
-        if answer == .allowForSession, !request.crossesAccounts {
+        if answer == .allowForSession, !request.asksEachTime {
             host.grantForSession(request.grantKey)
         }
         guard let refusal = confirmRefusal(for: answer) else { return nil }
         if let log = refusal.log {
             CanvasAgentCenter.shared.record(
-                caller.board.id, agent: caller.agentName, action: call.tool.actionTitle,
+                caller.board.id, agent: caller.agentName, action: call.actionTitle,
                 outcome: log)
         }
         return failure(refusal.code, refusal.message)

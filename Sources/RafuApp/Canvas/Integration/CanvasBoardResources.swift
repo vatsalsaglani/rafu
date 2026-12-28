@@ -73,7 +73,7 @@ final class CanvasBoardResources {
         if case .picture(let path) = CanvasNoteCoverChoice(card: card) {
             CanvasNotePictureFiles.shared.noteHas([path], note: note.id)
         }
-        note.edited = { [weak board] in board?.markNoteEdited() }
+        note.edited = { [weak board] in board?.markNoteEdited(card.id) }
         board?.noteSnapshots[card.id] = { [weak note] in try note?.snapshot() ?? snapshot }
         note.closed = { [weak board, weak session] note, text in
             // A note of a board that was not saved keeps its pictures.

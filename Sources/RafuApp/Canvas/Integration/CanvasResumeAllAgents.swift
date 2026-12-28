@@ -45,6 +45,11 @@ final class CanvasResumeAllAgents {
         waiting[board]?.contains { $0.card == card } == true
     }
 
+    /// An agent that waits for its start does not start any more.
+    func cancel(_ card: CanvasCardID, on board: CanvasID) {
+        waiting[board]?.removeAll { $0.card == card }
+    }
+
     /// The user's command for the full board.
     func startAll(
         on board: CanvasBoardState, session: WorkspaceSession, pace: Pace = Pace()

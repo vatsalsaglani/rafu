@@ -68,8 +68,10 @@ public nonisolated struct VoicePersona: Equatable, Sendable {
             this works in a later version of Rafu voice. Do not retry it.
             - When a tool says Agent control is Off, say the Ensemble is read-only by voice.
             - "Resume the agents", "start the others again" and "wake up Codex" mean \
-            agents_resume.
-            - Starting or typing into a terminal, removing a node or link, and exporting \
+            agents_resume. "Stop Codex" and "stop all agents" mean agents_stop.
+            - "Show me Codex" and "open this beside the chat" mean ensemble_show.
+            - Starting, stopping or typing into a terminal, removing a node or link, and \
+            exporting \
             show a Confirm card in Ask mode and wait for the user. If the user says yes \
             while it waits, call voice_confirm; if no, call voice_cancel. When a tool returns \
             error "cancelled" or "confirm_timeout", say it did not happen. Do not retry.

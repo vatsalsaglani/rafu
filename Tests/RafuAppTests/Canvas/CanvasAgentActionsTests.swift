@@ -107,15 +107,10 @@ struct CanvasAgentActionsTests {
         #expect(reloaded.agentControl?.mode == .off)
     }
 
-    @Test("An agent makes web cards for this Mac only, and never sees a typed address")
+    @Test("A web card for this Mac needs no question, and an agent never sees a typed address")
     func webCardsStayLocalForAgents() async throws {
         let fixture = try await CanvasAgentFixture()
         fixture.board.setAgentControlMode(.allow)
-        let refused = try await fixture.call(
-            "node_create", ["kind": "web", "url": "https://example.com/"])
-        #expect(refused.error != nil)
-        #expect(!fixture.board.cards.contains { $0.content.symbol == "globe" })
-
         let made = try await fixture.call(
             "node_create", ["kind": "web", "url": "http://localhost:3000/app?token=x"])
         #expect(made.error == nil)

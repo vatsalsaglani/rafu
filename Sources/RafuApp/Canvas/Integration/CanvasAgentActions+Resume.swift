@@ -33,14 +33,14 @@ extension CanvasAgentActions {
         async throws -> Bool
     {
         guard call.tool == .agentsResume else { return false }
-        call.agentLines = nil
-        call.startIDs = nil
+        call.nameLines = nil
+        call.namedIDs = nil
         for id in call.nodeIDs ?? [] { _ = try findCard(id, in: caller.board) }
         let items = await resumeItems(call, caller: caller)
         let starts = items.filter(\.starts)
         call.nodeIDs = items.map(\.card.id.rawValue.uuidString)
-        call.startIDs = starts.map(\.card.id.rawValue.uuidString)
-        call.agentLines = agentLines(starts)
+        call.namedIDs = starts.map(\.card.id.rawValue.uuidString)
+        call.nameLines = agentLines(starts)
         return starts.isEmpty
             && !items.contains { item in
                 resumeLinks(of: item, call: call, caller: caller).contains {
@@ -56,10 +56,7 @@ extension CanvasAgentActions {
                 "\(CanvasAgentText.singleLine(item.card.title, limit: 36)) (\(ChatAgentActions.program($0).displayName)\(item.state == .newConversation ? ", new conversation" : ""))"
             }
         }
-        return stride(from: 0, to: names.count, by: 4).map {
-            ($0 == 0 ? "Agents: " : "")
-                + names[$0..<min($0 + 4, names.count)].joined(separator: ", ")
-        }
+        return nameLines(names, prefix: "Agents: ")
     }
 
     static func agentsResume(_ call: CanvasAgentToolCall, caller: CanvasAgentCaller) async
@@ -67,7 +64,7 @@ extension CanvasAgentActions {
     {
         let (board, session) = (caller.board, caller.session)
         // Nil only for a call that did not go through `prepareResume`.
-        let allowed = call.startIDs.map(Set.init)
+        let allowed = call.namedIDs.map(Set.init)
         let items = await resumeItems(call, caller: caller).filter {
             !$0.starts || allowed?.contains($0.card.id.rawValue.uuidString) != false
         }

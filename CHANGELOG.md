@@ -16,11 +16,18 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - The icon of a note comes from the large icon picker, with a search, recent icons, emoji and symbols. The cover comes from a gallery with 12 drawn covers, or it is a picture of yours. Type `/icon` or `/cover` in the note, or use Format ▸ Choose Icon… and Choose Cover…. Command-V also puts a picture in a note that you only read. A link to an agent or a card shows as its name in Edit mode too, and Command-click goes to it.
 - An Ensemble board has a floating message field (Control-Command-K) and a mascot beside it.
 - Ensemble Chat shows the subagents of a run, takes images and files that you paste or drop, has a model picker, and an explicit Start takes up the last conversation again.
-- A web card can show any website that you type, in an address bar on the card. There is no limit of two pages, and a page that you do not use goes to sleep. Agents can still open only addresses on this Mac.
+- A web card can show any website that you type, in an address bar on the card. There is no limit of two pages, and a page that you do not use goes to sleep.
 - Three new themes: Moss, Slate and Chalk.
 - Ensemble Chat has frames in its side panel. You can draw in a frame, or ask an agent to fill it with a diagram.
 - After a restart of Rafu, tell any agent on the board "resume all your links". It starts the stopped agents again with their last conversations and sets its message links live. With Agent control on Ask, Rafu asks you one time for all of them.
 - Resume All Agents, in the Ensemble menu and in the bar of the board, starts all stopped agents one after the other. A Codex conversation with Full access stays stopped until you select Resume on its card.
+- Tell an agent on the board to stop other agents ("stop Codex", "stop all agents"). Their cards and conversations stay, so a later resume continues them.
+- Tell an agent to pause all links, to remove more than one card with one question, to tidy up or rename the Ensemble, or to take back its own last change. It never undoes a change of yours.
+- Tell an agent "show me Codex" or "open this beside the chat". Rafu changes the view, and your keyboard, your tab and the app in front stay as they are.
+- An agent can give a note a cover and an icon, sees which cards you selected, and finds a card by its text.
+- An agent can read the last reply of another agent on the same Ensemble.
+- An agent can add a web page from the internet to the board. Rafu shows you the full address and asks each time, also with Agent control on Allow, and the page stays on that site.
+- An agent can change the model, the effort or the speed of an agent that you started. Rafu asks you each time.
 - Control-Command-1 to 6 add a note, file, image, web page, frame or diagram, also when the side panel of Ensemble Chat is closed. Control-Command-N opens the Add list, which shows these keys.
 - In Ensemble Chat, a click on a mention in a note opens the chat of that agent, or that card in the side panel.
 
@@ -35,6 +42,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 ### Fixed
 
 - Shift-Command-Z redoes a change on an Ensemble board.
+- A question from a Grok Build agent on the board says Grok Build, not Claude.
 - A stopped agent is no longer an empty box on a zoomed-out Ensemble board after a restart of Rafu.
 - The label of a short message link is no longer cut. It shows its symbol, and all of the label when you point at it.
 - Ensemble Chat no longer says that an agent did not run when the agent runs.

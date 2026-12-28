@@ -1,4 +1,5 @@
 import Foundation
+import RafuCore
 import Testing
 
 @testable import RafuApp
@@ -170,6 +171,39 @@ struct CanvasWebPolicyTests {
         #expect(Page.isAttachment("Attachment; filename=a.txt"))
         #expect(!Page.isAttachment("inline"))
         #expect(!Page.isAttachment(nil))
+    }
+
+    @Test("A page that an agent opened stays on the site that the user approved")
+    func approvedSite() throws {
+        let outside = try #require(
+            try CanvasAgentWebAddress.outside("https://example.com/a?token=1"))
+        let page = try CanvasWebDestination(approved: outside)
+        #expect(page.address == "https://example.com/a" && page.sharedAddress == page.address)
+        for (address, isAllowed) in [
+            ("https://example.com/b?c=d", true), ("https://www.example.com/", true),
+            ("http://example.com/a", false), ("https://other.org/", false),
+            ("https://example.com.other.org/", false), ("https://sub.example.com/", false),
+            ("https://example.com:8443/", false), ("http://localhost:3000/", false),
+        ] {
+            let url = try #require(URL(string: address))
+            // A redirect of the server and a link both come here.
+            #expect(page.permitsNavigation(to: url) == isAllowed, "\(address)")
+            let link = CanvasWebPreviewController.verdict(
+                for: url, isMainFrame: nil, isLink: true, isDownload: false, destination: page)
+            #expect((link == .openHere(url)) == isAllowed, "\(address)")
+        }
+        // The rule stays after a save, and a change of the file cannot widen it.
+        let data = try JSONEncoder().encode(page)
+        let loaded = try JSONDecoder().decode(CanvasWebDestination.self, from: data)
+        #expect(loaded == page)
+        #expect(throws: Never.self) { try loaded.validate() }
+        let wrong = Data(
+            #"{"address":"http://example.com/","access":"open","staysOnSite":true}"#.utf8)
+        #expect(throws: (any Error).self) {
+            try JSONDecoder().decode(CanvasWebDestination.self, from: wrong).validate()
+        }
+        // An address that the user types is free again.
+        #expect(try !CanvasWebDestination(typed: "example.com").staysOnSite)
     }
 
     @Test("The web card has no script bridge, no disk store and no automatic browser open")

@@ -1124,7 +1124,7 @@ final class CanvasLiveBridge {
                 else {
                     return .init(
                         error:
-                            "This link is paused, and no agent is connected in that node. Resume the link in Rafu Ensemble when an agent runs there."
+                            "This link is paused, and no agent is connected in that node. Call agents_resume to start its agent, or link_set_state live when an agent runs there."
                             + startHint(from: controller.id, cardID: destinationID)
                     )
                 }
@@ -1292,7 +1292,7 @@ final class CanvasLiveBridge {
             if reason == .linkPaused {
                 return .init(
                     error:
-                        "\(Self.heldLimit) messages already wait for that peer. Ask the user to resume the link in Rafu Ensemble, then send again."
+                        "\(Self.heldLimit) messages already wait for that peer. Call link_set_state live for that link, then send again."
                 )
             }
             return .init(
@@ -1339,7 +1339,7 @@ final class CanvasLiveBridge {
             return "Held: earlier messages for that peer go first. Rafu sends them in order." + tail
         case .linkPaused:
             return
-                "Held: the link is paused. Rafu sends it when the user resumes the link."
+                "Held: the link is paused. Rafu sends it when the link is Live again: call link_set_state live when the user wants that."
                 + " If it is still held after \(minutes) minutes, Rafu drops it and list_connections shows lastDelivery expired. Do not send it again."
         }
     }

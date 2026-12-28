@@ -74,6 +74,17 @@ final class ChatReadPosition: Sendable {
     }
 }
 
+extension ChatProgram {
+    func makeLineReader(isSubagent: Bool = false) -> any ChatLineReader {
+        switch self {
+        case .claudeCode: ClaudeCodeChatReader(isSubagent: isSubagent)
+        case .codex: CodexChatReader(isSubagent: isSubagent)
+        case .antigravity: AntigravityChatReader()
+        case .grokBuild: GrokChatReader(isSubagent: isSubagent)
+        }
+    }
+}
+
 /// The state of one `updates()` stream.
 private actor ChatFileFeed {
     /// With this many lines and no JSON object, the file is not one Rafu knows.
@@ -95,25 +106,14 @@ private actor ChatFileFeed {
         self.session = session
         self.position = position
         tail = ChatFileTail(fileURL: session.fileURL, startOffset: startOffset, limits: limits)
-        reader = Self.makeReader(for: session.program, isSubagent: isSubagent)
-    }
-
-    private static func makeReader(
-        for program: ChatProgram, isSubagent: Bool
-    ) -> any ChatLineReader {
-        switch program {
-        case .claudeCode: ClaudeCodeChatReader(isSubagent: isSubagent)
-        case .codex: CodexChatReader(isSubagent: isSubagent)
-        case .antigravity: AntigravityChatReader()
-        case .grokBuild: GrokChatReader(isSubagent: isSubagent)
-        }
+        reader = session.program.makeLineReader(isSubagent: isSubagent)
     }
 
     func next() async -> ChatSourceUpdate? {
         while let output = await tail.next() {
             switch output {
             case .reset:
-                reader = Self.makeReader(for: session.program, isSubagent: isSubagent)
+                reader = session.program.makeLineReader(isSubagent: isSubagent)
                 unknownLines = 0
                 knowsFormat = false
                 position.value = 0

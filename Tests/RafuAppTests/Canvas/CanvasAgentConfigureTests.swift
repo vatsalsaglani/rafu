@@ -186,13 +186,28 @@ struct CanvasAgentConfigureAppTests {
         #expect(fixture.fake.typed == ["/model opus"])
     }
 
-    @Test("An MCP caller that did not create the terminal is refused")
-    func nonCreatorRefused() async throws {
+    @Test("A caller that did not create the terminal: the user decides, also in Allow")
+    func nonCreatorAsks() async throws {
         let fixture = try await ConfigureFixture()
         fixture.board.setAgentControlMode(.allow)
-        let response = try await fixture.handle(["model": "sonnet"], caller: UUID())
-        #expect(response.error?.hasPrefix("not_allowed") == true)
-        #expect(fixture.fake.typed.isEmpty)
+        fixture.fake.answer = FakeAgentTerminal.claudeAnswers
+        let boardID = fixture.board.id
+        for choice in [CanvasAgentApprovalChoice.deny, .once] {
+            let task = Task { try await fixture.handle(["model": "sonnet"], caller: UUID()) }
+            #expect(await eventually { !CanvasAgentCenter.shared.approvals(for: boardID).isEmpty })
+            let approval = try #require(CanvasAgentCenter.shared.approvals(for: boardID).first)
+            #expect(!approval.allowsAlways)
+            #expect(approval.summary.contains { $0.contains("Build") })
+            #expect(fixture.fake.typed.isEmpty)
+            CanvasAgentCenter.shared.decide(approval.id, choice)
+            let response = try await task.value
+            #expect((response.error == nil) == (choice == .once))
+        }
+        #expect(fixture.fake.typed == ["/model sonnet"])
+        fixture.board.setAgentControlMode(.off)
+        #expect(
+            try await fixture.handle(["model": "opus"], caller: UUID()).error
+                == CanvasAgentPolicy.offMessage)
     }
 
     @Test("Agent control Off denies the change")

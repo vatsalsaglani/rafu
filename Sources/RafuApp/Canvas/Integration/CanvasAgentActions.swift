@@ -68,9 +68,10 @@ final class CanvasAgentApproval: Identifiable {
     /// A full-access call asks every time; "Always" never covers it.
     var allowsAlways: Bool {
         call.risk == .edit && !call.grantsFullAccess && call.profileLines == nil
+            && call.outsideAddress == nil
     }
 
-    fileprivate init(
+    init(
         boardID: CanvasID, agentName: String, call: CanvasAgentToolCall, created: Date,
         controllerID: UUID, perform: @escaping @MainActor () async -> CanvasBridgeResponse
     ) {
@@ -287,7 +288,7 @@ enum CanvasAgentActions {
     static let pendingMessage =
         "Waiting for the user to approve this action in Rafu. Call action_status with this request_id later."
     static let hiddenMessage =
-        "This Ensemble is closed in Rafu. Open it to let agents change it. Reading still works."
+        "This Ensemble is closed in Rafu, so nothing changed. Tell the user to open it (File > Open Ensemble); you cannot open it. Reading still works."
     static let resultBytes = 24 * 1_024
 
     /// An open Ensemble accepts changes whether or not its tab is selected, so
@@ -311,10 +312,7 @@ enum CanvasAgentActions {
     {
         var call = original
         // Set only by the app below; never trusted from a request.
-        call.profileLines = nil
-        call.frameTitle = nil
-        call.agentLines = nil
-        call.startIDs = nil
+        call.clearAppFields()
         do { try call.validate() } catch { return .init(error: error.message) }
         let center = CanvasAgentCenter.shared
         if call.tool == .actionStatus, let id = call.requestID.flatMap(UUID.init(uuidString:)) {
@@ -349,9 +347,13 @@ enum CanvasAgentActions {
             do {
                 try nameFrame(&call, on: board)
                 // One question for all the agents, by name.
-                if try await prepareResume(&call, caller: caller), decision == .ask {
+                if try await prepareResume(&call, caller: caller)
+                    || prepareBoardChange(&call, caller: caller), decision == .ask
+                {
                     decision = .allow
                 }
+                // The user looks at each address outside this Mac.
+                if call.outsideAddress != nil, decision == .allow { decision = .ask }
             } catch { return .init(error: Self.failureText(error)) }
         }
         // A start on another account always asks, also in Allow, and the
@@ -383,7 +385,9 @@ enum CanvasAgentActions {
                 {
                     return .init(error: CanvasAgentProfiles.pendingResumeMessage)
                 }
-                if prepared.plan.restartsAgent, decision == .allow { decision = .ask }
+                if prepared.plan.restartsAgent || prepared.asksUser, decision == .allow {
+                    decision = .ask
+                }
                 if prepared.plan.agent == .codex,
                     let refused = await codexRefusal(call, terminal: prepared.terminal)
                 {
@@ -398,7 +402,7 @@ enum CanvasAgentActions {
         switch decision {
         case .deny(let reason):
             center.record(
-                board.id, agent: caller.agentName, action: call.tool.actionTitle,
+                board.id, agent: caller.agentName, action: call.actionTitle,
                 outcome: reason == CanvasAgentFullAccess.switchOffMessage
                     ? "Blocked: \(CanvasAgentFullAccess.switchName) is off"
                     : "Blocked: Agent control is Off")
@@ -418,7 +422,7 @@ enum CanvasAgentActions {
             case .once, .always: return await approval.perform()
             case .deny:
                 center.record(
-                    board.id, agent: caller.agentName, action: call.tool.actionTitle,
+                    board.id, agent: caller.agentName, action: call.actionTitle,
                     outcome: "Denied by the user")
                 return .init(error: deniedMessage)
             case nil:
@@ -451,14 +455,20 @@ enum CanvasAgentActions {
         }
         let before = CanvasAgentProvenanceStore.Before(caller.board)
         let response: CanvasBridgeResponse
+        // Each Undo step of this call knows its agent.
+        let author = CanvasEditAuthor(
+            controllerID: caller.controllerID, action: call.actionTitle)
+        defer { author.close() }
         do {
-            response = try await execute(call, caller: caller)
+            response = try await CanvasEditAuthor.$current.withValue(author) {
+                try await execute(call, caller: caller)
+            }
         } catch {
             response = .init(error: Self.failureText(error))
         }
         if call.risk != .read {
             CanvasAgentCenter.shared.record(
-                caller.board.id, agent: caller.agentName, action: call.tool.actionTitle,
+                caller.board.id, agent: caller.agentName, action: call.actionTitle,
                 outcome: response.error.map { "Failed: \($0)" } ?? response.toolResult?.message
                     ?? "Done")
             CanvasAgentCenter.shared.boardChanges.noteRun(
@@ -475,7 +485,7 @@ enum CanvasAgentActions {
 
     /// The text an agent sees for a failed action: the tool's own words, else
     /// the error's description.
-    private static func failureText(_ error: Error) -> String {
+    static func failureText(_ error: Error) -> String {
         if let error = error as? CanvasAgentToolError { return error.message }
         return (error as? LocalizedError)?.errorDescription ?? "The Ensemble action failed."
     }
@@ -487,7 +497,9 @@ enum CanvasAgentActions {
     {
         let board = caller.board
         switch call.tool {
-        case .ensembleDescribe: return .init(toolResult: describe(caller))
+        case .ensembleDescribe: return .init(toolResult: describe(caller, call: call))
+        case .ensembleShow: return try ensembleShow(call, caller: caller)
+        case .ensembleEdit: return try ensembleEdit(call, caller: caller)
         case .noteRead: return try noteRead(call, board: board)
         case .noteWrite: return try await noteWrite(call, caller: caller)
         case .noteCreate:
@@ -495,14 +507,17 @@ enum CanvasAgentActions {
             create.kind = "note"
             return try await nodeCreate(create, caller: caller)
         case .nodeCreate: return try await nodeCreate(call, caller: caller)
-        case .nodeUpdate: return try nodeUpdate(call, board: board)
+        case .nodeUpdate: return try await nodeUpdate(call, caller: caller)
         case .nodeRemove: return try nodeRemove(call, caller: caller)
         case .terminalCreate: return try await terminalCreate(call, caller: caller)
         case .terminalStart: return try await terminalStart(call, caller: caller)
         case .agentsResume: return await agentsResume(call, caller: caller)
+        case .agentsStop: return try await agentsStop(call, caller: caller)
+        case .agentRead: return try await agentRead(call, caller: caller)
         case .terminalSend: return try await terminalSend(call, caller: caller)
         case .edgeCreate: return try edgeCreate(call, board: board)
         case .edgeRemove: return try edgeRemove(call, board: board)
+        case .linkSetState where call.all == true: return setAllLinks(call, caller: caller)
         case .linkSetState: return try linkSetState(call, caller: caller)
         case .mermaidSet: return try mermaidSet(call, board: board)
         case .iconSearch: return iconSearch(call)
@@ -526,7 +541,7 @@ enum CanvasAgentActions {
 
     static let meetingsVoiceMessage = "Voice cannot read meetings."
 
-    private static func ok(
+    static func ok(
         _ message: String, node: CanvasCardID? = nil, edge: UUID? = nil, state: String? = nil
     ) -> CanvasBridgeResponse {
         var result = CanvasAgentToolResult(message: message)
@@ -562,7 +577,9 @@ enum CanvasAgentActions {
 
     // MARK: Describe
 
-    static func describe(_ caller: CanvasAgentCaller) -> CanvasAgentToolResult {
+    static func describe(_ caller: CanvasAgentCaller, call: CanvasAgentToolCall? = nil)
+        -> CanvasAgentToolResult
+    {
         let board = caller.board
         let session = caller.session
         let bridge = CanvasLiveBridge.shared
@@ -585,6 +602,7 @@ enum CanvasAgentActions {
             var agent: String?
             var path: String?
             var profile: String?
+            var members: [String]?
             switch card.content {
             case .terminal(let groupID):
                 defer {
@@ -593,7 +611,8 @@ enum CanvasAgentActions {
                         runningKind: agent.flatMap(AgentProfileKind.init(rawValue:)))
                 }
                 let pane = session.terminal.terminalGroup(groupID)?.panes.first
-                state = pane.map { terminalState($0.status) } ?? "unavailable"
+                // A terminal that Rafu closed: `terminal_start` opens it again.
+                state = pane.map { terminalState($0.status) } ?? "stopped"
                 agent = pane?.sessionID.flatMap { bridge.connectedProvider(controllerID: $0) }
                 if agent == nil, let creator = CanvasAgentCenter.shared.creator(of: card.id) {
                     agent = creator.agent
@@ -610,13 +629,21 @@ enum CanvasAgentActions {
                 }
             case .file(let value), .image(let value): path = value
             case .web(let destination): path = destination.sharedAddress
+            case .frame(let frame): members = frame.memberIDs.map(\.rawValue.uuidString)
             default: break
             }
-            return CanvasAgentNodeSummary(
+            var summary = CanvasAgentNodeSummary(
                 id: card.id.rawValue.uuidString, kind: CanvasAgentKinds.kind(of: card.content),
                 title: card.title, x: card.rect.x, y: card.rect.y, width: card.rect.width,
                 height: card.rect.height, state: state, agent: agent, path: path,
                 profile: profile)
+            if board.selection.contains(card.id) { summary.selected = true }
+            summary.cover = CanvasNoteCoverChoice(card: card).map {
+                if case .picture(let path) = $0 { path } else { $0.value }
+            }
+            summary.icon = card.noteIcon
+            summary.memberIDs = members
+            return summary
         }
         if stoppedAgents > 0 {
             result.message =
@@ -631,6 +658,7 @@ enum CanvasAgentActions {
                 state: edge.isMessageLink
                     ? (states[edge.id]?.word.lowercased() ?? "paused") : "related")
         }
+        addView(to: &result, call: call, caller: caller)
         return result.bounded(maximumBytes: resultBytes)
     }
 
@@ -646,7 +674,7 @@ enum CanvasAgentActions {
 
     // MARK: Notes
 
-    private static func noteText(_ card: CanvasCard, board: CanvasBoardState) throws -> String {
+    static func noteText(_ card: CanvasCard, board: CanvasBoardState) throws -> String {
         guard case .note(let snapshot) = card.content else {
             throw CanvasAgentToolError.invalidArgument("node_id")
         }
@@ -671,6 +699,13 @@ enum CanvasAgentActions {
         return .init(toolResult: result.bounded(maximumBytes: resultBytes))
     }
 
+    static func noteAgent(_ caller: CanvasAgentCaller) -> CanvasNoteAgent {
+        CanvasNoteAgent(
+            name: CanvasAgentNoticeText.vendor(provider: caller.provider),
+            cli: caller.provider == CanvasAgentCaller.voiceProvider
+                ? nil : caller.session.canvasNoteProgram(of: caller.card))
+    }
+
     private static func noteWrite(_ call: CanvasAgentToolCall, caller: CanvasAgentCaller)
         async throws -> CanvasBridgeResponse
     {
@@ -690,10 +725,7 @@ enum CanvasAgentActions {
             limit: CanvasLimits.noteBytes)
         if let buffer = open {
             guard !buffer.textView.hasMarkedText() else { return .init(error: noteBusyMessage) }
-            let agent = CanvasNoteAgent(
-                name: CanvasAgentNoticeText.vendor(provider: caller.provider),
-                cli: caller.provider == CanvasAgentCaller.voiceProvider
-                    ? nil : caller.session.canvasNoteProgram(of: caller.card))
+            let agent = noteAgent(caller)
             // An addition takes nothing away. A new text for the whole note
             // waits for the user while the user writes in it.
             if edit.length > 0, edit.result != existing, buffer.model.isEditing {
@@ -703,6 +735,9 @@ enum CanvasAgentActions {
             // The note's own undo manager records the change, like typing.
             guard buffer.agentChanges.write(edit.result, by: agent) else {
                 throw CanvasAgentToolError.noteTooLarge
+            }
+            if let mark = buffer.agentChanges.mark, edit.result != existing {
+                board.noteAgentText(in: card.id, mark: mark.id)
             }
         } else {
             try board.edit { document in
@@ -854,7 +889,16 @@ enum CanvasAgentActions {
             title = title ?? URL(fileURLWithPath: checked).lastPathComponent
         case "web":
             guard let url = call.url else { throw CanvasAgentToolError.missingArgument("url") }
-            let destination = try CanvasWebDestination(url)
+            let destination: CanvasWebDestination
+            if let outside = try CanvasAgentWebAddress.outside(url) {
+                // Only the address that the question showed.
+                guard call.outsideAddress == url, outside.address == url else {
+                    throw CanvasAgentRefusal(message: outsideNotAskedMessage)
+                }
+                destination = try CanvasWebDestination(approved: outside)
+            } else {
+                destination = try CanvasWebDestination(url)
+            }
             content = .web(destination: destination)
             title = title ?? destination.address
         case "service_icon":
@@ -877,7 +921,9 @@ enum CanvasAgentActions {
         let card = CanvasCard(
             title: name, rect: placement(call, kind: kind, caller: caller), content: content)
         try insert(card, into: caller.board)
-        return ok("Added \(kind) \"\(name)\".", node: card.id)
+        var message = "Added \(kind) \"\(name)\"."
+        if kind == "web" { message += " \(pageLoadAdvice)" }
+        return ok(message, node: card.id)
     }
 
     private static func defaultTitle(_ kind: String, board: CanvasBoardState) -> String {
@@ -891,8 +937,11 @@ enum CanvasAgentActions {
         return "\(label) \(board.cards.count + 1)"
     }
 
+    static let outsideNotAskedMessage =
+        "The user was not asked about this address, so Rafu did not add it. Call node_create again."
+
     @concurrent
-    private static func workspaceFile(_ path: String, root: URL) async throws -> String {
+    static func workspaceFile(_ path: String, root: URL) async throws -> String {
         let checked = try await CanvasPreviewLoader.relativePath(
             for: root.appending(path: path), root: root)
         let values = try root.appending(path: checked).resourceValues(forKeys: [
@@ -900,48 +949,6 @@ enum CanvasAgentActions {
         ])
         guard values.isRegularFile == true else { throw CanvasError.invalidPath }
         return checked
-    }
-
-    private static func nodeUpdate(_ call: CanvasAgentToolCall, board: CanvasBoardState) throws
-        -> CanvasBridgeResponse
-    {
-        let card = try findCard(call.nodeID, in: board)
-        try board.edit { document in
-            guard let index = document.cards.firstIndex(where: { $0.id == card.id }) else {
-                return
-            }
-            if let title = call.title { document.cards[index].title = title }
-            if let x = call.x { document.cards[index].rect.x = x }
-            if let y = call.y { document.cards[index].rect.y = y }
-            if let width = call.width { document.cards[index].rect.width = width }
-            if let height = call.height { document.cards[index].rect.height = height }
-            guard document.cards[index].rect.isValid else {
-                throw CanvasAgentToolError.invalidArgument("width")
-            }
-        }
-        board.select([card.id])
-        return ok("Updated \"\(call.title ?? card.title)\".", node: card.id)
-    }
-
-    private static func nodeRemove(_ call: CanvasAgentToolCall, caller: CanvasAgentCaller) throws
-        -> CanvasBridgeResponse
-    {
-        let board = caller.board
-        let card = try findCard(call.nodeID, in: board)
-        guard card.id != caller.card.id else {
-            throw CanvasAgentToolError.invalidArgument("node_id")
-        }
-        if case .terminal = card.content {
-            // Agent control (Allow, or the user's Ask approval) already covered
-            // this call, so a running process stops with no second confirmation.
-            try caller.session.removeCanvasTerminalCardForAgent(board.id, cardID: card.id)
-            return ok(
-                "Stopped and removed \"\(card.title)\" and its links. Edit > Undo restores the node, not its process.",
-                node: card.id)
-        }
-        board.select([card.id])
-        caller.session.removeCanvasCards(board.id)
-        return ok("Removed \"\(card.title)\". Edit > Undo restores it.", node: card.id)
     }
 
     // MARK: Terminals
@@ -1320,10 +1327,10 @@ enum CanvasAgentActions {
         switch report.hold {
         case .unavailable:
             advice =
-                " This node cannot start a shell now (it has no saved shell profile). Ask the user, then call terminal_start."
+                " This node cannot start a shell now (it has no saved shell profile). Tell the user the reason shown on the card. Then call terminal_start with this node_id."
         case .refused:
             advice =
-                " Rafu tried to start it and the terminal manager refused; Rafu shows the reason to the user. Ask the user, then call terminal_start."
+                " Rafu tried to start it and the terminal manager refused. Tell the user the reason shown on the card. Then call terminal_start with this node_id."
         case nil:
             advice =
                 " Rafu asked the node to start and it did not start within 2.5 seconds. Call terminal_start, then ensemble_describe to check state."
@@ -1362,7 +1369,7 @@ enum CanvasAgentActions {
         guard isVoice || creator?.caller == caller.controllerID else {
             return .init(
                 error:
-                    "Connect a Live message link to that terminal, or type only into terminals you created."
+                    "Rafu types only into terminals you created. For this one, call edge_create kind message from your node_id to it, then link_set_state live, then send_message."
                     + startHint(
                         [card], on: caller.board, session: caller.session, own: caller.card.id)
             )
@@ -1474,7 +1481,7 @@ enum CanvasAgentActions {
     {
         let edge = try findEdge(call.edgeID, in: board)
         try board.edit { $0.connections.removeAll { $0.id == edge.id } }
-        return ok("Removed the link. Edit > Undo restores it.", edge: edge.id)
+        return ok("Removed the link. \(undoAdvice)", edge: edge.id)
     }
 
     private static func linkSetState(_ call: CanvasAgentToolCall, caller: CanvasAgentCaller) throws
@@ -1539,7 +1546,7 @@ enum CanvasAgentActions {
         result.icons = CanvasAgentKinds.searchIcons(call.query ?? "", limit: call.limit ?? 20)
         if result.icons?.isEmpty != false {
             result.message =
-                "No icon matches. Try a shorter word, or ask the user to import an icon pack."
+                "No icon matches. Try a shorter word, or a built-in shape with node_create kind shape. Only the user can import an icon pack (Ensemble menu)."
         }
         return .init(toolResult: result.bounded(maximumBytes: resultBytes))
     }
