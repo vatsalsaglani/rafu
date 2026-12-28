@@ -413,6 +413,62 @@ final class CanvasAgentResumes {
         try? await store.save(pointer)
     }
 
+    /// Right before Rafu stops the terminal of a node: an agent that started a
+    /// moment ago can have a conversation that no look has seen.
+    func rememberNow(_ card: CanvasCard, on board: CanvasBoardState, session: WorkspaceSession)
+        async
+    {
+        let place = CanvasAgentProfilePlace(board: board, card: card.id, session: session)
+        guard let signal = signal(of: card, session: session), let program = signal.program else {
+            return
+        }
+        await record(signal, at: place, account: accountInUse(at: place, program: program))
+    }
+
+    private func signal(of card: CanvasCard, session: WorkspaceSession) -> ChatTerminalSignal? {
+        guard case .terminal(let groupID) = card.content,
+            let id = session.terminal.terminalGroup(groupID)?.panes.first?.sessionID,
+            let controller = session.terminal.terminalController(sessionID: id)
+        else { return nil }
+        let signal = ChatTerminalSignal(controller)
+        return signal.shellProcessID == nil ? nil : signal
+    }
+
+    enum SessionLookup: Equatable {
+        case found(ChatSessionRef)
+        /// The agent runs, and Rafu does not know its conversation. An older one
+        /// is not the answer.
+        case unknown
+        case none
+    }
+
+    /// The session file of the agent in a node: the one it shows now, else the
+    /// last one of a stopped agent.
+    func sessionFile(of card: CanvasCard, on board: CanvasBoardState, session: WorkspaceSession)
+        async -> SessionLookup
+    {
+        let place = CanvasAgentProfilePlace(board: board, card: card.id, session: session)
+        if let signal = signal(of: card, session: session), let program = signal.program {
+            let locations = locations(program, account: accountInUse(at: place, program: program))
+            guard let id = await parts.liveSessionID(signal, locations),
+                let file = await parts.file(program, id, locations)
+            else { return .unknown }
+            return .found(ChatSessionRef(program: program, sessionID: id, fileURL: file))
+        }
+        await waitForRows(of: board.id)
+        guard
+            let program = lastProgram(board: board.id, card: card.id)
+                ?? card.startedBy?.cli.flatMap({ AgentHookProvider(cli: $0).map(ChatProgram.init) })
+        else { return .none }
+        await prepare(board: board.id, card: card.id, program: program)
+        guard let pointer = pointer(board: board.id, card: card.id, program: program),
+            let file = await parts.file(
+                program, pointer.sessionID, locations(program, account: pointer.account))
+        else { return .none }
+        return .found(
+            ChatSessionRef(program: program, sessionID: pointer.sessionID, fileURL: file))
+    }
+
     /// Any terminal of the app shows this conversation now.
     private func isOpen(_ pointer: ChatResumePointer) async -> Bool {
         let locations = locations(pointer.program, account: pointer.account)

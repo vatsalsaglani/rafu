@@ -38,11 +38,12 @@ public nonisolated enum VoiceToolSchema {
     /// Voice gets `show_view` instead: one tool for render and update, with a
     /// flat spec so its arguments can stream into a spec decoder.
     /// Voice must not read meetings in version 1, so the three meeting tools
-    /// are hidden too.
+    /// are hidden too. `agent_read` is hidden: it would send the text of an agent
+    /// to the voice service.
     public static let hiddenEnsembleTools: Set<String> = [
         CanvasAgentTool.viewRender.rawValue, CanvasAgentTool.viewUpdate.rawValue,
         CanvasAgentTool.meetingAccess.rawValue, CanvasAgentTool.meetingSearch.rawValue,
-        CanvasAgentTool.meetingRead.rawValue,
+        CanvasAgentTool.meetingRead.rawValue, CanvasAgentTool.agentRead.rawValue,
     ]
     public static let showViewName = "show_view"
     public static let composeViewName = "compose_view"
@@ -71,6 +72,12 @@ public nonisolated enum VoiceToolSchema {
             "Add a terminal node. With agent (claude, codex, opencode, gemini, grok, kimi, cline, agy) or command (an argument array, never a shell string) Rafu starts the shell in the visible node and types that command. prompt gives claude, codex or agy its first task, typed as one line. Rafu places the node beside the selected or focused node; near names another node. There is no link option by voice. The reply has state: running means the shell is up and Rafu is typing the line; stopped means the node exists and the line is queued, not typed. Starting asks the user unless Agent control is Allow.",
         CanvasAgentTool.agentsResume.rawValue:
             "Starts the stopped agents of the Ensemble again, each with its last conversation. Use it when the user says: resume the agents, start the others again, wake up Codex, bring everyone back. With no arguments it takes every stopped agent; node_ids names some. The reply has one row for each agent with its state: resuming, starting_new_conversation, already_running or skipped with a reason. Say how many started and name the skipped ones. Asks the user one time unless Agent control is Allow.",
+        CanvasAgentTool.agentsStop.rawValue:
+            "Stops agents or other terminals. Use it when the user says: stop Codex, stop all agents. all true takes every running agent; node_ids names some. The nodes and the conversations stay, and agents_resume continues them. Asks the user one time unless Agent control is Allow.",
+        CanvasAgentTool.ensembleEdit.rawValue:
+            "Changes the whole Ensemble. Use action rename with title. For undo use voice_undo, and to tidy up use view_tidy.",
+        CanvasAgentTool.ensembleShow.rawValue:
+            "Shows the user a node of the visible Ensemble: on the board, in the chat (an agent), or in the side panel beside the chat. panel_closed closes the panel. The reply says what the user sees.",
         CanvasAgentTool.terminalSend.rawValue:
             "Types text into any terminal for the user: text into an agent terminal (claude, codex), or command (an argument array) into a shell terminal. Rafu presses Return after the line. The reply has state: stopped means the line is queued, not typed. Typing asks the user unless Agent control is Allow.",
         CanvasAgentTool.agentConfigure.rawValue:
@@ -104,6 +111,8 @@ public nonisolated enum VoiceToolSchema {
             {
                 let before = properties
                 if name == CanvasAgentTool.ensembleDescribe.rawValue {
+                    // It searches the text of notes, which voice reads one by one.
+                    properties["query"] = nil
                     properties["ensemble"] = property(
                         "string",
                         "Optional. The title or id of another open Ensemble. Omit for the visible one."

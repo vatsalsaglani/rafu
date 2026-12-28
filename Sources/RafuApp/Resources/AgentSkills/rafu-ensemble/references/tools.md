@@ -6,28 +6,33 @@ returns. Results are JSON with snake_case keys.
 
 Risk column: **read** never asks; **edit** asks in Ask mode (the user may
 choose "Always for This Ensemble"); **sensitive** asks every time in Ask mode.
-Off blocks edit and sensitive tools.
+**view** changes only what the user sees: it never asks. Off blocks view, edit
+and sensitive tools.
 
 | Tool | Risk | Arguments |
 |---|---|---|
 | `list_connections` | read | — |
 | `send_message` | Live link | `destination` (@mention or node ID), `text` (≤ 16 KiB) |
 | `receive_messages` | read | — (Claude Code, Antigravity and Grok Build only; Antigravity and Grok Build get one message for each call and must call it to read, and Rafu tells them at the end of a turn that one waits; Codex has no inbox: its messages arrive as new turns) |
-| `ensemble_describe` | read | — |
+| `ensemble_describe` | read | `query`? (words; only the nodes that have them) |
+| `ensemble_show` | view | `place` (board, chat, panel, panel_closed), `node_id` (not for panel_closed) |
+| `ensemble_edit` | edit | `action` (tidy_up, undo, rename), `title` (for rename) |
 | `note_read` | read | `node_id`, `offset`?, `length`? (≤ 4000 scalars) |
 | `note_write` | edit | `node_id`, `text` (≤ 16 KiB), `mode` (append, prepend, replace, insert_after_heading), `heading`? |
 | `note_create` | edit | `title`, `markdown`?, `near`?, `x`?, `y`? |
 | `node_create` | edit | `kind` (note, terminal, file, image, web, mermaid, shape, text, service_icon, frame) and per kind: `text`, `path`, `url`, `shape`, `pack_id`+`icon_id`+`label`, `member_ids`; `title`?, `width`?, `height`?, `near`?, `x`?, `y`? |
-| `node_update` | edit | `node_id`, `title`?, `x`?, `y`?, `width`? (96–2000), `height`? (64–2000) |
-| `node_remove` | sensitive | `node_id` (not your own node) |
+| `node_update` | edit | `node_id`, `title`?, `x`?, `y`?, `width`? (96–2000), `height`? (64–2000), and for a note `cover`? and `icon`? |
+| `node_remove` | sensitive; one question for the whole call | `node_id`, or `node_ids` (≤ 20); not your own node |
 | `terminal_create` | edit; sensitive with `agent` or `command` | `title`?, `cwd`? (workspace-relative folder), `agent`?, `command`? (argument array, ≤ 32 items, ≤ 1,024 bytes each), `prompt`? (claude, codex, agy or grok, ≤ 1,024 bytes; claude, codex, agy and grok join message links; agy and grok only after the user connects them in the Agents pane), `model`? and `effort`? (claude, codex, agy or grok), `speed`? (codex only: `default`, `fast` or `ultrafast`, only when the user asks for it), `access`? (codex only: `default` or `full`), `profile`? (claude or codex: the name of one of the user's account profiles, not Codex's `--profile`; without it a new agent of your kind uses your own profile; a different profile always asks the user, also in Allow; `ensemble_describe` lists the names), `link`? (true adds a message link, returns `edge_id` and `mention`), `near`?, `x`?, `y`? |
-| `agent_configure` | sensitive; a resume always asks | `node_id` (a terminal you created), and `model`?, `effort`?, `mode`?, `speed`? (codex only); `strategy`? (`in_place` for Claude Code and for an agy effort, `resume`), `queue`? |
+| `agent_configure` | sensitive; a resume, and an agent in a terminal you did not create, always ask | `node_id`, and `model`?, `effort`?, `mode`?, `speed`? (codex only); `strategy`? (`in_place` for Claude Code and for an agy effort, `resume`), `queue`? |
 | `agents_resume` | sensitive; one question for the whole call | `node_ids`? (default: every agent of the Ensemble), `links`? (default true: your message links to them turn Live) |
+| `agents_stop` | sensitive; one question for the whole call | `node_ids` (≤ 20), or `all` true; never your own node |
+| `agent_read` | edit | `node_id` of another agent; returns the first 8 KiB of its last reply |
 | `terminal_start` | sensitive | `node_id`, `start`? (`resume`, `new_conversation`, `shell`) |
 | `terminal_send` | Live link, else sensitive | `node_id`, and `text` (≤ 4 KiB) or `command` (argument array) |
 | `edge_create` | edit | `from`, `to`, `kind` (relationship, message), `label`? |
 | `edge_remove` | sensitive | `edge_id` |
-| `link_set_state` | edit | `edge_id`, `state` (live, paused) |
+| `link_set_state` | edit | `edge_id` or `all` true, `state` (live, paused) |
 | `mermaid_set` | edit | `node_id`, `source` (≤ 16 KiB) |
 | `icon_search` | read | `query`, `limit`? (1–50) |
 | `frame_create` | edit | `title`, `member_ids` (≤ 100) |
@@ -61,6 +66,29 @@ Off blocks edit and sensitive tools.
 - A question that the user does not answer within 12 seconds returns
   `pending_approval`. It stays open in the Agents panel for 10 minutes.
 - Agents change the Ensemble only while it is open in a Rafu window.
+
+## The look of a note
+
+`node_update` `cover`: thread, dusk, field, stitch, weave, yarn, paper, grid,
+contour, dawn, ink, mist, the workspace path of a picture, or none. `icon`: the
+name of an SF Symbol, one emoji (Rafu puts it first in the `# ` title, and it
+wins over a symbol), or none.
+
+## Web pages
+
+`node_create` kind `web` takes an `http` or `https` address on this Mac
+(localhost, 127.0.0.1), or an `https` address outside it. For an outside address
+Rafu asks the user each time, also in Allow, with no "Always", and Off refuses.
+Rafu removes the query, the fragment, and a user name or a password; the rest is
+at most 256 bytes. The page can go to other pages of the same site only.
+`node_update` does not change an address: add a new node.
+
+## The last reply of an agent
+
+`agent_read` returns `text` (secrets that Rafu knows are removed) and a
+`message` with its source: the agent, its program and the time. `truncated` is
+true when the reply was longer than 8 KiB. When Rafu does not know the
+conversation, ask the agent with `send_message`.
 
 ## Terminal results
 
@@ -122,7 +150,9 @@ work, send the result to the sender, unless the message says not to reply.
 ## Changing a running agent
 
 `agent_configure` changes the model, effort, mode or Codex speed of a claude, codex or agy
-agent in a terminal you created, also in the middle of its conversation.
+agent, also in the middle of its conversation. For an agent in a terminal that
+you did not create, Rafu always asks the user. Grok Build has no model change
+from Rafu.
 
 - **Claude Code, in place (default):** Rafu types `/model <model>` and
   `/effort <effort>`. Efforts: low, medium, high, xhigh, max, auto. A `mode`

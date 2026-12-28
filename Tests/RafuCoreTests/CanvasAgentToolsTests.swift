@@ -168,10 +168,14 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
     }
     for tool in [
         CanvasAgentTool.nodeRemove, .edgeRemove, .terminalStart, .terminalSend, .agentsResume,
+        .agentsStop,
     ] {
         #expect(CanvasAgentToolCall(tool: tool).risk == .sensitive)
     }
-    for tool in [CanvasAgentTool.noteWrite, .noteCreate, .nodeCreate, .edgeCreate, .mermaidSet] {
+    for tool in [
+        CanvasAgentTool.noteWrite, .noteCreate, .nodeCreate, .edgeCreate, .mermaidSet,
+        .ensembleEdit, .agentRead,
+    ] {
         #expect(CanvasAgentToolCall(tool: tool).risk == .edit)
     }
 }
@@ -192,7 +196,9 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
         try CanvasAgentToolCall.parse(tool: "agents_resume", arguments: ["command": ["codex"]])
     }
     // App-only fields never come from a caller.
-    for field in ["agent_lines", "agentLines", "start_ids", "startIDs"] {
+    for field in [
+        "name_lines", "nameLines", "named_ids", "namedIDs", "outside_address", "outsideAddress",
+    ] {
         #expect(throws: (any Error).self) {
             try CanvasAgentToolCall.parse(tool: "agents_resume", arguments: [field: [nodeA]])
         }
@@ -703,4 +709,99 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
     let text = try #require(prompt["description"] as? String)
     #expect(text.contains("Do not tell the agent to wait or poll for messages"))
     #expect(text.contains("through the Ensemble channel"))
+}
+
+@Test func agentViewToolAsksNothingAndOffRefusesIt() {
+    let risk = CanvasAgentToolCall(tool: .ensembleShow).risk
+    #expect(risk == .view)
+    #expect(CanvasAgentPolicy.decide(mode: .ask, risk: risk, alwaysAllowed: false) == .allow)
+    #expect(CanvasAgentPolicy.decide(mode: .allow, risk: risk, alwaysAllowed: false) == .allow)
+    #expect(
+        CanvasAgentPolicy.decide(mode: .off, risk: risk, alwaysAllowed: true)
+            == .deny(CanvasAgentPolicy.offMessage))
+    #expect(VoicePolicy.decide(mode: .ask, risk: risk) == .run)
+    #expect(VoicePolicy.decide(mode: .off, risk: risk) == .deny(VoicePolicy.offMessage))
+}
+
+@Test func agentBoardToolsTakeOneTarget() throws {
+    let many = (0..<21).map { _ in UUID().uuidString }
+    let good: [(String, [String: Any])] = [
+        ("agents_stop", ["node_ids": [nodeA]]), ("agents_stop", ["all": true]),
+        ("node_remove", ["node_id": nodeA]), ("node_remove", ["node_ids": Array(many.prefix(20))]),
+        ("link_set_state", ["all": true, "state": "paused"]),
+        ("ensemble_edit", ["action": "undo"]),
+        ("ensemble_edit", ["action": "rename", "title": "Release"]),
+        ("ensemble_show", ["place": "panel_closed"]),
+        ("ensemble_show", ["place": "chat", "node_id": nodeA]),
+        ("node_update", ["node_id": nodeA, "cover": "dusk"]),
+        ("ensemble_describe", ["query": "scoring"]), ("agent_read", ["node_id": nodeA]),
+    ]
+    for (tool, arguments) in good {
+        #expect(throws: Never.self) {
+            try CanvasAgentToolCall.parse(tool: tool, arguments: arguments)
+        }
+    }
+    let bad: [(String, [String: Any])] = [
+        ("agents_stop", [:]), ("agents_stop", ["all": false]),
+        ("agents_stop", ["all": true, "node_ids": [nodeA]]), ("agents_stop", ["node_ids": many]),
+        ("node_remove", [:]), ("node_remove", ["node_id": nodeA, "node_ids": [nodeA]]),
+        ("node_remove", ["node_ids": many]),
+        ("link_set_state", ["state": "paused"]),
+        ("link_set_state", ["all": true, "edge_id": nodeA, "state": "live"]),
+        ("ensemble_edit", ["action": "close"]), ("ensemble_edit", ["action": "rename"]),
+        ("ensemble_edit", ["action": "undo", "title": "x"]),
+        ("ensemble_show", ["place": "chat"]),
+        ("ensemble_show", ["place": "tab", "node_id": nodeA]),
+        ("node_update", ["node_id": nodeA]),
+        ("node_update", ["node_id": nodeA, "cover": "a\nb"]),
+    ]
+    for (tool, arguments) in bad {
+        #expect(throws: CanvasAgentToolError.self, "\(tool) \(arguments)") {
+            try CanvasAgentToolCall.parse(tool: tool, arguments: arguments)
+        }
+    }
+}
+
+@Test func outsideAddressIsShortCleanAndWhole() throws {
+    #expect(try CanvasAgentWebAddress.outside("http://localhost:3000/a?b=1") == nil)
+    #expect(try CanvasAgentWebAddress.outside("https://127.0.0.1/") == nil)
+    let page = try #require(
+        try CanvasAgentWebAddress.outside("HTTPS://user:secret@Example.com:8443/a?key=1#part"))
+    #expect(page.address == "https://example.com:8443/a")
+    #expect(page.isShortened)
+    #expect(try CanvasAgentWebAddress.outside(page.address)?.address == page.address)
+    // A look-alike name shows in its network form.
+    let foreign = try CanvasAgentWebAddress.outside("https://ex\u{0430}mple.com/")
+    #expect(foreign?.address.hasPrefix("https://xn--") == true)
+    for wrong in [
+        "http://example.com/", "file:///etc/passwd", "https://", "https://intranet/", "example.com",
+        "https://example.com/" + String(repeating: "a", count: 240),
+    ] {
+        #expect(throws: CanvasAgentToolError.self) { try CanvasAgentWebAddress.outside(wrong) }
+    }
+    // The question shows all 256 bytes.
+    let long = "https://example.com/" + String(repeating: "a", count: 236)
+    var call = CanvasAgentToolCall(tool: .nodeCreate)
+    call.kind = "web"
+    call.url = long
+    call.outsideAddress = try #require(try CanvasAgentWebAddress.outside(long)).address
+    #expect(long.utf8.count == CanvasAgentWebAddress.maximumBytes)
+    #expect(call.approvalSummary.contains("Address: \(long)"))
+    call.clearAppFields()
+    #expect(call.outsideAddress == nil)
+}
+
+/// The user talks to the agent, so no text sends the user to a button for
+/// something that a tool does.
+@Test func toolTextsUseNoInternalNameAndStayShort() throws {
+    for definition in CanvasAgentToolCatalog.definitions {
+        let name = try #require(definition["name"] as? String)
+        let data = try JSONSerialization.data(withJSONObject: definition)
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(!text.contains("Canvas") && !text.contains("Conductor"), "\(name)")
+        #expect(!text.lowercased().contains("ask the user to resume"), "\(name)")
+        if ["agents_stop", "agent_read", "ensemble_show", "ensemble_edit"].contains(name) {
+            #expect(data.count < 1_100, "\(name) \(data.count)")
+        }
+    }
 }

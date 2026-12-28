@@ -576,21 +576,25 @@ extension WorkspaceSession {
         requestTerminalGroupClose(groupID)
         finishCanvasTerminalRemoval()
     }
-    /// An agent's `node_remove` on a terminal node (Agent control already
-    /// allowed it). Stops the process, closes the group, and removes the card
-    /// and its edges. It asks nothing and posts no notice: the user's approval,
+    /// An agent's `node_remove` (Agent control already allowed it). Stops the
+    /// process of each terminal, closes its group, and removes the cards and
+    /// their edges as one Undo step. It asks nothing and posts no notice: the user's approval,
     /// when Ask applies, came before this call. Edit > Undo restores the node.
     /// A failure throws to the agent and shows no alert.
-    func removeCanvasTerminalCardForAgent(_ id: CanvasID, cardID: CanvasCardID) throws {
-        guard let board = canvas.boards[id],
-            let card = board.cards.first(where: { $0.id == cardID }),
-            case .terminal(let groupID) = card.content
-        else { throw CanvasError.unavailable }
-        try closeTerminalGroupWithoutConfirmation(groupID)
-        movedTerminalCardSourceGroups.removeValue(forKey: groupID)
-        pendingCanvasTerminalRemoval = nil
-        board.selection = [cardID]
+    func removeCanvasCardsForAgent(_ id: CanvasID, cardIDs: Set<CanvasCardID>) throws {
+        guard let board = canvas.boards[id] else { throw CanvasError.unavailable }
+        for card in board.cards where cardIDs.contains(card.id) {
+            guard case .terminal(let groupID) = card.content else { continue }
+            try closeTerminalGroupWithoutConfirmation(groupID)
+            movedTerminalCardSourceGroups.removeValue(forKey: groupID)
+            if pendingCanvasTerminalRemoval?.1 == card.id { pendingCanvasTerminalRemoval = nil }
+        }
+        // `select` also drops the links that the user selected.
+        board.select(cardIDs)
         removeCanvasCards(id)
+        guard !board.cards.contains(where: { cardIDs.contains($0.id) }) else {
+            throw CanvasError.unavailable
+        }
     }
 
     func finishCanvasTerminalRemoval() {

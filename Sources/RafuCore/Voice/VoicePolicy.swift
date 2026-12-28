@@ -25,7 +25,7 @@ public nonisolated enum VoicePolicy {
         case .allow: return risk == .sensitive ? .runWithNotice : .run
         case .ask:
             switch risk {
-            case .read: return .run
+            case .read, .view: return .run
             case .edit: return .runWithNotice
             case .sensitive: return alwaysAllowed ? .runWithNotice : .confirm
             }

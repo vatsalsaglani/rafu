@@ -273,7 +273,7 @@ final class GeneratedViewCardModel {
 
     private func writePending() {
         guard flushPending() else { return }
-        board?.markGeneratedViewStateEdited()
+        board?.markGeneratedViewStateEdited(cardID)
     }
 
     /// Computes the saved form of a pending change. Returns `true` when it

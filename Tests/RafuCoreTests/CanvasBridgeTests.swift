@@ -352,8 +352,8 @@ private func canvasRPC(_ method: String, params: [String: Any] = [:], id: Int? =
         })
     #expect(
         annotated == [
-            "ensemble_describe", "note_read", "action_status", "icon_search", "meeting_access",
-            "meeting_search", "meeting_read",
+            "ensemble_describe", "note_read", "agent_read", "action_status", "icon_search",
+            "meeting_access", "meeting_search", "meeting_read",
         ])
 }
 

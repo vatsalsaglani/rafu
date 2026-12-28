@@ -154,8 +154,17 @@ final class CanvasBoardState: Identifiable {
     /// plain callback, not board state.
     @ObservationIgnored var undoRedoObserver:
         ((_ removed: [CanvasCard], _ added: [CanvasCard]) -> Void)?
-    @ObservationIgnored private var undo: [CanvasDocument] = []
-    @ObservationIgnored private var redo: [CanvasDocument] = []
+    @ObservationIgnored private var undo: [CanvasUndoStep] = []
+    @ObservationIgnored private var redo: [CanvasUndoStep] = []
+    /// Counts the changes, so that two of them have an order.
+    @ObservationIgnored private(set) var changeCount: UInt64 = 0
+    /// The last time the user changed the text of a note, or a value in a view.
+    /// No Undo step of the board has that change.
+    @ObservationIgnored private var userTextChanges: [CanvasCardID: UInt64] = [:]
+    /// The newest step went away because the user selected Undo.
+    @ObservationIgnored private var userDidUndo = false
+    /// The last text of an agent in an open note.
+    @ObservationIgnored private var agentNoteChange: CanvasAgentNoteChange?
     @ObservationIgnored private var gestureStart: CanvasDocument?
     /// The rects a move or resize shows before it commits. A separate
     /// observable, so a drag frame does not invalidate every view that reads
@@ -227,7 +236,7 @@ final class CanvasBoardState: Identifiable {
 
     var retainedNoteIDs: Set<CanvasCardID> {
         Set(
-            ([document] + undo + redo).flatMap {
+            ([document] + (undo + redo).map(\.document)).flatMap {
                 $0.cards.compactMap { card -> CanvasCardID? in
                     if case .note = card.content { card.id } else { nil }
                 }
@@ -236,7 +245,7 @@ final class CanvasBoardState: Identifiable {
 
     /// The saved text of the notes in the Undo and Redo steps.
     var historyNoteTexts: [String] {
-        (undo + redo).flatMap(\.cards).flatMap(\.noteTexts)
+        (undo + redo).flatMap(\.document.cards).flatMap(\.noteTexts)
     }
 
     func snapshot() throws -> CanvasDocument {
@@ -287,15 +296,23 @@ final class CanvasBoardState: Identifiable {
         isSaving = false
     }
 
-    func markNoteEdited() {
+    func markNoteEdited(_ id: CanvasCardID? = nil) {
+        noteTextChange(id)
         markDirty()
         requestSave?()
     }
 
     /// A generated view's state changed: save it, but record no undo step.
-    func markGeneratedViewStateEdited() {
+    func markGeneratedViewStateEdited(_ id: CanvasCardID? = nil) {
+        noteTextChange(id)
         markDirty()
         requestSave?()
+    }
+
+    private func noteTextChange(_ id: CanvasCardID?) {
+        changeCount += 1
+        guard let id, CanvasEditAuthor.active == nil else { return }
+        userTextChanges[id] = changeCount
     }
 
     func edit(_ action: (inout CanvasDocument) throws -> Void) throws {
@@ -304,8 +321,10 @@ final class CanvasBoardState: Identifiable {
         Self.normalizeFrames(&changed, previous: document)
         try changed.validate()
         guard changed != document else { return }
-        remember(document, in: &undo)
-        redo.removeAll()
+        let author = CanvasEditAuthor.active
+        remember(
+            document, author: author,
+            changedNotes: author == nil ? [] : Self.changedNotes(document, changed))
         revokeChangedLinks(replacing: changed)
         document = changed
         prunePendingTerminalLines()
@@ -590,8 +609,7 @@ final class CanvasBoardState: Identifiable {
         // without its commit (the card went away mid-drag).
         liveGeometry.clear()
         if let original = gestureStart, original != document {
-            remember(original, in: &undo)
-            redo.removeAll()
+            remember(original, author: nil)
             requestSave?()
         }
         gestureStart = nil
@@ -613,7 +631,7 @@ final class CanvasBoardState: Identifiable {
     /// Tidy Up: groups related cards into clusters (linked cards stay together,
     /// the most attended card in the middle), then zooms to fit. The move is one
     /// undo step; the zoom is a viewport change and is not.
-    func arrange(now: Date = Date()) throws {
+    func arrange(now: Date = Date(), fits: Bool = true) throws {
         let scores = attentionScores(at: now)
         let nodes = document.cards.map {
             CanvasClusterLayout.Node(
@@ -636,7 +654,7 @@ final class CanvasBoardState: Identifiable {
                 }
             }
         }
-        fitAll()
+        if fits { fitAll() }
     }
 
     // MARK: Attention
@@ -815,9 +833,12 @@ final class CanvasBoardState: Identifiable {
     }
 
     func performUndo() {
-        guard var previous = undo.popLast() else { return }
+        guard let step = undo.popLast() else { return }
+        var previous = step.document
         leaveContent()
-        remember(document, in: &redo)
+        redo.append(step.with(document))
+        Self.trim(&redo)
+        userDidUndo = true
         previous.revision = document.revision
         previous.agentControl = document.agentControl
         revokeChangedLinks(replacing: previous)
@@ -832,9 +853,12 @@ final class CanvasBoardState: Identifiable {
     }
 
     func performRedo() {
-        guard var next = redo.popLast() else { return }
+        guard let step = redo.popLast() else { return }
+        var next = step.document
         leaveContent()
-        remember(document, in: &undo)
+        undo.append(step.with(document))
+        Self.trim(&undo)
+        userDidUndo = false
         next.revision = document.revision
         next.agentControl = document.agentControl
         revokeChangedLinks(replacing: next)
@@ -846,6 +870,94 @@ final class CanvasBoardState: Identifiable {
         markDirty()
         requestSave?()
         notifyUndoRedo(before: before, after: document.cards)
+    }
+
+    // MARK: Undo for an agent
+
+    /// Call it right after an agent wrote in an open note.
+    func noteAgentText(in card: CanvasCardID, mark: UUID) {
+        guard let author = CanvasEditAuthor.active else { return }
+        changeCount += 1
+        agentNoteChange = CanvasAgentNoteChange(
+            card: card, author: author, mark: mark, order: changeCount)
+    }
+
+    /// The tool call that made the last change, and its text in an open note.
+    /// Nil when the user made the last change, or makes one now.
+    var lastAgentChange: (author: CanvasEditAuthor, note: CanvasAgentNoteChange?)? {
+        guard gestureStart == nil, !userDidUndo else { return nil }
+        let step = undo.last
+        if let note = agentNoteChange, note.order > step?.order ?? 0 { return (note.author, note) }
+        guard let author = step?.author else { return nil }
+        return (author, agentNoteChange.flatMap { $0.author === author ? $0 : nil })
+    }
+
+    func forgetAgentText() { agentNoteChange = nil }
+
+    /// Takes back the board steps of `lastAgentChange`. What the user typed since
+    /// then stays, and so do the view and the keyboard.
+    func undoAgentChange(_ author: CanvasEditAuthor) -> CanvasAgentUndoOutcome {
+        guard lastAgentChange?.author === author else { return .notTheirs }
+        // One call can make more than one step, or only change an open note.
+        let steps = Array(undo.reversed().prefix { $0.author === author })
+        guard !steps.isEmpty else { return .done(noteTexts: [:]) }
+        guard let first = steps.last else { return .notTheirs }
+        let now = document
+        let changedNotes = steps.reduce(into: Set()) { $0.formUnion($1.changedNotes) }
+        let old = Set(first.document.cards.map(\.id))
+        let oldContents = Dictionary(first.document.cards.map { ($0.id, $0.content) }) { a, _ in a }
+        for card in now.cards {
+            if case .terminal = card.content, oldContents[card.id] != card.content {
+                return .startedTerminal(card.id)
+            }
+            if !old.contains(card.id) || changedNotes.contains(card.id),
+                let change = userTextChanges[card.id], change > first.order
+            {
+                return .userChanged(card.id)
+            }
+        }
+        var previous = first.document
+        previous.revision = now.revision
+        previous.agentControl = now.agentControl
+        previous.viewport = now.viewport
+        var noteTexts: [CanvasCardID: String] = [:]
+        let contents = Dictionary(now.cards.map { ($0.id, $0.content) }) { a, _ in a }
+        for index in previous.cards.indices {
+            let card = previous.cards[index]
+            switch (card.content, contents[card.id]) {
+            case (.note(let text), .note?) where changedNotes.contains(card.id):
+                noteTexts[card.id] = text
+            case (.note, .some(let content)):
+                previous.cards[index].content = content
+            case (.generatedView(var view), .generatedView(let shown)?)
+            where view.specJSON == shown.specJSON:
+                view.state = shown.state
+                previous.cards[index].content = .generatedView(view)
+            default: break
+            }
+        }
+        revokeChangedLinks(replacing: previous)
+        var shown = now
+        for step in steps {
+            undo.removeLast()
+            redo.append(step.with(shown))
+            shown = step.document
+        }
+        Self.trim(&redo)
+        document = previous
+        changeCount += 1
+        let ids = Set(previous.cards.map(\.id))
+        selection.formIntersection(ids)
+        if let focusedCardID, !ids.contains(focusedCardID) {
+            self.focusedCardID = nil
+            contentIsActive = false
+        }
+        prunePendingTerminalLines()
+        dismissNotice()
+        markDirty()
+        requestSave?()
+        notifyUndoRedo(before: now.cards, after: previous.cards)
+        return .done(noteTexts: noteTexts)
     }
 
     private func notifyUndoRedo(before: [CanvasCard], after: [CanvasCard]) {
@@ -920,8 +1032,8 @@ final class CanvasBoardState: Identifiable {
         guard let card = document.cards.first(where: { $0.id == id }), card.fullAccess != true
         else { return }
         mark(&document)
-        for index in undo.indices { mark(&undo[index]) }
-        for index in redo.indices { mark(&redo[index]) }
+        for index in undo.indices { mark(&undo[index].document) }
+        for index in redo.indices { mark(&redo[index].document) }
         markDirty()
         requestSave?()
     }
@@ -932,8 +1044,31 @@ final class CanvasBoardState: Identifiable {
     }
 
     /// Conservative accounting also bounds retained note snapshots in history.
-    private func remember(_ value: CanvasDocument, in history: inout [CanvasDocument]) {
-        history.append(value)
+    private func remember(
+        _ value: CanvasDocument, author: CanvasEditAuthor?, changedNotes: Set<CanvasCardID> = []
+    ) {
+        changeCount += 1
+        userDidUndo = false
+        undo.append(
+            CanvasUndoStep(
+                document: value, order: changeCount, author: author, changedNotes: changedNotes))
+        Self.trim(&undo)
+        redo.removeAll()
+    }
+
+    private static func changedNotes(_ old: CanvasDocument, _ new: CanvasDocument)
+        -> Set<CanvasCardID>
+    {
+        let contents = Dictionary(old.cards.map { ($0.id, $0.content) }) { a, _ in a }
+        return Set(
+            new.cards.compactMap { card in
+                guard case .note = card.content, let old = contents[card.id], old != card.content
+                else { return nil }
+                return card.id
+            })
+    }
+
+    private static func trim(_ history: inout [CanvasUndoStep]) {
         func cost(_ item: CanvasDocument) -> Int {
             item.cards.reduce(1_024 + item.connections.count * 256) { sum, card in
                 switch card.content {
@@ -947,9 +1082,9 @@ final class CanvasBoardState: Identifiable {
                 }
             }
         }
-        var bytes = history.reduce(0) { $0 + cost($1) }
+        var bytes = history.reduce(0) { $0 + cost($1.document) }
         while history.count > 32 || bytes > 2 * 1_024 * 1_024 {
-            bytes -= cost(history.removeFirst())
+            bytes -= cost(history.removeFirst().document)
         }
     }
 

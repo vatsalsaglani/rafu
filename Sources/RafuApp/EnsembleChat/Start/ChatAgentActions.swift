@@ -326,6 +326,10 @@ enum ChatAgentActions {
             guard start.node != nil, start.session.canvas.boards[start.board.id] != nil else {
                 return true
             }
+            // Somebody stopped the terminal during the start.
+            if start.groupID.map({ start.session.terminal.terminalGroup($0) == nil }) == true {
+                return true
+            }
             stays = controller().map { check.isInFront($0, start.cli) } == true ? stays + 1 : 0
             if stays >= staySteps { return true }
             await check.step()

@@ -255,7 +255,7 @@ private struct CanvasAgentControlPicker: View {
     }
 }
 
-private struct CanvasAgentApprovalRow: View {
+struct CanvasAgentApprovalRow: View {
     @Environment(\.rafuTheme) private var theme
     let approval: CanvasAgentApproval
 
@@ -263,13 +263,15 @@ private struct CanvasAgentApprovalRow: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(approval.agentName)
                 .font(.rafu(12, weight: .semibold))
-            Text(approval.call.tool.actionTitle)
+            Text(approval.call.actionTitle)
                 .font(.rafu(13))
             ForEach(Array(approval.summary.enumerated()), id: \.offset) { item in
                 Text(item.element)
                     .font(.rafu(11, design: .monospaced))
                     .foregroundStyle(theme.palette.textSecondary)
-                    .lineLimit(3)
+                    // The user decides about this address, so it shows whole.
+                    .lineLimit(approval.call.outsideAddress == nil ? 3 : nil)
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
             HStack(spacing: 8) {
@@ -290,6 +292,6 @@ private struct CanvasAgentApprovalRow: View {
         .padding(10)
         .background(theme.palette.cardBackground, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(approval.agentName) asks to \(approval.call.tool.actionTitle)")
+        .accessibilityLabel("\(approval.agentName) asks to \(approval.call.actionTitle)")
     }
 }

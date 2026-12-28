@@ -47,6 +47,9 @@ struct VoiceConfirmRequest: Equatable {
     /// The call starts an agent on another account than the caller's. The
     /// card names the profile, and no session grant ever covers it.
     let crossesAccounts: Bool
+    /// The call opens an address outside this Mac. The card shows it whole, and
+    /// the user answers for each one.
+    let opensOutsideAddress: Bool
     /// An app action only: the stored answer of its package.
     private let appDestructive: Bool
     private let appOffersSessionGrant: Bool
@@ -65,18 +68,21 @@ struct VoiceConfirmRequest: Equatable {
     /// runs them, and they never get a session grant.
     var isDestructive: Bool {
         guard let tool else { return appDestructive }
-        return tool == .nodeRemove || tool == .edgeRemove || restartsAgent
+        return tool == .nodeRemove || tool == .edgeRemove || tool == .agentsStop || restartsAgent
     }
     /// A board request: as before. An app action: only when its package asked
     /// for it and the action is not destructive. The default is no grant.
     var offersSessionGrant: Bool {
         tool == nil
             ? appOffersSessionGrant && !appDestructive
-            : !isDestructive && !grantsFullAccess && !crossesAccounts
+            : !isDestructive && !grantsFullAccess && !asksEachTime
     }
+    /// No session grant covers it.
+    var asksEachTime: Bool { crossesAccounts || opensOutsideAddress }
     var actionTitle: String {
         if let appActionTitle { return appActionTitle }
         if restartsAgent { return "Restart" }
+        if tool == .agentsStop { return "Stop" }
         return isDestructive ? "Remove" : "Allow Once"
     }
     /// The button that Return runs, or `nil` when Cancel is the default. A
@@ -104,10 +110,12 @@ struct VoiceConfirmRequest: Equatable {
         ensemble = CanvasAgentText.singleLine(board.title, limit: 80)
         grantsFullAccess = call.grantsFullAccess
         crossesAccounts = call.profileLines != nil
+        opensOutsideAddress = call.outsideAddress != nil
         appDestructive = false
         appOffersSessionGrant = false
         appActionTitle = nil
-        requiresFullCard = false
+        // The short card shows one line, and the user must read the address.
+        requiresFullCard = call.outsideAddress != nil
         restartsAgent =
             call.tool == .agentConfigure
             && call.strategy == CanvasAgentConfigureStrategy.resume.rawValue
@@ -118,7 +126,7 @@ struct VoiceConfirmRequest: Equatable {
             let node = call.title.map { " in “\(CanvasAgentText.singleLine($0, limit: 40))”" } ?? ""
             title = "Restart \(agent)\(node) with the same conversation?"
         } else {
-            title = "\(call.tool.actionTitle)?"
+            title = "\(call.actionTitle)?"
         }
         summary = Array(call.approvalSummary.prefix(8))
     }
@@ -146,6 +154,7 @@ struct VoiceConfirmRequest: Equatable {
         restartsAgent = false
         grantsFullAccess = false
         crossesAccounts = false
+        opensOutsideAddress = false
         appDestructive = isDestructive
         appOffersSessionGrant = offersSessionGrant
         appActionTitle = actionTitle
@@ -158,7 +167,7 @@ struct VoiceConfirmRequest: Equatable {
     var grantKey: String {
         guard tool != nil, let boardID else { return "app|\(toolName)" }
         return
-            "\(toolName)\(restartsAgent ? "+restart" : "")\(grantsFullAccess ? "+full" : "")\(crossesAccounts ? "+account" : "")|\(boardID.rawValue.uuidString)"
+            "\(toolName)\(restartsAgent ? "+restart" : "")\(grantsFullAccess ? "+full" : "")\(crossesAccounts ? "+account" : "")\(opensOutsideAddress ? "+address" : "")|\(boardID.rawValue.uuidString)"
     }
 }
 
@@ -250,7 +259,9 @@ enum VoiceConfirmCard {
             handle.dismiss = dismiss
             return RafuConfirmPopup(
                 symbol: request.restartsAgent
-                    ? "arrow.clockwise" : (request.isDestructive ? "trash" : "waveform"),
+                    ? "arrow.clockwise"
+                    : (request.tool == .agentsStop
+                        ? "stop.circle" : (request.isDestructive ? "trash" : "waveform")),
                 title: request.title, message: request.message,
                 actions: actions(for: request, answer: answer),
                 defaultActionID: request.defaultActionID

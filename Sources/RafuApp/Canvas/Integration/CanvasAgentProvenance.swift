@@ -41,6 +41,7 @@ nonisolated struct CanvasAgentProvenanceRecord: Equatable, Sendable {
         case "voice": nil
         case "codex": .codex
         case "agy": .antigravity
+        case "grok": .grokBuild
         default: .claudeCode
         }
     }
@@ -60,6 +61,7 @@ nonisolated enum CanvasAgentNoticeText {
         case "voice": "Rafu (voice)"
         case "codex": "Codex"
         case "agy": "Antigravity"
+        case "grok": "Grok Build"
         default: "Claude"
         }
     }
@@ -74,8 +76,9 @@ nonisolated enum CanvasAgentNoticeText {
         case .mermaidSet, .viewUpdate: return "changed"
         case .viewRender: return "added"
         case .nodeUpdate: return updateVerb(call)
-        case .ensembleDescribe, .noteRead, .nodeRemove, .terminalStart, .agentsResume,
-            .terminalSend, .edgeCreate, .edgeRemove, .linkSetState, .actionStatus, .iconSearch,
+        case .ensembleDescribe, .ensembleShow, .ensembleEdit, .noteRead, .nodeRemove,
+            .terminalStart, .agentsResume, .agentsStop, .agentRead, .terminalSend, .edgeCreate,
+            .edgeRemove, .linkSetState, .actionStatus, .iconSearch,
             .export,
             .diagramBuild, .agentConfigure, .meetingAccess, .meetingSearch, .meetingRead:
             return nil
@@ -196,7 +199,7 @@ final class CanvasAgentProvenanceStore {
         record(
             CanvasAgentProvenanceRecord(
                 boardID: board.id, cardID: card.id, agentName: agent, provider: caller.provider,
-                action: call.tool.actionTitle, verb: verb, date: now,
+                action: call.actionTitle, verb: verb, date: now,
                 changeStamp: board.changeStamp))
         let message = CanvasAgentNoticeText.line(agent: agent, verb: verb, cardTitle: card.title)
         let madeUndoStep =

@@ -791,7 +791,7 @@ struct VoiceToolExecutorTests {
         // A card with no live group: nothing starts, but the creator rule is
         // checked first, so the error shows which rule stopped the call.
         try fixture.board.add(title: "Shell", content: .terminal(groupID: TerminalGroupID()))
-        let creatorError = "type only into terminals you created"
+        let creatorError = "types only into terminals you created"
         fixture.board.setAgentControlMode(.allow)
         let allowed = await fixture.run("terminal_send", #"{"node_id":"Shell","text":"hi"}"#)
         #expect(!allowed.output.contains(creatorError))
@@ -883,6 +883,37 @@ struct VoiceToolExecutorTests {
             for: VoiceConfirmRequest(call: start, board: board), answer: { _ in })
         #expect(plain.map(\.title) == ["Allow for This Session", "Allow Once"])
         #expect(RafuConfirmPopup.defaultActionIndex(plain, preferred: "Allow Once") == 1)
+    }
+
+    @Test("A web address asks each time, also in Allow; a stop is destructive and names the agents")
+    func addressAndStop() async throws {
+        let fixture = try await VoiceFixture()
+        defer { TestDefaultsSuite.remove(fixture.suite) }
+        fixture.board.setAgentControlMode(.allow)
+        fixture.confirm.autoAnswer = .allowForSession
+        let web = #"{"kind":"web","url":"https://example.com/a?token=1"}"#
+        for count in 1...2 {
+            #expect(await !fixture.run("node_create", web).isError)
+            #expect(fixture.confirm.requests.count == count)
+        }
+        let request = try #require(fixture.confirm.requests.last)
+        #expect(!request.offersSessionGrant && !request.allowsQuickApproval)
+        #expect(request.summary.contains("Address: https://example.com/a"))
+        fixture.confirm.autoAnswer = .cancel
+        #expect(await fixture.run("node_create", web).isError)
+        fixture.board.setAgentControlMode(.off)
+        #expect(await fixture.run("node_create", web).isError)
+        #expect(fixture.confirm.requests.count == 3)
+
+        var stop = CanvasAgentToolCall(tool: .agentsStop)
+        stop.all = true
+        stop.nameLines = ["Agents: Docs (Codex)"]
+        let stopping = VoiceConfirmRequest(call: stop, board: fixture.board)
+        #expect(stopping.isDestructive && !stopping.offersSessionGrant)
+        #expect(stopping.summary.first == "Agents: Docs (Codex)")
+        let buttons = VoiceConfirmCard.actions(for: stopping, answer: { _ in })
+        #expect(buttons.map(\.title) == ["Stop"])
+        #expect(buttons.first?.isDestructive == true)
     }
 
     @Test("The rate limit applies to voice changes")

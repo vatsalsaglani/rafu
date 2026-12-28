@@ -22,7 +22,9 @@ few seconds to connect: wait until `list_connections` shows it connected, then
 `send_message`. When the user says to resume your links, activate your
 connections, start the others again or wake up an agent, or when a linked agent
 is stopped, call `agents_resume`: it starts them with their last conversations
-and sets your links live. Never ask the user to start a terminal for that. Put a long prompt,
+and sets your links live. Never ask the user to start a terminal for that. `agents_stop` stops agents and
+keeps their conversations, `ensemble_show` shows the user a node, and `ensemble_edit`
+tidies, renames or undoes your last change. Put a long prompt,
 message or brief in a file or a Rafu note and send a one-line prompt or
 message that names it (limits: prompt 1,024 bytes, `terminal_send` text 4,096
 bytes, `send_message` 16 KiB). If `terminal_send` says no agent is connected

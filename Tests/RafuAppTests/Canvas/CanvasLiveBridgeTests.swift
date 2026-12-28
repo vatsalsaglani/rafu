@@ -269,7 +269,9 @@ struct CanvasLiveBridgeTests {
         #expect(blocked.toolResult?.delivered == false)
         #expect(
             blocked.toolResult?.message?.hasPrefix(
-                "Held: the link is paused. Rafu sends it when the user resumes the link.") == true)
+                "Held: the link is paused. Rafu sends it when the link is Live again: call link_set_state live"
+            )
+                == true)
     }
 
     @Test("Removing an enabled edge drops pending messages")
@@ -1973,7 +1975,7 @@ struct CanvasHeldMessageTests {
     func pausedLinkRefusals() async throws {
         let fixture = try await pausedPair()
         for index in 0..<CanvasLiveBridge.heldLimit { _ = await send("m\(index)", fixture) }
-        #expect(await send("over", fixture).error?.contains("resume the link") == true)
+        #expect(await send("over", fixture).error?.contains("Call link_set_state live") == true)
 
         let empty = try await pausedPair()
         #expect(await empty.bridge.handle(empty.request(1, "unregister")).error == nil)

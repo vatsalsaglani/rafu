@@ -15,7 +15,7 @@ struct ChatBoardApprovalCard: View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             HStack(spacing: RafuMetrics.space2) {
                 Text(approval.agentName).fontWeight(.semibold)
-                Text("asks: \(approval.call.tool.actionTitle)")
+                Text("asks: \(approval.call.actionTitle)")
                 Spacer(minLength: 0)
                 if moreCount > 0 {
                     Text("\(moreCount) more after this")
@@ -57,7 +57,7 @@ struct ChatBoardApprovalCard: View {
         )
         .chatApprovalBorder()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(approval.agentName) asks: \(approval.call.tool.actionTitle)")
+        .accessibilityLabel("\(approval.agentName) asks: \(approval.call.actionTitle)")
     }
 }
 

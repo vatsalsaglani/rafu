@@ -21,6 +21,8 @@ struct CanvasAgentConfigurePrepared {
     let plan: CanvasAgentConfigurePlan
     let readiness: CanvasAgentConfigureReadiness
     let terminal: CanvasAgentConfigureTerminal
+    /// The caller did not make this terminal, so the user decides, also in Allow.
+    var asksUser = false
 }
 
 /// What happens to a change that the user made in the chat, in order.
@@ -48,10 +50,8 @@ extension CanvasAgentCaller {
 }
 
 extension CanvasAgentActions {
-    static let configureCreatorMessage =
-        "Change only agents in terminals you created. Ask the user to change the model in that agent."
     static let configureUnknownAgentMessage =
-        "That terminal runs no claude, codex or agy agent that Rafu knows of."
+        "That terminal runs no claude, codex or agy agent that Rafu knows of. Grok Build has no model change from Rafu: tell the user to change it in that terminal."
 
     /// Checks one `agent_configure` call without changing anything: the node,
     /// the creator rule for MCP callers (voice acts for the user, ADR 0035, and
@@ -72,9 +72,8 @@ extension CanvasAgentActions {
         else { return fail("invalid_arguments", "node_id must name a terminal node.") }
         let creator = CanvasAgentCenter.shared.creator(of: card.id)
         let isVoice = caller.provider == CanvasAgentCaller.voiceProvider
-        guard caller.isUser || isVoice || creator?.caller == caller.controllerID else {
-            return fail("not_allowed", configureCreatorMessage)
-        }
+        // The user decides about an agent that this caller did not make.
+        let asksUser = !caller.isUser && !isVoice && creator?.caller != caller.controllerID
         let terminal =
             given
             ?? CanvasAgentConfigureRunner.terminal(card: card, groupID: groupID, caller: caller)
@@ -120,7 +119,7 @@ extension CanvasAgentActions {
         return .success(
             CanvasAgentConfigurePrepared(
                 call: prepared, card: card, request: request, plan: plan, readiness: readiness,
-                terminal: terminal))
+                terminal: terminal, asksUser: asksUser))
     }
 
     /// An unknown `--model` makes `agy` exit, and the conversation is then
