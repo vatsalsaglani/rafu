@@ -451,12 +451,14 @@ private struct CanvasNoteSurface: View {
             guard let session, let board else { return [] }
             return session.canvasNoteTargets(board: board, excluding: id)
         }
-        buffer.tools.watchBoard = { [weak board] changed in
-            withObservationTracking {
-                _ = board?.viewport
-            } onChange: {
-                Task { @MainActor in changed() }
-            }
+        // The side panel stays where it is when the board moves.
+        let isOnBoard = !showsInlineChrome
+        buffer.tools.boardPlace = { [weak board] in
+            guard isOnBoard, let board else { return nil }
+            return CanvasNoteBoardPlace(
+                viewport: board.viewport,
+                rect: board.liveGeometry.rect(for: id)
+                    ?? board.cards.first { $0.id == id }?.rect)
         }
         model.scale = { [weak board] in board?.viewportScale ?? 1 }
         model.focusCard = { [weak board] in board?.focus(id) }

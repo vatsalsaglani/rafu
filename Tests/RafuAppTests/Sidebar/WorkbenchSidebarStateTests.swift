@@ -5,7 +5,7 @@ import Testing
 
 @testable import RafuApp
 
-/// The Float and Grow sidebars in a real window view, off the screen. Nothing
+/// The Float, Grow and Top sidebars in a real window view, off the screen. Nothing
 /// here writes to the real defaults or to the disk.
 @Suite("Sidebar styles in a window", .serialized)
 @MainActor
@@ -122,6 +122,60 @@ struct WorkbenchSidebarStateTests {
                 #expect(panel.maxY == row.maxY - (style == .float ? 12 : 14), "\(mode)")
                 // The icons do not move.
                 #expect(host.frames[.rail] == closed)
+            }
+        }
+    }
+
+    @Test(
+        "Top: a centred pill, and with the sidebar open a row above a flat panel",
+        arguments: [true, false], WorkbenchSidebarEdge.allCases)
+    func rowPlaces(isPinned: Bool, edge: WorkbenchSidebarEdge) throws {
+        try withWindow(style: .header, isPinned: isPinned, edge: edge) { host in
+            let width = host.size.width
+            let top = WindowTitlebarRow.height
+            let height = host.size.height - top - RafuMetrics.statusBarHeight
+            let closed = try #require(host.frames[.rail])
+            #expect(closed.width == 36 && closed.height == 285)
+            #expect((edge == .leading ? closed.minX : width - closed.maxX) == 5)
+            #expect(abs(closed.midY - (top + height / 2)) <= 0.5)
+
+            for (pane, length) in [(300.0, 285.0), (236, 195), (220, 195)] {
+                host.session.sidebarWidth = Double(pane)
+                for mode in Self.quietModes {
+                    host.session.navigatorMode = mode
+                    host.session.isSidebarCollapsed = false
+                    host.layOut()
+                    let panel = try #require(host.frames[.sidebar])
+                    #expect(
+                        panel
+                            == CGRect(
+                                x: edge == .leading ? 0 : width - pane, y: top, width: pane,
+                                height: height), "\(mode)")
+                    #expect(
+                        host.frames[.rail]
+                            == CGRect(
+                                x: panel.minX + 8, y: top + 8, width: length, height: 36),
+                        "\(mode)")
+                }
+            }
+            host.session.isSidebarCollapsed = true
+            host.layOut()
+            #expect(host.frames[.rail] == closed)
+        }
+    }
+
+    @Test("Top in a small window is a peek, and the editor keeps its minimum")
+    func rowInSmallWindow() throws {
+        try withWindow(style: .header, isPinned: true, size: CGSize(width: 774, height: 480)) {
+            host in
+            for (pane, start) in [(CGFloat(300), CGFloat(46)), (288, 294), (236, 242)] {
+                host.session.sidebarWidth = Double(pane)
+                host.session.isSidebarCollapsed = false
+                host.layOut()
+                #expect(host.frames[.sidebar]?.width == pane)
+                let editor = 774 - start - RafuMetrics.deckInsetTrailing
+                #expect(editor >= 472)
+                if let frame = host.frames[.editor] { #expect(frame.width == editor) }
             }
         }
     }

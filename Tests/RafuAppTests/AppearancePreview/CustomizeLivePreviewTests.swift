@@ -469,6 +469,7 @@ struct CustomizeLivePreviewTests {
         let options: [(String, PreviewInput, (inout AppearanceValues) -> Void)] = [
             ("float", plain, { $0.sidebarStyle = .float }),
             ("grow", plain, { $0.sidebarStyle = .grow }),
+            ("top", plain, { $0.sidebarStyle = .header }),
             ("pinned", peek, { $0.sidebarPinned = true }),
             ("mark", peek, { $0.sidebarMark = .tinted }),
             ("chat text", chat, { $0.readingTextSize = .large }),

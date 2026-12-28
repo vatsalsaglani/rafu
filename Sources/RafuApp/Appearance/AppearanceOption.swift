@@ -107,12 +107,13 @@ nonisolated enum AppearanceReadingTextSize: String, AppearanceChoice {
 }
 
 nonisolated enum AppearanceSidebarStyle: String, AppearanceChoice {
-    case float, grow, dock
+    case float, grow, header, dock
 
     var title: String {
         switch self {
         case .float: "Float"
         case .grow: "Grow"
+        case .header: "Top"
         case .dock: "Dock"
         }
     }

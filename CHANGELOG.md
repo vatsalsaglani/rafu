@@ -10,7 +10,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - What's New: after an update, Rafu opens a short tour of the new features one time, with pictures and a button to try each one. Help ▸ What's New in Rafu opens it at any time.
 - Settings ▸ Appearance is a new page for the look of Rafu. It has three looks to start from (Quiet, Rafu and Playful) and a live preview that shows each choice at once. Undo and Reset take a choice back.
 - Settings ▸ Appearance ▸ Interface text and Density set the size of the text in all windows (Standard, Large or Larger) and the spacing of the rows (Compact or Comfortable). Code, terminal, chat and note sizes stay their own options.
-- The sidebar has new styles, and a terminal card has new looks, with two glass looks (Bent screen and Real frost) for a card that does not have the keyboard focus.
+- The sidebar has new styles (Float, Grow and Top, beside Dock), and a terminal card has new looks, with two glass looks (Bent screen and Real frost) for a card that does not have the keyboard focus.
 - An agent's effort has its own controls (Slider, Rail or Ladder), and Fun mode gives the playful forms of them (Gear lever, Dial or Stitches). Fun mode is off, and it is on in the Playful look.
 - A note on the Ensemble board takes a cover, an icon and pictures, and it has a slash menu for its blocks. Live Markdown, which hides the Markdown signs away from the caret, is a new option that is off by default.
 - An Ensemble board has a floating message field (Control-Command-K) and a mascot beside it.

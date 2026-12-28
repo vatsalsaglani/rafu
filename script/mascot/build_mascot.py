@@ -444,6 +444,17 @@ FACE_LIFT = 5.0         # the face sits on top of the strands
 TAIL_LENGTH = 2 * math.pi * R   # one turn of the ball
 
 
+def small_mouths(parent, ink):
+    """The mouths of the small ball: wider and thicker, so they still read at 18
+    to 44 points. Only `render_layers.py` makes them, as with `small_ball`."""
+    idle = bez((235, 353), (245, 372), (267, 372), (277, 353), 18)
+    child("MouthIdleSmall", *tube(on_face(idle), 8.5 * S, 12), ink, parent)
+    working = bez((239, 359), (248, 368), (264, 368), (273, 359), 12)
+    child("MouthWorkingSmall", *tube(on_face(working), 8.5 * S, 12), ink, parent)
+    gasp = [(256 + 14 * math.cos(2 * math.pi * k / 28), 364 + 17 * math.sin(2 * math.pi * k / 28)) for k in range(28)]
+    child("MouthNeedsYouSmall", *pad(gasp, 4, 4), ink, parent)
+
+
 def flat(x, y, depth=0.0):
     """A design point at rest in ball space, `depth` points toward the viewer."""
     X, Z = unsettle(x, y)

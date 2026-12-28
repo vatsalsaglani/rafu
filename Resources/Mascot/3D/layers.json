@@ -125,11 +125,23 @@
    "x": -34.0,
    "y": 58.0
   },
+  "mouth-idle-small": {
+   "height": 58.0,
+   "width": 88.0,
+   "x": -46.0,
+   "y": 48.0
+  },
   "mouth-needs-you": {
    "height": 46.0,
    "width": 44.0,
    "x": -22.0,
    "y": 58.0
+  },
+  "mouth-needs-you-small": {
+   "height": 52.0,
+   "width": 48.0,
+   "x": -24.0,
+   "y": 54.0
   },
   "mouth-reply-ready": {
    "height": 52.0,
@@ -142,6 +154,12 @@
    "width": 54.0,
    "x": -26.0,
    "y": 62.0
+  },
+  "mouth-working-small": {
+   "height": 52.0,
+   "width": 80.0,
+   "x": -42.0,
+   "y": 54.0
   },
   "shade": {
    "height": 328.0,

@@ -45,6 +45,11 @@ struct NavigatorPanelHeaderPlacementTests {
             of: source, from: "func rafuNavigatorHeaderPlacement(rowHeight: CGFloat)",
             to: "/// Shared one-row panel header.")
         #expect(modifier.contains("rowHeight: rowHeight, tabHeight: tabHeight)"))
+        // Only a row of icons above the header changes the space.
+        #expect(modifier.contains("sidebarCard?.hasIconRow == true"))
+        #expect(WorkbenchSidebarLayout.iconRowHeaderInset == 2)
+        #expect(!WorkbenchSidebarCard(isPinned: true, canPin: true).hasIconRow)
+        #expect(WorkbenchSidebarCard(isPinned: true, canPin: true).paintsSurface)
     }
 
     /// The sidebar redesign: the four panel headers had an elevated slab, a

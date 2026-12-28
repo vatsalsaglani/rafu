@@ -50,6 +50,16 @@ mounting of resize zones and connection ports.
      stays stale until something else runs it.
    - `@State` that a step writes also runs the body. The title frame of a card
      and the last pinch scale are in unobserved reference objects.
+   - **A read of `board.viewport` also follows the content.** Observation tells
+     its readers about each edit of a card, each letter in a note and each
+     agent change, with an equal value. "The board moved" is therefore a
+     comparison: keep the value and compare it (`.onChange(of:)` does this;
+     `withObservationTracking` does not). A tracking of `withObservationTracking`
+     also fires one time only and cannot be cancelled, so its owner must be able
+     to ignore it: `LiveActivityObservation` does both. The first slash menu of
+     a note had neither, and its own `/` closed it (2026-12-28).
+     `CanvasNoteTools.watchBoard` compares the viewport and the rect of the
+     card, and in the side panel of the chat it follows nothing.
    - A pan does not end a save as "changed": `acceptSaved` keeps the live
      viewport and leaves the board dirty. `writeUntilClean` then waits
      `WorkspaceCanvasStore.saveDelay` before the next write. A flush or a close
@@ -102,6 +112,7 @@ swift test --filter CanvasLiveGeometryTests
 swift test --filter CanvasFrameBoardTests
 swift test --filter CanvasBoardStateTests
 swift test --filter CanvasViewportStep
+swift test --filter CanvasNoteMenuStaysTests
 ```
 
 `CanvasLiveGeometryTests` proves: 30 drag frames change no `changeStamp`, no

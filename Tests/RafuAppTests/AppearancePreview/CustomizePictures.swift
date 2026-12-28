@@ -80,6 +80,9 @@ struct CustomizePictures {
                 name: "side-grow", row: .option(.sidebarStyle),
                 changes: [(.sidebarStyle, .text("grow"))]),
             Shot(
+                name: "side-header", row: .option(.sidebarStyle),
+                changes: [(.sidebarStyle, .text("header"))]),
+            Shot(
                 name: "side-dock", row: .option(.sidebarStyle),
                 changes: [(.sidebarStyle, .text("dock"))]),
             Shot(

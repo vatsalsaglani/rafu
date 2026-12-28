@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+/// Where a board shows a card: a menu above the card is right only for this.
+nonisolated struct CanvasNoteBoardPlace: Equatable {
+    var viewport: CanvasViewport
+    /// Also during a drag. Nil when the card is gone.
+    var rect: CanvasRect?
+}
+
 /// The slash menu, the block menu, the format bar and the block handle of one
 /// note. It owns no text: each command is one `CanvasNoteBuffer.apply`, so it
 /// is one undo step and it obeys the size limit.
@@ -14,13 +21,16 @@ final class CanvasNoteTools: NSObject {
     var targets: () -> [CanvasNoteMentionTarget] = { [] }
     /// Opens the panel that chooses a picture for the place of the caret.
     var choosePicture: () -> Void = {}
-    /// Calls back one time when the board moves or zooms.
-    var watchBoard: (@escaping @MainActor () -> Void) -> Void = { _ in }
+    /// Where the board shows the card. Nil: the note is not on a board.
+    var boardPlace: @MainActor () -> CanvasNoteBoardPlace? = { nil }
 
     private(set) var menu: CanvasNoteMenuModel?
     private(set) var bar: CanvasNoteBarModel?
     private var menuPanel: CanvasNotePanel?
     private var barPanel: CanvasNotePanel?
+    private var menuWatch: BoardWatch?
+    private var barWatch: BoardWatch?
+    private var iconWatch: BoardWatch?
     /// The user typed `/` or `@`, and did not close the menu.
     private var wantsMenu = false
     private var trigger: CanvasNoteTrigger?
@@ -179,6 +189,7 @@ final class CanvasNoteTools: NSObject {
 
     private var iconPanel: CanvasNotePanel?
     private var iconMonitor: Any?
+    var showsIcons: Bool { iconPanel != nil }
 
     /// The list of icons below `anchor`, in screen points.
     func showIcons(anchor: CGRect, over window: NSWindow?, title: String) {
@@ -194,6 +205,7 @@ final class CanvasNoteTools: NSObject {
         panel.show(over: parent) {
             CanvasNotePanelPlace.menu($0, anchor: anchor, screen: screen)
         }
+        iconWatch = watchBoard { [weak self] in self?.closeIcons() }
         iconMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .keyDown]
         ) { [weak self] event in
@@ -218,6 +230,7 @@ final class CanvasNoteTools: NSObject {
     func closeIcons() {
         iconPanel?.dismiss()
         iconPanel = nil
+        iconWatch = nil
         if let iconMonitor { NSEvent.removeMonitor(iconMonitor) }
         iconMonitor = nil
     }
@@ -317,6 +330,20 @@ final class CanvasNoteTools: NSObject {
         if moved { textView.scrollRangeToVisible(textView.selectedRange()) }
     }
 
+    // MARK: The board moves
+
+    private typealias BoardWatch = LiveActivityObservation<CanvasNoteBoardPlace?>
+
+    /// Calls `close` when the card is at another place than now. It compares
+    /// the place, because observation also tells about each edit and save.
+    /// Without its owner the watch does nothing.
+    private func watchBoard(_ close: @escaping @MainActor () -> Void) -> BoardWatch {
+        let start = boardPlace()
+        let watch = BoardWatch(read: boardPlace) { if $0 != start { close() } }
+        watch.start()
+        return watch
+    }
+
     // MARK: Menu panel
 
     private func open(_ model: CanvasNoteMenuModel) {
@@ -327,7 +354,7 @@ final class CanvasNoteTools: NSObject {
             menuPanel = CanvasNotePanel(
                 CanvasNoteMenuView(model: model), theme: theme, title: "Blocks")
         }
-        watchBoard { [weak self] in self?.closeAll() }
+        menuWatch = watchBoard { [weak self] in self?.closeMenu() }
     }
 
     private func placeMenu() {
@@ -352,6 +379,7 @@ final class CanvasNoteTools: NSObject {
         wantsMenu = false
         trigger = nil
         menu = nil
+        menuWatch = nil
         menuPanel?.dismiss()
         menuPanel = nil
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
@@ -393,7 +421,7 @@ final class CanvasNoteTools: NSObject {
                 barPanel = CanvasNotePanel(
                     CanvasNoteSelectionBar(model: model), theme: theme, title: "Format")
             }
-            watchBoard { [weak self] in self?.closeAll() }
+            barWatch = watchBoard { [weak self] in self?.closeBar() }
         }
         placeBar()
     }
@@ -425,6 +453,7 @@ final class CanvasNoteTools: NSObject {
     func closeBar() {
         guard bar != nil else { return }
         bar = nil
+        barWatch = nil
         if barPanel?.isKeyWindow == true { textView.window?.makeKey() }
         barPanel?.dismiss()
         barPanel = nil

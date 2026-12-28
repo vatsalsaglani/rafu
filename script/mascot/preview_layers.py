@@ -165,7 +165,7 @@ def reach(half, travel):
 
 def draw(stage, face, p, colors, half=math.inf, small=False):
     """`half` is half of the panel's width, in design points. `small` is
-    RafuMascotYarnDetail.small: thick strands and a larger face."""
+    RafuMascotYarnDetail.small: thick strands, a larger face and stronger mouths."""
     body, thread = colors["body"], colors["thread"]
     turn = 2 * math.pi * RADIUS
     roll, step = reach(half, turn), reach(half, WALK)
@@ -224,8 +224,9 @@ def draw(stage, face, p, colors, half=math.inf, small=False):
     else:
         for side in ("eye", "eyeRight"):
             feature("eye-" + slug, ANCHORS[side + face], ANCHORS["eye" + face], (p["gx"], p["gy"]), p["blink"])
-    at = (0, middle("mouth-" + slug)[1])
-    feature("mouth-" + slug, at, at)
+    mouth = "mouth-" + slug + ("-small" if small and face != "ReplyReady" else "")
+    at = (0, middle(mouth)[1])
+    feature(mouth, at, at)
 
     if p["feet"] > .01:
         for at in feet:
