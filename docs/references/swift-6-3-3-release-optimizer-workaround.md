@@ -4,7 +4,9 @@
   6.3.3 optimized RafuApp build to crash in `EarlyPerfInliner` while compiling
   a synthesized destructor.
 - **Last verified:** Apple Swift 6.3.3 (`swiftlang-6.3.3.1.3`), Xcode 26.6,
-  macOS 26.5.2 (25F84), 2026-08-16.
+  macOS 26.5.2 (25F84), 2026-08-16. The Release build also passes on Swift
+  6.4.4 (macOS 27.3) with the workaround in place (2026-12-27). A build without
+  the workaround was not tried there.
 
 ## Rule or observed behavior
 

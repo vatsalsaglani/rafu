@@ -6,7 +6,17 @@
   `Sources/RafuApp/Canvas/Adapters/CanvasTerminalCard.swift`,
   `WorkspaceTerminalController.applyTheme`)
 - Last verified: Round 3 of the look and feel work, merged on `main`
-  2026-12-27. No speed or CPU number is measured.
+  2026-12-27. Speed check 2026-12-27 (Release, commit `7db86a8f`): see "Measured
+  speed".
+
+## Measured speed (2026-12-27)
+
+In a Release build with 12 live terminals, Flat, Glass slab, Bent screen, Real
+frost and frost at rest are equal within the noise for typing, memory, processor
+use at rest and WindowServer. All stay in the product. The pan and zoom frame
+limit (8.3 ms) failed for all styles, also Flat. A slow frame can hide a
+difference, so Real frost stays "at rest" until a new measurement. Numbers: the
+phase plan, "Result: glass, bent and frost speed".
 
 ## Rule or observed behavior
 
@@ -43,7 +53,7 @@ Item 4 is a visible seam at the bottom of every frosted terminal.
 - The 260 to 290 MB more is from the first bent version with twelve terminal
   cards, before the gradient rule. With the rule, a test counts the bitmaps with
   6 and 12 terminals at 50, 100 and 200 %: no style adds one compared to Flat.
-  The memory of the merged version is not measured yet.
+  The memory of the merged version is in "Measured speed".
 - The darker band: `CanvasCardBoardTests.frostPaint`.
 - Items 1 to 4 are stated in the source comments of the files above.
 

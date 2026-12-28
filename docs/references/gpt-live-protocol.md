@@ -527,8 +527,10 @@ input (agents never speak or click; ADR and AGENTS.md rules).
 
   Budget: session ≤ +25 MB over idle, listening ≤ 8 % CPU. For a Release
   number, build with `swift build -c release --product RafuApp` and run the
-  same commands against that binary inside a staged bundle; the script has
-  no release mode today.
+  same commands against that binary inside a staged bundle. Since 2026-12-28
+  the script has a release mode: see [`build-and-run.md`](build-and-run.md),
+  "Build configuration: Debug or Release". The voice numbers above are still
+  from the Debug build.
 
 ## Related code, ADRs, and phases
 

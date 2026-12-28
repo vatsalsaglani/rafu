@@ -386,7 +386,8 @@ Last verified: merged on `main` 2026-12-27 (merge `b97840da`; user direction of
 the same day: the ball also on the terminals of the board and in the notch and
 the Dynamic Island). The parallel run of the implementing agent passed (6,337 +
 1,777 tests). No result of the full runs on `main` is recorded here. NOT checked:
-the running app, CPU, the real Live Activity, VoiceOver, a second window.
+the real Live Activity, VoiceOver, a second window. The CPU numbers of 2026-12-28
+are in [`motion-gate-and-idle-cpu.md`](motion-gate-and-idle-cpu.md).
 
 **Places**
 

@@ -32,8 +32,9 @@ not change with the new card look.
 The plan's budgets are zero added processor use at rest on a board of 12 terminals and no bitmap of a live
 terminal. A gradient border is one line of code that breaks both, with no warning and no visible difference.
 The glass test board's trial numbers point the same way: Bent was always the slowest and used about 260 to
-290 MB more than Flat, Glass slab and Real frost about 90 to 110 MB more, so the final measurement looks at
-memory first.
+290 MB more than Flat, Glass slab and Real frost about 90 to 110 MB more. The final measurement on the real
+cards (2026-12-27) found no memory difference between the styles beyond the noise (see
+[`glass-terminal-cards.md`](glass-terminal-cards.md), "Measured speed").
 
 ## Reproduction or evidence
 

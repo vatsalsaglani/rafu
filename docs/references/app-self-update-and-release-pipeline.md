@@ -339,6 +339,20 @@
 33. **Not verified.** A full `release_local.sh` run (build, notarize, publish) is not recorded in the handoff for this
     increment; a notarized, installed-from-DMG build of the Live Activity is not verified on the device.
 
+### The shipped app is a Release build (2026-12-28)
+
+34. **Configuration.** `script/build_and_run.sh --package` builds the app, CLI, hook helper and widget with
+    `-c release` (merge `d93a35bb`). Every version shipped before this was a Debug build. A Debug package of `Rafu`
+    exits 2. The full rule, the proof and the Release test command are in [`build-and-run.md`](build-and-run.md),
+    "Build configuration: Debug or Release". Verified with Swift 6.4.4 on macOS 27.3.
+35. **Sizes, Debug to Release.** Main binary 253 MB to 145 MB; app 325 MB to 206 MB; zip 95 MB to 60 MB. The binaries
+    are not stripped, because `strip -S` breaks the ad-hoc signature of the CLI (open; needs a signing change).
+36. **dSYMs.** `script/release_local.sh` copies the five dSYM folders (about 300 MB) to `dSYMs/` in its output folder
+    (`dist/release-local/vX.Y.Z/`) and never uploads them. Keep them to read crash reports. The script deletes its
+    version folder at the start, so a second build of one version removes the earlier dSYMs. `release.yml` also builds
+    Release, but does not keep the dSYMs (open).
+37. **Release tests are not a gate.** Run them once by hand before a release, then package after a clean build.
+
 ## Why it matters
 
 - A single unsigned or untimestamped nested Mach-O causes Apple notarization to reject the entire archive.

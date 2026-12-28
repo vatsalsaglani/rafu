@@ -47,6 +47,53 @@ The script must:
 
 `--verify` may use a short bounded polling loop because it verifies an external process launch. Tests must not copy this approach as async synchronization.
 
+## Build configuration: Debug or Release (2026-12-28)
+
+- **Last verified environment:** Swift 6.4.4, macOS 27.3, M5 Pro, 2026-12-27 and
+  2026-12-28.
+- **Rule.** `--package` builds the app, the CLI, the hook helper and the widget
+  with `-c release`. All other modes build Debug.
+  `RAFU_BUILD_CONFIGURATION=debug|release` overrides this. Another value, or a
+  Debug package of `Rafu`, exits 2 before a build. For an optimized Rafu
+  Lightning, run `RAFU_BUILD_CONFIGURATION=release ./script/build_and_run.sh`.
+- **Why.** Before this change (merge `d93a35bb`), every shipped version was a
+  Debug build.
+- **Proof in the script.** `ChatFixtures` exists only in `#if DEBUG`. `nm` must
+  not find it in a Release binary and must find it in a Debug binary.
+- **dSYMs (Release only).** Five dSYM folders with the product names go to
+  `dist/<app name>.dSYMs`, about 300 MB. The script compares their UUIDs with
+  the staged binaries. `script/release_local.sh` copies them to `dSYMs/` in its
+  output folder and never uploads them. It deletes its version folder at the
+  start, so a second build of one version removes the earlier dSYMs.
+  `.github/workflows/release.yml` also builds Release, but does not keep the
+  dSYMs (open).
+- **App Transport Security.** The script asserts that the only such key of the
+  app is `NSAllowsArbitraryLoadsInWebContent` and that the widget has none.
+- **Not stripped (open).** `strip -S` breaks the ad-hoc signature of the CLI.
+  Stripping needs a signing change.
+- **Sizes, Debug to Release.** Main binary 253 MB to 145 MB; app 325 MB to
+  206 MB; zip 95 MB to 60 MB.
+- **Build time.** The first Release build of the app target took 317 s. The
+  optimizer did not crash.
+- **Debug text.** The Resources popover does not show the text about a debug
+  build in Release.
+
+### Tests in Release
+
+```bash
+./script/test.sh -c release -Xswiftc -enable-testing -Xswiftc -DDEBUG --no-parallel
+```
+
+- **Not a gate.** Run it once by hand before a release. After it, package from a
+  clean build, never from those objects (they have testing and `DEBUG` on).
+- **Run of 2026-12-27/28 (`--no-parallel`, Release).** 1,400 s, of which 1,146 s were
+  the build. 1,783 tests passed. Of 6,365 tests, three failed. One test held a
+  list that the optimizer frees early (a model holds its sessions weakly); it is
+  corrected with `withExtendedLifetime`. Two note toolbar tests passed alone.
+  The probable cause, not proven, is a real mouse click during the run.
+- **Rule for tests.** A test that relies on an object staying alive needs
+  `withExtendedLifetime`.
+
 ## Other canonical commands
 
 ```bash
@@ -233,6 +280,7 @@ validation.
 - `./script/build_and_run.sh --package` stages
   `dist/Rafu Lightning.app` without stopping, launching, or deleting it.
   Release CI sets `RAFU_APP_NAME=Rafu`, which instead stages `dist/Rafu.app`.
+  A package is a Release build (see "Build configuration: Debug or Release").
 - `RAFU_VERSION=<semver>` overrides `CFBundleShortVersionString` at staging
   time; the release workflow also stamps the same version into
   `Sources/RafuCore/BuildInformation.swift` before building.

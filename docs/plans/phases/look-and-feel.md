@@ -60,7 +60,7 @@ Branch `worktree-agent-ae01aed64edc12c2f`, commit `bdc08f9d` (throwaway; about 8
 - **Risk to check before it ships:** an accessibility client that edits by range could write a word joiner into the note.
 - **Hand tests before it can be on by default:** real Japanese, Chinese and dead-key input at 50, 100 and 200 % board zoom; VoiceOver; drag selection over hidden markers; find bar; Release typing speed at 120 Hz.
 - **Decision:** build it as planned (size L). `notes.liveMarkdown` stays off by default, and today's styled Markdown stays as the fallback on the same text view.
-- **Tooling:** a Release test build needs `-Xswiftc -DDEBUG`, because chat tests use `ChatFixtures`, which is in Debug builds only.
+- **Tooling:** a Release test build needs `-Xswiftc -enable-testing -Xswiftc -DDEBUG`, because chat tests use `ChatFixtures`, which is in Debug builds only.
 
 ### Result: one live preview from real views (2026-12-26, passed)
 
@@ -87,6 +87,34 @@ Branch `worktree-agent-a0a81be547bc05710`, commit `3d3423a6` (throwaway). Pictur
 
 **Update, same day.** The test board runs completely (commit `f00a7866` on the same branch; 12 of 12 trial runs, 12 live terminals). A locked screen gives no valid number. The trial gives a hint only: Bent was always the slowest and used about 260 to 290 MB more than Flat; Glass slab and Real frost about 90 to 110 MB more. So the real cards must avoid a bitmap for each card, and the final measurement looks at memory first. The full measurement takes about 10 minutes (`script/spike/bench_glass.sh`); its files must move to a new branch from main, connected to the real card settings.
 
+### Result: glass, bent and frost speed (2026-12-27, typing and memory passed; frame limit failed)
+
+Reports: [run 1](../look-and-feel/measurements/glass-2026-12-27-run1.txt) and
+[run 2](../look-and-feel/measurements/glass-2026-12-27-run2.txt). Release build, commit `7db86a8f`, 12 live
+terminals, M5 Pro, macOS 27.3, 120 Hz, AC power. Some rows of each run did not end.
+
+- **Equal within the noise:** Flat, Glass slab, Bent screen, Real frost and frost at rest, for typing (p95 38 to
+  39 ms, key to screen), memory (269 to 275 MB), processor use at rest (0.1 %) and WindowServer. All stay in
+  the product. The memory range is from the Solid window. With the Frosted window the first Flat run did not
+  end, so the report computes no difference there (memory 263 to 275 MB).
+- **Frame limit failed for all styles, also Flat:** the limit is 8.3 ms. Pan p95 is 25 ms, zoom p95 is 33 to
+  42 ms.
+- **Frost decision:** Real frost stays "at rest" until a new measurement, because a slow frame can hide a
+  difference.
+- **Rows of the spike table:** "Glass layers and bent outline on live terminals" and "Real frost with 12
+  terminals" have these numbers. Their frame limit is not met.
+
+### Result: a pan or a zoom is not an edit of the board (2026-12-28, speed not measured)
+
+Merge `89829f93`. A pan or zoom step was an edit of the board, and now it is not. The rules are in
+[`canvas-drag-observation.md`](../../references/canvas-drag-observation.md).
+
+- **Verification on `main` at `89829f93`:** the parallel and the `--no-parallel` runs pass, 1,783 and 6,385 tests.
+- **Open, measurement:** the frame time of pan and zoom after the change. It needs wall power, an unlocked
+  screen and about 10 minutes.
+- **Open, zoom:** each visible card runs once for each step, and the edges are routed again. The next ideas are
+  a stepped scale and culling with a margin.
+
 ### Order change: the speed measurement comes last (user direction, 2026-12-26)
 
 "Keep running, finish all rounds and then we check on speed." The Mac stays locked, and a locked screen draws no frames, so
@@ -97,9 +125,13 @@ no valid number is possible now.
 - If a style fails its limit, it gets its fallback from the spike table before the release.
 - Hand checks that need an unlocked screen (pointer, keyboard, VoiceOver, input methods, two windows) go to one list for the user at the end.
 
-### Release task: the shipped app is a Debug build
+### Release task: the shipped app was a Debug build (done, merge `d93a35bb`)
 
-Found 2026-12-26: `script/build_and_run.sh` builds the main app in Debug also for `--package`, so each Rafu release until now has no compiler optimisation. Only the Meetings helper is a Release build. Before the next release: build the package in Release, check the code inside `#if DEBUG`, run the tests, and test the Release app by hand.
+Found 2026-12-26: `script/build_and_run.sh` built the main app in Debug also for `--package`, so each shipped
+version had no compiler optimisation (only the Meetings helper was a Release build). `--package` now builds
+Release, the script checks that the Debug-only code is out, and the tests ran once in Release. The rule, the
+sizes and the test results are in [`build-and-run.md`](../../references/build-and-run.md), "Build configuration:
+Debug or Release". Open: `release.yml` does not keep the dSYMs; the binaries are not stripped.
 
 ## Shared contracts (before the fan-out; coordinator with one Opus implementor, on `main`, no lane open)
 
@@ -254,7 +286,8 @@ stay for Round 3.
 worktree built: three tests failed. The launcher listener test and two tests of "Closed window save ordering repair"
 reached a time limit; alone they pass in milliseconds, and they pass in the serial run. The drawing tests hold the one
 main thread, so tests with a time limit wait. Keep new drawing tests short.
-No speed or CPU number is measured for Real frost or for the mascot.
+At this merge no speed or CPU number was measured for Real frost or for the mascot. Real frost was measured on
+2026-12-27 (see "Result: glass, bent and frost speed").
 
 **Decision records written:** the record about live Markdown in notes and picture
 storage (ADR 0071), accepted on the user's direction of 2026-12-26, and the
@@ -310,7 +343,9 @@ run on the later `main`, with nothing else running, passes. So the cause was the
 
 ### Hand checks for the user — added by the yarn mascot in all places
 
-- **CPU:** the notch strip and the capsule in each state, against the limits in
+- **CPU:** measured in the capsule on 2026-12-28: at rest 0.2 %, needs you 4.9 %
+  (limit 6 %), working 3.9 % at 20 pictures a second (limit 3 %), so the rate is 14
+  now. Open: "working" again at 14, hover, and reply ready, against the limits in
   [`notch-companion.md`](../../references/notch-companion.md).
 - **Notch strip and Dynamic Island capsule:** at rest, working, needs you and
   reply ready; the hop at the top edge of the screen.
