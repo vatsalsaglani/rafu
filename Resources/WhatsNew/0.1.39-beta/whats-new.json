@@ -1,0 +1,89 @@
+{
+  "also": "Also in the basket: any website in a web card, bigger text, icons on top of the sidebar, a board that works less when it moves.",
+  "features": [
+    {
+      "id": "chat",
+      "symbol": "bubble.left",
+      "name": "Ensemble Chat",
+      "title": "Ensemble Chat",
+      "tag": "beta-ish*",
+      "text": "Tired of hopping between terminals? Stay in one chat and talk to every agent from there. The terminals keep running underneath, and the board is one switch away.",
+      "footnote": "*Somewhere between a beta and an experiment. It works, it has loose threads, and we are still stitching.",
+      "stills": ["chat", "frame"],
+      "picture": "Ensemble Chat with four agents beside a conversation, and a frame with a diagram in the side panel",
+      "buttons": [{ "title": "Take it for a spin", "action": "openChat", "main": true }]
+    },
+    {
+      "id": "look",
+      "symbol": "circle.righthalf.filled",
+      "name": "Looks",
+      "title": "New wardrobe, same Rafu",
+      "text": "Quiet, Rafu or Playful. We left your look alone, so try one on. Undo takes it straight off again.",
+      "stills": ["look-rafu", "look-playful", "look-quiet"],
+      "picture": "The Appearance page with the looks Quiet, Rafu and Playful, the sidebar styles and a live preview",
+      "buttons": [
+        { "title": "Try the Rafu look", "action": "rafuLook", "main": true },
+        { "title": "See them all", "action": "appearanceSettings" }
+      ]
+    },
+    {
+      "id": "field",
+      "symbol": "character.cursor.ibeam",
+      "name": "Message field",
+      "title": "Just say it to the board",
+      "text": "On a board, press Control-Command-K for the message field, pick an agent and type. No need to go and find its terminal first.",
+      "scene": "messageField",
+      "picture": "An Ensemble board with a floating message field at the bottom",
+      "buttons": [{ "title": "Say something", "action": "focusMessageField", "main": true }]
+    },
+    {
+      "id": "note",
+      "symbol": "doc.text",
+      "name": "Notes",
+      "title": "Notes got dressed up",
+      "text": "Covers, icons and pictures. Type / to see everything a note can hold. Underneath, it is still plain Markdown.",
+      "scene": "note",
+      "picture": "A note with a cover, an icon, a check list and the menu of blocks",
+      "buttons": [{ "title": "Start a note", "action": "newNote", "main": true }]
+    },
+    {
+      "id": "glass",
+      "symbol": "square.on.square",
+      "name": "Glass cards",
+      "title": "Eyes on the one you are in",
+      "text": "Pick a glass, and the terminal you type in stays sharp. The others turn to glass, and you can still read every line.",
+      "scene": "glass",
+      "picture": "Terminal cards on a board; the cards without the keyboard focus look like glass",
+      "buttons": [{ "title": "Pick your glass", "action": "appearanceSettings" }]
+    },
+    {
+      "id": "effort",
+      "symbol": "gauge.medium",
+      "name": "Effort",
+      "title": "How hard should it think?",
+      "text": "Slide it, or climb the ladder. Turn on Fun mode and you get a gear lever. Yes, really.",
+      "scene": "effort",
+      "picture": "Two model pickers: one with the ladder, one with the gear lever of Fun mode",
+      "buttons": [{ "title": "Choose a control", "action": "appearanceSettings" }]
+    },
+    {
+      "id": "mascot",
+      "symbol": "rafu:ball-of-yarn",
+      "name": "Yarn mascot",
+      "title": "Meet the ball of yarn",
+      "text": "It paces while your agents work, looks up when one needs you, and beams when a reply is ready.",
+      "scene": "mascot",
+      "picture": "The yarn mascot on a terminal card: it paces, asks for you, and smiles when a reply is ready"
+    },
+    {
+      "id": "themes",
+      "symbol": "paintpalette",
+      "name": "Themes",
+      "title": "Moss, Slate and Chalk",
+      "text": "Three new themes: a deep green, a soft grey and a clean light one. We also made faint colours in the older themes easier to read.",
+      "scene": "themes",
+      "picture": "The themes Moss, Slate and Chalk",
+      "buttons": [{ "title": "Try a theme", "action": "appearanceSettings" }]
+    }
+  ]
+}

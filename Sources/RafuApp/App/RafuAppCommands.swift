@@ -508,6 +508,7 @@ struct RafuAppCommands: Commands {
             // `after: .help`, never `replacing: .help` — replacing deletes the
             // system Help menu item entirely.
             CommandGroup(after: .help) {
+                Button("What's New in Rafu") { WhatsNewStore.shared.open(with: openWindow) }
                 Button("Play the Intro Again") {
                     guard let workspaceSession else { return }
                     FirstLaunchExperienceModel.shared.replay(hostedBy: workspaceSession)

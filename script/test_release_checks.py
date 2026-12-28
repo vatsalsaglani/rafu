@@ -223,5 +223,61 @@ class ActionTests(unittest.TestCase):
             self.assertIn("RafuDeny0Intent", result.stderr)
 
 
+class WhatsNewContent(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.version = os.path.join(self.folder.name, "0.1.39-beta")
+        for grade in ("indigo", "khadi"):
+            os.makedirs(os.path.join(self.version, grade))
+            self.still(grade, b"jpeg")
+
+    def still(self, grade, data):
+        with open(os.path.join(self.version, grade, "chat.jpg"), "wb") as handle:
+            handle.write(data)
+
+    def write(self, **changes):
+        feature = dict.fromkeys(checks.WHATS_NEW_TEXTS, "text")
+        feature["stills"] = ["chat"]
+        feature["buttons"] = [{"title": "Go", "action": "openChat"}]
+        feature.update(changes)
+        with open(os.path.join(self.version, "whats-new.json"), "w", encoding="utf-8") as handle:
+            json.dump({"features": [feature]}, handle)
+
+    def refuses(self):
+        with self.assertRaises(checks.CheckError):
+            checks.check_whats_new(self.folder.name, "0.1.39-beta")
+
+    def test_a_good_folder(self):
+        self.write()
+        self.assertTrue(checks.check_whats_new(self.folder.name, "0.1.39-beta"))
+        self.assertFalse(checks.check_whats_new(self.folder.name, "0.1.40"))
+
+    def test_broken_folders(self):
+        self.refuses()
+        self.write(title="")
+        self.refuses()
+        self.write(buttons=[{"title": "Go", "action": "runShell"}])
+        self.refuses()
+        self.write(stills=[], scene="video")
+        self.refuses()
+        self.write(stills=["../chat"])
+        self.refuses()
+        self.write()
+        self.still("khadi", b"0" * checks.WHATS_NEW_MAX_PICTURES)
+        self.refuses()
+        os.remove(os.path.join(self.version, "khadi", "chat.jpg"))
+        self.refuses()
+
+    def test_no_folder_is_only_a_note(self):
+        result = subprocess.run(
+            [sys.executable, "-I", SCRIPT, "check-whats-new", "--folder",
+             os.path.join(self.folder.name, "none"), "--version", "0.1.39-beta"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("does not open", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

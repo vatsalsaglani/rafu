@@ -69,6 +69,19 @@ struct RafuApplication: App {
         .windowStyle(.hiddenTitleBar)
         .commandsRemoved()
 
+        // Help > What's New, and by itself one time after an update
+        // (`WhatsNewStore`). It never comes back with the restored windows.
+        Window("What's New", id: WhatsNewWindow.id) {
+            WhatsNewWindow()
+                .rafuTypeScope()
+                .rafuMotionScope()
+        }
+        .defaultSize(width: WhatsNewWindow.size.width, height: WhatsNewWindow.size.height)
+        .windowResizability(.contentMinSize)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             RafuSettingsView()
                 .rafuTypeScope()
