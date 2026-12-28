@@ -21,6 +21,14 @@ final class CanvasNoteTools: NSObject {
     var targets: () -> [CanvasNoteMentionTarget] = { [] }
     /// Opens the panel that chooses a picture for the place of the caret.
     var choosePicture: () -> Void = {}
+    /// Opens the icon list or the cover gallery. Nil: at the top of the note.
+    var openPicker: (Picker, _ anchor: CGRect?) -> Void = { _, _ in }
+    /// What the board has for a link.
+    var node: (UUID) -> CanvasNoteNode = { _ in .card }
+    /// Shows the card that a link names.
+    var openNode: (UUID) -> Void = { _ in }
+    /// Covers and icons are on, so the slash menu has them.
+    var hasHeader = true
     /// Where the board shows the card. Nil: the note is not on a board.
     var boardPlace: @MainActor () -> CanvasNoteBoardPlace? = { nil }
 
@@ -30,7 +38,6 @@ final class CanvasNoteTools: NSObject {
     private var barPanel: CanvasNotePanel?
     private var menuWatch: BoardWatch?
     private var barWatch: BoardWatch?
-    private var iconWatch: BoardWatch?
     /// The user typed `/` or `@`, and did not close the menu.
     private var wantsMenu = false
     private var trigger: CanvasNoteTrigger?
@@ -63,10 +70,10 @@ final class CanvasNoteTools: NSObject {
     isolated deinit {
         NotificationCenter.default.removeObserver(self)
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
-        if let iconMonitor { NSEvent.removeMonitor(iconMonitor) }
+        if let pickerMonitor { NSEvent.removeMonitor(pickerMonitor) }
         menuPanel?.dismiss()
         barPanel?.dismiss()
-        iconPanel?.dismiss()
+        pickerPanel?.dismiss()
     }
 
     private var currentOutline: CanvasNoteOutline {
@@ -147,7 +154,7 @@ final class CanvasNoteTools: NSObject {
         trigger = found
         let items =
             found.kind == .slash
-            ? CanvasNoteMenuItem.filtered(found.query)
+            ? CanvasNoteMenuItem.filtered(found.query, hasHeader: hasHeader)
             : CanvasNoteMenuItem.mentions(targets(), found.query)
         let kind: CanvasNoteMenuModel.Kind = found.kind == .slash ? .slash : .mention
         if let menu, menu.kind == kind {
@@ -163,6 +170,8 @@ final class CanvasNoteTools: NSObject {
         let caret = textView.selectedRange().location
         let range = NSRange(
             location: trigger.range.location, length: max(0, caret - trigger.range.location))
+        // The menu has the place of the words; without them it is not known.
+        let anchor = visibleRect(of: range)
         closeMenu()
         switch item.action {
         case .block(let kind):
@@ -174,6 +183,9 @@ final class CanvasNoteTools: NSObject {
             typed("@")
         case .link(let target):
             insert(target.markdown + " ", in: range, name: "Insert Link")
+        case .choose(let picker):
+            insert("", in: range, name: "Typing")
+            openPicker(picker, anchor)
         case .moveUp, .moveDown, .duplicate, .delete: break
         }
     }
@@ -185,37 +197,89 @@ final class CanvasNoteTools: NSObject {
             actionName: name)
     }
 
-    // MARK: The icon of the note
+    // MARK: The icon and the cover
 
-    private var iconPanel: CanvasNotePanel?
-    private var iconMonitor: Any?
-    var showsIcons: Bool { iconPanel != nil }
+    nonisolated enum Picker: Equatable, Sendable { case icons, covers }
 
-    /// The list of icons below `anchor`, in screen points.
-    func showIcons(anchor: CGRect, over window: NSWindow?, title: String) {
-        closeIcons()
+    /// Which of the two panels is open.
+    private(set) var picker: Picker?
+    private(set) var pickerPanel: CanvasNotePanel?
+    private var pickerMonitor: Any?
+    private var pickerWatch: BoardWatch?
+
+    /// The icons of the agent profiles, below `anchor` in screen points. `pick`
+    /// gets nil for no icon.
+    func showIcons(
+        anchor: CGRect, over window: NSWindow?, icon: CanvasNoteHeaderIcon?,
+        recents: AgentProfileIconRecents = .standard,
+        pick: @escaping (CanvasNoteHeaderIcon?) -> Void
+    ) {
+        show(
+            .icons, title: "Icons", anchor: anchor, over: window,
+            CanvasNoteIconList(icon: icon, recents: recents) { [weak self] icon, isLast in
+                if isLast { self?.closePicker() }
+                pick(icon)
+            } close: { [weak self] in
+                self?.closePicker()
+            })
+    }
+
+    func showCovers(
+        anchor: CGRect, over window: NSWindow?, cover: CanvasNoteCoverChoice?,
+        choose: @escaping (CanvasNoteCoverGalleryModel.Item) -> Void
+    ) {
+        let model = CanvasNoteCoverGalleryModel(selected: cover) { [weak self] item in
+            self?.closePicker()
+            choose(item)
+        }
+        show(
+            .covers, title: "Covers", anchor: anchor, over: window,
+            CanvasNoteCoverGallery(
+                model: model,
+                picture: cover?.picture.flatMap { buffer.pictures.image(for: $0) }
+            ) { [weak self] in self?.closePicker() })
+    }
+
+    private func show(
+        _ kind: Picker, title: String, anchor: CGRect, over window: NSWindow?, _ content: some View
+    ) {
+        closePicker()
+        closeMenu()
+        closeBar()
         guard let theme, let parent = window ?? NSApp.keyWindow else { return }
-        let panel = CanvasNotePanel(
-            CanvasNoteIconPicker { [weak self] in
-                self?.closeIcons()
-                self?.setIcon($0, title: title)
-            }, theme: theme, title: "Icons")
-        iconPanel = panel
+        let panel = CanvasNotePanel(content, theme: theme, title: title)
+        panel.takesKeys = true
+        picker = kind
+        pickerPanel = panel
         let screen = (parent.screen ?? NSScreen.main)?.visibleFrame ?? .infinite
         panel.show(over: parent) {
             CanvasNotePanelPlace.menu($0, anchor: anchor, screen: screen)
         }
-        iconWatch = watchBoard { [weak self] in self?.closeIcons() }
-        iconMonitor = NSEvent.addLocalMonitorForEvents(
+        panel.makeKey()
+        pickerWatch = watchBoard { [weak self] in self?.closePicker() }
+        pickerMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .keyDown]
         ) { [weak self] event in
-            guard let self, let iconPanel, event.window !== iconPanel else { return event }
-            closeIcons()
-            // Escape closes the list and nothing else.
+            guard let self, let pickerPanel, event.window !== pickerPanel else { return event }
+            closePicker()
+            // Escape closes the panel and nothing else.
             return event.type == .keyDown && event.keyCode == 53 ? nil : event
         }
     }
 
+    func closePicker() {
+        guard let panel = pickerPanel else { return }
+        picker = nil
+        pickerPanel = nil
+        pickerWatch = nil
+        if let pickerMonitor { NSEvent.removeMonitor(pickerMonitor) }
+        pickerMonitor = nil
+        // The text view kept its place in the window: the user types on.
+        if panel.isKeyWindow { panel.parent?.makeKey() }
+        panel.dismiss()
+    }
+
+    /// Puts the emoji in the title, or takes it away.
     @discardableResult
     func setIcon(_ emoji: String?, title: String) -> Bool {
         guard
@@ -223,16 +287,11 @@ final class CanvasNoteTools: NSObject {
                 emoji, in: textView.string, title: title, selection: textView.selectedRange())
         else { return false }
         let made = buffer.apply(change, actionName: emoji == nil ? "Remove Icon" : "Change Icon")
-        if made, !buffer.model.isEditing { buffer.model.invalidateReadView() }
+        if made {
+            buffer.model.refreshTitleIcon()
+            if !buffer.model.isEditing { buffer.model.invalidateReadView() }
+        }
         return made
-    }
-
-    func closeIcons() {
-        iconPanel?.dismiss()
-        iconPanel = nil
-        iconWatch = nil
-        if let iconMonitor { NSEvent.removeMonitor(iconMonitor) }
-        iconMonitor = nil
     }
 
     // MARK: Block menu
@@ -300,7 +359,7 @@ final class CanvasNoteTools: NSObject {
             return buffer.apply(
                 CanvasNoteBlockEdits.delete(block, in: source, outline: outline),
                 actionName: "Delete Block")
-        case .mention, .link: return false
+        case .mention, .link, .choose: return false
         }
     }
 
@@ -486,6 +545,7 @@ final class CanvasNoteTools: NSObject {
 
     func pointerMoved(to point: CGPoint) {
         showPictureTools(at: point)
+        showWhatIsBelow(point)
         guard dragPlace == nil, buffer.model.isEditing, textView.isEditable,
             let offset = textView.offset(atHeight: point.y),
             let block = currentOutline.index(at: offset)
@@ -509,6 +569,20 @@ final class CanvasNoteTools: NSObject {
         grip.needsDisplay = true
     }
 
+    /// A button has the pointing hand, and a link tells where it goes.
+    private func showWhatIsBelow(_ point: CGPoint) {
+        let widget = buffer.model.isEditing ? textView.live?.widget(at: point) : nil
+        var help: String?
+        switch widget?.kind {
+        case .emptyFrame, .checkbox, .callout: NSCursor.pointingHand.set()
+        case .mention(let mention, let node):
+            help = node.help(mention.name)
+            if NSEvent.modifierFlags.contains(.command) { NSCursor.pointingHand.set() }
+        default: break
+        }
+        if textView.toolTip != help { textView.toolTip = help }
+    }
+
     /// The pointer can leave the text for the handle, which is in the view.
     func pointerLeft() {
         guard dragPlace == nil else { return }
@@ -525,11 +599,16 @@ final class CanvasNoteTools: NSObject {
 
     /// A check box, the icon of a callout, or the frame that asks for a
     /// picture. False: the click sets the caret.
-    func click(at point: CGPoint) -> Bool {
+    /// `follows`: Command is down, or VoiceOver presses the link.
+    func click(at point: CGPoint, follows: Bool = false) -> Bool {
         guard buffer.model.isEditing, textView.isEditable, !textView.hasMarkedText(),
             let widget = textView.live?.widget(at: point)
         else { return false }
         switch widget.kind {
+        case .mention(let mention, let node):
+            guard follows else { return false }
+            if case .missing = node { NSSound.beep() } else { openNode(mention.node) }
+            return true
         case .checkbox: return buffer.toggleCheck(at: widget.offset + 1)
         case .callout:
             let outline = currentOutline
@@ -548,11 +627,16 @@ final class CanvasNoteTools: NSObject {
                 selecting: NSRange(location: caret.location + growth, length: caret.length),
                 actionName: "Change Callout")
         case .emptyFrame:
-            textView.setSelectedRange(NSRange(location: widget.offset, length: 0))
-            choosePicture()
+            fillFrame(at: widget.offset)
             return true
         case .picture: return false
         }
+    }
+
+    /// The panel that chooses the picture for the frame at `offset`.
+    func fillFrame(at offset: Int) {
+        textView.setSelectedRange(NSRange(location: offset, length: 0))
+        choosePicture()
     }
 
     private func showPictureTools(at point: CGPoint) {

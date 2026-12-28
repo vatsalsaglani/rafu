@@ -36,19 +36,22 @@ final class CanvasNotePictureImages {
         min(1_024, max(160, Int((Double(budget) / 4 / Double(max(1, count))).squareRoot())))
     }
 
-    /// `isNeeded` starts to read the file.
-    func image(for picture: CanvasNotePicture, isNeeded: Bool = false) -> NSImage? {
+    /// `isNeeded` starts to read the file, with `minimumPixels` or more at its
+    /// longer side.
+    func image(
+        for picture: CanvasNotePicture, isNeeded: Bool = false, minimumPixels: Int = 0
+    ) -> NSImage? {
         guard !picture.path.isEmpty else { return nil }
         if let sample { return sample }
         if let image = images[picture.path] { return image }
-        if isNeeded { load(picture) }
+        if isNeeded { load(picture, minimumPixels) }
         return nil
     }
 
-    private func load(_ picture: CanvasNotePicture) {
+    private func load(_ picture: CanvasNotePicture, _ minimum: Int) {
         let path = picture.path
         guard tasks[path] == nil, !failed.contains(path), let root, let pool else { return }
-        let pixels = Self.pixels(count: count)
+        let pixels = max(minimum, Self.pixels(count: count))
         tasks[path] = Task { [weak self] in
             var lease: CanvasImagePool.Lease?
             if let file = picture.file(baseURL: CanvasNoteLink.baseURL(for: root), root: root) {

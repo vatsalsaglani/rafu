@@ -62,9 +62,11 @@ struct CanvasNoteReadView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if header.space > 0 {
-                        CanvasNoteHeader(look: header, layout: layout, actions: actions.header)
-                            .frame(height: header.space, alignment: .top)
-                            .zIndex(1)
+                        CanvasNoteHeader(
+                            look: header, layout: layout, actions: actions.header, images: images
+                        )
+                        .frame(height: header.space, alignment: .top)
+                        .zIndex(1)
                     }
                     if rows.isEmpty {
                         CanvasNoteEmptyView(layout: layout, start: actions.start)
@@ -99,13 +101,11 @@ struct CanvasNoteReadView: View {
             Button("Copy Note as Markdown", action: actions.copyMarkdown)
             if hasCovers {
                 Divider()
-                Button(header.cover == nil ? "Add a Cover" : "Change the Cover") {
-                    actions.header.setCover(header.cover?.next ?? .thread)
-                }
+                Button("Choose an Icon…") { actions.header.chooseAtPointer(.icons) }
+                Button("Choose a Cover…") { actions.header.chooseAtPointer(.covers) }
                 if header.cover != nil {
-                    Button("Remove the Cover") { actions.header.setCover(nil) }
+                    Button("Remove the Cover", action: actions.header.removeCover)
                 }
-                Button("Choose an Icon…", action: actions.header.chooseIconAtPointer)
             }
         }
     }

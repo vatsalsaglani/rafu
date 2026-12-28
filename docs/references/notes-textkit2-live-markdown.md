@@ -4,7 +4,7 @@
   (`Sources/RafuApp/Canvas/Notes/`), and any other TextKit 2 `NSTextView` Rafu
   hosts.
 - Last verified: Round 3 of the look and feel work, merged on `main`
-  2026-12-27.
+  2026-12-27. Rules 5 to 8: 2026-12-28 (macOS 27.3).
 
 ## Rule or observed behavior
 
@@ -24,6 +24,30 @@
 4. **`sizeToFit` can give a height that is too small.** The viewport layout may
    not have run yet, so ask for the layout first — call `layoutViewport()` —
    and only then scroll to a range or measure a height.
+5. **A panel with a search field must take the keys, and give them back.** The
+   slash menu is a child panel that never becomes key, so the text view gets each
+   key. The icon list and the cover gallery become key (`takesKeys`). When such a
+   panel closes while it is key, call `makeKey()` on its parent window before
+   `orderOut`: the text view is still the first responder there, and the user
+   types on. Do not do that when another window has the keys.
+6. **Undo of a value that is not in the text needs a step in the undo manager of
+   the text view.** Command-Z goes to the note while the note has the keys. A
+   change of the text and of the card in one action must be inside `asOneStep`.
+   At the end of an Undo, compare the texts: a step that holds only the cover is
+   not an edit of the text.
+7. **The last paragraph has other rules for its space.** TextKit 2 gives no
+   `paragraphSpacing` to the last paragraph when no line break follows it. When a
+   line break ends the text, the fragment of the last paragraph also holds the empty
+   line below. So a box that is placed from `layoutFragmentFrame.maxY` is wrong in
+   both cases. Take the lower edge from the last text line that has characters, plus
+   the space (`CanvasNoteLiveFragment.ownHeight`), and give the space as
+   `bottomMargin` when no line break follows. `NSTextView` leaves that margin out of
+   its height: `CanvasNoteTextView.endSpace` adds it to the inset.
+8. **A part of a line can be one unit without a change of the text.** A link to an
+   agent or a card has an attachment on its first character, and the other
+   characters are hidden, so each offset stays the same. Three delegate calls make it
+   one unit: the change of the selection moves the caret out of it, and the delete
+   commands take the whole range.
 
 ## Why it matters
 

@@ -281,7 +281,7 @@ nonisolated enum CanvasNoteBlockEdits {
         case .bullets: return line("- ", .bullet)
         case .numbers: return line("1. ", .ordered)
         case .divider: return line("---", .rule)
-        case .image: return (CanvasNotePicture().markdown, .paragraph, 0, 5)
+        case .image: return (CanvasNotePicture().markdown, .paragraph, 5, 0)
         case .code: return ("```\n\n```", .code(isClosed: true), 4, 0)
         case .diagram:
             return (

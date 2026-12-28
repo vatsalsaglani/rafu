@@ -799,7 +799,10 @@ struct InterfaceSweepPictures {
                 }
             }
         }
-        try await Self.draw("note-icons", 340, 320) { CanvasNoteIconPicker { _ in }.padding(8) }
+        try await Self.draw("note-covers", 380, 320) {
+            CanvasNoteCoverGallery(model: CanvasNoteCoverGalleryModel(selected: nil) { _ in }) {}
+                .padding(8)
+        }
     }
 }
 

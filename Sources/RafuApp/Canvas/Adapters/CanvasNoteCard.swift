@@ -70,21 +70,29 @@ private struct CanvasNoteSurface: View {
     /// Edit mode, or the picture of it on the Customize page.
     private var showsEditor: Bool { model.isEditing || showsSampleEditing }
 
+    /// A link to a card that is not here any more looks different. The links
+    /// of the sample note go to no real card.
+    private var boardNodes: Set<UUID>? {
+        guard samplePicture == nil else { return nil }
+        return Set(board.cards.map(\.id.rawValue))
+    }
+
     private var header: CanvasNoteHeaderLook {
         guard hasCovers else { return .none }
-        return CanvasNoteHeaderLook(
-            cover: CanvasNoteCover(card: card), icon: showsInlineChrome ? icon : nil,
-            isCard: !showsInlineChrome)
+        let cover = CanvasNoteCoverChoice(card: card)
+        guard showsInlineChrome else { return CanvasNoteHeaderLook(cover: cover, isCard: true) }
+        let shown = CanvasNoteHeaderIcon(emoji: icon, symbol: card.noteIcon)
+        return .panel(
+            cover: cover, icon: shown?.isAvailable == true ? shown : nil,
+            isRawEdit: showsEditor && !isLive)
     }
 
     private var headerActions: CanvasNoteHeaderActions {
         CanvasNoteHeaderActions(
-            setCover: setCover,
-            chooseIcon: {
+            removeCover: { session.setNoteCover(nil, of: card.id, on: board) },
+            choose: { picker, anchor in
                 buffer.tools.theme = theme
-                buffer.tools.showIcons(
-                    anchor: $0, over: buffer.rowFrames.anchor?.window ?? buffer.textView.window,
-                    title: card.title)
+                session.showNotePicker(picker, for: card.id, on: board, anchor: anchor)
             })
     }
 
@@ -119,7 +127,16 @@ private struct CanvasNoteSurface: View {
         }
         .onChange(of: model.readRevision) { _, _ in refreshRows() }
         .onChange(of: model.titleIcon) { _, new in icon = new }
-        .onChange(of: hasCovers) { refreshRows() }
+        .onChange(of: hasCovers) {
+            buffer.tools.hasHeader = hasCovers
+            refreshRows()
+        }
+        .environment(\.canvasNoteBoardNodes, boardNodes)
+        .onChange(of: boardNodes) {
+            nodeIcons = session.canvasNoteNodeIcons(board: board)
+            buffer.live?.drawMentionsAgain()
+        }
+        .onChange(of: theme.name) { buffer.tools.theme = theme }
         .onChange(of: motion, initial: true) { buffer.agentChanges.motion = motion }
         .onChange(of: isActive) { _, active in
             if !active, model.isEditing { model.endEditing() }
@@ -127,7 +144,7 @@ private struct CanvasNoteSurface: View {
         }
         .onDisappear {
             buffer.tools.closeAll()
-            buffer.tools.closeIcons()
+            buffer.tools.closePicker()
             buffer.pictures.releaseAll()
         }
         .onChange(of: scale) { _, newScale in
@@ -278,6 +295,7 @@ private struct CanvasNoteSurface: View {
         .focused($readFocused)
         .focusEffectDisabled()
         .onKeyPress(phases: .down) { press in handleReadKey(press) }
+        .onPasteCommand(of: [.fileURL, .png, .tiff]) { _ in buffer.pastePicture(from: .general) }
     }
 
     private func handleReadKey(_ press: KeyPress) -> KeyPress.Result {
@@ -367,20 +385,6 @@ private struct CanvasNoteSurface: View {
         buffer.tools.choosePicture()
     }
 
-    /// One Undo step of the board: the cover is not in the Markdown.
-    private func setCover(_ cover: CanvasNoteCover?) {
-        do {
-            try board.edit { document in
-                guard let index = document.cards.firstIndex(where: { $0.id == card.id }) else {
-                    return
-                }
-                document.cards[index].noteCover = cover?.rawValue
-            }
-        } catch {
-            board.showNotice(error.localizedDescription)
-        }
-    }
-
     private func start(_ kind: CanvasNoteBlockKind) {
         guard model.beginEditing() else { return }
         buffer.start(kind)
@@ -388,14 +392,7 @@ private struct CanvasNoteSurface: View {
 
     private func openLink(_ url: URL) {
         if let id = CanvasNoteMentionTarget.node(of: url) {
-            let target = CanvasCardID(rawValue: id)
-            guard board.cards.contains(where: { $0.id == target }) else {
-                NSSound.beep()
-                return
-            }
-            // Shows the card. It starts nothing and takes no keyboard focus.
-            board.revealCard(target)
-            board.select([target])
+            Self.show(id, on: board)
             return
         }
         switch CanvasNoteLink.classify(url, root: session.rootURL) {
@@ -403,6 +400,17 @@ private struct CanvasNoteSurface: View {
         case .external(let target): NSWorkspace.shared.open(target)
         case .ignored: NSSound.beep()
         }
+    }
+
+    /// Shows the card. It starts nothing and takes no keyboard focus.
+    private static func show(_ node: UUID, on board: CanvasBoardState) {
+        let target = CanvasCardID(rawValue: node)
+        guard board.cards.contains(where: { $0.id == target }) else {
+            NSSound.beep()
+            return
+        }
+        board.revealCard(target)
+        board.select([target])
     }
 
     private func copyMarkdown() {
@@ -433,6 +441,11 @@ private struct CanvasNoteSurface: View {
             root: session.rootURL, pool: session.canvasImages, sample: samplePicture)
         let boardID = board.id
         let target = CanvasNotePictureTarget(card: id)
+        buffer.tools.hasHeader = hasCovers
+        buffer.tools.openPicker = { [weak session, weak board] picker, anchor in
+            guard let session, let board else { return }
+            session.showNotePicker(picker, for: id, on: board, anchor: anchor)
+        }
         buffer.tools.choosePicture = { [weak session] in
             session?.chooseNotePicture(for: target, on: boardID)
         }
@@ -451,6 +464,19 @@ private struct CanvasNoteSurface: View {
             guard let session, let board else { return [] }
             return session.canvasNoteTargets(board: board, excluding: id)
         }
+        let isSample = samplePicture != nil
+        buffer.tools.node = { [weak session, weak board] node in
+            guard let session, let board else { return .card }
+            guard let card = board.cards.first(where: { $0.id.rawValue == node }) else {
+                return isSample ? .card : .missing
+            }
+            return session.canvasNoteProgram(of: card).map(CanvasNoteNode.agent) ?? .card
+        }
+        buffer.tools.openNode = { [weak board] node in
+            guard let board else { return }
+            Self.show(node, on: board)
+        }
+        buffer.live?.drawMentionsAgain()
         // The side panel stays where it is when the board moves.
         let isOnBoard = !showsInlineChrome
         buffer.tools.boardPlace = { [weak board] in
