@@ -199,6 +199,24 @@ final class CanvasLiveBridge {
         /// this capability. A terminal that never had a client may still be starting.
         var connectedSince: Date?
         var everConnected = false
+        /// The open question about the Ensemble link (`CanvasLinkQuestion`).
+        var linkQuestion: LinkQuestion?
+        /// The clients whose place the user gave to a newer session. They never
+        /// get it back on this capability. A new terminal start clears this.
+        var displaced: Set<String> = []
+        /// The user selected Keep: no more questions on this capability.
+        var keepsLink = false
+        /// The session that asked when its question closed with no answer. The
+        /// messages that the question held back are for it, if it gets the place.
+        var inboxHeir: String?
+    }
+
+    /// One Claude Code session asks for the place that another one holds.
+    private struct LinkQuestion {
+        let request: CanvasAgentRequest
+        /// The client that asks.
+        let clientID: String
+        var lastAsked: Date
     }
     @ObservationIgnored private var endpoints: [String: Endpoint] = [:] {
         didSet { syncAntigravityMessages() }
@@ -877,6 +895,7 @@ final class CanvasLiveBridge {
             source.inbox = []
             source.suspended = false
             source.boundBySupervisor = false
+            source.linkQuestion = nil
             source.lastSeen = now()
             endpoints[request.token] = source
             agentRequests.clear(controllerID: controller.id)
@@ -908,6 +927,7 @@ final class CanvasLiveBridge {
                 }
                 source.clientID = nil
                 source.inbox = []
+                source.linkQuestion = nil
                 source.suspended = false
                 source.suspensionReason = .sessionChanged
                 agentRequests.clear(controllerID: controller.id)
@@ -928,10 +948,21 @@ final class CanvasLiveBridge {
             return .init()
         }
         if request.operation == "unregister" {
+            if source.linkQuestion?.clientID == request.clientID {
+                // The session that asked is gone.
+                closeLinkQuestion(&source, controllerID: controller.id, word: "closed")
+                source.inboxHeir = nil
+                endpoints[request.token] = source
+                return .init()
+            }
             guard source.clientID == request.clientID else { return Self.unregistered }
             source.clientID = nil
             source.connectedSince = nil
-            source.inbox = []
+            if source.linkQuestion == nil {
+                source.inbox = []
+            } else {
+                closeLinkQuestion(&source, controllerID: controller.id, word: "closed")
+            }
             // The supervisor still runs: its bound thread stays until `release`.
             if !source.boundBySupervisor { source.threadID = nil }
             source.lastSeen = now()
@@ -968,6 +999,9 @@ final class CanvasLiveBridge {
             let routeEndpoint = keepsRoute ? source.endpoint : request.endpoint
             let routeExecutable = keepsRoute ? source.executable : request.executable
             let fresh = now().timeIntervalSince(source.lastSeen) < Self.routeFreshness
+            if source.displaced.contains(request.clientID) {
+                return .init(error: CanvasLinkQuestion.displacedText)
+            }
             if source.suspended {
                 // Only another agent may take over a dead route, never its owner.
                 guard source.clientID != request.clientID,
@@ -984,7 +1018,10 @@ final class CanvasLiveBridge {
                 return .init(error: "Another agent is already connected in this terminal.")
             }
             guard source.clientID == nil || source.clientID == request.clientID || !fresh else {
-                return .init(error: "Another agent is already connected in this terminal.")
+                guard request.provider == "claude", source.provider == "claude" else {
+                    return .init(error: "Another agent is already connected in this terminal.")
+                }
+                return askForLink(request, source: source, controllerID: controller.id)
             }
             // The supervisor's thread stays on its own route. The helper sends
             // the thread of its latest tool call, which can be a side thread.
@@ -993,7 +1030,9 @@ final class CanvasLiveBridge {
                 && source.provider == "codex" && source.endpoint == routeEndpoint
                 && source.threadID != nil
             if source.clientID != request.clientID {
-                source.inbox = []
+                closeLinkQuestion(&source, controllerID: controller.id, word: "closed")
+                if source.inboxHeir != request.clientID { source.inbox = [] }
+                source.inboxHeir = nil
                 if !keepsRoute, !supervisorBound,
                     source.clientID != nil || source.provider != request.provider
                         || source.endpoint != routeEndpoint
@@ -1064,7 +1103,10 @@ final class CanvasLiveBridge {
                 return hasLiveEndpoint(sender)
             }
             // One bounded message per IPC response. Retain the rest for later heartbeats.
-            let messages = source.inbox.isEmpty ? [] : [source.inbox.removeFirst()]
+            // While the user decides which session has the link, all of them wait.
+            let messages =
+                source.inbox.isEmpty || source.linkQuestion != nil
+                ? [] : [source.inbox.removeFirst()]
             endpoints[request.token] = source
             guard messages.isEmpty, receiveAsksForWaiter(token: request.token, source: source)
             else { return .init(messages: messages) }
@@ -1174,6 +1216,94 @@ final class CanvasLiveBridge {
             }
         default: return .init(error: "Unsupported bridge request.")
         }
+    }
+
+    // MARK: The question about the Ensemble link
+
+    /// A second Claude Code session asks for a place that is in use. Opens one
+    /// question for the terminal. Without an answer nothing changes.
+    private func askForLink(
+        _ request: CanvasBridgeRequest, source: Endpoint, controllerID: UUID
+    ) -> CanvasBridgeResponse {
+        var source = source
+        if source.keepsLink { return .init(error: CanvasLinkQuestion.keptText) }
+        if var question = source.linkQuestion {
+            if question.clientID == request.clientID {
+                question.lastAsked = now()
+                source.linkQuestion = question
+                endpoints[request.token] = source
+            }
+            return .init(error: CanvasLinkQuestion.waitingText)
+        }
+        let question = CanvasLinkQuestion.request()
+        guard agentRequests.open(question, controllerID: controllerID) == .opened else {
+            // Too many questions wait here. The next register tries again.
+            return .init(error: "Another agent is already connected in this terminal.")
+        }
+        source.linkQuestion = LinkQuestion(
+            request: question, clientID: request.clientID, lastAsked: now())
+        endpoints[request.token] = source
+        linkLog("link_question \(controllerID.uuidString) opened")
+        watchLinkQuestion(token: request.token, key: question.key)
+        return .init(error: CanvasLinkQuestion.waitingText)
+    }
+
+    /// Closes a question whose session no longer asks, or whose place is free.
+    private func watchLinkQuestion(token: String, key: UUID) {
+        _ = schedule(Self.routeFreshness) { [weak self] in
+            guard let self, var source = endpoints[token], let controller = source.controller,
+                let question = source.linkQuestion, question.request.key == key
+            else { return }
+            let asks = now().timeIntervalSince(question.lastAsked) < Self.routeFreshness
+            guard !asks || !routeHeld(source) else {
+                watchLinkQuestion(token: token, key: key)
+                return
+            }
+            closeLinkQuestion(&source, controllerID: controller.id, word: "closed")
+            if !asks { source.inboxHeir = nil }
+            endpoints[token] = source
+        }
+    }
+
+    private func closeLinkQuestion(_ source: inout Endpoint, controllerID: UUID, word: String) {
+        guard let question = source.linkQuestion else { return }
+        source.linkQuestion = nil
+        source.inboxHeir = question.clientID
+        agentRequests.close(controllerID: controllerID, key: question.request.key)
+        linkLog("link_question \(controllerID.uuidString) \(word)")
+    }
+
+    /// The answer of the user to `CanvasLinkQuestion`. Call it only from the
+    /// two buttons: no tool of an agent, no voice command and no setting may
+    /// come here. False when the question is gone.
+    @discardableResult
+    func answerLinkQuestion(controllerID: UUID, key: UUID, useNew: Bool) -> Bool {
+        guard
+            let (token, endpoint) = endpoints.first(where: {
+                $0.value.controller?.id == controllerID
+            }), let question = endpoint.linkQuestion, question.request.key == key,
+            endpoint.controller?.generation == endpoint.generation
+        else { return false }
+        var source = endpoint
+        closeLinkQuestion(&source, controllerID: controllerID, word: useNew ? "used_new" : "kept")
+        source.inboxHeir = nil
+        guard useNew else {
+            source.keepsLink = true
+            endpoints[token] = source
+            return true
+        }
+        // The new session gets the place here, not at its next register, so no
+        // other session can take it first. The messages that wait stay.
+        if let old = source.clientID { source.displaced.insert(old) }
+        source.clientID = question.clientID
+        source.connectedSince = now()
+        source.lastSeen = now()
+        endpoints[token] = source
+        updateActivity()
+        revision &+= 1
+        noteLinkChanges(.agentConnected)
+        scheduleFlush(for: controllerID)
+        return true
     }
 
     // MARK: Delivery and held messages

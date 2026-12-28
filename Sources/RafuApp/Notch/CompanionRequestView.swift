@@ -80,7 +80,8 @@ struct CompanionRequestView: View {
         case .terminal:
             if CompanionNoticeActions.handles(request) {
                 CompanionNoticeActions(
-                    controllerID: row.id, allowsClick: allowsClick, openTerminal: openTerminal)
+                    controllerID: row.id, request: request, allowsClick: allowsClick,
+                    openTerminal: openTerminal)
             } else {
                 Button("Open terminal", action: openTerminal)
             }

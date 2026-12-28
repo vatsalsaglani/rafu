@@ -6,6 +6,7 @@ import SwiftUI
 /// Review of an Ensemble card show this one view.
 struct CompanionNoticeActions: View {
     let controllerID: UUID
+    let request: CanvasAgentRequest
     /// False just after the rows changed (`ApprovalClickGuard`).
     var allowsClick: () -> Bool = { true }
     let openTerminal: () -> Void
@@ -14,11 +15,33 @@ struct CompanionNoticeActions: View {
 
     nonisolated static func handles(_ request: CanvasAgentRequest) -> Bool {
         AntigravityMessageNudge.isMessageNotice(request)
+            || CanvasLinkQuestion.isLinkQuestion(request)
     }
 
     var body: some View {
+        if CanvasLinkQuestion.isLinkQuestion(request) { linkQuestion } else { messages }
+    }
+
+    /// The only place that answers `CanvasLinkQuestion`.
+    private var linkQuestion: some View {
+        HStack(spacing: RafuMetrics.space2) {
+            Button(CanvasLinkQuestion.useNewTitle) { answer(useNew: true) }
+                .help("The new session gets the messages. The old session stays out.")
+            Button(CanvasLinkQuestion.keepTitle) { answer(useNew: false) }
+                .help(
+                    "Nothing changes. Rafu does not ask again until this terminal starts again.")
+        }
+    }
+
+    private func answer(useNew: Bool) {
+        guard allowsClick() else { return }
+        CanvasLiveBridge.shared.answerLinkQuestion(
+            controllerID: controllerID, key: request.key, useNew: useNew)
+    }
+
+    private var messages: some View {
         let nudge = AntigravityMessageNudge.current
-        VStack(alignment: .leading, spacing: RafuMetrics.space2) {
+        return VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             HStack(spacing: RafuMetrics.space2) {
                 Button(AntigravityMessageNudge.deliverTitle) {
                     if allowsClick() { nudge.deliver(controllerID) }

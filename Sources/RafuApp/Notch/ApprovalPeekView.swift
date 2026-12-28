@@ -416,7 +416,7 @@ private struct ApprovalPeekCardBody: View {
             switch content {
             case .terminalOnly where CompanionNoticeActions.handles(entry.request):
                 CompanionNoticeActions(
-                    controllerID: entry.controllerID,
+                    controllerID: entry.controllerID, request: entry.request,
                     allowsClick: { controller.allowsGestureStart },
                     openTerminal: { controller.openTerminal(for: entry) })
             case .terminalOnly:

@@ -2315,6 +2315,258 @@ private final class WaitTimers {
     }
 }
 
+/// Two Claude Code sessions in one terminal: the user decides which one has
+/// the Ensemble link.
+@Suite("The question about the Ensemble link")
+@MainActor
+struct CanvasLinkQuestionTests {
+    private typealias Fixture = CanvasLiveBridgeFixture
+    private let new = UUID().uuidString
+
+    /// Terminals 0 and 1 are connected and terminal 0 has one waiting message.
+    private func fixture(log: CanvasLinkLogProbe? = nil) async throws -> (Fixture, WaitTimers) {
+        let timers = WaitTimers()
+        let fixture = try Fixture(linkLog: log, schedule: timers.schedule)
+        await fixture.registerPair()
+        return (fixture, timers)
+    }
+
+    private func question(_ fixture: Fixture) -> CanvasAgentRequest? {
+        AgentRequestStore.shared.requests(for: fixture.controllers[0].id)
+            .first(where: CanvasLinkQuestion.isLinkQuestion)
+    }
+
+    private func ask(_ fixture: Fixture, _ client: String? = nil) async -> String? {
+        await fixture.bridge.handle(fixture.request(0, "register", client: client ?? new)).error
+    }
+
+    private func send(_ fixture: Fixture, _ text: String) async {
+        #expect(
+            await fixture.bridge.handle(fixture.request(1, "send", destination: 0, text: text))
+                .error == nil)
+    }
+
+    private func receive(_ fixture: Fixture, _ client: String? = nil) async -> [String] {
+        await fixture.bridge.handle(fixture.request(0, "receive", client: client)).messages
+            .map(\.text)
+    }
+
+    /// The sender of the messages stays connected.
+    private func pass(_ fixture: Fixture, _ seconds: TimeInterval) async {
+        fixture.clock.date.addTimeInterval(seconds)
+        #expect(await fixture.bridge.handle(fixture.request(1, "register")).error == nil)
+    }
+
+    private func answer(_ fixture: Fixture, useNew: Bool) throws {
+        let request = try #require(question(fixture))
+        #expect(
+            fixture.bridge.answerLinkQuestion(
+                controllerID: fixture.controllers[0].id, key: request.key, useNew: useNew))
+        #expect(question(fixture) == nil)
+    }
+
+    @Test("It opens one time, and with no answer nothing changes")
+    func opensOnce() async throws {
+        let log = CanvasLinkLogProbe()
+        let (fixture, _) = try await fixture(log: log)
+        #expect(question(fixture) == nil)
+        #expect(await ask(fixture) == CanvasLinkQuestion.waitingText)
+        let first = try #require(question(fixture))
+        #expect(await ask(fixture) == CanvasLinkQuestion.waitingText)
+        #expect(await ask(fixture, UUID().uuidString) == CanvasLinkQuestion.waitingText)
+        let id = fixture.controllers[0].id
+        #expect(AgentRequestStore.shared.requests(for: id).map(\.key) == [first.key])
+        #expect(log.lines.filter { $0.hasPrefix("link_question") }.count == 1)
+        // The first session keeps its place.
+        #expect(await ask(fixture, fixture.clients[0]) == nil)
+        #expect(await fixture.bridge.handle(fixture.request(0, "list")).error == nil)
+        #expect(await fixture.bridge.handle(fixture.request(0, "list", client: new)).error != nil)
+        #expect(question(fixture)?.key == first.key)
+    }
+
+    @Test("Use New Session: the new one has the place and the messages, the old one stays out")
+    func useNew() async throws {
+        let (fixture, _) = try await fixture()
+        _ = await ask(fixture)
+        await send(fixture, "one")
+        await send(fixture, "two")
+        // The messages wait for the answer.
+        #expect(await receive(fixture).isEmpty)
+        try answer(fixture, useNew: true)
+        // The old session cannot be first, and gets the reason.
+        let old = fixture.clients[0]
+        #expect(await ask(fixture, old) == CanvasLinkQuestion.displacedText)
+        #expect(await ask(fixture) == nil)
+        #expect(await receive(fixture, new) == ["one"])
+        #expect(await receive(fixture, new) == ["two"])
+        // Also not when the new session is quiet, or gone.
+        await pass(fixture, 16)
+        #expect(await ask(fixture, old) == CanvasLinkQuestion.displacedText)
+        #expect(await ask(fixture) == nil)
+        #expect(
+            await fixture.bridge.handle(fixture.request(0, "unregister", client: new)).error == nil)
+        #expect(await ask(fixture, old) == CanvasLinkQuestion.displacedText)
+        #expect(question(fixture) == nil)
+
+        // A terminal that starts again forgets it.
+        fixture.bridge.install(controller: fixture.controllers[0], token: fixture.tokens[0])
+        #expect(await ask(fixture, old) == nil)
+    }
+
+    @Test("Keep ends the questions until the terminal starts again")
+    func keep() async throws {
+        let (fixture, _) = try await fixture()
+        _ = await ask(fixture)
+        await send(fixture, "one")
+        #expect(await receive(fixture).isEmpty)
+        try answer(fixture, useNew: false)
+        #expect(await receive(fixture) == ["one"])
+        #expect(await ask(fixture) == CanvasLinkQuestion.keptText)
+        #expect(await ask(fixture, UUID().uuidString) == CanvasLinkQuestion.keptText)
+        #expect(question(fixture) == nil)
+
+        fixture.bridge.install(controller: fixture.controllers[0], token: fixture.tokens[0])
+        #expect(await ask(fixture, fixture.clients[0]) == nil)
+        #expect(await ask(fixture) == CanvasLinkQuestion.waitingText)
+        #expect(question(fixture) != nil)
+    }
+
+    @Test("After Keep, a free place goes to the other session in the normal way")
+    func keepThenFree() async throws {
+        let (fixture, _) = try await fixture()
+        _ = await ask(fixture)
+        try answer(fixture, useNew: false)
+        _ = await fixture.bridge.handle(fixture.request(0, "unregister"))
+        #expect(await ask(fixture) == nil)
+    }
+
+    @Test("Other programs and Codex routes get the old refusal and no question")
+    func otherPrograms() async throws {
+        let refusal = "Another agent is already connected in this terminal."
+        let (fixture, _) = try await fixture()
+        for provider in ["codex", "agy", "grok"] {
+            let other = fixture.request(
+                0, "register", client: UUID().uuidString, provider: provider)
+            #expect(await fixture.bridge.handle(other).error == refusal)
+        }
+        #expect(question(fixture) == nil)
+
+        let codex = try Fixture()
+        let route = Fixture.route()
+        #expect(await codex.bridge.handle(codex.bind(route: route)).error == nil)
+        #expect(
+            await codex.bridge.handle(
+                codex.codexRegistration(route: route, client: UUID().uuidString)
+            ).error == nil)
+        #expect(await ask(codex) == refusal)
+        #expect(question(codex) == nil)
+    }
+
+    @Test("Only the two buttons answer it: not a decision, a tool of an agent or \"Allow\"")
+    func onlyTheUser() async throws {
+        let (fixture, _) = try await fixture()
+        fixture.board.setAgentControlMode(.allow)
+        _ = await ask(fixture)
+        let id = fixture.controllers[0].id
+        let request = try #require(question(fixture))
+        #expect(request.terminalOnly)
+        for decision in [
+            CanvasAgentRequestDecision.accept, .acceptForSession, .decline, .cancel, .answers([:]),
+        ] {
+            #expect(
+                AgentRequestStore.shared.choose(
+                    controllerID: id, key: request.key, decision: decision) == .invalid)
+        }
+        // The operations that a process in the terminal can send.
+        for client in [new, fixture.clients[0]] {
+            for operation in CanvasAgentRequest.operations {
+                for provider in ["claude", "codex"] {
+                    var call = fixture.request(0, operation, client: client, provider: provider)
+                    call.approvalKey = request.key
+                    #expect(await fixture.bridge.handle(call).error != nil)
+                }
+            }
+        }
+        #expect(question(fixture) == request)
+        // A key of an older question does nothing.
+        #expect(!fixture.bridge.answerLinkQuestion(controllerID: id, key: UUID(), useNew: true))
+        #expect(question(fixture) == request)
+    }
+
+    @Test("When the old session ends, the question closes and the other one gets the place")
+    func oldSessionEnds() async throws {
+        let (fixture, _) = try await fixture()
+        _ = await ask(fixture)
+        await send(fixture, "one")
+        _ = await fixture.bridge.handle(fixture.request(0, "unregister"))
+        #expect(question(fixture) == nil)
+        #expect(await ask(fixture) == nil)
+        #expect(await receive(fixture, new) == ["one"])
+    }
+
+    @Test("When the old session goes silent, the question closes the same way")
+    func oldSessionIsSilent() async throws {
+        let (fixture, timers) = try await fixture()
+        _ = await ask(fixture)
+        await send(fixture, "one")
+        await pass(fixture, 14)
+        _ = await ask(fixture)
+        await pass(fixture, 2)
+        timers.run(15)
+        #expect(question(fixture) == nil)
+        #expect(await ask(fixture) == nil)
+        #expect(await receive(fixture, new) == ["one"])
+        // A session that was silent is not one that the user sent away.
+        await pass(fixture, 16)
+        #expect(await ask(fixture, fixture.clients[0]) == nil)
+    }
+
+    @Test("When the new session goes away, the question closes and the old one gets its messages")
+    func newSessionGoesAway() async throws {
+        let (fixture, timers) = try await fixture()
+        _ = await ask(fixture)
+        await send(fixture, "one")
+        _ = await fixture.bridge.handle(fixture.request(0, "unregister", client: new))
+        #expect(question(fixture) == nil)
+        #expect(await receive(fixture) == ["one"])
+
+        // The same with no goodbye.
+        _ = await ask(fixture)
+        await send(fixture, "two")
+        await pass(fixture, 10)
+        _ = await ask(fixture, fixture.clients[0])
+        timers.run(15)
+        #expect(question(fixture) != nil)
+        await pass(fixture, 6)
+        _ = await ask(fixture, fixture.clients[0])
+        timers.run(15)
+        #expect(question(fixture) == nil)
+        #expect(await receive(fixture) == ["two"])
+        // It may ask again later.
+        #expect(await ask(fixture) == CanvasLinkQuestion.waitingText)
+        #expect(question(fixture) != nil)
+    }
+
+    @Test("The card, the notch card and the notice show the question with its buttons")
+    func shownPlaces() {
+        let request = CanvasLinkQuestion.request()
+        #expect(CompanionNoticeActions.handles(request))
+        #expect(
+            CanvasApprovalStripContent.resolve(
+                request: request, decision: nil, asks: false, columns: 60)
+                == .review(CanvasApprovalStripContent.linkText))
+        #expect(
+            ApprovalPeekContent.resolve(request: request, decision: nil, oversize: false)
+                == .terminalOnly)
+        #expect(request.text == CanvasLinkQuestion.text && !request.textIsCut)
+        #expect(
+            ApprovalPeekText.announcement(
+                for: ApprovalPeekEntry(
+                    controllerID: UUID(), title: "t", cli: .claudeCode, request: request))
+                == "Claude Code needs you: Ensemble link. Answer on the card.")
+    }
+}
+
 /// The background pull of `agy` (`rafu-wait-messages`): one waiter for each
 /// route, bounded holds, fixed answer words, and the arm marker and code
 /// only while no waiter is registered.
