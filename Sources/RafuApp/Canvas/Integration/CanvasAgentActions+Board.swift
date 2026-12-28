@@ -499,11 +499,11 @@ extension CanvasAgentActions {
     }
 
     /// A page loads only when the user asks for it.
-    private static func pageAdvice(
+    static func pageAdvice(
         _ card: CanvasCard, _ session: WorkspaceSession, _ board: CanvasBoardState
     ) -> String {
         guard case .web = card.content,
-            session.canvasResources[board.id]?.web(for: card)?.phase == .unloaded
+            session.canvasResources[board.id]?.web(for: card)?.phase ?? .unloaded == .unloaded
         else { return "" }
         return " \(pageLoadAdvice)"
     }

@@ -551,7 +551,7 @@ struct CanvasAgentSentenceTests {
         "\"Open the Mahjong page\": one question for each address outside this Mac, also in Allow")
     func webOutside() async throws {
         try await run { _ async throws in
-            let arguments = ["kind": "web", "url": "https://me:pw@example.com/a/b?token=1#x"]
+            let arguments = ["kind": "web", "url": "https://me:pw@example.invalid/a/b?token=1#x"]
             let count = board.cards.count
             for mode in [CanvasAgentControlMode.allow, .ask] {
                 board.setAgentControlMode(mode)
@@ -564,15 +564,16 @@ struct CanvasAgentSentenceTests {
                 #expect(!$0.allowsAlways)
             }
             #expect(
-                question.contains("Address: https://example.com/a/b\n")
-                    || question.hasSuffix("Address: https://example.com/a/b"))
+                question.contains("Address: https://example.invalid/a/b\n")
+                    || question.hasSuffix("Address: https://example.invalid/a/b"))
             #expect(!question.contains("token") && !question.contains("pw"))
-            #expect(response.toolResult?.message?.contains("Load") == true)
+            // The answer of the user loads the page: no second step.
+            #expect(response.toolResult?.message?.contains("Load") == false)
             guard case .web(let page)? = board.cards.last?.content else {
                 Issue.record("no web card")
                 return
             }
-            #expect(page.address == "https://example.com/a/b" && page.staysOnSite)
+            #expect(page.address == "https://example.invalid/a/b" && page.staysOnSite)
             let old = key(try #require(board.cards.last?.id))
             // The same address again asks again.
             _ = try await asked("node_create", arguments, .deny)
@@ -589,6 +590,37 @@ struct CanvasAgentSentenceTests {
                 #expect(refused.error != nil)
             }
             #expect(center.approvals(for: board.id).isEmpty)
+        }
+    }
+
+    @Test("A page that the user approved loads at once. A local page waits for the user")
+    func approvedPageLoads() async throws {
+        try await run { _ async throws in
+            let resources = try #require(session.canvasResources[board.id])
+            @MainActor
+            func add(_ url: String, asks: Bool) async throws -> (String, CanvasWebPreviewController)
+            {
+                let arguments = ["kind": "web", "url": url]
+                let response =
+                    asks
+                    ? try await asked("node_create", arguments).response
+                    : try await fixture.call("node_create", arguments)
+                let message = try #require(response.toolResult?.message)
+                let card = try #require(board.cards.last)
+                let page = resources.web(for: card)
+                return (message, try #require(page))
+            }
+            let advice = CanvasAgentActions.pageLoadAdvice
+            resources.pause()
+            let (hidden, hiddenPage) = try await add("https://hidden.example.invalid/", asks: true)
+            #expect(hidden.contains(advice) && hiddenPage.phase == .unloaded)
+
+            resources.windowBecameAvailable()
+            let (shown, shownPage) = try await add("https://shown.example.invalid/", asks: true)
+            #expect(!shown.contains(advice) && shownPage.phase == .live)
+            let (local, localPage) = try await add("http://localhost:1/app", asks: false)
+            #expect(local.contains(advice) && localPage.phase == .unloaded)
+            resources.stopAll()
         }
     }
 

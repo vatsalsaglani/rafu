@@ -278,8 +278,19 @@ extension WorkspaceSession {
             document.terminalGroups = self?.canvasTerminalRestoration(ids)
         }
     }
+    /// Loads the page that an agent added after the user approved this exact
+    /// address: that answer is the user action. A page of an app on this Mac got
+    /// no question, so it stays unloaded.
+    func connectApprovedCanvasWeb(_ id: CanvasCardID, board boardID: CanvasID) {
+        guard
+            case .web(let destination)? = canvas.boards[boardID]?.cards
+                .first(where: { $0.id == id })?.content, destination.staysOnSite
+        else { return }
+        connectCanvasWeb(id, board: boardID)
+    }
+
     /// Loads the card's saved address, or wakes its page. Only a user action
-    /// comes here.
+    /// comes here, or the approval of the address (`connectApprovedCanvasWeb`).
     func connectCanvasWeb(_ id: CanvasCardID, board boardID: CanvasID) {
         guard let web = presentedCanvasWeb(id, board: boardID) else { return }
         web.connect()

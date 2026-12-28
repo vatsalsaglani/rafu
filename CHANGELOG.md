@@ -40,6 +40,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - The mascot on an Ensemble board, on a stopped card, in an empty Ensemble, in the notch, in the Dynamic Island and in the Live Activity is now the ball of yarn too. In the notch it is still when nothing happens. With Increase Contrast you see the earlier drawing, and the Live Activity keeps the Indigo colors in every theme.
 - When Ensemble messages wait for a Grok Build or Antigravity agent, the notch card has a Deliver button too. After a Deliver that typed nothing, the button stays, and the card, Up next and Ensemble Chat show the reason beside it.
 - When Grok Build updates to a version that Rafu did not check for direct delivery, the waiting-message row says so and gives the version. Rafu then types its note at the empty prompt.
+- A web page that an agent adds from the internet loads as soon as you approve its address. Before, it also needed a click on Load. A page on this Mac still waits for that click.
 
 ### Fixed
 
