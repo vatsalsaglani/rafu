@@ -189,6 +189,7 @@ struct CustomizeOptionRow: View {
                 [
                     "float": "Floating card beside the pill",
                     "grow": "The pill grows into the panel",
+                    "header": "Flat sidebar, with the icons in a row at its top",
                     "dock": "Flat, with the rail at the edge of the window",
                 ][item.raw]
         case .motion:

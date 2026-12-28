@@ -246,7 +246,7 @@ struct InterfaceSweepPictures {
         }
     }
 
-    @Test("Whole window in each sidebar style", arguments: ["dock", "float", "grow"])
+    @Test("Whole window in each sidebar style", arguments: ["dock", "float", "grow", "header"])
     func window(style: String) async throws {
         for edge in ["leading", "trailing"] {
             for mode in [WorkspaceNavigatorMode.files, .sourceControl] {

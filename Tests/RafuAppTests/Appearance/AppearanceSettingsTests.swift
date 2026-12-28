@@ -119,6 +119,17 @@ struct AppearanceSettingsTests {
         }
     }
 
+    @Test("The sidebar styles in their order, and Top is stored as header")
+    func sidebarStyles() throws {
+        #expect(AppearanceSidebarStyle.allCases.map(\.title) == ["Float", "Grow", "Top", "Dock"])
+        try withDefaults { defaults, _ in
+            #expect(settings(defaults).chosen.sidebarStyle == .dock)
+            #expect(settings(defaults).set(.sidebarStyle, to: .text("header")))
+            #expect(defaults.string(forKey: AppearanceOption.sidebarStyle.key) == "header")
+            #expect(settings(defaults).chosen.sidebarStyle == .header)
+        }
+    }
+
     // MARK: Looks
 
     @Test("The looks have the values of the plan")
