@@ -15,7 +15,9 @@ nonisolated enum RafuMascotMove: String, CaseIterable, Sendable {
         switch self {
         case .nap: 8
         case .idle: 15
-        case .walk, .work: 20
+        case .walk: 20
+        // It can go on for hours in the strip: at 20 it cost 3.9 % of a core.
+        case .work: 14
         case .jump, .duck, .roll, .shake, .needsYou, .replyReady: 30
         }
     }

@@ -71,14 +71,23 @@ Raw traces and `top` captures are in the session scratchpad under `perf/`
 (before) and `perf2/` (after).
 
 The mascot rows are history: they measured the vector mascot, and the idle row
-(≈1.4 %) is from the time when the idle strip blinked at rest. No number is
-measured for the ball of yarn that replaced it.
+(≈1.4 %) is from the time when the idle strip blinked at rest.
+
+The ball of yarn, measured 2026-12-28 (Release build, M5 Pro, macOS 27.3, capsule
+below the Dynamic Island, `top` for 8 to 12 s, a picture of the strip as proof of
+the state): at rest 0.2 % for the whole app; working 3.9 % at 20 writes a second,
+above the limit of 3 %, so the rate is 14 now (not measured again yet); needs you
+4.9 %, limit 6 %. To bring the strip into a state: a Claude Code session outside
+the app sends "working" with each tool call; a `Notification` event with
+`permission_prompt` through the hook helper gives "needs you". With the Live
+Activity on and the position "menu bar" there is no strip, so a measurement then
+says nothing.
 
 ### Mascot schedule in the notch strip and the Dynamic Island (2026-12-27)
 
 At rest: no task and no write. Hovered, expanded or pinned at rest: 10 s of
 breathing at 15 writes a second, then still. Working: the move `work`, in place,
-at 20 writes a second, for as long as the state holds. Needs you: 30 a second,
+at 14 writes a second, for as long as the state holds. Needs you: 30 a second,
 for as long as the state holds. Reply ready: one hop of 4 s for each reply. A
 frame equal to the one before is not written, so a test of the frame rate counts
 wakes, not writes. The limits to measure are in

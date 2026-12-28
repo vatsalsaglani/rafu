@@ -215,12 +215,12 @@ struct NotchMascotYarnViewTests {
         }
     }
 
-    @Test("Work writes 20 times a second and stays in its place")
+    @Test("Work writes 14 times a second and stays in its place")
     func work() async throws {
         let log = await Self.play(Self.strip(.working, false, false), cancelAfter: 400)
         // Each wake writes. The last sleep is the one that sees the cancel.
         #expect(log.sleeps == 401)
-        #expect(log.writes.first.map { abs($0 - 168) <= 1 } == true, "8.4 seconds")
+        #expect(log.writes.first.map { abs($0 - 118) <= 1 } == true, "8.4 seconds")
         for channel in [RafuMascotPose.Channel.x, .lift, .turn, .roll] {
             #expect(log.poses.allSatisfy { $0[channel] == 0 }, "\(channel)")
         }

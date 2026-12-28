@@ -411,7 +411,7 @@ Increase Contrast, or a missing picture, shows the vector mascot in all places.
 |---|---|---|
 | At rest | None: no task and no write | 0 |
 | Hovered, expanded or pinned (at rest) | 10 s of breathing, then still | 15 |
-| Working | The move `work`, in place; goes on | 20 |
+| Working | The move `work`, in place; goes on | 14 |
 | Needs you | Goes on | 30 |
 | Reply ready | One hop of 4 s for each reply | — |
 
