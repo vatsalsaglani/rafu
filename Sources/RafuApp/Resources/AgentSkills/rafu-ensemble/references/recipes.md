@@ -1,5 +1,15 @@
 # Ensemble recipes
 
+## Bring the agents back after Rafu restarts
+
+1. The user says "resume all your links", or a tool says that an agent is
+   stopped.
+2. `agents_resume {}`. For one agent: `{"node_ids": ["<node>"]}`.
+3. Read the rows. Tell the user which agents come back, and each skipped one
+   with its reason. Do not ask the user to start a terminal.
+4. End your turn, or do other work. Then `list_connections`: when a peer is
+   `connected`, continue with `send_message`.
+
 ## Lead and reviewer
 
 1. `ensemble_describe` → note your `caller_node_id`.

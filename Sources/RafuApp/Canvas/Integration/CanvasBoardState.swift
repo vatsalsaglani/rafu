@@ -90,6 +90,8 @@ final class CanvasBoardState: Identifiable {
     /// View state, not saved: the Find in Ensemble popover is open. While it
     /// is, its text field owns the keys (`CanvasInlineRename.boardTakesKeys`).
     var isFindPresented = false
+    /// View state, not saved: the Add list of the bar is open.
+    var isAddListPresented = false
     /// The card whose title is being renamed inline in its header.
     var renamingCardID: CanvasCardID?
     /// Set by Return, the header or the menu to ask the terminal card to start

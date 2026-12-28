@@ -155,35 +155,6 @@ nonisolated enum ChatPanelHandOver: Equatable, Sendable {
     }
 }
 
-/// Finds the card that a `+` choice made. File and Image ask the user first, so
-/// the card comes later or never.
-struct ChatPanelAddWatch {
-    static let kinds: [CanvasAddKind] = [.note, .file, .image, .webApp]
-
-    let kind: CanvasAddKind
-    private var known: Set<CanvasCardID>
-
-    init(kind: CanvasAddKind, cards: [CanvasCard]) {
-        self.kind = kind
-        known = Set(cards.map(\.id))
-    }
-
-    /// The new card of the chosen kind. A card that an agent added in the
-    /// meantime (`byAgents`) is not the user's.
-    mutating func match(in cards: [CanvasCard], byAgents: Set<CanvasCardID>) -> CanvasCardID? {
-        let new = cards.filter { !known.contains($0.id) }
-        known.formUnion(new.map(\.id))
-        return new.first { !byAgents.contains($0.id) && isKind($0.content) }?.id
-    }
-
-    private func isKind(_ content: CanvasCardContent) -> Bool {
-        switch (kind, content) {
-        case (.note, .note), (.file, .file), (.image, .image), (.webApp, .web): true
-        default: false
-        }
-    }
-}
-
 private struct ChatShowOnBoardKey: EnvironmentKey {
     static let defaultValue: (@MainActor (CanvasCardID) -> Void)? = nil
 }

@@ -291,6 +291,12 @@ nonisolated enum CanvasLinkText {
         return text
     }
 
+    /// The 11 pt words of a badge, with 8 pt at each side, fit in the space
+    /// between the cards. A badge that is cut shows its glyph instead.
+    static func fitsBadge(_ text: String, maximumWidth: Double) -> Bool {
+        Double(text.count) * 6.3 + 16 <= maximumWidth
+    }
+
     /// "claude — api ⇄ codex — tests · Live · 3 messages in 10 min".
     static func tooltip(
         from: String, to: String, isMessageLink: Bool, state: CanvasLinkState?, count: Int,

@@ -53,7 +53,9 @@ struct CanvasCommands: Commands {
             ChatAgentCommandItems(board: board, viewMode: viewMode, session: session)
             Divider()
             if let board, let session {
-                Menu("Add to Ensemble") { CanvasAddMenuItems(board: board, session: session) }
+                Menu("Add to Ensemble") {
+                    CanvasAddMenuItems(board: board, session: session, view: viewMode)
+                }
                 terminalShellShortcutItems(board: board, session: session)
                 Menu("Tools") { toolItems(board: board, session: session) }
                     .disabled(viewMode == .chat)
@@ -154,6 +156,7 @@ struct CanvasCommands: Commands {
                 if let board { CanvasLiveBridge.shared.resumeAll(in: board) }
             }
             .disabled(board?.connections.contains { $0.behavior == .session } != true)
+            CanvasResumeAllMenuItem(board: board, session: session)
             agentProfileItems
             // On only for a web card, so that a focused terminal keeps Command-L.
             Button("Go to Web Address") {

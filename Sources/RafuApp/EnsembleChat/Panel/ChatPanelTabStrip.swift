@@ -40,7 +40,6 @@ struct ChatPanelTabStrip: View {
     let add: (ChatPanelAddChoice) -> Void
     /// Return on the focused strip gives the keyboard to the open card.
     let enterContent: () -> Void
-    @State private var isAdding = false
 
     var body: some View {
         HStack(spacing: 2) {
@@ -182,24 +181,28 @@ struct ChatPanelTabStrip: View {
 
     /// On a full board the list says why it adds nothing.
     private var addButton: some View {
-        iconButton("Add a Card", symbol: "plus") { isAdding = true }
-            .popover(isPresented: $isAdding, arrowEdge: .bottom) {
+        @Bindable var selection = selection
+        return iconButton(
+            "Add a Card (\(RafuKeyHint.text(for: CanvasNavigationShortcuts.addList)))",
+            symbol: "plus", label: "Add a card"
+        ) { selection.isAdding = true }
+            .popover(isPresented: $selection.isAdding, arrowEdge: .bottom) {
                 ChatPanelAddList(
                     isFull: board.cards.count >= CanvasLimits.cards,
                     choose: { choice in
-                        isAdding = false
+                        selection.isAdding = false
                         add(choice)
-                    }, dismiss: { isAdding = false })
+                    }, dismiss: { selection.isAdding = false })
             }
     }
 
-    private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void)
-        -> some View
-    {
+    private func iconButton(
+        _ title: String, symbol: String, label: String? = nil, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) { Image(systemName: symbol) }
             .buttonStyle(RafuIconButtonStyle(size: 26, iconSize: 12))
             .help(title)
-            .accessibilityLabel(title)
+            .accessibilityLabel(label ?? title)
     }
 }
 

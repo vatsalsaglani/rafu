@@ -465,6 +465,8 @@ struct CanvasShortcutsSheet: View {
         ("⌃⌘←↑→↓", "Focus the card in that direction"),
         ("⌃⌘], ⌃⌘[", "Focus the next or previous card"),
         ("⌃⌘K", "Show or hide the message field. Esc in the field returns to the board"),
+        ("⌃⌘1…⌃⌘6", "Add a note, file, image, web page, frame or diagram, also in the side panel"),
+        ("⌃⌘N", "Open the Add list"),
     ]
 
     /// Tool letters, in tool bar order, then the extra tool bar items.

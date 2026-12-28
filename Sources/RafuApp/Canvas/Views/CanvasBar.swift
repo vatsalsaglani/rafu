@@ -15,7 +15,8 @@ nonisolated enum CanvasBarLayout {
 }
 
 /// The one 30 pt Ensemble bar: the Board and Chat switch, the tool palette
-/// when the bar is wide enough (`CanvasBarLayout`), then the link status, the agent summary, Find, Add,
+/// when the bar is wide enough (`CanvasBarLayout`), then Resume All Agents while
+/// one is stopped, the link status, the agent summary, Find, Add,
 /// Arrange and Export. The board's name is on its tab only: rename,
 /// duplicate, recents, Open Ensemble… and Close are in the tab's context menu
 /// and the menu bar's Ensemble menu. There is no overflow menu.
@@ -39,6 +40,7 @@ struct CanvasBar: View {
                     focusBoard: focusBoard, placement: .hosted)
             }
             Spacer(minLength: 8)
+            CanvasResumeAllButton(board: board, session: session)
             CanvasLinkStatusItem(board: board)
             CanvasAgentSummaryBar(board: board, session: session)
             findButton

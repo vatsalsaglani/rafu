@@ -22,7 +22,8 @@ Off blocks edit and sensitive tools.
 | `node_remove` | sensitive | `node_id` (not your own node) |
 | `terminal_create` | edit; sensitive with `agent` or `command` | `title`?, `cwd`? (workspace-relative folder), `agent`?, `command`? (argument array, ≤ 32 items, ≤ 1,024 bytes each), `prompt`? (claude, codex, agy or grok, ≤ 1,024 bytes; claude, codex, agy and grok join message links; agy and grok only after the user connects them in the Agents pane), `model`? and `effort`? (claude, codex, agy or grok), `speed`? (codex only: `default`, `fast` or `ultrafast`, only when the user asks for it), `access`? (codex only: `default` or `full`), `profile`? (claude or codex: the name of one of the user's account profiles, not Codex's `--profile`; without it a new agent of your kind uses your own profile; a different profile always asks the user, also in Allow; `ensemble_describe` lists the names), `link`? (true adds a message link, returns `edge_id` and `mention`), `near`?, `x`?, `y`? |
 | `agent_configure` | sensitive; a resume always asks | `node_id` (a terminal you created), and `model`?, `effort`?, `mode`?, `speed`? (codex only); `strategy`? (`in_place` for Claude Code and for an agy effort, `resume`), `queue`? |
-| `terminal_start` | sensitive | `node_id` |
+| `agents_resume` | sensitive; one question for the whole call | `node_ids`? (default: every agent of the Ensemble), `links`? (default true: your message links to them turn Live) |
+| `terminal_start` | sensitive | `node_id`, `start`? (`resume`, `new_conversation`, `shell`) |
 | `terminal_send` | Live link, else sensitive | `node_id`, and `text` (≤ 4 KiB) or `command` (argument array) |
 | `edge_create` | edit | `from`, `to`, `kind` (relationship, message), `label`? |
 | `edge_remove` | sensitive | `edge_id` |
@@ -63,8 +64,17 @@ Off blocks edit and sensitive tools.
 
 ## Terminal results
 
+`agents_resume` returns `agents`, one row for each agent: `node_id`, `title`,
+`agent`, `state` (`resuming`, `starting_new_conversation`, `already_running` or
+`skipped`), `reason` for a skipped one, and `link` (`live`,
+`live_when_connected`, `paused`, `disconnected`, `failed` or `none`). The view
+of the user does not move.
+
 `terminal_create`, `terminal_start` and `terminal_send` return `state`:
 
+- `starting` (only `terminal_start`): Rafu starts the agent of the node, with
+  its last conversation when it knows one. Wait until `list_connections` shows
+  it `connected`.
 - `running`: the node's shell is up. For `terminal_create` and
   `terminal_send` Rafu is typing the line (it waits for the shell to be
   ready, up to about 10 seconds, after the reply). Check `ensemble_describe`

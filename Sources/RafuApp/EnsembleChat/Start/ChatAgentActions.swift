@@ -39,6 +39,12 @@ enum ChatAgentActions {
         agent.runState == .stopped || agent.runState == .noTerminal
     }
 
+    /// The start of this agent is not done: Rafu does not see it run yet. The
+    /// line about a start goes away when this is false.
+    static func isStartOpen(_ agent: ChatAgentEntry) -> Bool {
+        offersStart(agent) || agent.isStarting || !agent.isAgentSeen
+    }
+
     static func canStart(_ agent: ChatAgentEntry, records: ChatStartRecords = .shared) -> Bool {
         offersStart(agent) && startLine(agent) != nil && !records.isStarting(agent.id)
     }
