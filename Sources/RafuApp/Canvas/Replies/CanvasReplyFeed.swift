@@ -1,0 +1,236 @@
+import Foundation
+import RafuCore
+
+/// Finds the new replies to the user in the conversation of one agent. Pure.
+///
+/// A reply to the user is a reply of an agent that the user addressed since the
+/// app started, also when the message of another agent started the turn. The
+/// session file does not name the author of a prompt, so it comes from the lines
+/// that Rafu typed (`ChatPendingMessage.author`), as in the rows of the chat. A
+/// received message is a `peerMessage` and never a prompt. A subagent is a
+/// `subagent` event, so its text never comes here.
+nonisolated struct CanvasReplyReader: Equatable, Sendable {
+    /// A reply before this time is not news.
+    let firstLook: Date
+    /// A prompt before this time does not address the agent.
+    let appStart: Date
+    private(set) var isAddressed = false
+
+    private var lastOrder: UInt64?
+    /// The last line of each session that was read. A session that its source
+    /// sends again gets other `order` values, but the same lines.
+    private var lastLines: [String: UInt64] = [:]
+
+    init(firstLook: Date, appStart: Date) {
+        self.firstLook = firstLook
+        self.appStart = appStart
+    }
+
+    /// Another object holds the conversation now, and its `order` starts again.
+    mutating func conversationChanged() { lastOrder = nil }
+
+    /// The replies since the last call.
+    mutating func read(
+        _ events: [ChatEvent], pending: [ChatPendingMessage], program: ChatProgram?,
+        card: CanvasCardID, now: Date
+    ) -> [CanvasReplyItem] {
+        let start = lastOrder.flatMap { last in
+            events.lastIndex { $0.order <= last }.map { $0 + 1 }
+        }
+        let added = events[(start ?? 0)...]
+        guard let newest = added.last else { return [] }
+        lastOrder = max(lastOrder ?? 0, newest.order)
+
+        let authors = Self.authors(pending)
+        let known = lastLines
+        /// The first line that Rafu typed, for a new session with no times.
+        var typedOrders: [String: UInt64] = [:]
+        for event in added where authors[event.id] != nil {
+            typedOrders[event.id.sessionID] = typedOrders[event.id.sessionID] ?? event.order
+        }
+        func isAfter(_ date: Date, _ event: ChatEvent) -> Bool {
+            if let timestamp = event.timestamp { return timestamp >= date }
+            // Grok Build records no time. What Rafu finds in the file at the first
+            // look can be old, but not what follows a line that Rafu typed.
+            if known[event.id.sessionID] != nil { return true }
+            return typedOrders[event.id.sessionID].map { $0 <= event.order } ?? false
+        }
+
+        var items: [CanvasReplyItem] = []
+        for index in added.indices {
+            let event = added[index]
+            switch event.kind {
+            case .userMessage, .agentReply: break
+            default: continue
+            }
+            let session = event.id.sessionID
+            if let line = known[session], event.id.line <= line { continue }
+            lastLines[session] = max(lastLines[session] ?? 0, event.id.line)
+            if Self.isPromptOfUser(event, authors) {
+                if isAfter(appStart, event) { isAddressed = true }
+            } else if case .agentReply(let text) = event.kind, isAddressed,
+                isAfter(firstLook, event),
+                let reply = ChatRowMapper.reply(text: text, program: program)
+            {
+                items.append(
+                    CanvasReplyItem(
+                        id: event.id, card: card, date: event.timestamp ?? now, text: reply.text,
+                        isMarkdown: reply.isMarkdown,
+                        peerCount: Self.peerCount(before: index, in: events, authors)))
+            }
+        }
+        return items
+    }
+
+    // MARK: Who wrote a prompt
+
+    private static func authors(
+        _ pending: [ChatPendingMessage]
+    ) -> [ChatEvent.ID: ChatPendingMessage.Author] {
+        var authors: [ChatEvent.ID: ChatPendingMessage.Author] = [:]
+        for message in pending {
+            if case .recorded(let id) = message.state { authors[id] = message.author }
+        }
+        return authors
+    }
+
+    static func isPromptOfUser(
+        _ event: ChatEvent, _ authors: [ChatEvent.ID: ChatPendingMessage.Author]
+    ) -> Bool {
+        guard case .userMessage(let text, _) = event.kind else { return false }
+        if case .agent = authors[event.id] { return false }
+        return !isLineOfRafu(text)
+    }
+
+    /// The fixed lines that tell an agent that messages wait. The session file has
+    /// them as prompts, and nobody wrote them.
+    private static let linesOfRafu: [String] =
+        [RafuAppIdentity.release, .lightning]
+        .map(AntigravityToolServerConfiguration.entryName(for:)).flatMap {
+            [
+                AntigravityMessageNote.typedLine(entryName: $0),
+                AntigravityMessageNote.noteText(entryName: $0),
+                GrokMessageNote.typedLine(entryName: $0), GrokMessageNote.noteText(entryName: $0),
+            ]
+        } + [AntigravityMessageNote.armText]
+
+    static func isLineOfRafu(_ text: String) -> Bool {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The end of a turn can add a second sentence.
+        return linesOfRafu.contains { text.hasPrefix($0) }
+    }
+
+    /// The messages between agents after the last prompt of the user.
+    private static func peerCount(
+        before index: Int, in events: [ChatEvent],
+        _ authors: [ChatEvent.ID: ChatPendingMessage.Author]
+    ) -> Int {
+        var count = 0
+        for event in events[..<index].reversed() {
+            if case .peerMessage = event.kind { count += 1 }
+            if isPromptOfUser(event, authors) { break }
+        }
+        return count
+    }
+
+    /// The events that the conversation counts as not read: the newest `count`
+    /// replies and received messages.
+    static func unread(_ events: [ChatEvent], count: Int) -> Set<ChatEvent.ID> {
+        guard count > 0 else { return [] }
+        var ids: Set<ChatEvent.ID> = []
+        for event in events.reversed() {
+            switch event.kind {
+            case .agentReply: ids.insert(event.id)
+            case .peerMessage(let message) where message.direction == .received:
+                ids.insert(event.id)
+            default: continue
+            }
+            if ids.count == count { break }
+        }
+        return ids
+    }
+}
+
+extension CanvasReplyReader: ChatRedactedDescription {
+    var redactedSummary: String { "CanvasReplyReader(isAddressed: \(isAddressed))" }
+}
+
+/// What the agents of one board say now. It reads observable values only, so
+/// `LiveActivityObservation` can call it.
+@MainActor
+struct CanvasReplyFeed {
+    struct Agent {
+        let card: CanvasCardID
+        let name: String
+        let program: ChatProgram?
+        let isWorking: Bool
+        /// Nil until the store asked for the conversation.
+        let conversation: Conversation?
+        let request: CanvasReplyRequest?
+    }
+
+    struct Conversation {
+        let events: [ChatEvent]
+        let pending: [ChatPendingMessage]
+        let unreadCount: Int
+
+        /// The messages of the user that Rafu did not type.
+        var problems: [CanvasReplyProblem] {
+            pending.compactMap { message in
+                guard case .notSent(let reason) = message.state, message.author == .user else {
+                    return nil
+                }
+                return CanvasReplyProblem(id: message.id, reason: reason)
+            }
+        }
+    }
+
+    struct Reading {
+        var agents: [Agent] = []
+        var keyboardCard: CanvasCardID?
+        /// Read here, so that the store looks again when the chat parts install.
+        var hasProvider = false
+    }
+
+    let services: EnsembleChatServices
+    let requests: AgentRequestStore
+
+    func read(
+        _ board: CanvasBoardState, _ session: WorkspaceSession,
+        _ conversations: [CanvasCardID: any ChatConversationViewing]
+    ) -> Reading {
+        let entries = services.directory?.agents(on: board, session: session) ?? []
+        return Reading(
+            agents: entries.map { agent($0, conversations[$0.id]) },
+            keyboardCard: board.contentIsActive ? board.focusedCardID : nil,
+            hasProvider: services.conversations != nil)
+    }
+
+    private func agent(
+        _ entry: ChatAgentEntry, _ conversation: (any ChatConversationViewing)?
+    ) -> Agent {
+        let request = entry.controllerID.flatMap(requests.current(for:)).flatMap {
+            // The header of the card has a button for the messages that wait.
+            AntigravityMessageNudge.isMessageNotice($0)
+                ? nil
+                : CanvasReplyRequest(
+                    key: $0.key, title: CompanionRequestPresentation.title(for: $0))
+        }
+        return Agent(
+            card: entry.id, name: entry.name, program: entry.program,
+            isWorking: entry.status == .working,
+            conversation: conversation.map {
+                Conversation(
+                    events: $0.events, pending: $0.pending, unreadCount: $0.unreadCount)
+            },
+            request: request)
+    }
+}
+
+extension CanvasReplyFeed.Agent: ChatRedactedDescription {
+    var redactedSummary: String { "CanvasReplyFeed.Agent" }
+}
+
+extension CanvasReplyFeed.Conversation: ChatRedactedDescription {
+    var redactedSummary: String { "CanvasReplyFeed.Conversation(\(events.count) events)" }
+}
