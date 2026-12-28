@@ -12,6 +12,7 @@ nonisolated enum CanvasApprovalStripContent: Equatable, Sendable {
     case sending
 
     static let asksText = "Asks in the terminal"
+    static let linkText = "A second Claude Code session asks for the Ensemble link"
     static let maxLines = 3
 
     /// `request` is the oldest one of this terminal. `asks`: the state of the
@@ -22,6 +23,8 @@ nonisolated enum CanvasApprovalStripContent: Equatable, Sendable {
         columns: Int
     ) -> CanvasApprovalStripContent? {
         guard let request else { return asks ? .terminal(asksText) : nil }
+        // Its answers are buttons of Rafu, not words in the terminal.
+        if CanvasLinkQuestion.isLinkQuestion(request) { return .review(linkText) }
         let title = CompanionRequestPresentation.title(for: request)
         switch ApprovalPeekContent.resolve(request: request, decision: decision, oversize: false) {
         case .terminalOnly: return .terminal(title)

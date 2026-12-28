@@ -485,6 +485,9 @@ nonisolated enum ApprovalPeekText {
             guard let kind = CompanionRequestPresentation.noticeKind(request) else {
                 return "\(agent) needs you. Open the terminal to answer."
             }
+            if CompanionNoticeActions.handles(request) {
+                return "\(agent) needs you: \(kind). Answer on the card."
+            }
             return "\(agent) needs you: \(kind). Open the terminal to answer."
         }
     }

@@ -107,6 +107,18 @@ enum GrokHistoryIndex {
         let updatedAt: Date
     }
 
+    /// The meta of one session, or `nil` when it is not usable.
+    static func meta(sessionID: String, sessionsDirectory: URL) -> Meta? {
+        // The id becomes a part of a path.
+        guard AntigravityHistoryParser.isUsableID(sessionID) else { return nil }
+        let folder = sessionsDirectory.appendingPathComponent(sessionID, isDirectory: true)
+        guard let values = try? folder.resourceValues(forKeys: Set(folderKeys)),
+            values.isDirectory == true, values.isSymbolicLink != true,
+            let file = metaFile(in: folder)
+        else { return nil }
+        return parseMeta(file.data, folderName: sessionID)
+    }
+
     private struct MetaFile {
         let url: URL
         let data: Data

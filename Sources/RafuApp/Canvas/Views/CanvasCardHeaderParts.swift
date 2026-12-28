@@ -99,46 +99,64 @@ struct CanvasModifiedDot: View {
 }
 
 /// A tray with a number while Ensemble messages wait for the agent of this
-/// terminal. One click delivers them; after a Deliver that failed a check the
-/// icon opens the terminal.
+/// terminal. One click delivers them. After a Deliver that typed nothing, the
+/// number has a mark, the tooltip says why, and the next click tries again.
 struct CanvasWaitingMessagesButton: View {
-    @Environment(\.rafuTheme) private var theme
     let commands: CanvasCardCommands
 
     var body: some View {
         let count = commands.antigravityWaitingCount
-        let nudge = AntigravityMessageNudge.shared
+        let nudge = AntigravityMessageNudge.current
         if count > 0, let action = commands.deliverMessages, let id = commands.terminalControllerID
         {
-            let agent = nudge.agentName(for: id)
-            let fails = nudge.deliverFails(id)
-            RafuIconButton(
-                fails
-                    ? "Open the \(agent) terminal"
-                    : AntigravityMessageNudge.deliverAccessibilityLabel(agentName: agent),
-                icon: fails ? "terminal" : "tray.and.arrow.down",
-                tooltip: Self.tooltip(count: count, agent: agent, fails: fails),
-                size: 22, iconSize: 12, action: action.perform
-            )
-            .overlay(alignment: .topTrailing) {
-                Text(verbatim: "\(count)")
-                    .font(.rafu(9, weight: .bold))
-                    .foregroundStyle(theme.palette.onAccent)
-                    .padding(.horizontal, 3)
-                    .rafuFrame(minWidth: 12, minHeight: 12)
-                    .background(Capsule().fill(theme.palette.accent))
-                    .allowsHitTesting(false)
-            }
-            .accessibilityValue(AntigravityMessageNudge.badgeText(count: count))
-            .fixedSize()
+            CanvasWaitingMessagesTray(
+                count: count, agent: nudge.agentName(for: id),
+                problem: nudge.deliverProblemText(for: id), deliver: action.perform)
         }
     }
 
-    static func tooltip(count: Int, agent: String, fails: Bool) -> String {
+    static func tooltip(count: Int, agent: String, problem: String?) -> String {
         let waits = AntigravityMessageNudge.badgeText(count: count)
-        return fails
-            ? "\(waits). Open the terminal: \(agent) does not wait at an empty prompt."
-            : "\(waits). Deliver: type one line in this terminal that tells \(agent) to read its Ensemble messages. Rafu types it only when \(agent) waits at an empty prompt."
+        if let problem { return "\(waits). Not delivered. \(problem) Click to try again." }
+        return
+            "\(waits). Deliver: type one line in this terminal that tells \(agent) to read its Ensemble messages. Rafu types it only when \(agent) waits at an empty prompt."
+    }
+}
+
+/// The tray itself, with no store.
+struct CanvasWaitingMessagesTray: View {
+    @Environment(\.rafuTheme) private var theme
+    let count: Int
+    let agent: String
+    /// Why the last Deliver typed nothing.
+    let problem: String?
+    let deliver: () -> Void
+
+    var body: some View {
+        RafuIconButton(
+            AntigravityMessageNudge.deliverAccessibilityLabel(agentName: agent),
+            icon: "tray.and.arrow.down",
+            tooltip: CanvasWaitingMessagesButton.tooltip(
+                count: count, agent: agent, problem: problem),
+            size: 22, iconSize: 12, action: deliver
+        )
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 1) {
+                Text(verbatim: "\(count)")
+                if problem != nil { Image(systemName: "exclamationmark") }
+            }
+            .font(.rafu(9, weight: .bold))
+            .foregroundStyle(theme.palette.onAccent)
+            .padding(.horizontal, 3)
+            .rafuFrame(minWidth: 12, minHeight: 12)
+            .background(Capsule().fill(theme.palette.accent))
+            .allowsHitTesting(false)
+        }
+        .accessibilityValue(
+            AntigravityMessageNudge.badgeText(count: count)
+                + (problem.map { ". Not delivered. \($0)" } ?? "")
+        )
+        .fixedSize()
     }
 }
 

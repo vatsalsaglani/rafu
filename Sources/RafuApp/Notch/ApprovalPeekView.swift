@@ -228,6 +228,9 @@ private struct ApprovalPeekCardBody: View {
             buttons
         }
         .controlSize(.small)
+        // The card is black in each theme. With the light look of the system, the
+        // standard buttons are black too, and nobody sees them.
+        .environment(\.colorScheme, .dark)
         .padding(14)
         .frame(width: ApprovalPeekGeometry.cardWidth, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -411,6 +414,11 @@ private struct ApprovalPeekCardBody: View {
     private var buttons: some View {
         Group {
             switch content {
+            case .terminalOnly where CompanionNoticeActions.handles(entry.request):
+                CompanionNoticeActions(
+                    controllerID: entry.controllerID, request: entry.request,
+                    allowsClick: { controller.allowsGestureStart },
+                    openTerminal: { controller.openTerminal(for: entry) })
             case .terminalOnly:
                 Button("Open terminal") { controller.openTerminal(for: entry) }
             case .sending:

@@ -922,7 +922,10 @@ enum CanvasAgentActions {
             title: name, rect: placement(call, kind: kind, caller: caller), content: content)
         try insert(card, into: caller.board)
         var message = "Added \(kind) \"\(name)\"."
-        if kind == "web" { message += " \(pageLoadAdvice)" }
+        if kind == "web" {
+            session.connectApprovedCanvasWeb(card.id, board: caller.board.id)
+            message += pageAdvice(card, session, caller.board)
+        }
         return ok(message, node: card.id)
     }
 

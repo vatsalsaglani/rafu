@@ -30,6 +30,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - An agent can change the model, the effort or the speed of an agent that you started. Rafu asks you each time.
 - Control-Command-1 to 6 add a note, file, image, web page, frame or diagram, also when the side panel of Ensemble Chat is closed. Control-Command-N opens the Add list, which shows these keys.
 - In Ensemble Chat, a click on a mention in a note opens the chat of that agent, or that card in the side panel.
+- When a second Claude Code session in a terminal asks for the Ensemble link, for example after you move your session to the background, Rafu asks you which one has it: Use New Session or Keep. Waiting messages go to the session that you choose. Only you can answer.
 
 ### Changed
 
@@ -38,6 +39,9 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Rafu is now an optimized (Release) build, so the download is smaller. Before, the download held a Debug build.
 - When nothing waits for you, Up next shows Rafu as a 3D ball of yarn. It walks from side to side while agents work. At other times it jumps, rolls over, ducks and shakes a tangle out one time, and then it sleeps until you point at it. It follows your theme colour, and it stays still with Reduce Motion or with the Calm and Off motion options.
 - The mascot on an Ensemble board, on a stopped card, in an empty Ensemble, in the notch, in the Dynamic Island and in the Live Activity is now the ball of yarn too. In the notch it is still when nothing happens. With Increase Contrast you see the earlier drawing, and the Live Activity keeps the Indigo colors in every theme.
+- When Ensemble messages wait for a Grok Build or Antigravity agent, the notch card has a Deliver button too. After a Deliver that typed nothing, the button stays, and the card, Up next and Ensemble Chat show the reason beside it.
+- When Grok Build updates to a version that Rafu did not check for direct delivery, the waiting-message row says so and gives the version. Rafu then types its note at the empty prompt.
+- A web page that an agent adds from the internet loads as soon as you approve its address. Before, it also needed a click on Load. A page on this Mac still waits for that click.
 
 ### Fixed
 
@@ -47,6 +51,11 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - The label of a short message link is no longer cut. It shows its symbol, and all of the label when you point at it.
 - Ensemble Chat no longer says that an agent did not run when the agent runs.
 - Text, state and Git colors in Notion Light, GitHub Light, Dracula, Notion Dark and GitHub Dark are easier to read, also on a selected row.
+- A Grok Build agent continues its last conversation after a restart of Rafu. Before, the empty session that Grok Build makes at each start could replace it, so the agent started a new conversation.
+- With the light look of the system, you can see the buttons of a question in the notch.
+- Rafu recognises the empty prompt of Grok Build 2.0.25, so Deliver works there again. It does not type while Grok Build opens an earlier conversation or has a line in its queue.
+- When Rafu refuses the Ensemble link of an agent session, the agent gets the reason. Before, it always got a general text about the connection.
+- Rafu does not type the start command of an agent into a terminal that has printed nothing yet. The command waits for the first output of the shell.
 
 ## [0.1.38-beta] - 2026-12-20
 

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// One line an agent asked Rafu to type into a terminal node.
 struct PendingTerminalLine: Equatable {
@@ -140,7 +141,10 @@ enum CanvasTerminalStarter {
     /// typed: a shell still printing its startup output is not at its prompt.
     static let quietInterval: TimeInterval = 0.3
     /// A terminal that never goes quiet (an agent at work redraws a spinner)
-    /// gets its line this many steps after its process appeared, quiet or not.
+    /// gets its line this many steps after its process appeared and printed
+    /// something, quiet or not. A terminal that printed nothing gets no line: it
+    /// shows no sign of a prompt, and text that the shell gets before its line
+    /// editor starts can be lost.
     static let quietWaitSteps = 20
     /// The typing wait is ten seconds, off the reply path.
     static let drainSteps = 100
@@ -215,7 +219,8 @@ enum CanvasTerminalStarter {
     /// view stay queued for the next drain.
     ///
     /// A line is typed when the process has run for `settle` steps and the
-    /// terminal is quiet (`isQuiet`), or once it has run for `quietWait` steps.
+    /// terminal is quiet (`isQuiet`), or `quietWait` steps after the process ran
+    /// and the terminal had its first output (`hasPrinted`).
     /// One line per step, and never while the previous line's Return is still
     /// owed (`isReturnPending`): `sendReply` writes the Return 250 ms after the
     /// text, so the next line's text never comes right after an early Return.
@@ -232,6 +237,7 @@ enum CanvasTerminalStarter {
         isQuiet: (WorkspaceTerminalController) -> Bool = {
             ($0.secondsSinceLastOutput ?? 0) >= quietInterval
         },
+        hasPrinted: (WorkspaceTerminalController) -> Bool = { $0.secondsSinceLastOutput != nil },
         send: (WorkspaceTerminalController, String) -> Bool = { $0.sendReply($1) },
         antigravityLaunched: (WorkspaceTerminalController) -> Void = {
             CanvasLiveBridge.shared.recordAntigravityLaunch($0)
@@ -240,6 +246,7 @@ enum CanvasTerminalStarter {
         guard board.terminalLineDrains.insert(card).inserted else { return false }
         defer { board.terminalLineDrains.remove(card) }
         var runningSince: Int?
+        var printedSince: Int?
         for step in 0..<drainSteps {
             if board.pendingTerminalLines[card] == nil { return true }
             guard board.cards.contains(where: { $0.id == card }),
@@ -256,10 +263,13 @@ enum CanvasTerminalStarter {
                 let since = runningSince ?? step
                 runningSince = since
                 let running = step - since
-                if running >= quietWait || (running >= settle && isQuiet(controller)) {
+                if printedSince == nil, hasPrinted(controller) { printedSince = step }
+                let forced = printedSince.map { step - $0 >= quietWait } ?? false
+                if forced || (running >= settle && isQuiet(controller)) {
                     board.drainPendingTerminalLines(
                         for: card, limit: 1, send: { send(controller, $0) },
                         typed: {
+                            logTyped(into: controller, steps: running, quiet: !forced)
                             if $0.startsAntigravity { antigravityLaunched(controller) }
                             if let prompt = $0.chatPrompt {
                                 ChatTypedPrompts.shared.record(prompt, for: card)
@@ -268,11 +278,36 @@ enum CanvasTerminalStarter {
                     if board.pendingTerminalLines[card] == nil { return true }
                 }
             } else {
-                runningSince = nil
+                (runningSince, printedSince) = (nil, nil)
             }
             do { try await Task.sleep(for: Self.step) } catch { return false }
         }
         return false
+    }
+
+    private static let log = Logger(
+        subsystem: "dev.vatsalsaglani.rafu", category: "EnsembleDelivery")
+
+    /// One line in the log for each typed line, and one more after 2 s that says
+    /// whether the terminal then printed something. Never the text of the line.
+    private static func logTyped(
+        into controller: WorkspaceTerminalController, steps: Int, quiet: Bool
+    ) {
+        let id = controller.id.uuidString
+        let printed = controller.secondsSinceLastOutput != nil
+        let paste = controller.isBracketedPasteOn
+        log.notice(
+            "line \(id, privacy: .public) typed after \(steps) steps, \(quiet ? "quiet" : "forced", privacy: .public), printed=\(printed), paste=\(paste)"
+        )
+        let typedAt = Date()
+        Task { [weak controller] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let controller else { return }
+            let answered = controller.secondsSinceLastOutput.map {
+                $0 < Date().timeIntervalSince(typedAt)
+            }
+            log.notice("line \(id, privacy: .public) output after it=\(answered ?? false)")
+        }
     }
 
     /// Runs `drain` in its own task when lines wait and no loop runs for the node.
