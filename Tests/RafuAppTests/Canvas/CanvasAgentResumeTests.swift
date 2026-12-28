@@ -5,7 +5,7 @@ import Testing
 @testable import RafuApp
 
 /// Keeps the rows in memory. No test opens the app data or a home folder.
-private actor MemoryResumeStore: ChatResumeStore {
+actor MemoryResumeStore: ChatResumeStore {
     private(set) var rows: [ChatResumePointer]
 
     init(_ rows: [ChatResumePointer] = []) { self.rows = rows }

@@ -47,6 +47,22 @@ struct ChatScreenModelTests {
         #expect(model.sentElsewhere == nil)
     }
 
+    @Test("The line about a start goes when Rafu sees that the agent runs")
+    func startIsOpen() {
+        func entry(_ state: ChatAgentRunState, seen: Bool, starting: Bool = false)
+            -> ChatAgentEntry
+        {
+            ChatAgentEntry(
+                cardID: CanvasCardID(), controllerID: nil, name: "Codex", mention: "@codex",
+                cli: .codex, program: .codex, status: nil, startedBy: .user, runState: state,
+                startedProgram: .codex, isAgentSeen: seen, isStarting: starting)
+        }
+        #expect(ChatAgentActions.isStartOpen(entry(.stopped, seen: false)))
+        #expect(ChatAgentActions.isStartOpen(entry(.running, seen: true, starting: true)))
+        #expect(ChatAgentActions.isStartOpen(entry(.running, seen: false)))
+        #expect(!ChatAgentActions.isStartOpen(entry(.running, seen: true)))
+    }
+
     @Test("A held message shows in the chat, and a start is told until the next draft")
     func held() {
         sender.hold = .stopped

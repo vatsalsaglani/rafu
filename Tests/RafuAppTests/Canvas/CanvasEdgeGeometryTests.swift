@@ -16,6 +16,12 @@ struct CanvasEdgeGeometryTests {
 
     private let edgeID = UUID()
 
+    @Test("A link badge that does not fit between the cards shows its glyph")
+    func badgeFits() {
+        #expect(CanvasLinkText.fitsBadge("⊘ Paused", maximumWidth: 70))
+        #expect(!CanvasLinkText.fitsBadge("⊘ Paused", maximumWidth: 60))
+    }
+
     @Test("The facing side follows the centre-to-centre angle")
     func facingSide() {
         let origin = CGPoint.zero

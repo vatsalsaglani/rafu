@@ -279,7 +279,7 @@ extension CanvasAgentActions {
     /// then `agents_resume` also sets the link Live.
     static func startHint(
         _ cards: [CanvasCard], on board: CanvasBoardState, session: WorkspaceSession,
-        own: CanvasCardID? = nil
+        own: CanvasCardID? = nil, agentsOnly: Bool = false
     ) -> String {
         cards.compactMap { card in
             guard case .terminal(let group) = card.content,
@@ -290,6 +290,7 @@ extension CanvasAgentActions {
             guard
                 let agent = ChatBoardAgentDirectory().agent(card, on: board, session: session)
             else {
+                guard !agentsOnly else { return nil }
                 return " \"\(title)\" (node_id \(id)) is not running. Call terminal_start with that node_id."
             }
             if CanvasResumeAllAgents.needsUser(agent, on: board) {

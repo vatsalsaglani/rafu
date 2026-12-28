@@ -1394,7 +1394,7 @@ enum CanvasAgentActions {
                     error: Self.noAgentTextMessage
                         + startHint(
                             [card], on: caller.board, session: caller.session,
-                            own: caller.card.id))
+                            own: caller.card.id, agentsOnly: true))
             }
             // The agent ended, so the text would go to a bare shell. A line that
             // waits is its launch line, and the text comes after it.

@@ -167,12 +167,50 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
         #expect(CanvasAgentToolCall(tool: tool).risk == .read)
     }
     for tool in [
-        CanvasAgentTool.nodeRemove, .edgeRemove, .terminalStart, .terminalSend,
+        CanvasAgentTool.nodeRemove, .edgeRemove, .terminalStart, .terminalSend, .agentsResume,
     ] {
         #expect(CanvasAgentToolCall(tool: tool).risk == .sensitive)
     }
     for tool in [CanvasAgentTool.noteWrite, .noteCreate, .nodeCreate, .edgeCreate, .mermaidSet] {
         #expect(CanvasAgentToolCall(tool: tool).risk == .edit)
+    }
+}
+
+@Test func agentsResumeTakesNodesAndNoText() throws {
+    let all = try CanvasAgentToolCall.parse(tool: "agents_resume", arguments: [:])
+    #expect(all.nodeIDs == nil)
+    #expect(all.links == nil)
+    #expect(all.startsProcess)
+    let one = try CanvasAgentToolCall.parse(
+        tool: "agents_resume", arguments: ["node_ids": [nodeA], "links": false])
+    #expect(one.nodeIDs == [nodeA])
+    #expect(one.links == false)
+    #expect(throws: (any Error).self) {
+        try CanvasAgentToolCall.parse(tool: "agents_resume", arguments: ["node_ids": ["x"]])
+    }
+    #expect(throws: (any Error).self) {
+        try CanvasAgentToolCall.parse(tool: "agents_resume", arguments: ["command": ["codex"]])
+    }
+    // App-only fields never come from a caller.
+    for field in ["agent_lines", "agentLines", "start_ids", "startIDs"] {
+        #expect(throws: (any Error).self) {
+            try CanvasAgentToolCall.parse(tool: "agents_resume", arguments: [field: [nodeA]])
+        }
+    }
+}
+
+@Test func terminalStartTakesOneOfThreeWords() throws {
+    let plain = try CanvasAgentToolCall.parse(
+        tool: "terminal_start", arguments: ["node_id": nodeA])
+    #expect(plain.startChoice == .resume)
+    for choice in ["resume", "new_conversation", "shell"] {
+        let call = try CanvasAgentToolCall.parse(
+            tool: "terminal_start", arguments: ["node_id": nodeA, "start": choice])
+        #expect(call.startChoice.rawValue == choice)
+    }
+    #expect(throws: (any Error).self) {
+        try CanvasAgentToolCall.parse(
+            tool: "terminal_start", arguments: ["node_id": nodeA, "start": "codex --yolo"])
     }
 }
 

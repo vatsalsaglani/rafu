@@ -14,8 +14,6 @@ struct CanvasNavigationShortcutsTests {
     /// never collide with (RafuAppCommands, CanvasCommands' own pre-existing
     /// items, CanvasDiagramMenus, GitInspectorView, WorkspaceCommands).
     private static let existingAppShortcuts: [KeyboardShortcut] = [
-        KeyboardShortcut("1", modifiers: [.control, .command]),
-        KeyboardShortcut("2", modifiers: [.control, .command]),
         KeyboardShortcut("9", modifiers: .command),
         KeyboardShortcut("9", modifiers: [.command, .option]),
         KeyboardShortcut("0", modifiers: .command),
@@ -67,11 +65,12 @@ struct CanvasNavigationShortcutsTests {
         #expect(CanvasNavigationShortcuts.shellShortcut(forPosition: 10) == nil)
     }
 
-    @Test("There are nine shell shortcuts, six card-navigation shortcuts and the message field")
-    func countsMatchTheMenu() {
+    @Test("There are nine shell shortcuts, six card-navigation shortcuts, the message field and the add keys")
+    @MainActor func countsMatchTheMenu() {
         #expect(
             (1...9).compactMap(CanvasNavigationShortcuts.shellShortcut(forPosition:)).count == 9)
         #expect(CanvasNavigationShortcuts.cardNavigation.count == 6)
-        #expect(CanvasNavigationShortcuts.all.count == 16)
+        #expect(CanvasNavigationShortcuts.addCard.count == ChatPanelAddChoice.all.count)
+        #expect(CanvasNavigationShortcuts.all.count == 23)
     }
 }
