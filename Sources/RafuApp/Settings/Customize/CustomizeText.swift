@@ -87,7 +87,7 @@ nonisolated extension CustomizeRow {
             case .density:
                 "The row height in lists and the space between chat messages. The text size does not change."
             case .sidebarStyle:
-                "Float: the section opens as a card beside the pill. Grow: the pill grows into the panel, one surface. Dock: the rail and the sidebar are flat, at the edge of the window."
+                "Float: the section opens as a card beside the pill. Grow: the pill grows into the panel, one surface. Top: a flat sidebar, and the pill becomes a row of icons at its top. Dock: the rail and the sidebar are flat, at the edge of the window."
             case .sidebarPinned:
                 "On: the editor moves aside. Off: the sidebar lies over the editor and closes when you click in the editor. The pin button in the sidebar does the same."
             case .sidebarMark:

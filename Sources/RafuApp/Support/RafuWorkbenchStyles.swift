@@ -90,11 +90,12 @@ private struct WorkbenchFrameSurface: ViewModifier {
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuWindowSurface) private var windowSurface
-    // A floating or grown sidebar is on a card, which paints the one fill.
+    // A sidebar on a card or in a peek has the one fill of that surface.
     @Environment(\.workbenchSidebarCard) private var sidebarCard
 
     func body(content: Content) -> some View {
-        content.background(windowSurface.isFrosted || sidebarCard != nil ? Color.clear : fill)
+        content.background(
+            windowSurface.isFrosted || sidebarCard?.paintsSurface == true ? Color.clear : fill)
     }
 
     private var fill: Color {
@@ -1116,11 +1117,16 @@ extension View {
 
 private struct RafuNavigatorHeaderPlacement: ViewModifier {
     @RafuRowHeight(.tab) private var tabHeight
+    @Environment(\.workbenchSidebarCard) private var sidebarCard
     let rowHeight: CGFloat
 
     func body(content: Content) -> some View {
-        let inset = RafuMetrics.navigatorHeaderTopInset(
-            rowHeight: rowHeight, tabHeight: tabHeight)
+        // Below a row of icons the title is not beside the tabs.
+        let inset =
+            sidebarCard?.hasIconRow == true
+            ? WorkbenchSidebarLayout.iconRowHeaderInset
+            : RafuMetrics.navigatorHeaderTopInset(
+                rowHeight: rowHeight, tabHeight: tabHeight)
         content.padding(.top, inset)
             .background(alignment: .top) {
                 WindowDragHandle().frame(height: inset)
