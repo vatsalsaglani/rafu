@@ -126,13 +126,12 @@ struct WhatsNewEffortScene: View {
         ) { _ in }
         .environment(\.effortControlStyle, style)
         .environment(\.rafuMotionAllowed, false)
-        .background(theme.palette.elevatedBackground)
         .clipShape(.rect(cornerRadius: 10, style: .continuous))
+        .whatsNewCard(theme.palette.elevatedBackground, cornerRadius: 10, isDark: theme.isDark)
         .overlay {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(theme.palette.borderSubtle)
         }
-        .shadow(color: .black.opacity(theme.isDark ? 0.45 : 0.2), radius: 14, y: 8)
     }
 }
 
@@ -218,12 +217,11 @@ struct WhatsNewMascotScene: View {
         .foregroundStyle(theme.palette.textPrimary)
         .padding(EdgeInsets(top: 10, leading: 14, bottom: 14, trailing: 14))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.palette.editorBackground, in: .rect(cornerRadius: 12))
+        .whatsNewCard(theme.palette.editorBackground, cornerRadius: 12, isDark: theme.isDark)
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(theme.palette.accent, lineWidth: 1.5)
         }
-        .shadow(color: .black.opacity(theme.isDark ? 0.45 : 0.2), radius: 14, y: 8)
     }
 }
 
@@ -259,8 +257,7 @@ struct WhatsNewThemesScene: View {
         .padding(10)
         .aspectRatio(1.25, contentMode: .fit)
         .frame(maxWidth: 210)
-        .background(theme.palette.appBackground, in: .rect(cornerRadius: 9))
-        .shadow(color: .black.opacity(current.isDark ? 0.45 : 0.2), radius: 13, y: 8)
+        .whatsNewCard(theme.palette.appBackground, cornerRadius: 9, isDark: current.isDark)
     }
 
     private func color(_ theme: RafuTheme, _ token: String) -> Color {
@@ -270,5 +267,19 @@ struct WhatsNewThemesScene: View {
     /// `part` of the width of the code box (about 174 pt).
     private func line(_ color: Color, _ part: CGFloat) -> some View {
         Capsule().fill(color).frame(width: 174 * part, height: 5)
+    }
+}
+
+extension View {
+    /// The surface of a card with its shadow. Only the shape has the shadow: a
+    /// `.shadow` on the card draws one behind each text and box in it too.
+    fileprivate func whatsNewCard(
+        _ color: Color, cornerRadius: CGFloat, isDark: Bool
+    ) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(color)
+                .shadow(color: .black.opacity(isDark ? 0.45 : 0.2), radius: 14, y: 8)
+        }
     }
 }
