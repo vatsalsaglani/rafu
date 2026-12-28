@@ -23,6 +23,8 @@ nonisolated struct CanvasCompactFaceMetrics: Equatable, Sendable {
     /// A silhouette shows its title only when the card is at least this wide
     /// on screen; a narrower card shows the glyph alone, never a clipped title.
     static let minimumTitleWidth = 60.0
+    /// The glyph, the gap and the title of a silhouette, with a small margin.
+    static let minimumTitleHeight = 52.0
 
     /// Board units, so each equals its screen-point constant after scaling.
     let glyph: Double
@@ -48,8 +50,11 @@ nonisolated struct CanvasCompactFaceMetrics: Equatable, Sendable {
     }
 
     /// Only a silhouette can hide its title.
-    static func showsTitle(face: CanvasZoomFace, onScreenWidth: Double) -> Bool {
-        face != .silhouette || onScreenWidth >= minimumTitleWidth
+    static func showsTitle(
+        face: CanvasZoomFace, onScreenWidth: Double, onScreenHeight: Double = .infinity
+    ) -> Bool {
+        face != .silhouette
+            || onScreenWidth >= minimumTitleWidth && onScreenHeight >= minimumTitleHeight
     }
 
     /// `size` is the size of the card on the screen.

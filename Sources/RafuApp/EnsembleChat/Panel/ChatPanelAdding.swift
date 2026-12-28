@@ -53,7 +53,10 @@ enum ChatPanelAdding {
     /// side panel, so a closed panel opens first.
     static func openList(on board: CanvasBoardState, view: CanvasViewMode) {
         guard !isFull(board) else { return showFull(board) }
-        guard view == .chat else { return board.isAddListPresented = true }
+        guard view == .chat else {
+            board.isAddListPresented = true
+            return
+        }
         let panel = EnsembleChatViewStates.shared.state(for: board).panel
         if panel.item == nil {
             panel.item = EnsembleChatLayoutRules.toggledPanelItem(nil, cards: board.cards)

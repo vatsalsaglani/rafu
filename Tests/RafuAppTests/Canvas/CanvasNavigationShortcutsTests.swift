@@ -65,7 +65,9 @@ struct CanvasNavigationShortcutsTests {
         #expect(CanvasNavigationShortcuts.shellShortcut(forPosition: 10) == nil)
     }
 
-    @Test("There are nine shell shortcuts, six card-navigation shortcuts, the message field and the add keys")
+    @Test(
+        "There are nine shell shortcuts, six card-navigation shortcuts, the message field and the add keys"
+    )
     @MainActor func countsMatchTheMenu() {
         #expect(
             (1...9).compactMap(CanvasNavigationShortcuts.shellShortcut(forPosition:)).count == 9)

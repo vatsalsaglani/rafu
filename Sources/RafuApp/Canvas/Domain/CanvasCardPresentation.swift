@@ -62,7 +62,11 @@ nonisolated enum CanvasCardPresentation {
         case .note(let text):
             let tasks = CanvasCardSummaryText.taskCount(in: text)
             let first = CanvasCardSummaryText.firstLine(of: text, limit: 60)
-            if let tasks { return first.isEmpty ? "\(tasks) tasks" : "\(tasks) tasks · \(first)" }
+            if let tasks {
+                // A note that starts with its tasks has no other first line.
+                let isTask = CanvasCardSummaryText.taskCount(in: first) != nil
+                return first.isEmpty || isTask ? "\(tasks) tasks" : "\(tasks) tasks · \(first)"
+            }
             return first
         case .file(let path), .image(let path):
             return URL(fileURLWithPath: path).lastPathComponent

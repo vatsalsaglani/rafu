@@ -261,6 +261,12 @@ struct CanvasCardPresentationTests {
                 == "1/2 tasks · Plan")
         #expect(
             CanvasCardPresentation.summaryLine(
+                for: .note(snapshot: "- [x] a\n- [ ] b"), terminalTitle: nil) == "1/2 tasks")
+        #expect(
+            CanvasCardPresentation.summaryLine(
+                for: .mermaid(source: "flowchart LR"), terminalTitle: nil) == "Diagram")
+        #expect(
+            CanvasCardPresentation.summaryLine(
                 for: .file(path: "Sources/App/main.swift"), terminalTitle: nil) == "main.swift")
         #expect(
             CanvasCardPresentation.summaryLine(

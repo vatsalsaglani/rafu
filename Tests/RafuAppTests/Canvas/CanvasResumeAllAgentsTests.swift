@@ -281,9 +281,10 @@ struct CanvasResumeAllAgentsTests {
         let team = try await addStoppedTeam(fullAccess: true)
         let all = CanvasResumeAllAgents()
         try await run { typed async throws in
-            #expect(all.targets(on: board, session: session).map(\.id) == [
-                team.cards[0], team.cards[2],
-            ])
+            #expect(
+                all.targets(on: board, session: session).map(\.id) == [
+                    team.cards[0], team.cards[2],
+                ])
             all.startAll(on: board, session: session, pace: .init(step: { await Task.yield() }))
             #expect(board.notice?.message == CanvasResumeAllAgents.heldNotice(1))
             #expect(await waitUntil { typed.all.count >= 2 })

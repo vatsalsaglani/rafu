@@ -483,7 +483,9 @@ struct CanvasCardShell: View {
                 } else {
                     let text = CanvasCardPresentation.compactLine(
                         line, title: displayTitle, kind: card.content.kindName,
-                        state: status == nil ? headerState : nil, isAgent: status != nil)
+                        // The line of a note already has its tasks.
+                        state: status == nil && isTerminal ? headerState : nil,
+                        isAgent: status != nil)
                     if !text.isEmpty { Text(text) }
                 }
             }
@@ -492,6 +494,7 @@ struct CanvasCardShell: View {
             .lineLimit(1)
         }
         .padding(metrics.padding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .bottomLeading) {
             let size = CGSize(width: card.rect.width * scale, height: card.rect.height * scale)
             if status == .stopped, CanvasCompactFaceMetrics.showsStartButtons(size) {
@@ -533,7 +536,8 @@ struct CanvasCardShell: View {
                     size: CanvasCompactFaceMetrics.fittedGlyph(
                         metrics.glyph, cardWidth: card.rect.width, cardHeight: card.rect.height))
                 if CanvasCompactFaceMetrics.showsTitle(
-                    face: .silhouette, onScreenWidth: card.rect.width * scale)
+                    face: .silhouette, onScreenWidth: card.rect.width * scale,
+                    onScreenHeight: card.rect.height * scale)
                 {
                     Text(displayTitle)
                         .font(.rafu(metrics.titleFont, weight: .semibold))

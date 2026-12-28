@@ -57,7 +57,8 @@ extension CanvasAgentActions {
             }
         }
         return stride(from: 0, to: names.count, by: 4).map {
-            ($0 == 0 ? "Agents: " : "") + names[$0..<min($0 + 4, names.count)].joined(separator: ", ")
+            ($0 == 0 ? "Agents: " : "")
+                + names[$0..<min($0 + 4, names.count)].joined(separator: ", ")
         }
     }
 
@@ -291,7 +292,8 @@ extension CanvasAgentActions {
                 let agent = ChatBoardAgentDirectory().agent(card, on: board, session: session)
             else {
                 guard !agentsOnly else { return nil }
-                return " \"\(title)\" (node_id \(id)) is not running. Call terminal_start with that node_id."
+                return
+                    " \"\(title)\" (node_id \(id)) is not running. Call terminal_start with that node_id."
             }
             if CanvasResumeAllAgents.needsUser(agent, on: board) {
                 return " \"\(title)\" is stopped. \(fullAccessResumeReason)"

@@ -186,14 +186,14 @@ struct ChatPanelTabStrip: View {
             "Add a Card (\(RafuKeyHint.text(for: CanvasNavigationShortcuts.addList)))",
             symbol: "plus", label: "Add a card"
         ) { selection.isAdding = true }
-            .popover(isPresented: $selection.isAdding, arrowEdge: .bottom) {
-                ChatPanelAddList(
-                    isFull: board.cards.count >= CanvasLimits.cards,
-                    choose: { choice in
-                        selection.isAdding = false
-                        add(choice)
-                    }, dismiss: { selection.isAdding = false })
-            }
+        .popover(isPresented: $selection.isAdding, arrowEdge: .bottom) {
+            ChatPanelAddList(
+                isFull: board.cards.count >= CanvasLimits.cards,
+                choose: { choice in
+                    selection.isAdding = false
+                    add(choice)
+                }, dismiss: { selection.isAdding = false })
+        }
     }
 
     private func iconButton(

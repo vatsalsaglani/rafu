@@ -222,7 +222,8 @@ struct CanvasCardBorder: View {
             }
         case .selected: palette.accent
         case .attention: increaseContrast ? palette.attention : palette.attentionBorder
-        case .state: increaseContrast ? strongBorder : palette.border(of: status, isStateFace: unit != 1)
+        case .state:
+            increaseContrast ? strongBorder : palette.border(of: status, isStateFace: unit != 1)
         case .hover: increaseContrast ? strongBorder : palette.hoverBorder
         case .rest: increaseContrast ? strongBorder : palette.restBorder
         }

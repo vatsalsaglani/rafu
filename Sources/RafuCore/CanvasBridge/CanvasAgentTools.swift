@@ -732,7 +732,8 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         if let start, CanvasAgentTerminalStart(rawValue: start) == nil {
             throw .invalidArgumentReason(
                 key: "start",
-                reason: "use " + CanvasAgentTerminalStart.allCases.map(\.rawValue)
+                reason: "use "
+                    + CanvasAgentTerminalStart.allCases.map(\.rawValue)
                     .joined(separator: ", "))
         }
         try validateDiagramFieldBounds()

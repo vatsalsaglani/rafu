@@ -32,6 +32,10 @@ struct CanvasCompactFaceMetricsTests {
         #expect(!CanvasCompactFaceMetrics.showsTitle(face: .silhouette, onScreenWidth: 50))
         #expect(CanvasCompactFaceMetrics.showsTitle(face: .silhouette, onScreenWidth: 60))
         #expect(CanvasCompactFaceMetrics.showsTitle(face: .summary, onScreenWidth: 10))
+        // A low card would cut its title.
+        #expect(
+            !CanvasCompactFaceMetrics.showsTitle(
+                face: .silhouette, onScreenWidth: 60, onScreenHeight: 43))
     }
 
     @Test("A broken scale falls back instead of dividing by zero")
