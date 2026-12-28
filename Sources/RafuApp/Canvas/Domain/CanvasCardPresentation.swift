@@ -70,8 +70,8 @@ nonisolated enum CanvasCardPresentation {
             return terminalTitle ?? ""
         case .web(let destination):
             return displayTitle(title: destination.address, content: content)
-        case .mermaid(let source):
-            return CanvasCardSummaryText.firstLine(of: source, limit: 60)
+        case .mermaid:
+            return content.kindName
         case .shape(let shape):
             return shape.label.map { CanvasCardSummaryText.firstLine(of: $0, limit: 60) }
                 ?? shape.kind.title
@@ -86,5 +86,18 @@ nonisolated enum CanvasCardPresentation {
         case .generatedView:
             return "View"
         }
+    }
+
+    /// The one line below the title on the 25-50% face. `line` is
+    /// `summaryLine`, or the start of a note. A line that repeats the title
+    /// gives the kind of the card; for an agent it gives nothing. `state` is the
+    /// word of a card that is not an agent ("Not running", "3/5").
+    static func compactLine(
+        _ line: String, title: String, kind: String, state: String?, isAgent: Bool
+    ) -> String {
+        let repeats = line == title
+        if isAgent { return repeats ? "" : line }
+        let parts = [state ?? "", repeats || line.isEmpty ? "" : line].filter { !$0.isEmpty }
+        return parts.isEmpty ? kind : parts.joined(separator: " · ")
     }
 }

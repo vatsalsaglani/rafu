@@ -313,6 +313,8 @@ enum CanvasAgentActions {
         // Set only by the app below; never trusted from a request.
         call.profileLines = nil
         call.frameTitle = nil
+        call.agentLines = nil
+        call.startIDs = nil
         do { try call.validate() } catch { return .init(error: error.message) }
         let center = CanvasAgentCenter.shared
         if call.tool == .actionStatus, let id = call.requestID.flatMap(UUID.init(uuidString:)) {
@@ -346,6 +348,10 @@ enum CanvasAgentActions {
         if !denied {
             do {
                 try nameFrame(&call, on: board)
+                // One question for all the agents, by name.
+                if try await prepareResume(&call, caller: caller), decision == .ask {
+                    decision = .allow
+                }
             } catch { return .init(error: Self.failureText(error)) }
         }
         // A start on another account always asks, also in Allow, and the
@@ -493,10 +499,11 @@ enum CanvasAgentActions {
         case .nodeRemove: return try nodeRemove(call, caller: caller)
         case .terminalCreate: return try await terminalCreate(call, caller: caller)
         case .terminalStart: return try await terminalStart(call, caller: caller)
+        case .agentsResume: return await agentsResume(call, caller: caller)
         case .terminalSend: return try await terminalSend(call, caller: caller)
         case .edgeCreate: return try edgeCreate(call, board: board)
         case .edgeRemove: return try edgeRemove(call, board: board)
-        case .linkSetState: return try linkSetState(call, board: board)
+        case .linkSetState: return try linkSetState(call, caller: caller)
         case .mermaidSet: return try mermaidSet(call, board: board)
         case .iconSearch: return iconSearch(call)
         case .frameCreate: return try frameCreate(call, caller: caller)
@@ -572,6 +579,7 @@ enum CanvasAgentActions {
                 at: CanvasAgentProfilePlace(board: board, card: caller.card.id, session: session),
                 runningKind: AgentProfileKind(rawValue: caller.provider))
         }
+        var stoppedAgents = 0
         result.nodes = board.cards.map { card in
             var state: String?
             var agent: String?
@@ -591,6 +599,15 @@ enum CanvasAgentActions {
                     agent = creator.agent
                 }
                 if agent == nil { agent = CanvasAgentCenter.shared.launchedAgent(of: card.id) }
+                // The agent that a start brings back.
+                if pane?.status != .live,
+                    let known = ChatBoardAgentDirectory().agent(card, on: board, session: session)
+                {
+                    if agent == nil {
+                        agent = CanvasAgentStartLine.agentName(ChatAgentActions.program(known))
+                    }
+                    if ChatAgentActions.offersStart(known) { stoppedAgents += 1 }
+                }
             case .file(let value), .image(let value): path = value
             case .web(let destination): path = destination.sharedAddress
             default: break
@@ -600,6 +617,10 @@ enum CanvasAgentActions {
                 title: card.title, x: card.rect.x, y: card.rect.y, width: card.rect.width,
                 height: card.rect.height, state: state, agent: agent, path: path,
                 profile: profile)
+        }
+        if stoppedAgents > 0 {
+            result.message =
+                "\(stoppedAgents) \(stoppedAgents == 1 ? "agent is" : "agents are") stopped. agents_resume starts them again with their conversations when the user wants them."
         }
         let states = bridge.linkStates(in: board)
         result.edges = board.connections.map { edge in
@@ -1153,7 +1174,7 @@ enum CanvasAgentActions {
         live.edgeID = created.toolResult?.edgeID
         live.state = "live"
         do {
-            let linkState = try linkSetState(live, board: caller.board)
+            let linkState = try linkSetState(live, caller: caller)
             let connects =
                 call.agent.map(CanvasAgentLaunch.attachesToBridge) == true
                 ? "Its agent needs a few seconds to connect: wait until list_connections shows it connected, then send_message."
@@ -1196,13 +1217,19 @@ enum CanvasAgentActions {
     private static func terminalStart(_ call: CanvasAgentToolCall, caller: CanvasAgentCaller)
         async throws -> CanvasBridgeResponse
     {
-        let card = try findCard(call.nodeID, in: caller.board)
+        let found = try findCard(call.nodeID, in: caller.board)
+        if let response = await startAgent(found, call.startChoice, caller: caller) {
+            return response
+        }
+        let card = try openShell(found, caller: caller)
         let report = try await start(card, line: nil, caller: caller)
-        return ok(
-            startMessage(
-                report, title: card.title, kind: .start, lineBytes: nil,
-                isVoice: caller.provider == CanvasAgentCaller.voiceProvider), node: card.id,
-            state: report.running ? "running" : "stopped")
+        var message = startMessage(
+            report, title: card.title, kind: .start, lineBytes: nil,
+            isVoice: caller.provider == CanvasAgentCaller.voiceProvider)
+        if call.startChoice == .shell, report.running, report.queuedLines == 0 {
+            message += " No agent was started."
+        }
+        return ok(message, node: card.id, state: report.running ? "running" : "stopped")
     }
 
     /// Starts the visible terminal node through its own Start path and queues the
@@ -1336,6 +1363,8 @@ enum CanvasAgentActions {
             return .init(
                 error:
                     "Connect a Live message link to that terminal, or type only into terminals you created."
+                    + startHint(
+                        [card], on: caller.board, session: caller.session, own: caller.card.id)
             )
         }
         let line: String
@@ -1361,7 +1390,24 @@ enum CanvasAgentActions {
                 CanvasLiveBridge.shared.connectedProvider(controllerID: $0)
             }
             guard creator?.agent != nil || connected != nil, let text = call.text else {
-                return .init(error: Self.noAgentTextMessage)
+                return .init(
+                    error: Self.noAgentTextMessage
+                        + startHint(
+                            [card], on: caller.board, session: caller.session,
+                            own: caller.card.id))
+            }
+            // The agent ended, so the text would go to a bare shell. A line that
+            // waits is its launch line, and the text comes after it.
+            if connected == nil, caller.board.pendingTerminalLineCount(for: card.id) == 0,
+                let agent = ChatBoardAgentDirectory().agent(
+                    card, on: caller.board, session: caller.session),
+                agent.startedProgram != nil, ChatAgentActions.offersStart(agent)
+            {
+                return .init(
+                    error: "No agent runs in that node, so nothing was typed."
+                        + startHint(
+                            [card], on: caller.board, session: caller.session,
+                            own: caller.card.id))
             }
             line = CanvasAgentText.singleLine(
                 text, maxBytes: CanvasAgentToolCall.maximumPromptBytes)
@@ -1431,9 +1477,10 @@ enum CanvasAgentActions {
         return ok("Removed the link. Edit > Undo restores it.", edge: edge.id)
     }
 
-    private static func linkSetState(_ call: CanvasAgentToolCall, board: CanvasBoardState) throws
+    private static func linkSetState(_ call: CanvasAgentToolCall, caller: CanvasAgentCaller) throws
         -> CanvasBridgeResponse
     {
+        let board = caller.board
         let edge = try findEdge(call.edgeID, in: board)
         guard edge.isMessageLink else { throw CanvasAgentToolError.invalidArgument("edge_id") }
         if call.state == "live" {
@@ -1442,7 +1489,12 @@ enum CanvasAgentActions {
             CanvasLiveBridge.shared.pause(edge.id, in: board, cause: .agentTool)
         }
         let state = CanvasLiveBridge.shared.linkState(of: edge, in: board)
-        return ok(linkStateMessage(requested: call.state, state: state), edge: edge.id)
+        var message = linkStateMessage(requested: call.state, state: state)
+        if call.state == "live", state.kind == .disconnected {
+            message += startHint(
+                for: edge, on: board, session: caller.session, own: caller.card.id)
+        }
+        return ok(message, edge: edge.id)
     }
 
     /// The `link_set_state` answer. A link that does not turn Live names the

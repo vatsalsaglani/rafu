@@ -69,6 +69,8 @@ public nonisolated enum VoiceToolSchema {
     public static let voiceDescriptions: [String: String] = [
         CanvasAgentTool.terminalCreate.rawValue:
             "Add a terminal node. With agent (claude, codex, opencode, gemini, grok, kimi, cline, agy) or command (an argument array, never a shell string) Rafu starts the shell in the visible node and types that command. prompt gives claude, codex or agy its first task, typed as one line. Rafu places the node beside the selected or focused node; near names another node. There is no link option by voice. The reply has state: running means the shell is up and Rafu is typing the line; stopped means the node exists and the line is queued, not typed. Starting asks the user unless Agent control is Allow.",
+        CanvasAgentTool.agentsResume.rawValue:
+            "Starts the stopped agents of the Ensemble again, each with its last conversation. Use it when the user says: resume the agents, start the others again, wake up Codex, bring everyone back. With no arguments it takes every stopped agent; node_ids names some. The reply has one row for each agent with its state: resuming, starting_new_conversation, already_running or skipped with a reason. Say how many started and name the skipped ones. Asks the user one time unless Agent control is Allow.",
         CanvasAgentTool.terminalSend.rawValue:
             "Types text into any terminal for the user: text into an agent terminal (claude, codex), or command (an argument array) into a shell terminal. Rafu presses Return after the line. The reply has state: stopped means the line is queued, not typed. Typing asks the user unless Agent control is Allow.",
         CanvasAgentTool.agentConfigure.rawValue:
@@ -78,16 +80,17 @@ public nonisolated enum VoiceToolSchema {
     ]
 
     /// Properties voice never offers on a tool that places a new node. `link`
-    /// adds an edge from the caller's node, which voice does not have. `x` and
+    /// adds an edge from the caller's node, which voice does not have, and
+    /// `links` changes the links of that node. `x` and
     /// `y` place the node; voice places it beside the selection or focus, or
     /// `near` a node. `node_update` keeps `x` and `y`: there they move a node.
-    public static let voiceDroppedProperties: Set<String> = ["link", "x", "y"]
+    public static let voiceDroppedProperties: Set<String> = ["link", "links", "x", "y"]
 
     /// The Ensemble tools, one per `CanvasAgentTool`, from MCP `definitions`
     /// (`name`, `description`, `inputSchema`). `ensemble_describe` gains an
     /// optional `ensemble` (a title or id) so Rafu can read another open board
     /// without a hand-off. Other tools lose `voiceDroppedProperties`, and
-    /// `voiceDescriptions` replaces three texts.
+    /// `voiceDescriptions` replaces some texts.
     public static func ensembleTools(from definitions: [[String: Any]]) -> [VoiceFunctionTool] {
         definitions.compactMap { definition in
             guard let name = definition["name"] as? String,

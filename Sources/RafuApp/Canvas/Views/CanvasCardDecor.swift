@@ -173,8 +173,8 @@ struct CanvasCardBorder: View {
     let increaseContrast: Bool
     let strongBorder: Color
     var radius = CanvasCardMetrics.radius
-    /// One screen point, in the units of the card. A far card has its line in
-    /// screen points: a line of the card itself is too thin to see there.
+    /// One screen point, in the units of the card. A zoomed-out agent card has
+    /// its line in screen points: a line of the card itself is too thin there.
     var unit: CGFloat = 1
     /// Above 0 for a bent card.
     var bow: CGFloat = 0
@@ -222,7 +222,7 @@ struct CanvasCardBorder: View {
             }
         case .selected: palette.accent
         case .attention: increaseContrast ? palette.attention : palette.attentionBorder
-        case .state: increaseContrast ? strongBorder : palette.border(of: status, isFar: unit != 1)
+        case .state: increaseContrast ? strongBorder : palette.border(of: status, isStateFace: unit != 1)
         case .hover: increaseContrast ? strongBorder : palette.hoverBorder
         case .rest: increaseContrast ? strongBorder : palette.restBorder
         }

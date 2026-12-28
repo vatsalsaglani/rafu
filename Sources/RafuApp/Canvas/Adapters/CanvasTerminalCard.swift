@@ -423,13 +423,17 @@ extension WorkspaceSession {
     /// Otherwise the shell starts in the background, the card is selected,
     /// and the view and focus do not move; the card shows the terminal when
     /// it is next in view. A pane that is not stopped and available is left.
-    func startCanvasTerminalCard(_ cardID: CanvasCardID, on boardID: CanvasID) {
+    /// `reveals` false always starts in the background and selects nothing.
+    func startCanvasTerminalCard(
+        _ cardID: CanvasCardID, on boardID: CanvasID, reveals: Bool = true
+    ) {
         guard let board = canvas.boards[boardID],
             let card = board.cards.first(where: { $0.id == cardID }),
             case .terminal(let groupID) = card.content,
             let pane = terminal.terminalGroup(groupID)?.panes.first,
             pane.status == .stopped, pane.startAvailability == .available
         else { return }
+        guard reveals else { return startTerminalPane(pane.id, background: true) }
         let permits = canvasResources[boardID]?.hostsBoardCards == true
         if permits { claimCanvasTerminalLease(groupID, for: boardID) }
         let mode = CanvasTerminalAddStart.mode(
@@ -462,7 +466,7 @@ extension WorkspaceSession {
     /// shell then starts (`startCanvasTerminalCard`).
     func startTerminalHere(
         _ cardID: CanvasCardID, on boardID: CanvasID,
-        startingIn folder: TerminalWorkspaceRelativePath = .root
+        startingIn folder: TerminalWorkspaceRelativePath = .root, reveals: Bool = true
     ) {
         guard let board = canvas.boards[boardID],
             let name = TerminalGroupName("Terminal")
@@ -488,7 +492,7 @@ extension WorkspaceSession {
                 document.cards[index].title = snapshot.name.rawValue
             }
         }
-        startCanvasTerminalCard(cardID, on: boardID)
+        startCanvasTerminalCard(cardID, on: boardID, reveals: reveals)
     }
 
     /// Who shows `groupID`'s terminal view now, seen from `board`. The view

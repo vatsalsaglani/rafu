@@ -101,6 +101,57 @@ public nonisolated enum CanvasAgentConfigureAgent: String, CaseIterable, Sendabl
     }
 }
 
+/// What `terminal_start` starts in a node that had an agent. A caller gives one
+/// of these words, never text that Rafu types.
+public nonisolated enum CanvasAgentTerminalStart: String, CaseIterable, Sendable {
+    case resume
+    case newConversation = "new_conversation"
+    case shell
+
+    /// The value of the "Start" line in the approval.
+    var approvalLine: String {
+        switch self {
+        case .resume: "The agent of this terminal, with its last conversation"
+        case .newConversation: "The agent of this terminal, with a new conversation"
+        case .shell: "Only the shell"
+        }
+    }
+}
+
+/// One agent in the answer of `agents_resume`.
+public nonisolated struct CanvasAgentResumeRow: Codable, Hashable, Sendable {
+    public enum State: String, Codable, Sendable {
+        case resuming
+        /// Rafu knows no earlier conversation.
+        case newConversation = "starting_new_conversation"
+        case running = "already_running"
+        case skipped
+    }
+
+    public var nodeID: String
+    public var title: String
+    /// The program: "claude", "codex", "agy", "grok". Nil for a node with none.
+    public var agent: String?
+    public var state: State
+    /// Why it was skipped.
+    public var reason: String?
+    /// Your message link to it: `live`, `live_when_connected`, `paused`,
+    /// `disconnected`, `failed` or `none`.
+    public var link: String
+
+    public init(
+        nodeID: String, title: String, agent: String?, state: State, reason: String? = nil,
+        link: String
+    ) {
+        self.nodeID = nodeID
+        self.title = title
+        self.agent = agent
+        self.state = state
+        self.reason = reason
+        self.link = link
+    }
+}
+
 public nonisolated enum CanvasAgentConfigureStrategy: String, CaseIterable, Sendable {
     /// Type `/model` and `/effort` into the running agent (Claude only).
     case inPlace = "in_place"

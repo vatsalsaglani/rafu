@@ -82,7 +82,6 @@ struct CanvasFarAgentFace: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(state.opacity(0.10))
         .help("\(title): \(status.word)")
         // The value of the card says the state.
         .accessibilityHidden(true)

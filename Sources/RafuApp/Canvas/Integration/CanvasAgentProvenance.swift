@@ -74,8 +74,8 @@ nonisolated enum CanvasAgentNoticeText {
         case .mermaidSet, .viewUpdate: return "changed"
         case .viewRender: return "added"
         case .nodeUpdate: return updateVerb(call)
-        case .ensembleDescribe, .noteRead, .nodeRemove, .terminalStart, .terminalSend,
-            .edgeCreate, .edgeRemove, .linkSetState, .actionStatus, .iconSearch, .export,
+        case .ensembleDescribe, .noteRead, .nodeRemove, .terminalStart, .agentsResume,
+            .terminalSend, .edgeCreate, .edgeRemove, .linkSetState, .actionStatus, .iconSearch, .export,
             .diagramBuild, .agentConfigure, .meetingAccess, .meetingSearch, .meetingRead:
             return nil
         }

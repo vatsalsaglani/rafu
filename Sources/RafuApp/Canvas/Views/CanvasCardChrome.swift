@@ -151,7 +151,7 @@ struct CanvasCardCommands {
         switch card.content {
         case .terminal(let groupID):
             guard let pane = session.terminal.terminalGroup(groupID)?.panes.first else {
-                return "No terminal yet"
+                return agentCardStatus?.word ?? "No terminal yet"
             }
             if let status = agentCardStatus(pane: pane) { return status.word }
             let code = session.terminal.terminalController(for: pane.id)?.shellExitCode
@@ -171,12 +171,20 @@ struct CanvasCardCommands {
     /// The agent status for this card's terminal pane, or `nil` to keep the
     /// plain terminal-state text in `stateWord` — an ordinary shell no
     /// session has ever matched, every other card kind, or a pane whose
-    /// live status maps to nothing here.
+    /// live status maps to nothing here. A card that had an agent and has no
+    /// process (after a restart of Rafu, for example) is "Stopped".
     var agentCardStatus: AgentCardStatus? {
-        guard case .terminal(let groupID) = card.content,
-            let pane = session.terminal.terminalGroup(groupID)?.panes.first
-        else { return nil }
+        guard case .terminal(let groupID) = card.content else { return nil }
+        guard let pane = session.terminal.terminalGroup(groupID)?.panes.first else {
+            return isKnownAgent ? .stopped : nil
+        }
         return agentCardStatus(pane: pane)
+    }
+
+    /// The card was added for an agent, or an agent ran in it.
+    private var isKnownAgent: Bool {
+        card.startedBy?.cli != nil
+            || CanvasAgentResumes.current.lastProgram(board: board.id, card: card.id) != nil
     }
 
     /// The date `agentCardStatus`'s underlying session last changed, for the
@@ -191,15 +199,16 @@ struct CanvasCardCommands {
     }
 
     private func agentCardStatus(pane: TerminalPaneSnapshot) -> AgentCardStatus? {
-        Self.agentCardStatus(pane: pane, in: session)
+        Self.agentCardStatus(pane: pane, in: session, isKnownAgent: isKnownAgent)
     }
 
     /// Resolves one pane's agent status from the live store. Shared by the
     /// card header, the Canvas List row, and the bar's agent summary so
-    /// they can never disagree about one terminal.
-    static func agentCardStatus(pane: TerminalPaneSnapshot, in session: WorkspaceSession)
-        -> AgentCardStatus?
-    {
+    /// they can never disagree about one terminal. `isKnownAgent`: the caller
+    /// knows that this terminal had an agent, so an ended one is "Stopped".
+    static func agentCardStatus(
+        pane: TerminalPaneSnapshot, in session: WorkspaceSession, isKnownAgent: Bool = false
+    ) -> AgentCardStatus? {
         let store = AgentActivityStore.shared
         let controller = session.terminal.terminalController(for: pane.id)
         let tracked = controller.flatMap(store.trackedSession(for:))
@@ -207,7 +216,7 @@ struct CanvasCardCommands {
         if case .directAgentTerminal = pane.runtimeKind {
             ranAgent = true
         } else {
-            ranAgent = false
+            ranAgent = isKnownAgent
         }
         guard tracked != nil || ranAgent else { return nil }
         let terminalStatus = controller?.status ?? .exited(code: nil)

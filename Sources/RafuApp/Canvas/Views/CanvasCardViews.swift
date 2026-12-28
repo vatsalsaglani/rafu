@@ -113,16 +113,17 @@ struct CanvasCardShell: View {
             ? board.focusedCardID : appearance.showsMessageField ? field?.focusCard : nil
         let palette = CanvasCardPalette.of(theme)
         let status = agentCardStatus
-        let isFar = status != nil && face == .silhouette && !live
+        let hasStateFace = status != nil && !face.showsLiveContent && !live
         // The corners of a far card are ones that a person can see.
-        let radius = CanvasCardMetrics.radius(scale: scale, isFar: isFar)
+        let radius = CanvasCardMetrics.radius(
+            scale: scale, isFar: hasStateFace && face == .silhouette)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         // Only then does the card read what the board does.
         let mayFrost = appearance.unfocused == .realFrost && isTerminal && live
         let look = CanvasCardLook.resolve(
             appearance,
             card: .init(
-                isTerminal: isTerminal, isLive: live, status: status, isFar: isFar,
+                isTerminal: isTerminal, isLive: live, status: status, usesStateFace: hasStateFace,
                 isFocused: focusLook == card.id,
                 isAnotherCardFocused: focusLook != nil && focusLook != card.id,
                 isSelected: selected, isHovering: showsHover,
@@ -193,7 +194,7 @@ struct CanvasCardShell: View {
             CanvasCardBorder(
                 look: look, status: status, cli: agentCLI, palette: palette,
                 increaseContrast: contrast == .increased, strongBorder: theme.palette.borderStrong,
-                radius: radius, unit: isFar ? 1 / max(scale, 0.05) : 1, bow: bow)
+                radius: radius, unit: hasStateFace ? 1 / max(scale, 0.05) : 1, bow: bow)
         }
         .overlay {
             if appearance.focus == .spotlight {
@@ -201,6 +202,7 @@ struct CanvasCardShell: View {
             }
         }
         .overlay { selectionRing(isOn: isConnectionTarget, radius: radius, bow: bow) }
+        .overlay { if look.showsRing { CanvasCompactRing(radius: radius, scale: scale) } }
         .overlay {
             // A bent card has no corners to mark; its border says "selected".
             // A corner still shows its mark under the pointer.
@@ -437,42 +439,83 @@ struct CanvasCardShell: View {
             if face == .silhouette {
                 silhouetteFace(metrics, scale: scale)
             } else {
-                summaryFace(metrics)
+                summaryFace(metrics, scale: scale)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background {
+            if let status = agentCardStatus {
+                CanvasCardPalette.of(theme).state(status).opacity(CanvasCardMetrics.stateFill)
+            }
+        }
         .contentShape(.rect)
         .gesture(headerGesture)
         .contextMenu { CanvasCardMenuContent(card: card, board: board, session: session) }
     }
 
-    private func summaryFace(_ metrics: CanvasCompactFaceMetrics) -> some View {
-        VStack(alignment: .leading, spacing: metrics.padding / 2) {
-            HStack(spacing: metrics.padding / 2) {
-                kindGlyph(size: metrics.glyph)
+    private func summaryFace(_ metrics: CanvasCompactFaceMetrics, scale: Double) -> some View {
+        let status = agentCardStatus
+        return VStack(alignment: .leading, spacing: metrics.rowGap) {
+            HStack(spacing: metrics.iconGap) {
+                summaryGlyph(metrics, isAgent: status != nil)
                 Text(displayTitle)
                     .font(.rafu(metrics.titleFont, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
             }
-            if let status = agentCardStatus {
-                AgentStatusPill(status: status, elapsed: nil, fontSize: metrics.pillFont)
-            } else if let state = headerState {
-                Text(state)
-                    .font(.rafu(metrics.pillFont, weight: .medium))
-                    .foregroundStyle(theme.palette.textSecondary).lineLimit(1)
+            if let status {
+                let tint = CanvasCardPalette.of(theme).state(status)
+                AgentStatusPill(
+                    status: status, elapsed: nil, fontSize: metrics.pillFont, tint: tint,
+                    fill: CanvasCompactFaceMetrics.pillFill(status, appearance.cards)
+                        .map(tint.opacity) ?? theme.palette.hover)
             }
             let line =
                 commands.noteModel?.excerpt
                 ?? CanvasCardPresentation.summaryLine(
                     for: card.content, terminalTitle: terminalReportedTitle)
-            if !line.isEmpty {
-                Text(line)
-                    .font(.rafu(metrics.pillFont))
-                    .foregroundStyle(theme.palette.textMuted).lineLimit(1)
+            Group {
+                if let line = standIn?.line {
+                    Text(line)
+                } else if status == .stopped {
+                    CanvasStoppedAgentLine(board: board.id, card: card)
+                } else {
+                    let text = CanvasCardPresentation.compactLine(
+                        line, title: displayTitle, kind: card.content.kindName,
+                        state: status == nil ? headerState : nil, isAgent: status != nil)
+                    if !text.isEmpty { Text(text) }
+                }
             }
+            .font(.rafu(metrics.lineFont))
+            .foregroundStyle(status == nil ? theme.palette.textMuted : theme.palette.textSecondary)
+            .lineLimit(1)
         }
         .padding(metrics.padding)
+        .overlay(alignment: .bottomLeading) {
+            let size = CGSize(width: card.rect.width * scale, height: card.rect.height * scale)
+            if status == .stopped, CanvasCompactFaceMetrics.showsStartButtons(size) {
+                CanvasCompactStartButtons(
+                    card: card, board: board, session: session, width: size.width, scale: scale
+                )
+                .padding(metrics.padding)
+            }
+        }
+    }
+
+    private func summaryGlyph(_ metrics: CanvasCompactFaceMetrics, isAgent: Bool) -> some View {
+        let palette = CanvasCardPalette.of(theme)
+        // A symbol is larger than its point size; a vendor mark is 2 larger.
+        return kindGlyph(
+            size: agentCLI == nil ? metrics.glyph * 0.84 : metrics.glyph - 2,
+            tint: palette.agent(agentCLI)
+        )
+        .rafuFrame(width: metrics.glyph, height: metrics.glyph)
+        .background {
+            if isAgent, appearance.cards == .stateEdge, agentCLI != nil {
+                RoundedRectangle(cornerRadius: metrics.glyph / 6, style: .continuous)
+                    .fill(palette.agent(agentCLI).opacity(0.16))
+            }
+        }
     }
 
     /// A centred glyph, and the title under it when the card is wide enough on

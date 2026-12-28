@@ -177,11 +177,15 @@ public nonisolated struct CanvasBridgePeer: Codable, Hashable, Sendable {
     /// `connection_lost`. `nil` for any other state. An older reader ignores
     /// it.
     public var linkReason: String?
+    /// The next call when the peer's agent is stopped. A fixed sentence with the
+    /// node id; nil in any other case.
+    public var next: String?
 
     public init(
         id: String, title: String, kind: String, connected: Bool, provider: String? = nil,
         mention: String? = nil, linkState: String? = nil, pending: Int? = nil,
-        lastDelivery: String? = nil, profile: String? = nil, linkReason: String? = nil
+        lastDelivery: String? = nil, profile: String? = nil, linkReason: String? = nil,
+        next: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -194,6 +198,7 @@ public nonisolated struct CanvasBridgePeer: Codable, Hashable, Sendable {
         self.lastDelivery = lastDelivery
         self.profile = profile
         self.linkReason = linkReason
+        self.next = next
     }
 
     /// A display-name alias, not an identity. Duplicate aliases require an explicit peer ID.

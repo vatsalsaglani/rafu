@@ -152,11 +152,12 @@ enum CanvasTerminalStarter {
     /// waits up to `confirmSteps` for the pane to go live. Otherwise it starts the
     /// pane itself and creates its terminal view without mounting it
     /// (`startInBackground`), so a permitted start never waits for the user. A
-    /// card that the user shows later reuses the same view.
+    /// card that the user shows later reuses the same view. `reveals` false always
+    /// takes the second way, so the view and the keyboard stay where they are.
     static func start(
         card: CanvasCard, groupID: TerminalGroupID, line: String?, board: CanvasBoardState,
         session: WorkspaceSession, lineStartsAntigravity: Bool = false,
-        chatPrompt: ChatTypedPrompt? = nil,
+        chatPrompt: ChatTypedPrompt? = nil, reveals: Bool = true,
         onGiveUp: @escaping @MainActor () -> Void
     ) async throws -> CanvasTerminalStartReport {
         guard let first = pane(groupID, session) else { throw CanvasError.unavailable }
@@ -172,7 +173,7 @@ enum CanvasTerminalStarter {
             return report
         }
         let viewBefore = board.viewport
-        let hosted = canHostView(board, session)
+        let hosted = reveals && canHostView(board, session)
         if first.status == .live {
             if board.pendingTerminalLineCount(for: card.id) > 0, !isTypeable(first, session) {
                 if hosted {

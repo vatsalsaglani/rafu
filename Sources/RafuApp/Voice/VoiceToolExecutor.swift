@@ -255,13 +255,15 @@ enum VoiceToolExecutor {
     ) -> [String: Any] {
         var cleaned: [String: Any] = [:]
         for (key, value) in arguments {
-            if value is NSNull || key == "link" { continue }
+            if value is NSNull || key == "link" || key == "links" { continue }
             if let text = value as? String, !keepsEmptyString.contains(key),
                 text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             {
                 continue
             }
-            if key == "command", let list = value as? [Any], list.isEmpty { continue }
+            if key == "command" || key == "node_ids", let list = value as? [Any], list.isEmpty {
+                continue
+            }
             cleaned[key] = value
         }
         if let agent = cleaned["agent"] as? String {
@@ -358,7 +360,8 @@ enum VoiceToolExecutor {
                 return VoiceToolOutcome(output: error.agentJSON, summary: "unresolved \(key)")
             }
         }
-        if let members = arguments["member_ids"] as? [String] {
+        for key in ["member_ids", "node_ids"] {
+            guard let members = arguments[key] as? [String] else { continue }
             var resolved: [String] = []
             for ref in members {
                 switch VoiceTargetResolver.resolve(
@@ -369,7 +372,7 @@ enum VoiceToolExecutor {
                     return VoiceToolOutcome(output: error.agentJSON, summary: "unresolved member")
                 }
             }
-            arguments["member_ids"] = resolved
+            arguments[key] = resolved
         }
         if let ref = arguments["near"] as? String {
             if case .success(let id) = VoiceTargetResolver.resolve(
@@ -394,6 +397,8 @@ enum VoiceToolExecutor {
             // Set only by the app below; never trusted from a request.
             call.profileLines = nil
             call.frameTitle = nil
+            call.agentLines = nil
+            call.startIDs = nil
             try call.validate()
         } catch {
             return failure("invalid_arguments", error.message)
@@ -414,6 +419,13 @@ enum VoiceToolExecutor {
         do { try CanvasAgentActions.nameFrame(&call, on: board) } catch {
             return failure(
                 "invalid_arguments", (error as? CanvasAgentToolError)?.message ?? "Unknown frame.")
+        }
+        // The card names the agents that the call starts.
+        do {
+            if try await CanvasAgentActions.prepareResume(&call, caller: caller) { decision = .run }
+        } catch {
+            return failure(
+                "invalid_arguments", (error as? CanvasAgentToolError)?.message ?? "Unknown node.")
         }
         // Full access needs the user's Settings switch and always shows the
         // Confirm card.
