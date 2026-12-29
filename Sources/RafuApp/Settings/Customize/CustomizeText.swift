@@ -47,6 +47,7 @@ nonisolated extension CustomizeRow {
             case .sidebarMark: "Sidebar mark"
             case .sidebarChatAgents: "Agents in a chat"
             case .chatRunningWork: "Running work in a chat"
+            case .chatReplyViews: "Views in replies"
             case .boardCards: "Cards"
             case .boardFocus: "Focus"
             case .boardUnfocusedTerminals: "Unfocused terminals"
@@ -98,6 +99,8 @@ nonisolated extension CustomizeRow {
                 "The agent icons in a rail of their own, or in the top row of the chat."
             case .chatRunningWork:
                 "What an agent runs in the background, above the message field. Rows: a row for each one. Line: one thin line; press it to see the list. Off: only in the conversation."
+            case .chatReplyViews:
+                "An agent can show facts, steps, files or a chart in its reply. Agent decides: the agent chooses the look, or Rafu uses Tint. Tint: the colour of the agent. Card: a thin line. Flat: a part of the text. Off: the text as the agent wrote it."
             case .boardCards:
                 "State edge: a thin line and a light header tint in the colour of the agent state. Quiet: no state colour on the card."
             case .boardFocus:

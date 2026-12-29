@@ -10,7 +10,14 @@ struct ChatRowView: View {
     let model: ChatScreenModel
     let panel: ChatPanelSelection
     let board: CanvasBoardState
+    let session: WorkspaceSession
+    /// What a view in a reply can do.
+    let actions: ChatReplyActions
+    let turn: ChatReplyTurn
+    var isNew = false
     @Environment(\.rafuDensity) private var density
+    @Environment(\.rafuSidebar) private var options
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         switch row.content {
@@ -27,8 +34,14 @@ struct ChatRowView: View {
             ) { model.takeBack(row, of: agent.id) }
             .padding(.top, density.chatGap(RafuMetrics.space5))
         case .reply(let text, let isMarkdown):
-            ChatReplyRow(text: text, isMarkdown: isMarkdown, name: agent.name)
-                .padding(.top, density.chatGap(RafuMetrics.space4))
+            Group {
+                if row.parts.isEmpty || options.replyViews == .off {
+                    ChatReplyRow(text: text, isMarkdown: isMarkdown, name: agent.name)
+                } else {
+                    views
+                }
+            }
+            .padding(.top, density.chatGap(RafuMetrics.space4))
         case .thinking(let text):
             ChatThinkingRow(text: text, isOpen: isOpen, toggle: toggle)
                 .padding(
@@ -68,6 +81,19 @@ struct ChatRowView: View {
             ChatNoticeRow(text: text)
                 .padding(.top, density.chatGap(RafuMetrics.space4))
         }
+    }
+
+    private var views: some View {
+        ChatReplyPartsView(
+            parts: row.parts, views: options.replyViews, agentName: agent.name, program: agent.cli,
+            choice: turn.choice(in: row.id),
+            isWriting: agent.status?.isInTurn == true && turn.unfinished.contains(row.id),
+            isNew: isNew,
+            openLink: { url in actions.openLink({ openURL(url) }, on: board) },
+            openFile: { actions.openFile($0, in: session) },
+            // The lane for choice drafts gives the closure here, for example
+            // `{ model.putAnswer($0, for: row.id) }`. Until then no answer is a button.
+            choose: nil)
     }
 
     private var isOpen: Bool { model.openRows.contains(row.id) }
@@ -374,19 +400,20 @@ struct ChatReplyRow: View {
     /// On the board a click never takes the keyboard, so no text can be selected.
     /// The size there is the larger one of the interface size and the reading size.
     var isOnBoard = false
+    /// The parts of a reply on the board that has a `rafu` block.
+    var parts: [ChatReplyPart] = []
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTypeScale) private var scale
     @Environment(\.rafuTextSizes) private var sizes
 
     var body: some View {
-        let reading = sizes.reading.size(13, body: 13)
         Group {
-            if isMarkdown, isOnBoard {
-                markdown
-                    .rafuMarkdownStyling(baseSize: max(13 * scale, reading), hasBlockStyles: true)
+            if !parts.isEmpty {
+                ChatBoardReplyParts(parts: parts)
             } else if isMarkdown {
-                markdown.rafuMarkdownStyling(followsReadingSize: true)
+                ChatReplyText(text: text, isOnBoard: isOnBoard)
             } else {
+                let reading = sizes.reading.size(13, body: 13)
                 let font = RafuFont.rafuReading(13, body: 13)
                 Text(text)
                     .font((isOnBoard && 13 * scale > reading ? .rafu(13) : font).monospaced())
@@ -397,6 +424,25 @@ struct ChatReplyRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Reply of \(name)")
+    }
+}
+
+/// The Markdown of a reply, or of the text between two views.
+struct ChatReplyText: View {
+    let text: String
+    var isOnBoard = false
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var scale
+    @Environment(\.rafuTextSizes) private var sizes
+
+    var body: some View {
+        if isOnBoard {
+            let reading = sizes.reading.size(13, body: 13)
+            markdown.rafuMarkdownStyling(
+                baseSize: max(13 * scale, reading), hasBlockStyles: true)
+        } else {
+            markdown.rafuMarkdownStyling(followsReadingSize: true)
+        }
     }
 
     /// The link style is the inner one, so that the basic theme of

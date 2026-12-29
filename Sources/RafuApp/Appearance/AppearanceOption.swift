@@ -1,5 +1,6 @@
 import CoreFoundation
 import Foundation
+import RafuCore
 
 /// One option of the Customize page. The raw value is its defaults key
 /// without the prefix.
@@ -11,6 +12,7 @@ nonisolated enum AppearanceOption: String, CaseIterable, Sendable {
     case sidebarMark = "sidebar.mark"
     case sidebarChatAgents = "sidebar.chatAgents"
     case chatRunningWork = "chat.runningWork"
+    case chatReplyViews = "chat.replyViews"
     case boardCards = "board.cards"
     case boardFocus = "board.focus"
     case boardUnfocusedTerminals = "board.unfocusedTerminals"
@@ -37,7 +39,7 @@ nonisolated enum AppearanceOption: String, CaseIterable, Sendable {
             .effortControl, .funMode, .effortFunControl:
             true
         case .interfaceTextSize, .codeFontSize, .terminalFontSize, .readingTextSize, .density,
-            .sidebarPinned, .sidebarChatAgents, .chatRunningWork, .boardReplies,
+            .sidebarPinned, .sidebarChatAgents, .chatRunningWork, .chatReplyViews, .boardReplies,
             .notesLiveMarkdown, .notesFormatBar, .notesCovers:
             false
         }
@@ -158,6 +160,32 @@ nonisolated enum AppearanceRunningWork: String, AppearanceChoice {
     }
 }
 
+/// The look of the views in the replies of a chat (`rafu` blocks).
+nonisolated enum AppearanceReplyViews: String, AppearanceChoice {
+    case agent, tint, card, flat, off
+
+    var title: String {
+        switch self {
+        case .agent: "Agent decides"
+        case .tint: "Tint"
+        case .card: "Card"
+        case .flat: "Flat"
+        case .off: "Off"
+        }
+    }
+
+    /// - Parameter wanted: the word of the agent. A look that the user chose
+    ///   wins over it.
+    func look(for wanted: ChatViewLook?) -> ChatViewLook {
+        switch self {
+        case .agent, .off: wanted ?? .tint
+        case .tint: .tint
+        case .card: .card
+        case .flat: .flat
+        }
+    }
+}
+
 nonisolated enum AppearanceBoardCards: String, AppearanceChoice {
     case quiet, stateEdge
 
@@ -271,6 +299,7 @@ nonisolated struct AppearanceValues: Equatable, Sendable {
     var sidebarMark = AppearanceSidebarMark.solid
     var sidebarChatAgents = AppearanceChatAgents.ownRail
     var chatRunningWork = AppearanceRunningWork.rows
+    var chatReplyViews = AppearanceReplyViews.agent
     var boardCards = AppearanceBoardCards.quiet
     var boardFocus = AppearanceBoardFocus.plain
     var boardUnfocusedTerminals = AppearanceUnfocusedTerminals.flat
@@ -397,6 +426,7 @@ nonisolated extension AppearanceOption {
         case .sidebarMark: .choice(\.sidebarMark)
         case .sidebarChatAgents: .choice(\.sidebarChatAgents)
         case .chatRunningWork: .choice(\.chatRunningWork)
+        case .chatReplyViews: .choice(\.chatReplyViews)
         case .boardCards: .choice(\.boardCards)
         case .boardFocus: .choice(\.boardFocus)
         case .boardUnfocusedTerminals: .choice(\.boardUnfocusedTerminals)

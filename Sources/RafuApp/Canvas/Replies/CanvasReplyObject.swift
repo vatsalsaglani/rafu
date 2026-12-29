@@ -149,7 +149,7 @@ struct CanvasReplyObject: View {
                         }
                         ChatReplyRow(
                             text: item.text, isMarkdown: item.isMarkdown, name: name,
-                            isOnBoard: true)
+                            isOnBoard: true, parts: item.parts)
                         if item.peerCount > 0 {
                             CanvasReplyPeers(item: item, agents: store.agents, tint: tint)
                         }

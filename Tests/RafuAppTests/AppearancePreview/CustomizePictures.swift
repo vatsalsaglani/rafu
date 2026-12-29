@@ -95,6 +95,21 @@ struct CustomizePictures {
                 name: "agents-top", row: .option(.sidebarChatAgents),
                 changes: [(.sidebarChatAgents, .text("topRow"))]),
             Shot(
+                name: "views-agent", row: .option(.chatReplyViews),
+                changes: [(.chatReplyViews, .text("agent"))]),
+            Shot(
+                name: "views-tint", row: .option(.chatReplyViews),
+                changes: [(.chatReplyViews, .text("tint"))]),
+            Shot(
+                name: "views-card", row: .option(.chatReplyViews),
+                changes: [(.chatReplyViews, .text("card"))]),
+            Shot(
+                name: "views-flat", row: .option(.chatReplyViews),
+                changes: [(.chatReplyViews, .text("flat"))]),
+            Shot(
+                name: "views-off", row: .option(.chatReplyViews),
+                changes: [(.chatReplyViews, .text("off"))]),
+            Shot(
                 name: "cards-quiet", row: .option(.boardCards),
                 changes: [(.boardCards, .text("quiet"))]),
             Shot(

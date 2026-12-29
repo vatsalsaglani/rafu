@@ -45,7 +45,8 @@ nonisolated extension CustomizeRow {
             switch option {
             case .interfaceTextSize, .codeFontSize, .density, .sidebarMark: (.editor, .actualSize)
             case .sidebarStyle, .sidebarPinned: (.editor, .wholeWindow)
-            case .readingTextSize, .sidebarChatAgents, .chatRunningWork: (.chat, .actualSize)
+            case .readingTextSize, .sidebarChatAgents, .chatRunningWork, .chatReplyViews:
+                (.chat, .actualSize)
             case .boardFocus, .boardMessageField, .motion: (.ensemble, .wholeWindow)
             case .boardCards, .boardUnfocusedTerminals, .boardMascot, .boardReplies,
                 .boardEmptyState, .effortControl, .funMode, .effortFunControl, .terminalFontSize:
@@ -67,7 +68,7 @@ nonisolated extension CustomizeRow {
             case .interfaceTextSize, .density, .sidebarStyle, .sidebarPinned: .sidebar
             case .sidebarMark: .rail
             case .codeFontSize: .editor
-            case .readingTextSize: .chatRows
+            case .readingTextSize, .chatReplyViews: .chatRows
             case .sidebarChatAgents: .chatAgents
             case .chatRunningWork: .composer
             case .boardCards, .boardFocus, .motion, .terminalFontSize: .terminalCard
@@ -98,6 +99,8 @@ nonisolated extension CustomizeRow {
     var showsEmptyBoard: Bool { previewPart == .emptyBoard }
     /// The sample replies cover cards, so they show only for their own option.
     var showsReplies: Bool { previewPart == .replies }
+    /// The list of running work leaves no place for a complete view in a reply.
+    var hidesRunningWork: Bool { self == .option(.chatReplyViews) }
     /// Live Markdown is a look of Edit mode.
     var showsNoteEditing: Bool { self == .option(.notesLiveMarkdown) }
 }

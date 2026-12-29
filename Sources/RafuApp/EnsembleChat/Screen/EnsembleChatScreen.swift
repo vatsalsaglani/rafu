@@ -10,10 +10,13 @@ struct EnsembleChatScreen: View {
     var services: EnsembleChatServices = .shared
     /// The host's model, so that the draft stays when this view goes.
     var keptModel: ChatScreenModel? = nil
+    /// The replies that the live preview read before it draws.
+    var keptReplies: ChatReadReplyCache? = nil
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuSidebar) private var sidebar
     @State private var ownModel = ChatScreenModel()
+    @State private var ownReplies = ChatReadReplyCache()
 
     /// What decides which conversations the screen needs.
     private struct Sources: Equatable {
@@ -42,7 +45,8 @@ struct EnsembleChatScreen: View {
                 VStack(spacing: 0) {
                     ChatConversationView(
                         agent: agent, agents: agents, conversation: model.conversations[agent.id],
-                        model: model, panel: panel, board: board, session: session
+                        model: model, panel: panel, board: board, session: session,
+                        replyCache: keptReplies ?? ownReplies
                     )
                     .task(id: services.conversations != nil) {
                         services.conversations?.loadHistory(board: board.id, card: agent.id)

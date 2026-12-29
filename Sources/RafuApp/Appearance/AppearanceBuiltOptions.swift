@@ -22,6 +22,7 @@ nonisolated enum AppearanceBuiltOptions {
         .sidebarMark,
         .sidebarChatAgents,
         .chatRunningWork,
+        .chatReplyViews,
         .notesLiveMarkdown,
         .notesFormatBar,
         .notesCovers,
