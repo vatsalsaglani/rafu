@@ -42,6 +42,10 @@ public final class ChatFileSource: ChatSource {
     /// an update.
     public var readOffset: Int64 { position.value }
 
+    /// How many lines at the start of a large file the last read left out. Right
+    /// when the consumer has just received an update.
+    public var skippedLines: UInt64 { position.skippedLines }
+
     public func updates() -> AsyncStream<ChatSourceUpdate> {
         let feed = ChatFileFeed(
             session: session, startOffset: startOffset, limits: limits, position: position,
@@ -51,6 +55,10 @@ public final class ChatFileSource: ChatSource {
 }
 
 public struct ChatFileSourceFactory: ChatSourceMaking {
+    /// How much of the end of a large file the first read gives. A session file
+    /// can have 500 MB, and the chat keeps only the newest 4 MB of text.
+    static let firstReadBytes: Int64 = 32 << 20
+
     private let follows: Bool
 
     /// - Parameter follows: False makes sources whose stream ends at the end of
@@ -59,18 +67,24 @@ public struct ChatFileSourceFactory: ChatSourceMaking {
 
     public func source(for session: ChatSessionRef, startOffset: Int64) -> any ChatSource {
         ChatFileSource(
-            session: session, startOffset: startOffset, limits: .init(follows: follows))
+            session: session, startOffset: startOffset,
+            limits: .init(firstReadBytes: Self.firstReadBytes, follows: follows))
     }
 }
 
 final class ChatReadPosition: Sendable {
-    private let offset: Mutex<Int64>
+    private let state: Mutex<(offset: Int64, skippedLines: UInt64)>
 
-    init(_ value: Int64) { offset = Mutex(value) }
+    init(_ value: Int64) { state = Mutex((value, 0)) }
 
     var value: Int64 {
-        get { offset.withLock { $0 } }
-        set { offset.withLock { $0 = newValue } }
+        get { state.withLock { $0.offset } }
+        set { state.withLock { $0.offset = newValue } }
+    }
+
+    var skippedLines: UInt64 {
+        get { state.withLock { $0.skippedLines } }
+        set { state.withLock { $0.skippedLines = newValue } }
     }
 }
 
@@ -117,12 +131,14 @@ private actor ChatFileFeed {
                 unknownLines = 0
                 knowsFormat = false
                 position.value = 0
+                position.skippedLines = 0
                 return .reset
             case .failed:
                 return .problem(.fileUnreadable)
             case .lines(let lines, let endOffset):
                 let events = lines.flatMap(events(of:))
                 position.value = endOffset
+                position.skippedLines = await tail.skippedLines
                 if !events.isEmpty { return .appended(events) }
                 if !knowsFormat, unknownLines >= Self.unknownLineLimit {
                     // Say it one time.

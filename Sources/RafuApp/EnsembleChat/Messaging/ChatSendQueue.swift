@@ -25,6 +25,9 @@ final class ChatSendQueue {
             ChatTerminalReadiness.shared.state(of: $0)
         }
         var owesReturn: @MainActor (WorkspaceTerminalController) -> Bool = { $0.isReturnPending }
+        var isChangingSettings: @MainActor (CanvasCardID) -> Bool = {
+            ChatAgentSettingsStore.shared.isChanging($0)
+        }
         var type: @MainActor (WorkspaceTerminalController, String) -> Bool = { $0.sendReply($1) }
         var update:
             @MainActor (CanvasID, CanvasCardID, ChatPendingMessage.ID, ChatPendingMessage.State)
@@ -47,6 +50,8 @@ final class ChatSendQueue {
     private struct Look {
         let controller: WorkspaceTerminalController?
         let readiness: ChatTerminalReadiness.State
+        /// Another line of Rafu waits for this terminal, or its result does.
+        let hasOtherLine: Bool
         let isStarting: Bool
         let giveUpReason: String?
         let isResumeFailure: Bool
@@ -112,6 +117,8 @@ final class ChatSendQueue {
             looks[card] = Look(
                 controller: controller,
                 readiness: controller.map(parts.readiness) ?? .stopped,
+                hasOtherLine: board.pendingTerminalLineCount(for: card) > 0
+                    || parts.isChangingSettings(card),
                 isStarting: parts.records.isStarting(card),
                 giveUpReason: parts.records[card]?.giveUpReason,
                 isResumeFailure: parts.records[card]?.isResumeFailure == true)
@@ -147,7 +154,9 @@ final class ChatSendQueue {
         }
 
         entry.shellSince = look.readiness == .noAgent ? entry.shellSince ?? now : nil
-        entry.readySince = look.readiness == .ready ? entry.readySince ?? now : nil
+        // The settle time starts again after the other line.
+        entry.readySince =
+            look.readiness == .ready && !look.hasOtherLine ? entry.readySince ?? now : nil
         var hold: ChatPendingMessage.HoldReason
         var failure: String?
         switch look.readiness {

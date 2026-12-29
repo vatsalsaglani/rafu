@@ -106,6 +106,44 @@ struct ChatFileSourceTests {
         #expect(Self.replies(await updates.next()) == ["3:b"])
     }
 
+    @Test("A large file gives only its end, with the true line numbers", arguments: [16, 1 << 20])
+    func endWindow(readBytes: Int) async throws {
+        let fixture = try Fixture()
+        let end = Self.line("d") + Self.line("e")
+        // The window begins inside line 2, so that line is left out too.
+        let window = Int64(end.utf8.count + 5)
+        let text = Self.line("a") + "\n" + Self.line("c") + end
+        try fixture.write(text)
+        let source = fixture.source(limits: .init(readBytes: readBytes, firstReadBytes: window))
+        var updates = source.updates().makeAsyncIterator()
+        var replies: [String] = []
+        while replies.count < 2 { replies += try #require(Self.replies(await updates.next())) }
+        #expect(replies == ["3:d", "4:e"])
+        #expect(source.skippedLines == 3)
+        #expect(source.readOffset == Int64(text.utf8.count))
+        // A new line comes, and a file that is replaced has its own window.
+        try fixture.append(Self.line("f"))
+        #expect(Self.replies(await updates.next()) == ["5:f"])
+        try Data((Self.line("x") + end).utf8).write(to: fixture.file, options: .atomic)
+        #expect(await updates.next() == .reset)
+        #expect(source.skippedLines == 0)
+        replies = []
+        while replies.count < 2 { replies += try #require(Self.replies(await updates.next())) }
+        #expect(replies == ["1:d", "2:e"])
+        #expect(source.skippedLines == 1)
+    }
+
+    @Test("A file that is not larger than the window gives all its lines")
+    func smallerThanWindow() async throws {
+        let fixture = try Fixture()
+        let text = Self.line("a") + Self.line("b")
+        try fixture.write(text)
+        let source = fixture.source(limits: .init(firstReadBytes: Int64(text.utf8.count)))
+        var updates = source.updates().makeAsyncIterator()
+        #expect(Self.replies(await updates.next()) == ["0:a", "1:b"])
+        #expect(source.skippedLines == 0)
+    }
+
     @Test("Unknown lines are skipped and keep their number")
     func unknownLines() async throws {
         let fixture = try Fixture()

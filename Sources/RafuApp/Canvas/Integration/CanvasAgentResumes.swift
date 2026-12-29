@@ -46,6 +46,13 @@ final class CanvasAgentResumes {
         /// The size of the file of a session. Grok Build writes an empty file at
         /// its start, before the first message.
         var size: @MainActor (URL) async -> Int64? = { await CanvasAgentResumes.size(of: $0) }
+        /// The background conversation that a Claude Code session showed at its
+        /// end, by the file and the id of that session.
+        var shownSessionID: @MainActor (URL, String) async -> String? = {
+            let state = await ClaudeShownSession.state(startFile: $0, startSessionID: $1)
+            guard case .background(let session) = state else { return nil }
+            return session.sessionID
+        }
         /// The folder that the program itself recorded for a session.
         var recordedFolder: @MainActor (ChatIndexSession, AgentHistoryLocations) async -> String? =
             {
@@ -215,13 +222,28 @@ final class CanvasAgentResumes {
     }
 
     /// A saved pointer to a conversation with no message (Rafu before this check
-    /// saved one) gives its place to the last conversation that has messages.
+    /// saved one) gives its place to the last conversation that has messages. A
+    /// pointer to a session that only showed a background conversation gives its
+    /// place to that conversation.
     private func repair(_ key: Key) async {
         guard let store, let pointer = pointers[key],
             let file = await parts.file(
-                key.program, pointer.sessionID, locations(key.program, account: pointer.account)),
-            await parts.size(file) == 0, pointers[key] == pointer
+                key.program, pointer.sessionID, locations(key.program, account: pointer.account))
         else { return }
+        if key.program == .claudeCode,
+            let shown = await parts.shownSessionID(file, pointer.sessionID)
+        {
+            guard pointers[key] == pointer else { return }
+            let new = ChatResumePointer(
+                boardID: pointer.boardID, cardID: pointer.cardID, program: pointer.program,
+                sessionID: shown, folder: pointer.folder, account: pointer.account,
+                savedAt: pointer.savedAt)
+            pointers[key] = new
+            activity[key] = nil
+            try? await store.save(new)
+            return
+        }
+        guard await parts.size(file) == 0, pointers[key] == pointer else { return }
         let older = await derive(key, without: pointer.sessionID)
         guard pointers[key] == pointer else { return }
         pointers[key] = older

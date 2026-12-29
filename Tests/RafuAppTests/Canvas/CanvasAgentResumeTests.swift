@@ -459,6 +459,46 @@ struct CanvasAgentResumeTests {
         #expect(resumes.lastProgram(board: place.board, card: card) == nil)
     }
 
+    @Test("The recorder and the check of a saved row take the background conversation")
+    func backgroundConversation() async throws {
+        let start = "11111111-1111-4111-8111-111111111111"
+        let shown = "a1b2c3d4-2222-4222-8222-222222222222"
+        let root = try #require(fixture.session.rootURL)
+        let project = root.appending(path: "projects/-made-up")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let opening =
+            #"{"type":"system","subtype":"local_command","isSidechain":false,"sessionId":"\#(start)","commandRun":{"command":"resume","args":""},"content":"<local-command-stdout>Opening \"Made up\", running in the background (a1b2c3d4)</local-command-stdout>"}"#
+        for (id, line) in [(start, opening), (shown, #"{"type":"mode"}"#)] {
+            try Data((line + "\n").utf8).write(to: project.appending(path: "\(id).jsonl"))
+        }
+        var parts = CanvasAgentResumes.Parts()
+        parts.terminals = { [] }
+        parts.folder = { _ in root.path }
+        parts.locations = AgentHistoryLocations(
+            claudeProjectsDirectory: root.appending(path: "projects"), codexHomeDirectory: root)
+        let place = fixture.place
+        let card = fixture.lead.id
+
+        // A row that an older Rafu saved names the start session.
+        await store.save(pointer(card, .claudeCode, id: start))
+        let old = CanvasAgentResumes(store: store, parts: parts)
+        await old.prepare(board: place.board, card: card, program: .claudeCode)
+        #expect(
+            old.pointer(board: place.board, card: card, program: .claudeCode)?.sessionID == shown)
+        #expect(await store.rows.map(\.sessionID) == [shown])
+
+        // A live terminal records what it shows, and its own session after that.
+        let live = CanvasAgentResumes(store: store, parts: parts)
+        var signal = ChatTerminalSignal(controllerID: UUID())
+        signal.shellProcessID = 42
+        signal.program = .claudeCode
+        for (background, saved) in [(nil, start), (shown, shown), (nil, start)] {
+            signal.setClaudeSession(own: start, shown: background, stateOf: start)
+            await live.record(signal, at: place, account: "default")
+            #expect(await store.rows.map(\.sessionID) == [saved])
+        }
+    }
+
     @Test("A stopped terminal where the user typed the program is an agent again")
     func handTypedAgent() async throws {
         let card = try #require(fixture.session.addCanvasStoppedTerminal(fixture.board.id))

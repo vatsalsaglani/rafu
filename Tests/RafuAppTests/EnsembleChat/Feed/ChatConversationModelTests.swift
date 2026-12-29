@@ -269,6 +269,46 @@ struct ChatConversationModelTests {
         #expect(model.pending.last?.state == .unconfirmed)
     }
 
+    @Test("An idle agent gets 30 seconds, and never a time in which it worked")
+    func pendingWhileIdle() {
+        let model = model()
+        defer { model.stop() }
+        model.apply(.sessionChanged(Self.session("a"), .started))
+        model.addPending(ChatPendingMessage(text: "queued", sentAt: clock.time))
+        // It works for 40 seconds, so the message can be in its queue.
+        clock.time += 40
+        model.setIdle(true)
+        model.confirmPending()
+        #expect(model.pending.map(\.state) == [.waiting])
+        clock.time += 29
+        model.confirmPending()
+        #expect(model.pending.map(\.state) == [.waiting])
+        model.setIdle(false)
+        clock.time += 5
+        model.confirmPending()
+        #expect(model.pending.map(\.state) == [.waiting])
+        model.setIdle(true)
+        model.addPending(ChatPendingMessage(text: "lost", sentAt: clock.time))
+        clock.time += 30
+        model.confirmPending()
+        #expect(model.pending.map(\.state) == [.unconfirmed, .unconfirmed])
+    }
+
+    @Test("Lines that the source left out count as dropped until the file is read again")
+    func skippedLines() {
+        let model = model()
+        model.apply(.sessionChanged(Self.session("a"), .started))
+        model.noteSkippedLines(7)
+        model.apply(.appended([Self.reply("1", 7)]))
+        #expect(model.droppedCount == 7)
+        // A later read that leaves nothing out does not change it.
+        model.noteSkippedLines(0)
+        model.apply(.appended([Self.reply("2", 8)]))
+        #expect(model.droppedCount == 7)
+        model.apply(.reset)
+        #expect(model.droppedCount == 0)
+    }
+
     @Test("The list of sent messages has a limit, and a waiting message goes last")
     func pendingLimit() {
         let model = model()

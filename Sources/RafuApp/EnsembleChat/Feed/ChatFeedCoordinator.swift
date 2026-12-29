@@ -4,6 +4,12 @@ import RafuCore
 /// A source that knows how far it read its file.
 nonisolated protocol ChatSourcePosition {
     var readOffset: Int64 { get }
+    /// How many lines at the start of a large file it left out.
+    var skippedLines: UInt64 { get }
+}
+
+nonisolated extension ChatSourcePosition {
+    var skippedLines: UInt64 { 0 }
 }
 
 extension ChatFileSource: ChatSourcePosition {}
@@ -58,6 +64,8 @@ final class ChatFeedCoordinator {
     private var signal: ChatTerminalSignal?
     private var agentProcessID: Int32?
     private var isStopped = false
+    /// `session` is a background conversation that the terminal shows.
+    private var isShownInPlace = false
 
     private var search: Task<Void, Never>?
     private var searchesAgain = false
@@ -109,6 +117,9 @@ final class ChatFeedCoordinator {
         guard !isStopped, signal != self.signal else { return }
         self.signal = signal
         model.setLive(signal?.shellProcessID != nil && signal?.program != nil)
+        // Claude Code writes a line at once when it is idle. When it works, or
+        // when no hook tells its state, the line can be in its queue.
+        model.setIdle(signal?.program == .claudeCode && signal?.hookState == .finished)
         attempt = 0
         retry?.cancel()
         guard signal?.shellProcessID != nil, signal?.program != nil else {
@@ -259,8 +270,12 @@ final class ChatFeedCoordinator {
         isHistory = false
 
         let previous = session
+        let wasShownInPlace = isShownInPlace
+        isShownInPlace = signal?.shownSessionID == new.sessionID
         let change: ChatSessionChange =
-            if previous?.sessionID != new.sessionID, rows[new.sessionID] != nil {
+            if previous?.sessionID != new.sessionID,
+                rows[new.sessionID] != nil || isShownInPlace || wasShownInPlace
+            {
                 .resumed
             } else if previous?.program == new.program, processID != nil,
                 processID == agentProcessID
@@ -333,7 +348,9 @@ final class ChatFeedCoordinator {
     private func receive(
         _ update: ChatSourceUpdate, from source: any ChatSource, of session: ChatSessionRef
     ) {
-        let offset = (source as? any ChatSourcePosition)?.readOffset
+        let position = source as? any ChatSourcePosition
+        let offset = position?.readOffset
+        model.noteSkippedLines(position?.skippedLines ?? 0)
         model.apply(update, isOld: offset.map { $0 <= oldBytes } ?? false)
         if let offset {
             offsets[session.sessionID] = offset
@@ -377,8 +394,10 @@ final class ChatFeedCoordinator {
             model.capabilities = source.capabilities
             for await update in source.updates() {
                 guard !isStopped, !Task.isCancelled else { return }
+                let position = source as? any ChatSourcePosition
+                model.noteSkippedLines(position?.skippedLines ?? 0)
                 model.apply(update, isOld: true)
-                guard let offset = (source as? any ChatSourcePosition)?.readOffset else { continue }
+                guard let offset = position?.readOffset else { continue }
                 offsets[row.sessionID] = offset
                 rows[row.sessionID]?.readOffset = offset
             }

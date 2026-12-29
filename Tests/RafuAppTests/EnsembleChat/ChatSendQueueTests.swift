@@ -12,6 +12,7 @@ struct ChatSendQueueTests {
         var time = Date(timeIntervalSince1970: 1_000)
         var readiness = ChatTerminalReadiness.State.starting
         var owesReturn = false
+        var isChangingSettings = false
         var typed: [String] = []
         var states: [UUID: [ChatPendingMessage.State]] = [:]
     }
@@ -26,6 +27,7 @@ struct ChatSendQueueTests {
         var parts = ChatSendQueue.Parts()
         parts.readiness = { [world] _ in world.readiness }
         parts.owesReturn = { [world] _ in world.owesReturn }
+        parts.isChangingSettings = { [world] _ in world.isChangingSettings }
         parts.type = { [world] _, line in
             world.typed.append(line)
             return true
@@ -70,6 +72,26 @@ struct ChatSendQueueTests {
         #expect(world.typed == ["one", "two"])
         #expect(ids.map { world.states[$0] } == [[.waiting], [.waiting]])
         #expect(queue.count(for: card) == 0)
+    }
+
+    @Test("A line that Rafu types for another reason goes first, and the settle time follows it")
+    func otherLines() {
+        world.readiness = .ready
+        _ = add("go")
+        world.isChangingSettings = true
+        look()
+        look(after: 5)
+        #expect(world.typed.isEmpty)
+        world.isChangingSettings = false
+        _ = fixture.board.queueTerminalLine("/effort high", for: card, now: Date())
+        look(after: 5)
+        #expect(world.typed.isEmpty)
+        fixture.board.pendingTerminalLines[card] = nil
+        look()
+        #expect(world.typed.isEmpty)
+        look(after: 1)
+        look(after: 5)
+        #expect(world.typed == ["go"])
     }
 
     @Test("Nothing is typed at a question, and the settle time starts again after it")

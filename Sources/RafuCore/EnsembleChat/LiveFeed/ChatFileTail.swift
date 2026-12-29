@@ -21,6 +21,10 @@ actor ChatFileTail {
         /// How much text before the start offset the reader sees again, so that
         /// it knows the calls that were open there.
         var contextBytes = 1 << 20
+        /// A read from the start of a larger file gives only the lines that begin
+        /// in the last part of this size. The lines before it are counted, so that
+        /// each line keeps its number. Nil: all lines.
+        var firstReadBytes: Int64?
         /// False: read what the file has now, and end. It installs no watch, and
         /// a file that is not there gives nothing.
         var follows = true
@@ -70,6 +74,11 @@ actor ChatFileTail {
     private var lineNumber: UInt64 = 0
     private var partial = Data()
     private var isSkippingLine = false
+    /// Lines that begin before this byte are counted only.
+    private var skipBefore: Int64 = 0
+    /// How many lines at the start of the file were not given, because the file is
+    /// larger than `Limits.firstReadBytes`.
+    private(set) var skippedLines: UInt64 = 0
 
     init(fileURL: URL, startOffset: Int64, limits: Limits = Limits()) {
         path = fileURL.path(percentEncoded: false)
@@ -172,10 +181,13 @@ actor ChatFileTail {
         guard let chunk = file.read(count: count, at: offset) else { return fail() }
         // The file became shorter after the size check. Look again.
         guard !chunk.isEmpty else { return .again }
+        if offset == 0, startOffset == 0, let window = limits.firstReadBytes {
+            skipBefore = max(size - window, 0)
+        }
 
         var lines: [Line] = []
         var position = chunk.startIndex
-        while let newline = chunk[position...].firstIndex(of: AgentHistoryFileReader.newline) {
+        for newline in Self.newlines(in: chunk) {
             let end = offset + Int64(newline - chunk.startIndex) + 1
             let isBeforeStart = end <= startOffset
             if !isBeforeStart, lineStart < startOffset {
@@ -191,6 +203,7 @@ actor ChatFileTail {
             partial = Data()
             isSkippingLine = false
             lineNumber += 1
+            if lineStart < skipBefore { skippedLines = lineNumber }
             lineStart = end
             position = chunk.index(after: newline)
         }
@@ -200,8 +213,27 @@ actor ChatFileTail {
         return .output(.lines(lines, endOffset: max(lineStart, startOffset)))
     }
 
+    /// The indexes of the line ends. Most of a large file is only counted, so
+    /// this must be fast.
+    private static func newlines(in chunk: Data) -> [Data.Index] {
+        chunk.withUnsafeBytes { bytes in
+            var found: [Data.Index] = []
+            guard let base = bytes.baseAddress else { return found }
+            var offset = 0
+            while offset < bytes.count,
+                let next = memchr(
+                    base + offset, Int32(AgentHistoryFileReader.newline), bytes.count - offset)
+            {
+                let index = UnsafeRawPointer(next) - base
+                found.append(chunk.startIndex + index)
+                offset = index + 1
+            }
+            return found
+        }
+    }
+
     private func appendPartial(_ bytes: Data) {
-        guard !isSkippingLine else { return }
+        guard !isSkippingLine, lineStart >= skipBefore else { return }
         if partial.count + bytes.count > limits.lineBytes {
             partial = Data()
             isSkippingLine = true
@@ -217,6 +249,9 @@ actor ChatFileTail {
         lineNumber = 0
         partial = Data()
         isSkippingLine = false
+        // The next read sets it again, from the size of the file at that time.
+        skipBefore = 0
+        skippedLines = 0
     }
 
     private func fail() -> Step {

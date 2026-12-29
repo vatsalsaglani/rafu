@@ -119,8 +119,17 @@ extension ChatDelivery {
         case .held: "The message is not in the terminal yet. Rafu types it later."
         case .waiting: "The message is in the terminal. The agent did not record it yet."
         case .notConfirmed:
-            "The agent did not record this message in time. Look at the terminal."
+            "The agent did not record this message. Look at the terminal before you send it again."
         case .notSent: "Rafu did not type this message."
+        }
+    }
+
+    /// The user can take the message back and send it again. Rafu never sends one
+    /// again by itself.
+    var offersPutBack: Bool {
+        switch self {
+        case .notConfirmed, .notSent: true
+        case .held, .waiting: false
         }
     }
 }
@@ -191,7 +200,7 @@ private struct ChatUserRow: View {
                     }
                     .help(delivery.help)
                     .accessibilityElement(children: .combine)
-                    if let putBack, case .notSent = delivery, author == .user {
+                    if let putBack, delivery.offersPutBack, author == .user {
                         Button(
                             "Put back in the message field", systemImage: "arrow.uturn.backward",
                             action: putBack

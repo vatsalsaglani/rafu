@@ -5,6 +5,19 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.40-beta] - 2026-12-29
+
+### Changed
+
+- The Dynamic Island / Live Activity feature needs macOS 27.3 or later.
+
+### Fixed
+
+- When you type `/resume` in Claude Code and pick a conversation that already runs in the background, Ensemble Chat shows that conversation. The state on the card, the replies on the board, the notch and Up next follow it too, and Resume opens it after a restart of Rafu.
+- A very long conversation opens faster in Ensemble Chat. The chat shows the newest part of it.
+- Rafu no longer types a chat message while it types another line in the same terminal, for example a change of the model. The message waits and goes after that line.
+- When an idle Claude Code agent does not record your message, Ensemble Chat says so after 30 seconds and not after 90. A message that is not confirmed now has a button that puts it back in the message field. Rafu never sends it again by itself.
+
 ## [0.1.39-beta] - 2026-12-29
 
 ### Added

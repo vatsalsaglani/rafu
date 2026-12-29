@@ -12,9 +12,14 @@ nonisolated struct ChatTerminalSignal: Equatable, Sendable {
     var shellProcessID: Int32?
     /// Nil when no agent runs, or when the chat cannot read its sessions.
     var program: ChatProgram?
-    /// Claude Code's session from the hooks, or the thread of the Codex bridge.
+    /// The session that the terminal shows: Claude Code's from the hooks, or the
+    /// thread of the Codex bridge.
     var knownSessionID: String?
+    /// Claude Code's session that runs below the shell of this terminal.
     var hookSessionID: String?
+    /// The background conversation that Claude Code shows in its place.
+    var shownSessionID: String?
+    /// The state of the session that the terminal shows. Nil when no hook told it.
     var hookState: AgentSessionState?
     var isProducingOutput = false
     /// Claude Code's hooks are known to be absent.
@@ -67,16 +72,20 @@ extension ChatTerminalSignal {
 
         // Only a session that the process tree puts in this terminal. The store
         // can also match by folder, and that is a guess when two agents share one.
-        if let session = AgentActivityStore.shared.trackedSession(for: controller),
+        let store = AgentActivityStore.shared
+        let tracked = store.trackedSession(for: controller)
+        if let session = store.ownSession(for: controller),
             session.provider == program.hookProvider,
             session.ancestorProcessIDs.contains(shellProcessID)
         {
             hookSessionID = session.sessionID
-            hookState = session.state
+            hookState = tracked?.state
         }
         switch program {
         case .claudeCode:
-            knownSessionID = hookSessionID
+            setClaudeSession(
+                own: hookSessionID, shown: store.shownSessionID(for: controller),
+                stateOf: tracked?.sessionID)
             hooksAreMissing =
                 hookSessionID == nil
                 && AgentIntegrationStatusStore.shared.pieceState(.activity, for: .claudeCode)
@@ -87,6 +96,18 @@ extension ChatTerminalSignal {
             knownSessionID = CanvasLiveBridge.shared.codexThreadID(controllerID: controller.id)
         case .antigravity, .grokBuild: break
         }
+    }
+}
+
+extension ChatTerminalSignal {
+    /// - Parameter stateOf: The session that `hookState` belongs to. The hooks can
+    ///   have no row for the shown one, and the state of the start session says
+    ///   nothing about it.
+    nonisolated mutating func setClaudeSession(own: String?, shown: String?, stateOf: String?) {
+        hookSessionID = own
+        shownSessionID = own == nil ? nil : shown
+        knownSessionID = shownSessionID ?? own
+        if knownSessionID != stateOf { hookState = nil }
     }
 }
 

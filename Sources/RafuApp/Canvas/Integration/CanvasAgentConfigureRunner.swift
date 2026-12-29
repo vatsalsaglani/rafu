@@ -13,7 +13,8 @@ struct CanvasAgentConfigureTerminal {
     /// matched, current session (a stale `working` session counts as none).
     var hookState: () -> AgentSessionState?
     /// The conversation id to resume: the hook session id, else the Codex
-    /// bridge thread id.
+    /// bridge thread id. Nil while Claude Code shows a background conversation:
+    /// what its exit and a resume do there is not verified.
     var sessionID: (CanvasAgentConfigureAgent) -> String?
     var secondsSinceOutput: () -> TimeInterval?
     /// The agent CLI in front of the shell, from the process sample (no hooks).
@@ -58,6 +59,11 @@ extension CanvasAgentConfigureTerminal {
             },
             hookState: { tracked()?.state },
             sessionID: { agent in
+                if agent == .claude, let controller = controller(),
+                    AgentActivityStore.shared.shownSessionID(for: controller) != nil
+                {
+                    return nil
+                }
                 if let session = tracked(),
                     CanvasAgentConfigureAgent(hookProvider: session.provider) == agent
                 {

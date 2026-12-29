@@ -480,3 +480,7 @@ other way to open the card brings its tab back. The right-click menu also has Cl
 Board… (the same question as on the board). Delete closes the open tab when the tabs have the keyboard. The closed
 tabs are kept for each board as card IDs in `ensembleChat.closedTabs`. Picture:
 `docs/plans/look-and-feel/comparisons/chat-panel-close-tab.png`.
+
+## Resume into a background conversation (2026-12-29, user report)
+
+The chat now follows the conversation that the terminal shows after `/resume` in Claude Code, and reads only the last 32 MB of a large session file at first; hand checks are open ([note](../../references/claude-resume-background-conversation.md), decision record about the session that a terminal shows, [ADR 0078](../../decisions/0078-one-value-for-the-session-that-a-terminal-shows.md)).

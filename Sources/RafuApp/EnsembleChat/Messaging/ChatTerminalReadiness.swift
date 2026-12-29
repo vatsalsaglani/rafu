@@ -86,9 +86,12 @@ final class ChatTerminalReadiness {
             || session.map { Self.asks($0, lastKey: controller.lastUserKeyDate, now: store.now) }
                 == true
         // A session that only shares the folder can be the one of another agent.
+        // A background conversation is not below the shell, but the session that
+        // shows it is.
+        let ownSession = store.ownSession(for: controller)
         let hasOwnSession =
             controller.shellProcessID.map {
-                session?.ancestorProcessIDs.contains($0) == true
+                ownSession?.ancestorProcessIDs.contains($0) == true
             } ?? false
         facts.hasStartSign = isConnected || hasOwnSession || status.map(Self.hadTurn) == true
         return facts

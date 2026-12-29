@@ -49,6 +49,62 @@ struct AgentActivityStoreTests {
         store.stop()
     }
 
+    @Test("A terminal reads the background conversation that it shows, and nobody else has it")
+    func shownConversation() throws {
+        @MainActor final class Shown { var ids: [String: String] = [:] }
+        let shown = Shown()
+        let suite = TestDefaultsSuite.name("dev.rafu.tests.agent-activity")
+        defer { TestDefaultsSuite.remove(suite) }
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "rafu-activity-\(UUID().uuidString)/AgentTracking")
+        let store = AgentActivityStore(
+            paths: AgentTrackingPaths(root: root),
+            defaults: UserDefaults(suiteName: suite) ?? .standard,
+            shownSession: { shown.ids[$0] })
+        defer { store.stop() }
+        func event(_ name: String, _ session: String, below: Int32, at seconds: TimeInterval)
+            -> AgentHookEvent
+        {
+            AgentHookEvent(
+                provider: .claude, sessionID: session, hookEventName: name, cwd: "/repo/app",
+                ancestorProcessIDs: [below], time: Date(timeIntervalSince1970: seconds))
+        }
+        let terminal = AgentTerminalCandidate(
+            id: UUID(), processID: 4_200_000, cwd: "/repo/app", provider: .claude)
+        store.apply(
+            [
+                event("SessionStart", "start", below: 4_200_000, at: 1),
+                event("UserPromptSubmit", "background", below: 4_300_000, at: 2),
+            ], at: Date(timeIntervalSince1970: 3))
+        let own = try #require(AgentTerminalMatcher.session(for: terminal, in: store.sessions))
+        #expect(own.sessionID == "start")
+        #expect(store.sessionShown(inPlaceOf: own) == own)
+        #expect(store.externalSessions(terminals: [terminal]).map(\.sessionID) == ["background"])
+
+        // The hooks told nothing about this one.
+        shown.ids["start"] = "unknown"
+        #expect(store.sessionShown(inPlaceOf: own) == own)
+
+        shown.ids["start"] = "background"
+        #expect(store.sessionShown(inPlaceOf: own).sessionID == "background")
+        #expect(store.sessionShown(inPlaceOf: own).state == .working)
+        #expect(store.externalSessions(terminals: [terminal]).isEmpty)
+
+        // No event comes for the start session, but the terminal still needs it.
+        let late = AgentSessionLedger.idleRetention + 10
+        store.apply(
+            [event("Stop", "background", below: 4_300_000, at: late)],
+            at: Date(timeIntervalSince1970: late))
+        #expect(Set(store.sessions.map(\.sessionID)) == ["start", "background"])
+        store.apply(
+            [event("SessionEnd", "background", below: 4_300_000, at: late + 1)],
+            at: Date(timeIntervalSince1970: late + 1))
+        #expect(store.sessionShown(inPlaceOf: own) == own)
+        shown.ids = [:]
+        store.apply([], at: Date(timeIntervalSince1970: late + 2))
+        #expect(!store.sessions.contains { $0.sessionID == "start" })
+    }
+
     @Test("Only fresh turn-end events reach onTurnEnded, once per fold")
     func turnEndTrigger() {
         let (store, suite) = makeStore()

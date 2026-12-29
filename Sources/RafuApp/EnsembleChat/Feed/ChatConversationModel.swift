@@ -9,6 +9,8 @@ import RafuCore
 final class ChatConversationModel: ChatConversationViewing {
     /// How long a sent message waits before it reads "not confirmed".
     static let confirmationInterval: TimeInterval = 90
+    /// The same for an agent that is idle and writes a line at once.
+    static let idleConfirmationInterval: TimeInterval = 30
     /// The sent messages that stay. The recorded ones stay too, so that a file
     /// that is read again does not confirm a later message with an old line.
     static let pendingLimit = 100
@@ -52,6 +54,10 @@ final class ChatConversationModel: ChatConversationViewing {
     /// Bridge messages have no line, so they are read by time.
     @ObservationIgnored private var lastReadAt: Date
     @ObservationIgnored private var confirmation: Task<Void, Never>?
+    /// Since when the agent is idle. Nil when it works, or when Rafu cannot tell.
+    @ObservationIgnored private var idleSince: Date?
+    /// The lines at the start of a large file that its source left out.
+    @ObservationIgnored private var skippedLines: [String: UInt64] = [:]
     @ObservationIgnored private let now: @MainActor () -> Date
 
     init(
@@ -118,9 +124,25 @@ final class ChatConversationModel: ChatConversationViewing {
     /// Gives a message that waited too long the state "not confirmed".
     func confirmPending(with events: [ChatEvent] = []) {
         guard !pending.isEmpty else { return }
+        let time = now()
+        // A message from before the end of the turn can still be in the queue of
+        // the agent, so the short time starts when the agent is idle.
+        let isIdle =
+            idleSince.map {
+                time.timeIntervalSince($0) >= Self.idleConfirmationInterval
+            } ?? false
         let updated = ChatPendingReconciler.reconcile(
-            pending, with: events, now: now(), confirmationInterval: Self.confirmationInterval)
+            pending, with: events, now: time,
+            confirmationInterval: isIdle
+                ? Self.idleConfirmationInterval : Self.confirmationInterval)
         if updated != pending { pending = updated }
+    }
+
+    /// - Parameter isIdle: The agent surely waits at its prompt.
+    func setIdle(_ isIdle: Bool) {
+        guard isIdle != (idleSince != nil) else { return }
+        idleSince = isIdle ? now() : nil
+        scheduleConfirmation()
     }
 
     private func scheduleConfirmation() {
@@ -129,8 +151,12 @@ final class ChatConversationModel: ChatConversationViewing {
         guard
             let oldest = pending.lazy.filter({ $0.state == .waiting }).map(\.typingDate).min()
         else { return }
-        let wait = oldest.addingTimeInterval(Self.confirmationInterval)
-            .timeIntervalSince(now())
+        var end = oldest.addingTimeInterval(Self.confirmationInterval)
+        if let idleSince {
+            end = min(
+                end, max(oldest, idleSince).addingTimeInterval(Self.idleConfirmationInterval))
+        }
+        let wait = end.timeIntervalSince(now())
         confirmation = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(wait, 0) + 1))
             guard !Task.isCancelled, let self else { return }
@@ -211,10 +237,19 @@ final class ChatConversationModel: ChatConversationViewing {
         case .appended(let new): append(new, isOld: isOld)
         case .sessionChanged(let session, let change): begin(session, change)
         case .reset:
-            if let sessionID { log.remove(sessionID: sessionID) }
+            if let sessionID {
+                log.remove(sessionID: sessionID)
+                skippedLines[sessionID] = nil
+            }
             rebuild()
         case .problem(let problem): show(problem)
         }
+    }
+
+    /// Call it before `apply`, with what the source of this session left out.
+    func noteSkippedLines(_ count: UInt64) {
+        guard count > 0, let sessionID else { return }
+        skippedLines[sessionID] = count
     }
 
     /// What Grok Build keeps next to its transcript. Nil: Rafu cannot tell it.
@@ -294,7 +329,9 @@ final class ChatConversationModel: ChatConversationViewing {
     private func rebuild() {
         let content = log.content(with: bridgeEntries, changes: boardChanges)
         events = content.events
-        droppedCount = content.droppedCount
+        droppedCount =
+            content.droppedCount
+            + skippedLines.values.reduce(0) { $0 + Int(clamping: $1) }
         let unreadBridge = events.count { event in
             guard event.id.sessionID.hasPrefix("bridge:"), let date = event.timestamp,
                 case .peerMessage(let message) = event.kind

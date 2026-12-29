@@ -165,6 +165,7 @@ A task that discovers a reusable platform, SDK, toolchain, lifecycle, concurrenc
 | [`macos-popover-corner-radius.md`](macos-popover-corner-radius.md) | Drawing to the edge of an `NSPopover`: the corner is 20 pt on macOS 27.3, measured on macOS 27 only (2026-12-26) |
 | [`chat-attachments.md`](chat-attachments.md) | Changing images and files in Ensemble Chat: the typed line and the refused paths, the live results in the four programs, the private store and its limits, why the message field is a native text view (paste and drop of files), and thumbnails (2026-12-26) |
 | [`board-replies.md`](board-replies.md) | Changing the replies above the board message field, or reading who wrote a prompt: no partial reply text, the recorded author and its limits, Grok Build records with no times, shadow and card overlay traps, a board move that takes the keyboard focus, and the open fault of the shared Markdown style in Chat (2026-12-29) |
+| [`claude-resume-background-conversation.md`](claude-resume-background-conversation.md) | Changing which conversation a terminal shows after `/resume` in Claude Code, or the first read of a large session file: the one record, the neutral lines after it, why `continued-in` is not followed, the 6-hour expiry exception, the 32 MB first read and its measurement, open hand checks and known limits (one capture, 2026-12-29) |
 
 ## Reference-note template
 

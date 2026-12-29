@@ -111,6 +111,8 @@ final class AgentActivityStore {
     /// Whether an `agy` message waiter is registered in a terminal
     /// (`CanvasLiveBridge.hasMessageWaiter`). A test seam.
     @ObservationIgnored private let messageWaiter: @MainActor (UUID) -> Bool
+    /// The conversation that a terminal shows in place of its start session.
+    @ObservationIgnored private let shownSession: @MainActor (String) -> String?
 
     /// `terminals` is a test seam: the live Rafu terminals an answerable
     /// event can belong to. The default reads every open workspace window.
@@ -124,12 +126,16 @@ final class AgentActivityStore {
         isProcessAlive: @escaping (Int32) -> Bool = AgentActivityStore.processExists,
         messageWaiter: @escaping @MainActor (UUID) -> Bool = {
             CanvasLiveBridge.shared.hasMessageWaiter(controllerID: $0)
+        },
+        shownSession: @escaping @MainActor (String) -> String? = {
+            AgentShownSessions.shared.shownSessionID(startSessionID: $0)
         }
     ) {
         self.paths = paths
         self.defaults = defaults
         self.isProcessAlive = isProcessAlive
         self.messageWaiter = messageWaiter
+        self.shownSession = shownSession
         let raw = defaults.stringArray(forKey: Self.connectedProvidersKey) ?? []
         connectedProviders = Set(raw.compactMap(AgentHookProvider.init(rawValue:)))
         claudeAnswersEnabled = defaults.bool(forKey: Self.claudeAnswersEnabledKey)
@@ -398,7 +404,10 @@ final class AgentActivityStore {
         }
         if endGoneAgentSessions(at: date) { changed = true }
         if changed, Self.attentionMarks(ledger) != before { replyRevision += 1 }
-        if ledger.expire(now: date) { changed = true }
+        // Without its start session a terminal has no link to what it shows.
+        let kept = ledger.sessionsByKey.values
+            .filter { shownSessionID(inPlaceOf: $0) != nil }.map(\.sessionID)
+        if ledger.expire(now: date, keeping: Set(kept)) { changed = true }
         now = date
         if changed { sessions = ledger.sessions }
         // After the fold, so a resolving event and a new request are seen in
@@ -482,11 +491,36 @@ final class AgentActivityStore {
             snapshot.status, to: session, waiterHeld: messageWaiter(controller.id))
     }
 
-    /// The live session that runs in `controller` as its hooks report it,
-    /// with no OSC 7501 status laid over it.
+    /// The live session that `controller` shows as its hooks report it, with no
+    /// OSC 7501 status laid over it. For a Claude Code conversation that runs in
+    /// the background, that is not the session of the terminal's own process.
     func hookSession(for controller: WorkspaceTerminalController) -> TrackedAgentSession? {
+        ownSession(for: controller).map(sessionShown(inPlaceOf:))
+    }
+
+    /// The live session that runs in `controller` itself.
+    func ownSession(for controller: WorkspaceTerminalController) -> TrackedAgentSession? {
         guard !sessions.isEmpty, controller.hasLiveProcess else { return nil }
         return AgentTerminalMatcher.session(for: Self.candidate(controller), in: sessions)
+    }
+
+    /// The Claude Code conversation that `controller` shows in place of its own
+    /// session. Nil when it shows its own.
+    func shownSessionID(for controller: WorkspaceTerminalController) -> String? {
+        ownSession(for: controller).flatMap(shownSessionID(inPlaceOf:))
+    }
+
+    private func shownSessionID(inPlaceOf own: TrackedAgentSession) -> String? {
+        own.provider == .claude ? shownSession(own.sessionID) : nil
+    }
+
+    /// The row of the shown conversation, else `own`: without a row the hooks
+    /// told nothing about it.
+    func sessionShown(inPlaceOf own: TrackedAgentSession) -> TrackedAgentSession {
+        guard let id = shownSessionID(inPlaceOf: own) else { return own }
+        return sessions.first {
+            $0.provider == .claude && $0.sessionID == id && $0.state != .ended
+        } ?? own
     }
 
     /// Live sessions that run outside every terminal in `controllers` and
@@ -494,11 +528,18 @@ final class AgentActivityStore {
     func externalSessions(excluding controllers: [WorkspaceTerminalController])
         -> [TrackedAgentSession]
     {
+        externalSessions(terminals: controllers.filter(\.hasLiveProcess).map(Self.candidate))
+    }
+
+    func externalSessions(terminals: [AgentTerminalCandidate]) -> [TrackedAgentSession] {
         guard !sessions.isEmpty else { return [] }
+        // A terminal shows these, so they are not outside Rafu.
+        let shown = Set(
+            terminals.compactMap { AgentTerminalMatcher.session(for: $0, in: sessions) }
+                .compactMap(shownSessionID(inPlaceOf:)))
         return AgentTerminalMatcher.externalSessions(
-            sessions,
-            terminals: controllers.filter(\.hasLiveProcess).map(Self.candidate),
-            appProcessID: appProcessID)
+            sessions, terminals: terminals, appProcessID: appProcessID
+        ).filter { $0.provider != .claude || !shown.contains($0.sessionID) }
     }
 
     // MARK: - Reply acknowledgement

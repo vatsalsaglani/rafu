@@ -123,6 +123,10 @@ final class ChatAgentSettingsStore {
 
     func change(for card: CanvasCardID) -> Change? { changes[card] }
 
+    /// Rafu types a change into the terminal of this card now, or waits for its
+    /// result.
+    func isChanging(_ card: CanvasCardID) -> Bool { changes[card].map { !$0.isWaiting } ?? false }
+
     func notice(for card: CanvasCardID, settings: ChatAgentSettings?) -> Notice? {
         guard let notice = notices[card], notice.isProblem || notice.settings == settings
         else { return nil }

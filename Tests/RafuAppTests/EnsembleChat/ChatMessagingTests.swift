@@ -52,11 +52,13 @@ private struct ChatMessagingFixture {
 
     func send(
         _ text: String, attachments: [ChatAttachmentRef] = [], frame: CanvasCardID? = nil,
-        to card: CanvasCardID? = nil, readiness: ChatTerminalReadiness.State = .ready
+        to card: CanvasCardID? = nil, readiness: ChatTerminalReadiness.State = .ready,
+        owesReturn: Bool = false, isChangingSettings: Bool = false
     ) -> ChatSendResult {
         let typed = typed
         let sender = ChatMessageSender(
             now: { Date(timeIntervalSince1970: 5) }, readiness: { _ in readiness },
+            owesReturn: { _ in owesReturn }, isChangingSettings: { _ in isChangingSettings },
             type: { _, line in
                 guard typed.succeeds else { return false }
                 typed.lines.append(line)
@@ -86,6 +88,30 @@ struct ChatMessagingTests {
         #expect(pending.sentAt == Date(timeIntervalSince1970: 5))
         #expect(pending.state == .waiting)
         #expect(fixture.typed.lines == ["Fix it 👩‍💻"])
+    }
+
+    @Test("A message waits while another line of Rafu is not complete", arguments: 0..<3)
+    func waitsForOtherLine(reason: Int) throws {
+        let fixture = try ChatMessagingFixture()
+        if reason == 2 { _ = fixture.board.queueTerminalLine("/effort high", for: fixture.live) }
+        guard
+            case .held(let message) = fixture.send(
+                "Fix it", owesReturn: reason == 0, isChangingSettings: reason == 1)
+        else {
+            Issue.record("The message is not held")
+            return
+        }
+        #expect(message.state == .held(.starting))
+        #expect(fixture.typed.lines.isEmpty)
+        #expect(fixture.queue.count(for: fixture.live) == 1)
+    }
+
+    @Test("Only a message that is not confirmed or not sent has Put back")
+    func putBack() {
+        #expect(ChatDelivery.notConfirmed.offersPutBack)
+        #expect(ChatDelivery.notSent("No.").offersPutBack)
+        #expect(!ChatDelivery.waiting.offersPutBack)
+        #expect(!ChatDelivery.held(.starting).offersPutBack)
     }
 
     @Test(

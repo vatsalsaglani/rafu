@@ -366,13 +366,16 @@ public struct AgentSessionLedger: Equatable, Sendable {
     /// `idleRetention` without events. Returns whether anything was dropped.
     /// Also drops sub-agents silent for `subagentStaleInterval` and spawns
     /// that waited `pendingSpawnLifetime` for their start.
+    /// - Parameter kept: Claude Code session ids that stay without events: their
+    ///   terminal shows another conversation, so no event comes for them.
     @discardableResult
-    public mutating func expire(now: Date) -> Bool {
+    public mutating func expire(now: Date, keeping kept: Set<String> = []) -> Bool {
         let before = sessionsByKey.count
         sessionsByKey = sessionsByKey.filter { _, row in
             let age = now.timeIntervalSince(row.updatedAt)
             if row.state == .ended { return age < Self.endedRetention }
             return age < Self.idleRetention
+                || (row.provider == .claude && kept.contains(row.sessionID))
         }
         var changed = sessionsByKey.count != before
         for (key, row) in sessionsByKey where !row.subagents.isEmpty || !row.pendingSpawns.isEmpty {
