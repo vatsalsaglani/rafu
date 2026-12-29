@@ -85,3 +85,21 @@ swift test --filter "RafuDialogPolicyTests|CanvasCodexApprovalTests"
   [`repository-policy-tests.md`](repository-policy-tests.md).
 - Tests: `Tests/RafuAppTests/RafuDialogPolicyTests.swift`, `Tests/RafuCoreTests/CanvasCodexApprovalTests.swift`,
   `Tests/RafuAppTests/Canvas/CanvasTerminalBootstrapTests.swift`.
+
+## Tests that fail only under load (2026-12-29)
+
+- At the start of a full parallel run, one hop to the main actor or to the thread pool can wait 10 to 20 s. A test
+  must set each product time limit that it can reach (`TestPolling.deadline`), or move time by hand (`HandClock`,
+  `VoiceManualClock`). Only a test of the limit itself keeps a short one.
+- A `URLProtocol` stub that reports a redirect must also give the 302 response and finish. Without this, a refused
+  redirect ends only at the request time limit.
+- `NSEvent.pressedMouseButtons` reads the mouse of the person at the Mac. A test gives its own value.
+- `LauncherIPCClient` cannot wait longer than 30 s. A test that needs more reads the socket on a thread of its own.
+- Swift does not open `any Clock<Duration>` for a generic function with `C.Duration == Duration`. A method in an
+  extension of `Clock` does.
+- `$TMPDIR/swiftpm-test-output-*/` has the live list of started and ended tests. It shows which test hangs.
+- An empty part in a `--filter` pattern (`A|B|`) matches all tests.
+
+Evidence: 10 of 10 runs of the changed suites passed with 24 load processes on 15 cores, and 3 full parallel runs and
+1 full serial run passed. The causes for the format bar of a note and for the title of a new card are likely, not
+proven; both tests now report more state when they fail.
