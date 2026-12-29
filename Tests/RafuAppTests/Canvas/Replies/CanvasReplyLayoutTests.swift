@@ -83,6 +83,27 @@ struct CanvasReplyLayoutTests {
         #expect(CanvasReplyQuestion.columns(width: 300, scale: 1) == 0)
     }
 
+    @Test("The messages between agents fold before a reply does")
+    func pairsFoldFirst() {
+        let pairs = (0..<2).map { _ in CanvasReplyPairs.id(CanvasCardID(), CanvasCardID()) }
+        let replies = groups([.reply, .reply, .reply])
+        func arrange(_ boardHeight: Double, open: CanvasReplyGroup.ID? = nil, waiting: Int = 0)
+            -> CanvasReplyLayout.Arrangement
+        {
+            CanvasReplyLayout.arrange(
+                replies, pairs: pairs, waitingPairs: waiting, open: open, boardHeight: boardHeight,
+                fieldHeight: 78)
+        }
+        #expect(arrange(700).pairs == pairs && !arrange(700).folds)
+        #expect(arrange(700, waiting: 1).foldedPairs == 1)
+        // Three replies and the "+ 2 more" slip.
+        let small = arrange(78 + 14 + 4 * 38)
+        #expect(small.pairs.isEmpty && small.foldedPairs == 2)
+        #expect(small.shown.count == 3 && small.foldedCount == 0)
+        #expect(CanvasReplyStack.foldedTitle(small) == "+ 2 more")
+        #expect(arrange(200, open: pairs[0]).pairs == [pairs[0]], "The open one stays")
+    }
+
     @Test("Nothing gives nothing")
     func empty() {
         let result = CanvasReplyLayout.arrange(

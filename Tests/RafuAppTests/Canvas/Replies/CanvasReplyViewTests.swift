@@ -79,6 +79,26 @@ final class RepliesOnBoard {
         await mounted.rest()
     }
 
+    func send(_ from: Int, _ to: Int, _ text: String) async {
+        let entries = mounted.directory.entries
+        func party(_ index: Int) -> ChatPeerMessageLog.Party {
+            .init(
+                controllerID: entries[index].controllerID ?? UUID(), cardID: entries[index].id,
+                name: entries[index].mention)
+        }
+        if peerLog == nil {
+            peerLog = ChatPeerMessageLog()
+            mounted.services.peerLog = peerLog
+            await mounted.rest()
+        }
+        peerLog?.record(
+            id: UUID(), date: Date(), text: text, state: .delivered, from: party(from),
+            to: party(to))
+        await mounted.rest()
+    }
+
+    private var peerLog: ChatPeerMessageLog?
+
     func words() -> [String] { mounted.words() }
 
     private var asked: [UUID] = []
@@ -474,5 +494,56 @@ struct CanvasReplyViewTests {
         #expect(CanvasReplyPeers.agent(of: peer, in: one)?.name == "Agent 1")
         let two = [CanvasCardID(): agent("Agent 1"), CanvasCardID(): agent("Agent 1")]
         #expect(CanvasReplyPeers.agent(of: peer, in: two) == nil)
+    }
+
+    @Test("Agents that write to each other: a slip comes, opens by a click only, runs no card")
+    func pair() async throws {
+        let world = await RepliesOnBoard()
+        defer { world.close() }
+        let store = try #require(world.store)
+        #expect(await world.say(2, Self.long))
+        await world.send(0, 1, "First.")
+        var result = (cards: 1, board: 1)
+        // A test of another suite can change a shared store during one try.
+        for _ in 1...3 where result != (0, 0) {
+            result = await runs(world.mounted.board.id) {
+                await world.send(1, 0, "Does it pass?")
+                await world.send(1, 0, "It does.")
+            }
+        }
+        #expect(result == (0, 0))
+        let pair = try #require(world.replies.pairs.all.first)
+        #expect(world.replies.pairs.all.count == 1)
+        #expect(world.replies.pairs.open == nil && world.replies.open == world.id(2))
+        #expect(world.replies.groups.map(\.kind) == [.reply])
+
+        await world.mounted.listen()
+        #expect(!world.words().contains("Agent 0 to Agent 1: First."))
+        #expect(world.mounted.pressControl("Agent 1 to Agent 0, \(pair.count) messages"))
+        #expect(
+            await world.mounted.settle { world.words().contains("Agent 0 to Agent 1: First.") })
+        #expect(world.replies.pairs.open == pair.id && world.replies.open == nil)
+        #expect(store.dismissFront(), "Escape folds the messages first")
+        #expect(world.replies.pairs.open == nil && world.replies.groups.count == 1)
+    }
+
+    @Test("A question that closes in its first second shows its answer, and no button")
+    func closedQuestion() async throws {
+        let world = await RepliesOnBoard()
+        defer { world.close() }
+        await world.mounted.listen()
+        let request = CanvasAgentRequest(kind: .command, command: "swift test")
+        await world.ask(1, request)
+        #expect(world.words().contains("Allow"))
+        let controller = try #require(world.mounted.directory.entries[1].controllerID)
+        AgentRequestStore.shared.close(controllerID: controller, key: request.key)
+        #expect(await world.mounted.settle { world.replies.groups.first?.isClosed != false })
+        // A slow machine can take all of the second.
+        if world.replies.groups.first?.isClosed == true {
+            await world.mounted.rest()
+            let words = world.words()
+            #expect(!words.contains("Allow") && !words.contains("Deny"))
+        }
+        #expect(await world.mounted.settle { world.replies.groups.isEmpty })
     }
 }

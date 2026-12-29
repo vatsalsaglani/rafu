@@ -2,8 +2,8 @@
 
 - Applies to: `Sources/RafuApp/Canvas/Replies/`, replies in Chat, and views that
   draw cards, shadows, Markdown or off-screen pictures.
-- Last verified: 2026-12-29, read in the code on `main` at `228ca8e7`. The
-  drawing observations were made on macOS 27.3.
+- Last verified: 2026-12-29, read in the code on `main` at `228ca8e7`, and items 11
+  to 13 with tests. The drawing observations were made on macOS 27.3.
 
 ## Rule or observed behavior
 
@@ -43,6 +43,23 @@
    40 pt, `WorkspaceCanvasView.visibleCards`). A card with the keyboard is not an
    exception, so a board move can take the keyboard focus.
 
+**Requests, messages and the board.**
+
+11. A request in `AgentRequestStore` can be open for some milliseconds only. Example:
+    Rafu typed its line for a waiting message, and a second message comes before the
+    agent reports its turn. `AntigravityMessageNudge` then opens its notice and closes
+    it when the report comes. A new message also gives the open notice a new key. A
+    view that shows each request at once makes a flash, and VoiceOver speaks it.
+12. `ChatPeerMessageLog` has each message between agents two times, one at each end,
+    with one `id`. It has only the messages of this run of Rafu. Use it, and not the
+    session files, for "what is new": a file gives two events with other ids, and a
+    session that an agent resumes brings the old ones.
+13. A read of `CanvasBoardState.viewport` in a tracked block runs that block for each
+    step of a move. To look only when the board rests, observe it one time, then
+    compare `CanvasBoardState.stamp` with a timer (`CanvasReplyStore.watchBoard`).
+    A card that goes out of view can lose the keyboard before the board rests
+    (item 9), so keep the last card and look at its place then.
+
 **Known open fault.**
 
 10. The shared Markdown styles for tables, links and code blocks in
@@ -52,13 +69,15 @@
 
 ## Why it matters
 
-Items 1 to 4 set which replies can show. Items 5 to 10 give wrong pictures or
+Items 1 to 4 and 11 to 13 set what can show. Items 5 to 10 give wrong pictures or
 wrong layout with no compiler warning.
 
 ## Reproduction or evidence
 
 The code named above. Items 5 to 7 were seen while the look-and-feel work was
-built; this note has no separate test for them.
+built; this note has no separate test for them. Items 11 to 13:
+`CanvasReplyReplayTests` (with the real `AntigravityMessageNudge`) and
+`CanvasReplyStoreTests`.
 
 ## Verification
 

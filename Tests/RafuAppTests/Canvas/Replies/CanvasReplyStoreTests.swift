@@ -9,84 +9,7 @@ import Testing
 @Suite("Replies on the board: the store")
 @MainActor
 struct CanvasReplyStoreTests {
-    @MainActor
-    private final class World {
-        let clock = LiveActivityTestClock()
-        let board = CanvasBoardState(document: CanvasDocument(title: "Orb redesign"))
-        let session = WorkspaceSession(
-            restorationStore: WorkspaceRestorationStore(
-                defaultsSuiteName: TestDefaultsSuite.name("dev.rafu.reply-store-tests"),
-                bookmarkMaker: { _ in throw CancellationError() }),
-            closeSaveTracker: WorkspaceCloseSaveTracker(),
-            canvasStore: WorkspaceCanvasStore(usesDisk: false))
-        let claude = ChatFixtures.agent("Claude", cli: .claudeCode, program: .claudeCode)
-        let codex = ChatFixtures.agent("Codex", cli: .codex, program: .codex)
-        let directory: ChatFixtureDirectory
-        let conversations = ChatFixtureConversations([:])
-        let requests = AgentRequestStore()
-        let store: CanvasReplyStore
-        private(set) var said: [String] {
-            get { log.said }
-            set { log.said = newValue }
-        }
-        var log: Log
-        private var line: UInt64 = 0
-
-        final class Log {
-            var said: [String] = []
-            var marked: [CanvasCardID] = []
-            var addressed: [CanvasCardID] = []
-        }
-
-        init() {
-            let log = Log()
-            self.log = log
-            directory = ChatFixtureDirectory([claude, codex])
-            var parts = CanvasReplyStore.Parts()
-            parts.services = .fixture(directory: directory, conversations: conversations)
-            parts.requests = requests
-            parts.clock = clock
-            parts.appStart = clock.now
-            parts.actions = .init(
-                markReplyRead: { card, _, _ in log.marked.append(card) },
-                announce: { text, _ in log.said.append(text) },
-                address: { card, _ in log.addressed.append(card) },
-                showCard: { _, _ in }, openChat: { _, _ in })
-            store = CanvasReplyStore(board: board, session: session, parts: parts)
-        }
-
-        var screen: ChatScreenModel { EnsembleChatViewStates.shared.state(for: board).screen }
-        var cards: [CanvasCardID] { store.replies.groups.map(\.card) }
-
-        /// The reading runs on the next turns of the main actor.
-        func start() async {
-            store.start()
-            await settle()
-        }
-
-        /// Nothing tells when a reading that changes nothing is done, so this
-        /// gives each waiting task its turn.
-        func settle() async { for _ in 0..<200 { await Task.yield() } }
-
-        func add(_ kind: ChatEvent.Kind, to agent: ChatAgentEntry) {
-            line += 1
-            let conversation = conversations.fixture(agent.cardID)
-            conversation.events.append(
-                ChatEvent(
-                    id: .init(sessionID: agent.name, line: line), order: line,
-                    timestamp: clock.now, kind: kind))
-            if case .agentReply = kind { conversation.unreadCount += 1 }
-        }
-
-        func ask(_ agent: ChatAgentEntry) {
-            add(.userMessage(text: "Do it.", attachments: []), to: agent)
-        }
-
-        func say(_ agent: ChatAgentEntry, _ text: String = "Done.") async {
-            add(.agentReply(text: text), to: agent)
-            await settle()
-        }
-    }
+    private typealias World = ReplyStoreWorld
 
     @Test("A new reply shows, and no timer runs at rest")
     func newReply() async {
@@ -217,6 +140,9 @@ struct CanvasReplyStoreTests {
                 kind: .notice, reason: AntigravityMessageNudge.noticeReason, text: "1 message",
                 offersSessionAllow: false, offersCancel: false), controllerID: controller)
         await world.settle()
+        world.clock.advance(by: 2.9)
+        #expect(world.store.replies.groups.isEmpty)
+        world.clock.advance(by: 0.1)
         let group = try #require(world.store.replies.groups.first)
         #expect(group.kind == .question && group.request?.title == "Ensemble messages wait")
         world.store.stop()
@@ -230,13 +156,121 @@ struct CanvasReplyStoreTests {
         let request = CanvasAgentRequest(kind: .command, command: "rm SECRET")
         _ = world.requests.open(request, controllerID: controller)
         await world.settle()
+        world.clock.advance(by: 0.7)
         let group = try #require(world.store.replies.groups.first)
         #expect(group.id == .init(card: world.codex.cardID, kind: .question))
         #expect(group.request?.key == request.key)
         #expect(world.log.said == ["Codex asks: Run command."])
+        world.clock.advance(by: 1)
         world.requests.close(controllerID: controller, key: request.key)
         await world.settle()
         #expect(world.store.replies.groups.isEmpty)
+        #expect(world.clock.pendingTimers == 0)
+    }
+
+    @Test("A message between agents is one message, and an old one or a held one is none")
+    func messages() async throws {
+        let world = World()
+        world.send(from: world.claude, to: world.codex, "Before the board opened.")
+        await world.start()
+        #expect(world.store.replies.pairs.all.isEmpty)
+        let id = UUID()
+        world.send(from: world.claude, to: world.codex, "PING", id: id, state: .held)
+        await world.settle()
+        #expect(world.store.replies.pairs.all.isEmpty)
+        world.send(from: world.claude, to: world.codex, "PING", id: id)
+        await world.settle()
+        world.send(from: world.codex, to: world.claude, "PONG")
+        await world.settle()
+        let pair = try #require(world.store.replies.pairs.all.first)
+        #expect(pair.count == 2 && pair.messages.map(\.line) == ["PING", "PONG"])
+        #expect(world.store.replies.groups.isEmpty && world.log.marked.isEmpty)
+        // A session file that comes again has the messages also, and gives nothing.
+        world.add(
+            .peerMessage(
+                .init(
+                    direction: .received, peerName: "@codex", text: "PONG", state: .delivered,
+                    form: .channelUserLine)), to: world.claude)
+        await world.settle()
+        #expect(world.store.replies.pairs.all.first?.count == 2)
+        #expect(world.clock.pendingTimers == 1)
+        world.clock.advance(by: 4)
+        #expect(world.store.replies.pairs.all.isEmpty)
+        #expect(world.clock.pendingTimers == 0 && world.log.said.isEmpty)
+
+        // What agents said while the board did not show is old also.
+        world.store.stop()
+        world.send(from: world.codex, to: world.claude, "While away.")
+        await world.start()
+        #expect(world.store.replies.pairs.all.isEmpty)
+    }
+
+    @Test("Which terminal the user can read")
+    func readable() throws {
+        let world = World()
+        let card = try world.addCard()
+        world.board.visibleSize = CGSize(width: 1000, height: 700)
+        func at(_ scale: Double, _ x: Double = 0, _ y: Double = 0) -> Bool {
+            world.board.setViewport(.init(scale: scale, x: x, y: y))
+            return CanvasReplyStore.isReadable(card, on: world.board)
+        }
+        #expect(at(1))
+        #expect(at(CanvasTerminalLiveRule.readableScale))
+        #expect(!at(0.49), "The card shows its short form")
+        #expect(!at(1, -900) && !at(1, 0, -900), "The middle of the card is not in view")
+        world.board.visibleSize = .zero
+        #expect(!at(1))
+    }
+
+    @Test("The store looks at the board when it rests, one time for a whole move")
+    func boardRests() async throws {
+        let world = World()
+        let card = try world.addCard()
+        world.directory.entries = [world.agent(on: card), world.codex]
+        world.board.visibleSize = CGSize(width: 1000, height: 700)
+        world.board.setViewport(.init(scale: 1, x: 0, y: 0))
+        world.board.focus(card)
+        let claude = world.directory.entries[0]
+        world.ask(claude)
+        await world.start()
+        #expect(world.clock.pendingTimers == 0)
+        await world.say(claude)
+        #expect(world.store.replies.groups.isEmpty && world.log.marked == [card])
+        #expect(world.clock.pendingTimers == 0)
+
+        for step in 1...20 {
+            world.board.setViewport(.init(scale: 1, x: Double(step) * -60, y: 0))
+            await world.settle()
+            #expect(world.clock.pendingTimers == 1, "One timer for the move, not one for a step")
+            #expect(world.store.replies.groups.isEmpty)
+        }
+        // The first look finds that the board moved, the second one that it rests.
+        world.clock.advance(by: 0.7)
+        #expect(world.cards == [card])
+        world.store.stop()
+        #expect(world.clock.pendingTimers == 0)
+    }
+
+    @Test("A card that goes out of view loses the keyboard, and its last reply still shows")
+    func cardLeavesView() async throws {
+        for isInView in [true, false] {
+            let world = World()
+            let card = try world.addCard()
+            let claude = world.agent(on: card)
+            world.directory.entries = [claude]
+            world.board.visibleSize = CGSize(width: 1000, height: 700)
+            world.board.setViewport(.init(scale: 1, x: 0, y: 0))
+            world.board.focus(card)
+            world.ask(claude)
+            await world.start()
+            await world.say(claude)
+            #expect(world.cards.isEmpty)
+            if !isInView { world.board.setViewport(.init(scale: 1, x: -2_000, y: 0)) }
+            world.board.backToBoard()
+            await world.settle()
+            #expect(world.cards == (isInView ? [] : [card]))
+            world.store.stop()
+        }
     }
 
     @Test("Only a new message that Rafu did not type is a problem")

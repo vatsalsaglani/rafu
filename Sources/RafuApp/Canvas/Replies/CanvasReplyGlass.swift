@@ -68,6 +68,7 @@ nonisolated struct CanvasReplyTint: Equatable, Sendable {
         self.agent =
             switch edge {
             case .agent: Self.tone(of: agent, theme: theme)
+            case .pair: surface
             case .question: ChatTone(hex: ui.warning ?? RafuTheme.defaultWarningHex)
             case .problem: ChatTone(hex: ui.error ?? RafuTheme.defaultErrorHex)
             }
@@ -75,7 +76,7 @@ nonisolated struct CanvasReplyTint: Equatable, Sendable {
         switch mode {
         case .flow:
             wanted = isDark ? 0.24 : 0.22
-            agentPart = isDark ? 0.09 : 0.07
+            agentPart = edge == .pair ? 0 : isDark ? 0.09 : 0.07
         case .slips:
             wanted = isDark ? 0.60 : 0.66
             agentPart = 0

@@ -169,6 +169,8 @@ struct CanvasReplyFeed {
         /// Nil until the store asked for the conversation.
         let conversation: Conversation?
         let request: CanvasReplyRequest?
+        /// Its messages with other agents, as the bridge saw them.
+        var messages: [ChatPeerLogEntry] = []
     }
 
     struct Conversation {
@@ -192,6 +194,8 @@ struct CanvasReplyFeed {
     struct Reading {
         var agents: [Agent] = []
         var keyboardCard: CanvasCardID?
+        /// The change count of the messages between agents.
+        var messageRevision: UInt64?
         /// Read here, so that the store looks again when the chat parts install.
         var hasProvider = false
     }
@@ -207,6 +211,7 @@ struct CanvasReplyFeed {
         return Reading(
             agents: entries.map { agent($0, conversations[$0.id]) },
             keyboardCard: board.contentIsActive ? board.focusedCardID : nil,
+            messageRevision: services.peerLog?.revision,
             hasProvider: services.conversations != nil)
     }
 
@@ -214,11 +219,12 @@ struct CanvasReplyFeed {
         _ entry: ChatAgentEntry, _ conversation: (any ChatConversationViewing)?
     ) -> Agent {
         let request = entry.controllerID.flatMap(requests.current(for:)).map {
-            CanvasReplyRequest(
+            let isMessageNotice = AntigravityMessageNudge.isMessageNotice($0)
+            return CanvasReplyRequest(
                 key: $0.key,
-                title: AntigravityMessageNudge.isMessageNotice($0)
-                    ? "Ensemble messages wait"
-                    : CompanionRequestPresentation.title(for: $0))
+                title: isMessageNotice
+                    ? "Ensemble messages wait" : CompanionRequestPresentation.title(for: $0),
+                isMessageNotice: isMessageNotice)
         }
         return Agent(
             card: entry.id,
@@ -230,7 +236,39 @@ struct CanvasReplyFeed {
                 Conversation(
                     events: $0.events, pending: $0.pending, unreadCount: $0.unreadCount)
             },
-            request: request)
+            request: request,
+            messages: entry.controllerID.flatMap { services.peerLog?.entries(controllerID: $0) }
+                ?? [])
+    }
+}
+
+/// Finds the new messages between the agents of a board. The bridge gives a
+/// message the same id at both ends, so it comes one time, and it knows no message
+/// of an earlier run: a session that an agent resumes brings no old one.
+nonisolated struct CanvasReplyMessageReader: Equatable, Sendable {
+    private var known: Set<UUID> = []
+    private var revision: UInt64?
+
+    @MainActor
+    mutating func read(_ reading: CanvasReplyFeed.Reading) -> [CanvasReplyMessage] {
+        guard reading.messageRevision != revision else { return [] }
+        revision = reading.messageRevision
+        var ids: Set<UUID> = []
+        var new: [CanvasReplyMessage] = []
+        for agent in reading.agents {
+            // A message that waits for its agent did not reach anybody yet.
+            for entry in agent.messages where entry.message.state == .delivered {
+                guard ids.insert(entry.id).inserted, !known.contains(entry.id) else { continue }
+                let isSent = entry.message.direction == .sent
+                new.append(
+                    CanvasReplyMessage(
+                        id: entry.id, from: isSent ? agent.card : entry.peerCardID,
+                        to: isSent ? entry.peerCardID : agent.card, date: entry.date,
+                        text: entry.message.text))
+            }
+        }
+        known = ids
+        return new.sorted { $0.date < $1.date }
     }
 }
 

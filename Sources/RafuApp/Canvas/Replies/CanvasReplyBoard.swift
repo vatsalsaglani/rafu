@@ -18,6 +18,16 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
     static let announcementWindow: TimeInterval = 0.7
     static let recallCount = 3
 
+    /// A request that is open for less time shows nothing: Rafu, the agent or its
+    /// own rules answered it.
+    static let requestWait: TimeInterval = 0.7
+    static let messageNoticeWait: TimeInterval = 3
+    /// What shows stays this long, also when its request closes.
+    static let shortestStay: TimeInterval = 1
+    /// A reply that the user could read in the terminal comes back when he moves
+    /// the board away from it in this time.
+    static let hiddenTime: TimeInterval = 10
+
     static let itemsPerAgent = 20
     static let itemLimit = 64
     static let byteLimit = 256 << 10
@@ -28,6 +38,8 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         /// The request of each agent that waits now.
         case requests([CanvasCardID: CanvasReplyRequest])
         case problem(CanvasReplyProblem, CanvasCardID)
+        /// A new message between two agents.
+        case message(CanvasReplyMessage)
         /// A click on a slip, or on the top row of the sheet.
         case toggle(GroupID)
         /// A row of the digest.
@@ -67,8 +79,16 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         var workingCards: Set<CanvasCardID> = []
         /// The terminal card that has the keyboard.
         var keyboardCard: CanvasCardID?
+        /// That card is in view, with text that a person can read.
+        var isKeyboardCardReadable = true
         /// The names of the agents, for VoiceOver.
         var names: [CanvasCardID: String] = [:]
+
+        /// The card that lost the keyboard because it went out of view: the board
+        /// takes the view of such a card away.
+        var cardLeftBehind: CanvasCardID?
+        /// The agent that the user reads in its terminal.
+        var cardInUse: CanvasCardID? { isKeyboardCardReadable ? keyboardCard : nil }
 
         func agentIsWorking(_ card: CanvasCardID) -> Bool { workingCards.contains(card) }
     }
@@ -96,6 +116,25 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         }
     }
 
+    /// The request of an agent, also while it does not show.
+    private struct Asked: Equatable, Sendable {
+        var request: CanvasReplyRequest
+        let since: Date
+
+        var dueAt: Date {
+            since.addingTimeInterval(
+                request.isMessageNotice
+                    ? CanvasReplyBoard.messageNoticeWait : CanvasReplyBoard.requestWait)
+        }
+    }
+
+    /// A reply that did not show, because the user could read it in the terminal.
+    private struct Hidden: Equatable, Sendable {
+        let id: ChatEvent.ID
+        let card: CanvasCardID
+        let at: Date
+    }
+
     private struct Pointer: Equatable, Sendable {
         let group: GroupID
         var since: Date
@@ -108,6 +147,8 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         var redactedSummary: String { "Said" }
     }
 
+    /// The messages between agents. They are above the groups.
+    private(set) var pairs = CanvasReplyPairs()
     /// Index 0 is next to the field.
     private(set) var groups: [CanvasReplyGroup] = []
     /// The one group that is the open sheet.
@@ -122,7 +163,9 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
     /// Slips mode: the sheet closes when the pointer leaves it.
     private var isOpenByPointer = false
     private var pointer: Pointer?
-    private var keyboardCard: CanvasCardID?
+    private var cardInUse: CanvasCardID?
+    private var asked: [CanvasCardID: Asked] = [:]
+    private var hidden: [Hidden] = []
     /// The replies that left, for `recall`. The last three of each agent.
     private var past: [CanvasReplyItem] = []
     /// The questions that the user hid.
@@ -156,7 +199,7 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
 
     private var newest: GroupID? { groups.last { $0.kind == .reply }?.id }
 
-    var takesEscape: Bool { newest != nil }
+    var takesEscape: Bool { newest != nil || pairs.open != nil || showsAll }
 
     var unseenCount: Int { groups.reduce(0) { $0 + $1.items.count { !$0.isSeen } } }
 
@@ -171,18 +214,43 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
             + groups.reduce(0) { $0 + $1.items.reduce(0) { $0 + $1.byteCount } }
     }
 
+    /// A move of the board away from the terminal with the keyboard, or back to it,
+    /// changes what shows.
+    func dependsOnBoard(_ context: Context) -> Bool {
+        guard let card = context.keyboardCard else { return false }
+        return asked[card] != nil || groups.contains { $0.card == card }
+            || hidden.contains {
+                $0.card == card && context.now.timeIntervalSince($0.at) <= Self.hiddenTime
+            }
+    }
+
     /// When to call `apply(.refresh, _:)` again. Nil at rest.
     func nextWake(_ context: Context) -> Date? {
         var wakes: [Date] = []
         if let readingTime {
             if let since = readingTime.runningSince {
                 wakes.append(since.addingTimeInterval(readingTime.left))
-            } else if absentSince == nil, !isPointerOnGroup(context), let key = context.lastKeyAt {
+            } else if absentSince == nil, !isPointerOnObject(context), let key = context.lastKeyAt {
                 wakes.append(key.addingTimeInterval(Self.typingPause))
             }
         }
         if let pointer, self[pointer.group]?.isSeen == false {
             wakes.append(pointer.since.addingTimeInterval(Self.pointerRest))
+        }
+        if let wake = pairs.nextWake {
+            wakes.append(wake)
+        } else if pairs.waitsForTime, absentSince == nil, !isPointerOnObject(context),
+            let key = context.lastKeyAt
+        {
+            wakes.append(key.addingTimeInterval(Self.typingPause))
+        }
+        for (card, asked) in asked where isWanted(card, context) && !isShown(asked, card) {
+            wakes.append(asked.dueAt)
+        }
+        for group in groups where group.isClosed && asked[group.card] == nil {
+            if let shownAt = group.shownAt {
+                wakes.append(shownAt.addingTimeInterval(Self.shortestStay))
+            }
         }
         if let first = said.first {
             wakes.append(first.at.addingTimeInterval(Self.announcementWindow))
@@ -203,12 +271,18 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         } else {
             handle(event, context, &effects, &isNotRead)
         }
-        noteKeyboard(context)
+        noteKeyboard(context, &unseen)
+        updateQuestions(context, &effects)
         notePointer(context)
         trim(&isNotRead)
         if digest == nil { showsDigest = false }
-        if showsAll, showsDigest || replyGroups.count < 2 { showsAll = false }
+        if showsAll, pairs.all.isEmpty, showsDigest || replyGroups.count < 2 {
+            showsAll = false
+        }
         updateTime(context, canExpire: event == .refresh)
+        pairs.updateTime(
+            context.now, isPaused: isTimePaused(context), canExpire: event == .refresh,
+            tolerance: Self.tolerance)
 
         for card in unseen.subtracting(unseenCards).subtracting(isNotRead).sorted(by: Self.isBefore)
         {
@@ -229,8 +303,14 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         _ isNotRead: inout Set<CanvasCardID>
     ) {
         switch event {
-        case .requests(let requests): receive(requests, context, &effects)
+        case .requests(let requests): receive(requests, context)
+        case .message(let message): pairs.receive(message)
         case .problem(let problem, let card): receive(problem, card, context, &effects)
+        case .toggle(let id) where id.kind == .pair, .open(let id) where id.kind == .pair:
+            pairs.toggle(id)
+            // One open object at a time.
+            if pairs.open != nil { close() }
+            showsAll = false
         case .toggle(let id):
             if open == id, !isOpenByPointer { close() } else { openByUser(id) }
         case .open(let id): openByUser(id)
@@ -240,11 +320,14 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         case .escape:
             if showsAll {
                 showsAll = false
+            } else if pairs.open != nil {
+                pairs.close()
             } else if showsDigest {
                 markAllRead()
             } else if let front {
                 dismiss(front)
             }
+        case .dismiss(let id) where id.kind == .pair: pairs.dismiss(id)
         case .dismiss(let id): dismiss(id)
         case .reply(let id):
             guard id.kind == .reply, self[id] != nil else { return }
@@ -280,6 +363,8 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
                 past.removeAll { $0.card == card }
                 later[card] = nil
             }
+            asked = asked.filter { cards.contains($0.key) }
+            pairs.keep(cards)
         case .replied, .refresh: break
         }
     }
@@ -299,14 +384,19 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
             return false
         }
         // The user looks at the terminal, or read it in Chat.
-        guard context.keyboardCard != item.card, !item.isSeen else {
+        guard context.cardInUse != item.card, !item.isSeen else {
             remember([item])
+            if !item.isSeen {
+                hidden.append(Hidden(id: item.id, card: item.card, at: context.now))
+            }
             return !item.isSeen
         }
         if self[id] == nil {
             let isFirst = groups.isEmpty
             groups.append(CanvasReplyGroup(id: id, items: [item]))
-            if isFirst, context.draftIsEmpty, absentSince == nil, context.mode == .flow {
+            if isFirst, pairs.open == nil, context.draftIsEmpty, absentSince == nil,
+                context.mode == .flow
+            {
                 open = id
                 isOpenByPointer = false
             }
@@ -326,22 +416,69 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
     }
 
     private mutating func receive(
-        _ requests: [CanvasCardID: CanvasReplyRequest], _ context: Context,
-        _ effects: inout [Effect]
+        _ requests: [CanvasCardID: CanvasReplyRequest], _ context: Context
     ) {
         for (card, key) in later where requests[card]?.key != key { later[card] = nil }
-        func isWanted(_ card: CanvasCardID) -> Bool {
-            requests[card] != nil && later[card] == nil && context.keyboardCard != card
+        asked = requests.reduce(into: [:]) { result, entry in
+            let old = asked[entry.key]
+            let isSame =
+                old?.request.key == entry.value.key
+                || (old?.request.isMessageNotice == true && entry.value.isMessageNotice)
+            result[entry.key] = Asked(
+                request: entry.value, since: isSame ? old?.since ?? context.now : context.now)
         }
-        groups.removeAll { $0.kind == .question && !isWanted($0.card) }
-        for card in requests.keys.sorted(by: Self.isBefore) where isWanted(card) {
-            guard let request = requests[card] else { continue }
+    }
+
+    private func isWanted(_ card: CanvasCardID, _ context: Context) -> Bool {
+        asked[card] != nil && later[card] == nil && context.cardInUse != card
+    }
+
+    private func isShown(_ asked: Asked, _ card: CanvasCardID) -> Bool {
+        guard let group = self[GroupID(card: card, kind: .question)], !group.isClosed else {
+            return false
+        }
+        return group.request?.key == asked.request.key
+    }
+
+    /// Shows each request that is open for its time, and takes the others. The
+    /// words for VoiceOver come with the slip.
+    private mutating func updateQuestions(_ context: Context, _ effects: inout [Effect]) {
+        let now = context.now
+        for group in groups where group.kind == .question {
+            let card = group.card
+            if later[card] != nil || context.cardInUse == card {
+                groups.removeAll { $0.id == group.id }
+                continue
+            }
+            let request = asked[card]?.request
+            if let request, !group.isClosed,
+                request.key == group.request?.key
+                    || (request.isMessageNotice && group.request?.isMessageNotice == true)
+            {
+                update(group.id) { $0.request = request }
+                continue
+            }
+            // The next request of the agent comes into the same slip.
+            let stay = now.timeIntervalSince(group.shownAt ?? now)
+            if request == nil, stay >= Self.shortestStay - Self.tolerance {
+                groups.removeAll { $0.id == group.id }
+            } else {
+                update(group.id) { $0.isClosed = true }
+            }
+        }
+        for card in asked.keys.sorted(by: Self.isBefore) where isWanted(card, context) {
+            guard let asked = asked[card], !isShown(asked, card),
+                now.timeIntervalSince(asked.dueAt) >= -Self.tolerance
+            else { continue }
             let id = GroupID(card: card, kind: .question)
-            guard self[id]?.request != request else { continue }
-            if self[id] == nil { insertBesideSheet(CanvasReplyGroup(id: id, request: request)) }
-            update(id) { $0.request = request }
+            if self[id] == nil { insertBesideSheet(CanvasReplyGroup(id: id)) }
+            update(id) {
+                $0.request = asked.request
+                $0.shownAt = now
+                $0.isClosed = false
+            }
             effects.append(
-                .announce("\(name(card, context)) asks: \(request.title).", isUrgent: true))
+                .announce("\(name(card, context)) asks: \(asked.request.title).", isUrgent: true))
         }
     }
 
@@ -378,6 +515,7 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
     private mutating func setOpen(_ id: GroupID) {
         guard open != id else { return }
         open = id
+        pairs.close()
         update(id) {
             $0.heightLock = nil
             $0.hasReachedEnd = false
@@ -433,7 +571,7 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
 
     private mutating func dismiss(_ id: GroupID) {
         guard let group = self[id] else { return }
-        if let request = group.request { later[id.card] = request.key }
+        if let request = group.request, !group.isClosed { later[id.card] = request.key }
         remember(group.items)
         groups.removeAll { $0.id == id }
         if open == id { close() }
@@ -488,15 +626,34 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
                     + "while you were away.", isUrgent: false))
     }
 
-    /// The user went to the terminal of an agent.
-    private mutating func noteKeyboard(_ context: Context) {
-        guard keyboardCard != context.keyboardCard else { return }
-        keyboardCard = context.keyboardCard
-        if let keyboardCard { leave(keyboardCard, [.reply]) }
+    /// The user went to the terminal of an agent, or moved the board from it.
+    private mutating func noteKeyboard(_ context: Context, _ unseen: inout Set<CanvasCardID>) {
+        hidden.removeAll { context.now.timeIntervalSince($0.at) > Self.hiddenTime }
+        guard cardInUse != context.cardInUse else { return }
+        let last = cardInUse
+        cardInUse = context.cardInUse
+        if let cardInUse { leave(cardInUse, [.reply]) }
+        let missed = Set(hidden.map(\.id))
+        hidden = []
+        // Only for a move of the board: a user who went to another place had the
+        // reply in view.
+        guard let last, last == context.keyboardCard || last == context.cardLeftBehind else {
+            return
+        }
+        let items = past.filter { $0.card == last && missed.contains($0.id) }
+        past.removeAll { $0.card == last && missed.contains($0.id) }
+        for var item in items {
+            item.isSeen = false
+            if receive(item, context) { unseen.insert(last) }
+        }
     }
 
     private func isPointerOnGroup(_ context: Context) -> Bool {
         context.pointerGroup.flatMap { self[$0] } != nil
+    }
+
+    private func isPointerOnObject(_ context: Context) -> Bool {
+        isPointerOnGroup(context) || context.pointerGroup.flatMap { pairs[$0] } != nil
     }
 
     private mutating func notePointer(_ context: Context) {
@@ -544,7 +701,7 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
     }
 
     private func isTimePaused(_ context: Context) -> Bool {
-        if absentSince != nil || isPointerOnGroup(context) { return true }
+        if absentSince != nil || isPointerOnObject(context) { return true }
         guard let key = context.lastKeyAt else { return false }
         return context.now.timeIntervalSince(key) < Self.typingPause - Self.tolerance
     }
@@ -649,6 +806,7 @@ extension CanvasReplyBoard.Event: ChatRedactedDescription {
         case .replied(let item): "replied(\(item.redactedSummary))"
         case .requests(let requests): "requests(\(requests.count))"
         case .problem: "problem"
+        case .message: "message"
         case .toggle: "toggle"
         case .open: "open"
         case .next: "next"

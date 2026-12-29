@@ -165,6 +165,14 @@ struct CanvasReplyPictureTests {
                         peers: peers)))
         }
 
+        func tell(_ from: Agent, _ to: Agent, _ text: String) {
+            send(
+                .message(
+                    CanvasReplyMessage(
+                        id: UUID(), from: id(from).card, to: id(to).card, date: context.now,
+                        text: text)))
+        }
+
         func show() async {
             store.show(board, agents: agents)
             await mounted.rest()
@@ -202,10 +210,16 @@ struct CanvasReplyPictureTests {
                     id(agent).card: .init(
                         key: request.key, title: CompanionRequestPresentation.title(for: request))
                 ]))
+            context.now += CanvasReplyBoard.requestWait
+            send(.refresh)
+        }
+
+        func closeRequests() {
+            for controller in asked { AgentRequestStore.shared.clear(controllerID: controller) }
         }
 
         func close() {
-            for controller in asked { AgentRequestStore.shared.clear(controllerID: controller) }
+            closeRequests()
             mounted.close()
         }
     }
@@ -329,6 +343,77 @@ struct CanvasReplyPictureTests {
         #expect(scene.mounted.pressControl("2 messages with Codex"))
         await scene.mounted.rest()
         try scene.save("D-4-\(theme)-open")
+    }
+
+    /// Each scene has a picture with no message between agents, which is what the
+    /// board showed before, and one with them.
+    @Test(
+        "The slips of agents that write to each other", .enabled(if: folder != nil),
+        arguments: themes)
+    func pairs(_ theme: String) async throws {
+        typealias Work = (Scene) -> Void
+        let pongs: Work = {
+            $0.tell(.claude, .codex, "PING. Answer with PONG, please.")
+            $0.tell(.claude, .agy, "PING. Answer with PONG, please.")
+            $0.tell(.claude, .grok, "PING. Answer with PONG, please.")
+            $0.tell(.codex, .claude, "PONG. I am ready for the next task.")
+        }
+        let review: Work = {
+            $0.tell(.claude, .codex, "Does the edge test still fail on main?")
+            $0.tell(.codex, .claude, "No. It passes since commit a6506944.")
+        }
+        let two: Work = {
+            review($0)
+            $0.tell(.agy, .grok, "Take the second half of the files, from CanvasEdge on.")
+        }
+        let opened: Work = {
+            two($0)
+            $0.tell(
+                .claude, .codex,
+                "Good. Then I leave the test as it is, and I look only at the arrow at the port of the card."
+            )
+            $0.send(.toggle(CanvasReplyPairs.id($0.id(.claude).card, $0.id(.codex).card)))
+        }
+        let none: Work = { _ in }
+        let middle: Work = { $0.say(.claude, Self.middle) }
+        let scenes: [(String, AppearanceBoardReplies, before: Work, after: Work)] = [
+            ("replay", .flow, none, pongs),
+            ("two", .flow, none, two),
+            (
+                "reply", .flow, middle,
+                {
+                    middle($0)
+                    review($0)
+                }
+            ),
+            ("open", .flow, none, opened),
+            (
+                "slips", .slips, middle,
+                {
+                    middle($0)
+                    two($0)
+                }
+            ),
+        ]
+        for scene in scenes {
+            try await picture(
+                "P-\(scene.0)-\(theme)-before", try await Scene(theme, scene.1), scene.before)
+            try await picture(
+                "P-\(scene.0)-\(theme)-after", try await Scene(theme, scene.1), scene.after)
+        }
+        try await picture("P-xl-\(theme)", try await Scene(theme, text: 1.35)) {
+            middle($0)
+            opened($0)
+        }
+        try await picture("P-ic-\(theme)", try await Scene(theme, contrast: true)) {
+            middle($0)
+            two($0)
+        }
+        try await picture("P-closed-\(theme)", try await Scene(theme)) {
+            $0.ask(.codex, CanvasAgentRequest(kind: .command, command: "swift test"))
+            $0.send(.requests([:]))
+            $0.closeRequests()
+        }
     }
 
     @Test("The folded agents", .enabled(if: folder != nil), arguments: themes)

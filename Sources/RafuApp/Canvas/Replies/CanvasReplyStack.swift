@@ -27,7 +27,8 @@ struct CanvasReplyStack: View {
 
     private struct Row: Identifiable {
         enum Content {
-            case folded(count: Int)
+            case folded(title: String)
+            case pair(CanvasReplyPair)
             case digest(CanvasReplyDigest)
             case group(CanvasReplyGroup)
         }
@@ -42,7 +43,12 @@ struct CanvasReplyStack: View {
     /// From top to bottom.
     private func rows(_ replies: CanvasReplyBoard, _ plan: CanvasReplyLayout.Arrangement) -> [Row] {
         var rows: [Row] = []
-        if plan.folds { rows.append(Row(id: .folded, content: .folded(count: plan.foldedCount))) }
+        if plan.folds {
+            rows.append(Row(id: .folded, content: .folded(title: Self.foldedTitle(plan))))
+        }
+        rows += plan.pairs.reversed().compactMap { id in
+            replies.pairs[id].map { Row(id: .group(id), content: .pair($0)) }
+        }
         rows += plan.shown.reversed().compactMap { id in
             replies[id].map { Row(id: .group(id), content: .group($0)) }
         }
@@ -50,11 +56,20 @@ struct CanvasReplyStack: View {
         return rows
     }
 
+    static func foldedTitle(_ plan: CanvasReplyLayout.Arrangement) -> String {
+        guard plan.foldedPairs == 0 else {
+            return "+ \(plan.foldedCount + plan.foldedPairs) more"
+        }
+        return "+ \(plan.foldedCount) more \(plan.foldedCount == 1 ? "agent" : "agents")"
+    }
+
     private func plan(_ replies: CanvasReplyBoard) -> CanvasReplyLayout.Arrangement {
         // The digest has the replies, and not the questions and the problems.
         let groups = replies.groups.filter { $0.kind != .reply || replies.digest == nil }
         return CanvasReplyLayout.arrange(
-            groups, open: replies.open, boardHeight: size.height,
+            groups, pairs: replies.pairs.shown.map(\.id),
+            waitingPairs: replies.pairs.foldedCount, open: replies.open ?? replies.pairs.open,
+            boardHeight: size.height,
             fieldHeight: showsField ? fieldReserve : 56, scale: scale)
     }
 
@@ -119,11 +134,16 @@ struct CanvasReplyStack: View {
         _ row: Row, _ replies: CanvasReplyBoard, _ plan: CanvasReplyLayout.Arrangement
     ) -> some View {
         switch row.content {
-        case .folded(let count):
+        case .folded(let title):
             CanvasReplyFolded(
-                count: count, isOpen: replies.showsAll,
+                title: title, isQuiet: plan.foldedCount == 0, isOpen: replies.showsAll,
                 rows: replies.showsAll ? folded(replies, plan) : [], agents: store.agents,
                 limit: plan.listLimit, mode: mode, motion: motion, store: store)
+        case .pair(let pair):
+            CanvasReplyPairObject(
+                pair: pair, agents: store.agents, isOpen: replies.pairs.open == pair.id,
+                limit: CanvasReplyLayout.bodyLimit(boardHeight: size.height), mode: mode,
+                motion: motion, store: store)
         case .digest(let digest):
             CanvasReplyDigestObject(
                 digest: digest, agents: store.agents,
@@ -145,6 +165,7 @@ struct CanvasReplyStack: View {
             case .problem:
                 CanvasReplyProblemObject(
                     group: group, agent: agent, mode: mode, motion: motion, store: store)
+            case .pair: EmptyView()
             }
         }
     }
@@ -157,11 +178,19 @@ struct CanvasReplyStack: View {
     private func folded(_ replies: CanvasReplyBoard, _ plan: CanvasReplyLayout.Arrangement)
         -> [CanvasReplyDigest.Row]
     {
-        replies.groups.reversed().compactMap { group in
-            guard group.kind == .reply, !plan.shown.contains(group.id), let last = group.items.last
-            else { return nil }
-            return .init(id: group.id, count: group.items.count, line: last.line, time: last.time)
+        let pairs = replies.pairs.all.reversed().compactMap { pair -> CanvasReplyDigest.Row? in
+            guard !plan.pairs.contains(pair.id), let last = pair.messages.last else { return nil }
+            return .init(
+                id: pair.id, count: pair.count, line: last.line, time: last.time, ends: last.ends)
         }
+        return pairs
+            + replies.groups.reversed().compactMap { group in
+                guard group.kind == .reply, !plan.shown.contains(group.id),
+                    let last = group.items.last
+                else { return nil }
+                return .init(
+                    id: group.id, count: group.items.count, line: last.line, time: last.time)
+            }
     }
 }
 
@@ -171,7 +200,9 @@ struct CanvasReplyStack: View {
 /// and Escape folds them again.
 private struct CanvasReplyFolded: View {
     @Environment(\.rafuTheme) private var theme
-    let count: Int
+    let title: String
+    /// Only messages between agents are folded.
+    let isQuiet: Bool
     let isOpen: Bool
     let rows: [CanvasReplyDigest.Row]
     let agents: [CanvasCardID: CanvasReplyAgent]
@@ -181,9 +212,8 @@ private struct CanvasReplyFolded: View {
     let store: CanvasReplyStore
 
     var body: some View {
-        let tint = CanvasReplyTint.of(theme, agent: nil, mode: mode)
+        let tint = CanvasReplyTint.of(theme, agent: nil, edge: isQuiet ? .pair : .agent, mode: mode)
         let radius = CanvasReplyLayout.radius(mode, isOpen: isOpen)
-        let title = "+ \(count) more \(count == 1 ? "agent" : "agents")"
         VStack(spacing: 0) {
             Button {
                 store.perform(.showAll(!isOpen))
@@ -195,18 +225,25 @@ private struct CanvasReplyFolded: View {
                 }
                 .foregroundStyle(tint.smallText.color)
                 .frame(maxWidth: .infinity)
-                .rafuFrame(minHeight: CanvasReplyLayout.rowHeight)
+                .rafuFrame(
+                    minHeight: isQuiet
+                        ? CanvasReplyLayout.pairRowHeight : CanvasReplyLayout.rowHeight
+                )
                 .contentShape(.rect)
             }
             .buttonStyle(CanvasReplyRowStyle(radius: radius))
-            .help(isOpen ? "Fold them again (Esc)" : "Show the replies of these agents")
+            .help(isOpen ? "Fold them again (Esc)" : "Show them")
             .accessibilityLabel(title)
             .accessibilityHint(isOpen ? "Folds the list" : "Shows a list")
             if isOpen {
                 CanvasReplyRows(rows: rows, agents: agents, limit: limit, mode: mode, store: store)
             }
         }
-        .background { CanvasReplySurface(tint: tint, mode: mode, radius: radius, motion: motion) }
+        .background {
+            CanvasReplySurface(
+                tint: tint, edge: isQuiet ? .pair : .agent, mode: mode, radius: radius,
+                motion: motion)
+        }
         .contentShape(.rect(cornerRadius: radius))
         .accessibilityElement(children: .contain)
     }
@@ -266,7 +303,9 @@ private struct CanvasReplyRows: View {
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(rows) { row in
-                    let agent = agents[row.id.card]
+                    let agent = agents[row.ends?.from ?? row.id.card]
+                    let name = row.ends?.title(agents) ?? agent?.name ?? "Agent"
+                    let noun = row.ends == nil ? "replies" : "messages"
                     let tint = CanvasReplyTint.of(theme, agent: agent?.cli, mode: mode)
                     Button {
                         store.perform(.open(row.id))
@@ -275,10 +314,23 @@ private struct CanvasReplyRows: View {
                             if let agent {
                                 AgentIconView(cli: agent.cli, size: 14, tint: tint.agent.color)
                             }
-                            Text(agent?.name ?? "Agent").font(.rafu(12, weight: .semibold))
-                                .foregroundStyle(tint.text.color)
-                                .lineLimit(1)
-                                .layoutPriority(1)
+                            if let ends = row.ends {
+                                Image(systemName: "arrow.right")
+                                    .font(.rafu(9, weight: .semibold))
+                                    .foregroundStyle(tint.smallText.color)
+                                if let cli = agents[ends.to]?.cli {
+                                    AgentIconView(
+                                        cli: cli, size: 14,
+                                        tint: CanvasReplyTint.of(theme, agent: cli, mode: mode)
+                                            .agent.color)
+                                }
+                            }
+                            Text(name).font(
+                                .rafu(12, weight: row.ends == nil ? .semibold : .medium)
+                            )
+                            .foregroundStyle(tint.text.color)
+                            .lineLimit(1)
+                            .layoutPriority(1)
                             if row.count > 1 {
                                 CanvasReplyCount(count: row.count, color: tint.agent.color)
                             }
@@ -297,11 +349,10 @@ private struct CanvasReplyRows: View {
                     .buttonStyle(CanvasReplyRowStyle(radius: 7, showsHover: true))
                     .accessibilityLabel(
                         row.count > 1
-                            ? "\(agent?.name ?? "Agent"), \(row.count) replies"
-                            : agent?.name ?? "Agent"
+                            ? "\(name), \(row.count) \(noun)" : name
                     )
                     .accessibilityValue("\(row.line), \(row.time)")
-                    .accessibilityHint("Shows the reply")
+                    .accessibilityHint(row.ends == nil ? "Shows the reply" : "Shows the messages")
                 }
             }
             .padding(EdgeInsets(top: 2, leading: 12, bottom: 10, trailing: 12))

@@ -45,7 +45,8 @@ final class CanvasBoardMotion {
 
     /// Longer than the animation of a zoom command (`RafuMotion.zoomToFit`):
     /// the board gets only the end value of an animation.
-    static let restDelay = Duration.milliseconds(320)
+    static let restSeconds = 0.32
+    static let restDelay = Duration.seconds(restSeconds)
 
     init(restDelay: Duration = CanvasBoardMotion.restDelay) { self.restDelay = restDelay }
 
