@@ -106,6 +106,15 @@ private func makeReadySession(
     return ScriptedSession(session: session, server: server, reader: reader)
 }
 
+/// The product ends the whole answer after 3 s, and a loaded Mac can need more
+/// for one step. Here the limit only ends a hang.
+private func patientProvider(
+    _ root: URL, sessionSource: @escaping LSPNavigationProvider.SessionSource
+) -> LSPNavigationProvider {
+    LSPNavigationProvider(
+        rootURL: root, answerTimeout: TestPolling.deadline, sessionSource: sessionSource)
+}
+
 /// Opens `text` as `url` on the session and drains the `didOpen` notification.
 private func openDocument(
     _ url: URL, text: String, on scripted: ScriptedSession
@@ -139,7 +148,7 @@ func definition_sameFile_roundTrip() async throws {
         let session = scripted.session
         try await openDocument(aURL, text: aText, on: scripted)
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: aURL, position: 4, languageID: "swift", kind: .definition)
 
@@ -185,7 +194,7 @@ func definition_crossFile_targetRangeConversion() async throws {
         let session = scripted.session
         try await openDocument(aURL, text: aText, on: scripted)
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: aURL, position: 0, languageID: "swift", kind: .definition)
 
@@ -222,7 +231,7 @@ func references_multipleLocations() async throws {
         let session = scripted.session
         try await openDocument(url, text: text, on: scripted)
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: url, position: 0, languageID: "swift", kind: .references)
 
@@ -272,7 +281,7 @@ func warmUp_returnsIndexing() async throws {
         try await serverSend(progress, via: scripted.server)
         #expect(await waitUntil { await session.isWarmingUp })
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: url, position: 0, languageID: "swift", kind: .definition)
         let answer = try #require(await provider.answer(request))
@@ -303,7 +312,7 @@ func emptyResult_authoritativeReady() async throws {
         let session = scripted.session
         try await openDocument(url, text: text, on: scripted)
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: url, position: 0, languageID: "swift", kind: .definition)
 
@@ -337,7 +346,7 @@ func emptyReferences_declines() async throws {
         let session = scripted.session
         try await openDocument(url, text: text, on: scripted)
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: url, position: 0, languageID: "swift", kind: .references)
 
@@ -367,7 +376,7 @@ func referencesAllUnreadable_declines() async throws {
         let session = scripted.session
         try await openDocument(url, text: text, on: scripted)
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: url, position: 0, languageID: "swift", kind: .references)
 
@@ -406,7 +415,7 @@ func capabilityDeclined_declines() async throws {
         let session = scripted.session
         try await openDocument(url, text: text, on: scripted)
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: url, position: 0, languageID: "swift", kind: .references)
         #expect(try await provider.answer(request) == nil)
@@ -427,7 +436,7 @@ func killServer_declinesNeverThrows() async throws {
         await scripted.server.close()
         #expect(await waitUntil { await session.state == .dead })
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: url, position: 0, languageID: "swift", kind: .definition)
         #expect(try await provider.answer(request) == nil)
@@ -468,7 +477,7 @@ func unreadableTarget_skipsCandidate() async throws {
         let session = scripted.session
         try await openDocument(url, text: text, on: scripted)
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: url, position: 0, languageID: "swift", kind: .definition)
 
@@ -504,7 +513,7 @@ func hover_producesPreviewCandidate() async throws {
         let session = scripted.session
         try await openDocument(url, text: text, on: scripted)
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: url, position: 4, languageID: "swift", kind: .hover)
 
@@ -541,7 +550,7 @@ func symbolNameIgnoredForResolution() async throws {
         let session = scripted.session
         try await openDocument(aURL, text: aText, on: scripted)
 
-        let provider = LSPNavigationProvider(rootURL: root) { _ in session }
+        let provider = patientProvider(root) { _ in session }
         let request = NavigationRequest(
             documentURL: aURL, position: 4, languageID: "swift", kind: .definition,
             symbolName: "totally-bogus-name")

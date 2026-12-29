@@ -91,6 +91,8 @@ swift test --filter "RafuDialogPolicyTests|CanvasCodexApprovalTests"
 - At the start of a full parallel run, one hop to the main actor or to the thread pool can wait 10 to 20 s. A test
   must set each product time limit that it can reach (`TestPolling.deadline`), or move time by hand (`HandClock`,
   `VoiceManualClock`). Only a test of the limit itself keeps a short one.
+  Look for more than one limit on the same path: the code navigation tests met three (handshake 15 s, request 2 s,
+  whole answer 3 s), and to raise only two of them did not help.
 - A `URLProtocol` stub that reports a redirect must also give the 302 response and finish. Without this, a refused
   redirect ends only at the request time limit.
 - `NSEvent.pressedMouseButtons` reads the mouse of the person at the Mac. A test gives its own value.
