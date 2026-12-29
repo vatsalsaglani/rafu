@@ -135,7 +135,7 @@ func localTokenProviderDisclosures() {
     )
     #expect(
         KimiProvider.descriptor.disclosure
-            == "Reads ~/.kimi-code/credentials/kimi-code.json and optional ~/.kimi-code/device_id; sends only the access token to api.kimi.com/coding/v1/usages to fetch usage numbers."
+            == "Reads ~/.kimi-code/credentials/kimi-code.json and optional ~/.kimi-code/device_id; sends only the access token and that device ID to api.kimi.com/coding/v1/usages to fetch usage numbers."
     )
     #expect(
         CopilotProvider.descriptor.disclosure
