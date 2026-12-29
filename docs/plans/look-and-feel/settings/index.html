@@ -120,8 +120,40 @@ body[data-tall] #proto{display:none}body[data-tall] .setwin{height:auto;max-heig
 .sec{margin-bottom:1em}
 .gt{font-size:.88em;font-weight:600;color:var(--text2);margin:0 .4em .35em;display:flex;align-items:center;gap:.5em}
 .secbody{display:grid;grid-template-columns:minmax(0,1fr);gap:.7em;align-items:start}
-.sec.hasviz .secbody{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
-@container (max-width:46em){.sec.hasviz .secbody{grid-template-columns:minmax(0,1fr)}.sec.hasviz .viz{order:-1}}
+.sec.hasviz .viz{order:-1}
+.sec.apv .secbody{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
+.sec.hasviz.side .secbody{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.sec.hasviz.side .viz{order:0}
+.sec.apv .viz{position:sticky;top:0}
+@container (max-width:46em){.sec.hasviz.side .secbody{grid-template-columns:minmax(0,1fr)}.sec.hasviz.side .viz{order:-1}.sec.apv .secbody{grid-template-columns:minmax(0,1fr)}.sec.apv .viz{order:-1;position:static}}
+.pviz{position:sticky;top:-.9em;z-index:4;margin:-.8em -1em .75em;padding:.9em 1em .6em;background:var(--app);box-shadow:0 9px 12px -11px var(--shadow)}
+.pviz.flow,.setwin[data-text=largest][data-narrow="1"] .pviz,body[data-tall] .pviz{position:static;box-shadow:none}
+.pviz .mscr{min-height:8.6em}
+.vfact{font-size:.88em;line-height:1.4;color:var(--text2);display:flex;gap:.4em;align-items:flex-start}
+.vfact svg.i{margin-top:.15em;flex-shrink:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.gn{font-size:.88em;color:var(--text2);margin:-.1em .4em .45em}
+.mrow{display:flex;gap:.5em;align-items:flex-start;justify-content:center;flex-wrap:wrap;align-self:stretch;padding:0 .5em}
+.mrow .banner{align-self:flex-start;margin:0}
+.nt.isl.live{min-width:0;gap:.45em;padding:0 .6em;white-space:nowrap;justify-content:flex-start}
+.nt .go,.mi .go{background:#E3A857;color:#201709;border-radius:99px;padding:0 .5em;font-weight:600}
+.nt .go2{background:#2a2e38;color:#fff;border-radius:99px;padding:0 .5em}
+.mi .go2{box-shadow:inset 0 0 0 1px currentColor;border-radius:99px;padding:0 .5em}
+.islq{display:flex;gap:.35em;flex-wrap:wrap;justify-content:center;font-size:.85em;margin-top:.5em;padding:0 .5em}
+.islq span{padding:.05em .6em;border-radius:99px;background:var(--elev);color:var(--text);box-shadow:inset 0 0 0 1px var(--border)}
+.islq span.offd{color:var(--muted);background:transparent}
+.islq span.cur{box-shadow:inset 0 0 0 1.5px var(--accent);font-weight:600}
+.board.b3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.steps.row{flex-direction:row;gap:.8em}
+.steps.row li{flex:1 1 0;min-width:0}
+.tl.t4{grid-template-columns:auto repeat(3,minmax(0,1fr))}
+.tl .ln.hl{color:var(--text);font-weight:600;box-shadow:inset 2px 0 0 var(--accent);padding-left:.45em}
+.tl .ln{padding-left:.45em}
+.tl .cell.out{background:color-mix(in srgb,var(--info) 16%,var(--editor));color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--info) 55%,var(--border))}
+.tl .cell.gone{background:transparent;box-shadow:inset 0 0 0 1px var(--border);color:var(--text2)}
+.urow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:.8em;align-items:center}
+.ucol{display:flex;flex-direction:column;gap:.5em;min-width:0}
+@container (max-width:38em){.steps.row{flex-direction:column;gap:.3em}.board.b3{grid-template-columns:1fr 1fr}.urow{grid-template-columns:minmax(0,1fr)}.tl.t4{font-size:.8em}}
+.vtop .sg{flex-wrap:wrap}
 .grp{border-radius:.7em;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border);min-width:0}
 .rw{display:flex;flex-wrap:wrap;align-items:center;gap:.25em .7em;padding:.48em .75em;min-height:2.3em;position:relative}
 .rw+.rw,.rw+.advb,.advb+.rw{border-top:1px solid var(--border)}
@@ -189,7 +221,7 @@ body[data-theme=khadi]{--mb:#DAD3C3;--mbt:#2B2F3A;--scr:#CFC7B4}
 .viz.pv{box-shadow:inset 0 0 0 1.5px var(--accent)}
 .vtop{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;font-size:.85em;color:var(--text2)}
 .vtop .sp{flex:1}
-.vtag{font-size:.8em;font-weight:600;color:var(--text);padding:0 .5em;border-radius:99px;background:color-mix(in srgb,var(--accent) 22%,var(--editor));line-height:1.6}
+.vtag{position:absolute;top:-.75em;right:.9em;z-index:1;box-shadow:0 0 0 1.5px var(--accent);font-size:.8em;font-weight:600;color:var(--text);padding:0 .5em;border-radius:99px;background:color-mix(in srgb,var(--accent) 22%,var(--editor));line-height:1.6}
 .vcap{font-size:.9em;line-height:1.4;color:var(--text)}
 .vcap b{font-weight:600}
 .vcap .was{display:block;color:var(--text2)}
@@ -289,7 +321,7 @@ body[data-theme=khadi]{--mb:#DAD3C3;--mbt:#2B2F3A;--scr:#CFC7B4}
 .pcard .tx p{margin:.15em 0 0;color:var(--text2);font-size:.88em;line-height:1.4}
 .pcard .use{display:flex;flex-wrap:wrap;gap:.3em;margin-top:.35em}
 .pcard .ct{display:flex;gap:.35em;align-items:center;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
-.pcard .after{flex-basis:100%;font-size:.88em;color:var(--text2);display:flex;gap:.4em;align-items:center}
+.pcard .after{flex-basis:100%;padding:.35em .6em;border-radius:.5em;background:var(--hover);line-height:1.4;font-size:.88em;color:var(--text2);display:flex;gap:.4em;align-items:center}
 .pcard .after svg.i{color:var(--muted)}
 .menu{position:absolute;right:.6em;z-index:5;background:var(--elev);border-radius:.6em;box-shadow:0 8px 24px var(--shadow),inset 0 0 0 1px var(--border);padding:.3em;display:flex;flex-direction:column;min-width:12em}
 .menu button{padding:.35em .6em;border-radius:.4em}
@@ -372,7 +404,7 @@ body[data-theme=khadi]{--mb:#DAD3C3;--mbt:#2B2F3A;--scr:#CFC7B4}
 #think td b{color:#fff}
 #think .nw{color:#b9a8ff}
 #think .tabs{display:flex;gap:6px;margin:10px 0}
-#think .x{position:fixed;right:18px;top:44px}
+#think .x{margin-left:auto}
 #think input{background:#272b35;border:0;border-radius:6px;padding:4px 8px;color:#fff;width:260px}
 .pairs{display:flex;gap:14px;align-items:flex-start}
 .pairs .pw{display:flex;flex-direction:column;gap:6px;align-items:center}
@@ -441,7 +473,7 @@ const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 /* ================= state (defaults are those of the code) ================= */
 const DEF={
  /* this Mac (prototype only) */
- mac:'notch',os273:true,meetOK:true,updater:true,key:true,chord:true,agentsConnected:true,
+ mac:'island',os273:true,meetOK:true,updater:true,key:true,chord:true,agentsConnected:true,
  /* general */
  autoUpdate:true,mem:false,icons:false,imgFolder:'assets',
  /* notch and island */
@@ -467,7 +499,7 @@ const DEF={
  /* appearance (unchanged page) */
  look:'rafu',aTheme:'Follow System',aWin:'Frosted',aText:'standard',aCode:12,aDensity:'compact',aSidebar:'Top',aSide:'Left',aCards:'Quiet',aFocus:'Plain',aUnf:'Glass slab',aField:true,aMascot:true,aMotion:'Full',
  /* demo controls inside pictures (no setting) */
- demoCtl:'ask',demoScn:'note',demoMoment:'idle',demoStep:9,demoMicDev:false
+ demoCtl:'ask',demoScn:'note',demoMoment:'idle',demoMeet:'text',demoStep:9,demoMicDev:false
 };
 let S=structuredClone(DEF);
 const getP=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
@@ -638,6 +670,53 @@ restart:{o:'Permissions › Restart',l:'Restart Rafu',c:'btn',btn:[['Restart Raf
 /* ---- Appearance (unchanged) ---- */
 appearance:{o:'Appearance (whole page)',l:'Appearance',ol:'Looks (Quiet, Rafu, Playful); Theme; Window; Interface text; Code and terminal; Chat and notes; Density; Sidebar; Side; Cards; Focus; Unfocused terminals; Show message field; Show mascot on the board; Motion; More; Manage Themes; Design a Theme with AI',c:'custom',d:'Look: Rafu',say:()=>'Unchanged. Only the frame around it is new.'}
 };
+const SAY2={
+ autoUpdate:s=>s.autoUpdate?'One time each day.':'Only when you ask.',updAvail:()=>'Install is your choice.',
+ icons:s=>s.icons?'In the Files list and in tabs.':'',mem:()=>'',
+ imgFolder:s=>mdValid(s.imgFolder)?'Beside the Markdown file.':'Use a relative folder without “..”, for example assets or ${name}.assets.',
+ comp:s=>!s.comp?'The alert of a terminal can still show.':(s.mac==='plain'&&s.pos!=='menubar'&&!s.pill?'This Mac has no notch. Turn on the floating pill or choose the menu bar.':''),
+ pos:s=>s.pos==='menubar'?'It shows how many agents need you.':({notch:'',island:'A small pill. It shows usage.',plain:'A small pill, if you turn it on.'})[s.mac],
+ mascot:s=>s.mascot?'It reacts to your agents.':'The plain Rafu mark shows.',hover:s=>s.hover?'':'A click opens the panel.',pill:()=>'',
+ panAgents:()=>'Windows, their Ensembles and the agents that run.',panUp:()=>'Agents that need you or have a reply.',panNow:()=>'What plays on this Mac.',panUsage:()=>'Limits and token totals.',panMeet:()=>'The meeting that records.',
+ nowAny:s=>s.nowAny?'Also browsers and video. No Automation prompt.':'Music and Spotify only. macOS asks for Automation.',
+ peek:s=>s.peek?'':'Requests show only in Up next.',
+ attn:s=>({notification:'',hud:'You can reply in the alert.',both:'You can reply in the alert.',none:'Look at the terminal tab.'})[s.attn],
+ la:s=>s.la&&s.mac!=='island'?'This Mac has no Dynamic Island: macOS shows Rafu in the menu bar.':'',
+ laOrder:()=>'The first active state shows.',
+ laText:s=>s.laText?'One line of the request, and an Allow button.':'Only “Codex asks to run a command”, and Open Rafu.',
+ laName:s=>s.laName==='custom'?'At most 2 characters.':'',laCustom:()=>'',
+ notice:s=>s.notice?'One time for each agent.':'The agent runs without the tools of Rafu.',
+ email:s=>s.email?'Beside the profile name.':'',
+ histClaude:s=>s.hist.claude?'~/.claude/projects':'',histCodex:s=>s.hist.codex?'~/.codex/sessions':'',histAgy:s=>s.hist.agy?'~/.gemini/antigravity-cli':'',histGrok:s=>s.hist.grok?'~/.grok/agent-host':'',
+ skills:()=>'For agents other than Claude Code, Codex and Antigravity.',
+ ctlInfo:()=>'In the header of each Ensemble.',
+ chan:s=>s.chan?'Only in an Ensemble set to Allow. Rafu presses Return one time.':'You answer it each time.',
+ agyTrust:s=>s.agyTrust?'Rafu presses Return one time. In an Ensemble, only when it is set to Allow.':'You answer it each time.',
+ full:s=>s.full?'Rafu asks you each time.':'Rafu refuses each request.',
+ img:s=>({off:'Views show a placeholder.',ask:'One time for each Ensemble.',always:'From each public https host.'})[s.img],
+ hosts:s=>s.hosts.length?'They load with no question.':'None yet.',
+ haptics:s=>s.haptics?'A tap when a card snaps to a guide, a link port, its smallest size or 100% zoom.':'',
+ ringMode:()=>'',ringPal:s=>s.ringPal==='color'?'':'One ink at different strengths.',
+ titleRings:s=>s.titleRings?'':'Show Usage in the card menu still works.',
+ profNames:s=>s.profNames?'In the notch, the menu bar and widgets.':'They show “Claude 1” or “Codex 2”, with no icon.',
+ strip:()=>'The first 4 with data are on the front line.',
+ ptt:()=>'Hold to talk. Or click the orb to keep the microphone open.',
+ keepOrb:s=>s.keepOrb?'Small and still, in a corner of each window.':'',
+ speak:s=>s.speak?'One short sentence. Rafu waits while you talk.':'',
+ shareTail:s=>s.shareTail?'40 lines of each terminal, only in an Ensemble set to Allow.':'',
+ voice:()=>'',personal:s=>s.personal?'A small profile, on this Mac only.':'',
+ debug:s=>s.debug?'What you say, what Rafu says and each tool call, in a file on this Mac.':'',
+ textEng:s=>{const f=finalEng(s),l=liveEng(s);return f===s.textEng?(s.textEng==='whisper'?'Live text: '+TEXTENG[l]+'.':''):'Apple speech is in use until the download.'},
+ spkEng:s=>{const r=spkEngR(s);return !r?'Speakers show as “Them” until a model is installed.':r===s.spkEng?'':SPKENG[r]+' is in use until the download.'},
+ models:()=>'Only when you press Download. Models stay on this Mac.',
+ keep:s=>s.keep==='forever'?'':'The text stays.',
+ summary:s=>s.summary?'Your agent writes it.':'You can ask for one in the meeting.',
+ agentsRead:s=>s.agentsRead?'Agents in Ensemble terminals can search and read them.':'',
+ voiceRead:s=>s.voiceRead?'Voice can find a meeting, read it and open it.':'',
+ lspTable:()=>'',lspCustom:()=>'From a download or from a file on this Mac.',
+ pAx:()=>'',pSr:()=>'',pAuto:()=>'',pMic:()=>'Only while you talk or record.',pSys:()=>'',pNoti:()=>'',pFda:()=>'',
+ restart:()=>'It stops all terminals and agents.'};
+Object.keys(I).forEach(k=>{I[k].full=I[k].say;if(SAY2[k])I[k].say=SAY2[k]});
 const mdValid=t=>{t=t.trim();return t===''||(!t.includes('..')&&!t.startsWith('/'))};
 Object.keys(I).forEach(id=>I[id].id=id);
 
@@ -646,37 +725,37 @@ const PAGES={
 general:{t:'General',ic:'gear',sum:'About, updates, files and Markdown',secs:[
  {t:'About',rows:['about','version','cli']},
  {t:'Updates',rows:['updAvail','autoUpdate','checkNow']},
- {t:'Files',viz:'files',rows:['icons','mem']},
- {t:'Markdown',viz:'md',rows:['imgFolder']}]},
+ {t:'Files',viz:'files',side:1,rows:['icons','mem']},
+ {t:'Markdown',viz:'md',side:1,rows:['imgFolder']}]},
 appearance:{t:'Appearance',ic:'palette',sum:'Looks, theme, text size and layout',secs:[{t:'',rows:['appearance'],bare:1}]},
-notch:{t:'Notch & Island',ic:'notch',sum:'The companion at the top of the screen, alerts, the Dynamic Island',secs:[
- {t:'Companion',viz:'macIdle',rows:['comp','pos','mascot','hover','pill']},
- {t:'Panel sections',viz:'macPanel',rows:['panAgents','panUp','panNow','panUsage','panMeet','nowAny']},
- {t:'Alerts',viz:'macAlert',rows:['peek','attn']},
- {t:'Dynamic Island',viz:'island',rows:['la','laOrder','laText','laName','laCustom','laStatus']}]},
+notch:{t:'Notch & Island',ic:'notch',sum:'The companion at the top of the screen, alerts, the Dynamic Island',pv:'macAll',secs:[
+ {t:'Companion',rows:['comp','pos','mascot','hover','pill']},
+ {t:'Panel sections',rows:['panAgents','panUp','panNow','panUsage','panMeet','nowAny']},
+ {t:'Alerts',rows:['peek','attn']},
+ {t:'Dynamic Island',rows:['la','laOrder','laText','laName','laCustom','laStatus']}]},
 agents:{t:'Agents',ic:'agents',sum:'Setup notices, accounts, history, skills',secs:[
  {t:'',rows:['showAgents']},
  {t:'Setup',viz:'notice',rows:['notice','noticeAgain']},
- {t:'Accounts',viz:'email',rows:['email']},
- {t:'Agent History',viz:'history',rows:['histClaude','histCodex','histAgy','histGrok']},
+ {t:'Accounts',viz:'email',side:1,rows:['email']},
+ {t:'Agent History',note:'Rafu only reads these conversations, on this Mac. It never changes, uploads or logs them.',rows:['histClaude','histCodex','histAgy','histGrok']},
  {t:'Skills',rows:['skills']}]},
-ensemble:{t:'Ensemble',ic:'ensemble',sum:'What agents may do on the board, images, haptics',secs:[
- {t:'What agents may do',viz:'board',rows:['ctlInfo','chan','agyTrust','full'],link:['meetings','agentsRead']},
- {t:'Images from the web',viz:'images',rows:['img','hosts']},
+ensemble:{t:'Ensemble',ic:'ensemble',sum:'What agents may do on the board, images, haptics',pv:'board',secs:[
+ {t:'What agents may do',rows:['ctlInfo','chan','agyTrust','full'],link:['meetings','agentsRead']},
+ {t:'Images from the web',rows:['img','hosts']},
  {t:'Feel',rows:['haptics']}]},
-usage:{t:'Usage',ic:'gauge',sum:'Rings, the order at the notch, providers',secs:[
- {t:'Rings',viz:'rings',rows:['ringMode','ringPal','titleRings','profNames']},
- {t:'Order at the notch',viz:'strip',rows:['strip']},
+usage:{t:'Usage',ic:'gauge',sum:'Rings, the order at the notch, providers',pv:'usageAll',pvFlow:1,secs:[
+ {t:'Rings',rows:['ringMode','ringPal','titleRings','profNames']},
+ {t:'Order at the notch',rows:['strip']},
  {t:'Providers',rows:['provs'],wide:1}]},
 voice:{t:'Voice',ic:'wave',sum:'Talk to Rafu, what goes to OpenAI, cost',secs:[
  {t:'Talk to Rafu',viz:'voicePath',rows:['ptt','speak','shareTail','keepOrb'],link:['meetings','voiceRead']},
  {t:'Cost',viz:'cost',rows:['cap','month']},
  {t:'Voice and microphone',rows:['voice','micVoice','backend','personal','debug']}]},
-meetings:{t:'Meetings',ic:'meet',sum:'Engines, models, audio, what agents may read',secs:[
- {t:'Engines',viz:'timeline',rows:['textEng','spkEng']},
+meetings:{t:'Meetings',ic:'meet',sum:'Engines, models, audio, what agents may read',pv:'meetAll',secs:[
+ {t:'Engines',rows:['textEng','spkEng']},
  {t:'Models',rows:['models'],wide:1},
- {t:'Recording',viz:'keep',rows:['micChoice','keep','micMeet']},
- {t:'What leaves this Mac',viz:'meetPath',rows:['summary','agentsRead','voiceRead']},
+ {t:'Recording',rows:['micChoice','keep','micMeet']},
+ {t:'What leaves this Mac',rows:['summary','agentsRead','voiceRead']},
  {t:'Help',rows:['diag']}]},
 providers:{t:'Providers & keys',ic:'key',sum:'Keys for commit messages, voice and theme design',secs:[
  {t:'What uses a provider',viz:'provMap',rows:[],vizOnly:1},
@@ -750,7 +829,7 @@ function rowHtml(id,s,quietWhy){
  ${warn?`<div class="why">${ic('warn')}<span>${esc(warn)}</span></div>`:''}
  ${dis&&!quietWhy?`<div class="why">${ic('lock')}<span>${esc(dis)}</span></div>`:''}${more}</div>`}
 function linkRow(pg,id,s){const it=I[id],v=getP(s,it.k);
- return `<div class="rw" data-row="link-${id}"><div class="tx"><div class="lb"><span>${esc(it.l)}</span>${chip('st','',v?'On':'Off')}</div><div class="sub">This setting is in ${PAGES[pg].t}. ${esc(it.say(s))}</div></div><div class="ct"><button class="ibt" title="Show in ${PAGES[pg].t}" aria-label="Show this setting in ${PAGES[pg].t}" data-act="go:${pg}:${id}"${fk('lnk:'+id)}>${ic('cr')}</button></div></div>`}
+ return `<div class="rw" data-row="link-${id}"><div class="tx"><div class="lb"><span>${esc(it.l)}</span>${chip('st','',v?'On':'Off')}</div><div class="sub">This setting is in ${PAGES[pg].t}.</div></div><div class="ct"><button class="ibt" title="Show in ${PAGES[pg].t}" aria-label="Show this setting in ${PAGES[pg].t}" data-act="go:${pg}:${id}"${fk('lnk:'+id)}>${ic('cr')}</button></div></div>`}
 
 function secHtml(pid,sc,s,i){
  const key=pid+':'+i,keys=sc.rows.map(r=>I[r].k).filter(Boolean);
@@ -761,14 +840,14 @@ function secHtml(pid,sc,s,i){
  if(adv.length){const o=V.adv[key];rows+=`<button class="advb" aria-expanded="${!!o}" data-adv="${key}"${fk('adv:'+key)}>${ic('cr')}Advanced · ${adv.length}</button>`+(o?adv.map(rr).join(''):'')}
  const body=sc.cards?`<div class="pmap">${rows}</div>`:sc.bare?rows:rows?`<div class="grp">${rows}</div>`:'';
  const viz=sc.viz?vizWrap(sc.viz,keys):'';
- return `<section class="sec${sc.viz&&!sc.vizOnly?' hasviz':''}" aria-label="${esc(sc.t||PAGES[pid].t)}">${sc.t?`<h2 class="gt">${esc(sc.t)}</h2>`:''}<div class="secbody">${body}${viz}</div></section>`}
+ return `<section class="sec${sc.viz&&!sc.vizOnly?' hasviz':''}${sc.side?' side':''}" aria-label="${esc(sc.t||PAGES[pid].t)}">${sc.t?`<h2 class="gt">${esc(sc.t)}</h2>`:''}${sc.note?`<p class="gn">${esc(sc.note)}</p>`:''}<div class="secbody">${body}${viz}</div></section>`}
 function pageHtml(pid,s){
  const P=PAGES[pid];let pre='';
  if(pid==='meetings'&&!s.meetOK)return head(P)+stateBox('lock','Not available on this Mac','Meetings needs macOS 26 or later. The settings show when Meetings can run.');
  if(pid==='voice'&&!s.key)pre+=stateBox('key','Needs a key','Voice uses OpenAI GPT-Live. Add an OpenAI key in Providers & keys.','Add a Key','go:providers:pform','w');
  if(pid==='meetings'){const t=todos(s).filter(x=>x.p==='meetings');if(t.length)pre+=stateBox('down','Needs a download',t.map(x=>x.t).join(' '),'Show the Models','go:meetings:models')}
  if(pid==='permissions'&&s.sr==='restart')pre+=stateBox('restart','Applies after restart','Screen Recording is on in System Settings. Restart Rafu to use it. A restart stops all terminals and agents.','Restart Rafu…','confirm:Restart Rafu?|All terminals and agents in Rafu stop.|Restart Rafu','w');
- return head(P)+pre+P.secs.map((sc,i)=>secHtml(pid,sc,s,i)).join('')}
+ return head(P)+pre+(P.pv?`<div class="pviz${P.pvFlow?' flow':''}">${vizWrap(P.pv,['*'])}</div>`:'')+P.secs.map((sc,i)=>secHtml(pid,sc,s,i)).join('')}
 const head=P=>`<div class="phead"><h1>${esc(P.t)}</h1><p>${esc(P.sum)}</p></div>`;
 const stateBox=(icn,t,p,b,a,c)=>`<div class="state ${c||''}" role="status">${ic(icn)}<div><b>${esc(t)}</b><p>${esc(p)}</p></div>${b?`<button class="btn pri" data-act="${esc(a)}"${fk('sb:'+t)}>${esc(b)}</button>`:''}</div>`;
 
@@ -803,20 +882,20 @@ pAx:s=>permCard('ax',s),pSr:s=>permCard('sr',s),pAuto:s=>permCard('auto',s),pMic
 ['appearance','pAx','pSr','pAuto','pMic','pSys','pNoti','pFda'].forEach(k=>CUSTOM[k].bare=1);
 
 function permCard(k,s){
- const D={ax:{id:'pAx',icn:'ptr',use:['Agents: pointer and keyboard']},sr:{id:'pSr',icn:'rec',use:['Agents: screenshots']},auto:{id:'pAuto',icn:'auto',use:['Agents: control other apps','Now Playing: Music and Spotify']},mic:{id:'pMic',icn:'mic',use:['Voice','Meetings: your side']},sys:{id:'pSys',icn:'spk',use:['Meetings: the call']},noti:{id:'pNoti',icn:'bell',use:['Alert when a terminal needs you']},fda:{id:'pFda',icn:'disk',use:['Usage: import from Safari']}}[k],it=I[D.id];
+ const D={ax:{id:'pAx',icn:'ptr',use:['Agents: move the pointer, click and type']},sr:{id:'pSr',icn:'rec',use:['Agents: screenshots']},auto:{id:'pAuto',icn:'auto',use:['Agents: control other apps','Now Playing: Music and Spotify']},mic:{id:'pMic',icn:'mic',use:['Voice','Meetings: your side']},sys:{id:'pSys',icn:'spk',use:['Meetings: the call']},noti:{id:'pNoti',icn:'bell',use:['Alert when a terminal needs you']},fda:{id:'pFda',icn:'disk',use:['Usage: import from Safari']}}[k],it=I[D.id];
  let st,main='',after='',sec=`<button class="ibt" title="Open System Settings at this list" aria-label="Open System Settings for ${it.l}" data-act="toast:System Settings opens at Privacy ▸ ${it.l}."${fk('ps:'+k)}>${ic('gear')}</button>`;
  if(k==='ax'||k==='sr'){const v=s[k];
   st=v==='yes'?chip('ok','check','Allowed'):v==='restart'?chip('st','restart','After restart'):v==='old'?chip('risk','warn','Allowed for an older copy of Rafu'):chip('st','x','Not allowed');
   main=v==='yes'?'':v==='restart'?`<button class="btn pri" data-act="confirm:Restart Rafu?|All terminals and agents in Rafu stop.|Restart Rafu|sr=&quot;yes&quot;"${fk('pm:'+k)}>Restart Rafu…</button>`:`<button class="btn pri" data-act="guide:${k}"${fk('pm:'+k)}>${v==='old'?'Repair…':'Give Access…'}</button>`;
-  after=v==='yes'?'Programs in Rafu terminals can use it now.':v==='restart'?'After the restart: agents can take screenshots.':v==='old'?'macOS has an entry for an older copy. The guide removes it and adds this copy.':'After this: a guide opens beside System Settings and sees when the permission is given.'+(k==='sr'?' Then Rafu restarts.':'');
+  after=v==='yes'?'Programs in Rafu terminals can use it now.':v==='restart'?'After the restart: agents can take screenshots.':v==='old'?'macOS has an entry for an older copy. The guide removes it and adds this copy.':'Give Access opens a guide beside System Settings. The guide sees when the permission is given.'+(k==='sr'?' Then Rafu restarts.':'');
   sec+=`<button class="ibt" title="More actions" aria-label="More actions for ${it.l}" aria-expanded="${V.menu===k}" data-act="menu:${k}"${fk('pmenu:'+k)}>${ic('dots')}</button>${V.menu===k?`<div class="menu" role="menu"><button role="menuitem" data-act="guide:${k}">Open the Guide…</button><button role="menuitem" data-act="toast:macOS shows its question for ${it.l}.">Ask macOS</button><button role="menuitem" data-act="confirm:Remove the old ${it.l} entry?|Rafu removes the old ${it.l} entry for Rafu Lightning from macOS. Then open the guide to add Rafu Lightning again.|Remove Old Entry">Remove Old Entry…</button></div>`:''}`}
  else if(k==='mic'||k==='noti'){const v=k==='mic'?s.micP:s.noti;
   st=v==='yes'?chip('ok','check','Allowed'):v==='denied'?chip('st','x','Not allowed'):chip('st','info','Not requested');
   main=v==='notAsked'?`<button class="btn pri" data-act="set:${k==='mic'?'micP':'noti'}=&quot;yes&quot;"${fk('pm:'+k)}>Ask macOS</button>`:'';
-  after=v==='yes'?(k==='mic'?'Rafu uses it only while you talk or record.':'macOS can show the notification.'):v==='denied'?'Turn it on in System Settings.':(k==='mic'?'After this: macOS shows its question one time. Rafu also asks the first time you talk or record.':'After this: macOS shows its question one time.')}
+  after=v==='yes'?(k==='mic'?'Rafu uses it only while you talk or record.':'macOS can show the notification.'):v==='denied'?'Turn it on in System Settings.':(k==='mic'?'macOS shows its question one time. Rafu also asks the first time you talk or record.':'macOS shows its question one time.')}
  else if(k==='fda'){st=chip('st','x','Not allowed');after='Turn on Rafu in System Settings ▸ Privacy & Security ▸ Full Disk Access, then import again.'}
  else{st=chip('st','info','Check in System Settings','macOS has no status check for this permission.');after='macOS does not tell Rafu the state. macOS asks the first time that a program needs it.'}
- return `<div class="pcard${V.flash===D.id?' rw flash':''}" data-row="${D.id}" style="position:relative"><span class="pic">${ic(D.icn)}</span><div class="tx"><b>${it.l}${st}${it.when?chip('st','clock',it.when):''}${it.nw?chip('new','','new',it.nw):''}</b><p>${esc(it.say(s))}</p><div class="use">${D.use.map(u=>chip('st','',u)).join('')}${it.risk?chip('risk','risk',it.risk):''}</div></div><div class="ct">${main}${sec}</div><div class="after">${ic('cr')}<span>${after}</span></div></div>`}
+ return `<div class="pcard${V.flash===D.id?' rw flash':''}" data-row="${D.id}" style="position:relative"><span class="pic">${ic(D.icn)}</span><div class="tx"><b>${it.l}${st}${it.when?chip('st','clock',it.when):''}${it.nw?chip('new','','new',it.nw):''}</b>${it.say(s)?`<p>${esc(it.say(s))}</p>`:''}<div class="use">${D.use.map(u=>chip('st','',u)).join('')}${it.risk?chip('risk','risk',it.risk):''}</div></div><div class="ct">${main}${sec}<button class="ibt" title="What happens next" aria-label="What happens next for ${it.l}" aria-expanded="${!!V.open[D.id]}" data-open="${D.id}"${fk('open:'+D.id)}>${ic('info')}</button></div>${V.open[D.id]?`<div class="after"><span>${esc(it.full(s))} ${after}</span></div>`:''}</div>`}
 
 function appearanceHtml(s){
  const rw=(l,c)=>`<div class="rw"><div class="tx"><div class="lb"><span>${l}</span></div></div><div class="ct">${c}</div></div>`;
@@ -824,7 +903,7 @@ function appearanceHtml(s){
  const sw=(k,l)=>`<button class="swi" role="switch" aria-checked="${s[k]}" aria-label="${l}" data-tog="${k}"${fk('tog:'+k)}></button>`;
  const L=[['quiet','Quiet','Docked sidebar, flat cards, calm motion'],['rafu','Rafu','Floating sidebar, glass, glow, mascot'],['playful','Playful','Rafu, with spotlight and the gear lever']];
  return `<div class="looks">${L.map(l=>`<button class="lk" aria-pressed="${s.look===l[0]}" data-set="look" data-val='"${l[0]}"'${fk('set:look:'+l[0])}><b>${l[1]}</b><small>${l[2]}</small></button>`).join('')}</div>
- <div class="sec hasviz"><div class="secbody"><div style="display:flex;flex-direction:column;gap:.5em;min-width:0">
+ <div class="sec apv"><div class="secbody"><div style="display:flex;flex-direction:column;gap:.5em;min-width:0">
  <h2 class="gt">Theme</h2><div class="grp">${rw('Theme',`<select aria-label="Theme" data-sel="aTheme"${fk('sel:aTheme')}>${['Follow System','Indigo','Khadi'].map(v=>`<option${s.aTheme===v?' selected':''}>${v}</option>`).join('')}</select>`)}${rw('Window',sg('aWin',['Solid','Frosted']))}</div>
  <h2 class="gt">Text and space</h2><div class="grp">${rw('Interface text',sg('aText',['standard','large','larger']))}${rw('Code and terminal',`<div class="stp"><button aria-label="Smaller" data-step="aCode" data-d="-1"${fk('st-:aCode')}>−</button><span>${s.aCode} pt</span><button aria-label="Larger" data-step="aCode" data-d="1"${fk('st+:aCode')}>+</button></div>`)}${rw('Density',sg('aDensity',['compact','regular']))}</div>
  <h2 class="gt">Sidebar</h2><div class="grp">${rw('Sidebar',sg('aSidebar',['Float','Grow','Top','Dock']))}${rw('Side',sg('aSide',['Left','Right']))}</div>
@@ -836,34 +915,54 @@ const dseg=(k,o,l,s)=>`<span class="dg"><span>${l}</span><div class="sg" role="r
 const macSeg=s=>dseg('mac',[['notch','Notch'],['island','Dynamic Island'],['plain','No notch']],'Example Mac',s);
 function path(from,to,items,stay,none){
  return `<div class="path"><div class="pend">${ic('mac')}${from}</div><div class="pmid">${items.length?items.map(t=>`<div class="pit">${ic('out')}<span>${t}</span></div>`).join(''):`<div class="pnone">${ic('check')}<span>${none||'Nothing leaves this Mac.'}</span></div>`}${(stay||[]).map(t=>`<div class="pit stay">${ic('lock')}<span>${t}</span></div>`).join('')}</div><div class="pend${items.length?'':' offd'}">${ic('cloud')}${to}</div></div>`}
+const FOCUS={
+ notch:k=>/^(comp|pos|mascot|pill)$/.test(k)?['demoMoment','idle']:k==='hover'?['demoMoment','hover']:/^pan\.|^nowAny$/.test(k)?['demoMoment','panel']:/^(peek|attn)$/.test(k)?['demoMoment','alert']:/^la/.test(k)?['demoMoment','island']:null,
+ ensemble:k=>({chan:['demoScn','chan'],agyTrust:['demoScn','agy'],full:['demoScn','full'],img:['demoScn','image'],hosts:['demoScn','image']})[k]||null,
+ meetings:k=>k==='textEng'?['demoMeet','text']:k==='spkEng'?['demoMeet','spk']:/^models\./.test(k)?['demoMeet',/nemo3|spkit/.test(k)?'spk':'text']:/^(keep|micChoice)$/.test(k)?['demoMeet','audio']:/^(summary|agentsRead|voiceRead)$/.test(k)?['demoMeet','out']:null,
+ usage:k=>/^(ringMode|ringPal|titleRings|profNames|strip)$/.test(k)?['demoU',1]:null};
+/* a change of a row makes the page picture show that part */
+function focusKey(s,k){const f=FOCUS[V.page]&&FOCUS[V.page](k);if(!f)return false;s[f[0]]=f[1];if(f[0]==='demoScn'){s.demoStep=9;if(f[1]!=='image')s.demoCtl='allow'}return true}
 function macTop(s,moment){
  const inBar=s.comp&&s.pos==='menubar',face=s.mascot?'<span class="masc"></span>':ic('mark');
  const strip=s.comp&&!inBar&&s.mac==='notch',wid=strip&&moment==='hover'&&!s.hover;
- const nt=s.mac==='notch'?`<div class="nt${strip?' wide':''}"${wid?' style="min-width:13em"':''}>${strip?face+'<span class="mring"></span>':''}</div>`:s.mac==='island'?`<div class="nt isl">${s.la&&s.os273?face:''}</div>`:'';
- const bar=`<div class="mbar"><b>Rafu</b><span>File</span><span class="sp"></span>${inBar?`<span class="mi${moment==='panel'||moment==='hover'?' on':''}">${face}<b>2</b></span>`:''}<span>Mon 9:41</span>${nt}</div>`;
+ const laOn=s.la&&s.os273,first=s.laOrder.find(k=>s.laOn[k]);
+ const nm=s.laName==='off'?'':s.laName==='custom'?esc(s.laCustom.slice(0,2)||'··'):({gujarati:'રફૂ',hindi:'रफ़ू',japanese:'ラフ',korean:'라푸'}[s.laName]||'રફૂ');
+ const body={request:s.laText?'<span>Run: npm test</span><span class="go">Allow</span>':'<span>Codex asks to run a command</span><span class="go2">Open Rafu</span>',meeting:'<span>Recording · 12:40</span>',agents:'<span>3 agents run · 1 needs you</span>',usage:'<span class="mring"></span><span>Claude 29%</span>'};
+ const live=moment==='island'&&laOn&&first?`<span class="masc"></span>${nm?`<b>${nm}</b>`:''}${body[first]}`:'';
+ const nt=s.mac==='notch'?`<div class="nt${strip?' wide':''}"${wid?' style="min-width:13em"':''}>${strip?face+'<span class="mring"></span>':''}</div>`:s.mac==='island'?`<div class="nt isl${live?' live':''}">${live||(laOn?'<span class="masc"></span>':'')}</div>`:'';
+ const bar=`<div class="mbar"><b>Rafu</b><span>File</span><span class="sp"></span>${live&&s.mac!=='island'?`<span class="mi">${live}</span>`:''}${inBar?`<span class="mi${moment==='panel'||moment==='hover'?' on':''}">${face}<b>2</b></span>`:''}<span>Mon 9:41</span>${nt}</div>`;
  const pillOn=s.comp&&!inBar&&(s.mac==='island'||(s.mac==='plain'&&s.pill));
- let st='',cap='';
- if(pillOn)st+=`<div class="drop" style="border-radius:99px;flex-direction:row;align-items:center">${s.mac==='plain'?face:''}<span class="mring"></span><span>29%</span></div>`;
+ let st='',cap='',fact='',below='';
+ if(pillOn&&!live)st+=`<div class="drop" style="border-radius:99px;flex-direction:row;align-items:center">${s.mac==='plain'?face:''}<span class="mring"></span><span>29%</span></div>`;
  const vis=['agents','upnext','now','usage','meet'].filter(k=>s.pan[k]),secs=vis.length?vis:['agents'],N={agents:'Agents',upnext:'Up next',now:'Now Playing',usage:'Usage',meet:'Meetings'};
  const opens=moment==='panel'||(moment==='hover'&&s.hover&&strip);
- if(!s.comp){cap='No companion shows. The alert of a terminal can still show.'}
+ if(!s.comp&&moment!=='island'){cap='No companion shows. The alert of a terminal can still show.'}
  else if(moment==='idle'||moment==='hover'){
-  cap=I.comp.say(s)+(moment==='hover'?' '+(inBar?'A click opens its card.':s.mac==='island'?'A click opens the usage details.':strip?I.hover.say(s):''):'');}
+  cap=I.comp.full(s)+(moment==='hover'?' '+(inBar?'A click opens its card.':s.mac==='island'?'A click opens the usage details.':strip?I.hover.full(s):''):'');
+  if(moment==='hover'&&s.comp&&(inBar||s.mac==='island'))fact=inBar?'The menu bar item opens with a click.':'The pill opens with a click.'}
  if(s.comp&&(opens||moment==='panel')){
-  if(strip){st+=`<div class="drop pan"><div class="tabs">${secs.map((k,i)=>`<span class="${i===0?'on':''}">${N[k]}</span>`).join('')}</div><small>${secs[0]==='agents'?'atlas-api · 3 agents run · 1 needs you':N[secs[0]]}</small></div>`;if(moment==='panel')cap='The panel has '+secs.length+' section'+(secs.length>1?'s':'')+': '+secs.map(k=>N[k]).join(', ')+'.'+(vis.length?'':' Agents stays on when each section is off.')}
-  else if(inBar){const c=secs.filter(k=>k!=='now');st+=`<div class="drop" style="align-self:flex-end;margin-right:.5em"><div class="tabs">${(c.length?c:['agents']).map((k,i)=>`<span class="${i===0?'on':''}">${N[k]}</span>`).join('')}</div><small>2 agents need you</small></div>`;if(moment==='panel')cap='The card of the menu bar item has: '+(c.length?c:['agents']).map(k=>N[k]).join(', ')+'. Now Playing is only in the notch panel.'}
-  else if(s.mac==='island'){st+=`<div class="drop"><b>Usage</b><small>Claude 29% · Codex 2%</small></div>`;if(moment==='panel')cap='On a Mac with a Dynamic Island, the pill opens the usage details only.'}
+  if(strip){st+=`<div class="drop pan"><div class="tabs">${secs.map((k,i)=>`<span class="${i===0?'on':''}">${N[k]}</span>`).join('')}</div><small>${secs[0]==='agents'?'atlas-api · 3 agents run · 1 needs you':N[secs[0]]}</small></div>`;if(moment==='panel'){cap='The panel has '+secs.length+' section'+(secs.length>1?'s':'')+': '+secs.map(k=>N[k]).join(', ')+'.';if(!vis.length){fact='Agents stays on when each section is off.';cap+=' '+fact}}}
+  else if(inBar){const c=secs.filter(k=>k!=='now');st+=`<div class="drop" style="align-self:flex-end;margin-right:.5em"><div class="tabs">${(c.length?c:['agents']).map((k,i)=>`<span class="${i===0?'on':''}">${N[k]}</span>`).join('')}</div><small>2 agents need you</small></div>`;if(moment==='panel'){fact='The card of the menu bar item has no Now Playing.';cap='The card of the menu bar item has: '+(c.length?c:['agents']).map(k=>N[k]).join(', ')+'. Now Playing is only in the notch panel.'}}
+  else if(s.mac==='island'){st+=`<div class="drop"><b>Usage</b><small>Claude 29% · Codex 2%</small></div>`;if(moment==='panel'){fact='On a Mac with a Dynamic Island, the pill opens the usage details only. The sections are for a Mac with a notch, or for the menu bar item.';cap=fact}}
   else if(pillOn){st+=`<div class="drop"><div class="tabs">${secs.map((k,i)=>`<span class="${i===0?'on':''}">${N[k]}</span>`).join('')}</div></div>`;if(moment==='panel')cap='The pill opens the panel with: '+secs.map(k=>N[k]).join(', ')+'.'}
-  else if(moment==='panel')cap='This display shows no companion. Turn on the floating pill or choose the menu bar.'}
+  else if(moment==='panel'){fact='This display shows no companion. Turn on the floating pill or choose the menu bar.';cap=fact}}
  if(moment==='alert'){
-  const hud=s.attn==='hud'||s.attn==='both',noti=s.attn==='notification'||s.attn==='both';
-  if(noti)st+=`<div class="banner"><b>Rafu</b><small>Terminal “build” needs you</small></div>`;
-  if(s.comp&&s.peek)st+=`<div class="drop"><b>Codex asks to run a command</b><small>npm test</small><div class="acts"><span class="go">Allow</span><span>Deny</span></div></div>`;
-  if(hud)st+=`<div class="drop"><b>Terminal “build” needs you</b><small>Tests passed. Continue? (y/n)</small><div class="acts"><span>Reply…</span></div></div>`;
-  cap=(s.comp?I.peek.say(s):'The companion is off: no approval card.')+' When a terminal needs you: '+I.attn.say(s);}
- if(!st)st=`<div class="ghost">${moment==='alert'?'Nothing shows here.':s.comp?'':'No companion'}</div>`;
- return {h:`<div class="mac"><div class="mscr">${bar}${st}</div></div>`,cap}}
+  const hud=s.attn==='hud'||s.attn==='both',noti=s.attn==='notification'||s.attn==='both';let a='';
+  if(s.comp&&s.peek)a+=`<div class="drop"><b>Codex asks to run a command</b><small>npm test</small><div class="acts"><span class="go">Allow</span><span>Deny</span></div></div>`;
+  if(hud)a+=`<div class="drop"><b>Terminal “build” needs you</b><small>Tests passed. Continue? (y/n)</small><div class="acts"><span>Reply…</span></div></div>`;
+  if(noti)a+=`<div class="banner"><b>Rafu</b><small>Terminal “build” needs you</small></div>`;
+  if(a)st+=`<div class="mrow">${a}</div>`;
+  if(!s.comp&&s.peek)fact='The companion is off: no card when an agent asks.';
+  cap=(s.comp?I.peek.full(s):'The companion is off: no approval card.')+' When a terminal needs you: '+I.attn.full(s);}
+ if(moment==='island'){
+  below=`<div class="islq" aria-hidden="true">${s.laOrder.map((k,i)=>`<span class="${laOn&&s.laOn[k]?(k===first?'cur':''):'offd'}">${i+1} ${LASC[k]}</span>`).join('')}</div>`;
+  fact=!s.os273?'Not available on this Mac: the Dynamic Island needs macOS 27.3 or later.':!s.la?'':s.mac!=='island'?'This Mac has no Dynamic Island: macOS shows Rafu in the menu bar.':!first?'Each state is off: the island shows nothing.':'';
+  cap=!s.os273?fact:!s.la?'Rafu is not in the Dynamic Island.':(s.mac==='island'?'The island':'The menu bar (this Mac has no Dynamic Island)')+' shows the first active state of this list'+(first?', from “'+LASC[first]+'”.':'. Each state is off.')+' '+(s.laOn.request?I.laText.full(s):'');}
+ if(!st)st=`<div class="ghost">${moment==='alert'?'Nothing shows here.':moment==='island'?(laOn?'':'Rafu is not in the Dynamic Island'):s.comp?'':'No companion'}</div>`;
+ return {h:`<div class="mac"><div class="mscr">${bar}${st}</div></div>${below}`,cap,fact}}
 const VIZ={
+macAll:s=>{const mo=s.demoMoment,m=macTop(s,mo);
+ return {top:dseg('mac',[['notch','Notch'],['island','Dynamic Island'+(DEF.mac==='island'?' · this Mac':'')],['plain','No notch']],'Example Mac',s)+dseg('demoMoment',[['idle','At rest'],['hover','Pointer on it'],['panel','Open'],['alert','Alerts'],['island','Live Activity']],'Show',s)+(mo==='island'?dseg('os273',[[true,'27.3'],[false,'Older']],'macOS',s):''),...m}},
 macIdle:s=>{const m=macTop(s,s.demoMoment==='hover'?'hover':'idle');return {top:macSeg(s)+'<span class="sp"></span>'+dseg('demoMoment',[['idle','Away'],['hover','Rests on it']],'Pointer',s),...m}},
 macPanel:s=>({top:macSeg(s),...macTop(s,'panel')}),
 macAlert:s=>({top:macSeg(s),...macTop(s,'alert')}),
@@ -884,44 +983,60 @@ board:s=>{const ctl=s.demoCtl,sc=s.demoScn;let ask,does,see,third='<div class="c
   if(!s.full){does='Rafu refuses: Full access agents are not allowed.';see='Nothing starts.'}
   else if(ctl==='off'){does='Rafu refuses: Agent control is Off.';see='Nothing starts.'}
   else{does='Rafu asks you, also in Allow.';see='If you approve: Codex runs with no approval prompts and no sandbox. The card has a Full access badge.';third=`<div class="card nw"><div class="ch"><span class="dot" style="background:var(--ag-codex)"></span>Codex ${chip('risk','risk','Full access')}</div><code>no sandbox</code></div>`}}
+ if(sc==='image'){ask='A note on the board has an image from cdn.example.org.';const tr=s.hosts.includes('cdn.example.org');
+  if(s.img==='off'){does='Rafu sends no request.';see='The note shows a placeholder.';third='<div class="card nw"><div class="ch">Note</div><span class="imgph" style="height:2.4em">Placeholder</span></div>'}
+  else if(s.img==='ask'&&!tr){does='Rafu asks you one time for this Ensemble.';see='After your yes, the image loads. A trusted host loads with no question.';third='<div class="card nw"><div class="ch">Note</div><span class="imgph" style="height:2.4em">Load images from cdn.example.org?</span></div>'}
+  else{does='Rafu loads the image with no question.';see=tr?'cdn.example.org is a trusted host.':'Each public https host can get a request.';third='<div class="card nw"><div class="ch">Note</div><span class="imgph ld" style="height:2.4em">The image shows</span></div>'}}
  const st=[ask,does,see],n=s.demoStep;
- return {top:dseg('demoScn',[['note','Adds a note'],['chan','Claude channel'],['agy','Antigravity trust'],['full','Full access']],'Situation',s)+dseg('demoCtl',[['off','Off'],['ask','Ask'],['allow','Allow']],'Agent control of this Ensemble',s)+'<span class="sp"></span>'+`<button class="ibt" title="Play the three steps" aria-label="Play the three steps" data-act="play"${fk('play')}>${ic('play')}</button>`,
-  h:`<div style="display:flex;flex-direction:column;gap:.5em"><div class="board"><div class="card"><div class="ch"><span class="dot" style="background:var(--ag-claude)"></span>Claude Code</div><code>plan the release</code></div><div class="card"><div class="ch"><span class="dot" style="background:var(--ag-codex)"></span>Codex</div><code>run the tests</code></div>${n>=3?third:'<div class="card gh">…</div>'}</div><ol class="steps">${['The agent','Rafu','You'].map((w,i)=>`<li class="${n>i?'done':'hid'}"><i>${i+1}</i><div><small>${w}</small>${st[i]}</div></li>`).join('')}</ol></div>`,
+ return {fact:sc==='image'&&s.img!=='off'?'Leaves this Mac: one request to the image host.':(sc==='chan'||sc==='agy')&&ctl!=='allow'?'These two switches work only in an Ensemble set to Allow.':'',top:dseg('demoScn',[['note','A note'],['chan','Claude channel'],['agy','Antigravity trust'],['full','Full access'],['image','Web image']],'An agent asks for',s)+(sc==='image'?'':dseg('demoCtl',[['off','Off'],['ask','Ask'],['allow','Allow']],'This Ensemble is set to',s))+'<span class="sp"></span>'+`<button class="ibt" title="Play the three steps" aria-label="Play the three steps" data-act="play"${fk('play')}>${ic('play')}</button>`,
+  h:`<div style="display:flex;flex-direction:column;gap:.5em"><div class="board b3"><div class="card"><div class="ch"><span class="dot" style="background:var(--ag-claude)"></span>Claude Code</div><code>plan the release</code></div><div class="card"><div class="ch"><span class="dot" style="background:var(--ag-codex)"></span>Codex</div><code>run the tests</code></div>${n>=3?third:'<div class="card gh">…</div>'}</div><ol class="steps row">${[sc==='image'?'The board':'The agent','Rafu','You'].map((w,i)=>`<li class="${n>i?'done':'hid'}"><i>${i+1}</i><div><small>${w}</small>${st[i]}</div></li>`).join('')}</ol></div>`,
   cap:does+' '+see}},
 images:s=>({top:'',h:path('This Mac','Image host',s.img==='off'?[]:[s.img==='ask'?'A request for the image, after you say yes one time for this Ensemble':'A request for the image, with no question'],s.hosts.length&&s.img==='ask'?['Trusted hosts load with no question: '+s.hosts.map(esc).join(', ')]:[],'Rafu sends no request for an image.')+`<div class="imgph${s.img==='off'?'':' ld'}">${s.img==='off'?'Placeholder':s.img==='ask'?'“Load images from cdn.example.org?” · one time for each Ensemble':'The image loads'}</div>`,cap:I.img.say(s)}),
 files:s=>{const f=[['Package.swift','var(--ag-claude)'],['README.md','var(--info)'],['theme.css','var(--violet)'],['main.ts','var(--success)']];
- return {top:'',h:`<div class="files">${f.map((x,i)=>`<span${i===1?' style="background:var(--sel)"':''}><i style="${s.icons?'background:'+x[1]:''}"></i>${x[0]}${i===0?'<em>M</em>':''}</span>`).join('')}</div><div class="sbarm"><span>Local</span><span>main</span><span class="sp"></span>${s.mem?'<b>142 MB</b>':''}<span>Ln 12</span></div>`,cap:I.icons.say(s)+' '+I.mem.say(s)}},
+ return {top:'',h:`<div class="files">${f.map((x,i)=>`<span${i===1?' style="background:var(--sel)"':''}><i style="${s.icons?'background:'+x[1]:''}"></i>${x[0]}${i===0?'<em>M</em>':''}</span>`).join('')}</div><div class="sbarm"><span>Local</span><span>main</span><span class="sp"></span>${s.mem?'<b>142 MB</b>':''}<span>Ln 12</span></div>`,cap:I.icons.full(s)+' '+I.mem.full(s)}},
 md:s=>{const ok=mdValid(s.imgFolder),f=(s.imgFolder.trim()||'assets').replace('${name}','plan');
- return {top:'',h:`<div class="term">notes/plan.md<br>${ok?`<span class="nl">notes/${esc(f)}/image.png</span><br>![image](${esc(f)}/image.png)`:'<span class="nl">This folder cannot be used.</span>'}</div>`,cap:ok?'An image that you paste in notes/plan.md goes to notes/'+esc(f)+'/, and Rafu adds the link.':I.imgFolder.say(s)}},
-notice:s=>({top:'',h:`<div class="term">$ claude<br>${s.notice?'<span class="nl">Rafu: Claude Code is not connected to Rafu. Connect</span><br>':''}&gt; _</div>`,cap:I.notice.say(s)+' The text of the line is an example.'}),
-email:s=>({top:'',h:`<div class="strip"><span>Claude · work${s.email?' · r.okafor@example.com':''}</span><span>Codex · side-project${s.email?' · lena@example.org':''}</span></div>`,cap:I.email.say(s)}),
+ return {top:'',h:`<div class="term">notes/plan.md<br>${ok?`<span class="nl">notes/${esc(f)}/image.png</span><br>![image](${esc(f)}/image.png)`:'<span class="nl">This folder cannot be used.</span>'}</div>`,cap:ok?'An image that you paste in notes/plan.md goes to notes/'+esc(f)+'/, and Rafu adds the link.':I.imgFolder.full(s)}},
+notice:s=>({top:'',h:`<div class="term">${s.notice?'<span class="nl">Claude Code has no Rafu tools here. It cannot use this Ensemble or its links until you connect them. &nbsp;[Connect] [Not Now]</span><br>':''}$ claude<br>&gt; _</div>`,fact:s.notice?'A strip at the top of the terminal. It takes no focus and changes nothing.':'',cap:I.notice.full(s)}),
+email:s=>({top:'',h:`<div class="strip"><span>Claude · work${s.email?' · r.okafor@example.com':''}</span><span>Codex · side-project${s.email?' · lena@example.org':''}</span></div>`,cap:I.email.full(s)}),
 history:s=>{const on=[['claude','Claude Code'],['codex','Codex'],['agy','Antigravity'],['grok','Grok Build']].filter(x=>s.hist[x[0]]);
  return {top:'',h:path('This Mac','Nowhere',[],on.length?['History reads: '+on.map(x=>x[1]).join(', ')]:['History reads no folder'],'Rafu reads the conversations on this Mac only. It never changes, uploads or logs them.'),cap:on.length?'Agent History shows '+on.map(x=>x[1]).join(', ')+'.':'Agent History is empty.'}},
 rings:s=>{const u=s.ringMode==='used',a=u?29:71,b=u?62:38,col=s.ringPal==='color';
  const arc=(r,p,c,o)=>`<circle cx="30" cy="30" r="${r}" fill="none" stroke="var(--hover)" stroke-width="5"/><circle cx="30" cy="30" r="${r}" fill="none" stroke="${c}" stroke-opacity="${o}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(p/100*2*Math.PI*r).toFixed(1)} 999" transform="rotate(-90 30 30)"/>`;
  const svg=(sz)=>`<svg viewBox="0 0 60 60" style="width:${sz};height:${sz};flex-shrink:0">${arc(24,a,col?'var(--accent)':'var(--text)',1)}${arc(16,b,col?'var(--info)':'var(--text)',col?1:.55)}</svg>`;
  return {top:'',h:`<div class="ringrow">${svg('5.4em')}<div class="ringtx"><b>Claude</b><small>5 hours: ${a}% ${u?'used':'left'}</small><small>Week: ${b}% ${u?'used':'left'}</small></div></div><div class="tbarm"><span class="dot" style="width:.6em;height:.6em;border-radius:50%;background:var(--ag-claude)"></span><b>Claude Code</b><span class="sp"></span>${s.titleRings?svg('1.5em'):'<span style="color:var(--text2)">no rings</span>'}</div><div class="strip"><span><span class="mring"></span>${s.profNames?'Claude · work':'Claude 1'}</span><span><span class="mring"></span>${s.profNames?'Codex · side-project':'Codex 2'}</span></div>`,
-  cap:I.ringMode.say(s)+' '+I.ringPal.say(s)+' '+I.titleRings.say(s).split('.')[0]+'. '+I.profNames.say(s)}},
+  cap:I.ringMode.full(s)+' '+I.ringPal.full(s)+' '+I.titleRings.full(s).split('.')[0]+'. '+I.profNames.full(s)}},
 strip:s=>({top:'',h:`<div class="mac"><div class="mscr" style="min-height:0;padding-bottom:.5em"><div class="mbar"><b>Rafu</b><span class="sp"></span><span>Mon 9:41</span><div class="nt wide"><span class="masc"></span><span class="mring"></span></div></div><div class="drop pan"><div class="strip">${s.strip.slice(0,4).map(n=>`<span style="background:#23262e"><span class="mring"></span>${esc(n)}</span>`).join('')}</div><small>more providers: ${s.strip.slice(4).map(esc).join(', ')||'none'}</small></div></div></div>`,cap:'Front line: '+s.strip.slice(0,4).join(', ')+'.'}),
 voicePath:s=>{if(!s.key)return {top:'',h:`<div class="pnone" style="flex-direction:column;align-items:flex-start">${chip('st','key','Needs a key')}<span>Voice does not start without an OpenAI key. Nothing leaves this Mac.</span></div>`,cap:'Voice needs an OpenAI key in Providers & keys.'};
  const it=['Your voice, only while you hold ⌃⌥Space or Rafu listens'];if(s.speak)it.push('The first sentence of an agent’s reply, to say it');if(s.shareTail)it.push('Up to 40 lines of each terminal, in an Ensemble set to Allow');if(s.voiceRead)it.push('Meeting titles and text, when you ask about a meeting');
- return {top:'',h:path('This Mac','OpenAI',it,['Stays here: the key'+(s.personal?', your profile':'')+(s.debug?', the debug transcript':'')]),cap:it.length+' kind'+(it.length>1?'s':'')+' of data go to OpenAI while a voice session is open. Secrets are removed from text.'}},
+ return {top:'',h:path('This Mac','OpenAI',it,['Stays here: the key'+(s.personal?', your profile':'')+(s.debug?', the debug transcript':'')]),fact:'Only while a voice session is open. Secrets are removed from text.',cap:it.length+' kind'+(it.length>1?'s':'')+' of data go to OpenAI while a voice session is open. Secrets are removed from text.'}},
 cost:s=>{const sp=1.85,p=Math.min(100,sp/s.cap*100),over=sp>=s.cap;
- return {top:'',h:`<div class="cbar"><i style="width:${p.toFixed(0)}%"></i></div><div class="cleg"><span><b>$1.85</b> used (37 min)</span><span>limit <b>$${s.cap}</b> ≈ ${Math.round(s.cap/0.05)} min</span></div>`,cap:over?'The limit is reached: Rafu starts no new voice session this month. A session that runs continues.':'$'+(s.cap-sp).toFixed(2)+' left this month, about '+Math.round((s.cap-sp)/0.05)+' minutes. At the limit, Rafu starts no new session.'}},
+ return {fact:over?'The limit is reached: Rafu starts no new voice session this month.':'At the limit, Rafu starts no new session. A session that runs continues.',top:'',h:`<div class="cbar"><i style="width:${p.toFixed(0)}%"></i></div><div class="cleg"><span><b>$1.85</b> used (37 min)</span><span>limit <b>$${s.cap}</b> ≈ ${Math.round(s.cap/0.05)} min</span></div>`,cap:over?'The limit is reached: Rafu starts no new voice session this month. A session that runs continues.':'$'+(s.cap-sp).toFixed(2)+' left this month, about '+Math.round((s.cap-sp)/0.05)+' minutes. At the limit, Rafu starts no new session.'}},
 timeline:s=>{const f=finalEng(s),l=liveEng(s),sp=spkEngR(s);
  return {top:'',h:`<div class="tl"><span></span><span class="hd">While you record</span><span class="hd">After Stop</span><span class="ln">Text</span><div class="cell on"><b>${TEXTENG[l]}</b>live text</div><div class="cell on"><b>${TEXTENG[f]}</b>${f===l?'the same text, complete':'makes the final text'}</div><span class="ln">Speakers</span><div class="cell">You · Them</div><div class="cell${sp?' on':''}"><b>${sp?SPKENG[sp]:'No speaker model'}</b><div class="spk"><span>You</span>${sp?'<span>Speaker 1</span><span>Speaker 2</span>':'<span>Them</span>'}</div></div></div><div class="pnone">${ic('check')}<span>All engines run on this Mac.</span></div>`,cap:I.textEng.say(s)+' '+I.spkEng.say(s)}},
+meetAll:s=>{const f=finalEng(s),l=liveEng(s),sp=spkEngR(s),d=s.keep==='forever'?null:s.keep==='d30'?30:7,hl=s.demoMeet;
+ const later=[];if(s.agentsRead)later.push('What an agent reads → its provider');if(s.voiceRead)later.push('Voice: titles and text → OpenAI');
+ const ln=(k,t)=>`<span class="ln${hl===k?' hl':''}">${t}</span>`;
+ return {top:'',h:`<div class="tl t4"><span></span><span class="hd">While you record</span><span class="hd">After Stop</span><span class="hd">Later</span>
+ ${ln('text','Text')}<div class="cell on"><b>${TEXTENG[l]}</b>live text</div><div class="cell on"><b>${TEXTENG[f]}</b>${f===l?'the same text, complete':'makes the final text'}</div><div class="cell gone">stays until you delete the meeting</div>
+ ${ln('spk','Speakers')}<div class="cell gone">You · Them</div><div class="cell${sp?' on':' gone'}"><b>${sp?SPKENG[sp]:'No speaker model'}</b><div class="spk"><span>You</span>${sp?'<span>Speaker 1</span><span>Speaker 2</span>':'<span>Them</span>'}</div></div><div class="cell gone">stay with the text</div>
+ ${ln('audio','Audio')}<div class="cell gone">2 tracks: ${s.micChoice==='Automatic'?'MacBook Pro Microphone':esc(s.micChoice)} and the call</div><div class="cell gone">kept on this Mac</div><div class="cell ${d?'on':'gone'}">${d?'<b>deleted after '+d+' days</b>':'stays until you delete the meeting'}</div>
+ ${ln('out','Leaves this Mac')}<div class="cell gone">nothing</div><div class="cell ${s.summary?'out':'gone'}">${s.summary?'<b>Summary</b>text and speaker names → the provider of your agent':'nothing'}</div><div class="cell ${later.length?'out':'gone'}">${later.length?later.join('<br>'):'only when you ask an agent about a meeting'}</div></div>`,
+  fact:(d?'After the audio is deleted, Rafu cannot make the text again with another engine. ':'')+'All engines run on this Mac. The audio is never sent.',
+  cap:I.textEng.full(s)+' '+I.spkEng.full(s)+' '+I.keep.full(s)+' '+(s.summary?'The summary sends the text and the speaker names to the provider of your agent.':'No summary is sent.')+' '+(later.length?later.join('. ')+'.':'Later, text leaves this Mac only when you ask an agent about a meeting.')}},
+usageAll:s=>{const a=VIZ.rings(s),b=VIZ.strip(s);return {top:'',h:`<div class="urow"><div class="ucol">${a.h}</div>${b.h}</div>`,fact:'',cap:a.cap+' '+b.cap}},
 keep:s=>{const d=s.keep==='forever'?null:s.keep==='d30'?30:7;
  return {top:'',h:`<div class="chain"><div class="on"><b>Stop</b><small>text is made</small></div><div class="on"><b>Text</b><small>stays until you delete the meeting</small></div><div class="${d?'':'on'}"><b>Audio</b><small>${d?'deleted after '+d+' days':'stays until you delete the meeting'}</small></div></div>`,cap:I.keep.say(s)+(d?' After that, Rafu cannot make the text again with another engine.':' Rafu can make the text again with another engine.')}},
 meetPath:s=>{const it=[];if(s.summary)it.push('Summary: transcript and speaker names, to the provider of your agent');if(s.agentsRead)it.push('Agents: what an agent reads, to the provider of that agent');if(s.voiceRead)it.push('Voice: meeting titles and text, to OpenAI');
  return {top:'',h:path('This Mac','Providers',it,['The audio never leaves this Mac'],'No meeting text leaves this Mac.'),cap:it.length?it.length+(it.length>1?' paths send':' path sends')+' meeting text out. The audio is never sent.':'No meeting text leaves this Mac. The audio is never sent.'}},
-provMap:s=>({top:'',h:`<div class="chain"><div class="on"><b>Commit message</b><small>Source Control sends the diff that you select, when you ask</small></div><div class="${s.key?'on':''}"><b>Voice</b><small>${s.key?'uses the OpenAI key':'needs an OpenAI key'}</small></div><div class="on"><b>Design a theme</b><small>Appearance sends your description, when you ask</small></div></div>`,cap:'A key is used only when you start one of these three actions.'}),
-lspChain:s=>({top:'',h:`<div class="chain"><div class="on"><b>1. You install</b><small>Rafu downloads the server</small></div><div class="on"><b>2. You trust a workspace</b><small>Rafu asks in that window</small></div><div class="on"><b>3. The server runs</b><small>only for that workspace, and stops when idle</small></div></div>`,cap:'No server runs without these two steps.'})
+provMap:s=>({top:'',h:`<div class="chain"><div class="on"><b>Commit message</b><small>Source Control sends the diff that you select, when you ask</small></div><div class="${s.key?'on':''}"><b>Voice</b><small>${s.key?'uses the OpenAI key':'needs an OpenAI key'}</small></div><div class="on"><b>Design a theme</b><small>Appearance sends your description, when you ask</small></div></div>`,fact:'A key is used only when you start one of these three actions.',cap:'A key is used only when you start one of these three actions.'}),
+lspChain:s=>({top:'',h:`<div class="chain"><div class="on"><b>1. You install</b><small>Rafu downloads the server</small></div><div class="on"><b>2. You trust a workspace</b><small>Rafu asks in that window</small></div><div class="on"><b>3. The server runs</b><small>only for that workspace, and stops when idle</small></div></div>`,fact:'',cap:'No server runs without these two steps.'})
 };
 function vizWrap(name,keys){
- const cur=VIZ[name](S);let d=cur,cls='',cap=`<b>Now:</b> ${cur.cap}`;
- if(V.pv&&keys.includes(V.pv.k)){const s2=structuredClone(S);setP(s2,V.pv.k,V.pv.v);d=VIZ[name](s2);cls=' pv';cap=`<b>If you choose this:</b> ${d.cap}<span class="was">Now: ${cur.cap}</span>`}
- return `<div class="viz${cls}${V.chg&&keys.includes(V.chg)?' chg':''}" data-viz="${name}" data-keys="${keys.join(',')}" role="group" aria-label="Picture: what these settings do">${d.top?`<div class="vtop">${d.top}${cls?'<span class="vtag">Preview</span>':''}</div>`:cls?'<div class="vtop"><span class="sp"></span><span class="vtag">Preview</span></div>':''}<div aria-hidden="true" style="display:flex;flex-direction:column;gap:.55em">${d.h}</div><div class="vcap" aria-live="polite">${cap}</div></div>`}
-
+ const all=keys[0]==='*',rel=k=>all?!!(FOCUS[V.page]&&FOCUS[V.page](k)):keys.includes(k);
+ const cur=VIZ[name](S);let d=cur,cls='',sr='Now: '+cur.cap;
+ if(V.pv&&rel(V.pv.k)){const s2=structuredClone(S);setP(s2,V.pv.k,V.pv.v);if(all)focusKey(s2,V.pv.k);d=VIZ[name](s2);cls=' pv';sr='If you choose this: '+d.cap}
+ const tag=cls?'<span class="vtag">Preview</span>':'';
+ return `<div class="viz${cls}${V.chg&&rel(V.chg)?' chg':''}" data-viz="${name}" data-keys="${keys.join(',')}" role="group" aria-label="Picture: what these settings do">${d.top?`<div class="vtop">${d.top}${tag}</div>`:cls?`<div class="vtop"><span class="sp"></span>${tag}</div>`:''}<div aria-hidden="true" style="display:flex;flex-direction:column;gap:.55em">${d.h}</div>${d.fact?`<div class="vfact">${ic('info')}<span>${d.fact}</span></div>`:''}<div class="vcap sr" aria-live="polite">${sr}</div></div>`}
 /* ================= the permission guide window ================= */
 function guideHtml(){const k=V.guide;if(!k)return '';const it=I[k==='ax'?'pAx':'pSr'],v=S[k],sr=k==='sr';
  const n=sr?3:2,step=v==='no'||v==='old'?0:v==='open'?1:v==='restart'?2:n;
@@ -943,9 +1058,9 @@ const listed=()=>ORDER.flatMap(p=>PAGES[p].secs.flatMap(sc=>sc.rows.map(r=>I[r])
 function hi(t,toks){let h=esc(t);toks.forEach(k=>{h=h.replace(new RegExp('('+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig'),'<mark>$1</mark>')});return h}
 function searchHtml(){
  const toks=V.q.toLowerCase().split(/\s+/).filter(Boolean);
- const hit=listed().filter(it=>{const [p,sc]=pageOf[it.id],hay=(it.l+' '+(it.ol||'')+' '+it.say(S)+' '+(it.more||'')+' '+PAGES[p].t+' '+sc+' '+it.o).toLowerCase();return toks.every(k=>hay.includes(k))});
+ const hit=listed().filter(it=>{const [p,sc]=pageOf[it.id],hay=(it.l+' '+(it.ol||'')+' '+it.full(S)+' '+it.say(S)+' '+(it.more||'')+' '+PAGES[p].t+' '+sc+' '+it.o).toLowerCase();return toks.every(k=>hay.includes(k))});
  if(!hit.length)return `<div class="phead"><h1>Search</h1></div><div class="state">${ic('search')}<div><b>No setting has these words.</b><p>Try a word of the feature, for example “notch”, “key” or “meeting”.</p></div></div>`;
- return `<div class="phead"><h1>Search</h1><p role="status">${hit.length} setting${hit.length>1?'s':''}</p></div><div class="grp res" role="list">${hit.map((it,i)=>{const [p,sc]=pageOf[it.id];return `<button role="listitem" class="${i===0?'cur':''}" data-act="go:${p}:${it.id}"${fk('res'+i)}><b>${hi(it.l,toks)}</b><small>${hi(it.say(S)||it.ol||'',toks)}</small><em>${PAGES[p].t}${sc?' › '+sc:''}</em></button>`}).join('')}</div>`}
+ return `<div class="phead"><h1>Search</h1><p role="status">${hit.length} setting${hit.length>1?'s':''}</p></div><div class="grp res" role="list">${hit.map((it,i)=>{const [p,sc]=pageOf[it.id];return `<button role="listitem" class="${i===0?'cur':''}" data-act="go:${p}:${it.id}"${fk('res'+i)}><b>${hi(it.l,toks)}</b><small>${hi(it.full(S)||it.ol||'',toks)}</small><em>${PAGES[p].t}${sc?' › '+sc:''}</em></button>`}).join('')}</div>`}
 function sumOf(p,s){return ({general:'Version 0.1.0-dev · updates '+(s.autoUpdate?'each day':'when you ask'),appearance:'Look: '+s.look[0].toUpperCase()+s.look.slice(1)+' · '+s.aTheme,notch:s.comp?posWord(s)+' · '+Object.values(s.pan).filter(Boolean).length+' sections'+(s.la?' · island on':''):'Companion off',agents:'Setup notice '+(s.notice?'on':'off')+' · history of '+Object.values(s.hist).filter(Boolean).length+' agents',ensemble:'Full access '+(s.full?'allowed':'refused')+' · images: '+s.img,usage:'Rings show '+s.ringMode+' · '+Object.values(s.prov).filter(v=>v&&v!=='off').length+' providers',voice:s.key?'Limit $'+s.cap+' · '+s.voice:'Needs a key',meetings:s.meetOK?'Text: '+TEXTENG[finalEng(s)]+' · summary '+(s.summary?'on':'off'):'Not available on this Mac',providers:s.pList.length+' provider · '+(s.key?'key stored':'needs a key'),lsp:'Servers run only where you trust them',permissions:[s.ax,s.sr].filter(v=>v==='yes').length+' of 2 for agents · microphone '+(s.micP==='yes'?'allowed':'not requested')})[p]}
 function hubHtml(){const t=todos(S);
  return `<div class="phead"><h1>Settings</h1><p>Start from a task, a question or a category.</p></div>
@@ -988,18 +1103,20 @@ function render(keep){
  document.body.dataset.theme=V.theme||'indigo';
  const desk=document.getElementById('desk');
  if(V.pair){const [k,a,b,pg,row]=V.pair,keepS=structuredClone(S);V.page=pg;V.home=false;
-  const one=(v,t)=>{setP(S,k,v);return `<div class="pw"><div class="pt">${t}</div>${winHtml(640)}</div>`};
+  const one=(v,t)=>{setP(S,k,v);focusKey(S,k);return `<div class="pw"><div class="pt">${t}</div>${winHtml(640)}</div>`};
   const po=I[row]&&I[row].opts?(typeof I[row].opts==='function'?I[row].opts(S):I[row].opts):[];const pl=v=>v===true?'On':v===false?'Off':po.find(o=>o[0]===v)?po.find(o=>o[0]===v)[1]:(I[row]&&I[row].c==='step'?'$':'')+String(v).replace(/^./,c=>c.toUpperCase());
   desk.innerHTML=`<div class="pairs">${one(a,'Before · '+esc(I[row]?I[row].l:k)+': '+esc(pl(a)))}${one(b,'After · '+esc(I[row]?I[row].l:k)+': '+esc(pl(b)))}</div>`;S=keepS;
   desk.querySelectorAll('.setwin').forEach(w=>{w.dataset.narrow='1';const r=w.querySelector('[data-row="'+row+'"]'),s=w.querySelector('.scroll');if(r&&s){const sec=r.closest('.sec')||r;w.querySelectorAll('.sec').forEach(x=>{if(x!==sec)x.style.display='none'});s.scrollTop=0}})}
  else desk.innerHTML=winHtml()+guideHtml();
  const ns=document.querySelector('#desk .scroll');if(ns&&keep!==false)ns.scrollTop=top;
  if(f){const el=document.querySelector('[data-fk="'+CSS.escape(f)+'"]');if(el){el.focus({preventScroll:true});if(sel&&el.setSelectionRange)try{el.setSelectionRange(sel[0],sel[1])}catch(e){}}}
+ if(V.confirm){const c=document.querySelector('[data-fk="cfc"]');if(c&&!(document.activeElement&&document.activeElement.closest('[role=alertdialog]')))c.focus()}
  const tb=document.querySelector('.tbar');if(tb&&ns)ns.onscroll=()=>tb.classList.toggle('scrolled',ns.scrollTop>2);
  protoBar()}
 function refreshContent(){const sc=document.querySelector('#desk .scroll');if(!sc)return;sc.innerHTML=contentHtml();const b=document.querySelector('.stb b');if(b)b.textContent=V.q?'Search':V.opt==='C'&&(V.home||V.lens)?'Settings':PAGES[V.page].t}
 function refreshViz(){document.querySelectorAll('#desk .viz[data-viz]').forEach(el=>{const d=document.createElement('div');d.innerHTML=vizWrap(el.dataset.viz,el.dataset.keys?el.dataset.keys.split(','):[]);el.replaceWith(d.firstChild)})}
-function set(k,v){setP(S,k,v);V.chg=k;V.pv=null;render();clearTimeout(set.t);set.t=setTimeout(()=>{V.chg=null},950)}
+function set(k,v){setP(S,k,v);focusKey(S,k);V.noPv=k;V.chg=k;V.pv=null;render();clearTimeout(set.t);set.t=setTimeout(()=>{V.chg=null},950)}
+function backFocus(){const el=V.cfFrom&&document.querySelector('[data-fk="'+CSS.escape(V.cfFrom)+'"]');if(el)el.focus({preventScroll:true});V.cfFrom=null}
 function toast(t){V.toast=t;render();clearTimeout(toast.t);toast.t=setTimeout(()=>{V.toast='';render()},2600)}
 function go(p,row){V.page=p;V.home=false;V.lens=null;V.q='';V.pair=null;
  if(row){PAGES[p].secs.forEach((sc,i)=>{if(sc.rows.includes(row)&&I[row].adv)V.adv[p+':'+i]=true});V.flash=row}
@@ -1023,9 +1140,9 @@ function act(a,el){
  case'lens':V.lens=V.lens===arg?null:arg;V.home=true;render(false);break;
  case'toast':toast(arg);break;
  case'set':V.menu=null;doSet(arg);break;
- case'confirm':V.menu=null;V.confirm=arg.split('|');render();break;
- case'cancel':V.confirm=null;render();break;
- case'cfok':{const c=V.confirm;V.confirm=null;if(c[3])doSet(c[3]);else toast('Done.');break}
+ case'confirm':V.menu=null;V.cfFrom=el&&el.dataset?el.dataset.fk:null;V.confirm=arg.split('|');render();break;
+ case'cancel':V.confirm=null;render();backFocus();break;
+ case'cfok':{const c=V.confirm;V.confirm=null;if(c[3])doSet(c[3]);else toast('Done.');backFocus();break}
  case'more':V.more=!V.more;render();break;
  case'menu':V.menu=V.menu===arg?null:arg;render();break;
  case'guide':V.menu=null;V.guide=arg;if(S[arg]==='yes')S[arg]='no';S.gWait=false;render();break;
@@ -1056,12 +1173,12 @@ document.addEventListener('change',e=>{const t=e.target;if(t.dataset.sel)set(t.d
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.q!==undefined){V.q=t.value;refreshContent();document.querySelectorAll('.nv[aria-current],.tb[aria-selected]').forEach(n=>{});return}
  if(t.dataset.inp){setP(S,t.dataset.inp,t.value);refreshViz();const r=t.closest('.rw'),s=r&&r.querySelector('.sub');if(s){const it=Object.values(I).find(x=>x.k===t.dataset.inp);s.textContent=it.say(S)}}});
-document.addEventListener('pointerover',e=>{const t=e.target.closest('[data-pv]');if(!t||off(t)||t.getAttribute('aria-checked')==='true'&&t.getAttribute('role')==='radio')return;const x=t.dataset.pv,j=x.indexOf('=');const pv={k:x.slice(0,j),v:JSON.parse(x.slice(j+1))};if(V.pv&&V.pv.k===pv.k&&V.pv.v===pv.v)return;V.pv=pv;refreshViz()});
-document.addEventListener('pointerout',e=>{const t=e.target.closest('[data-pv]');if(t&&V.pv){V.pv=null;refreshViz()}});
+document.addEventListener('pointerover',e=>{const t=e.target.closest('[data-pv]');if(!t||off(t)||t.getAttribute('aria-checked')==='true'&&t.getAttribute('role')==='radio')return;const x=t.dataset.pv,j=x.indexOf('=');const pv={k:x.slice(0,j),v:JSON.parse(x.slice(j+1))};if(V.noPv===pv.k)return;if(V.pv&&V.pv.k===pv.k&&V.pv.v===pv.v)return;V.pv=pv;refreshViz()});
+document.addEventListener('pointerout',e=>{const t=e.target.closest('[data-pv]');if(t)V.noPv=null;if(t&&V.pv){V.pv=null;refreshViz()}});
 document.addEventListener('keydown',e=>{
  const t=e.target;
  if((e.metaKey&&e.key==='f')||(e.key==='/'&&!/INPUT|SELECT/.test(t.tagName))){const q=document.querySelector('[data-q]');if(q){e.preventDefault();q.focus();q.select()}return}
- if(e.key==='Escape'){if(V.confirm){V.confirm=null;render()}else if(V.panel){V.panel=null;thinkRender()}else if(V.menu){V.menu=null;render()}else if(V.q){V.q='';render(false)}else if(V.guide){V.guide=null;render()}return}
+ if(e.key==='Escape'){if(V.confirm){V.confirm=null;render();backFocus()}else if(V.panel){V.panel=null;thinkRender()}else if(V.menu){V.menu=null;render()}else if(V.q){V.q='';render(false)}else if(V.guide){V.guide=null;render()}return}
  if(t.dataset&&t.dataset.q!==undefined&&e.key==='Enter'){const f=document.querySelector('.res button');if(f)f.click();return}
  if(t.getAttribute&&t.getAttribute('role')==='radio'&&(e.key==='ArrowRight'||e.key==='ArrowLeft'||e.key==='ArrowDown'||e.key==='ArrowUp')){const g=[...t.parentElement.querySelectorAll('[role=radio]')],n=g[(g.indexOf(t)+(e.key==='ArrowRight'||e.key==='ArrowDown'?1:g.length-1))%g.length];e.preventDefault();n.focus();n.click();const k=n.dataset.fk;const el=k&&document.querySelector('[data-fk="'+CSS.escape(k)+'"]');if(el)el.focus();return}
  if(t.classList&&(t.classList.contains('nv')||t.classList.contains('tb')||t.classList.contains('hc'))&&/^Arrow/.test(e.key)){const g=[...document.querySelectorAll('.'+t.classList[0])],n=g[(g.indexOf(t)+(e.key==='ArrowDown'||e.key==='ArrowRight'?1:g.length-1))%g.length];e.preventDefault();n.focus()}});
@@ -1069,7 +1186,7 @@ document.addEventListener('keydown',e=>{
 function tableHtml(){
  const rows=ORDER.flatMap(p=>PAGES[p].secs.flatMap(sc=>sc.rows.map(r=>[p,sc,I[r]]))).filter(x=>!x[2].nolist||x[2].id==='ctlInfo');
  const ch=it=>it.c==='sw'?'On / Off':it.c==='seg'||it.c==='menu'?(typeof it.opts==='function'?it.opts(S):it.opts).map(o=>o[1]).slice(0,6).join(' / ')+((typeof it.opts==='function'?it.opts(S):it.opts).length>6?' / … ('+it.opts.length+')':''):it.c==='step'?it.min+' to '+it.max:it.c==='text'?'Text':it.c==='btn'?'Button':it.c==='info'?'Read only':'List or card';
- const what=it=>{if(it.c==='sw'&&it.k){const a=structuredClone(S),b=structuredClone(S);setP(a,it.k,true);setP(b,it.k,false);return '<b>On:</b> '+esc(it.say(a))+' <b>Off:</b> '+esc(it.say(b))}return esc(it.say(S)||it.more||'')+(it.c!=='sw'&&it.more&&it.say(S)?' '+esc(it.more):'')};
+ const what=it=>{if(it.c==='sw'&&it.k){const a=structuredClone(S),b=structuredClone(S);setP(a,it.k,true);setP(b,it.k,false);return '<b>On:</b> '+esc(it.full(a))+' <b>Off:</b> '+esc(it.full(b))}return esc(it.full(S)||it.more||'')+(it.c!=='sw'&&it.more&&it.full(S)?' '+esc(it.more):'')};
  return `<table><thead><tr><th>#</th><th>Setting (new name)</th><th>Old place</th><th>New place</th><th>Choices</th><th>Standard</th><th>What changes</th><th>Applies</th><th>Leaves this Mac</th><th>Costs money</th><th>Marks</th></tr></thead><tbody>`+
  rows.map(([p,sc,it],i)=>`<tr><td>${i+1}</td><td><b>${esc(it.l)}</b>${it.ol?'<br>was: '+esc(it.ol):''}</td><td>${esc(it.o)}</td><td>${PAGES[p].t}${sc.t?' › '+esc(sc.t):''}${it.adv?' › Advanced':''}</td><td>${esc(ch(it))}</td><td>${esc(it.d)}</td><td>${what(it)}</td><td>${esc(it.when||(it.c==='info'?'—':'At once'))}</td><td>${esc(it.lv||'No')}</td><td>${esc(it.cost||'No')}</td><td>${it.risk?'Risky. ':''}${it.adv?'Advanced. ':''}${it.nw?'<span class="nw">New: '+esc(it.nw)+'</span>':''}</td></tr>`).join('')+'</tbody></table>'}
 const THINK=`
@@ -1112,15 +1229,18 @@ const THINK=`
 <li>Advanced is closed, at the end of its section, with a count. Search opens it.</li>
 <li>Risky rows are never in Advanced: Full access and automatic trust stay in view, with a mark.</li></ul>
 <h3>6. Text that can go</h3><ul>
-<li>Each row has <b>one sentence that changes with the choice</b>: “Requests show only in Up next.” It replaces the paragraph below the group.</li>
-<li>The rest is behind the ⓘ button of the row: limits, exceptions, folder paths, the standard value.</li>
-<li>A <b>picture</b> replaces the Usage paragraph (ring, title bar, names), the notch footer (the Mac top edge) and the engine notes (timeline).</li>
-<li>A <b>path line</b> “This Mac &gt; provider” replaces the privacy sentences of Voice, Summary and agent access.</li>
+<li>A row has a sentence <b>only when it adds a fact</b> that the name and the picture do not give. “Show memory in the status bar” has none. “Show a card when an agent asks” has one only when it is off: “Requests show only in Up next.”</li>
+<li>The rest is behind the ⓘ button of the row: limits, exceptions, the standard value. On a permission card, “what happens next” is also behind ⓘ.</li>
+<li>A picture has <b>no “Now” line</b>. Below it is one short line only when it adds a fact, for example “At the limit, Rafu starts no new session.”</li>
 <li>A dimmed row always has one line with a lock: why it is dimmed.</li></ul>
 <h3>7. Before and after</h3><ul>
-<li><b>Before:</b> put the pointer on a switch or a choice. The picture shows the result, with the mark “Preview” and the line “If you choose this”.</li>
-<li><b>After:</b> the picture changes, with one short ring (none with Reduce Motion), and the sentence of the row changes.</li>
-<li>VoiceOver: the picture is not read. The line below it is a live region and says the same in words. Keyboard: arrow keys change a choice; the line reports the result.</li></ul></div>
+<li><b>One picture for a page</b> on Notch &amp; Island, Ensemble and Meetings. It stays in view while the rows scroll. A change of a row makes it show that part.</li>
+<li>Usage has one picture, but it scrolls away: the long list of providers does not change it. General, Agents, Voice, Providers and Language Servers keep small pictures in their sections: each one shows a different subject.</li>
+<li><b>Before:</b> put the pointer on a switch or a choice. The picture shows the result, with the mark “Preview”.</li>
+<li><b>After:</b> the picture changes, with one short ring (none with Reduce Motion). The preview does not come back until the pointer leaves the control.</li>
+<li>VoiceOver: the picture is not read. A hidden live line says the result in words. Keyboard: arrow keys change a choice; the line reports the result.</li>
+<li>The pictures are above the rows, so that a row has the full width. Most row sentences are one line at 900 pt.</li></ul></div>
+</div>
 </div>
 <h3>8. The three structures</h3><ul>
 <li><b>A · Sidebar with groups and search (recommended).</b> 11 pages in 4 groups. It has room for one more page without a new row of tabs, the names stay complete at the largest text, and a narrow window keeps the icons. The window is 900 pt wide (today 780) so that Appearance keeps its size.</li>
@@ -1128,13 +1248,16 @@ const THINK=`
 <li><b>C · Overview.</b> A start page with “Not ready yet”, filters (Leaves this Mac, Costs money, Risky, Changed by you, Advanced) and the categories as cards with their state. Best answer to “what does Rafu send?”. Weak point: one more click to each page, and the filters are new behaviour.</li>
 <li><b>Recommendation:</b> A. Later, the filters of C can become one page “Privacy &amp; data” in the sidebar.</li></ul>
 <h3>9. New behaviour (each has the mark “new” in the page)</h3><ul id="newlist"></ul>
-<h3>10. Not sure</h3><ul>
-<li>The standard value of “Profile names outside Settings” was not read in the code; the screenshot shows On.</li>
-<li>The exact text of the setup notice line in a terminal, and the trackpad events of the haptics, are examples.</li>
-<li>That the island shows an Allow button with “Show the request text” on comes from the help text of that switch. A build without a Team ID shows no buttons.</li>
-<li>That Agent control Off refuses a request for Full access comes from the rule that Off refuses all agent changes; the Full access text does not say it.</li></ul>`;
-const NEWS=['The pictures and the preview on hover (new interface, no new product behaviour).','The count beside a category when a feature waits for a key, a download or a restart (structures A and B).','Structure C only: the start page, “Not ready yet”, and the five filters.','Permissions lists Notifications and Full Disk Access. Rafu uses both today, but the page does not show them.','Permissions: “Restart Rafu” shows as a banner only after Screen Recording was turned on; the button stays in the Restart section.','The guide window shows which step is done. Rafu already reads the permission every 2 seconds; the progress is new. “Remove Old Entry and Open” as one button is new.','The sidebar needs a window of 900 pt, and a narrow form with icons only. Today the window is fixed at 780 pt.','Link rows that show the value of a setting of another page.','A “Changed by you” state needs the standard value of each setting in one place.'];
-function thinkRender(){const el=document.getElementById('think');el.classList.toggle('on',!!V.panel);if(!V.panel)return;
+<h3>10. Answers from the code to the earlier open questions</h3><ul>
+<li>“Profile names outside Settings” is <b>On</b> as standard (Sources/RafuApp/Usage/UsageProfileNamesPreference.swift, line 26).</li>
+<li>The setup notice is a strip at the top of the terminal, with Connect and Not Now. One of its texts is “Claude Code has no Rafu tools here. It cannot use this Ensemble or its links until you connect them.” (Sources/RafuApp/Agents/AgentConnectNoticePolicy.swift, lines 149 to 159; AgentConnectNoticeStrip.swift, lines 3 to 10).</li>
+<li>Haptics: one tap for a snap to a guide, a link port, the smallest size of a card, the 100% zoom, and a card that lands (the RafuHaptics.alignment calls in Sources/RafuApp/Canvas).</li>
+<li>Agent control Off refuses a Full access request. With the switch on, Rafu asks each time, also in Allow (Sources/RafuCore/CanvasBridge/CanvasAgentFullAccess.swift, lines 60 to 70).</li>
+<li>The island shows Allow only when “Show the request text” is on and the one line is the whole request. With it off, the island shows “Codex asks to run a command” and Open Rafu (Sources/RafuApp/LiveActivity/Feeds/LiveActivityRequestFeed.swift, lines 9 to 12 and 25 to 28). Buttons need a Team ID signature (RafuActivityPolicy.swift, lines 43 to 47).</li>
+<li>Commit messages, Voice and the theme designer use the same provider store (Sources/RafuApp/Voice/VoiceKeyResolver.swift, lines 29 to 45; Sources/RafuApp/Settings/AIThemeGeneratorSection.swift, lines 21 and 101).</li></ul>`;
+const NEWS=['The pictures, one picture for a page that stays in view, and the preview on hover (new interface, no new product behaviour).','The count beside a category when a feature waits for a key, a download or a restart (structures A and B).','Structure C only: the start page, “Not ready yet”, and the five filters.','Permissions lists Notifications and Full Disk Access. Rafu uses both today, but the page does not show them.','Permissions: “Restart Rafu” shows as a banner only after Screen Recording was turned on; the button stays in the Restart section.','The guide window shows which step is done. Rafu already reads the permission every 2 seconds; the progress is new. “Remove Old Entry and Open” as one button is new.','The sidebar needs a window of 900 pt, and a narrow form with icons only. Today the window is fixed at 780 pt.','Link rows that show the value of a setting of another page.','A “Changed by you” state needs the standard value of each setting in one place.'];
+function thinkRender(){const el=document.getElementById('think');const was=el.classList.contains('on');el.classList.toggle('on',!!V.panel);el.setAttribute('role','dialog');el.setAttribute('aria-label','Thinking and the old place > new place table');if(!V.panel){if(was){const b=document.querySelector('#proto [data-act="panel:think"]');if(b)b.focus()}return}
+ setTimeout(()=>{const b=document.querySelector('#think [data-act="panel:'+V.panel+'"]');if(b)b.focus()},0);
  el.innerHTML=`<div class="in"><div class="tabs"><button class="pbtn" data-act="panel:think">Thinking</button><button class="pbtn" data-act="panel:table">Old place &gt; new place (${listed().length+1} rows)</button><button class="pbtn x" style="background:#272b35;color:#cfd4de" data-act="panelclose">Close</button></div>${V.panel==='table'?'<h2>Each setting: old place &gt; new place</h2><p>Made from the same list as the pages. A row here is a row there.</p>'+tableHtml():THINK}</div>`;
  const nl=document.getElementById('newlist');if(nl)nl.innerHTML=NEWS.map(n=>'<li>'+n+'</li>').join('')+listed().filter(it=>it.nw).map(it=>'<li>'+esc(it.l)+': '+esc(it.nw)+'</li>').join('')}
 
@@ -1147,7 +1270,7 @@ function bgOf(el){const st=[];let grad=false;for(let a=el;a&&a.nodeType===1;a=a.
  let b=[20,22,27,1];for(let i=st.length-1;i>=0;i--)b=over(st[i],b);return [b,grad]}
 function audit(root,tag){const out=[];
  root.querySelectorAll('*').forEach(el=>{
-  const tn=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim());if(!tn.length)return;
+  const tn=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim());if(!tn.length||el.closest('.sr'))return;
   const cs=getComputedStyle(el);if(cs.visibility==='hidden'||cs.display==='none')return;
   const rg=document.createRange();rg.selectNodeContents(tn[0]);const r=rg.getBoundingClientRect();if(!r.width||!r.height)return;
   const txt=el.textContent.trim().slice(0,40);
@@ -1170,11 +1293,20 @@ function selftest(){const res=[];let n=0;
  const alt=[['mac','island'],['mac','plain'],['comp',false],['pos','menubar'],['os273',false],['key',false],['meetOK',false],['la',true],['full',true],['img','always'],['img','off'],['cap',1],['textEng','nemoEn'],['micChoice','Headset of Noor'],['sr','restart'],['ax','old'],['updater',false],['imgFolder','../x'],['ringMode','remaining'],['ringPal','monochrome']];
  for(const theme of['indigo','khadi'])for(const [k,v] of alt){S=structuredClone(DEF);setP(S,k,v);Object.assign(V,{opt:'A',theme,text:'largest',narrow:true,home:false,more:false});for(const p of ORDER){V.page=p;snap(['alt',theme,k,v,p].join('/'))}}
  S=structuredClone(DEF);
+ for(const pn of['think','table']){V.panel=pn;thinkRender();n++;res.push(...audit(document.querySelector('#think .in'),'panel/'+pn))}V.panel=null;thinkRender();
+ for(const pr of [['full',false,true,'ensemble','full'],['pos','own','menubar','notch','pos'],['keep','forever','d7','meetings','keep'],['cap',5,20,'voice','cap'],['laText',true,false,'notch','laText']])for(const theme of['indigo','khadi']){V.pair=pr;V.theme=theme;V.text='standard';V.narrow=false;V.opt='A';render(false);n++;document.querySelectorAll('#desk .setwin').forEach(w=>res.push(...audit(w,'pair/'+pr[0]+'/'+theme)))}V.pair=null;
+ /* each moment of the page pictures */
+ for(const theme of['indigo','khadi'])for(const text of['standard','largest'])for(const narrow of[false,true]){Object.assign(V,{opt:'A',theme,text,narrow,home:false});
+  for(const mac of['notch','island','plain'])for(const mo of['idle','hover','panel','alert','island'])for(const la of[false,true]){S=structuredClone(DEF);Object.assign(S,{mac,demoMoment:mo,la});V.page='notch';snap(['mac',theme,text,narrow,mac,mo,la].join('/'))}
+  for(const sc of['note','chan','agy','full','image'])for(const ctl of['off','ask','allow']){S=structuredClone(DEF);Object.assign(S,{demoScn:sc,demoCtl:ctl,full:true,img:ctl==='off'?'off':ctl==='ask'?'ask':'always'});V.page='ensemble';snap(['board',theme,text,narrow,sc,ctl].join('/'))}
+  for(const kp of['forever','d30']){S=structuredClone(DEF);Object.assign(S,{keep:kp,agentsRead:true,voiceRead:true,models:{nemoEn:'yes',whisper:'yes',nemo3:'yes',spkit:'no'}});V.page='meetings';snap(['meet',theme,text,narrow,kp].join('/'))}}
+ S=structuredClone(DEF);
  const uniq=[...new Set(res)];
  const pre=document.createElement('pre');pre.id='selftest';pre.textContent=JSON.stringify({renders:n,errors:window.__errs||0,problems:uniq.length,list:uniq},null,1);document.body.appendChild(pre)}
 
 /* ================= start ================= */
 (function(){const q=new URLSearchParams(location.search);V.theme='indigo';
+ if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)V.motion='off';
  for(const k of['opt','page','theme','text','motion','lens','q'])if(q.get(k))V[k]=q.get(k);
  if(q.get('narrow'))V.narrow=true;if(q.get('tall'))document.body.dataset.tall=1;if(q.get('page')||q.get('q'))V.home=false;if(q.get('more'))V.more=true;
  (q.get('set')||'').split(';').filter(Boolean).forEach(x=>{const j=x.indexOf('=');setP(S,x.slice(0,j),JSON.parse(x.slice(j+1)))});
