@@ -9,8 +9,7 @@ struct SettingsTitleRow: View {
 
     var body: some View {
         Text(title)
-            // The height of the title bar is fixed, thus the text is too.
-            .font(.system(size: 13, weight: .semibold))
+            .font(.rafu(13, weight: .semibold))
             .foregroundStyle(theme.palette.textPrimary)
             .lineLimit(1)
             .allowsHitTesting(false)
