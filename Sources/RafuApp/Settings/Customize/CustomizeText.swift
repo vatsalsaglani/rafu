@@ -46,6 +46,7 @@ nonisolated extension CustomizeRow {
             case .sidebarPinned: "Keep the sidebar open"
             case .sidebarMark: "Sidebar mark"
             case .sidebarChatAgents: "Agents in a chat"
+            case .chatRunningWork: "Running work in a chat"
             case .boardCards: "Cards"
             case .boardFocus: "Focus"
             case .boardUnfocusedTerminals: "Unfocused terminals"
@@ -95,6 +96,8 @@ nonisolated extension CustomizeRow {
                 "The mark on the icon of the open section: a solid disc, or a tint with an accent ring."
             case .sidebarChatAgents:
                 "The agent icons in a rail of their own, or in the top row of the chat."
+            case .chatRunningWork:
+                "What an agent runs in the background, above the message field. Rows: a row for each one. Line: one thin line; press it to see the list. Off: only in the conversation."
             case .boardCards:
                 "State edge: a thin line and a light header tint in the colour of the agent state. Quiet: no state colour on the card."
             case .boardFocus:

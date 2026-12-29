@@ -5,6 +5,10 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+### Added
+
+- Ensemble Chat shows the subagents that an agent runs now directly above the message field: a row for each one, with its last step and its time. A press shows the subagent in the conversation. A finished one leaves after 3 seconds, and a failed one stays until you look at it. Settings ▸ Customize ▸ More ▸ "Running work in a chat" changes the rows to one thin line, or turns them off.
+
 ### Changed
 
 - An agent whose turn is over while a subagent still works now says "In background" with the number, and not "Done". The chat, the card on the board, the notch, the Live Activity and the status bar show it.

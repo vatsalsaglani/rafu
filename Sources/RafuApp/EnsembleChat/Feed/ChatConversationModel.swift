@@ -30,6 +30,7 @@ final class ChatConversationModel: ChatConversationViewing {
     private(set) var settings: ChatAgentSettings?
     private(set) var sessionUsage: ChatUsage?
     private(set) var runningWork = AgentBackgroundWork()
+    private(set) var workEvents: [ChatEvent] = []
     /// The ids of the subagents that surely ended.
     @ObservationIgnored private(set) var endedSubagents: Set<String> = []
 
@@ -365,7 +366,9 @@ final class ChatConversationModel: ChatConversationViewing {
         if unread != unreadCount { unreadCount = unread }
         var work = AgentBackgroundWork()
         var ended: Set<String> = []
-        for case .subagent(let subagent) in events.map(\.kind) {
+        let workEvents = ChatRunningWork.events(in: events)
+        if workEvents != self.workEvents { self.workEvents = workEvents }
+        for case .subagent(let subagent) in workEvents.map(\.kind) {
             if subagent.state == .working {
                 work.subagents += 1
             } else if let id = subagent.agentID, !subagent.isCutOff {

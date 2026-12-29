@@ -22,6 +22,7 @@ struct ChatMessageField: NSViewRepresentable {
     let dropChanged: (Bool) -> Void
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTextSizes) private var sizes
+    @Environment(\.chatFieldExit) private var exit
 
     /// The same size as the messages above the field.
     static func font(_ size: AppearanceReadingTextSize) -> NSFont {
@@ -139,7 +140,9 @@ struct ChatMessageField: NSViewRepresentable {
                     return true
                 }
                 return parent.press(.submit)
-            case #selector(NSResponder.moveUp(_:)): return parent.press(.up)
+            case #selector(NSResponder.moveUp(_:)):
+                if parent.press(.up) { return true }
+                return textView.string.isEmpty && parent.exit?.goUp() == true
             case #selector(NSResponder.moveDown(_:)): return parent.press(.down)
             case #selector(NSResponder.insertTab(_:)): return parent.press(.tab)
             case #selector(NSResponder.cancelOperation(_:)): return parent.press(.escape)
@@ -147,6 +150,16 @@ struct ChatMessageField: NSViewRepresentable {
             }
         }
     }
+}
+
+/// Where the Up key goes from the empty message field.
+struct ChatFieldExit {
+    /// False: there is nothing above the field.
+    let goUp: @MainActor () -> Bool
+}
+
+extension EnvironmentValues {
+    @Entry var chatFieldExit: ChatFieldExit?
 }
 
 /// Lets the composer give the keyboard to its field.

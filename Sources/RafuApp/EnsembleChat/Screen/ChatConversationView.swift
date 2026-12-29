@@ -26,7 +26,7 @@ struct ChatConversationView: View {
             events: conversation?.events ?? [], pending: conversation?.pending ?? [],
             capabilities: conversation?.capabilities,
             program: conversation?.settings?.program ?? agent.program,
-            groupChoices: model.groupChoices,
+            groupChoices: model.groupChoices, revealed: model.reveal?.row,
             sessionUsage: conversation?.sessionUsage)
     }
 
@@ -108,6 +108,7 @@ struct ChatConversationView: View {
                         rows: content.rows, droppedCount: conversation?.droppedCount ?? 0,
                         eventCount: conversation?.events.count ?? 0,
                         agent: agent, agents: agents, model: model, panel: panel, board: board,
+                        work: conversation?.runningWork ?? AgentBackgroundWork(),
                         arrivals: $arrivals
                     )
                     .previewPart(.chatRows)
@@ -157,12 +158,26 @@ private struct ChatColumn: View {
     let model: ChatScreenModel
     let panel: ChatPanelSelection
     let board: CanvasBoardState
+    let work: AgentBackgroundWork
     @Binding var arrivals: Set<ChatRow.ID>
 
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var isAtEnd = true
     @State private var inView = RafuRowsInView<ChatRow.ID>()
     @Environment(\.rafuTextSizes) private var sizes
+
+    /// A request to show a row, and whether the row is there yet: its group can
+    /// open one step later.
+    private struct Reveal: Equatable {
+        let request: ChatRowReveal
+        let isThere: Bool
+    }
+
+    private var reveal: Reveal? {
+        model.reveal.map { request in
+            Reveal(request: request, isThere: rows.contains { $0.id == request.row })
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -175,7 +190,16 @@ private struct ChatColumn: View {
                     )
                     .chatRise(isNew: arrivals.contains(row.id)) { arrivals.remove(row.id) }
                 }
-                if agent.status == .working { ChatWorkingLine(name: agent.name) }
+                switch agent.status {
+                case .working:
+                    ChatStatusLine(status: .working, text: "\(agent.name) is working…")
+                case .background(let count):
+                    ChatStatusLine(
+                        status: .background(count),
+                        text: ChatRunningWork.turnIsOver(
+                            name: agent.name, work: work, count: count))
+                default: EmptyView()
+                }
             }
             .scrollTargetLayout()
             .chatColumnWidth()
@@ -199,6 +223,10 @@ private struct ChatColumn: View {
             geometry.visibleRect.maxY >= geometry.contentSize.height - 40
         } action: { _, isAtEnd in
             self.isAtEnd = isAtEnd
+        }
+        .onChange(of: reveal) { _, reveal in
+            guard let reveal, reveal.isThere else { return }
+            position.scrollTo(id: reveal.request.row, anchor: .center)
         }
         .onChange(of: rows.last?.id) { _, last in
             // A message the user sends always shows. Other new rows do not move
@@ -245,15 +273,18 @@ private struct ChatNewestOnlyLine: View {
     }
 }
 
-private struct ChatWorkingLine: View {
-    let name: String
+/// What goes on now, below the last row.
+private struct ChatStatusLine: View {
+    let status: AgentCardStatus
+    let text: String
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
 
     var body: some View {
         HStack(spacing: RafuMetrics.space2) {
-            AgentActivityGlyph(status: .working, tint: style.statusMark(.working))
-            Text("\(name) is working…")
+            AgentActivityGlyph(
+                status: status, size: status == .working ? 9 : 12, tint: style.statusMark(status))
+            Text(text)
         }
         .font(.rafu(12.5))
         .foregroundStyle(theme.palette.textSecondary)

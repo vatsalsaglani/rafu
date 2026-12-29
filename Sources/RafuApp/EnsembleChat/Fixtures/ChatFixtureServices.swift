@@ -40,6 +40,8 @@
             return AgentBackgroundWork(subagents: subagents)
         }
 
+        var workEvents: [ChatEvent] { ChatRunningWork.events(in: events) }
+
         func subagentActivity(_ key: ChatSubagentKey) -> ChatSubagentActivity? { activities[key] }
         func followSubagents(open: Set<ChatSubagentKey>?, viewer: UUID) {}
 

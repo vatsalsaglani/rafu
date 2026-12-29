@@ -45,7 +45,7 @@ nonisolated extension CustomizeRow {
             switch option {
             case .interfaceTextSize, .codeFontSize, .density, .sidebarMark: (.editor, .actualSize)
             case .sidebarStyle, .sidebarPinned: (.editor, .wholeWindow)
-            case .readingTextSize, .sidebarChatAgents: (.chat, .actualSize)
+            case .readingTextSize, .sidebarChatAgents, .chatRunningWork: (.chat, .actualSize)
             case .boardFocus, .boardMessageField, .motion: (.ensemble, .wholeWindow)
             case .boardCards, .boardUnfocusedTerminals, .boardMascot, .boardReplies,
                 .boardEmptyState, .effortControl, .funMode, .effortFunControl, .terminalFontSize:
@@ -69,6 +69,7 @@ nonisolated extension CustomizeRow {
             case .codeFontSize: .editor
             case .readingTextSize: .chatRows
             case .sidebarChatAgents: .chatAgents
+            case .chatRunningWork: .composer
             case .boardCards, .boardFocus, .motion, .terminalFontSize: .terminalCard
             // The mascot is on the card that needs an approval.
             case .boardUnfocusedTerminals, .boardMascot: .otherCard

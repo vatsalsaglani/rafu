@@ -149,6 +149,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     /// The groups that the user opened (true) or closed (false). Any other group
     /// closes when a reply follows it.
     var groupChoices: [ChatRow.ID: Bool] = [:]
+    /// The group with this row is open, also when the user closed it before.
+    var revealed: ChatRow.ID?
     /// The figures of a program that has no `.usage` events.
     var sessionUsage: ChatUsage?
     /// Shows as `~` in the summary of a step.
@@ -219,7 +221,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         var isClosed = false
         if states.count > 1 {
             let id = ChatRow.ID.activity(first.id)
-            isClosed = groupChoices[id] == false
+            isClosed =
+                groupChoices[id] == false && !group.contains { .event($0.id) == revealed }
             rows.append(
                 ChatRow(
                     id: id, date: first.timestamp,
