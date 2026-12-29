@@ -44,4 +44,4 @@ Known limits that the build must respect:
 
 **The Rafu Voice in the message field** (`voice-in-chat/`, 2026-12-29): the voice orb lives in the field, and pictures sit in the text. The user likes option B, "Thread"; the user chose the form "Lead", at the end of the "To" line (2026-12-29).
 
-**Views in chat replies** (`intelligent-ui/`, 2026-12-29): an agent puts a small readable block in its reply, and Rafu draws it as a native view: facts, test result, steps, changed files, comparison, chart, timeline, choice, link. Waits for the choice of the user.
+**Views in chat replies** (`intelligent-ui/`, 2026-12-29): an agent puts a small readable block in its reply, and Rafu draws it as a native view: facts, test result, steps, changed files, comparison, chart, timeline, choice, link. The user approved it (2026-12-29): the agent chooses the look of each view (Tint, Card or Flat).
