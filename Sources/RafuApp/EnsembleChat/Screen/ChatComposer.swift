@@ -47,13 +47,21 @@ struct ChatComposer: View {
                     voice: voice, agents: agents, names: names,
                     focusField: { fieldHandle.focus() })
             }
-            firstLine(route, names: names, voice: hasOrb ? voice : nil)
+            answerLine(route, names: names, voice: hasOrb ? voice : nil)
                 // The line of the board is higher than the empty line here.
                 .frame(minHeight: voice.map(ChatVoiceAbove.isEmpty) == false ? 26 : nil)
                 .alignmentGuide(.chatFirstLine) { $0[VerticalAlignment.center] }
+            // The board has its own first line over the one here.
+            if !hasFrame, let answer = model.answer { chip(answer) }
             ChatAttachmentStatus(model: model, sizeProblem: model.sizeProblem(in: agents))
             field(suggestions: suggestions)
                 .chatVoiceLanding(model.voice.landing)
+                .onChange(of: model.answerLanding) {
+                    var words = AttributedString(ChatAnswerChip.landed)
+                    // The field says its name when it takes the keyboard.
+                    words.accessibilitySpeechAnnouncementPriority = .high
+                    AccessibilityNotification.Announcement(words).post()
+                }
             if !model.attachments.isEmpty {
                 ChatAttachmentThumbs(
                     attachments: model.attachments,
@@ -134,6 +142,39 @@ struct ChatComposer: View {
             }
     }
 
+    /// The first line, with the answer that is in the message.
+    @ViewBuilder
+    private func answerLine(
+        _ route: ChatRoute, names: [CanvasCardID: String], voice: ChatVoice?
+    ) -> some View {
+        if hasFrame, let answer = model.answer {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    firstLine(route, names: names, voice: nil)
+                    chip(answer)
+                    if let voice {
+                        ChatVoiceLead(voice: voice).padding(.trailing, -2)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    firstLine(route, names: names, voice: voice)
+                    chip(answer)
+                }
+            }
+        } else {
+            firstLine(route, names: names, voice: voice)
+        }
+    }
+
+    private func chip(_ answer: ChatAnswer) -> some View {
+        let agent = agents.first { $0.id == answer.card }
+        return ChatAnswerChip(
+            title: answer.title, agentName: agent.map(ChatAgentText.shortName),
+            cli: agent?.cli, remove: model.removeAnswer)
+    }
+
     @ViewBuilder
     private func firstLine(
         _ route: ChatRoute, names: [CanvasCardID: String], voice: ChatVoice?
@@ -199,8 +240,9 @@ struct ChatComposer: View {
             attachments: { model.attachments },
             typed: { model.noteTyped() },
             keyDown: { event in
-                model.stopVoiceSend(
-                    isEscape: event.keyCode == 53, isReturn: [36, 76].contains(event.keyCode))
+                model.stopsRepeatedReturn(event)
+                    || model.stopVoiceSend(
+                        isEscape: event.keyCode == 53, isReturn: [36, 76].contains(event.keyCode))
             },
             tinted: model.voice.taken.map {
                 ($0, NSColor(VoiceOrbPalette.seaGlass.opacity(0.18)))

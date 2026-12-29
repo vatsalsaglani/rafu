@@ -30,6 +30,21 @@ public enum ChatMentionNames {
     /// gets that name.
     public static func hasName(in text: String) -> Bool { !names(in: text).isEmpty }
 
+    /// True when the text has an `@` at the start of a word with a path after it:
+    /// `@/etc/hosts`, `@~/notes`, `@./a`. An agent program can read that as a file
+    /// to attach, and no name is in it, so `hasName(in:)` does not find it. A
+    /// quotation mark is here too, because a path with spaces can have one.
+    public static func hasFilePath(in text: String) -> Bool {
+        var previous: Character?
+        var isAtSign = false
+        for character in text {
+            if isAtSign, "/~.\"".contains(character) { return true }
+            isAtSign = character == "@" && !(previous.map(isNameCharacter) ?? false)
+            previous = character
+        }
+        return false
+    }
+
     /// A mention holds letters, digits and hyphens only.
     public static func isNameCharacter(_ character: Character) -> Bool {
         character.isLetter || character.isNumber || character == "-"

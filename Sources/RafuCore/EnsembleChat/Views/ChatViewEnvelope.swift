@@ -62,6 +62,7 @@ public struct ChatViewEnvelope: Codable, Equatable, Sendable {
         }
         if ChatViewParser.hasForbiddenCharacter(title) { return "it has a control character" }
         if ChatMentionNames.hasName(in: title) { return "it has an @name" }
+        if ChatMentionNames.hasFilePath(in: title) { return "it has an @ before a path" }
         return nil
     }
 

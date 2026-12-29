@@ -290,13 +290,15 @@ final class ChatMessageFieldHandle {
     /// In a later turn, so that the field has the new text first. A field that
     /// has the keyboard keeps its selection.
     func focus() {
-        Task { [weak self] in
-            guard let field = self?.field, field.currentEditor() == nil,
-                field.window?.makeFirstResponder(field) == true
-            else { return }
-            let end = (field.stringValue as NSString).length
-            field.currentEditor()?.selectedRange = NSRange(location: end, length: 0)
-        }
+        Task { [weak self] in self?.focusNow() }
+    }
+
+    func focusNow() {
+        guard let field, field.currentEditor() == nil,
+            field.window?.makeFirstResponder(field) == true
+        else { return }
+        let end = (field.stringValue as NSString).length
+        field.currentEditor()?.selectedRange = NSRange(location: end, length: 0)
     }
 }
 

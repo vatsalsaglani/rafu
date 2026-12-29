@@ -94,13 +94,8 @@ struct ChatReplyPartsViewTests {
         _ = await self.words(rig, with: "Open a project folder first.")
     }
 
-    @Test("No answer is a button yet, and an old question says so")
+    @Test("An old question says so")
     func choice() async throws {
-        let answer = "a, Flat, no box, part of the text"
-        let open = rig([try reply(.choice)])
-        let openWords = await words(open, with: answer)
-        #expect(!openWords.contains { $0.hasPrefix("An earlier question.") })
-        #expect(!open.press(answer))
         let old = rig([
             try reply(.choice), .userMessage(text: "First the tests", attachments: []),
         ])

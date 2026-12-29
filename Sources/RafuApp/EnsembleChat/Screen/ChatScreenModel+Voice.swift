@@ -170,6 +170,8 @@ extension ChatScreenModel {
     func voiceSendGuard(
         turn: Int, isVisible: Bool, agents: [ChatAgentEntry]
     ) -> VoiceSendGuard {
+        // The user chose the answer, so it is a text of the user.
+        guard answer == nil else { return .nothing }
         guard let written = voice.written, !isDraftEmpty else {
             return voice.isEdited && !isDraftEmpty ? .changed : .nothing
         }

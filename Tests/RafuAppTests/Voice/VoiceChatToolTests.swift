@@ -143,6 +143,29 @@ struct VoiceChatToolTests {
         #expect(fixture.sender.sent.isEmpty)
     }
 
+    @Test("An answer from a view is a text of the user: the voice does not send it")
+    func answerFromView() async throws {
+        let fixture = try await ChatVoiceFixture()
+        let model = fixture.first.model
+        let text = try ChatAnswerDraft.text(
+            title: "Release", fields: [.init(label: "Channel", value: .text("Beta"))])
+        try await fixture.open()
+        try await fixture.turn()
+        try model.putAnswer(
+            ChatAnswer(
+                text: text, title: "Release",
+                source: .view(try #require(ChatViewName(rawValue: "k7m2q-9xdp4"))),
+                card: ChatFixtures.codex.id))
+        try await fixture.turn()
+        for arguments in ["{}", #"{"all":true}"#] {
+            #expect(await fixture.run("chat_draft_send", arguments).summary == "user_text")
+        }
+        #expect(await fixture.run("chat_draft_clear").summary == "user_text")
+        #expect(model.draft == text)
+        #expect(fixture.sender.sent.isEmpty)
+        await fixture.voice.close()
+    }
+
     @Test("A send needs a later turn; then it goes through the sender with no Confirm card")
     func send() async throws {
         let fixture = try await ChatVoiceFixture()

@@ -112,7 +112,11 @@ private struct ChatAnswerRow: View {
         if let choose {
             Button(action: choose) { label }
                 .buttonStyle(style)
-                .onKeyPress(.return) {
+                // macOS gives Tab to buttons only when the user turned that on in
+                // its settings. An answer always has it, one time for each row.
+                .focusable(false)
+                .focusable()
+                .onKeyPress(keys: [.return, .space], phases: .down) { _ in
                     choose()
                     return .handled
                 }
