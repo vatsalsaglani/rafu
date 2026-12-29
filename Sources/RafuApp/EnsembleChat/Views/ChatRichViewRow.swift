@@ -10,11 +10,9 @@ import SwiftUI
 /// the saved copy. The state actions of a view change its own memory. All that
 /// leaves the view goes through a closure of this row after a press.
 ///
-/// **The place for the lane of the forms.** Give `draft` a closure that puts
-/// `ChatRichDraft.text` in the message field, and never sends it; a `.failure`
-/// has the words for the notice. Give `isAnswered: true` when the user sent that
-/// answer. With no closure the button is off. The closing rules call
-/// `ChatRichViews.closeAll(at:)`.
+/// `draft` puts `ChatRichDraft.text` in the message field and never sends it; a
+/// `.failure` has the words for the notice. With no closure the button of a form
+/// is off. `isAnswered` comes from the conversation (`ChatReplyTurn`).
 struct ChatRichViewRow: View {
     /// What the conversation says about the reply.
     struct Turn: Equatable {
@@ -45,6 +43,8 @@ struct ChatRichViewRow: View {
     var openFile: ((String) -> Void)?
     var draft: ((ChatRichDraft) -> Void)?
     var isAnswered = false
+    /// Shows a problem to the user.
+    var notify: ((String) -> Void)?
     var views = ChatRichViews.shared
     var models = ChatRichViewModels.shared
     var now = Date()
@@ -64,7 +64,12 @@ struct ChatRichViewRow: View {
                     title: envelope.title,
                     text:
                         "This view is from an earlier Rafu, so Rafu cannot draw it. The text of the reply is complete.",
-                    name: "A view from an earlier Rafu", spec: envelope.spec)
+                    name: "A view from an earlier Rafu", spec: envelope.spec, delete: delete)
+            case .deleted:
+                ChatRichNotice(
+                    title: title ?? "View",
+                    text: "You deleted this view. The text of the reply is complete.",
+                    name: "A view that you deleted")
             case .missing:
                 if let date = turn.date, now.timeIntervalSince(date) > views.store.policy.maximumAge
                 {
@@ -73,6 +78,14 @@ struct ChatRichViewRow: View {
                         text:
                             "Rafu no longer has this view. The agent made it on \(date.formatted(date: .abbreviated, time: .omitted)), and Rafu keeps the copy of a view for 90 days. The text of the reply is complete.",
                         name: "A view that Rafu no longer has")
+                } else if turn.isEarlier {
+                    // The user can have deleted it, also before Rafu started. An old
+                    // reply is not a fault that the agent can correct.
+                    ChatRichNotice(
+                        title: title ?? "View",
+                        text:
+                            "Rafu does not have this view. Rafu keeps the copy of a view for at most 90 days, and you can delete it before that. The text of the reply is complete.",
+                        name: "A view that Rafu does not have")
                 } else {
                     // Line 0 is the fence and line 1 the title.
                     ChatWrongBlockView(
@@ -84,6 +97,17 @@ struct ChatRichViewRow: View {
             }
         }
         .task(id: reference) { await views.load(live) }
+    }
+
+    /// Removes the copy of this view on this Mac.
+    func delete() {
+        Task(name: "Delete a rich view") {
+            do throws(ChatViewStoreError) {
+                try await views.remove(reference)
+            } catch {
+                notify?(error.message)
+            }
+        }
     }
 }
 
@@ -118,7 +142,8 @@ private struct ChatRichViewFrame: View {
             source: view.spec.sourceText,
             sourceTitle: "Show the spec that \(row.agentName) gave to Rafu",
             copy: { ChatViewBlockView.copyToClipboard(model.plainText) },
-            reset: { model.reset() }, maxWidth: view.spec.isWide ? 720 : 520, isNew: row.isNew,
+            reset: { model.reset() }, delete: row.delete, maxWidth: view.spec.isWide ? 720 : 520,
+            isNew: row.isNew,
             showsSource: row.showsSpec
         ) {
             if isLive { ChatRichLiveMark(agentName: row.agentName) }
@@ -296,6 +321,7 @@ struct ChatRichNotice: View {
     let name: String
     /// The saved spec, when Rafu has one.
     var spec: String?
+    var delete: (() -> Void)?
     @State private var isSpecShown = false
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTextSizes) private var sizes
@@ -318,6 +344,9 @@ struct ChatRichNotice: View {
                     Button(isSpecShown ? "Hide the spec" : "Show the spec") { isSpecShown.toggle() }
                         .buttonStyle(.link)
                         .font(.chatView(11.5))
+                }
+                if let delete {
+                    ChatViewMoreMenu { ChatViewDeleteItem(delete: delete) }
                 }
             }
             Text(text)

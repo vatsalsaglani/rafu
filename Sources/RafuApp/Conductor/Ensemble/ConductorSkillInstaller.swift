@@ -1,4 +1,5 @@
 import Foundation
+import RafuCore
 
 // The Rafu Ensemble agent skill installer. The historical `Conductor*` names
 // stay (ADR 0018 naming split); every user-visible string says "Agent skill".
@@ -92,19 +93,28 @@ nonisolated struct ConductorBundledSkillCatalog: Sendable {
             files: [.init(pathComponents: ["SKILL.md"])]),
     ]
 
+    /// The lines of a skill file between these two lines are about views in
+    /// replies. An agent gets them only while `CanvasAgentTool.offersReplyView`
+    /// is on, and it never gets the two lines.
+    static let replyViewsStart = "<!-- rafu:reply-views -->"
+    static let replyViewsEnd = "<!-- /rafu:reply-views -->"
+
     let resourceRootURL: URL
     let manifest: [ConductorBundledSkillFile]
     /// The skill folder name, for example "rafu-ensemble".
     let skill: String
+    private let offersReplyViews: Bool
 
     init(
         resourceRootURL: URL,
         manifest: [ConductorBundledSkillFile] = Self.files,
-        skill: String = Self.skillIdentifier
+        skill: String = Self.skillIdentifier,
+        offersReplyViews: Bool = CanvasAgentTool.offersReplyView
     ) {
         self.resourceRootURL = resourceRootURL
         self.manifest = manifest
         self.skill = skill
+        self.offersReplyViews = offersReplyViews
     }
 
     /// `Bundle.module` is main-actor isolated in the default-isolated app
@@ -124,14 +134,36 @@ nonisolated struct ConductorBundledSkillCatalog: Sendable {
 
     /// One catalog per bundled skill, in `skills` order.
     @MainActor
-    static func bundledSkills() throws -> [ConductorBundledSkillCatalog] {
+    static func bundledSkills(offersReplyViews: Bool = CanvasAgentTool.offersReplyView) throws
+        -> [ConductorBundledSkillCatalog]
+    {
         let root = try bundled().resourceRootURL
         return skills.map {
             ConductorBundledSkillCatalog(
-                resourceRootURL: root, manifest: $0.files, skill: $0.identifier)
+                resourceRootURL: root, manifest: $0.files, skill: $0.identifier,
+                offersReplyViews: offersReplyViews)
         }
     }
 
+    /// The text of a skill file for this state of the switch. A part with no end
+    /// goes to the end of the file, so a fault never shows it by mistake.
+    static func text(_ text: String, offersReplyViews: Bool) -> String {
+        guard text.contains(replyViewsStart) else { return text }
+        var isInPart = false
+        var lines: [Substring] = []
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line == replyViewsStart {
+                isInPart = true
+            } else if line == replyViewsEnd {
+                isInPart = false
+            } else if !isInPart || offersReplyViews {
+                lines.append(line)
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The bytes that an install writes: the resource, for the state of the switch.
     func data(for file: ConductorBundledSkillFile) throws -> Data {
         let allComponents = [skill] + file.pathComponents
         guard allComponents.allSatisfy(Self.isSafePathComponent) else {
@@ -161,7 +193,10 @@ nonisolated struct ConductorBundledSkillCatalog: Sendable {
         guard data.count <= Self.maximumSkillFileBytes else {
             throw ConductorBundledSkillError.resourceTooLarge(file.relativePath)
         }
-        return data
+        guard url.pathExtension == "md", let text = String(data: data, encoding: .utf8) else {
+            return data
+        }
+        return Data(Self.text(text, offersReplyViews: offersReplyViews).utf8)
     }
 
     func metadata() throws -> ConductorBundledSkillMetadata {

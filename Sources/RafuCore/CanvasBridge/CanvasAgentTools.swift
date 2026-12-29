@@ -146,10 +146,14 @@ public nonisolated enum CanvasAgentTool: String, CaseIterable, Codable, Sendable
     case meetingSearch = "meeting_search"
     case meetingRead = "meeting_read"
 
-    /// Turns `reply_view` on. It is off because the app cannot draw a rich view
-    /// in the chat yet: an agent would make views that the user cannot see.
-    /// While it is off, no list and no permission rule names the tool, and a call
-    /// is refused.
+    /// The one switch for views in replies: the tool `reply_view` and the `rafu`
+    /// blocks. It is off until the tests with live agents pass.
+    ///
+    /// While it is off, no list and no permission rule names the tool, a call is
+    /// refused, and no agent reads about the tool or the blocks: not in the
+    /// instructions of the MCP server, and not in the installed skills
+    /// (`ConductorBundledSkillCatalog.replyViewsStart`). Rafu draws a block that
+    /// an agent writes also while it is off.
     public static let offersReplyView = false
 
     /// The tools that an agent can see and call.
@@ -2234,7 +2238,7 @@ public nonisolated enum CanvasAgentToolCatalog {
         case .replyView:
             return (
                 "Make a rich view for your reply in Rafu Chat: tabs, a table to sort, a chart or a "
-                    + "form. For less, write text or a simple rafu block. Give title and spec to "
+                    + "form. For less, write text or a rafu block (rafu-view skill). Give title and spec to "
                     + "make a view. Then write this block in your reply, at the left edge, with the "
                     + "name from the result:\n```rafu\nview: <title>\n<name>\n```\nPut the answer "
                     + "in a sentence before it. Without the block the user does not see the view. "

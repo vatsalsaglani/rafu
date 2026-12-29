@@ -126,6 +126,7 @@ struct CanvasAgentResumePlanTests {
 @MainActor
 struct CanvasAgentResumeTests {
     private final class World {
+        var removedViews: [CanvasID] = []
         var live: [UUID: String] = [:]
         var terminals: [ChatTerminalSignal] = []
         var hasFile = true
@@ -151,6 +152,7 @@ struct CanvasAgentResumeTests {
         parts.folder = { _ in root.path }
         parts.locations = AgentHistoryLocations(
             claudeProjectsDirectory: root, codexHomeDirectory: root)
+        parts.removeViews = { [world] in world.removedViews.append($0) }
         resumes = CanvasAgentResumes(store: store, parts: parts)
     }
 
@@ -454,8 +456,10 @@ struct CanvasAgentResumeTests {
         #expect(await store.rows.count == 2)
         // A copy of the board has the same cards and another id.
         #expect(resumes.pointer(board: CanvasID(), card: card, program: .codex) == nil)
+        #expect(world.removedViews.isEmpty)
         await resumes.removeBoard(place.board)
         #expect(await store.rows.isEmpty)
+        #expect(world.removedViews == [place.board])
         #expect(resumes.lastProgram(board: place.board, card: card) == nil)
     }
 

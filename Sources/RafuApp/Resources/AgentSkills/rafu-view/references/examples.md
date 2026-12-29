@@ -51,3 +51,64 @@ Three complete `spec` objects for `view_render`. Each is valid against the Rafu 
   }
 }
 ```
+<!-- rafu:reply-views -->
+
+## Blocks in a reply
+
+One block of each kind. The rules are in SKILL.md, "Blocks in a reply".
+
+```rafu
+facts: Release
+Version | 0.1.41
++ Tests | 8611 passed
+```
+
+```rafu
+tests: Unit tests
+212 passed | 1 failed | 0 skipped | 41 s
+x keepsTheTab | expected 2, got 1 | Tests/TabTests.swift:40
+```
+
+```rafu
+steps: Release
++ Build
+> Sign the app | 2 min
+- Publish
+```
+
+```rafu
+files: Changes
+~ Sources/App.swift | +42 -7 | new menu
++ Tests/AppTests.swift | +30 -0
+```
+
+```rafu
+compare: Store
+Option | Speed | Risk
+> SQLite | fast | low
+Files | slow | low
+```
+
+```rafu
+chart: Build time
+Debug | 32 s
+Release | 74 s
+```
+
+```rafu
+timeline: Today
+09:10 | Build started
+x 09:14 | Tests failed | 2 of 8611
+```
+
+```rafu
+choice: Which channel?
+> a | Beta | testers only
+b | Stable | all users
+```
+
+```rafu
+link: Read more
+The plan | docs/plan.md
+```
+<!-- /rafu:reply-views -->

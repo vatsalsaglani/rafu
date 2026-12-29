@@ -104,6 +104,36 @@ public enum ChatAnswerDraft {
         }?.id
     }
 
+    /// The fixed start of the answer to a form: `My answer to "Release":`.
+    static func formStart(_ title: String) -> String {
+        "My answer to \"\(ChatViewParser.trimmed(title))\":"
+    }
+
+    /// The views whose form a message of the user answers. Rafu does not save the
+    /// values of a form, so the fixed start with the title is the proof, also
+    /// after a restart.
+    ///
+    /// The title is all that a message has, so for each title only the last view
+    /// with it gets the answer.
+    ///
+    /// - Parameter views: The titles of the views in the replies before the
+    ///   message, the oldest first.
+    public static func answeredViews(
+        in message: String, among views: [(name: ChatViewName, title: String)]
+    ) -> Set<ChatViewName> {
+        // One search is all that a message costs which answers no form.
+        guard !views.isEmpty, message.contains("answer") else { return [] }
+        let message = ChatPendingReconciler.normalized(message)
+        var titles: Set<String> = []
+        var answered: Set<ChatViewName> = []
+        for (name, title) in views.reversed() {
+            let start = ChatPendingReconciler.normalized(formStart(title))
+            guard titles.insert(start).inserted, message.contains(start) else { continue }
+            answered.insert(name)
+        }
+        return answered
+    }
+
     /// `My answer to "Release": Channel: Beta; Notify: yes.`
     public static func text(title: String, fields: [Field]) throws(ChatAnswerDraftError)
         -> String
@@ -117,8 +147,7 @@ public enum ChatAnswerDraft {
             parts.append("\(ChatViewParser.trimmed(field.label)): \(value)")
         }
         guard !parts.isEmpty else { throw .empty }
-        let text =
-            "My answer to \"\(ChatViewParser.trimmed(title))\": \(parts.joined(separator: "; "))."
+        let text = "\(formStart(title)) \(parts.joined(separator: "; "))."
         try check(text)
         return text
     }

@@ -170,6 +170,13 @@ public actor ChatViewStore {
     /// For a message of the user, a new conversation, and an agent that stopped.
     public func closeAll(at place: ChatViewPlace) { openViews[place] = nil }
 
+    /// The number of all saved views, from the names of the files only.
+    public func count() -> Int {
+        guard let root = (try? openRoot(isCreating: false)) ?? nil else { return 0 }
+        defer { Darwin.close(root) }
+        return storedViews(in: root, now: now()).count
+    }
+
     // MARK: Deletion
 
     /// Removes old views and views over the limits. It never makes a folder.

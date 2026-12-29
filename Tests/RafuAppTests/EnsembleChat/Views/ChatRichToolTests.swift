@@ -95,9 +95,10 @@ final class ChatRichToolRig {
 struct ChatRichToolTests {
     private static let missing = "Rafu has no view with this name for this conversation."
 
-    @Test("Rafu does not offer the tool yet")
+    @Test(
+        "While the switch is off, the app refuses a call",
+        .enabled(if: !CanvasAgentTool.offersReplyView))
     func notOffered() async throws {
-        #expect(!CanvasAgentTool.offersReplyView)
         let rig = try await ChatRichToolRig()
         let call = try CanvasAgentToolCall.parse(
             tool: "reply_view",
@@ -111,7 +112,6 @@ struct ChatRichToolTests {
     func policy() async throws {
         for mode in [CanvasAgentControlMode.ask, .allow] {
             let rig = try await ChatRichToolRig(mode: mode)
-            let revision = CanvasAgentCenter.shared.boardChanges.revision
             let response = try await rig.call([
                 "title": "Release", "spec": try ChatRichToolRig.object("dash"),
             ])
@@ -124,7 +124,9 @@ struct ChatRichToolTests {
             // The board did not change: no card, no undo step, no notice, no entry.
             #expect(rig.board.cards.count == 2)
             #expect(rig.board.notice == nil)
-            #expect(CanvasAgentCenter.shared.boardChanges.revision == revision)
+            #expect(
+                CanvasAgentCenter.shared.boardChanges.entries(controllerID: rig.controllerID)
+                    .isEmpty)
             let log = CanvasAgentCenter.shared.log(for: rig.board.id)
             #expect(log.map(\.outcome) == ["View made"])
             #expect(log.map(\.action) == ["Make a view for a reply"])
@@ -410,7 +412,60 @@ struct ChatRichToolTests {
         let name = try await rig.make("plan")
         let source = await rig.source(name, session: "s1")
         try await rig.views.remove(source.reference)
-        #expect(source.content == .missing)
-        #expect(await rig.source(name, session: "s1").content == .missing)
+        #expect(source.content == .deleted)
+        #expect(await rig.source(name, session: "s1").content == .deleted)
+    }
+
+    @Test("A close goes in order with the calls: a later view stays open")
+    func closeInOrder() async throws {
+        let rig = try await ChatRichToolRig()
+        rig.feed.sessions = [rig.board.cards[0].id: "s1", rig.board.cards[1].id: "s2"]
+        let old = try await rig.make("plan")
+        let other = try await rig.make("plan", card: 1)
+        rig.views.close(for: rig.board.cards[0].id, on: rig.board.id)
+        // The call starts after the message, so its view is the open one.
+        let new = try await rig.make("table")
+        func isClosed(_ name: ChatViewName, _ session: String, card: Int = 0) async -> Bool? {
+            // The row can draw the last state a short time later.
+            await rig.source(name, session: session, card: card).newestView
+                .map { !$0.isOpen }
+        }
+        #expect(await isClosed(old, "s1") == true)
+        #expect(await isClosed(new, "s1") == false)
+        #expect(await isClosed(other, "s2", card: 1) == false)
+        let patch = ["name": old.rawValue, "patches": #"{"op":"add","path":"/state/a","value":1}"#]
+        #expect(try await rig.call(patch).error != nil)
+    }
+
+    @Test("One view, the views of an Ensemble, and all views can go, and each row says it")
+    func deletion() async throws {
+        let rig = try await ChatRichToolRig()
+        rig.feed.sessions = [rig.board.cards[0].id: "s1"]
+        let first = try await rig.make("plan")
+        let second = try await rig.make("table")
+        let one = await rig.source(first, session: "s1")
+        let two = await rig.source(second, session: "s1")
+        #expect(await rig.views.savedCount() == 2)
+        try await rig.views.remove(one.reference)
+        #expect(one.content == .deleted)
+        guard case .view = two.content else {
+            Issue.record("The other view went too")
+            return
+        }
+        // The row gets the same source again, and a read finds nothing.
+        #expect(await rig.source(first, session: "s1") === one)
+        #expect(one.content == .deleted)
+
+        try await rig.views.remove(board: UUID())
+        #expect(await rig.views.savedCount() == 1)
+        try await rig.views.remove(board: rig.board.id.rawValue)
+        #expect(two.content == .deleted)
+        #expect(await rig.views.savedCount() == 0)
+
+        // A change that already started does not write after the deletion.
+        try await rig.make("plan")
+        rig.views.close(for: rig.board.cards[0].id, on: rig.board.id)
+        try await rig.views.removeAll()
+        #expect(await rig.views.savedCount() == 0)
     }
 }

@@ -28,6 +28,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     private let sourceTitle: String?
     private let copy: (() -> Void)?
     private let reset: (() -> Void)?
+    private let delete: (() -> Void)?
     private let maxWidth: CGFloat
     private let isNew: Bool
     private let summary: Summary
@@ -50,6 +51,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     ///     in the reply. The text then scrolls in a box.
     ///   - copy: nil hides the copy button.
     ///   - reset: nil hides the button that puts the start values back.
+    ///   - delete: nil hides the menu with "Delete This View".
     ///   - maxWidth: at the standard reading size.
     ///   - isNew: true for a view that came while the user looks: it comes in
     ///     one time.
@@ -58,7 +60,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     init(
         heading: Heading, look: ChatViewLook, agentName: String, program: ConductorCLIID?,
         source: String? = nil, sourceTitle: String? = nil, copy: (() -> Void)? = nil,
-        reset: (() -> Void)? = nil, maxWidth: CGFloat = .infinity,
+        reset: (() -> Void)? = nil, delete: (() -> Void)? = nil, maxWidth: CGFloat = .infinity,
         isNew: Bool = false, showsSource: Bool = false, @ViewBuilder summary: () -> Summary,
         @ViewBuilder content: () -> Content
     ) {
@@ -70,6 +72,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
         self.sourceTitle = sourceTitle
         self.copy = copy
         self.reset = reset
+        self.delete = delete
         self.maxWidth = maxWidth
         self.isNew = isNew
         self.summary = summary()
@@ -111,6 +114,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
         }
         .frame(maxWidth: maxWidth * scale, alignment: .leading)
         .contentShape(.rect)
+        .modifier(ChatViewContextMenu(isOn: delete != nil) { menu })
         .onHover { isHovered = $0 }
         .opacity(isWaiting ? 0 : 1)
         .offset(y: isWaiting && level == .full ? 4 : 0)
@@ -192,7 +196,59 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
                 )
                 .focused($hasFocusedTool)
             }
+            if delete != nil { ChatViewMoreMenu { menu }.focused($hasFocusedTool) }
         }
+    }
+
+    /// The same as the buttons, and what has no button.
+    @ViewBuilder
+    private var menu: some View {
+        if source != nil {
+            Button(isSourceShown ? "Show the View" : "Show the Spec") { isSourceShown.toggle() }
+        }
+        if let copy { Button("Copy as Text", action: copy) }
+        if let reset { Button("Reset the View", action: reset) }
+        if let delete {
+            Divider()
+            ChatViewDeleteItem(delete: delete)
+        }
+    }
+}
+
+/// Only a view with a menu gets one. The others keep the menu of their text.
+private struct ChatViewContextMenu<Items: View>: ViewModifier {
+    let isOn: Bool
+    @ViewBuilder let items: Items
+
+    func body(content: Content) -> some View {
+        if isOn { content.contextMenu { items } } else { content }
+    }
+}
+
+struct ChatViewDeleteItem: View {
+    let delete: () -> Void
+
+    var body: some View {
+        Button("Delete This View", role: .destructive, action: delete)
+    }
+}
+
+/// The last button in the title line of a view that Rafu keeps.
+struct ChatViewMoreMenu<Items: View>: View {
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        Menu {
+            items
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(RafuIconButtonStyle(size: 20, iconSize: 10))
+        .fixedSize()
+        .help("More for this view")
+        .accessibilityLabel("More for this view")
     }
 }
 

@@ -35,6 +35,7 @@ final class ChatSendQueue {
                     EnsembleChatServices.shared.conversations?
                         .conversation(board: board, card: card).updatePending(id: id, state: state)
                 }
+        var closeViews: @MainActor (CanvasCardID, CanvasID) -> Void = ChatRichViews.closeLive
         var records: ChatStartRecords = .shared
         var now: @MainActor () -> Date = { Date() }
     }
@@ -169,6 +170,7 @@ final class ChatSendQueue {
             guard parts.type(controller, next.text) else { return }
             entry.messages.removeFirst()
             setState(next, .waiting)
+            if next.author == .user { parts.closeViews(card, board.id) }
             return
         case .starting: hold = .starting
         case .approval: hold = .approval

@@ -40,6 +40,9 @@ and sensitive tools.
 | `export` | sensitive | `format` (png, pdf, gif), `target`? (board, selection, frame), `frame_id`?, `scale`? (png 0.5–4), `seconds`? (gif 1–10), `fps`? (gif 1–30) |
 | `view_render` | edit | `spec` {`root`, `elements`, `state`?} (≤ 48 KiB per call), `title`?, `near`?, `x`?, `y`? |
 | `view_update` | edit | `node_id`, and one of `spec`, `patches` (JSON Lines), `reset` (true) |
+<!-- rafu:reply-views -->
+| `reply_view` | view | `title` and `spec` for a new view in your reply, or `name` with `spec` or `patches` (see the rafu-view skill) |
+<!-- /rafu:reply-views -->
 | `action_status` | read | `request_id` |
 
 ## Limits

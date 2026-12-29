@@ -45,6 +45,9 @@ struct ChatFeedParts {
     /// Gets the title of the conversation of a card, for a view that has no
     /// conversation. Nil when there is none now.
     var reportTitle: @MainActor (String?, CanvasCardID) -> Void = { _, _ in }
+    /// The conversation of a card ended: another one took its place, or the agent
+    /// stopped. Its rich views then never change.
+    var closeViews: @MainActor (CanvasCardID, CanvasID) -> Void = { _, _ in }
     var now: @MainActor () -> Date = { Date() }
     var retryDelay: @Sendable (Int) -> Duration = { .seconds(min(2 << min($0, 4), 30)) }
     var saveInterval: Duration = .seconds(1)
@@ -73,8 +76,12 @@ final class ChatFeedCoordinator {
     private let parts: ChatFeedParts
 
     private(set) var session: ChatSessionRef?
-    /// Nil also when `session` is only an old conversation from the index.
-    var liveSessionID: String? { isHistory ? nil : session?.sessionID }
+    /// Nil also when `session` is only an old conversation from the index, or the
+    /// one of an agent that stopped.
+    var liveSessionID: String? { isHistory || hasAgentEnded ? nil : session?.sessionID }
+    /// The agent that had `session` stopped, and Rafu did not find the session of
+    /// the next one yet.
+    private var hasAgentEnded = false
     private var signal: ChatTerminalSignal?
     private var agentProcessID: Int32?
     private var isStopped = false
@@ -134,6 +141,10 @@ final class ChatFeedCoordinator {
         if let old = self.signal?.controllerID, old != signal?.controllerID {
             parts.reportWork(nil, old)
         }
+        if let old = self.signal, old.runsAgent, !old.isSameRun(as: signal) {
+            hasAgentEnded = true
+            parts.closeViews(card, board)
+        }
         let hasTurnEnded = self.signal.map { signal?.endsTurn(of: $0) ?? false } ?? false
         self.signal = signal
         // The file of Claude Code has the title, so the feed gives each new one.
@@ -159,6 +170,7 @@ final class ChatFeedCoordinator {
     func stop() {
         isStopped = true
         if let id = signal?.controllerID { parts.reportWork(nil, id) }
+        if signal?.runsAgent == true { parts.closeViews(card, board) }
         search?.cancel()
         history?.cancel()
         retry?.cancel()
@@ -228,6 +240,7 @@ final class ChatFeedCoordinator {
         if let session, !isHistory, !hasFeedEnded, session.program == program,
             session.sessionID == signal.knownSessionID
         {
+            hasAgentEnded = false
             return
         }
         let processes = await parts.agentProcesses(shell, program)
@@ -246,8 +259,9 @@ final class ChatFeedCoordinator {
                 await goLive(found, processID: processes.first)
             } else if found != session {
                 await follow(found, processID: processes.first)
-            } else if hasFeedEnded {
-                await startFeed(found)
+            } else {
+                hasAgentEnded = false
+                if hasFeedEnded { await startFeed(found) }
             }
         case .fileMissing:
             unknownSince = nil
@@ -255,7 +269,11 @@ final class ChatFeedCoordinator {
             scheduleRetry()
         case .unknown:
             // An agent between two sessions keeps the conversation it had.
-            guard session == nil || isHistory else { return }
+            guard session == nil || isHistory else {
+                // The next agent of this terminal has no live session yet.
+                if hasAgentEnded, !signal.hooksAreMissing { scheduleRetry() }
+                return
+            }
             if signal.hooksAreMissing {
                 model.show(.claudeCodeHooksNotConnected)
                 return
@@ -282,6 +300,7 @@ final class ChatFeedCoordinator {
     /// The agent continues the conversation that the index gave.
     private func goLive(_ found: ChatSessionRef, processID: Int32?) async {
         isHistory = false
+        hasAgentEnded = false
         session = found
         noteProgramStart(processID)
         agentProcessID = processID
@@ -310,7 +329,10 @@ final class ChatFeedCoordinator {
         facts?.cancel()
         await loadIndex()
         guard !isStopped else { return }
+        // With no live session before, an open view is from the new one.
+        if let old = liveSessionID, old != new.sessionID { parts.closeViews(card, board) }
         isHistory = false
+        hasAgentEnded = false
 
         let previous = session
         let wasShownInPlace = isShownInPlace

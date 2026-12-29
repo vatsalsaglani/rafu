@@ -117,6 +117,9 @@ struct ChatLiveConversationsTests {
         let live: ChatLiveConversations
         let prompts = ChatTypedPrompts()
         let changes = ChatBoardChangeLog()
+        /// The count of the times that the views of the card closed.
+        final class Closed { var count = 0 }
+        let closed = Closed()
 
         init(program: ChatProgram = .grokBuild, mark: ChatIndexReadMark? = nil) {
             store = Store(mark: mark)
@@ -126,6 +129,7 @@ struct ChatLiveConversationsTests {
             parts.agentProcesses = { shell, _ in [shell + 1] }
             parts.sources = sources
             parts.store = store
+            parts.closeViews = { [closed] _, _ in closed.count += 1 }
             parts.now = { [clock] in clock.time }
             parts.retryDelay = { _ in .milliseconds(1) }
             parts.saveInterval = .milliseconds(1)
@@ -270,6 +274,69 @@ struct ChatLiveConversationsTests {
         rig.show()
         try await until("the second source") { rig.sources.all.count == 2 }
         #expect(rig.texts(model) == ["one", "|started"])
+    }
+
+    @Test("The views close with a new conversation and with a stop, not when Rafu looks again")
+    func closesViews() async throws {
+        let rig = Rig()
+        rig.finder.result = .found(rig.session("a"))
+        rig.show()
+        let model = try rig.model()
+        func session() -> String? {
+            rig.live.liveSessionID(board: rig.boardID, card: rig.cardID)
+        }
+        try await until("the first source") { rig.sources.all.count == 1 }
+        #expect(session() == "a" && rig.closed.count == 0)
+
+        // For a moment Rafu does not find the session, or the file is not there.
+        for (index, result) in [
+            ChatSessionLookup.unknown, .fileMissing, .found(rig.session("a")),
+        ].enumerated() {
+            rig.finder.result = result
+            let calls = rig.finder.calls
+            rig.signal.isProducingOutput = index.isMultiple(of: 2)
+            rig.show()
+            try await until("a search") { rig.finder.calls > calls }
+            #expect(session() == "a" && rig.closed.count == 0)
+        }
+
+        // `/clear`.
+        rig.finder.result = .found(rig.session("b"))
+        rig.signal.isProducingOutput = false
+        rig.show()
+        try await until("the new conversation") { session() == "b" }
+        #expect(rig.closed.count == 1)
+
+        // The agent stops: the shell is in front again.
+        let program = rig.signal.program
+        rig.signal.program = nil
+        rig.show()
+        try await until("the stop") { rig.closed.count == 2 }
+        #expect(session() == nil)
+
+        // The first view of the next agent is not from the old conversation, and
+        // it stays open when Rafu finds the new one.
+        rig.finder.result = .unknown
+        rig.signal.program = program
+        rig.show()
+        let more = rig.finder.calls
+        try await until("a search") { rig.finder.calls > more }
+        #expect(session() == nil)
+        rig.finder.result = .found(rig.session("c"))
+        try await until("the next agent") { session() == "c" }
+        #expect(rig.closed.count == 2)
+
+        // Another process in the same terminal, with the same conversation.
+        rig.signal.shellProcessID = 200
+        rig.show()
+        try await until("the new process") { rig.closed.count == 3 }
+        try await until("the same conversation") { session() == "c" }
+
+        // The terminal went away.
+        rig.board.place = .absent
+        try await until("the end") { rig.closed.count == 4 }
+        model.stop()
+        #expect(rig.closed.count == 4)
     }
 
     @Test("A replaced file makes Rafu look for the session again")

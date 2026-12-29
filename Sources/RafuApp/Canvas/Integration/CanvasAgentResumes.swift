@@ -67,6 +67,11 @@ final class CanvasAgentResumes {
         var folder: @MainActor (Int32) -> String? = {
             DarwinTerminalProcessInspector().currentDirectory(processID: $0)
         }
+        /// The rich views of the chats of a board.
+        var removeViews: @MainActor (CanvasID) async -> Void = {
+            // The folder that stays goes with the limits of the store.
+            try? await ChatRichViews.shared.remove(board: $0.rawValue)
+        }
         var locations: AgentHistoryLocations = .resolve()
         var now: @MainActor () -> Date = { Date() }
     }
@@ -384,6 +389,7 @@ final class CanvasAgentResumes {
     func removeBoard(_ board: CanvasID) async {
         dropMemory(of: board)
         try? await store?.removeBoard(board.rawValue)
+        await parts.removeViews(board)
     }
 
     private func dropMemory(of board: CanvasID) {

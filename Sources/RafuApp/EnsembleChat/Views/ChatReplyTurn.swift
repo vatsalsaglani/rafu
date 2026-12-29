@@ -17,13 +17,16 @@ nonisolated struct ChatReplyTurn: Equatable, Sendable {
         let question: ChatViewBlock
         let id: String
     }
+    /// The rich views whose form a message of the user answers. Also from the
+    /// conversation itself.
+    private(set) var answeredViews: Set<ChatViewName> = []
     /// The replies with no message of the user after them.
     private(set) var current: Set<ChatRow.ID> = []
 
     init() {}
 
     init(_ rows: [ChatRow]) {
-        answered = Self.answered(in: rows)
+        (answered, answeredViews) = Self.answered(in: rows)
         for row in rows.reversed() {
             switch row.content {
             // It did not reach the agent.
@@ -40,21 +43,28 @@ nonisolated struct ChatReplyTurn: Equatable, Sendable {
 
     /// A message answers the last question before it that has this answer: an
     /// agent can ask the same thing again.
-    private static func answered(in rows: [ChatRow]) -> [Answered] {
+    private static func answered(in rows: [ChatRow]) -> ([Answered], Set<ChatViewName>) {
         var asked: [(row: ChatRow.ID, question: ChatViewBlock)] = []
         var answered: [Answered] = []
+        var views: [(name: ChatViewName, title: String)] = []
+        var answeredViews: Set<ChatViewName> = []
         for row in rows {
             let message: String
             switch row.content {
             case .reply:
-                for case .view(let block, _) in row.parts where block.kind == .choice {
-                    asked.append((row.id, block))
+                for case .view(let block, _) in row.parts {
+                    if case .view(let name) = block.content, let title = block.title {
+                        views.append((name, title))
+                    } else if block.kind == .choice {
+                        asked.append((row.id, block))
+                    }
                 }
                 continue
             case .pending(_, _, _, .notSent): continue
             case .user(let text, _, .user), .pending(let text, _, .user, _): message = text
             default: continue
             }
+            answeredViews.formUnion(ChatAnswerDraft.answeredViews(in: message, among: views))
             // One search is all that a message costs which answers nothing.
             guard !asked.isEmpty, message.contains("I choose ") else { continue }
             for index in asked.indices.reversed() {
@@ -65,7 +75,7 @@ nonisolated struct ChatReplyTurn: Equatable, Sendable {
                 break
             }
         }
-        return answered
+        return (answered, answeredViews)
     }
 
     /// What the answers of a question in this reply can do.

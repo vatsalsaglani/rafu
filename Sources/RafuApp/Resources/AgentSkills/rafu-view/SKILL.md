@@ -76,3 +76,45 @@ To switch content, do both:
 ```
 
 `defaultValue` alone selects a tab but switches nothing. Use the bound `value` and the `visible` rules.
+<!-- rafu:reply-views -->
+
+## Rich views in a reply
+
+Rafu Chat can show a view in your reply. Use the smallest one: text; then one of the blocks below; then a rich view, only for tabs, a table to sort, a chart with much data, or a form.
+
+1. Call `reply_view { title, spec }`. It takes the spec language of `view_render`. The result has a name.
+2. Write the answer in a sentence. Then write this block at the left edge, with that name. Without it the user does not see the view.
+
+```rafu
+view: Release state
+k7m2q-9xdp4
+```
+
+- One view is open at a time. It closes when the user writes to you, when you make a new view, or when you stop.
+- While you work, change it with `reply_view { name, patches }`. Patch `/state/...`; then the user keeps the tab and the filter.
+- A form: bind each input to `/state`, and give one `Button` the action `draft_answer {fields: [{label, value: {"$state": "/form/x"}}]}` (1 to 8 fields). It puts the answer in the message field of the user. Nothing is sent, so do not wait: end your turn.
+- Not available: `Dialog`, `Drawer`, `Popover`, `Carousel`, `Image`, `Figure`, `Mermaid`, `CardLink`, `TerminalStatus`, `AgentStatus`, `IconLibraryIcon`, password inputs, `focus_node` and `open_url`.
+- An error names the element and the reason. Correct it and call again once. If it fails again, write text. "This view is closed" means: make a new view.
+
+## Blocks in a reply
+
+For less than a rich view, write a `rafu` block. No tool call is necessary. The first line is `kind: title`. Then one row for each line, with ` | ` between the cells, no empty line, and nothing before the row. A mark can start a row: `+` good or done, `x` bad, `!` warning, `>` now or recommended (one for each block), `-` not started, `~` changed. At most 6 blocks in a reply and 200 bytes in a cell. If a rule is broken, the user sees the source.
+
+```rafu
+facts: Release
+Version | 0.1.41
++ Tests | 8611 passed
+```
+
+- `facts`: 2–12 rows, label | value. Marks `+`, `x`, `!`.
+- `tests`: first the counts, `212 passed | 1 failed | 0 skipped | 41 s`; then up to 12 problems with `x` or `!`: `x keepsTheTab | expected 2, got 1 | Tests/TabTests.swift:40`.
+- `steps`: 2–12 rows, text | note, each with `+`, `>`, `-`, `x` or `!`: `> Sign the app | 2 min`.
+- `files`: 1–24 rows, path | lines | note, each with `+` new, `~` changed or `-` deleted: `~ Sources/App.swift | +42 -7 | new menu`.
+- `compare`: a head row, `Option | Speed | Risk`; then 2–8 rows of the same 2–5 cells: `> SQLite | fast | low`.
+- `chart`: 2–12 rows, label | number and unit, one unit for all, no number below zero: `Debug | 32 s`.
+- `timeline`: 2–16 rows, time | title | note, a mark is optional: `x 09:14 | Tests failed | 2 of 8611`.
+- `choice`: the title is the question; 2–6 answers, id | label | note: `> a | Beta | testers only`. The answer of the user goes into the message field.
+- `link`: 1–4 rows, title | an https address or a path of the project | note: `The plan | docs/plan.md`.
+
+[references/examples.md](references/examples.md) has one full block of each kind.
+<!-- /rafu:reply-views -->

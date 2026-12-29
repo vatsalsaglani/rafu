@@ -153,7 +153,8 @@ struct CanvasReplyPictureTests {
         func send(_ event: CanvasReplyBoard.Event) { _ = board.apply(event, context) }
 
         func say(
-            _ agent: Agent, _ text: String, after: TimeInterval = 0, peers: [CanvasReplyPeer] = []
+            _ agent: Agent, _ text: String, after: TimeInterval = 0, peers: [CanvasReplyPeer] = [],
+            parts: [ChatReplyPart] = []
         ) {
             context.now += after
             line += 1
@@ -161,7 +162,8 @@ struct CanvasReplyPictureTests {
                 .replied(
                     CanvasReplyItem(
                         id: .init(sessionID: "s", line: line), card: id(agent).card,
-                        date: context.now, text: text, isMarkdown: true, peerCount: peers.count,
+                        date: context.now, text: text, isMarkdown: true, parts: parts,
+                        peerCount: peers.count,
                         peers: peers)))
         }
 
@@ -263,6 +265,19 @@ struct CanvasReplyPictureTests {
             $0.say(.codex, Self.tiles)
         }
         try await picture("D-7-\(theme)", try await Scene(theme)) { away($0) }
+    }
+
+    @Test("A rich view in a reply is one line", .enabled(if: folder != nil), arguments: themes)
+    func richView(_ theme: String) async throws {
+        let reply =
+            "Two tests failed, so I did not sign the app.\n\n```rafu\nview: Release 0.1.41-beta\nk7m2q-9xdp4\n```\n\nTell me if I must correct them now."
+        let parts = ChatReadReply(source: reply, program: .claudeCode).drawnParts
+        for (name, width) in [("wide", 900.0), ("420", 420)] {
+            try await picture(
+                "rich-view-board-line-\(name)-\(theme)",
+                try await Scene(theme, size: CGSize(width: width, height: 515))
+            ) { $0.say(.claude, parts.plainText, parts: parts) }
+        }
     }
 
     private func away(_ scene: Scene) {

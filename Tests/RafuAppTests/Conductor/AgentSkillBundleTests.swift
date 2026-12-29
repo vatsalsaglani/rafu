@@ -193,6 +193,104 @@ struct AgentSkillBundleTests {
         }
     }
 
+    // MARK: Views in replies
+
+    private func replyText(_ skill: String, _ path: String, isOn: Bool) throws -> String {
+        let catalogs = try ConductorBundledSkillCatalog.bundledSkills(offersReplyViews: isOn)
+        return try text(try #require(catalogs.first { $0.skill == skill }), path)
+    }
+
+    @Test("While the switch is off, no installed skill names a view in a reply")
+    func replyViewsOff() throws {
+        for catalog in try ConductorBundledSkillCatalog.bundledSkills(offersReplyViews: false) {
+            for file in catalog.manifest where file.relativePath.hasSuffix(".md") {
+                let body = try text(catalog, file.relativePath)
+                for word in ["reply_view", "draft_answer", "```rafu", "rafu block", "reply-views"] {
+                    #expect(
+                        !body.contains(word),
+                        Comment(rawValue: "\(catalog.skill)/\(file.relativePath): \(word)"))
+                }
+            }
+        }
+        let table = try replyText("rafu-ensemble", "references/tools.md", isOn: false)
+        #expect(table.contains("(true) |\n| `action_status` |"))
+        #expect(
+            try replyText("rafu-view", "SKILL.md", isOn: false)
+                .hasSuffix("Use the bound `value` and the `visible` rules.\n"))
+    }
+
+    @Test("While the switch is on, the skills teach the tool and the blocks")
+    func replyViewsOn() throws {
+        let table = try replyText("rafu-ensemble", "references/tools.md", isOn: true)
+        #expect(table.contains("(true) |\n| `reply_view` | view |"))
+        let body = try replyText("rafu-view", "SKILL.md", isOn: true)
+        #expect(!table.contains("reply-views") && !body.contains("reply-views"))
+        #expect(body.utf8.count <= ConductorBundledSkillCatalog.maximumSkillFileBytes)
+        let start = try #require(body.range(of: "## Rich views in a reply"))
+        let end = try #require(body.range(of: "## Blocks in a reply"))
+        let section = body[start.lowerBound..<end.lowerBound]
+        #expect(section.utf8.count < 2_000, "\(section.utf8.count)")
+        for name in CanvasAgentToolCatalog.replyViewExcludedComponents {
+            #expect(section.contains("`\(name)`"), Comment(rawValue: name))
+        }
+
+        // The skill has the rules of each kind but the rich view, which has its
+        // own section, and the examples file has a block of each.
+        let kinds = Set(ChatViewKind.allCases).subtracting([.view])
+        for kind in kinds {
+            #expect(body.contains("\n- `\(kind.rawValue)`: "), Comment(rawValue: kind.rawValue))
+        }
+        #expect(try blockKinds(in: body) == [.view, .facts])
+        let examples = try blockKinds(
+            in: replyText("rafu-view", "references/examples.md", isOn: true))
+        #expect(Set(examples) == kinds && examples.count == kinds.count)
+        // The example row of each rule is a row that Rafu reads.
+        for (kind, rows) in [
+            (
+                "tests",
+                "212 passed | 1 failed | 0 skipped | 41 s\nx keepsTheTab | expected 2, got 1 | Tests/TabTests.swift:40"
+            ),
+            ("steps", "+ Build\n> Sign the app | 2 min"),
+            ("files", "~ Sources/App.swift | +42 -7 | new menu"),
+            ("compare", "Option | Speed | Risk\n> SQLite | fast | low\nFiles | slow | low"),
+            ("chart", "Debug | 32 s\nRelease | 74 s"),
+            ("timeline", "09:10 | Build\nx 09:14 | Tests failed | 2 of 8611"),
+            ("choice", "> a | Beta | testers only\nb | Stable"),
+            ("link", "The plan | docs/plan.md"),
+        ] {
+            let kinds = try blockKinds(in: "```rafu\n\(kind): T\n\(rows)\n```\n")
+            #expect(kinds.map(\.rawValue) == [kind])
+        }
+    }
+
+    /// The kinds of the `rafu` blocks of a text. Each block must be one that Rafu
+    /// draws. A reply has a limit of blocks, so each one is its own reply.
+    private func blockKinds(in text: String) throws -> [ChatViewKind] {
+        try text.components(separatedBy: "```rafu\n").dropFirst().map { block in
+            let end = try #require(block.range(of: "\n```\n"))
+            let kind = ChatReplySplitter.parts(of: "```rafu\n" + block[..<end.upperBound])
+                .lazy.compactMap { part in
+                    if case .view(let block, _) = part { block.kind } else { nil }
+                }.first
+            return try #require(kind, "\(block)")
+        }
+    }
+
+    @Test("Text between the two marker lines follows the switch")
+    func replyViewsText() {
+        let start = ConductorBundledSkillCatalog.replyViewsStart
+        let end = ConductorBundledSkillCatalog.replyViewsEnd
+        func text(_ source: String, _ isOn: Bool) -> String {
+            ConductorBundledSkillCatalog.text(source, offersReplyViews: isOn)
+        }
+        let source = "a\n\(start)\nb\n\(end)\nc\n"
+        #expect(text(source, false) == "a\nc\n")
+        #expect(text(source, true) == "a\nb\nc\n")
+        #expect(text("a\n", false) == "a\n")
+        // With no end the text stays away.
+        #expect(text("a\n\(start)\nb", false) == "a")
+    }
+
     @Test("Each Rafu component's example in components.md renders as its own type")
     func componentExamplesUseTheirType() throws {
         let view = try #require(try catalogs().first { $0.skill == "rafu-view" })
