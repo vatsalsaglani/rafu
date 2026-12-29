@@ -139,6 +139,52 @@ struct ChatAttachmentRowTests {
         #expect(model.draft == "First\nline\nSecond")
     }
 
+    @Test("Put back moves the message out of the conversation, unless its files do not fit")
+    func takeBack() async throws {
+        let folder = try ChatAttachmentTestFolder()
+        defer { folder.remove() }
+        let agent = try #require(agents.first)
+        func message(_ text: String, files: [URL], state: ChatPendingMessage.State) throws
+            -> ChatPendingMessage
+        {
+            let refs = try files.map {
+                try #require(ChatAttachmentRef(path: $0.path, kind: .file, byteCount: 1))
+            }
+            return ChatPendingMessage(
+                text: ChatAttachmentLine.make(text: text, attachments: refs), displayText: text,
+                attachments: refs, author: .user, sentAt: ChatFixtures.time(1), state: state)
+        }
+        let lost = try message("Lost", files: [folder.file("a.txt")], state: .unconfirmed)
+        let refused = try message("Refused", files: [], state: .notSent("No."))
+        let waiting = try message("Waits", files: [], state: .waiting)
+        let conversation = ChatFixtureConversation(pending: [lost, refused, waiting])
+        let model = ChatScreenModel(files: folder.files)
+        model.updateConversations(
+            agents: agents, board: board.id,
+            provider: ChatFixtureConversations([agent.cardID: conversation]))
+        func row(_ message: ChatPendingMessage) throws -> ChatRow {
+            try #require(
+                ChatRowMapper(events: [], pending: conversation.pending).content().rows
+                    .first { $0.id == .pending(message.id) })
+        }
+
+        await model.takeBack(try row(lost), of: agent.id).value
+        #expect(conversation.pending == [refused, waiting])
+        #expect(model.draft == "Lost" && model.attachments == lost.attachments)
+        await model.takeBack(try row(refused), of: agent.id).value
+        #expect(conversation.pending == [waiting] && model.draft == "Lost\nRefused")
+        // The agent can still take this one.
+        await model.takeBack(try row(waiting), of: agent.id).value
+        #expect(conversation.pending == [waiting] && model.draft == "Lost\nRefused")
+
+        let many = try message(
+            "Many", files: (0..<10).map { try folder.file("\($0).txt") }, state: .unconfirmed)
+        conversation.addPending(many)
+        await model.takeBack(try row(many), of: agent.id).value
+        #expect(conversation.pending == [waiting, many])
+        #expect(model.attachmentNotice?.contains("not added") == true)
+    }
+
     // MARK: Field
 
     private func hosted(_ model: ChatScreenModel) throws -> (NSWindow, ChatMessageTextField) {

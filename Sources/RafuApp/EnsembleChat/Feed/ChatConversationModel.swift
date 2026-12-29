@@ -121,6 +121,11 @@ final class ChatConversationModel: ChatConversationViewing {
         scheduleConfirmation()
     }
 
+    func removePending(id: ChatPendingMessage.ID) {
+        pending.removeAll { $0.id == id }
+        scheduleConfirmation()
+    }
+
     /// Gives a message that waited too long the state "not confirmed".
     func confirmPending(with events: [ChatEvent] = []) {
         guard !pending.isEmpty else { return }

@@ -274,8 +274,23 @@ final class ChatScreenModel {
         attachmentNotice = nil
     }
 
-    /// Puts a message that was not sent in the composer again, below the text
-    /// that is there now.
+    /// Moves a message that was not sent from the conversation to the composer. It
+    /// stays in the conversation too when the composer has no room for its files.
+    @discardableResult
+    func takeBack(_ row: ChatRow, of agent: CanvasCardID) -> Task<Void, Never> {
+        guard case .pending(let id) = row.id,
+            case .pending(let text, let files, _, let delivery) = row.content,
+            delivery.offersPutBack
+        else { return Task {} }
+        let paths = Set(attachments.map(\.path)).union(files.map(\.path))
+        if paths.count <= ChatAttachmentLimits.countPerMessage {
+            conversations[agent]?.removePending(id: id)
+        }
+        return putBack(text, attachments: files, frame: row.frame)
+    }
+
+    /// Puts the parts of a message in the composer again, below the text that is
+    /// there now.
     @discardableResult
     func putBack(
         _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID? = nil

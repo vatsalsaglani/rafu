@@ -34,6 +34,9 @@ protocol ChatConversationViewing: AnyObject {
     func addPending(_ message: ChatPendingMessage)
     /// Does nothing when the conversation does not have the message.
     func updatePending(id: ChatPendingMessage.ID, state: ChatPendingMessage.State)
+    /// The user took the message back. A line that the agent records later still
+    /// shows, as an event.
+    func removePending(id: ChatPendingMessage.ID)
 }
 
 @MainActor

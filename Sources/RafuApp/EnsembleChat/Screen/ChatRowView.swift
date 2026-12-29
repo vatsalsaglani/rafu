@@ -24,7 +24,7 @@ struct ChatRowView: View {
             ChatUserRow(
                 text: text, attachments: attachments, author: author, agents: agents,
                 date: row.date, delivery: delivery
-            ) { model.putBack(text, attachments: attachments, frame: row.frame) }
+            ) { model.takeBack(row, of: agent.id) }
             .padding(.top, density.chatGap(RafuMetrics.space5))
         case .reply(let text, let isMarkdown):
             ChatReplyRow(text: text, isMarkdown: isMarkdown, name: agent.name)

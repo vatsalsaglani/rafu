@@ -348,6 +348,7 @@ private final class PreviewConversation: ChatConversationViewing {
     func markRead() {}
     func addPending(_ message: ChatPendingMessage) {}
     func updatePending(id: ChatPendingMessage.ID, state: ChatPendingMessage.State) {}
+    func removePending(id: ChatPendingMessage.ID) {}
 }
 
 @MainActor

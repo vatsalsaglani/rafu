@@ -63,6 +63,7 @@
             guard let index = pending.firstIndex(where: { $0.id == id }) else { return }
             pending[index].setState(state, at: ChatFixtures.time(99))
         }
+        func removePending(id: ChatPendingMessage.ID) { pending.removeAll { $0.id == id } }
     }
 
     @MainActor

@@ -5,6 +5,10 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+### Fixed
+
+- In Ensemble Chat, the button that puts a message back in the message field now also removes that message from the conversation.
+
 ## [0.1.40-beta] - 2026-12-29
 
 ### Changed
