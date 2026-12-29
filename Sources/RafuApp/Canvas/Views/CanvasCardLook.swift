@@ -12,6 +12,8 @@ nonisolated struct CanvasCardAppearance: Equatable, Sendable {
     var showsMessageField = false
     /// Never without the message field (`AppearanceResolver`).
     var showsMascot = false
+    /// Only with the message field or its small button.
+    var replies = AppearanceBoardReplies.flow
     var emptyState = AppearanceBoardEmptyState.plain
     /// The look has the field and the user hid it: a small button brings it back.
     var offersMessageField = false
@@ -19,13 +21,15 @@ nonisolated struct CanvasCardAppearance: Equatable, Sendable {
     init(
         cards: AppearanceBoardCards = .quiet, focus: AppearanceBoardFocus = .plain,
         unfocused: AppearanceUnfocusedTerminals = .flat, showsMessageField: Bool = false,
-        showsMascot: Bool = false, emptyState: AppearanceBoardEmptyState = .plain
+        showsMascot: Bool = false, replies: AppearanceBoardReplies = .flow,
+        emptyState: AppearanceBoardEmptyState = .plain
     ) {
         self.cards = cards
         self.focus = focus
         self.unfocused = unfocused
         self.showsMessageField = showsMessageField
         self.showsMascot = showsMascot
+        self.replies = replies
         self.emptyState = emptyState
     }
 
@@ -34,7 +38,20 @@ nonisolated struct CanvasCardAppearance: Equatable, Sendable {
             cards: values.boardCards, focus: values.boardFocus,
             unfocused: values.boardUnfocusedTerminals,
             showsMessageField: values.boardMessageField, showsMascot: values.boardMascot,
-            emptyState: values.boardEmptyState)
+            replies: values.boardReplies, emptyState: values.boardEmptyState)
+    }
+
+    /// The options in effect in the app.
+    @MainActor init(_ settings: AppearanceSettings) {
+        self.init(settings.effective)
+        offersMessageField =
+            !showsMessageField && settings.changed.contains(.boardMessageField)
+    }
+
+    /// How the replies show on a board, or nil when they do not.
+    /// `wasHidden`: the user hid the field of this board in this run.
+    func replyMode(wasHidden: Bool) -> CanvasReplyMode? {
+        showsMessageField || offersMessageField || wasHidden ? replies.mode : nil
     }
 }
 
@@ -53,10 +70,7 @@ private struct CanvasCardAppearanceScope: ViewModifier {
     private let settings = AppearanceSettings.shared
 
     func body(content: Content) -> some View {
-        var appearance = CanvasCardAppearance(settings.effective)
-        appearance.offersMessageField =
-            !appearance.showsMessageField && settings.changed.contains(.boardMessageField)
-        return content.environment(\.canvasCardAppearance, appearance)
+        content.environment(\.canvasCardAppearance, CanvasCardAppearance(settings))
     }
 }
 

@@ -15,6 +15,7 @@ nonisolated enum AppearanceBuiltOptions {
         .boardUnfocusedTerminals,
         .boardMessageField,
         .boardMascot,
+        .boardReplies,
         .boardEmptyState,
         .sidebarStyle,
         .sidebarPinned,

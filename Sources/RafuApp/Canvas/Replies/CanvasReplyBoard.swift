@@ -42,6 +42,8 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         case openChat(GroupID)
         case pin(GroupID)
         case markAllRead
+        /// The list of the agents in the "+ N more agents" slip.
+        case showAll(Bool)
         /// The scroll of the open sheet is at its end.
         case reachedEnd(GroupID)
         case measured(GroupID, CanvasReplyGroup.Measure)
@@ -114,6 +116,8 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
     /// Nil while the user is present.
     private(set) var absentSince: Date?
 
+    /// The list of the folded agents is open.
+    private(set) var showsAll = false
     private var showsDigest = false
     /// Slips mode: the sheet closes when the pointer leaves it.
     private var isOpenByPointer = false
@@ -141,7 +145,7 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
             guard !group.isSeen, let last = group.items.last else { return nil }
             return .init(
                 id: group.id, count: group.items.count { !$0.isSeen }, line: last.line,
-                date: last.date)
+                time: last.time)
         }
         return rows.isEmpty ? nil : CanvasReplyDigest(rows: rows)
     }
@@ -203,6 +207,7 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         notePointer(context)
         trim(&isNotRead)
         if digest == nil { showsDigest = false }
+        if showsAll, showsDigest || replyGroups.count < 2 { showsAll = false }
         updateTime(context, canExpire: event == .refresh)
 
         for card in unseen.subtracting(unseenCards).subtracting(isNotRead).sorted(by: Self.isBefore)
@@ -233,7 +238,13 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         case .previous: step(-1, context, &effects)
         case .recall: recall(context, &effects)
         case .escape:
-            if showsDigest { markAllRead() } else if let front { dismiss(front) }
+            if showsAll {
+                showsAll = false
+            } else if showsDigest {
+                markAllRead()
+            } else if let front {
+                dismiss(front)
+            }
         case .dismiss(let id): dismiss(id)
         case .reply(let id):
             guard id.kind == .reply, self[id] != nil else { return }
@@ -252,6 +263,7 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
             guard id.kind == .reply else { return }
             update(id) { $0.isPinned.toggle() }
         case .markAllRead: markAllRead()
+        case .showAll(let shows): showsAll = shows
         case .reachedEnd(let id):
             guard open == id else { return }
             update(id) { $0.hasReachedEnd = true }
@@ -359,6 +371,7 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
         setOpen(id)
         isOpenByPointer = false
         showsDigest = false
+        showsAll = false
         markSeen(id)
     }
 
@@ -648,6 +661,7 @@ extension CanvasReplyBoard.Event: ChatRedactedDescription {
         case .openChat: "openChat"
         case .pin: "pin"
         case .markAllRead: "markAllRead"
+        case .showAll(let shows): "showAll(\(shows))"
         case .reachedEnd: "reachedEnd"
         case .measured: "measured"
         case .presence(let isPresent): "presence(\(isPresent))"

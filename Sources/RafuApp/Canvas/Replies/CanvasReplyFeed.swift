@@ -161,9 +161,8 @@ extension CanvasReplyReader: ChatRedactedDescription {
 struct CanvasReplyFeed {
     struct Agent {
         let card: CanvasCardID
-        let name: String
+        let shown: CanvasReplyAgent
         let program: ChatProgram?
-        let isWorking: Bool
         /// Nil until the store asked for the conversation.
         let conversation: Conversation?
         let request: CanvasReplyRequest?
@@ -217,8 +216,11 @@ struct CanvasReplyFeed {
                     key: $0.key, title: CompanionRequestPresentation.title(for: $0))
         }
         return Agent(
-            card: entry.id, name: entry.name, program: entry.program,
-            isWorking: entry.status == .working,
+            card: entry.id,
+            shown: CanvasReplyAgent(
+                name: entry.name, cli: entry.cli, controllerID: entry.controllerID,
+                isWorking: entry.status == .working),
+            program: entry.program,
             conversation: conversation.map {
                 Conversation(
                     events: $0.events, pending: $0.pending, unreadCount: $0.unreadCount)

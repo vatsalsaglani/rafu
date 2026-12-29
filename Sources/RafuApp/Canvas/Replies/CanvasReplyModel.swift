@@ -13,6 +13,8 @@ nonisolated struct CanvasReplyItem: Identifiable, Equatable, Sendable {
     /// The text as the chat shows it (`ChatRowMapper.reply`).
     let text: String
     let isMarkdown: Bool
+    /// The clock time of `date`, made one time and not in a view.
+    let time: String
     /// The one line of a slip, with no Markdown marks.
     let line: String
     /// The line has all of the text.
@@ -30,6 +32,7 @@ nonisolated struct CanvasReplyItem: Identifiable, Equatable, Sendable {
         self.id = id
         self.card = card
         self.date = date
+        time = date.formatted(date: .omitted, time: .shortened)
         self.text = text
         self.isMarkdown = isMarkdown
         self.peerCount = peerCount
@@ -105,11 +108,20 @@ nonisolated struct CanvasReplyDigest: Equatable, Sendable {
         let count: Int
         /// The newest reply.
         let line: String
-        let date: Date
+        let time: String
     }
 
     let rows: [Row]
     var count: Int { rows.reduce(0) { $0 + $1.count } }
+}
+
+/// What the stack shows of an agent, next to its replies.
+nonisolated struct CanvasReplyAgent: Equatable, Sendable {
+    let name: String
+    let cli: ConductorCLIID
+    /// Nil when the card has no terminal now.
+    let controllerID: UUID?
+    let isWorking: Bool
 }
 
 nonisolated enum CanvasReplyMode: Hashable, Sendable {

@@ -54,7 +54,8 @@ final class MountedFieldBoard {
     init(
         _ look: CanvasCardAppearance, _ agents: [Agent], extra: [CanvasCard] = [],
         theme: String = "indigo", size: CGSize = CGSize(width: 1200, height: 760),
-        standsIn: Bool = false, motion: RafuMotionLevel = .full
+        standsIn: Bool = false, motion: RafuMotionLevel = .full,
+        environment: (AnyView) -> AnyView = { $0 }
     ) {
         var document = CanvasDocument(title: "Orb redesign")
         document.cards =
@@ -96,12 +97,14 @@ final class MountedFieldBoard {
                     )
                 }))
         window.contentView = NSHostingView(
-            rootView: Root(look: appearance, board: board, session: session, services: services)
-                .environment(standsIn ? standIns : nil)
-                .rafuTheme(resolved)
-                .rafuTypeScope()
-                .environment(\.rafuMotionLevel, motion)
-                .frame(width: size.width, height: size.height))
+            rootView: environment(
+                AnyView(Root(look: appearance, board: board, session: session, services: services))
+            )
+            .environment(standsIn ? standIns : nil)
+            .rafuTheme(resolved)
+            .rafuTypeScope()
+            .environment(\.rafuMotionLevel, motion)
+            .frame(width: size.width, height: size.height))
     }
 
     func settle(until condition: () -> Bool) async -> Bool {

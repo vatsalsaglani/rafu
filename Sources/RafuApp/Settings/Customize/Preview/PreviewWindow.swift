@@ -250,7 +250,8 @@ struct PreviewWindow: View {
             let board = input.target?.showsEmptyBoard == true ? sample.emptyBoard : sample.board
             PreviewBoard(
                 sample: sample, board: board,
-                showsPicker: input.target?.showsModelPicker == true
+                showsPicker: input.target?.showsModelPicker == true,
+                showsReplies: input.target?.showsReplies == true
             )
             // Each board gets its own size: a new identity reports it again.
             .id(board.id)
@@ -329,6 +330,7 @@ private struct PreviewBoard: View {
     let sample: PreviewSample
     let board: CanvasBoardState
     let showsPicker: Bool
+    let showsReplies: Bool
     @Environment(\.rafuTheme) private var theme
     @Environment(\.canvasCardAppearance) private var appearance
     @Environment(\.effortControlStyle) private var effortStyle
@@ -362,11 +364,22 @@ private struct PreviewBoard: View {
             )
             .overlay(alignment: .bottom) {
                 if appearance.showsMessageField {
-                    CanvasMessageField(
-                        board: board, session: sample.session, state: field,
-                        services: sample.services, keptModel: sample.chat
-                    )
-                    .frame(maxWidth: 520)
+                    VStack(spacing: 0) {
+                        if showsReplies, let mode = appearance.replies.mode {
+                            CanvasReplyStack(
+                                board: board, store: sample.replies(mode), mode: mode,
+                                size: CGSize(width: 560, height: 420), showsField: true,
+                                isSample: true)
+                        }
+                        CanvasMessageField(
+                            board: board, session: sample.session, state: field,
+                            services: sample.services, keptModel: sample.chat,
+                            replies: appearance.replies.mode.map { sample.replies($0) }
+                        )
+                        .frame(maxWidth: 520)
+                    }
+                    // Also for Off, which shows the field with nothing above it.
+                    .previewPart(.replies)
                     .padding(.horizontal, CanvasMessageField.margin)
                     .padding(.bottom, 10)
                 }

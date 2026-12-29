@@ -16,6 +16,7 @@ struct CanvasReplyLayoutTests {
     func width() {
         #expect(CanvasReplyLayout.width(boardWidth: 1_200, showsField: true) == 600)
         #expect(CanvasReplyLayout.width(boardWidth: 1_200, showsField: false) == 440)
+        #expect(CanvasReplyLayout.width(boardWidth: 1_200, showsField: true, scale: 1.5) == 900)
         #expect(CanvasReplyLayout.width(boardWidth: 500, showsField: true) == 460)
         #expect(CanvasReplyLayout.width(boardWidth: 400, showsField: false) == 360)
         #expect(CanvasReplyLayout.width(boardWidth: 10, showsField: true) == 0)
@@ -72,6 +73,20 @@ struct CanvasReplyLayoutTests {
     func empty() {
         let result = CanvasReplyLayout.arrange(
             [], open: nil, boardHeight: 600, fieldHeight: Self.field)
-        #expect(result == .init(shown: [], foldedCount: 0, height: 0))
+        #expect(result.shown.isEmpty && !result.folds && result.height == 0)
+    }
+
+    @Test("The list of the folded slips has room for two rows, and at most for eight")
+    func list() {
+        let groups = groups(Array(repeating: .reply, count: 20))
+        func limit(_ boardHeight: Double, _ scale: Double = 1) -> Double {
+            CanvasReplyLayout.arrange(
+                groups, open: groups[0].id, boardHeight: boardHeight, fieldHeight: Self.field,
+                scale: scale
+            ).listLimit
+        }
+        #expect(limit(2_000) == 240)
+        #expect(limit(300) == 75)
+        #expect(limit(300, 1.5) == 112.5)
     }
 }

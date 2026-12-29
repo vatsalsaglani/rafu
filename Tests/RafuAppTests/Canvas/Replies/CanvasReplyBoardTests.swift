@@ -747,8 +747,9 @@ struct CanvasReplyBoardTests {
         let conversation = CanvasReplyFeed.Conversation(
             events: event, pending: [], unreadCount: 1)
         let agent = CanvasReplyFeed.Agent(
-            card: world.claude, name: secret, program: nil, isWorking: false,
-            conversation: conversation, request: request)
+            card: world.claude,
+            shown: .init(name: secret, cli: .codex, controllerID: nil, isWorking: false),
+            program: nil, conversation: conversation, request: request)
         let values: [Any] = [
             world.board, world.context, world.board.groups, group, item, digest, digest.rows,
             effects, problem, request, conversation, agent,
@@ -763,6 +764,26 @@ struct CanvasReplyBoardTests {
                 #expect(!text.contains(secret), "\(type(of: value))")
             }
         }
+    }
+
+    @Test("The list of the folded agents opens, and Escape folds it before it closes a reply")
+    func foldedList() {
+        var world = ReplyWorld()
+        world.say(world.claude)
+        world.send(.showAll(true))
+        #expect(!world.board.showsAll, "One agent has no list")
+        world.say(world.codex)
+        world.send(.showAll(true))
+        #expect(world.board.showsAll)
+        world.send(.escape)
+        #expect(!world.board.showsAll && world.board.groups.count == 2)
+        world.send(.escape)
+        #expect(world.board.groups.count == 1)
+
+        world.say(world.neon)
+        world.send(.showAll(true))
+        world.send(.open(ReplyWorld.reply(world.neon)))
+        #expect(!world.board.showsAll && world.board.open == ReplyWorld.reply(world.neon))
     }
 }
 

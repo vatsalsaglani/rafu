@@ -262,26 +262,46 @@ enum ChatMentionText {
     }
 }
 
-private struct ChatReplyRow: View {
+/// The text of a reply, in the chat and above the message field of the board.
+struct ChatReplyRow: View {
     let text: String
     let isMarkdown: Bool
     let name: String
+    /// False on the board: a click there never takes the keyboard.
+    var isSelectable = true
+    /// Nil: the size of the chat.
+    var size: CGFloat?
     @Environment(\.rafuTheme) private var theme
 
     var body: some View {
         Group {
             if isMarkdown {
-                Markdown(text).rafuMarkdownStyling(followsReadingSize: true)
+                Markdown(text)
+                    .rafuMarkdownStyling(
+                        followsReadingSize: size == nil, baseSize: size ?? 15,
+                        hasBlockStyles: size != nil)
+            } else if let size {
+                Text(text)
+                    .font(.system(size: size, design: .monospaced))
+                    .foregroundStyle(theme.palette.textPrimary)
             } else {
                 Text(text)
                     .font(.rafuReading(13, body: 13).monospaced())
                     .foregroundStyle(theme.palette.textPrimary)
             }
         }
-        .textSelection(.enabled)
+        .modifier(ChatTextSelection(isOn: isSelectable))
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Reply of \(name)")
+    }
+}
+
+private struct ChatTextSelection: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn { content.textSelection(.enabled) } else { content }
     }
 }
 

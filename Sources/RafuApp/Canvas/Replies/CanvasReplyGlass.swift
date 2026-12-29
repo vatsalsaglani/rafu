@@ -83,6 +83,37 @@ nonisolated struct CanvasReplyTint: Equatable, Sendable {
         surfacePart = min(part, 1)
     }
 
+    // MARK: Cache
+
+    private struct Key: Hashable {
+        let colors: [String?]
+        let isDark: Bool
+        let agent: ConductorCLIID?
+        let mode: CanvasReplyMode
+    }
+    @MainActor private static var cache: [Key: CanvasReplyTint] = [:]
+
+    /// The look at the contrast is too much work for a view body.
+    @MainActor static func of(
+        _ theme: RafuTheme, agent: ConductorCLIID?, mode: CanvasReplyMode
+    ) -> CanvasReplyTint {
+        let ui = theme.ui
+        let key = Key(
+            colors: [
+                ui.appBackground, ui.editorBackground, ui.elevatedBackground, ui.cardBackground,
+                ui.hover, ui.selection, ui.chipBackground, ui.textPrimary, ui.textSecondary,
+                ui.accent, ui.borderStrong, ui.error, ui.warning, ui.success, ui.info,
+                ui.remoteIndicator, ui.violet,
+            ] + [theme.editor.background] + CanvasGlassTint.terminalTexts(theme),
+            isDark: theme.isDark, agent: agent, mode: mode)
+        if let cached = cache[key] { return cached }
+        // A person who edits a theme makes many tints.
+        if cache.count >= 64 { cache.removeAll() }
+        let tint = CanvasReplyTint(theme: theme, agent: agent, mode: mode)
+        cache[key] = tint
+        return tint
+    }
+
     /// The two fills as one: the surface colour, and the agent colour over it.
     var fill: (tone: ChatTone, opacity: Double) {
         let opacity = 1 - (1 - surfacePart) * (1 - agentPart)

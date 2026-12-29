@@ -16,11 +16,24 @@ struct RafuMarkdownStyling: ViewModifier {
     /// True for chat replies and the document preview. Other places have
     /// interface text beside the Markdown and keep one size.
     let followsReadingSize: Bool
+    let baseSize: CGFloat
+    /// True: the table, the link and the code block have the styles below. False
+    /// keeps what the other places show now: there the basic theme is the inner
+    /// one, so it replaces these three styles.
+    let hasBlockStyles: Bool
 
     func body(content: Content) -> some View {
-        let size = followsReadingSize ? sizes.reading.size(15, body: 15) : 15
-        content
-            .markdownTheme(.basic)
+        if hasBlockStyles {
+            styled(content).markdownTheme(.basic)
+        } else {
+            styled(content.markdownTheme(.basic))
+        }
+    }
+
+    private func styled(_ content: some View) -> some View {
+        let size = followsReadingSize ? sizes.reading.size(baseSize, body: baseSize) : baseSize
+        return
+            content
             .markdownTextStyle {
                 ForegroundColor(theme.palette.textPrimary)
                 FontSize(size)
@@ -40,6 +53,7 @@ struct RafuMarkdownStyling: ViewModifier {
                             header: theme.palette.selection
                         )
                     )
+                    .markdownMargin(top: .zero, bottom: .em(1))
             }
             .markdownBlockStyle(\.codeBlock) { configuration in
                 RafuMarkdownCodeBlockCard(configuration: configuration)
@@ -52,8 +66,14 @@ struct RafuMarkdownStyling: ViewModifier {
 extension View {
     /// Applies Rafu's shared MarkdownUI presentation (see
     /// `RafuMarkdownStyling`).
-    func rafuMarkdownStyling(followsReadingSize: Bool = false) -> some View {
-        modifier(RafuMarkdownStyling(followsReadingSize: followsReadingSize))
+    func rafuMarkdownStyling(
+        followsReadingSize: Bool = false, baseSize: CGFloat = 15,
+        hasBlockStyles: Bool = false
+    ) -> some View {
+        modifier(
+            RafuMarkdownStyling(
+                followsReadingSize: followsReadingSize, baseSize: baseSize,
+                hasBlockStyles: hasBlockStyles))
     }
 }
 

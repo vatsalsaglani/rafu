@@ -49,7 +49,7 @@ nonisolated enum CustomizeGroup: String, CaseIterable, Identifiable, Sendable {
         case .ensemble:
             [
                 .option(.boardCards), .option(.boardFocus), .option(.boardUnfocusedTerminals),
-                .option(.boardMessageField), .option(.boardMascot),
+                .option(.boardMessageField), .option(.boardMascot), .option(.boardReplies),
             ]
         case .feel: [.option(.motion), .option(.funMode)]
         }

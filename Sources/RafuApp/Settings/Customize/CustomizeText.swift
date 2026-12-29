@@ -51,6 +51,7 @@ nonisolated extension CustomizeRow {
             case .boardUnfocusedTerminals: "Unfocused terminals"
             case .boardMessageField: "Show message field"
             case .boardMascot: "Show mascot on the board"
+            case .boardReplies: "Replies on the board"
             case .boardEmptyState: "Empty board drawing"
             case .effortControl: "Effort control"
             case .funMode: "Fun mode"
@@ -104,6 +105,8 @@ nonisolated extension CustomizeRow {
                 "Off: the board is clear, a small button brings the field back, and the mascot goes too."
             case .boardMascot:
                 "The mascot sits on the terminal that gets your message, so it shows only with the message field. It does not loop. The notch mascot has its own switch in General."
+            case .boardReplies:
+                "Flow: a reply to you shows above the message field, and a click makes it a sheet with all of its text. Slips: one quiet line for each agent, which opens under the pointer. Off: only the card shows that a reply came. Rafu never saves this text."
             case .boardEmptyState:
                 "The drawing on a board with no cards: the pocket with the mascot, or one line of thread."
             case .motion:

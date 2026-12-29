@@ -18,9 +18,19 @@ nonisolated enum CanvasReplyLayout {
     static let sheetMaximum = 400.0
     /// The reply groups in view. The older ones are in one "+ N more agents" slip.
     static let shownAgents = 4
+    /// One agent in the list of the folded slips, and in the digest.
+    static let listRowHeight = 30.0
 
-    static func width(boardWidth: Double, showsField: Bool) -> Double {
-        let widest = showsField ? Double(CanvasMessageField.width) : foldedWidth
+    static func gap(_ mode: CanvasReplyMode) -> Double { mode == .flow ? gap : 4 }
+
+    static func radius(_ mode: CanvasReplyMode, isOpen: Bool) -> Double {
+        guard mode == .flow else { return 10 }
+        return isOpen ? sheetRadius : slipRadius
+    }
+
+    /// The field gets wider with the type scale, so the stack does also.
+    static func width(boardWidth: Double, showsField: Bool, scale: Double = 1) -> Double {
+        let widest = (showsField ? Double(CanvasMessageField.width) : foldedWidth) * scale
         return max(0, min(widest, boardWidth - 2 * sideMargin))
     }
 
@@ -35,6 +45,10 @@ nonisolated enum CanvasReplyLayout {
         /// The agents in the "+ N more agents" slip. Zero: no such slip.
         let foldedCount: Int
         let height: Double
+        /// The most height of the list of the folded slips. A longer list scrolls.
+        let listLimit: Double
+
+        var folds: Bool { foldedCount > 0 }
     }
 
     /// The oldest slips fold first. The open sheet, a question and a problem never
@@ -65,6 +79,9 @@ nonisolated enum CanvasReplyLayout {
             shown.removeAll { $0 == oldest }
             folded += 1
         }
-        return Arrangement(shown: shown, foldedCount: folded, height: height())
+        let row = listRowHeight * scale
+        return Arrangement(
+            shown: shown, foldedCount: folded, height: height(),
+            listLimit: min(max(2.5 * row, room - height()), 8 * row))
     }
 }

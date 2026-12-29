@@ -438,7 +438,7 @@ struct WorkspaceCanvasView: View {
             }
             // Outside `.focusable()`: the keys of the field do not go through the
             // board, and its buttons draw no focus ring for the board.
-            .overlay(alignment: .bottom) { messageField }
+            .overlay(alignment: .bottom) { messageField(on: geometry.size) }
             // The space the overlays above report their frames in. Its origin
             // is the board surface's, like the click monitor's points.
             .coordinateSpace(.named(CanvasBodyClick.coordinateSpaceName))
@@ -594,6 +594,7 @@ struct WorkspaceCanvasView: View {
                     return .handled
                 }
                 guard boardTakesKeys else { return .ignored }
+                if replies?.dismissFront() == true { return .handled }
                 if board.notice != nil {
                     board.dismissNotice()
                     return .handled
@@ -605,22 +606,41 @@ struct WorkspaceCanvasView: View {
             }
     }
 
-    /// The floating message field, or the button that brings a hidden one back.
-    /// The board's gestures do not reach it, and a click on it is not a click
-    /// on the card below.
-    @ViewBuilder private var messageField: some View {
-        Group {
-            if appearance.showsMessageField {
-                CanvasMessageField(
-                    board: board, session: session, state: field, services: services
-                )
-                .rafuFrame(maxWidth: CanvasMessageField.width)
-                .padding(.horizontal, CanvasMessageField.margin)
-            } else if appearance.offersMessageField || field.wasHidden {
-                CanvasMessageFieldButton(board: board)
-            }
+    /// The replies of the agents, or nil when they do not show on this board. The
+    /// body never reads what they are now, so a reply runs no body of the board.
+    private var replies: CanvasReplyStore? {
+        appearance.replyMode(wasHidden: field.wasHidden).map { _ in
+            CanvasReplyStores.shared.store(for: board, session: session, services: services)
         }
-        .canvasBodyClickExclusion("field", in: bodyClickExclusions)
+    }
+
+    /// The floating message field, or the button that brings a hidden one back,
+    /// with the replies above it. The board's gestures do not reach them, and a
+    /// click on them is not a click on the card below.
+    private func messageField(on size: CGSize) -> some View {
+        let replies = replies
+        return VStack(spacing: 0) {
+            if let replies, let mode = appearance.replyMode(wasHidden: field.wasHidden) {
+                CanvasReplyStack(
+                    board: board, store: replies, mode: mode, size: size,
+                    showsField: appearance.showsMessageField
+                )
+                .canvasBodyClickExclusion("replies", in: bodyClickExclusions)
+            }
+            Group {
+                if appearance.showsMessageField {
+                    CanvasMessageField(
+                        board: board, session: session, state: field, services: services,
+                        replies: replies
+                    )
+                    .rafuFrame(maxWidth: CanvasMessageField.width)
+                    .padding(.horizontal, CanvasMessageField.margin)
+                } else if appearance.offersMessageField || field.wasHidden {
+                    CanvasMessageFieldButton(board: board, replies: replies)
+                }
+            }
+            .canvasBodyClickExclusion("field", in: bodyClickExclusions)
+        }
         .padding(.bottom, CanvasMessageField.bottomInset)
     }
 

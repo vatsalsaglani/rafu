@@ -74,6 +74,7 @@ struct CanvasCommands: Commands {
                             isShown: AppearanceSettings.shared.effective.boardMessageField)
                     ) { CanvasMessageFieldState.toggle(on: board) }
                     .keyboardShortcut(CanvasNavigationShortcuts.messageField)
+                    CanvasReplyMenu(board: board)
                 }
             }
             Divider()

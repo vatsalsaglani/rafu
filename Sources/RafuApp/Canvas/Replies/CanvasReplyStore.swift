@@ -49,6 +49,11 @@ final class CanvasReplyStore {
     }
 
     private(set) var replies = CanvasReplyBoard()
+    /// The agents that the board has now.
+    private(set) var agents: [CanvasCardID: CanvasReplyAgent] = [:]
+    /// The last change came from a key, so it shows at once. A view reads it only
+    /// when `replies` changed.
+    @ObservationIgnored private(set) var isInstant = false
 
     /// Set it so that the first request of a conversation runs the observation again.
     private var conversations: [CanvasCardID: any ChatConversationViewing] = [:]
@@ -79,6 +84,13 @@ final class CanvasReplyStore {
     }
 
     isolated deinit { wake?.timer.cancel() }
+
+    /// Sample replies for the live preview. Never with `start()`.
+    func show(_ replies: CanvasReplyBoard, agents: [CanvasCardID: CanvasReplyAgent]) {
+        guard !isRunning else { return }
+        self.replies = replies
+        self.agents = agents
+    }
 
     // MARK: Life
 
@@ -141,17 +153,32 @@ final class CanvasReplyStore {
 
     /// The object below the pointer, or nil.
     func setPointer(_ group: CanvasReplyGroup.ID?) {
-        guard context.pointerGroup != group else { return }
+        guard isRunning, context.pointerGroup != group else { return }
         context.pointerGroup = group
         send([.refresh])
     }
 
-    func perform(_ event: CanvasReplyBoard.Event) { send([event]) }
+    /// The pointer came to `group`, or it left. It can come to the next object
+    /// before it leaves this one.
+    func pointer(isOn: Bool, _ group: CanvasReplyGroup.ID) {
+        if isOn { setPointer(group) } else if context.pointerGroup == group { setPointer(nil) }
+    }
+
+    /// Nothing for a sample, and nothing while the stack does not show.
+    func perform(_ event: CanvasReplyBoard.Event) {
+        guard isRunning else { return }
+        send([event], isInstant: NSApp?.currentEvent?.type == .keyDown)
+    }
+
+    /// The same for the object that the keys are for. Nothing without one.
+    func performFront(_ event: (CanvasReplyGroup.ID) -> CanvasReplyBoard.Event) {
+        if let front = replies.front { perform(event(front)) }
+    }
 
     /// Escape. False when there is no reply, so that the key does what it did.
     func dismissFront() -> Bool {
-        guard replies.takesEscape else { return false }
-        send([.escape])
+        guard isRunning, replies.takesEscape else { return false }
+        send([.escape], isInstant: true)
         return true
     }
 
@@ -174,9 +201,11 @@ final class CanvasReplyStore {
         let cards = Set(reading.agents.map(\.card))
         readers = readers.filter { cards.contains($0.key) }
         unread = unread.filter { cards.contains($0.key) }
-        context.workingCards = Set(reading.agents.filter(\.isWorking).map(\.card))
-        context.names = Dictionary(
-            reading.agents.map { ($0.card, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let shown = Dictionary(
+            reading.agents.map { ($0.card, $0.shown) }, uniquingKeysWith: { first, _ in first })
+        if agents != shown { agents = shown }
+        context.workingCards = Set(shown.filter(\.value.isWorking).keys)
+        context.names = shown.mapValues(\.name)
         context.keyboardCard = reading.keyboardCard
 
         var events: [CanvasReplyBoard.Event] = [.cards(cards)]
@@ -247,13 +276,16 @@ final class CanvasReplyStore {
 
     // MARK: The rules
 
-    private func send(_ events: [CanvasReplyBoard.Event]) {
+    private func send(_ events: [CanvasReplyBoard.Event], isInstant: Bool = false) {
         var next = replies
         var effects: [CanvasReplyBoard.Effect] = []
         context.now = parts.clock.now
         for event in events { effects += next.apply(event, context) }
         // Observation tells each view about every write.
-        if next != replies { replies = next }
+        if next != replies {
+            self.isInstant = isInstant
+            replies = next
+        }
         for effect in effects { perform(effect) }
         scheduleWake()
     }
@@ -309,10 +341,19 @@ final class CanvasReplyStores {
 
     private var entries: [Entry] = []
 
-    func store(for board: CanvasBoardState, session: WorkspaceSession) -> CanvasReplyStore {
-        if let entry = entries.first(where: { $0.board === board }) { return entry.store }
+    /// Nil until a view of the board asked for it with `store(for:session:)`.
+    func existing(for board: CanvasBoardState) -> CanvasReplyStore? {
+        entries.first { $0.board === board }?.store
+    }
+
+    func store(
+        for board: CanvasBoardState, session: WorkspaceSession,
+        services: EnsembleChatServices = .shared
+    ) -> CanvasReplyStore {
+        if let store = existing(for: board) { return store }
         entries.removeAll { $0.board == nil }
-        let store = CanvasReplyStore(board: board, session: session)
+        let store = CanvasReplyStore(
+            board: board, session: session, parts: .init(services: services))
         entries.append(Entry(board: board, store: store))
         return store
     }
