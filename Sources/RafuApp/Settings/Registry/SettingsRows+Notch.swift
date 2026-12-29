@@ -89,7 +89,7 @@ nonisolated enum SettingsRowsNotch {
             oldPlace: "General › Notch",
             page: .notch,
             section: "Panel sections",
-            details: "This section shows only after you used Meetings one time.",
+            details: "Meetings needs macOS 26 or later.",
             standard: "On"),
         SettingsRowInfo(
             id: .nowPlayingAnyApp,
@@ -146,7 +146,8 @@ nonisolated enum SettingsRowsNotch {
             oldPlace: "General › Live Activity",
             page: .notch,
             section: "Dynamic Island",
-            details: "With this on, macOS can keep that line of text. It stays on this Mac.",
+            details:
+                "Allow shows only when the line is the whole request. macOS can keep that line of text. It stays on this Mac.",
             standard: "On",
             keywords: "live activity allow button privacy"),
         SettingsRowInfo(

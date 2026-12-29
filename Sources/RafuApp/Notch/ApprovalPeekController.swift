@@ -140,11 +140,9 @@ final class ApprovalPeekController: NSObject {
     private static func readInputs(model: NotchCompanionModel) -> Inputs {
         let store = AgentRequestStore.shared
         var inputs = Inputs()
-        let presence = model.presence
-        inputs.allowed =
-            model.isApprovalPeekEnabled && presence != CompanionPresence.none
-            && !model.isPanelOpen
-            && !model.isMenuPopoverShown
+        inputs.allowed = ApprovalPeekPolicy.allowsCard(
+            isEnabled: model.isApprovalPeekEnabled, presence: model.presence,
+            isPanelOpen: model.isPanelOpen, isMenuPopoverShown: model.isMenuPopoverShown)
         // The terminal list is read only while a request waits.
         guard !store.pending.isEmpty else { return inputs }
         for row in model.allAgentRows where row.windowID != nil {

@@ -68,6 +68,12 @@ nonisolated enum CompanionHoverPolicy {
         surface == .island ? false : preference
     }
 
+    /// Whether the panel shows in `state`: pinned, or peeking while hover
+    /// opens it. Otherwise a peek is only the wider strip.
+    static func isPanelOpen(_ state: CompanionHoverState, opensOnHover: Bool) -> Bool {
+        state == .pinned || (state == .peeking && opensOnHover)
+    }
+
     /// Escape always returns to `.resting`, regardless of pin state.
     static func onEscape(_ state: CompanionHoverState) -> CompanionHoverState {
         .resting
