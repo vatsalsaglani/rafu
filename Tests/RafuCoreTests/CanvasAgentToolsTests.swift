@@ -805,3 +805,28 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
         }
     }
 }
+
+@Test func agentLaunchFindsTheTaskInACommand() {
+    func prompt(_ argv: String...) -> String? { CanvasAgentLaunch.prompt(inCommand: argv) }
+    #expect(prompt("claude", "fix the tests") == "fix the tests")
+    #expect(prompt("/opt/homebrew/bin/codex", "-m", "gpt-6.3-astra", "fix it now") == "fix it now")
+    #expect(prompt("claude", "--dangerously-skip-permissions", "fix it now") == "fix it now")
+    #expect(prompt("claude", "--model=opus", "fix it now") == "fix it now")
+    #expect(prompt("agy", "--effort", "high", "-i", "go") == "go")
+    // What Rafu itself types for a task.
+    for agent in ["claude", "codex", "grok", "agy"] {
+        let argv = CanvasAgentLaunch.argv(agent: agent, prompt: "fix the tests") ?? []
+        #expect(CanvasAgentLaunch.prompt(inCommand: argv) == "fix the tests")
+    }
+    // Not a task, or not certain.
+    #expect(prompt("codex", "-m", "gpt-6.3-astra") == nil)
+    #expect(prompt("codex", "-c", "a value with words") == nil)
+    #expect(prompt("claude", "--append-system-prompt", "Be short please") == nil)
+    #expect(prompt("claude", "doctor") == nil)
+    #expect(prompt("claude", "--continue") == nil)
+    #expect(prompt("agy", "fix the tests") == nil)
+    #expect(prompt("agy", "-i") == nil)
+    #expect(prompt("claude") == nil)
+    #expect(prompt("swift", "test the app") == nil)
+    #expect(CanvasAgentLaunch.prompt(inCommand: []) == nil)
+}

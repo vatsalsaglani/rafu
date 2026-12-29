@@ -47,8 +47,8 @@ nonisolated extension CustomizeRow {
             case .sidebarStyle, .sidebarPinned: (.editor, .wholeWindow)
             case .readingTextSize, .sidebarChatAgents: (.chat, .actualSize)
             case .boardFocus, .boardMessageField, .motion: (.ensemble, .wholeWindow)
-            case .boardCards, .boardUnfocusedTerminals, .boardMascot, .boardEmptyState,
-                .effortControl, .funMode, .effortFunControl, .terminalFontSize:
+            case .boardCards, .boardUnfocusedTerminals, .boardMascot, .boardReplies,
+                .boardEmptyState, .effortControl, .funMode, .effortFunControl, .terminalFontSize:
                 (.ensemble, .actualSize)
             case .notesLiveMarkdown, .notesFormatBar, .notesCovers: (.note, .actualSize)
             }
@@ -73,6 +73,7 @@ nonisolated extension CustomizeRow {
             // The mascot is on the card that needs an approval.
             case .boardUnfocusedTerminals, .boardMascot: .otherCard
             case .boardMessageField: .messageField
+            case .boardReplies: .replies
             case .funMode, .effortControl, .effortFunControl: .modelPicker
             case .boardEmptyState: .emptyBoard
             case .notesLiveMarkdown, .notesFormatBar, .notesCovers: .noteCard
@@ -86,7 +87,7 @@ nonisolated extension CustomizeRow {
         guard case .option(let option) = self else { return false }
         return switch option {
         case .boardCards, .boardFocus, .boardUnfocusedTerminals, .boardMessageField, .boardMascot,
-            .boardEmptyState, .motion, .funMode, .effortControl, .effortFunControl:
+            .boardReplies, .boardEmptyState, .motion, .funMode, .effortControl, .effortFunControl:
             true
         default: false
         }
@@ -94,6 +95,8 @@ nonisolated extension CustomizeRow {
 
     var showsModelPicker: Bool { previewPart == .modelPicker }
     var showsEmptyBoard: Bool { previewPart == .emptyBoard }
+    /// The sample replies cover cards, so they show only for their own option.
+    var showsReplies: Bool { previewPart == .replies }
     /// Live Markdown is a look of Edit mode.
     var showsNoteEditing: Bool { self == .option(.notesLiveMarkdown) }
 }
@@ -111,7 +114,8 @@ nonisolated enum CustomizePick: Hashable, Sendable {
             case .modelPicker: .group(.feel)
             case .chatAgents, .emptyBoard: .more
             case .noteCard: scene == .note ? .more : .group(.ensemble)
-            case .terminalCard, .otherCard, .links, .boardBar, .messageField: .group(.ensemble)
+            case .terminalCard, .otherCard, .links, .boardBar, .messageField, .replies:
+                .group(.ensemble)
             }
     }
 }

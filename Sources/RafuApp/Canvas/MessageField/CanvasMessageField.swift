@@ -11,6 +11,8 @@ struct CanvasMessageField: View {
     var services: EnsembleChatServices = .shared
     /// The live preview keeps its own.
     var keptModel: ChatScreenModel?
+    /// Nil when the replies do not show on the board.
+    var replies: CanvasReplyStore?
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -67,13 +69,17 @@ struct CanvasMessageField: View {
                 )
                 .layoutValue(key: CanvasMessageFieldPart.self, value: .target)
             }
-            if let hint = Self.hint(target) {
+            if let hint = Self.hint(target, hasReplies: replies != nil) {
                 Text(hint)
                     .font(.rafu(10.5))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
                     .allowsHitTesting(false)
                     .layoutValue(key: CanvasMessageFieldPart.self, value: .hint)
+            }
+            if let replies {
+                CanvasReplyTray(store: replies)
+                    .layoutValue(key: CanvasMessageFieldPart.self, value: .tray)
             }
         }
         .chatStyled()
@@ -83,6 +89,7 @@ struct CanvasMessageField: View {
             CanvasMessageFieldKeys(
                 state: state, wantsKeys: state.wantsKeys,
                 escapeIsUsed: suggestions > 0 || state.isMenuOpen,
+                dismissReply: { replies?.dismissFront() ?? false },
                 tookKeys: { tookKeys(agents) })
         }
         .overlay(alignment: .top) {
@@ -131,10 +138,13 @@ struct CanvasMessageField: View {
     }
 
     /// Why nothing happens at once, or what the first message does.
-    static func hint(_ agent: ChatAgentEntry?) -> String? {
+    static func hint(_ agent: ChatAgentEntry?, hasReplies: Bool = false) -> String? {
         guard let agent else { return nil }
         if agent.isNew { return "The agent starts in a terminal that you can see" }
-        if agent.status == .needsYou(.approval) { return "Answer the request on the card first" }
+        if agent.status == .needsYou(.approval) {
+            // The question above the field has the buttons.
+            return hasReplies ? "Answer the request first" : "Answer the request on the card first"
+        }
         return ChatAgentActions.offersStart(agent) ? "It starts when you send" : nil
     }
 
@@ -210,6 +220,8 @@ struct CanvasMessageField: View {
 struct CanvasMessageFieldButton: View {
     @Environment(\.rafuTheme) private var theme
     let board: CanvasBoardState
+    /// Nil when the replies do not show on the board.
+    var replies: CanvasReplyStore?
 
     var body: some View {
         RafuIconButton(
@@ -221,6 +233,9 @@ struct CanvasMessageFieldButton: View {
         .background(Circle().fill(theme.palette.elevatedBackground))
         .overlay(Circle().strokeBorder(theme.palette.borderSubtle).allowsHitTesting(false))
         .clipShape(Circle())
+        .overlay(alignment: .topTrailing) {
+            if let replies { CanvasReplyCountBadge(store: replies) }
+        }
     }
 }
 
@@ -307,12 +322,12 @@ private struct CanvasMessageFieldTarget: View {
 // MARK: - Layout
 
 private nonisolated enum CanvasMessageFieldPart: LayoutValueKey {
-    enum Part: Equatable, Sendable { case target, hint }
+    enum Part: Equatable, Sendable { case target, hint, tray }
     static let defaultValue: Part? = nil
 }
 
 /// Puts the choice of the agent on the first line of the composer, the hint
-/// beside its send button, and its two lines of text below its box. The
+/// and the replies beside its send button, and its two lines of text below its box. The
 /// composer is a row of views, and it does not change for the board.
 private struct CanvasMessageFieldLayout: Layout {
     /// Where the first line starts: the `@` list is above it.
@@ -344,6 +359,7 @@ private struct CanvasMessageFieldLayout: Layout {
         let (box, lines) = sizes(bounds.width, subviews)
         var y = bounds.minY + box
         var index = 0
+        let hasTray = subviews.contains { $0[CanvasMessageFieldPart.self] == .tray }
         for view in subviews {
             switch view[CanvasMessageFieldPart.self] {
             case .target:
@@ -352,10 +368,15 @@ private struct CanvasMessageFieldLayout: Layout {
                     proposal: .init(width: bounds.width - 16, height: 26))
             case .hint:
                 // The box ends with 10 pt and a row of 26 pt.
-                let room = bounds.width - 270
+                let tray: CGFloat = hasTray ? 28 : 0
+                let room = bounds.width - 270 - tray
                 view.place(
-                    at: CGPoint(x: bounds.maxX - 48, y: bounds.minY + box - 23),
+                    at: CGPoint(x: bounds.maxX - 48 - tray, y: bounds.minY + box - 23),
                     anchor: .trailing, proposal: .init(width: max(room, 0), height: nil))
+            case .tray:
+                view.place(
+                    at: CGPoint(x: bounds.maxX - 40, y: bounds.minY + box - 23),
+                    anchor: .trailing, proposal: .unspecified)
             case nil:
                 defer { index += 1 }
                 guard index > 0 else {

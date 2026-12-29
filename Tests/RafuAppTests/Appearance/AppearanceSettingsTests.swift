@@ -35,7 +35,8 @@ struct AppearanceSettingsTests {
                 "appearance.sidebar.mark", "appearance.sidebar.chatAgents",
                 "appearance.board.cards", "appearance.board.focus",
                 "appearance.board.unfocusedTerminals", "appearance.board.messageField",
-                "appearance.board.mascot", "appearance.board.emptyState",
+                "appearance.board.mascot", "appearance.board.replies",
+                "appearance.board.emptyState",
                 "appearance.effort.control", "appearance.funMode", "appearance.effort.funControl",
                 "appearance.notes.liveMarkdown", "appearance.notes.formatBar",
                 "appearance.notes.covers",
@@ -51,6 +52,7 @@ struct AppearanceSettingsTests {
             .sidebarChatAgents: .text("ownRail"), .boardCards: .text("quiet"),
             .boardFocus: .text("plain"), .boardUnfocusedTerminals: .text("flat"),
             .boardMessageField: .flag(false), .boardMascot: .flag(false),
+            .boardReplies: .text("flow"),
             .boardEmptyState: .text("plain"), .effortControl: .text("slider"),
             .funMode: .flag(false), .effortFunControl: .text("gearLever"),
             .notesLiveMarkdown: .flag(false), .notesFormatBar: .flag(true),
@@ -371,6 +373,29 @@ struct AppearanceSettingsTests {
                 #expect(store.effective == AppearanceValues())
                 #expect(store.changed.isEmpty)
             }
+        }
+    }
+
+    @Test("The replies on the board show with the message field, and no look sets them")
+    func boardReplies() throws {
+        try withDefaults { defaults, _ in
+            let store = settings(defaults)
+            #expect(store.effective.boardReplies == .flow)
+            #expect(CanvasCardAppearance(store).replyMode(wasHidden: false) == nil)
+            #expect(CanvasCardAppearance(store).replyMode(wasHidden: true) == .flow)
+            #expect(!AppearanceResolver.isAvailable(.boardReplies, effective: store.effective))
+            #expect(store.note(for: .boardReplies)?.text == "Shows with the message field.")
+            store.set(.boardMessageField, to: .flag(true))
+            #expect(CanvasCardAppearance(store).replyMode(wasHidden: false) == .flow)
+            #expect(store.note(for: .boardReplies) == nil)
+            store.set(.boardReplies, to: .text("slips"))
+            store.choose(.rafu)
+            #expect(store.effective.boardReplies == .slips)
+            #expect(CanvasCardAppearance(store).replyMode(wasHidden: false) == .slips)
+            store.set(.boardReplies, to: .text("off"))
+            #expect(CanvasCardAppearance(store).replyMode(wasHidden: true) == nil)
+            store.undo()
+            #expect(store.effective.boardReplies == .slips)
         }
     }
 

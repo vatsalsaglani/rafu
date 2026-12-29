@@ -10,6 +10,8 @@ struct CanvasMessageFieldKeys: NSViewRepresentable {
     let wantsKeys: Bool
     /// The `@` list or the agent list is open: Escape closes that one.
     let escapeIsUsed: Bool
+    /// Escape closes the front reply first. False when there is none.
+    let dismissReply: () -> Bool
     let tookKeys: () -> Void
 
     func makeNSView(context: Context) -> Host { Host() }
@@ -18,6 +20,7 @@ struct CanvasMessageFieldKeys: NSViewRepresentable {
         view.state = state
         view.tookKeys = tookKeys
         view.escapeIsUsed = escapeIsUsed
+        view.dismissReply = dismissReply
         if wantsKeys { view.focusField() }
     }
 
@@ -39,6 +42,7 @@ struct CanvasMessageFieldKeys: NSViewRepresentable {
         weak var state: CanvasMessageFieldState?
         var tookKeys: (() -> Void)?
         var escapeIsUsed = false
+        var dismissReply: (() -> Bool)?
         private var observation: NSKeyValueObservation?
         private var monitor: Any?
         private var focusTask: Task<Void, Never>?
@@ -115,6 +119,7 @@ struct CanvasMessageFieldKeys: NSViewRepresentable {
                     code: event.keyCode, flags: event.modifierFlags)
             else { return false }
             if key == .escape, escapeIsUsed || editor.hasMarkedText() { return false }
+            if key == .escape, dismissReply?() == true { return true }
             state.returnToBoard()
             return true
         }

@@ -54,7 +54,8 @@ final class MountedFieldBoard {
     init(
         _ look: CanvasCardAppearance, _ agents: [Agent], extra: [CanvasCard] = [],
         theme: String = "indigo", size: CGSize = CGSize(width: 1200, height: 760),
-        standsIn: Bool = false, motion: RafuMotionLevel = .full
+        standsIn: Bool = false, motion: RafuMotionLevel = .full,
+        environment: (AnyView) -> AnyView = { $0 }
     ) {
         var document = CanvasDocument(title: "Orb redesign")
         document.cards =
@@ -96,12 +97,14 @@ final class MountedFieldBoard {
                     )
                 }))
         window.contentView = NSHostingView(
-            rootView: Root(look: appearance, board: board, session: session, services: services)
-                .environment(standsIn ? standIns : nil)
-                .rafuTheme(resolved)
-                .rafuTypeScope()
-                .environment(\.rafuMotionLevel, motion)
-                .frame(width: size.width, height: size.height))
+            rootView: environment(
+                AnyView(Root(look: appearance, board: board, session: session, services: services))
+            )
+            .environment(standsIn ? standIns : nil)
+            .rafuTheme(resolved)
+            .rafuTypeScope()
+            .environment(\.rafuMotionLevel, motion)
+            .frame(width: size.width, height: size.height))
     }
 
     func settle(until condition: () -> Bool) async -> Bool {
@@ -171,5 +174,51 @@ final class MountedFieldBoard {
     func close() {
         window.orderOut(nil)
         window.contentView = nil
+    }
+
+    /// SwiftUI makes its elements only for an assistive client.
+    func listen() async {
+        NSApplication.shared.perform(
+            NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(true),
+            with: "AXEnhancedUserInterface")
+        await rest()
+    }
+
+    /// The names of the controls and the texts, as VoiceOver gets them. First
+    /// `listen()`.
+    func words() -> [String] { elements().flatMap(\.words) }
+
+    /// A press of VoiceOver on the control with this name.
+    func pressControl(_ name: String) -> Bool {
+        guard let element = elements().first(where: { $0.words.contains(name) })?.object else {
+            return false
+        }
+        let selector = NSSelectorFromString("accessibilityPerformPress")
+        guard element.responds(to: selector) else { return false }
+        element.perform(selector)
+        return true
+    }
+
+    /// By message: SwiftUI also answers with attributed strings.
+    private func elements() -> [(object: AnyObject, words: [String])] {
+        func all(_ element: Any, _ depth: Int) -> [(object: AnyObject, words: [String])] {
+            let object = element as AnyObject
+            func ask(_ name: String) -> Any? {
+                let selector = NSSelectorFromString(name)
+                guard object.responds(to: selector) else { return nil }
+                return object.perform(selector)?.takeUnretainedValue()
+            }
+            guard depth < 40,
+                (element as? any NSAccessibilityProtocol)?.isAccessibilityHidden() != true
+            else { return [] }
+            let words = ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"]
+                .compactMap {
+                    let answer = ask($0)
+                    return (answer as? NSAttributedString)?.string ?? answer as? String
+                }.filter { !$0.isEmpty }
+            let children = ask("accessibilityChildren") as? [Any] ?? []
+            return [(object, words)] + children.flatMap { all($0, depth + 1) }
+        }
+        return window.contentView.map { all($0, 0) } ?? []
     }
 }

@@ -23,6 +23,7 @@ final class PreviewSample {
     let boardOnlyModes: CanvasViewModeStore
     let parts = RafuPreviewPartFrames()
 
+    private let replyStores: [CanvasReplyMode: CanvasReplyStore]
     private let tabs: [CustomizePreviewScene: EditorTabState]
     private struct NoBookmark: Error {}
 
@@ -81,6 +82,13 @@ final class PreviewSample {
         let agents = PreviewAgents(cards: cards)
         services.directory = agents.directory
         services.conversations = agents.conversations
+        // They read no agent: nothing starts them.
+        replyStores = Dictionary(
+            uniqueKeysWithValues: [CanvasReplyMode.flow, .slips].map { [board] mode in
+                let store = CanvasReplyStore(board: board, session: session)
+                store.show(cards.replies(mode), agents: cards.replyAgents)
+                return (mode, store)
+            })
     }
 
     /// Selects the tab of the scene. A sidebar that is not kept open closes
@@ -102,6 +110,8 @@ final class PreviewSample {
         let shown = frame.intersection(CGRect(origin: .zero, size: PreviewCamera.window))
         return shown.isEmpty ? nil : shown
     }
+
+    func replies(_ mode: CanvasReplyMode) -> CanvasReplyStore { replyStores[mode]! }
 
     var document: EditorDocument? { session.openDocuments.first }
     var note: CanvasCard? { noteBoard.cards.first }
@@ -234,6 +244,32 @@ private struct PreviewCards {
         ])
     }
 
+    var replyAgents: [CanvasCardID: CanvasReplyAgent] {
+        func agent(_ name: String, _ cli: ConductorCLIID) -> CanvasReplyAgent {
+            CanvasReplyAgent(name: name, cli: cli, controllerID: nil, isWorking: false)
+        }
+        return [
+            orb.id: agent("Rafu orb redesign", .claudeCode),
+            review.id: agent("Astra review", .codex),
+        ]
+    }
+
+    /// Two agents replied. Flow has one of them open.
+    func replies(_ mode: CanvasReplyMode) -> CanvasReplyBoard {
+        let now = Date(timeIntervalSince1970: 1_798_020_000)
+        var board = CanvasReplyBoard()
+        let context = CanvasReplyBoard.Context(now: now, mode: mode)
+        for (index, reply) in [(orb.id, PreviewText.reply), (review.id, PreviewText.otherReply)]
+            .enumerated()
+        {
+            let item = CanvasReplyItem(
+                id: ChatEvent.ID(sessionID: "preview", line: UInt64(index)), card: reply.0,
+                date: now, text: reply.1, isMarkdown: true)
+            _ = board.apply(.replied(item), context)
+        }
+        return board
+    }
+
     private static func terminal(
         _ title: String, _ x: Double, _ y: Double, _ width: Double, _ height: Double
     ) -> CanvasCard {
@@ -333,6 +369,13 @@ nonisolated enum PreviewText {
         - [ ] Text sizes
         """
     static let selected = "Keep it small and lean"
+    static let reply = """
+        The orb now keeps its place when a card opens. I changed **two files**:
+
+        - `EdgeLayer.swift`
+        - `OrbLayout.swift`
+        """
+    static let otherReply = "The change is good. One test has no name yet."
     static let brief = """
         # 🧵 Design brief
 

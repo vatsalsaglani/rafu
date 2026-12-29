@@ -66,13 +66,14 @@ struct CanvasNavigationShortcutsTests {
     }
 
     @Test(
-        "There are nine shell shortcuts, six card-navigation shortcuts, the message field and the add keys"
+        "There are nine shell shortcuts, six card-navigation shortcuts, the message field, the add keys and the replies"
     )
     @MainActor func countsMatchTheMenu() {
         #expect(
             (1...9).compactMap(CanvasNavigationShortcuts.shellShortcut(forPosition:)).count == 9)
         #expect(CanvasNavigationShortcuts.cardNavigation.count == 6)
         #expect(CanvasNavigationShortcuts.addCard.count == ChatPanelAddChoice.all.count)
-        #expect(CanvasNavigationShortcuts.all.count == 23)
+        #expect(CanvasNavigationShortcuts.replies.count == 7)
+        #expect(CanvasNavigationShortcuts.all.count == 30)
     }
 }

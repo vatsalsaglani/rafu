@@ -38,10 +38,25 @@ nonisolated enum CanvasNavigationShortcuts {
     /// ⌃⌘N opens the + list.
     static let addList = KeyboardShortcut("n", modifiers: [.control, .command])
 
+    /// Ensemble ▸ Replies. An answer to a question has no key, so that no key
+    /// can allow a command by accident.
+    static let showLastReply = KeyboardShortcut("u", modifiers: [.control, .command])
+    static let nextReply = KeyboardShortcut(".", modifiers: [.control, .command])
+    static let previousReply = KeyboardShortcut(",", modifiers: [.control, .command])
+    static let answerReply = KeyboardShortcut(.return, modifiers: [.control, .command])
+    static let showCardOfReply = KeyboardShortcut("o", modifiers: [.control, .command])
+    static let openReplyInChat = KeyboardShortcut("o", modifiers: [.control, .command, .shift])
+    static let keepReply = KeyboardShortcut("p", modifiers: [.control, .command])
+    static let replies = [
+        showLastReply, nextReply, previousReply, answerReply, showCardOfReply, openReplyInChat,
+        keepReply,
+    ]
+
     /// Every shortcut this feature adds: the (at most) nine shell shortcuts,
-    /// the six navigation shortcuts, the message field, then the add keys.
+    /// the six navigation shortcuts, the message field, the add keys, then the
+    /// replies.
     static var all: [KeyboardShortcut] {
         (1...9).compactMap(shellShortcut(forPosition:)) + cardNavigation + [messageField]
-            + addCard + [addList]
+            + addCard + [addList] + replies
     }
 }

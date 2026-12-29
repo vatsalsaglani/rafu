@@ -1365,6 +1365,36 @@ public nonisolated enum CanvasAgentLaunch {
         return executables[program] == nil ? nil : program
     }
 
+    /// The first task in a command that starts an agent, or nil when the command
+    /// has none or when it is not certain. Rafu then records who wrote it. A wrong
+    /// text would stay in the chat, so this reads only the forms of `argv(agent:
+    /// prompt:)`: a last argument of more than one word that no option takes, and
+    /// `-i <task>` for Antigravity.
+    public static func prompt(inCommand argv: [String]) -> String? {
+        guard let agent = agent(forCommand: argv), acceptsPrompt(agent) else { return nil }
+        if executable(for: agent) == antigravityExecutable {
+            guard
+                let option = argv.firstIndex(where: { $0 == "-i" || $0 == "--prompt-interactive" }),
+                argv.indices.contains(option + 1)
+            else { return nil }
+            return argv[option + 1]
+        }
+        guard argv.count > 1, let task = argv.last, !task.hasPrefix("-"),
+            task.split(whereSeparator: \.isWhitespace).count > 1
+        else { return nil }
+        let before = argv[argv.count - 2]
+        let isValue =
+            argv.count > 2 && before.hasPrefix("-") && !before.contains("=")
+            && !switches.contains(before)
+        return isValue ? nil : task
+    }
+
+    /// The options of Claude Code, Codex and Grok Build that take no value.
+    private static let switches: Set<String> = [
+        "--", "--continue", "--dangerously-bypass-approvals-and-sandbox",
+        "--dangerously-skip-permissions", "--full-auto", "--search", "--verbose", "--yolo",
+    ]
+
     /// Claude Code and Codex accept an initial task as one positional argument
     /// and stay interactive. Antigravity (`agy`) accepts it only as `-i <task>`
     /// (agy 1.5.20 refuses a positional prompt) and also stays interactive.

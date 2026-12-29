@@ -81,6 +81,8 @@ nonisolated enum AppearanceResolver {
                     + chosen.effortControl.title.lowercased() + ".")
         case .boardMascot where !effective.boardMessageField:
             return rafu("Needs the message field. Your choice comes back with the field.")
+        case .boardReplies where !effective.boardMessageField:
+            return rafu("Shows with the message field.")
         case .effortControl where effective.funMode:
             return rafu("Fun mode is on, so its control shows.")
         case .effortFunControl where !effective.funMode:
@@ -93,7 +95,7 @@ nonisolated enum AppearanceResolver {
     /// Whether a change of the option has an effect now.
     static func isAvailable(_ option: AppearanceOption, effective: AppearanceValues) -> Bool {
         switch option {
-        case .boardMascot: effective.boardMessageField
+        case .boardMascot, .boardReplies: effective.boardMessageField
         case .effortControl: !effective.funMode
         case .effortFunControl: effective.funMode
         default: true

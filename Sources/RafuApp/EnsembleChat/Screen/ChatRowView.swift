@@ -262,26 +262,45 @@ enum ChatMentionText {
     }
 }
 
-private struct ChatReplyRow: View {
+/// The text of a reply, in the chat and above the message field of the board.
+struct ChatReplyRow: View {
     let text: String
     let isMarkdown: Bool
     let name: String
+    /// On the board a click never takes the keyboard, so no text can be selected.
+    /// The size there is the larger one of the interface size and the reading size.
+    var isOnBoard = false
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTypeScale) private var scale
+    @Environment(\.rafuTextSizes) private var sizes
 
     var body: some View {
+        let reading = sizes.reading.size(13, body: 13)
         Group {
-            if isMarkdown {
+            if isMarkdown, isOnBoard {
+                Markdown(text)
+                    .rafuMarkdownStyling(baseSize: max(13 * scale, reading), hasBlockStyles: true)
+            } else if isMarkdown {
                 Markdown(text).rafuMarkdownStyling(followsReadingSize: true)
             } else {
+                let font = RafuFont.rafuReading(13, body: 13)
                 Text(text)
-                    .font(.rafuReading(13, body: 13).monospaced())
+                    .font((isOnBoard && 13 * scale > reading ? .rafu(13) : font).monospaced())
                     .foregroundStyle(theme.palette.textPrimary)
             }
         }
-        .textSelection(.enabled)
+        .modifier(ChatTextSelection(isOn: !isOnBoard))
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Reply of \(name)")
+    }
+}
+
+private struct ChatTextSelection: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn { content.textSelection(.enabled) } else { content }
     }
 }
 

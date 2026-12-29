@@ -1048,7 +1048,10 @@ enum CanvasAgentActions {
             agent: call.agent, command: call.command)
         let report = try await start(
             card, line: line, caller: caller, startsAntigravity: startsAntigravity,
-            chatPrompt: call.agent == nil ? nil : chatPrompt(call.prompt, from: caller))
+            chatPrompt: chatPrompt(
+                call.agent == nil
+                    ? call.command.flatMap(CanvasAgentLaunch.prompt(inCommand:)) : call.prompt,
+                from: caller))
         // A fresh node holds no lines, so its first line is always queued. If that
         // ever changed, the node exists: report it instead of an error that
         // would promise "no node behind".
@@ -1391,6 +1394,7 @@ enum CanvasAgentActions {
             if let launched = CanvasAgentLaunch.agent(forCommand: command) {
                 CanvasAgentCenter.shared.noteLaunchedAgent(card.id, agent: launched)
             }
+            prompt = chatPrompt(CanvasAgentLaunch.prompt(inCommand: command), from: caller)
         } else {
             // Text needs an agent the app knows about: one Rafu created, or one
             // that registered with the bridge in this node. A launched-agent hint

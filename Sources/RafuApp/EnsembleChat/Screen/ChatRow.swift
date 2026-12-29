@@ -252,15 +252,12 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
             if case .step(let step) = event.kind, Self.isShownAsMessage(step, sent: sent) {
                 continue
             }
-            if program == .codex, case .agentReply(let text) = event.kind,
-                let shown = ChatCodexDirectives.removed(from: text)
-            {
-                if !shown.isEmpty {
-                    visible.append(
-                        ChatEvent(
-                            id: event.id, order: event.order, timestamp: event.timestamp,
-                            kind: .agentReply(text: shown)))
-                }
+            if case .agentReply(let text) = event.kind {
+                guard let reply = Self.reply(text: text, program: program) else { continue }
+                visible.append(
+                    ChatEvent(
+                        id: event.id, order: event.order, timestamp: event.timestamp,
+                        kind: .agentReply(text: reply.text)))
                 continue
             }
             if let callID = Self.callID(of: event.kind) {
@@ -281,6 +278,21 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
             visible.append(event)
         }
         return visible
+    }
+
+    /// A reply as the chat and the board show it. Nil when nothing is left of it
+    /// without the text that Codex writes for its own app.
+    static func reply(text: String, program: ChatProgram?) -> (text: String, isMarkdown: Bool)? {
+        var shown = text
+        if program == .codex, let rest = ChatCodexDirectives.removed(from: text) {
+            guard !rest.isEmpty else { return nil }
+            shown = rest
+        }
+        return (shown, isMarkdown(shown))
+    }
+
+    private static func isMarkdown(_ text: String) -> Bool {
+        text.utf8.count <= markdownByteLimit
     }
 
     private static func callID(of kind: ChatEvent.Kind) -> String? {
@@ -402,7 +414,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         case .userMessage(let text, let attachments):
             userContent(text, attachments: attachments)
         case .agentReply(let text):
-            .reply(text: text, isMarkdown: text.utf8.count <= Self.markdownByteLimit)
+            .reply(text: text, isMarkdown: Self.isMarkdown(text))
         case .thinking(let text): .thinking(text: text ?? "")
         case .step(let step): .step(shown(step), result: result(of: step))
         case .subagent(let subagent): .subagent(subagent)

@@ -8,8 +8,9 @@ nonisolated enum RafuPreviewPart: Hashable, CaseIterable, Sendable {
     case terminalCard
     case otherCard, noteCard, links, boardBar, emptyBoard, messageField
     case chatRows, composer, modelPicker
-    /// The preview reports this one itself (`PreviewChatAgentsArea`).
-    case chatAgents
+    /// The preview reports these itself (`PreviewChatAgentsArea`,
+    /// `PreviewBoard`).
+    case chatAgents, replies
 }
 
 /// The place of each part in the preview window. Only the preview puts it in

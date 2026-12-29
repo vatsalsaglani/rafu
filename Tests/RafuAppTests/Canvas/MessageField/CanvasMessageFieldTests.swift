@@ -145,6 +145,9 @@ struct CanvasMessageFieldTests {
         #expect(CanvasMessageField.hint(ChatFixtures.claude) == nil)
         #expect(
             CanvasMessageField.hint(ChatFixtures.neon) == "Answer the request on the card first")
+        #expect(
+            CanvasMessageField.hint(ChatFixtures.neon, hasReplies: true)
+                == "Answer the request first")
         #expect(CanvasMessageField.hint(ChatFixtures.stopped) == "It starts when you send")
     }
 

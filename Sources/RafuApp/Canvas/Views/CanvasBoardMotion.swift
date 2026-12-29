@@ -1,7 +1,7 @@
 import Observation
 import SwiftUI
 
-/// What moves on a board now. Only Real frost asks.
+/// What moves on a board now. Only Real frost and the replies ask.
 nonisolated enum CanvasBoardMovement: Equatable, Sendable {
     case none
     /// The board pans or zooms, or a command moves cards.
@@ -121,8 +121,10 @@ private struct CanvasBoardMotionScope: ViewModifier {
     }
 }
 
-/// A view of its own, so that a step of a card drag runs only this body.
-private struct CanvasBoardMotionWatch: View {
+/// A view of its own, so that a step of a card drag runs only this body. The
+/// replies above the message field have one with a `CanvasBoardMotion` of their
+/// own, so that no card runs for them.
+struct CanvasBoardMotionWatch: View {
     let board: CanvasBoardState
     let motion: CanvasBoardMotion
 

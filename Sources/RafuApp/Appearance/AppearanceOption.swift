@@ -15,6 +15,7 @@ nonisolated enum AppearanceOption: String, CaseIterable, Sendable {
     case boardUnfocusedTerminals = "board.unfocusedTerminals"
     case boardMessageField = "board.messageField"
     case boardMascot = "board.mascot"
+    case boardReplies = "board.replies"
     case boardEmptyState = "board.emptyState"
     case effortControl = "effort.control"
     case funMode
@@ -35,7 +36,8 @@ nonisolated enum AppearanceOption: String, CaseIterable, Sendable {
             .effortControl, .funMode, .effortFunControl:
             true
         case .interfaceTextSize, .codeFontSize, .terminalFontSize, .readingTextSize, .density,
-            .sidebarPinned, .sidebarChatAgents, .notesLiveMarkdown, .notesFormatBar, .notesCovers:
+            .sidebarPinned, .sidebarChatAgents, .boardReplies, .notesLiveMarkdown, .notesFormatBar,
+            .notesCovers:
             false
         }
     }
@@ -191,6 +193,28 @@ nonisolated enum AppearanceBoardEmptyState: String, AppearanceChoice {
     }
 }
 
+/// How the replies of the agents show above the message field.
+nonisolated enum AppearanceBoardReplies: String, AppearanceChoice {
+    case flow, slips, off
+
+    var title: String {
+        switch self {
+        case .flow: "Flow"
+        case .slips: "Slips"
+        case .off: "Off"
+        }
+    }
+
+    /// Nil: no reply shows on the board.
+    var mode: CanvasReplyMode? {
+        switch self {
+        case .flow: .flow
+        case .slips: .slips
+        case .off: nil
+        }
+    }
+}
+
 nonisolated enum AppearanceEffortControl: String, AppearanceChoice {
     case slider, rail, ladder
 
@@ -216,7 +240,8 @@ nonisolated enum AppearanceEffortFunControl: String, AppearanceChoice {
 }
 
 /// One value for each option. The defaults are the behaviour of today, thus a
-/// missing key changes nothing after an update.
+/// missing key changes nothing after an update. One exception: the replies on
+/// the board are on, but they show only with the message field.
 nonisolated struct AppearanceValues: Equatable, Sendable {
     var interfaceTextSize = RafuInterfaceTextSize.standard
     /// `nil`: the size of the theme.
@@ -235,6 +260,7 @@ nonisolated struct AppearanceValues: Equatable, Sendable {
     var boardUnfocusedTerminals = AppearanceUnfocusedTerminals.flat
     var boardMessageField = false
     var boardMascot = false
+    var boardReplies = AppearanceBoardReplies.flow
     var boardEmptyState = AppearanceBoardEmptyState.plain
     var effortControl = AppearanceEffortControl.slider
     var funMode = false
@@ -359,6 +385,7 @@ nonisolated extension AppearanceOption {
         case .boardUnfocusedTerminals: .choice(\.boardUnfocusedTerminals)
         case .boardMessageField: .flag(\.boardMessageField)
         case .boardMascot: .flag(\.boardMascot)
+        case .boardReplies: .choice(\.boardReplies)
         case .boardEmptyState: .choice(\.boardEmptyState)
         case .effortControl: .choice(\.effortControl)
         case .funMode: .flag(\.funMode)
