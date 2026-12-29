@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum SettingsFocus: Hashable {
@@ -11,6 +12,9 @@ enum SettingsFocus: Hashable {
 struct SettingsSidebar: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTypeScale) private var scale
+    /// The focus ring is for the keyboard: not when the window opens, and not
+    /// after a click.
+    @State private var showsFocusRing = false
     let window: SettingsWindowModel
     let isNarrow: Bool
     @FocusState.Binding var focus: SettingsFocus?
@@ -65,11 +69,12 @@ struct SettingsSidebar: View {
                 ForEach(group.panes) { pane in
                     let isSelected = window.pane == pane && !window.isSearching
                     Button {
+                        showsFocusRing = false
                         window.show(pane)
                     } label: {
                         SettingsSidebarLabel(
                             pane: pane, isSelected: isSelected, isNarrow: isNarrow,
-                            isFocused: isSelected && focus == .sidebar)
+                            isFocused: isSelected && showsFocusRing && focus == .sidebar)
                     }
                     .buttonStyle(.plain)
                     .focusable(false)
@@ -84,7 +89,11 @@ struct SettingsSidebar: View {
         .focusable(interactions: .edit)
         .focused($focus, equals: .sidebar)
         .focusEffectDisabled()
+        .onChange(of: focus) {
+            showsFocusRing = Self.isTabKey(NSApp?.currentEvent)
+        }
         .onMoveCommand { direction in
+            showsFocusRing = true
             switch direction {
             case .up: window.movePane(by: -1)
             case .down: window.movePane(by: 1)
@@ -93,9 +102,15 @@ struct SettingsSidebar: View {
         }
         .onKeyPress(characters: .letters, phases: .down) { press in
             guard press.modifiers.isSubset(of: .shift) else { return .ignored }
+            showsFocusRing = true
             window.showPane(startingWith: press.characters)
             return .handled
         }
+    }
+
+    /// The Tab key brought the focus here.
+    static func isTabKey(_ event: NSEvent?) -> Bool {
+        event?.type == .keyDown && event?.keyCode == 48
     }
 }
 

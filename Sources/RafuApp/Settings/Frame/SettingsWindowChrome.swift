@@ -1,38 +1,43 @@
 import AppKit
 import SwiftUI
 
-/// Gives the title bar of the Settings window the colour of the page below
-/// it, and opens a window with the old width at the new one. macOS keeps the
-/// frame of the window, so without this each user would see the sidebar with
-/// icons only after the update.
-struct SettingsWindowChrome: NSViewRepresentable {
-    let color: NSColor
+/// The title of the Settings window, in the zone of the traffic lights. It
+/// moves the window, because `FlatWindowChrome` stops the drag of the system.
+struct SettingsTitleRow: View {
+    @Environment(\.rafuTheme) private var theme
+    let title: String
 
+    var body: some View {
+        Text(title)
+            // The height of the title bar is fixed, thus the text is too.
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(theme.palette.textPrimary)
+            .lineLimit(1)
+            .allowsHitTesting(false)
+            // VoiceOver reads the title of the window.
+            .accessibilityHidden(true)
+            .frame(maxWidth: .infinity)
+            .frame(height: SettingsPresentationLayout.titleRowHeight)
+            .background(WindowDragHandle())
+    }
+}
+
+/// Opens a window with the old width at the new one. macOS keeps the frame of
+/// the window, so without this each user would see the sidebar with icons only
+/// after the update.
+struct SettingsOldWindowWidth: NSViewRepresentable {
     func makeNSView(context: Context) -> AttachmentView { AttachmentView() }
 
-    func updateNSView(_ view: AttachmentView, context: Context) {
-        view.color = color
-        view.paint()
-    }
+    func updateNSView(_ view: AttachmentView, context: Context) {}
 
     final class AttachmentView: NSView {
-        var color = NSColor.windowBackgroundColor
-
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            paint()
             // SwiftUI puts the saved frame on the window after it adds the content.
             Task { [weak self] in
                 guard let window = self?.window else { return }
-                SettingsWindowChrome.widenOldFrame(of: window)
+                SettingsOldWindowWidth.widenOldFrame(of: window)
             }
-        }
-
-        func paint() {
-            guard let window else { return }
-            window.titlebarAppearsTransparent = true
-            window.titlebarSeparatorStyle = .none
-            window.backgroundColor = color
         }
     }
 

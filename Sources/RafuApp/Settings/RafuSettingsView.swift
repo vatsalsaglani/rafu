@@ -17,20 +17,28 @@ struct RafuSettingsView: View {
     }
 
     var body: some View {
-        SettingsWindowFrame(window: window, page: page)
-            .navigationTitle(window.title)
-            .frame(
-                minWidth: SettingsPresentationLayout.minimumWindowWidth,
-                idealWidth: SettingsPresentationLayout.windowWidth,
-                maxWidth: SettingsPresentationLayout.windowWidth,
-                minHeight: SettingsPresentationLayout.minimumPaneHeight,
-                idealHeight: SettingsPresentationLayout.idealPaneHeight,
-                maxHeight: SettingsPresentationLayout.maximumPaneHeight
-            )
-            .background(SettingsWindowChrome(color: NSColor(activeTheme.palette.appBackground)))
-            .rafuTheme(activeTheme)
-            .preferredColorScheme(preferredColorScheme)
-            .onChange(of: paneRouter.request, initial: true) { showRequestedPane() }
+        VStack(spacing: 0) {
+            SettingsTitleRow(title: window.title)
+            SettingsWindowFrame(window: window, page: page)
+                .frame(
+                    minWidth: SettingsPresentationLayout.minimumWindowWidth,
+                    idealWidth: SettingsPresentationLayout.windowWidth,
+                    maxWidth: SettingsPresentationLayout.windowWidth,
+                    minHeight: SettingsPresentationLayout.minimumPaneHeight,
+                    idealHeight: SettingsPresentationLayout.idealPaneHeight,
+                    maxHeight: SettingsPresentationLayout.maximumPaneHeight
+                )
+        }
+        .navigationTitle(window.title)
+        .background(activeTheme.palette.appBackground)
+        // macOS draws a grey band in a title bar that is only transparent.
+        .background(
+            FlatWindowChrome(titleBarColor: NSColor(activeTheme.palette.appBackground))
+        )
+        .background(SettingsOldWindowWidth())
+        .rafuTheme(activeTheme)
+        .preferredColorScheme(preferredColorScheme)
+        .onChange(of: paneRouter.request, initial: true) { showRequestedPane() }
     }
 
     private func showRequestedPane() {

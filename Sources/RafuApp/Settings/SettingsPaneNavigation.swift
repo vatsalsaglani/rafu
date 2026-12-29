@@ -107,6 +107,8 @@ nonisolated enum SettingsPresentationLayout {
     /// With options on the Appearance page, its left column needs more height.
     static let idealPaneHeight: CGFloat = AppearanceBuiltOptions.list.isEmpty ? 560 : 678
     static let maximumPaneHeight: CGFloat = 760
+    /// The title row, which the page draws in the zone of the traffic lights.
+    static let titleRowHeight: CGFloat = 32
     /// Popup buttons size to their content but never narrower than this.
     static let minimumPopupWidth: CGFloat = 140
 

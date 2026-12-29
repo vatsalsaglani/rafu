@@ -91,6 +91,7 @@ struct RafuApplication: App {
         .defaultSize(
             width: SettingsPresentationLayout.windowWidth,
             height: SettingsPresentationLayout.idealPaneHeight
+                + SettingsPresentationLayout.titleRowHeight
         )
     }
 }

@@ -137,7 +137,7 @@ struct SettingsWindowTests {
     func oldWidth() {
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 900)
         func widened(_ x: CGFloat, _ width: CGFloat) -> CGRect? {
-            SettingsWindowChrome.widenedFrame(
+            SettingsOldWindowWidth.widenedFrame(
                 CGRect(x: x, y: 200, width: width, height: 678), screen: screen)
         }
         #expect(widened(100, 780) == CGRect(x: 100, y: 200, width: 900, height: 678))
