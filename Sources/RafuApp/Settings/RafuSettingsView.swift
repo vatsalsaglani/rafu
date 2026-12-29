@@ -33,7 +33,11 @@ struct RafuSettingsView: View {
         .background(activeTheme.palette.appBackground)
         // macOS draws a grey band in a title bar that is only transparent.
         .background(
-            FlatWindowChrome(titleBarColor: NSColor(activeTheme.palette.appBackground))
+            FlatWindowChrome(
+                titleBarColor: NSColor(activeTheme.palette.appBackground),
+                topologyToken: FlatWindowChrome.TopologyToken(
+                    editorNodes: [], focusedGroupID: nil, canvasIdentity: "settings",
+                    windowTitleIdentity: window.title))
         )
         .background(SettingsOldWindowWidth())
         .rafuTheme(activeTheme)

@@ -32,7 +32,8 @@ struct WindowChromeTopologyLifecycleTests {
 
         #expect(window.contentView === replacementContentView)
         #expect(currentFrameView === originalFrameView)
-        #expect(window.titleVisibility == .visible)
+        // The title alone is repaired at once; the rest waits for the pass.
+        #expect(window.titleVisibility == .hidden)
         #expect(!window.titlebarAppearsTransparent)
         #expect(!window.styleMask.contains(.fullSizeContentView))
         #expect(window.titlebarSeparatorStyle != .none)

@@ -31,6 +31,10 @@
   permission uses `.onSettingsPageActive`, which also reads again when Rafu becomes active, because the user comes
   back from System Settings with a new state.
 - **The grey title band** goes away only with `FlatWindowChrome` and an own title row (`SettingsTitleRow`).
+  Each change of `navigationTitle` makes SwiftUI set `titleVisibility` to visible again, after `updateNSView` ran.
+  This brought the macOS title and the band back when the user opened another page (found 2026-12-29).
+  `FlatWindowChrome` observes `titleVisibility` and hides the title and the band in the same run-loop turn, and
+  Settings gives its title in the topology token, so that the timed passes run too. Test: `SettingsTitleBarTests`.
   `titlebarAppearsTransparent` alone leaves the band. `FlatWindowChrome` sets `isMovable` to false, so the title
   row has a `WindowDragHandle`; without it the user cannot move the window.
 - **Old window width.** macOS keeps the window frame. `SettingsOldWindowWidth` widens a window that has exactly the

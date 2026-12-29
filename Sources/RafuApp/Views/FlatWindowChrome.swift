@@ -138,6 +138,7 @@ struct FlatWindowChrome: NSViewRepresentable {
         var onFullScreenChange: ((Bool) -> Void)?
 
         private weak var window: NSWindow?
+        private var titleVisibilityObservation: NSKeyValueObservation?
         private var topologyToken: TopologyToken?
         private var appliedTitleBarColor: NSColor?
         private var appliedHidesTrafficLights: Bool?
@@ -197,6 +198,7 @@ struct FlatWindowChrome: NSViewRepresentable {
 
         func detach() {
             NotificationCenter.default.removeObserver(self)
+            titleVisibilityObservation = nil
             cancelDeferredPasses()
             window = nil
             topologyToken = nil
@@ -221,6 +223,18 @@ struct FlatWindowChrome: NSViewRepresentable {
                     object: window
                 )
             }
+            // SwiftUI shows the stock title again each time that
+            // `navigationTitle` changes, after `updateNSView` ran. Undo it in
+            // the same run-loop turn, so that no frame shows the grey bar.
+            titleVisibilityObservation = window.observe(\.titleVisibility) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.titleVisibilityChanged() }
+            }
+        }
+
+        private func titleVisibilityChanged() {
+            guard let window, window.titleVisibility != .hidden else { return }
+            window.titleVisibility = .hidden
+            scrubTitlebarBackdrop(of: window)
         }
 
         /// AppKit rebuilds the window's frame view across a full-screen
