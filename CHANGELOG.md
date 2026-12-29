@@ -16,6 +16,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Fixed
 
+- Ensemble Chat shows the subagents of Codex also when Codex 0.180.0 records them in its second form: with their name, their task, their steps and their result.
 - In Ensemble Chat, the button that puts a message back in the message field now also removes that message from the conversation.
 
 ## [0.1.40-beta] - 2026-12-29

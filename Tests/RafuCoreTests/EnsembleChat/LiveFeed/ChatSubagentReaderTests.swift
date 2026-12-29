@@ -405,6 +405,118 @@ struct CodexSubagentTests {
         }
     }
 
+    // MARK: The second form
+
+    private func threadStart(
+        _ id: String, thread: String?, nickname: String = "Kepler", at second: Int = 0
+    ) -> [String: Any] {
+        line(
+            "event_msg",
+            [
+                "type": "item_completed",
+                "item": [
+                    "type": "CollabAgentToolCall", "id": id, "tool": "spawn_agent",
+                    "status": thread == nil ? "failed" : "completed", "sender_thread_id": "P",
+                    "receiver_thread_ids": thread.map { [$0] } ?? [],
+                    "receiver_agents": thread.map {
+                        [["thread_id": $0, "agent_nickname": nickname]]
+                    } ?? [],
+                    "prompt": "Read the notes.\nThen write a list.", "model": "gpt-a",
+                    "reasoning_effort": "low",
+                    "agents_states": thread.map { [$0: "pending_init"] } ?? [:],
+                ] as [String: Any],
+            ], at: second)
+    }
+
+    private func threadEnd(_ thread: String, _ status: [String: Any], at second: Int = 0)
+        throws -> [String: Any]
+    {
+        let body = String(
+            decoding: try json(["agent_path": thread, "status": status]), as: UTF8.self)
+        return line(
+            "response_item",
+            [
+                "type": "message", "role": "user",
+                "content": [
+                    [
+                        "type": "input_text",
+                        "text": "<subagent_notification>\n\(body)\n</subagent_notification>",
+                    ]
+                ],
+            ], at: second)
+    }
+
+    @Test("The second form: the start, a refused start, and the end with its result")
+    func secondForm() throws {
+        let read = try Read(
+            CodexChatReader(),
+            [
+                threadStart("i1", thread: "T1", at: 1),
+                threadStart("i2", thread: "T2", nickname: "Hopper", at: 2),
+                threadStart("i3", thread: nil, at: 3),
+                try threadEnd("T1", ["completed": "It is 10:00."], at: 21),
+                // No other status was seen, so it says nothing.
+                try threadEnd("T2", ["future": "x"], at: 22),
+                try threadEnd("T9", ["completed": "Of another agent"], at: 23),
+            ])
+        #expect(read.steps.isEmpty && read.others == 0)
+        #expect(
+            read.current == [
+                ChatSubagent(
+                    callID: "i1", agentID: "T1", name: "Read the notes. Then write a list.",
+                    type: "Kepler", model: "gpt-a", state: .done, isBackground: true,
+                    durationMs: 20_000, result: ChatStepResult(text: "It is 10:00.")),
+                ChatSubagent(
+                    callID: "i2", agentID: "T2", name: "Read the notes. Then write a list.",
+                    type: "Hopper", model: "gpt-a", state: .working, isBackground: true),
+            ])
+    }
+
+    @Test("A subagent that both forms name shows one time")
+    func bothForms() throws {
+        let first = activity("started", "c1", thread: "T1", path: "/root/first", at: 1)
+        let second = threadStart("i1", thread: "T1", at: 1)
+        for lines in [[first, second], [second, first]] {
+            let read = try Read(CodexChatReader(), lines)
+            #expect(read.reports.count == 1)
+            #expect(read.reports.first?.agentID == "T1")
+        }
+    }
+
+    @Test("The own file of a subagent of the second form says when it is done")
+    func secondFormFile() throws {
+        func file(path: Any) throws -> Read {
+            try Read(
+                CodexChatReader(isSubagent: true), session: "T1",
+                [
+                    line(
+                        "session_meta",
+                        [
+                            "id": "T1", "parent_thread_id": "P", "thread_source": "subagent",
+                            "source": ["subagent": ["thread_spawn": ["agent_path": path]]],
+                        ]),
+                    line(
+                        "event_msg",
+                        [
+                            "type": "task_started",
+                            "turn_attribution": ["parent_turn_id": "turn-1"],
+                        ]),
+                    line(
+                        "response_item",
+                        [
+                            "type": "custom_tool_call", "call_id": "s", "name": "exec",
+                            "input": "date",
+                        ]),
+                    line("event_msg", ["type": "task_complete", "last_agent_message": "Done"]),
+                ])
+        }
+        let second = try file(path: NSNull())
+        #expect(second.steps.map(\.toolName) == ["exec"])
+        #expect(second.reports == [.ownEnd()])
+        // The session of the agent tells it in the first form.
+        #expect(try file(path: "/root/first").reports.isEmpty)
+    }
+
     @Test("The copy of the parent's history in the file of a subagent is skipped")
     func childFile() throws {
         func user(_ text: String) -> [String: Any] {
