@@ -25,12 +25,28 @@ if [[ ! "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
   echo "RAFU_BUILD_NUMBER must be a whole number." >&2
   exit 2
 fi
-# Code-signing identity for the staged bundle. Default is ad-hoc ("-"), which
-# needs no certificate and is what CI uses. Set RAFU_SIGN_IDENTITY (for
-# example "Apple Development: Name (TEAMID)") to sign the widget extension
-# and the app with a real identity so the widget gallery lists the widget.
+# Code-signing identity for the staged bundle.
+#   RAFU_SIGN_IDENTITY set    use it (for example "Apple Development: Name
+#                             (TEAMID)"); "-" is ad-hoc. A failure is fatal.
+#   not set, Rafu Lightning   the one "Developer ID Application" identity of
+#                             this Mac, so macOS keeps the permissions of the
+#                             app from build to build. None, or more than one:
+#                             ad-hoc. A failure falls back to ad-hoc.
+#   not set, Rafu             ad-hoc. A release never picks an identity itself.
 # List usable identities with `security find-identity -v -p codesigning`.
 SIGN_IDENTITY="${RAFU_SIGN_IDENTITY:--}"
+SIGN_IDENTITY_DETECTED=false
+# Seconds for one codesign call with a detected identity. macOS can ask for the
+# private key, and nobody answers that in an agent shell.
+DETECTED_SIGN_SECONDS=60
+if [[ -z "${RAFU_SIGN_IDENTITY+x}" && "$APP_NAME" == "Rafu Lightning" ]]; then
+  detected_identities="$(security find-identity -v -p codesigning 2>/dev/null |
+    awk -F'"' '/"Developer ID Application: .* \([A-Z0-9]+\)"/ { print $2 }' || true)"
+  if [[ -n "$detected_identities" && "$detected_identities" != *$'\n'* ]]; then
+    SIGN_IDENTITY="$detected_identities"
+    SIGN_IDENTITY_DETECTED=true
+  fi
+fi
 # Optional: search only this keychain for the identity (a private keychain).
 CODESIGN_KEYCHAIN_ARGS=()
 if [[ -n "${RAFU_SIGN_KEYCHAIN:-}" ]]; then
@@ -41,14 +57,21 @@ fi
 # identity only: an ad-hoc or Apple Development build keeps today's flags.
 # RAFU_HARDENED_RUNTIME=1 forces them on (to test the signing order with an
 # ad-hoc identity); RAFU_HARDENED_RUNTIME=0 forces them off.
-HARDENED_RUNTIME=false
-case "$SIGN_IDENTITY" in
-  "Developer ID Application"*) HARDENED_RUNTIME=true ;;
-esac
-case "${RAFU_HARDENED_RUNTIME:-}" in
-  1) HARDENED_RUNTIME=true ;;
-  0) HARDENED_RUNTIME=false ;;
-esac
+set_hardened_runtime() {
+  HARDENED_RUNTIME=false
+  case "$SIGN_IDENTITY" in
+    "Developer ID Application"*) HARDENED_RUNTIME=true ;;
+  esac
+  # lldb cannot start an app with the Hardened Runtime and no get-task-allow.
+  if [[ "$SIGN_IDENTITY_DETECTED" == true && ("$MODE" == --debug || "$MODE" == debug) ]]; then
+    HARDENED_RUNTIME=false
+  fi
+  case "${RAFU_HARDENED_RUNTIME:-}" in
+    1) HARDENED_RUNTIME=true ;;
+    0) HARDENED_RUNTIME=false ;;
+  esac
+}
+set_hardened_runtime
 # Sparkle update feed (release variant only). The public EdDSA key is public:
 # CI passes it from a repository variable, never from a secret.
 SPARKLE_FEED_URL="https://github.com/vatsalsaglani/rafu/releases/download/updates/appcast.xml"
@@ -767,7 +790,7 @@ $UPDATE_PLIST_KEYS
 </plist>
 PLIST
 
-# Sign the staged bundle (ad-hoc unless RAFU_SIGN_IDENTITY is set). Without a bundle identity,
+# Sign the staged bundle with SIGN_IDENTITY (chosen at the top of this file). Without a bundle identity,
 # macOS's `UNUserNotificationCenter.current()` (terminal-manager.md T-E's
 # attention notifications) is known to fail or trap
 # ("bundleProxyForCurrentProcess is nil") against an unsigned app. `--sign -`
@@ -786,59 +809,94 @@ PLIST
 # and the CLI, the widget extension (keeps its sandbox entitlements), Sparkle's
 # nested code and then the framework, MediaRemoteAdapter, and last the app with
 # the entitlements in script/Rafu.entitlements. Notarization rejects any
-# unsigned or untimestamped Mach-O, so none is skipped.
-if [[ "$HARDENED_RUNTIME" == true ]]; then
-  SIGN_FLAGS=(--options runtime)
-  if [[ "$SIGN_IDENTITY" == "-" ]]; then
-    SIGN_FLAGS+=(--timestamp=none)
-  else
-    SIGN_FLAGS+=(--timestamp)
+# unsigned or untimestamped Mach-O, so none is skipped. A detected identity
+# uses no secure timestamp: that needs Apple's server, and Rafu Lightning is
+# never notarized.
+set_sign_flags() {
+  SIGN_FLAGS=()
+  if [[ "$HARDENED_RUNTIME" == true ]]; then
+    SIGN_FLAGS+=(--options runtime)
   fi
-else
-  SIGN_FLAGS=(--timestamp=none)
-fi
+  if [[ "$HARDENED_RUNTIME" == true && "$SIGN_IDENTITY" != "-" && "$SIGN_IDENTITY_DETECTED" == false ]]; then
+    SIGN_FLAGS+=(--timestamp)
+  else
+    SIGN_FLAGS+=(--timestamp=none)
+  fi
+}
 sign_item() {
+  # With a detected identity, `alarm` stays set across `exec` and ends a
+  # codesign that waits for an answer (macOS has no `timeout` command).
+  local limit=()
+  if [[ "$SIGN_IDENTITY_DETECTED" == true ]]; then
+    limit=(/usr/bin/perl -e 'alarm shift; exec { $ARGV[0] } @ARGV' "$DETECTED_SIGN_SECONDS")
+  fi
   # `${arr[@]+...}` keeps an empty array safe under `set -u` on bash 3.2.
-  codesign --force --sign "$SIGN_IDENTITY" \
+  ${limit[@]+"${limit[@]}"} codesign --force --sign "$SIGN_IDENTITY" \
     ${CODESIGN_KEYCHAIN_ARGS[@]+"${CODESIGN_KEYCHAIN_ARGS[@]}"} "${SIGN_FLAGS[@]}" "$@"
 }
 # Sparkle's documented order for a non-sandboxed app: the XPC services, the
 # Autoupdate tool, Updater.app, then the framework. Each version folder is
 # handled (the `Current` link is skipped). `--preserve-metadata=entitlements`
 # keeps the sandbox entitlements Sparkle ships on its Downloader service.
+#
+# `sign_sparkle` and `sign_bundle` run as a condition, where `set -e` is off, so
+# each call that can fail returns by itself.
 sign_sparkle() {
   local version_dir item
-  shopt -s nullglob
   for version_dir in "$SPARKLE_FRAMEWORK"/Versions/*; do
-    [[ -L "$version_dir" ]] && continue
+    [[ -d "$version_dir" && ! -L "$version_dir" ]] || continue
     for item in "$version_dir"/XPCServices/*.xpc; do
-      sign_item --preserve-metadata=entitlements "$item"
+      [[ -e "$item" ]] || continue
+      sign_item --preserve-metadata=entitlements "$item" || return 1
     done
     for item in "$version_dir/Autoupdate" "$version_dir/Updater.app"; do
-      if [[ -e "$item" ]]; then
-        sign_item "$item"
-      fi
+      [[ -e "$item" ]] || continue
+      sign_item "$item" || return 1
     done
   done
-  shopt -u nullglob
-  sign_item "$SPARKLE_FRAMEWORK"
+  sign_item "$SPARKLE_FRAMEWORK" || return 1
 }
-sign_item "$HOOK_HELPER_BINARY"
-sign_item "$MEETINGS_WORKER_BINARY"
-if [[ "$HARDENED_RUNTIME" == true ]]; then
-  sign_item "$CLI_BINARY"
-fi
-sign_item --entitlements "$WIDGET_ENTITLEMENTS" "$WIDGET_APPEX"
-if [[ -n "$SPARKLE_FRAMEWORK" ]]; then
-  sign_sparkle
-fi
-if [[ -d "$APP_HELPERS/MediaRemoteAdapter.framework" ]]; then
-  sign_item "$APP_HELPERS/MediaRemoteAdapter.framework"
-fi
-if [[ "$HARDENED_RUNTIME" == true ]]; then
-  sign_item --entitlements "$APP_ENTITLEMENTS" "$APP_BUNDLE"
+sign_bundle() {
+  set_hardened_runtime
+  set_sign_flags
+  sign_item "$HOOK_HELPER_BINARY" || return 1
+  sign_item "$MEETINGS_WORKER_BINARY" || return 1
+  # "all" also replaces a signature that a failed first try left on the CLI.
+  if [[ "$HARDENED_RUNTIME" == true || "${1:-}" == all ]]; then
+    sign_item "$CLI_BINARY" || return 1
+  fi
+  sign_item --entitlements "$WIDGET_ENTITLEMENTS" "$WIDGET_APPEX" || return 1
+  if [[ -n "$SPARKLE_FRAMEWORK" ]]; then
+    sign_sparkle || return 1
+  fi
+  if [[ -d "$APP_HELPERS/MediaRemoteAdapter.framework" ]]; then
+    sign_item "$APP_HELPERS/MediaRemoteAdapter.framework" || return 1
+  fi
+  if [[ "$HARDENED_RUNTIME" == true ]]; then
+    sign_item --entitlements "$APP_ENTITLEMENTS" "$APP_BUNDLE" || return 1
+  else
+    sign_item "$APP_BUNDLE" || return 1
+  fi
+}
+if [[ "$SIGN_IDENTITY_DETECTED" == true ]]; then
+  echo "Signing with the detected identity: $SIGN_IDENTITY (RAFU_SIGN_IDENTITY=- signs ad-hoc). If macOS asks for the key, choose Always Allow." >&2
+elif [[ "$SIGN_IDENTITY" == "-" ]]; then
+  echo "Signing ad-hoc." >&2
 else
-  sign_item "$APP_BUNDLE"
+  echo "Signing with: $SIGN_IDENTITY" >&2
+fi
+if ! sign_bundle; then
+  if [[ "$SIGN_IDENTITY_DETECTED" != true ]]; then
+    echo "error: signing failed with: $SIGN_IDENTITY" >&2
+    exit 1
+  fi
+  echo "warning: signing failed with $SIGN_IDENTITY; all items get an ad-hoc signature, so macOS can ask for the permissions of this build again." >&2
+  SIGN_IDENTITY="-"
+  SIGN_IDENTITY_DETECTED=false
+  if ! sign_bundle all; then
+    echo "error: ad-hoc signing failed." >&2
+    exit 1
+  fi
 fi
 if ! codesign --verify --deep --strict "$APP_BUNDLE"; then
   echo "error: $APP_BUNDLE does not pass 'codesign --verify --deep --strict'." >&2

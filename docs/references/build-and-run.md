@@ -457,7 +457,8 @@ effects: [`sdk-build-version-stamp.md`](sdk-build-version-stamp.md).
 
 **Signing identity.**
 
-- `RAFU_SIGN_IDENTITY` (default ad-hoc). The script signs the hook helper, then
+- `RAFU_SIGN_IDENTITY`; when it is not set, see "Which identity signs" below.
+  The script signs the hook helper, then
   the appex with its unchanged entitlements, then the MediaRemote framework, then
   the app.
 - With a real identity, `codesign --verify --strict` on the appex and
@@ -466,6 +467,40 @@ effects: [`sdk-build-version-stamp.md`](sdk-build-version-stamp.md).
 - CI needs neither variable.
 - A real Apple Development identity was **not** tested: none on the machine. A
   throwaway self-signed identity in a private keychain was tested and deleted.
+
+**Which identity signs (2026-12-29).** Last verified: macOS 27.3 (Darwin 27.3.0),
+one Developer ID identity on the Mac.
+
+| `RAFU_SIGN_IDENTITY` | Variant | Identity | If signing fails |
+|---|---|---|---|
+| not set | Rafu Lightning | the one `Developer ID Application` identity of the Mac; ad-hoc when there is none or more than one | one warning, then all items ad-hoc |
+| not set | Rafu | ad-hoc; the release never picks an identity by itself | the script stops |
+| `-` or empty | both | ad-hoc (the opt-out) | the script stops |
+| a name | both | that name | the script stops |
+
+- Reason: an ad-hoc build is a new application to macOS each time, so macOS asks
+  again for the microphone, screen recording and automation permissions and for
+  Rafu's own Keychain items. A Developer ID gives the same requirement at each
+  build (CHECKED: two different binaries signed with one identifier have the same
+  `codesign -d -r-` text, with the team and no `cdhash`). That the permissions then stay is INFERRED; the hand check is owed.
+  Expect one new question for each permission after the change. If an old record
+  blocks one, use `tccutil reset <service> dev.vatsalsaglani.rafu.lightning`.
+- This does not change the question for Claude Code's sign-in item; that has
+  another cause and fix, see
+  [`claude-keychain-usage-credential.md`](claude-keychain-usage-credential.md).
+- The script prints which identity signs. macOS can ask for the private key the
+  first time ("codesign wants to sign using key"): choose Always Allow. Each
+  `codesign` call with a detected identity has a limit of 60 s (`alarm` of
+  `/usr/bin/perl`, because macOS has no `timeout`), so a question that nobody
+  answers in an agent shell ends in the ad-hoc fallback and not in a hang.
+- A detected identity uses `--timestamp=none`: a secure timestamp needs Apple's
+  server, and Rafu Lightning is never notarized.
+- The Hardened Runtime is on, as in the release, so a debugger or Instruments
+  cannot attach. The `--debug` mode turns it off for a detected identity. For
+  another mode use `RAFU_HARDENED_RUNTIME=0`. `get-task-allow` is not used.
+- A function that runs as an `if` condition has no `set -e` in it. So each
+  signing call in `sign_bundle` and `sign_sparkle` has its own `|| return 1`;
+  without it a failed nested signature would pass silently.
 
 **Widget gallery check** (ADR 0039; gallery visibility with ad-hoc signing is
 unconfirmed):
