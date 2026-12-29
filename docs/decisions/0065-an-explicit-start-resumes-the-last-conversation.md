@@ -31,7 +31,8 @@ file knows only which program a node was added for. The user wants the last conv
    If one fact does not agree, nothing starts and the notice says which one. With no pointer, Rafu looks one time at
    the newest session of the node in the chat index (`chat_session`). It continues that one with the same checks, but
    only from recorded data: the folder that the program wrote, and the agent profile whose folder has the file. Claude
-   Code and Codex record the folder. Antigravity counts only with one workspace folder. Grok Build does not count yet.
+   Code and Codex record the folder. Antigravity counts only with one workspace folder. Grok Build counts since
+   2026-12-28: its folder comes from the `meta.json` of the session, and an empty session does not count.
    Else Start is a new conversation. Rafu does not save this pointer; the recorder does when the program runs.
 4. **One line for each Start**: `claude --resume <id>`, `codex resume <id>`, `agy --conversation=<id>` or
    `grok --resume <id>`, with no model, effort, mode or access option. One exception: a model or an

@@ -218,7 +218,29 @@ this Mac. The interface and the lease files are private to `grok` and have no co
     compare the two files. Until then the Model menu in Chat stays off for a stopped Grok Build agent too.
     **Parked:** after Rafu starts again, a stopped Grok Build agent with a row in the chat index and no resume pointer
     shows its last conversation, but Start is a new one. The transcript does not have the folder. Grok's own index has
-    it (`projectPath`), and this needs a lookup by session id.
+    it (`projectPath`), and this needs a lookup by session id. **Closed 2026-12-28:** see item 33.
+
+**Version 2.0.25 (captures at 78 columns, 2026-12-28)**
+
+31. **The empty input row and the idle hint row also show while `grok` loads a session.** Only the rows above the
+    input frame tell the difference: `Resuming session…` behind a spinner, or `▾ Queued 1` with `#1 <text>` for a
+    prompt that waits for the session. `GrokPromptScreen` reads these rows as "not idle". The hint row under
+    `Queued` differs at 78 columns; a narrow screen of it was not captured.
+32. **`grok` writes an empty session file at each start.** So a file alone is no proof of a conversation: Rafu does
+    not save a session with a 0-byte file as the resume pointer.
+33. **The folder of a session is in `~/.grok/agent-host/sessions/<id>/meta.json`** (`workspacePaths`).
+34. **`grok --resume <id>` with 2.0.25 opens a chat that 2.0.21 made, with its history.** It shows the welcome screen
+    first, then `Resuming session…`, then the chat.
+35. **Direct delivery through the daemon is verified only for 2.0.21** and stays off for each other version
+    (`GrokDaemonSchema.verifiedVersions`). Another version gets the typed line, with the screen rule.
+
+**How to check a new version**
+
+1. Capture the screens in a pty at 78 columns: the welcome screen, a resume, a busy turn and its end.
+2. Add them as fixtures in `Tests/RafuCoreTests/Fixtures/Grok/`. Replace the folder, the branch and the session id.
+3. Run the tests. The busy and resume screens must read "not idle", and the old fixtures must not change.
+4. Only then record the version. Add it to `verifiedVersions` only after a live check of the daemon protocol; a
+   screen capture does not prove that protocol.
 
 ## Why it matters
 

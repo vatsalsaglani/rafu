@@ -58,6 +58,14 @@ was active. The focus test passed alone. With window animation disabled and
 the hidden window retained, the hosted focus lifecycle stayed deterministic
 without sleeps or polling.
 
+## Black notch card and task-local values (2026-12-28)
+
+- **A view on the black notch card needs the dark colour scheme.** Set `.environment(\.colorScheme, .dark)` on it.
+  The card is black in each theme, and with a light look the standard buttons are black too, so nobody sees them
+  (`Sources/RafuApp/Notch/ApprovalPeekView.swift`, `CompanionMenuPanel.swift`).
+- **A task-local value reaches only the call tree that sets it.** A SwiftUI view reads it only when it draws inside
+  that task. A test that renders a view with a replaced store or seam must draw inside the `withValue` call.
+
 ## Verification
 
 ```bash

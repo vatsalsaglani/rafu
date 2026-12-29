@@ -248,6 +248,18 @@ full frame checks. A reconnect to another thread never resumes the link.
   `threadId` (for example `turn/start`); until then the link stays suspended.
 - The real reconnect has not been run in Rafu Lightning after the fix.
 
+## Links, instructions and launch lines (2026-12-28)
+
+- **A Live link keeps its permission while its agent is stopped.** The permission is in memory only, so after Rafu
+  quits each link is Paused.
+- **The server instructions must be under 4,000 bytes.** `Tests/RafuCoreTests/CanvasBridgeTests.swift` asserts this
+  limit. A new sentence there needs room.
+- **A launch line is not typed before the terminal printed something** (`CanvasTerminalStarter`). The log category
+  `EnsembleDelivery` says when the line was typed (steps, quiet or forced) and then whether output followed. It never
+  logs the text of the line.
+- A second Claude Code session in one terminal gets a question to the user
+  ([ADR 0074](../decisions/0074-the-user-decides-which-claude-code-session-has-the-ensemble-link.md)).
+
 ## Related
 
 - Code: `RafuCore/CanvasBridge/CanvasBridgeMCPServer.swift`,

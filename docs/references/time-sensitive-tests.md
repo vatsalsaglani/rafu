@@ -107,6 +107,15 @@ Mac17,13): 3 parallel runs with 30 `yes` processes plus ambient load of about 70
 
 - **"After-Stop jobs run one at a time" (`Tests/RafuAppTests/Meetings/Speech/Worker/MeetingWorkerClientTests.swift`): a possibly time-sensitive test to watch, not a bug.** It failed once in a parallel run (`launcher.maximumRunning == 1` did not hold). It passed alone and in the next parallel run. No code changed there between those runs. By the triage table in `AGENTS.md` this is scheduler starvation until it recurs. It is not recorded as a failing run or as a passing run. If it fails again across rounds with no code change, treat it as a time-sensitive test and do not grind on it as a product bug. The handoff did not give the test counts of that parallel run or the machine load. Last verified: Swift 6.4.2, macOS 27.2.1, 2026-12-13.
 
+## Later cases (2026-12-28)
+
+Each of these failed one time in a full run while other work used the Mac, and passed alone and in a later full run. The likely cause is load; it is not proven. No test was changed.
+
+- The redirect tests of `RemoteImageLoaderTests` (`Tests/RafuAppTests/RemoteImages/RemoteImageLoaderTests.swift`).
+- "A stopped listener ends its accept thread and the same server listens again" (`Tests/RafuAppTests/LauncherRequestRouterTests.swift`): the read gave `EAGAIN`.
+- Tests of the note menu, the note caret and clicks on cards (their exact names were not kept).
+- "After a pan a card shows a new title, colour, content, size, selection and focus" (`CanvasViewportStepTests`): the rename field was not drawn yet.
+
 ## Why it matters
 
 CI runs serial, but a parallel run under load is the only mode that exposes a
