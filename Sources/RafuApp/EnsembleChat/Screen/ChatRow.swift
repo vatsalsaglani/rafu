@@ -323,7 +323,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
             capabilities?.taskList == .yes && !tasks.isEmpty && event.id == lastTaskList
         case .compaction: capabilities?.compactionRecord == .yes
         // The header shows them.
-        case .usage, .settings: false
+        case .usage, .settings, .title: false
         }
     }
 
@@ -434,7 +434,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         case .sessionBoundary(let change): .separator(title: Self.title(of: change), detail: nil)
         case .notice(let text): .notice(text)
         // `isShown` removes it.
-        case .usage, .settings: .notice("")
+        case .usage, .settings, .title: .notice("")
         }
     }
 

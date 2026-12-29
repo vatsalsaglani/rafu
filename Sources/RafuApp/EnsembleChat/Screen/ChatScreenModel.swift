@@ -119,6 +119,15 @@ final class ChatScreenModel {
         conversations = updated
     }
 
+    /// `agents` with the titles of their conversations.
+    func titled(_ agents: [ChatAgentEntry]) -> [ChatAgentEntry] {
+        agents.map { agent in
+            var agent = agent
+            agent.conversationTitle = conversations[agent.id]?.title
+            return agent
+        }
+    }
+
     // MARK: Rows
 
     func toggleRow(_ id: ChatRow.ID) {

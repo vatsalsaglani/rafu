@@ -35,9 +35,9 @@ struct CanvasMessageField: View {
 
     var body: some View {
         let model = keptModel ?? EnsembleChatViewStates.shared.state(for: board).screen
-        let onBoard =
+        let onBoard = model.titled(
             standIns.map { CanvasMessageFieldAgents.samples(on: board, $0) }
-            ?? services.directory?.agents(on: board, session: session) ?? []
+                ?? services.directory?.agents(on: board, session: session) ?? [])
         let agents = CanvasMessageFieldAgents(
             onBoard: onBoard, state: state, model: model,
             standardProgram: standIns == nil
@@ -59,7 +59,9 @@ struct CanvasMessageField: View {
                 // The composer asks which agent the name means.
             } else {
                 CanvasMessageFieldTarget(
-                    agent: target, isDirect: target?.id != agents.open?.id,
+                    agent: target,
+                    name: target.flatMap { ChatAgentText.shortNames(agents.all)[$0.id] } ?? "",
+                    isDirect: target?.id != agents.open?.id,
                     isMenuOpen: state.isMenuOpen,
                     openMenu: { isFromKeys in
                         menuIsFromKeys = isFromKeys
@@ -245,6 +247,7 @@ struct CanvasMessageFieldButton: View {
 private struct CanvasMessageFieldTarget: View {
     @Environment(\.rafuTheme) private var theme
     let agent: ChatAgentEntry?
+    let name: String
     /// The text names this agent; the choice stays.
     let isDirect: Bool
     let isMenuOpen: Bool
@@ -264,7 +267,7 @@ private struct CanvasMessageFieldTarget: View {
                     } else {
                         Image(systemName: "sparkle").font(.rafu(12)).foregroundStyle(tint)
                     }
-                    Text(agent?.name ?? "Choose an agent")
+                    Text(agent == nil ? "Choose an agent" : name)
                         .font(.rafu(12, weight: .semibold))
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(1)
@@ -296,8 +299,8 @@ private struct CanvasMessageFieldTarget: View {
             .accessibilityLabel("Agent for this message")
             .accessibilityValue(value)
             .accessibilityAddTraits(isMenuOpen ? .isSelected : [])
-            if isDirect, let agent {
-                Text("Only \(agent.name) gets this message.")
+            if isDirect, agent != nil {
+                Text("Only \(name) gets this message.")
                     .font(.rafu(12))
                     .foregroundStyle(theme.palette.textMuted)
                     .lineLimit(1)
@@ -314,7 +317,7 @@ private struct CanvasMessageFieldTarget: View {
 
     private var value: String {
         guard let agent else { return "None" }
-        return [agent.name, ChatAgentText.state(agent)].compactMap(\.self)
+        return [ChatAgentText.spokenName(agent), ChatAgentText.state(agent)].compactMap(\.self)
             .joined(separator: ", ")
     }
 }

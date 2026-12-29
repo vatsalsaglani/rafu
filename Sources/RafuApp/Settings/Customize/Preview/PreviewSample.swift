@@ -347,6 +347,7 @@ private final class PreviewConversation: ChatConversationViewing {
     var problem: ChatSourceProblem? { nil }
     var droppedCount: Int { 0 }
     var capabilities: ChatCapabilities? { nil }
+    var title: String? { nil }
     var sessionUsage: ChatUsage? { nil }
     var runningWork: AgentBackgroundWork { AgentBackgroundWork() }
     func subagentActivity(_ key: ChatSubagentKey) -> ChatSubagentActivity? { nil }

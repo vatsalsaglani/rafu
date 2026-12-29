@@ -20,9 +20,11 @@ enum ChatLiveFeedInstall {
                 lastGrokFacts: {
                     await GrokSessionFacts.current(sessionID: $0, locations: locations)
                 },
+                title: { await ChatSessionTitle.current(of: $0, locations: locations) },
                 reportWork: {
                     AgentActivityStore.shared.setChatWork($0, controllerID: $1)
-                }))
+                },
+                reportTitle: { ChatConversationTitles.shared.set($0, card: $1) }))
 
         // Without this read the hooks of Claude Code stay "not checked", and the
         // chat cannot tell the user that they are not connected.

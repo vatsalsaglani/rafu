@@ -81,8 +81,9 @@ private struct ChatAgentTopButton: View {
         let unreadCount = isOpen ? 0 : conversation?.unreadCount ?? 0
         let summary = ChatAgentText.summary(
             agent, unreadCount: unreadCount,
-            work: conversation?.runningWork ?? AgentBackgroundWork())
-        Button(agent.name) { model.open(agent.id) }
+            work: conversation?.runningWork ?? AgentBackgroundWork(), namesProgram: false)
+        let name = ChatAgentText.spokenName(agent)
+        Button(name) { model.open(agent.id) }
             .buttonStyle(
                 ChatAgentTopButtonStyle(
                     cli: agent.cli, isOpen: isOpen, status: agent.status,
@@ -92,7 +93,7 @@ private struct ChatAgentTopButton: View {
                 ChatAgentRailMenu(
                     agent: agent, model: model, panel: panel, board: board, session: session)
             }
-            .help("\(agent.name): \(summary)")
+            .help(summary.isEmpty ? name : "\(name): \(summary)")
             .accessibilityValue(summary)
             .accessibilityAddTraits(isOpen ? .isSelected : [])
     }

@@ -159,11 +159,16 @@ nonisolated struct CanvasReplyDigest: Equatable, Sendable {
 
 /// What the stack shows of an agent, next to its replies.
 nonisolated struct CanvasReplyAgent: Equatable, Sendable {
+    /// The name of the card, to find the agent of a message.
     let name: String
     let cli: ConductorCLIID
     /// Nil when the card has no terminal now.
     let controllerID: UUID?
     let isWorking: Bool
+    /// The short name in place of `name`, when the user sees another one.
+    var shortName: String?
+
+    var shownName: String { shortName ?? name }
 }
 
 nonisolated enum CanvasReplyMode: Hashable, Sendable {

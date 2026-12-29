@@ -46,7 +46,8 @@ private struct ChatAgentRailButton: View {
         let unreadCount = isOpen ? 0 : conversation?.unreadCount ?? 0
         let work = conversation?.runningWork ?? AgentBackgroundWork()
         let summary = ChatAgentText.summary(
-            agent, unreadCount: unreadCount, work: work)
+            agent, unreadCount: unreadCount, work: work, namesProgram: false)
+        let name = ChatAgentText.spokenName(agent)
         Button {
             model.open(agent.id)
         } label: {
@@ -61,8 +62,8 @@ private struct ChatAgentRailButton: View {
             ChatAgentRailMenu(
                 agent: agent, model: model, panel: panel, board: board, session: session)
         }
-        .help("\(agent.name): \(summary)")
-        .accessibilityLabel(agent.name)
+        .help(summary.isEmpty ? name : "\(name): \(summary)")
+        .accessibilityLabel(name)
         .accessibilityValue(summary)
         .accessibilityAddTraits(isOpen ? .isSelected : [])
     }

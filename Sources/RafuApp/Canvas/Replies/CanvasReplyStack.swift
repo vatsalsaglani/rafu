@@ -304,7 +304,7 @@ private struct CanvasReplyRows: View {
             VStack(spacing: 0) {
                 ForEach(rows) { row in
                     let agent = agents[row.ends?.from ?? row.id.card]
-                    let name = row.ends?.title(agents) ?? agent?.name ?? "Agent"
+                    let name = row.ends?.title(agents) ?? agent?.shownName ?? "Agent"
                     let noun = row.ends == nil ? "replies" : "messages"
                     let tint = CanvasReplyTint.of(theme, agent: agent?.cli, mode: mode)
                     Button {

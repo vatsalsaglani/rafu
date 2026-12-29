@@ -23,7 +23,7 @@ struct EnsembleChatScreen: View {
 
     var body: some View {
         let model = keptModel ?? ownModel
-        let agents = services.directory?.agents(on: board, session: session) ?? []
+        let agents = model.titled(services.directory?.agents(on: board, session: session) ?? [])
         let isTopRow = sidebar.chatAgents == .topRow
         // One layout, so that a change of the option keeps the conversation.
         let layout =

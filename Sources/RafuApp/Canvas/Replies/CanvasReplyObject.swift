@@ -56,7 +56,7 @@ struct CanvasReplyObject: View {
 
     var body: some View {
         let tint = CanvasReplyTint.of(theme, agent: agent?.cli, mode: mode)
-        let name = agent?.name ?? "Agent"
+        let name = agent?.shownName ?? "Agent"
         let radius = CanvasReplyLayout.radius(mode, isOpen: isOpen)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         VStack(spacing: 0) {

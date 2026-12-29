@@ -78,6 +78,7 @@ nonisolated enum ChatRouting {
         }
         return agents.filter {
             key($0.mention).hasPrefix(partialName) || key($0.name).hasPrefix(partialName)
+                || key(ChatAgentText.shownName($0)).hasPrefix(partialName)
         }
     }
 

@@ -32,7 +32,7 @@ nonisolated struct CanvasReplyEnds: Equatable, Sendable {
 
     /// "Codex to Claude Code".
     func title(_ agents: [CanvasCardID: CanvasReplyAgent]) -> String {
-        "\(agents[from]?.name ?? "An agent") to \(agents[to]?.name ?? "an agent")"
+        "\(agents[from]?.shownName ?? "An agent") to \(agents[to]?.shownName ?? "an agent")"
     }
 }
 

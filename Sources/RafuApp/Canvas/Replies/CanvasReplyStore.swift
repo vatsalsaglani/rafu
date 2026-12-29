@@ -216,7 +216,7 @@ final class CanvasReplyStore {
             reading.agents.map { ($0.card, $0.shown) }, uniquingKeysWith: { first, _ in first })
         if agents != shown { agents = shown }
         context.workingCards = Set(shown.filter(\.value.isWorking).keys)
-        context.names = shown.mapValues(\.name)
+        context.names = shown.mapValues(\.shownName)
         if let board, let last = context.keyboardCard, last != reading.keyboardCard {
             context.cardLeftBehind = Self.isReadable(last, on: board) ? nil : last
         }

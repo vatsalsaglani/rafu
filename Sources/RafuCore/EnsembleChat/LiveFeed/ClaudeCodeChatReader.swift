@@ -82,6 +82,7 @@ struct ClaudeCodeChatReader: ChatLineReader {
     private var commands: [String: Command] = [:]
     private var lastUsage: ChatUsage?
     private var lastSettings: ChatAgentSettings?
+    private var title = ChatSessionTitle()
     /// A boundary line that waits for its summary line, so that one compaction
     /// gives one event.
     private var openBoundary: (line: UInt64, timestamp: Date?)?
@@ -98,6 +99,12 @@ struct ClaudeCodeChatReader: ChatLineReader {
         guard isSubagent || !AgentHistoryJSON.bool(entry["isSidechain"]) else { return }
         let timestamp = AgentHistoryJSON.date(entry["timestamp"])
         switch AgentHistoryJSON.string(entry["type"]) {
+        case "custom-title", "ai-title":
+            guard !isSubagent, let newer = ChatSessionTitle(claudeLine: entry) else { return }
+            let old = title
+            title.update(with: newer)
+            // The program repeats the line.
+            if title != old { events.append(.title(title), at: timestamp) }
         case "system":
             guard AgentHistoryJSON.string(entry["subtype"]) == "compact_boundary" else { return }
             closeBoundary(into: &events)

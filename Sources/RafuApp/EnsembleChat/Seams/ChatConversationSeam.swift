@@ -17,6 +17,8 @@ protocol ChatConversationViewing: AnyObject {
     var unreadCount: Int { get }
     /// The model in this session. Nil when it is not known.
     var settings: ChatAgentSettings? { get }
+    /// The title of the conversation: one clean line. Nil when it has none.
+    var title: String? { get }
     /// The tokens, for a program that does not write them in the conversation. Nil
     /// for the others: their figures are `.usage` events.
     var sessionUsage: ChatUsage? { get }

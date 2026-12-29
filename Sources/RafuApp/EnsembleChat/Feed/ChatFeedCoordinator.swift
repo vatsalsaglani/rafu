@@ -31,6 +31,10 @@ struct ChatFeedParts {
     }
     /// The same facts, one time.
     var lastGrokFacts: @Sendable (String) async -> GrokSessionFacts? = { _ in nil }
+    /// The title of a session, one time.
+    var title: @Sendable (ChatSessionRef) async -> ChatSessionTitle? = { _ in nil }
+    /// A program can write the title a moment after the end of its turn.
+    var titleDelay: Duration = .seconds(1)
     /// The file of a subagent. Nil when it is not there.
     var subagentSource: ChatSubagentSteps.Source = { await ChatSubagentFile.source(for: $0) }
     /// When a process started.
@@ -38,6 +42,9 @@ struct ChatFeedParts {
     /// Gets what still runs in a terminal, for the state of its agent. Nil when
     /// the conversation no longer reads that terminal.
     var reportWork: @MainActor (AgentChatWork?, UUID) -> Void = { _, _ in }
+    /// Gets the title of the conversation of a card, for a view that has no
+    /// conversation. Nil when there is none now.
+    var reportTitle: @MainActor (String?, CanvasCardID) -> Void = { _, _ in }
     var now: @MainActor () -> Date = { Date() }
     var retryDelay: @Sendable (Int) -> Duration = { .seconds(min(2 << min($0, 4), 30)) }
     var saveInterval: Duration = .seconds(1)
@@ -80,6 +87,7 @@ final class ChatFeedCoordinator {
 
     private var feed: Task<Void, Never>?
     private var facts: Task<Void, Never>?
+    private var titleRead: Task<Void, Never>?
     private var hasFeedEnded = false
     /// The size of the file when the feed started. Lines before it are old.
     private var oldBytes: Int64 = 0
@@ -110,6 +118,7 @@ final class ChatFeedCoordinator {
         subagents = ChatSubagentSteps(source: parts.subagentSource, retryDelay: parts.retryDelay)
         model.subagentSteps = subagents
         model.onSubagentsChange = { [weak self] in self?.updateSubagents() }
+        model.onTitleChange = { parts.reportTitle($0, card) }
         subagents.onEnd = { [weak self] in self?.model.finishSubagent($0) }
         model.onReadStateChange = { [weak self] in
             self?.hasMarkChanged = true
@@ -123,7 +132,12 @@ final class ChatFeedCoordinator {
         if let old = self.signal?.controllerID, old != signal?.controllerID {
             parts.reportWork(nil, old)
         }
+        let hasTurnEnded = self.signal.map { signal?.endsTurn(of: $0) ?? false } ?? false
         self.signal = signal
+        // The file of Claude Code has the title, so the feed gives each new one.
+        if hasTurnEnded, let session, session.program != .claudeCode {
+            readTitle(of: session, after: parts.titleDelay)
+        }
         model.setLive(signal?.shellProcessID != nil && signal?.program != nil)
         // Claude Code writes a line at once when it is idle. When it works, or
         // when no hook tells its state, the line can be in its queue.
@@ -148,6 +162,8 @@ final class ChatFeedCoordinator {
         retry?.cancel()
         feed?.cancel()
         facts?.cancel()
+        titleRead?.cancel()
+        parts.reportTitle(nil, card)
         subagents.stop()
         model.stop()
     }
@@ -269,6 +285,7 @@ final class ChatFeedCoordinator {
         agentProcessID = processID
         changedRows.insert(found.sessionID)
         startFacts(found)
+        readTitle(of: found)
         await startFeed(found)
         scheduleSave()
     }
@@ -332,6 +349,7 @@ final class ChatFeedCoordinator {
             firstSeenAt: rows[new.sessionID]?.firstSeenAt ?? time, lastSeenAt: time)
         changedRows.insert(new.sessionID)
         startFacts(new)
+        readTitle(of: new)
         await startFeed(new)
         scheduleSave()
     }
@@ -367,6 +385,19 @@ final class ChatFeedCoordinator {
                 guard !Task.isCancelled else { return }
                 self?.model.setFacts(facts)
             }
+        }
+    }
+
+    /// Reads the title off the main actor. A new call takes the place of one that
+    /// still waits.
+    private func readTitle(of session: ChatSessionRef, after delay: Duration = .zero) {
+        titleRead?.cancel()
+        titleRead = Task { [weak self, title = parts.title] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled, let found = await title(session), !Task.isCancelled,
+                let self, self.session == session
+            else { return }
+            model.setTitle(found, isNewest: session.program != .claudeCode)
         }
     }
 
@@ -430,6 +461,7 @@ final class ChatFeedCoordinator {
             // Not `scheduleSave()`: a look must not make a session the newest one.
             if let read = rows[row.sessionID], read != row { try? await parts.store?.save(read) }
         }
+        if let session { readTitle(of: session) }
         guard let session, session.program == .grokBuild else { return }
         let facts = await parts.lastGrokFacts(session.sessionID)
         guard !isStopped, !Task.isCancelled else { return }
