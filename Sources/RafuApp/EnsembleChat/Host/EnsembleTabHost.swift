@@ -55,6 +55,7 @@ private struct EnsembleChatLayout: View {
                         board: board, session: session, panel: panel, services: services,
                         keptModel: state.screen
                     )
+                    .opensChatLinks(on: board, session: session, view: .chat)
                     .frame(
                         minWidth: EnsembleChatLayoutRules.conversationMinimumWidth,
                         maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)

@@ -23,6 +23,9 @@ that sleep after some 20 minutes with no use, as in Chrome.
 2. **The user can open any `http` or `https` site.** An address without a scheme gets `https`, or `http` for this Mac.
    `http` to another host is permitted and shows the words "Not secure". Each other scheme is refused, in the bar and
    in a page.
+   A click of the user on a web link in an agent's reply counts as a typed address (amendment 2026-12-29, user
+   direction): Rafu adds an `open` card, or shows the card with that address, and loads it. The bar shows the real
+   address. Command or Shift opens the default browser. The part after `#` is not kept, as for a typed address.
 3. **Agents stay on this Mac.** `node_create` still accepts only a loopback address. The saved card has its access:
    no value means a local app, `open` means that the user typed the address. An agent sees only the scheme, host and
    port of a typed address, because a path or a query can hold a private token.

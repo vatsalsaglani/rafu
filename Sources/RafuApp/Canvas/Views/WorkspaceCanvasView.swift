@@ -625,6 +625,7 @@ struct WorkspaceCanvasView: View {
                     board: board, store: replies, mode: mode, size: size,
                     showsField: appearance.showsMessageField
                 )
+                .opensChatLinks(on: board, session: session, view: .board)
                 .canvasBodyClickExclusion("replies", in: bodyClickExclusions)
             }
             Group {

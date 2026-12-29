@@ -287,10 +287,10 @@ struct ChatReplyRow: View {
         let reading = sizes.reading.size(13, body: 13)
         Group {
             if isMarkdown, isOnBoard {
-                Markdown(text)
+                markdown
                     .rafuMarkdownStyling(baseSize: max(13 * scale, reading), hasBlockStyles: true)
             } else if isMarkdown {
-                Markdown(text).rafuMarkdownStyling(followsReadingSize: true)
+                markdown.rafuMarkdownStyling(followsReadingSize: true)
             } else {
                 let font = RafuFont.rafuReading(13, body: 13)
                 Text(text)
@@ -302,6 +302,15 @@ struct ChatReplyRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Reply of \(name)")
+    }
+
+    /// The link style is the inner one, so that the basic theme of
+    /// `rafuMarkdownStyling` does not replace it.
+    private var markdown: some View {
+        Markdown(text).markdownTextStyle(\.link) {
+            ForegroundColor(theme.palette.info)
+            UnderlineStyle(.single)
+        }
     }
 }
 

@@ -85,6 +85,40 @@ struct ChatPanelAddingTests {
         #expect(panel.isAdding && panel.item != nil)
     }
 
+    @Test("A link of a reply opens one web card, in the panel or on the board, and loads it")
+    func link() throws {
+        let url = try #require(URL(string: "http://127.0.0.1:9/voice/?a=1#top"))
+        let address = try #require(ChatLinkOpening.destination(for: url, modifiers: []))
+        #expect(address.address == "http://127.0.0.1:9/voice/?a=1")
+        fixture.session.installCanvasResources(for: board)
+        let count = board.cards.count
+        ChatLinkOpening.open(address, on: board, session: fixture.session, view: .chat)
+        let card = try #require(board.cards.last)
+        #expect(card.title == "127.0.0.1:9" && panel.item == .card(card.id))
+        let web = try #require(fixture.session.canvasResources[board.id]?.webs[card.id])
+        #expect(web.phase == .live)
+        // The same link again shows the same card.
+        panel.item = nil
+        ChatLinkOpening.open(address, on: board, session: fixture.session, view: .chat)
+        #expect(panel.item == .card(card.id) && board.cards.count == count + 1)
+        panel.item = nil
+        ChatLinkOpening.open(address, on: board, session: fixture.session, view: .board)
+        #expect(board.selection == [card.id] && panel.item == nil)
+        fixture.session.canvasResources[board.id]?.stopAll()
+    }
+
+    @Test("Command, Shift, another scheme and a password in the address go to macOS")
+    func outsideLink() throws {
+        let web = try #require(URL(string: "https://example.com/a"))
+        #expect(ChatLinkOpening.destination(for: web, modifiers: [.option]) != nil)
+        #expect(ChatLinkOpening.destination(for: web, modifiers: [.command]) == nil)
+        #expect(ChatLinkOpening.destination(for: web, modifiers: [.shift]) == nil)
+        for text in ["mailto:a@example.com", "docs/plan.md", "https://me:secret@example.com/"] {
+            let url = try #require(URL(string: text))
+            #expect(ChatLinkOpening.destination(for: url, modifiers: []) == nil)
+        }
+    }
+
     @Test("A mention of an agent opens its chat, and one of a card opens the side panel")
     func mention() throws {
         let state = EnsembleChatViewStates.shared.state(for: board)
