@@ -75,6 +75,16 @@ final class ChatReplyActions {
         }
     }
 
+    /// Writes an answer in the message field, or says why it does not.
+    func answer(_ put: () throws(ChatAnswerDraftError) -> Void) {
+        do {
+            try put()
+            notice = nil
+        } catch {
+            show(error.message)
+        }
+    }
+
     /// Opens a web address as a link in the text does. The chat does not show the
     /// notices of the board, so a refusal shows here.
     func openLink(_ open: () -> Void, on board: CanvasBoardState) {

@@ -15,7 +15,7 @@ import SwiftUI
 ///         agentName: agent.name, program: agent.cli,
 ///         choice: isLastQuestion ? .open(marked: markedID) : .earlier,
 ///         openLink: { openURL($0) }, openFile: { path in … },
-///         choose: { answer in model.putAnswer(answer, for: row.id) })
+///         choose: { answer in try model.putAnswer(…) })
 struct ChatViewBlockView: View {
     private let block: ChatViewBlock
     private let source: String

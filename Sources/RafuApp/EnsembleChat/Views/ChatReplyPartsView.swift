@@ -8,13 +8,13 @@ struct ChatReplyPartsView: View {
     let views: AppearanceReplyViews
     let agentName: String
     let program: ConductorCLIID?
-    let choice: ChatViewChoiceState
+    let choice: (ChatViewBlock) -> ChatViewChoiceState
     /// The agent still writes the block with no end line.
     var isWriting = false
     var isNew = false
     var openLink: ((URL) -> Void)?
     var openFile: ((String) -> Void)?
-    var choose: ((ChatViewBlock.Answer) -> Void)?
+    var choose: ((ChatViewBlock.Answer, ChatViewBlock) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -34,8 +34,8 @@ struct ChatReplyPartsView: View {
         case .view(let block, let source):
             ChatViewBlockView(
                 block, source: source, look: views.look(for: block.look), agentName: agentName,
-                program: program, choice: choice, isNew: isNew, openLink: openLink,
-                openFile: openFile, choose: choose)
+                program: program, choice: choice(block), isNew: isNew, openLink: openLink,
+                openFile: openFile, choose: choose.map { choose in { choose($0, block) } })
         case .notAView(let source, let reason, let line):
             ChatWrongBlockView(
                 source: source, reason: isWriting && reason == .noEndLine ? nil : reason.message,

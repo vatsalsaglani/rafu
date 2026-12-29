@@ -3,6 +3,7 @@ import Foundation
 /// Why the answer of a form makes no draft. No case holds text of the form.
 public enum ChatAnswerDraftError: Error, Equatable, Sendable {
     case badTitle, badFields, badLabel, badValue, controlCharacter, valueTooLarge, namesAgent
+    case namesFile
     case empty, tooLarge
 
     /// The notice for the user.
@@ -17,16 +18,20 @@ public enum ChatAnswerDraftError: Error, Equatable, Sendable {
         case .valueTooLarge:
             "A value is longer than \(ChatAnswerDraft.valueBytes) bytes." + advice
         case .namesAgent:
-            "A value has an @name. An answer from a view never names an agent." + advice
+            "This answer has an @name. An answer from a view never names an agent." + advice
+        case .namesFile:
+            "This answer has an @ before a path. An answer from a view never attaches a file."
+                + advice
         case .empty: "The form is empty."
         case .tooLarge: "The answer is too long for one message." + advice
         }
     }
 }
 
-/// Makes the text that a form of a rich view puts in the message field. Rafu
-/// makes it, never the agent. It starts with a word of Rafu, so it is no
-/// command of a program, and it names no agent, so it goes to the open agent.
+/// Makes the text that an answer in a view puts in the message field: a choice,
+/// or a form of a rich view. Rafu makes it, never the agent. It starts with a
+/// word of Rafu, so it is no command of a program. It names no agent and no
+/// file, so it goes to the agent that asked, and it attaches nothing.
 public enum ChatAnswerDraft {
     public static let fieldCount = 1...8
     public static let labelBytes = 60
@@ -55,6 +60,48 @@ public enum ChatAnswerDraft {
         !label.unicodeScalars.allSatisfy(\.properties.isWhitespace)
             && label.utf8.count <= labelBytes && !ChatViewParser.hasForbiddenCharacter(label)
             && !ChatMentionNames.hasName(in: label)
+            && !ChatMentionNames.hasFilePath(in: label)
+    }
+
+    /// `For "Which look?" I choose b: Quiet card.`
+    public static func text(question: String, answer: ChatViewBlock.Answer)
+        throws(ChatAnswerDraftError) -> String
+    {
+        let label = ChatViewParser.trimmed(answer.label)
+        let end = label.last == "." ? "" : "."
+        let text =
+            "For \"\(ChatViewParser.trimmed(question))\" I choose \(answer.id): \(label)\(end)"
+        try check(text)
+        return text
+    }
+
+    /// The rules for the whole text. The message field uses them too, so no
+    /// other text can get there as an answer.
+    public static func check(_ text: String) throws(ChatAnswerDraftError) {
+        guard ["For \"", "My answer to \""].contains(where: text.hasPrefix) else {
+            throw .badTitle
+        }
+        guard !ChatViewParser.hasForbiddenCharacter(text) else { throw .controlCharacter }
+        // The whole text decides, because the whole text is what the chat reads.
+        guard !ChatMentionNames.hasName(in: text) else { throw .namesAgent }
+        guard !ChatMentionNames.hasFilePath(in: text) else { throw .namesFile }
+        guard text.utf8.count <= draftBytes else { throw .tooLarge }
+    }
+
+    /// The answer of `block` that a message of the user has: the id of the first
+    /// one whose text is in `message`. The user can write more around it. Nil
+    /// when the user changed the text of the answer.
+    ///
+    /// The white space does not count: Rafu types a message as one line.
+    public static func answer(in message: String, to block: ChatViewBlock) -> String? {
+        guard case .choice(let answers) = block.content, let question = block.title else {
+            return nil
+        }
+        let message = ChatPendingReconciler.normalized(message)
+        return answers.first {
+            guard let text = try? text(question: question, answer: $0) else { return false }
+            return message.contains(ChatPendingReconciler.normalized(text))
+        }?.id
     }
 
     /// `My answer to "Release": Channel: Beta; Notify: yes.`
@@ -72,9 +119,7 @@ public enum ChatAnswerDraft {
         guard !parts.isEmpty else { throw .empty }
         let text =
             "My answer to \"\(ChatViewParser.trimmed(title))\": \(parts.joined(separator: "; "))."
-        // The whole text decides, because the whole text is what the chat reads.
-        guard !ChatMentionNames.hasName(in: text) else { throw .namesAgent }
-        guard text.utf8.count <= draftBytes else { throw .tooLarge }
+        try check(text)
         return text
     }
 
@@ -96,6 +141,7 @@ public enum ChatAnswerDraft {
             guard !ChatViewParser.hasForbiddenCharacter(text) else { throw .controlCharacter }
             guard text.utf8.count <= valueBytes else { throw .valueTooLarge }
             guard !ChatMentionNames.hasName(in: text) else { throw .namesAgent }
+            guard !ChatMentionNames.hasFilePath(in: text) else { throw .namesFile }
             // Rafu ends each value itself.
             let end = text.lastIndex { $0 != "." && $0 != ";" }
             return end.map { ChatViewParser.trimmed(String(text[...$0])) } ?? text

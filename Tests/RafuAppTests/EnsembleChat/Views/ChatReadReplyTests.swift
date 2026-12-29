@@ -129,8 +129,12 @@ struct ChatReadReplyTests {
         let ask = ChatEvent.Kind.agentReply(text: Self.choice)
         func open(_ kinds: [ChatEvent.Kind], pending: [ChatPendingMessage] = []) async -> [Bool] {
             let content = await content(kinds, pending: pending)
-            return content.rows.filter { !$0.parts.isEmpty }
-                .map { content.turn.choice(in: $0.id) == .open(marked: nil) }
+            return content.rows.flatMap { row in
+                row.parts.compactMap { part in
+                    guard case .view(let block, _) = part, block.kind == .choice else { return nil }
+                    return content.turn.choice(block, in: row.id) == .open(marked: nil)
+                }
+            }
         }
         let user = ChatEvent.Kind.userMessage(text: "First the tests", attachments: [])
         #expect(await open([ask]) == [true])

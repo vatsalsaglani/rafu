@@ -47,6 +47,83 @@ struct ChatAnswerDraftTests {
         #expect(Self.draft("me@example.com") == .success(#"My answer to "Q": A: me@example.com."#))
     }
 
+    @Test("An answer never names a file: an agent program would attach it")
+    func files() {
+        for value in ["@/etc/hosts", "see @~/notes", "a\n@./a.swift", "(@/x", "@../x", "@\"a b\""] {
+            #expect(ChatMentionNames.hasFilePath(in: value), Comment(rawValue: value))
+            #expect(!ChatMentionNames.hasName(in: value), Comment(rawValue: value))
+            #expect(Self.draft(value) == .failure(.namesFile), Comment(rawValue: value))
+            #expect(!ChatAnswerDraft.isValidLabel(value.replacing("\n", with: " ")))
+        }
+        for text in ["me@/x", "a @ /x", "@ ~", "5 @, /x", "", "@", "/x ~/y ./z"] {
+            #expect(!ChatMentionNames.hasFilePath(in: text), Comment(rawValue: text))
+        }
+        #expect(ChatViewEnvelope.titleProblem("Look at @/etc") != nil)
+    }
+
+    private static func question(_ rows: [String], title: String = "Which look?") throws
+        -> ChatViewBlock
+    {
+        let source = (["```rafu", "choice: " + title] + rows + ["```"]).joined(separator: "\n")
+        guard case .view(let block, _)? = ChatReplySplitter.parts(of: source).first else {
+            throw CocoaError(.coderInvalidValue)
+        }
+        return block
+    }
+
+    private static func choices(_ block: ChatViewBlock) -> [Result<String, ChatAnswerDraftError>] {
+        guard case .choice(let answers) = block.content else { return [] }
+        return answers.map { answer in
+            Result { () throws(ChatAnswerDraftError) in
+                try ChatAnswerDraft.text(question: block.title ?? "", answer: answer)
+            }
+        }
+    }
+
+    @Test("The text of a choice, and what it refuses")
+    func choice() throws {
+        let block = try Self.question([
+            "a | Flat", "b | Quiet card. | thin line", "c | Ask @codex", "d | Read @/etc/hosts",
+            "e | /clear", "f | !ls",
+        ])
+        #expect(
+            Self.choices(block) == [
+                .success(#"For "Which look?" I choose a: Flat."#),
+                .success(#"For "Which look?" I choose b: Quiet card."#), .failure(.namesAgent),
+                .failure(.namesFile), .success(#"For "Which look?" I choose e: /clear."#),
+                .success(#"For "Which look?" I choose f: !ls."#),
+            ])
+        let named = try Self.question(["a | Yes", "b | No"], title: "Shall @codex do it?")
+        #expect(Self.choices(named) == [.failure(.namesAgent), .failure(.namesAgent)])
+        let file = try Self.question(["a | Yes", "b | No"], title: "Delete @~/x ?")
+        #expect(Self.choices(file) == [.failure(.namesFile), .failure(.namesFile)])
+    }
+
+    @Test("Only a text that Rafu made passes")
+    func check() {
+        for text in ["/clear", "!ls", " For \"Q\" I choose a: b.", "Do it", ""] {
+            #expect(throws: ChatAnswerDraftError.badTitle) { try ChatAnswerDraft.check(text) }
+        }
+        #expect(throws: ChatAnswerDraftError.controlCharacter) {
+            try ChatAnswerDraft.check("For \"Q\" I choose a: b.\n/clear")
+        }
+    }
+
+    @Test("A message tells which answer it has")
+    func sent() throws {
+        let block = try Self.question(["a | Flat", "b | Quiet  card", "aa | Flat"])
+        func answer(_ message: String) -> String? {
+            ChatAnswerDraft.answer(in: message, to: block)
+        }
+        #expect(answer(#"For "Which look?" I choose a: Flat."#) == "a")
+        #expect(answer(#"For "Which look?" I choose aa: Flat."#) == "aa")
+        // As a program can record it: one line, with one space between the words.
+        #expect(answer(#"First. For "Which look?" I choose b: Quiet card. Thanks"#) == "b")
+        #expect(answer(#"For "Which look?" I choose a: Flat, no"#) == nil)
+        #expect(answer(#"For "Which?" I choose a: Flat."#) == nil)
+        #expect(answer("a") == nil)
+    }
+
     @Test("The pieces cannot make a name together")
     func joined() throws {
         let fields = ["@", "codex", "@", "-"].map { Field(label: "A", value: .text($0)) }

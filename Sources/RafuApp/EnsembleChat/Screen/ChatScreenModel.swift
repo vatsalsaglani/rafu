@@ -31,8 +31,16 @@ final class ChatScreenModel {
             if let frameWords, !draft.contains(frameWords) { dropFrame() }
             draftChanged(from: oldValue)
             voiceDraftChanged()
+            answerDraftChanged()
         }
     }
+    /// The answer from a view that `draft` has now
+    /// (`ChatScreenModel+Answer.swift`).
+    var answer: ChatAnswer?
+    /// The answers that Rafu wrote last. Undo can bring one back.
+    @ObservationIgnored var writtenAnswers: [ChatAnswer] = []
+    /// Goes up when an answer comes into the field.
+    var answerLanding = 0
     /// Goes up with each change of `draft`.
     @ObservationIgnored private(set) var draftRevision = 0
     /// What the voice wrote (`ChatScreenModel+Voice.swift`).
@@ -220,6 +228,9 @@ final class ChatScreenModel {
     }
 
     func route(in agents: [ChatAgentEntry]) -> ChatRoute {
+        if let agent = answerAgent(in: agents) {
+            return agent.id == openAgent(in: agents)?.id ? .openAgent(agent) : .direct(agent)
+        }
         let choices = agents.filter { voice.choices.contains($0.id) }
         if choices.count > 1 { return .ambiguous(choices) }
         let named = agents.first { $0.id == voice.target }
@@ -239,6 +250,8 @@ final class ChatScreenModel {
     /// The message goes to this agent, also when another one is open. Nil: to
     /// the open one.
     func address(_ card: CanvasCardID?) {
+        // The user chose another agent, so the text is no answer now.
+        if let answer, answer.card != card ?? openCardID { forgetAnswers() }
         voice.choices = []
         voice.target = card
         if voice.written?.revision == draftRevision { voice.written?.card = card ?? openCardID }
@@ -366,9 +379,19 @@ final class ChatScreenModel {
     func writeByVoice(_ text: String, at range: NSRange) {
         isVoiceWriting = true
         defer { isVoiceWriting = false }
+        write(text, at: range)
+    }
+
+    /// Writes `text` at `range`. The text is the user's from now on.
+    func write(_ text: String, at range: NSRange) {
         let id = UUID()
         places[id] = range
         insert(text, at: id, endsWithSpace: false)
+    }
+
+    /// The field takes the keyboard now, so that the next change is an undo step.
+    func focusField() {
+        if let fieldHandle, fieldHandle.owner === self { fieldHandle.focusNow() }
     }
 
     func whenFieldTextIsComplete(_ edit: @escaping @MainActor () -> Void) {

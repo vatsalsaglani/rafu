@@ -86,14 +86,17 @@ struct ChatRowView: View {
     private var views: some View {
         ChatReplyPartsView(
             parts: row.parts, views: options.replyViews, agentName: agent.name, program: agent.cli,
-            choice: turn.choice(in: row.id),
+            choice: { turn.choice($0, in: row.id, draft: model.answer) },
             isWriting: agent.status?.isInTurn == true && turn.unfinished.contains(row.id),
             isNew: isNew,
             openLink: { url in actions.openLink({ openURL(url) }, on: board) },
             openFile: { actions.openFile($0, in: session) },
-            // The lane for choice drafts gives the closure here, for example
-            // `{ model.putAnswer($0, for: row.id) }`. Until then no answer is a button.
-            choose: nil)
+            choose: { answer, question in
+                actions.answer {
+                    () throws(ChatAnswerDraftError) in
+                    try model.putAnswer(answer, to: question, in: row.id, of: agent.id)
+                }
+            })
     }
 
     private var isOpen: Bool { model.openRows.contains(row.id) }

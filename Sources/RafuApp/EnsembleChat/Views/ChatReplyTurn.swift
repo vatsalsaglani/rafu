@@ -8,10 +8,20 @@ nonisolated struct ChatReplyTurn: Equatable, Sendable {
     /// The replies after the last message of the user whose last block has no end
     /// line. The agent possibly still writes them.
     private(set) var unfinished: Set<ChatRow.ID> = []
+    /// The questions that a message of the user answers. The conversation itself
+    /// says so, so it is right also after a restart.
+    private(set) var answered: [Answered] = []
+
+    struct Answered: Equatable, Sendable {
+        let row: ChatRow.ID
+        let question: ChatViewBlock
+        let id: String
+    }
 
     init() {}
 
     init(_ rows: [ChatRow]) {
+        answered = Self.answered(in: rows)
         for row in rows.reversed() {
             switch row.content {
             // It did not reach the agent.
@@ -25,10 +35,48 @@ nonisolated struct ChatReplyTurn: Equatable, Sendable {
         }
     }
 
-    /// What the answers of a question in this reply can do. The lane for choice
-    /// drafts gives the marked and the sent answer here.
-    func choice(in row: ChatRow.ID) -> ChatViewChoiceState {
-        row == openReply ? .open(marked: nil) : .earlier
+    /// A message answers the last question before it that has this answer: an
+    /// agent can ask the same thing again.
+    private static func answered(in rows: [ChatRow]) -> [Answered] {
+        var asked: [(row: ChatRow.ID, question: ChatViewBlock)] = []
+        var answered: [Answered] = []
+        for row in rows {
+            let message: String
+            switch row.content {
+            case .reply:
+                for case .view(let block, _) in row.parts where block.kind == .choice {
+                    asked.append((row.id, block))
+                }
+                continue
+            case .pending(_, _, _, .notSent): continue
+            case .user(let text, _, .user), .pending(let text, _, .user, _): message = text
+            default: continue
+            }
+            // One search is all that a message costs which answers nothing.
+            guard !asked.isEmpty, message.contains("I choose ") else { continue }
+            for index in asked.indices.reversed() {
+                let (row, question) = asked[index]
+                guard let id = ChatAnswerDraft.answer(in: message, to: question) else { continue }
+                answered.append(Answered(row: row, question: question, id: id))
+                asked.remove(at: index)
+                break
+            }
+        }
+        return answered
+    }
+
+    /// What the answers of a question in this reply can do.
+    ///
+    /// - Parameter draft: The answer that is in the message field now.
+    func choice(
+        _ question: ChatViewBlock, in row: ChatRow.ID, draft: ChatAnswer? = nil
+    ) -> ChatViewChoiceState {
+        if let sent = answered.first(where: { $0.row == row && $0.question == question }) {
+            return .answered(sent.id)
+        }
+        guard row == openReply else { return .earlier }
+        if case .choice(row, question, let id)? = draft?.source { return .open(marked: id) }
+        return .open(marked: nil)
     }
 }
 
