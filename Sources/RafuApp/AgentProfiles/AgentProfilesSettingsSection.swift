@@ -15,6 +15,7 @@ struct AgentsPanePointerSection: View {
                 Button("Show Agents") { AgentsPaneRouter.showAgentsPane() }
                     .help("Show the Agents pane in a workspace window")
             }
+            .settingsAnchor(.agentsPane)
         }
     }
 
@@ -30,6 +31,7 @@ struct AgentProfilesSettingsSection: View {
     var body: some View {
         Section {
             Toggle("Show the account email of each profile", isOn: $showsEmail)
+                .settingsAnchor(.accountEmail)
         } header: {
             Text("Options").rafuFormHeader()
         } footer: {

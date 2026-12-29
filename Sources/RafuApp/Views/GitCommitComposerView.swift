@@ -213,15 +213,15 @@ struct GitCommitComposerView: View {
     // MARK: Error
 
     /// D8: the AI error has a recovery action. The usual cause is no
-    /// provider or no key, both set in Settings > AI.
+    /// provider or no key, both set in Settings > Providers & keys.
     private func errorRow(_ error: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Label(error, systemImage: "exclamationmark.triangle")
                 .font(.rafu(.caption2))
                 .foregroundStyle(theme.palette.error)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Open AI Settings…") {
-                SettingsPaneRouter.shared.request(.ai)
+            Button("Open Provider Settings…") {
+                SettingsPaneRouter.shared.request(.providers, row: .aiProviders)
                 openSettings()
             }
             .buttonStyle(.link)

@@ -1,7 +1,7 @@
 import RafuWidgetShared
 import SwiftUI
 
-/// Settings ▸ General ▸ Notch ▸ "Live Activity": the master switch, which of
+/// Settings ▸ Notch & Island ▸ "Live Activity": the master switch, which of
 /// the four states show and in what order, the request-text switch, the name
 /// beside the mascot, and the controller's status. Hidden in a build without the feature (a build with
 /// `-DRAFU_NO_LIVE_ACTIVITY`, or without the macOS 27.3 SDK). On a macOS
@@ -30,6 +30,7 @@ private struct LiveActivitySettingsContent: View {
                 .help(
                     "macOS shows a Live Activity in the Dynamic Island, or in the menu bar on a Mac without one. Needs macOS 27.3."
                 )
+                .settingsAnchor(.liveActivity)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Show, in this order:")
                 scenesList
@@ -40,11 +41,13 @@ private struct LiveActivitySettingsContent: View {
                         .disabled(!model.canMoveSelectionDown)
                 }
             }
+            .settingsAnchor(.liveActivityOrder)
             Toggle("Show the request text", isOn: requestTextBinding)
                 .help(
                     "Off: the island says that an agent asks to run a command, and shows no Allow button. On: it shows one line of the request, and macOS can keep that text."
                 )
                 .disabled(!model.requestTextControlIsEnabled)
+                .settingsAnchor(.liveActivityRequestText)
             LiveActivityNameRows(model: model)
             statusRows
         } header: {
@@ -58,7 +61,7 @@ private struct LiveActivitySettingsContent: View {
             .rafuFormFooter()
         }
         .disabled(!model.isSupported)
-        .onAppear { model.reload() }
+        .onSettingsPageShown { model.reload() }
     }
 
     private var scenesList: some View {
@@ -87,6 +90,7 @@ private struct LiveActivitySettingsContent: View {
             Button("Start again") { status.startAgain() }
                 .disabled(!status.canStartAgain)
                 .help("Asks macOS to show the activity again. Rafu must be the front app.")
+                .settingsAnchor(.liveActivityStatus)
             if !status.showsControls {
                 Text("This build shows the island without buttons.")
                     .font(.callout)
@@ -120,7 +124,7 @@ private struct LiveActivitySceneRow: View {
             Text(RafuActivityPresentation.sceneTitle(kind)).rafuListText()
             Spacer()
             Toggle(RafuActivityPresentation.sceneTitle(kind), isOn: isOnBinding)
-                .labelsHidden()
+                .toggleStyle(CustomizeSwitchStyle())
         }
         .tag(kind)
         .accessibilityElement(children: .combine)
@@ -160,16 +164,21 @@ private struct LiveActivityNameRows: View {
             }
         }
         .help("Off: the island shows the mascot only. Custom: at most 2 characters.")
+        .settingsAnchor(.liveActivityName)
         if model.nameStyle == .custom {
-            TextField("Custom name", text: $draft)
-                .focused($isFieldFocused)
-                .help("At most 2 characters.")
-                .onSubmit(commit)
-                .onChange(of: isFieldFocused) { _, focused in
-                    if !focused { commit() }
-                }
-                .onAppear { draft = model.customName }
-                .onDisappear(perform: commit)
+            LabeledContent("Custom name") {
+                TextField("Custom name", text: $draft)
+                    .focused($isFieldFocused)
+                    .rafuFrame(width: 60)
+            }
+            .help("At most 2 characters.")
+            .onSubmit(commit)
+            .onChange(of: isFieldFocused) { _, focused in
+                if !focused { commit() }
+            }
+            .onAppear { draft = model.customName }
+            .onDisappear(perform: commit)
+            .settingsAnchor(.liveActivityCustomName)
         }
     }
 

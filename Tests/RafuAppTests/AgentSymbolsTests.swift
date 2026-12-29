@@ -91,8 +91,7 @@ struct RafuGlyphTests {
         #expect(WorkspaceNavigatorMode.ensemble.glyph == .ensemble)
         #expect(SettingsPane.ensemble.systemImage == .ensemble)
         #expect(MemoryComposition.symbol(for: .agentTerminal) == .agent)
-        // `sparkles` stays for AI generation.
-        #expect(SettingsPane.ai.systemImage == "sparkles")
+        #expect(SettingsPane.providers.systemImage == "key")
     }
 
     private static func inkPixelCount(_ image: CGImage) -> Int {

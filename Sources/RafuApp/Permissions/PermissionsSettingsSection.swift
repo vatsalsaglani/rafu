@@ -59,15 +59,20 @@ struct PermissionsSettingsSection: View {
                 permission: .accessibility,
                 store: store,
                 onOpenGuide: { panelController.show(permission: .accessibility, store: store) },
-                onRequestReset: { pendingResetPermission = .accessibility })
+                onRequestReset: { pendingResetPermission = .accessibility }
+            )
+            .settingsAnchor(.accessibility)
 
             ManagedPermissionRow(
                 permission: .screenRecording,
                 store: store,
                 onOpenGuide: { panelController.show(permission: .screenRecording, store: store) },
-                onRequestReset: { pendingResetPermission = .screenRecording })
+                onRequestReset: { pendingResetPermission = .screenRecording }
+            )
+            .settingsAnchor(.screenRecording)
 
             AutomationPermissionRow(store: store)
+                .settingsAnchor(.automation)
         } header: {
             Text("Computer Use").rafuFormHeader()
         } footer: {
@@ -76,7 +81,9 @@ struct PermissionsSettingsSection: View {
 
         Section {
             MicrophonePermissionRow(store: store)
+                .settingsAnchor(.microphonePermission)
             SystemAudioPermissionRow(store: store)
+                .settingsAnchor(.systemAudioPermission)
         } header: {
             Text("Audio").rafuFormHeader()
         } footer: {
@@ -106,10 +113,11 @@ struct PermissionsSettingsSection: View {
                 }
             }
             .padding(.vertical, RafuMetrics.space1)
+            .settingsAnchor(.restart)
         } header: {
             Text("Restart").rafuFormHeader()
         }
-        .onAppear {
+        .onSettingsPageShown {
             store.refresh()
         }
         .onReceive(

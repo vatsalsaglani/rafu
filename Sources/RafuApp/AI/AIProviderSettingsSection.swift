@@ -32,9 +32,10 @@ nonisolated enum AIProviderDraftChange {
     }
 }
 
-/// Settings > AI: a provider list with "+" and "−" beneath it (the macOS
+/// Settings > Providers & keys: a provider list with "+" and "−" beneath it (the macOS
 /// list-edit convention) beside a detail form with right-aligned labels.
 struct AIProviderSettingsSection: View {
+    @Environment(\.rafuTheme) private var theme
     @State private var model: AIProviderSettingsModel
 
     init(model: AIProviderSettingsModel = AIProviderSettingsModel()) {
@@ -55,6 +56,7 @@ struct AIProviderSettingsSection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 4)
+            .settingsAnchor(.aiProviders)
         } header: {
             Text("Commit Message Providers").rafuFormHeader()
         } footer: {
@@ -130,7 +132,9 @@ struct AIProviderSettingsSection: View {
         @Bindable var model = model
 
         return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-            fieldRow("Name") { TextField("Provider name", text: $model.draftName) }
+            fieldRow("Name") {
+                TextField("Name", text: $model.draftName, prompt: prompt("Provider name"))
+            }
             fieldRow("Provider") {
                 Picker("Provider", selection: $model.draftKind) {
                     ForEach(AIProviderKind.allCases) { kind in
@@ -143,10 +147,14 @@ struct AIProviderSettingsSection: View {
                     if oldValue != newValue { model.applyKindDefaults(newValue) }
                 }
             }
-            fieldRow("Base URL") { TextField("https://…", text: $model.draftBaseURL) }
+            fieldRow("Base URL") {
+                TextField("Base URL", text: $model.draftBaseURL, prompt: prompt("https://…"))
+            }
             fieldRow("Model ID") {
                 VStack(alignment: .leading, spacing: 2) {
-                    TextField("Exact model identifier, e.g. gpt-5.2", text: $model.draftModel)
+                    TextField(
+                        "Model ID", text: $model.draftModel,
+                        prompt: prompt("Exact model identifier, e.g. gpt-5.2"))
                     Text("Sent to the provider exactly as typed.")
                         .font(.rafu(.caption2)).foregroundStyle(.tertiary)
                 }
@@ -154,8 +162,8 @@ struct AIProviderSettingsSection: View {
             fieldRow("Alias") {
                 VStack(alignment: .leading, spacing: 2) {
                     TextField(
-                        "Optional display name, e.g. \u{201C}Fast drafts\u{201D}",
-                        text: $model.draftModelAlias)
+                        "Alias", text: $model.draftModelAlias,
+                        prompt: prompt("Optional display name, e.g. \u{201C}Fast drafts\u{201D}"))
                     Text("Shown in Rafu instead of the model ID. Never sent to the provider.")
                         .font(.rafu(.caption2)).foregroundStyle(.tertiary)
                 }
@@ -174,8 +182,8 @@ struct AIProviderSettingsSection: View {
             fieldRow("API Key") {
                 HStack {
                     SecureField(
-                        model.hasStoredAPIKey ? "Stored in Keychain" : "Required",
-                        text: $model.apiKey
+                        "API Key", text: $model.apiKey,
+                        prompt: prompt(model.hasStoredAPIKey ? "Stored in Keychain" : "Required")
                     )
                     if model.hasStoredAPIKey {
                         Button("Remove API Key") { model.beginRemoveAPIKey() }
@@ -238,6 +246,11 @@ struct AIProviderSettingsSection: View {
         case .failure(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
         }
+    }
+
+    /// Quieter than a value in the same field.
+    private func prompt(_ text: String) -> Text {
+        Text(text).foregroundStyle(theme.palette.textMuted)
     }
 
     /// Right-aligned label column, left-aligned controls.

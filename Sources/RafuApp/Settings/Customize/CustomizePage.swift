@@ -16,16 +16,21 @@ struct CustomizePage<Preview: CustomizePreview>: View {
     @State private var showsMore: Bool
     @State private var showsThemeSettings: Bool
 
+    /// The group of the option that the search of Settings opened.
+    @State private var foundGroup: CustomizePick?
+
     /// False while another Settings pane shows.
     private let isShown: Bool
+    private let reveal: SettingsWindowModel.AppearanceReveal?
 
     init(
         settings: AppearanceSettings, preview: Preview.Type, isShown: Bool = true,
         state: CustomizePreviewState = .init(), showsMore: Bool = false,
-        showsThemeSettings: Bool = false
+        showsThemeSettings: Bool = false, reveal: SettingsWindowModel.AppearanceReveal? = nil
     ) {
         self.settings = settings
         self.isShown = isShown
+        self.reveal = reveal
         content = CustomizeContent(built: settings.built)
         _state = State(initialValue: state)
         _showsMore = State(initialValue: showsMore)
@@ -91,6 +96,13 @@ struct CustomizePage<Preview: CustomizePreview>: View {
                         // After the group is there.
                         Task { proxy.scrollTo(picked, anchor: .top) }
                     }
+                    .onChange(of: reveal, initial: true) { _, reveal in
+                        guard let reveal, let pick = content.pick(of: reveal.row) else { return }
+                        if pick == .more { showsMore = true }
+                        state.show(reveal.row)
+                        foundGroup = pick
+                        Task { proxy.scrollTo(pick) }
+                    }
             }
             .frame(width: isBeside ? CustomizeArrangement.optionsWidth(scale: typeScale) : nil)
             .frame(minHeight: 0, maxHeight: .infinity)
@@ -106,7 +118,10 @@ struct CustomizePage<Preview: CustomizePreview>: View {
         VStack(alignment: .leading, spacing: 5) {
             ForEach(content.groups) { group in
                 let pick = CustomizePick.group(group.group)
-                CustomizeRowGroup(title: group.group.title, isMarked: state.picked == pick) {
+                CustomizeRowGroup(
+                    title: group.group.title,
+                    isMarked: state.picked == pick || foundGroup == pick
+                ) {
                     ForEach(group.rows, id: \.self, content: row)
                 }
                 .id(pick)
@@ -123,13 +138,13 @@ struct CustomizePage<Preview: CustomizePreview>: View {
                 )
             }
             if showsMore {
-                CustomizeRowGroup(isMarked: state.picked == .more) {
+                CustomizeRowGroup(isMarked: state.picked == .more || foundGroup == .more) {
                     ForEach(content.more, id: \.self, content: row)
                 }
                 .id(CustomizePick.more)
             }
             Text(
-                "The notch mascot has its own switch in General. A look does not change your theme, text sizes or density."
+                "The notch mascot has its own switch in Notch & Island. A look does not change your theme, text sizes or density."
             )
             .font(.rafu(11))
             .foregroundStyle(theme.palette.textMuted)
@@ -177,6 +192,7 @@ struct CustomizePage<Preview: CustomizePreview>: View {
         _ show: (inout CustomizePreviewState) -> Void, _ action: () -> Bool
     ) {
         guard action() else { return }
+        foundGroup = nil
         show(&state)
         if let undoManager { settings.registerUndo(in: undoManager) { state.undo() } }
     }
@@ -184,6 +200,14 @@ struct CustomizePage<Preview: CustomizePreview>: View {
     private func undo() {
         undoManager?.removeAllActions(withTarget: settings)
         if settings.undo() { state.undo() }
+    }
+}
+
+extension CustomizeContent {
+    /// The group with `row`. `nil`: the page does not show the row.
+    fileprivate func pick(of row: CustomizeRow) -> CustomizePick? {
+        if more.contains(row) { return .more }
+        return groups.first { $0.rows.contains(row) }.map { .group($0.group) }
     }
 }
 

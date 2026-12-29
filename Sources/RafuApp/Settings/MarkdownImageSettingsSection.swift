@@ -4,15 +4,23 @@ import SwiftUI
 /// relative to the Markdown document. Read at paste time by
 /// `CodeEditorView.Coordinator` through `MarkdownImageFolder.storedTemplate()`.
 struct MarkdownImageSettingsSection: View {
+    @Environment(\.rafuTheme) private var theme
     @AppStorage(MarkdownImageFolder.defaultsKey) private var folderTemplate =
         MarkdownImageFolder.defaultTemplate
 
     var body: some View {
         Section {
-            TextField("Image folder", text: $folderTemplate, prompt: Text("assets"))
-                .help(
-                    "Folder for pasted and dropped images, relative to the Markdown file. ${name} is the file name without its extension."
+            LabeledContent("Image folder") {
+                TextField(
+                    "Image folder", text: $folderTemplate,
+                    prompt: Text("assets").foregroundStyle(theme.palette.textMuted)
                 )
+                .rafuFrame(width: 200)
+            }
+            .help(
+                "Folder for pasted and dropped images, relative to the Markdown file. ${name} is the file name without its extension."
+            )
+            .settingsAnchor(.imageFolder)
         } header: {
             Text("Markdown").rafuFormHeader()
         } footer: {

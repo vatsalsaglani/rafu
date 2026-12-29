@@ -15,6 +15,7 @@ struct LanguageServersSettingsSection: View {
         Group {
             Section {
                 LanguageServerTable(rows: model.rows, model: model, showsRemove: false)
+                    .settingsAnchor(.languageServers)
             } header: {
                 HStack {
                     Text("Curated Servers")
@@ -44,7 +45,7 @@ struct LanguageServersSettingsSection: View {
                     )
                 }
             } header: {
-                Text("Packs").rafuFormHeader()
+                Text("Packs").rafuFormHeader().settingsAnchor(.serverPack)
             }
 
             Section {
@@ -52,6 +53,7 @@ struct LanguageServersSettingsSection: View {
                     LanguageServerTable(rows: model.userRows, model: model, showsRemove: true)
                 }
                 Button("Add Custom Server…") { model.isPresentingEntryForm = true }
+                    .settingsAnchor(.customServer)
             } header: {
                 Text("Custom Servers").rafuFormHeader()
             }
@@ -66,7 +68,7 @@ struct LanguageServersSettingsSection: View {
                     }
                 }
             } header: {
-                Text("Workspace Trust").rafuFormHeader()
+                Text("Workspace Trust").rafuFormHeader().settingsAnchor(.trustedWorkspaces)
             } footer: {
                 Text(
                     "Revoking takes effect the next time the workspace is reopened; a server "

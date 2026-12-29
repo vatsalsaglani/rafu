@@ -2,13 +2,9 @@ import RafuCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings > Ensemble: the agent prompt switches and the Rafu agent skill
-/// for another agent's skills folder. Claude Code, Codex and Antigravity get
-/// the skill (and Antigravity its tool entry) with Connect in the Agents pane.
+/// Settings > Ensemble: the agent prompt switches and the switch for agents
+/// with full access.
 struct EnsembleSettingsSection: View {
-    @State private var model = EnsembleSettingsModel()
-    @State private var isFolderImporterPresented = false
-    @State private var installTask: Task<Void, Never>?
     @AppStorage(CanvasChannelPromptPreference.key) private var confirmsChannelPrompt = true
     @AppStorage(CanvasFullAccessPreference.key) private var allowsFullAccessAgents = false
     @AppStorage(AntigravityFolderTrustPreference.key) private var trustsAntigravityFolder = true
@@ -20,6 +16,7 @@ struct EnsembleSettingsSection: View {
                 isOn: $confirmsChannelPrompt
             )
             .help(EnsembleChannelPromptCopy.help)
+            .settingsAnchor(.channelPrompt)
         } header: {
             Text("Claude Code Prompt").rafuFormHeader()
         } footer: {
@@ -29,6 +26,7 @@ struct EnsembleSettingsSection: View {
         Section {
             Toggle(EnsembleAntigravityTrustCopy.toggle, isOn: $trustsAntigravityFolder)
                 .help(EnsembleAntigravityTrustCopy.help)
+                .settingsAnchor(.antigravityTrust)
         } header: {
             Text("Antigravity Prompt").rafuFormHeader()
         } footer: {
@@ -38,12 +36,24 @@ struct EnsembleSettingsSection: View {
         Section {
             Toggle(EnsembleFullAccessCopy.toggle, isOn: $allowsFullAccessAgents)
                 .help(EnsembleFullAccessCopy.help)
+                .settingsAnchor(.fullAccess)
         } header: {
             Text("Full Access Agents").rafuFormHeader()
         } footer: {
             Text(EnsembleFullAccessCopy.footer).rafuFormFooter()
         }
+    }
+}
 
+/// Settings > Agents: the Rafu agent skill for another agent's skills folder.
+/// Claude Code, Codex and Antigravity get the skill (and Antigravity its tool
+/// entry) with Connect in the Agents pane.
+struct AgentSkillSettingsSection: View {
+    @State private var model = EnsembleSettingsModel()
+    @State private var isFolderImporterPresented = false
+    @State private var installTask: Task<Void, Never>?
+
+    var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 3) {
                 Text(model.skillNames.joined(separator: ", "))
@@ -56,6 +66,7 @@ struct EnsembleSettingsSection: View {
                 .font(.rafu(.caption))
                 .foregroundStyle(.secondary)
             }
+            .settingsAnchor(.agentSkills)
 
             if model.loadState == .loading {
                 ProgressView("Reading bundled skill…")
@@ -140,8 +151,6 @@ struct EnsembleSettingsSection: View {
                 }
             }
         }
-
-        ImageTrustSettingsSection()
     }
 
     private var pendingReplacementPresented: Binding<Bool> {

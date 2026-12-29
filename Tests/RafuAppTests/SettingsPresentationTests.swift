@@ -5,26 +5,34 @@ import Testing
 
 @Suite("Settings presentation")
 struct SettingsPresentationTests {
-    @Test("All Settings panes keep a title and a unique glyph")
+    @Test("The eleven pages have a title, a line and a glyph of their own")
     func paneMetadataIsComplete() {
+        #expect(SettingsPane.allCases.count == 11)
         #expect(
-            SettingsPane.allCases == [
-                .general, .appearance, .ai, .voice, .languageServers, .usage, .agents,
-                .ensemble, .permissions, .meetings,
+            SettingsPaneGroup.orderedPanes.map(\.title) == [
+                "General", "Appearance", "Notch & Island", "Agents", "Ensemble", "Usage", "Voice",
+                "Meetings", "Providers & keys", "Language Servers", "Permissions",
             ])
-        #expect(
-            SettingsPane.allCases.map(\.title) == [
-                "General", "Appearance", "AI", "Voice", "Language Servers", "Usage", "Agents",
-                "Ensemble", "Permissions", "Meetings",
-            ])
-        #expect(SettingsPane.allCases.allSatisfy { !$0.title.isEmpty })
+        #expect(SettingsPane.allCases.allSatisfy { !$0.title.isEmpty && !$0.summary.isEmpty })
         #expect(SettingsPane.allCases.allSatisfy { $0.systemImage != .system("") })
         #expect(Set(SettingsPane.allCases.map(\.systemImage)).count == SettingsPane.allCases.count)
     }
 
-    @Test("The Settings window is 780 points wide and popups never shrink below 140")
+    @Test("Four groups hold each page one time")
+    func paneGroups() {
+        #expect(SettingsPaneGroup.allCases.map(\.title) == ["Rafu", "Agents", "Voice", "System"])
+        #expect(SettingsPaneGroup.orderedPanes.count == SettingsPane.allCases.count)
+        #expect(Set(SettingsPaneGroup.orderedPanes) == Set(SettingsPane.allCases))
+    }
+
+    @Test("The Settings window is 900 points wide, 640 at least, and icons only below 900")
     func windowMeasure() {
-        #expect(SettingsPresentationLayout.windowWidth == 780)
+        #expect(SettingsPresentationLayout.windowWidth == 900)
+        #expect(SettingsPresentationLayout.minimumWindowWidth == 640)
+        #expect(!SettingsPresentationLayout.isNarrow(900))
+        #expect(SettingsPresentationLayout.isNarrow(899))
+        #expect(SettingsPresentationLayout.sidebarWidth(scale: 1, isNarrow: false) == 174)
+        #expect(SettingsPresentationLayout.sidebarWidth(scale: 1, isNarrow: true) == 44)
         #expect(SettingsPresentationLayout.minimumPopupWidth == 140)
         #expect(
             SettingsPresentationLayout.minimumPaneHeight
@@ -34,30 +42,21 @@ struct SettingsPresentationTests {
                 <= SettingsPresentationLayout.maximumPaneHeight)
     }
 
-    // This is a source policy check. Runtime retention and initialization counts
-    // require a mounted Settings view and tab selection events.
-    @Test("Source policy hosts the panes as native toolbar tabs, built on first visit")
-    func toolbarPaneHostSourcePolicy() throws {
-        let source = try Self.source("Sources/RafuApp/Settings/RafuSettingsView.swift")
-        #expect(source.contains("TabView(selection: $pane)"))
-        #expect(source.contains("ForEach(SettingsPane.allCases)"))
-        #expect(source.contains("Label(candidate.title, menuGlyph: candidate.systemImage)"))
-        #expect(source.contains(".tabItem"))
-        #expect(source.contains(".formStyle(.grouped)"))
-        #expect(source.contains("@State private var visitedPanes: Set<SettingsPane> = [.general]"))
-        #expect(source.contains("visitedPanes.insert(newPane)"))
-        #expect(source.contains("visitedPanes.contains(candidate)"))
-        #expect(!source.contains("ZStack {"))
-    }
-
-    @MainActor
-    @Test("General offers the Ensemble haptics toggle bound to the shared defaults key")
-    func canvasHapticsToggle() throws {
-        let source = try Self.source("Sources/RafuApp/Settings/RafuSettingsView.swift")
-        #expect(source.contains("@AppStorage(RafuHaptics.canvasHapticsDefaultsKey)"))
-        #expect(source.contains("Toggle(\"Haptic feedback on the Ensemble\""))
-        #expect(source.contains("Plays only on Force Touch trackpads."))
-        #expect(RafuHaptics.canvasHapticsDefaultsKey == "canvasHapticsEnabled")
+    // This is a source policy check. `SettingsWindowTests` checks the set of
+    // built pages.
+    @Test("Source policy: a visited page stays behind the others, hidden and disabled")
+    func pageLifetimeSourcePolicy() throws {
+        let frame = try Self.source("Sources/RafuApp/Settings/Frame/SettingsWindowFrame.swift")
+        #expect(frame.contains("ForEach(SettingsPane.allCases)"))
+        #expect(frame.contains("if window.visitedPanes.contains(candidate)"))
+        #expect(frame.contains(".opacity(isShown ? 1 : 0)"))
+        #expect(frame.contains(".disabled(!isShown)"))
+        #expect(frame.contains(".accessibilityHidden(!isShown)"))
+        let view = try Self.source("Sources/RafuApp/Settings/RafuSettingsView.swift")
+        #expect(!view.contains("TabView") && !frame.contains("TabView"))
+        for pane in SettingsPane.allCases {
+            #expect(view.contains("case .\(pane.rawValue):"), Comment(rawValue: pane.rawValue))
+        }
     }
 
     @Test("Settings panes are grouped forms, not the old custom section container")

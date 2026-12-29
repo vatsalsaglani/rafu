@@ -12,7 +12,9 @@ struct AgentConnectNoticeSettingsSection: View {
         Section {
             Toggle(
                 Self.toggleTitle,
-                isOn: Binding(get: { store.enabled }, set: { store.enabled = $0 }))
+                isOn: Binding(get: { store.enabled }, set: { store.enabled = $0 })
+            )
+            .settingsAnchor(.setupNotices)
             HStack {
                 Spacer()
                 Button("Show Setup Notices Again") {
@@ -22,6 +24,7 @@ struct AgentConnectNoticeSettingsSection: View {
                 .disabled(!setupCardDismissed && !store.hasShownKeys)
                 .help("Show each agent's setup notice one more time")
             }
+            .settingsAnchor(.setupNoticesAgain)
         } header: {
             Text("Setup notices").rafuFormHeader()
         } footer: {

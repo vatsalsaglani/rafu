@@ -58,7 +58,7 @@ nonisolated enum NowPlayingScriptRunner {
 
 /// What is playing, for the notch's Now Playing section. Two sources:
 ///
-/// 1. System media (default; Settings ▸ General ▸ Notch): the bundled BSD-3
+/// 1. System media (default; Settings ▸ Notch & Island): the bundled BSD-3
 ///    MediaRemote adapter, run through `/usr/bin/perl` the way Cider does
 ///    (`NotchSystemMediaBridge`). It sees any app that reports Now Playing
 ///    (browsers, video, podcasts) and needs no Automation consent. The

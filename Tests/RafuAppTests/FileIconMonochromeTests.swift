@@ -40,7 +40,7 @@ struct FileIconMonochromeTests {
     func preferenceWiring() throws {
         #expect(FileIconProvider.colouredFileIconsKey == "colouredFileIcons")
         let settings = try CanvasBoardKeyMapTests.source(
-            "Sources/RafuApp/Settings/RafuSettingsView.swift")
+            "Sources/RafuApp/Settings/Pages/GeneralSettingsPage.swift")
         #expect(settings.contains("Toggle(\"Coloured file icons\", isOn: $colouredFileIcons)"))
         let window = try CanvasBoardKeyMapTests.source(
             "Sources/RafuApp/Views/WorkspaceWindowView.swift")

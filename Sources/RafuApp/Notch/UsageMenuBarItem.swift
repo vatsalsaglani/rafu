@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 
 /// The usage glance as one status item in the menu bar, beside the other
-/// apps' items (Settings ▸ General ▸ Notch ▸ Usage glance: "In the menu
+/// apps' items (Settings ▸ Notch & Island ▸ Usage glance: "In the menu
 /// bar"). Used only on a Dynamic Island Mac, where macOS gives every hover
 /// and tap near the island to the system island
 /// (`CompanionPresence`). `NotchCompanionModel.activateIfEnabled()` creates

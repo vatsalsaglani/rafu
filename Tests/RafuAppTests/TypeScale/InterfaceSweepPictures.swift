@@ -587,11 +587,12 @@ struct InterfaceSweepPictures {
     @Test(
         "Settings",
         arguments: [
-            "general", "appearance", "ensemble", "ai", "voice", "languageServers", "meetings",
+            "general", "appearance", "notch", "ensemble", "providers", "voice", "languageServers",
+            "meetings",
         ])
     func settings(pane: String) async throws {
         SettingsPaneRouter.shared.request(try #require(SettingsPane(rawValue: pane)))
-        try await Self.draw("settings-\(pane)", 780, 700, themes: ["indigo"]) { RafuSettingsView() }
+        try await Self.draw("settings-\(pane)", 900, 700, themes: ["indigo"]) { RafuSettingsView() }
     }
 
     @Test("Customize page")

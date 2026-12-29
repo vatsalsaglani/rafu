@@ -172,7 +172,7 @@ nonisolated enum CompanionMenuSelection {
     }
 }
 
-/// Where the companion shows on this Mac (Settings ▸ General ▸ Notch,
+/// Where the companion shows on this Mac (Settings ▸ Notch & Island,
 /// "Companion position"). Every Mac reads it (`CompanionPresence`).
 ///
 /// - `belowIsland`: the companion's own surface — the strip at the notch,

@@ -3,7 +3,7 @@ import RafuCore
 import SwiftUI
 
 /// Settings ▸ Voice. Every value here is a plain preference; the OpenAI key
-/// stays in Settings ▸ AI and the Keychain.
+/// stays in Settings ▸ Providers & keys and the Keychain.
 struct VoiceSettingsSection: View {
     @AppStorage(VoicePreferences.backendKey) private var backend = VoiceBackendModel.default
         .rawValue
@@ -31,7 +31,9 @@ struct VoiceSettingsSection: View {
             LabeledContent(
                 "Push to talk",
                 value: VoiceHotkey.shared.isGlobal
-                    ? "⌃⌥Space, in any app" : "⌃⌥Space while Rafu is in front")
+                    ? "⌃⌥Space, in any app" : "⌃⌥Space while Rafu is in front"
+            )
+            .settingsAnchor(.pushToTalk)
             if chordConflict {
                 Label(
                     "macOS uses ⌃⌥Space to switch input sources on this Mac. Use ⌃⌥⇧Space (Start Listening), or turn off that shortcut in Keyboard Shortcuts ▸ Input Sources.",
@@ -49,11 +51,12 @@ struct VoiceSettingsSection: View {
                 .help(
                     "Shows a small, still orb in a corner of each window while no voice session is open."
                 )
+                .settingsAnchor(.keepOrb)
         } header: {
             Text("Talking to Rafu").rafuFormHeader()
         } footer: {
             Text(
-                "Voice uses OpenAI GPT-Live with the OpenAI key in Settings ▸ AI. Audio goes to OpenAI only while you hold ⌃⌥Space or keep Rafu listening."
+                "Voice uses OpenAI GPT-Live with the OpenAI key in Settings ▸ Providers & keys. Audio goes to OpenAI only while you hold ⌃⌥Space or keep Rafu listening."
             ).rafuFormFooter()
         }
 
@@ -64,18 +67,21 @@ struct VoiceSettingsSection: View {
                 }
             }
             .help("The model that reads the Ensemble and calls Rafu's tools.")
+            .settingsAnchor(.backendModel)
             menuPicker("Voice", selection: $voice) {
                 ForEach(VoiceVoice.allCases) { voice in
                     Text(voice.title).tag(voice.rawValue)
                 }
             }
             .help("Applies to the next voice session.")
+            .settingsAnchor(.voice)
         } header: {
             Text("Model and Voice").rafuFormHeader()
         }
 
         Section {
             Toggle("Speak when an agent finishes or needs you", isOn: $speaksAgentUpdates)
+                .settingsAnchor(.speakUpdates)
             if speaksAgentUpdates, activity.connectedProviders.isEmpty {
                 Label(
                     "Connect each agent in its Setup in the Agents pane. Without its activity hooks, Rafu cannot tell when an agent is done.",
@@ -94,6 +100,7 @@ struct VoiceSettingsSection: View {
 
         Section {
             Toggle("Share terminal output in Allow mode", isOn: $sharesTerminalTail)
+                .settingsAnchor(.shareTerminalOutput)
         } footer: {
             Text(
                 "In an Ensemble set to Allow, Rafu may read up to 40 visible lines of each terminal, with secrets removed. Ask and Off never share terminal output."
@@ -102,6 +109,7 @@ struct VoiceSettingsSection: View {
 
         Section {
             Toggle("Personalization", isOn: $personalization)
+                .settingsAnchor(.personalization)
             HStack(spacing: 8) {
                 Button("View") { showProfile() }
                 Button("Reset…") { isResetPresented = true }
@@ -130,8 +138,11 @@ struct VoiceSettingsSection: View {
 
         Section {
             Stepper(
-                "Monthly cap: $\(monthlyCap)", value: $monthlyCap, in: VoicePreferences.capRange)
+                "Monthly cap: $\(monthlyCap)", value: $monthlyCap, in: VoicePreferences.capRange
+            )
+            .settingsAnchor(.monthlyLimit)
             LabeledContent("This month", value: costLine)
+                .settingsAnchor(.monthlyCost)
         } header: {
             Text("Cost").rafuFormHeader()
         } footer: {
@@ -142,6 +153,7 @@ struct VoiceSettingsSection: View {
 
         Section {
             Toggle("Keep a debug transcript", isOn: $keepsDebugTranscript)
+                .settingsAnchor(.debugTranscript)
             Button("Show in Finder") { showTranscriptFolder() }
         } header: {
             Text("Debugging").rafuFormHeader()
@@ -153,6 +165,7 @@ struct VoiceSettingsSection: View {
 
         Section {
             LabeledContent("Access", value: microphoneText)
+                .settingsAnchor(.voiceMicrophone)
             // macOS lists an app under Privacy ▸ Microphone only after the app asks, so
             // "Open System Settings" cannot help before the first request.
             if microphone == .notAsked {
@@ -168,7 +181,7 @@ struct VoiceSettingsSection: View {
         } header: {
             Text("Microphone").rafuFormHeader()
         }
-        .onAppear {
+        .onSettingsPageShown {
             microphone = VoiceMicrophonePermission.access
             chordConflict = VoiceHotkeyConflict.isActive()
         }
