@@ -13,6 +13,9 @@ nonisolated struct CanvasReplyItem: Identifiable, Equatable, Sendable {
     /// The text as the chat shows it (`ChatRowMapper.reply`).
     let text: String
     let isMarkdown: Bool
+    /// The parts of a reply that has a `rafu` block, else empty. `text` then has
+    /// each block as its plain lines.
+    let parts: [ChatReplyPart]
     /// The clock time of `date`, made one time and not in a view.
     let time: String
     /// The one line of a slip, with no Markdown marks.
@@ -29,7 +32,8 @@ nonisolated struct CanvasReplyItem: Identifiable, Equatable, Sendable {
 
     init(
         id: ChatEvent.ID, card: CanvasCardID, date: Date, text: String, isMarkdown: Bool,
-        peerCount: Int = 0, peers: [CanvasReplyPeer] = [], isSeen: Bool = false
+        parts: [ChatReplyPart] = [], peerCount: Int = 0, peers: [CanvasReplyPeer] = [],
+        isSeen: Bool = false
     ) {
         self.id = id
         self.card = card
@@ -37,6 +41,7 @@ nonisolated struct CanvasReplyItem: Identifiable, Equatable, Sendable {
         time = date.formatted(date: .omitted, time: .shortened)
         self.text = text
         self.isMarkdown = isMarkdown
+        self.parts = parts
         self.peerCount = peerCount
         self.peers = peers
         self.isSeen = isSeen
@@ -47,7 +52,10 @@ nonisolated struct CanvasReplyItem: Identifiable, Equatable, Sendable {
         characterCount = plain.text.count
     }
 
-    var byteCount: Int { peers.reduce(text.utf8.count) { $0 + $1.line.utf8.count } }
+    var byteCount: Int {
+        // The parts are a second copy of the text.
+        peers.reduce(text.utf8.count * (parts.isEmpty ? 1 : 2)) { $0 + $1.line.utf8.count }
+    }
 }
 
 /// A message between the agent of a reply and another agent, as one line.

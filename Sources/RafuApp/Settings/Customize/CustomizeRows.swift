@@ -151,7 +151,9 @@ struct CustomizeOptionRow: View {
                 .toggleStyle(CustomizeSwitchStyle())
         case .choice(let items):
             let selection = if case .text(let raw) = shown { raw } else { "" }
-            if option == .boardUnfocusedTerminals || option == .effortFunControl {
+            if option == .boardUnfocusedTerminals || option == .effortFunControl
+                || option == .chatReplyViews
+            {
                 CustomizeMenu(title: title, items: items, selection: selection) {
                     change(.text($0))
                 }

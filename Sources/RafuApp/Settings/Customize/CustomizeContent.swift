@@ -51,6 +51,7 @@ nonisolated enum CustomizeGroup: String, CaseIterable, Identifiable, Sendable {
             [
                 .option(.boardCards), .option(.boardFocus), .option(.boardUnfocusedTerminals),
                 .option(.boardMessageField), .option(.boardMascot), .option(.boardReplies),
+                .option(.chatReplyViews),
             ]
         case .feel: [.option(.motion), .option(.funMode)]
         }

@@ -73,10 +73,15 @@ nonisolated struct CanvasReplyReader: Equatable, Sendable {
                 let reply = ChatRowMapper.reply(text: text, program: program)
             {
                 let peers = Self.peers(before: index, in: events, authors)
+                // One new reply at a time, and only one that can have a block.
+                let parts =
+                    ChatReadReply.canHaveBlock(text)
+                    ? ChatReadReply(source: text, program: program).drawnParts : []
                 items.append(
                     CanvasReplyItem(
-                        id: event.id, card: card, date: event.timestamp ?? now, text: reply.text,
-                        isMarkdown: reply.isMarkdown,
+                        id: event.id, card: card, date: event.timestamp ?? now,
+                        text: parts.isEmpty ? reply.text : parts.plainText,
+                        isMarkdown: reply.isMarkdown, parts: parts,
                         peerCount: peers.count,
                         peers: peers.prefix(CanvasReplyPeer.limit).reversed()
                             .map(CanvasReplyPeer.init)))

@@ -136,7 +136,9 @@ struct PreviewWindow: View {
     var body: some View {
         let look = input.look
         let values = look.values
-        VStack(spacing: 0) {
+        var sidebar = WorkbenchSidebarAppearance(values)
+        if input.target?.hidesRunningWork == true { sidebar.runningWork = .off }
+        return VStack(spacing: 0) {
             WindowTitlebarRow(session: session, isFullScreen: false, workspaces: nil)
                 .overlay(alignment: .leading) { PreviewWindowButtons() }
             HStack(spacing: 0) {
@@ -162,7 +164,7 @@ struct PreviewWindow: View {
         // No loop runs in the preview.
         .environment(\.rafuMotionAllowed, false)
         .environment(\.rafuMotionLevel, values.motion)
-        .environment(\.rafuSidebar, WorkbenchSidebarAppearance(values))
+        .environment(\.rafuSidebar, sidebar)
         .environment(
             \.workbenchWidestSidebar,
             WorkbenchSidebarLayout.widestPinned(
@@ -239,7 +241,8 @@ struct PreviewWindow: View {
                 Divider()
                 EnsembleChatScreen(
                     board: sample.board, session: session, panel: sample.chatPanel,
-                    services: sample.services, keptModel: sample.chat
+                    services: sample.services, keptModel: sample.chat,
+                    keptReplies: sample.replyCache
                 )
                 .overlay(alignment: .topLeading) {
                     PreviewChatAgentsArea(place: input.look.values.sidebarChatAgents)

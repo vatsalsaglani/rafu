@@ -17,6 +17,8 @@ final class PreviewSample {
     let services = EnsembleChatServices(installs: [])
     let chat = ChatScreenModel()
     let chatPanel = ChatPanelSelection()
+    /// With the reply that has a view, so that the first picture is complete.
+    let replyCache = ChatReadReplyCache()
     let defaults: PreviewDefaults
     /// Says "Chat" for the sample board.
     let boardModes: CanvasViewModeStore
@@ -82,6 +84,12 @@ final class PreviewSample {
         let agents = PreviewAgents(cards: cards)
         services.directory = agents.directory
         services.conversations = agents.conversations
+        for event in agents.events {
+            guard case .agentReply(let text) = event.kind, ChatReadReply.canHaveBlock(text) else {
+                continue
+            }
+            replyCache.add(ChatReadReply(source: text, program: .claudeCode), for: event.id)
+        }
         // They read no agent: nothing starts them.
         replyStores = Dictionary(
             uniqueKeysWithValues: [CanvasReplyMode.flow, .slips].map { [board] mode in
@@ -285,6 +293,7 @@ private struct PreviewCards {
 private struct PreviewAgents {
     let directory: PreviewDirectory
     let conversations: PreviewConversations
+    let events: [ChatEvent]
 
     init(cards: PreviewCards) {
         func agent(
@@ -302,7 +311,7 @@ private struct PreviewAgents {
             agent(CanvasCardID(), "Antigravity", .antigravity, .antigravity, .inactive),
             agent(cards.lint.id, "Lint", .grokBuild, .grokBuild, .inactive),
         ])
-        let events = PreviewText.chat.enumerated().map { index, kind in
+        events = PreviewText.chat.enumerated().map { index, kind in
             ChatEvent(
                 id: ChatEvent.ID(sessionID: "preview", line: UInt64(index)), order: UInt64(index),
                 timestamp: Date(timeIntervalSince1970: 1_798_020_000 + Double(index) * 60),
@@ -411,6 +420,18 @@ nonisolated enum PreviewText {
                 text:
                     "The minimum window is 774 pt wide. A pinned sidebar leaves the editor less than its minimum, thus the small window uses the peek mode.",
                 state: .delivered, form: .bridgeLog)),
+        // With a look word, so that "Agent decides" is not the same as Tint.
+        .agentReply(
+            text: """
+                The small window now uses the peek mode.
+
+                ```rafu
+                steps card: The pill
+                + Peek mode | done
+                > Pinned mode | tests run now
+                - Shortcuts
+                ```
+                """),
     ]
 
     /// Only for the strip at the message field. With no time, so that the

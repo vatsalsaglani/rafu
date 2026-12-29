@@ -11,6 +11,8 @@ struct ChatConversationView: View {
     let board: CanvasBoardState
     let session: WorkspaceSession
     var records: ChatStartRecords = .shared
+    /// The replies with views that this window read last.
+    var replyCache = ChatReadReplyCache()
 
     /// Moves on when the time for a start ends, so that the view looks again.
     @State private var now = Date()
@@ -20,6 +22,8 @@ struct ChatConversationView: View {
     @State private var viewer = UUID()
     /// The rows that came while the user looks. A row leaves when it shows.
     @State private var arrivals: Set<ChatRow.ID> = []
+    @State private var reader = ChatReplyReader()
+    @State private var actions = ChatReplyActions()
 
     private var mapper: ChatRowMapper {
         ChatRowMapper(
@@ -109,9 +113,11 @@ struct ChatConversationView: View {
                         eventCount: conversation?.events.count ?? 0,
                         agent: agent, agents: agents, model: model, panel: panel, board: board,
                         work: conversation?.runningWork ?? AgentBackgroundWork(),
+                        session: session, actions: actions, turn: content.turn,
                         arrivals: $arrivals
                     )
                     .previewPart(.chatRows)
+                    .overlay(alignment: .bottom) { ChatReplyNoticeView(actions: actions) }
                 }
             } else {
                 Spacer(minLength: 0)
@@ -119,9 +125,13 @@ struct ChatConversationView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: mapper, initial: true) { _, mapper in
-            let new = mapper.content()
-            arrivals = ChatArrivals.ids(from: content?.rows, to: new.rows, now: Date())
-            content = new
+            // The blocks are read away from the main actor. A reply with no block
+            // waits for nothing.
+            reader.read(mapper.events, program: mapper.program, cache: replyCache) { replies in
+                let new = mapper.content(replies: replies)
+                arrivals = ChatArrivals.ids(from: content?.rows, to: new.rows, now: Date())
+                content = new
+            }
         }
         .onChange(of: conversation?.unreadCount ?? 0, initial: true) { _, count in
             if count > 0 { conversation?.markRead() }
@@ -159,6 +169,9 @@ private struct ChatColumn: View {
     let panel: ChatPanelSelection
     let board: CanvasBoardState
     let work: AgentBackgroundWork
+    let session: WorkspaceSession
+    let actions: ChatReplyActions
+    let turn: ChatReplyTurn
     @Binding var arrivals: Set<ChatRow.ID>
 
     @State private var position = ScrollPosition(edge: .bottom)
@@ -186,7 +199,8 @@ private struct ChatColumn: View {
                 ForEach(rows) { row in
                     ChatRowView(
                         row: row, agent: agent, agents: agents, model: model, panel: panel,
-                        board: board
+                        board: board, session: session, actions: actions, turn: turn,
+                        isNew: arrivals.contains(row.id)
                     )
                     .chatRise(isNew: arrivals.contains(row.id)) { arrivals.remove(row.id) }
                 }

@@ -42,6 +42,9 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
     /// The frame that a sent message is about, for a message that goes back in
     /// the composer.
     var frame: CanvasCardID?
+    /// The text and the blocks of a reply that has a `rafu` block. Empty for each
+    /// other row: `content` has all of it.
+    var parts: [ChatReplyPart] = []
 }
 
 extension ChatRow: ChatRedactedDescription {
@@ -132,6 +135,7 @@ nonisolated struct ChatConversationContent: Equatable, Sendable {
     var usage: String?
     /// The full figures in words, for the tooltip and for VoiceOver.
     var usageHelp: String?
+    var turn = ChatReplyTurn()
 }
 
 /// Turns the events of a conversation into rows. The column keeps the result,
@@ -160,19 +164,23 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
 
     private static let userHome = NSHomeDirectory()
 
-    func content() -> ChatConversationContent {
+    /// - Parameter replies: The replies whose `rafu` blocks were read
+    ///   (`ChatReplyReader`). Any other reply shows as text.
+    func content(replies: [ChatEvent.ID: ChatReadReply] = [:]) -> ChatConversationContent {
+        let rows = rows(replies)
         let usage = usage()
         let window = capabilities?.contextWindow ?? .notRecorded
         let text = usage.flatMap { Self.usageText($0, window: window) }
         return ChatConversationContent(
-            rows: rows(), usage: text,
-            usageHelp: text == nil ? nil : usage.map { Self.usageHelp($0) })
+            rows: rows, usage: text,
+            usageHelp: text == nil ? nil : usage.map { Self.usageHelp($0) },
+            turn: replies.isEmpty ? ChatReplyTurn() : ChatReplyTurn(rows))
     }
 
     // MARK: Rows
 
-    private func rows() -> [ChatRow] {
-        let events = visibleEvents()
+    private func rows(_ replies: [ChatEvent.ID: ChatReadReply]) -> [ChatRow] {
+        let events = visibleEvents(replies)
         let placed = placedMessages(among: events)
         let lastReply =
             events.lastIndex { if case .agentReply = $0.kind { true } else { false } } ?? -1
@@ -199,7 +207,11 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
             } else {
                 appendSubagents(&subagents, to: &rows)
                 append(&group, to: &rows, isDone: index <= lastReply)
-                rows.append(row(for: event, typed: typed[event.id]))
+                var row = row(for: event, typed: typed[event.id])
+                if case .agentReply = event.kind, let reply = replies[event.id] {
+                    row.parts = reply.drawnParts
+                }
+                rows.append(row)
             }
             if let messages = placed[index] {
                 appendSubagents(&subagents, to: &rows)
@@ -244,7 +256,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     }
 
     /// The events that get a row, with each step one time.
-    private func visibleEvents() -> [ChatEvent] {
+    private func visibleEvents(_ replies: [ChatEvent.ID: ChatReadReply]) -> [ChatEvent] {
         struct Call: Hashable {
             let sessionID: String
             let callID: String
@@ -258,11 +270,14 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
                 continue
             }
             if case .agentReply(let text) = event.kind {
-                guard let reply = Self.reply(text: text, program: program) else { continue }
+                guard
+                    let shown = replies[event.id]?.text
+                        ?? Self.reply(text: text, program: program)?.text
+                else { continue }
                 visible.append(
                     ChatEvent(
                         id: event.id, order: event.order, timestamp: event.timestamp,
-                        kind: .agentReply(text: reply.text)))
+                        kind: .agentReply(text: shown)))
                 continue
             }
             if let callID = Self.callID(of: event.kind) {

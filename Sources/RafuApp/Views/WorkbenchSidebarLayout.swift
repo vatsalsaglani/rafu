@@ -10,6 +10,8 @@ nonisolated struct WorkbenchSidebarAppearance: Equatable, Sendable {
     var chatAgents = AppearanceChatAgents.ownRail
     /// Not in the sidebar, but the chat reads it from the same place.
     var runningWork = AppearanceRunningWork.rows
+    /// The same: how the views in the replies of the chat look.
+    var replyViews = AppearanceReplyViews.agent
 
     init() {}
 
@@ -19,6 +21,7 @@ nonisolated struct WorkbenchSidebarAppearance: Equatable, Sendable {
         mark = values.sidebarMark
         chatAgents = values.sidebarChatAgents
         runningWork = values.chatRunningWork
+        replyViews = values.chatReplyViews
     }
 }
 
