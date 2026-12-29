@@ -330,6 +330,8 @@ extension RafuActivityState {
 
         public enum Phase: String, Codable, Hashable, Sendable {
             case working
+            /// The turn is over and a part of the work goes on.
+            case background
             case waiting
             case done
         }
@@ -369,6 +371,10 @@ extension RafuActivityState {
 
         public var workingCount: Int { rows.count { $0.phase == .working } }
 
-        public var hasContent: Bool { workingCount > 0 || finished != nil }
+        public var backgroundCount: Int { rows.count { $0.phase == .background } }
+
+        public var hasContent: Bool {
+            workingCount > 0 || backgroundCount > 0 || finished != nil
+        }
     }
 }

@@ -322,6 +322,10 @@ private func facts(
     @Test func compactText() {
         #expect(Presentation.compactText(for: state(.request)) == "Needs you")
         #expect(Presentation.compactText(for: state(.agents, runs: runs)) == "2 working")
+        var quiet = runs
+        for index in quiet.rows.indices { quiet.rows[index].phase = .background }
+        #expect(Presentation.compactText(for: state(.agents, runs: quiet)) == "3 in background")
+        #expect(Presentation.phaseWord(.background) == "In background")
         var finished = runs
         finished.finished = "codex"
         #expect(Presentation.compactText(for: state(.agents, runs: finished)) == "Codex done")

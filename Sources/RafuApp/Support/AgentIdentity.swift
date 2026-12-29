@@ -291,11 +291,13 @@ extension AgentActivitySummary {
     init(sessions: [WorkspaceTerminalController], tracking: AgentActivityStore = .shared) {
         self.init(
             entries: sessions.map { controller in
-                Entry(
+                let phase = tracking.notchPhase(for: controller)
+                return Entry(
                     provider: controller.resolvedAgentProvider,
                     isLive: controller.hasLiveProcess,
                     needsAttention: tracking.needsAttention(controller)
-                        || TerminalSessionPresentation.needsAttention(controller.status))
+                        || TerminalSessionPresentation.needsAttention(controller.status),
+                    backgroundCount: phase?.backgroundCount ?? 0)
             })
     }
 }

@@ -8,7 +8,7 @@ nonisolated enum CanvasMascotMood: Equatable, Sendable {
     init(_ status: AgentCardStatus?, isStarting: Bool = false) {
         self =
             switch status {
-            case .working: .working
+            case .working, .background: .working
             case .needsYou, .failed: .needsYou
             case .doneUnread, .done: .done
             case .inactive, .stopped: .asleep

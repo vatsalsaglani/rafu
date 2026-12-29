@@ -29,14 +29,15 @@
         var sessionUsage: ChatUsage?
         var activities: [ChatSubagentKey: ChatSubagentActivity] = [:]
 
-        var workingSubagentCount: Int {
-            events.count {
+        var runningWork: AgentBackgroundWork {
+            let subagents = events.count {
                 if case .subagent(let subagent) = $0.kind {
                     subagent.state == .working
                 } else {
                     false
                 }
             }
+            return AgentBackgroundWork(subagents: subagents)
         }
 
         func subagentActivity(_ key: ChatSubagentKey) -> ChatSubagentActivity? { activities[key] }

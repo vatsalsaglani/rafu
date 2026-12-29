@@ -185,6 +185,29 @@ struct LiveActivityRunsFeedTests {
         #expect(LiveActivityRunsFeed.phase(.idle) == .waiting)
         #expect(LiveActivityRunsFeed.phase(.replyReady) == .done)
         #expect(LiveActivityRunsFeed.phase(.stopped) == nil)
+        #expect(LiveActivityRunsFeed.phase(.background(2)) == .background)
+    }
+
+    @Test("Work in the background keeps its start time, and its end is the end of the agent")
+    func background() {
+        let box = RowsBox()
+        let id = UUID()
+        let clock = LiveActivityTestClock()
+        let feed = LiveActivityRunsFeed(rows: { box.rows }, clock: clock)
+        var alerts = 0
+        feed.start { if $0 != nil { alerts += 1 } }
+        defer { feed.stop() }
+        box.rows = [agentRow(id, .background(2))]
+        feed.refresh()
+        let start = feed.part(now: clock.now).rows.first?.since
+        clock.advance(by: 10)
+        box.rows = [agentRow(id, .background(1))]
+        feed.refresh()
+        #expect(feed.part(now: clock.now).rows.first?.since == start)
+        #expect(feed.hasContent(now: clock.now) && alerts == 0)
+        box.rows = [agentRow(id, .replyReady)]
+        feed.refresh()
+        #expect(alerts == 1)
     }
 
     @Test("Since: the last hook event at first sight, then each phase change")

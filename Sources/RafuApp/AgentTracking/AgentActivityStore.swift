@@ -2,6 +2,13 @@ import Foundation
 import Observation
 import RafuCore
 
+/// What the session file of an agent tells about its work in the background.
+nonisolated struct AgentChatWork: Equatable, Sendable {
+    var work = AgentBackgroundWork()
+    /// The ids of the subagents that surely ended.
+    var endedSubagents: Set<String> = []
+}
+
 /// The app's one view of agent activity from hooks (X11). Notch, titlebar,
 /// and Ensemble terminal nodes read it; each keeps its own output-based
 /// fallback when no session matches.
@@ -70,6 +77,10 @@ final class AgentActivityStore {
     /// for approval or an answer. Rafu Voice observes only this counter, so a
     /// tool event in a busy session does not wake it.
     private(set) var replyRevision = 0
+
+    /// What the open conversations of the chat know about work in the
+    /// background, by terminal. Numbers and ids only.
+    private(set) var chatWork: [UUID: AgentChatWork] = [:]
 
     /// Called once per fold with the providers that ended a turn in fresh
     /// events (`UsageRefreshTrigger.isFreshTurnEnd`), so usage can refresh
@@ -540,6 +551,23 @@ final class AgentActivityStore {
         return AgentTerminalMatcher.externalSessions(
             sessions, terminals: terminals, appProcessID: appProcessID
         ).filter { $0.provider != .claude || !shown.contains($0.sessionID) }
+    }
+
+    // MARK: - Work in the background
+
+    /// - Parameter work: Nil when no conversation reads the terminal.
+    func setChatWork(_ work: AgentChatWork?, controllerID: UUID) {
+        guard chatWork[controllerID] != work else { return }
+        chatWork[controllerID] = work
+    }
+
+    /// What still runs for the agent in `controller`, from its session file when
+    /// a chat reads it, and from its hooks.
+    func backgroundWork(for controller: WorkspaceTerminalController) -> AgentBackgroundWork {
+        let chat = chatWork[controller.id]
+        return AgentBackgroundWork.joined(
+            file: chat?.work, ended: chat?.endedSubagents ?? [],
+            hooks: trackedSession(for: controller)?.subagents ?? [])
     }
 
     // MARK: - Reply acknowledgement

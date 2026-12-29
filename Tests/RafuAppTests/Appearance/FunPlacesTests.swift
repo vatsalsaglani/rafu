@@ -319,6 +319,12 @@ struct CanvasTurnStitchTests {
         #expect(stitches([(.done, long)]) == 0)
     }
 
+    @Test("A turn with work in the background ends when that work ends")
+    func background() {
+        #expect(stitches([(.working, 0), (.background(1), 5), (.doneUnread, long)]) == 1)
+        #expect(stitches([(.working, 0), (.background(1), long)]) == 0)
+    }
+
     @Test("A question to the person does not restart the turn or end it")
     func question() {
         #expect(

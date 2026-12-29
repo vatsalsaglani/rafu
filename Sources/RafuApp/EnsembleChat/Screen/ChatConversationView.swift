@@ -84,7 +84,7 @@ struct ChatConversationView: View {
                 agent: agent, settings: ChatAgentSettingsText.shown(conversation?.settings, agent),
                 speed: ChatAgentSettingsText.current(conversation?.settings, agent)?.speed,
                 usage: content?.usage, usageHelp: content?.usageHelp,
-                workingSubagents: conversation?.workingSubagentCount ?? 0, panel: panel,
+                work: conversation?.runningWork ?? AgentBackgroundWork(), panel: panel,
                 board: board, session: session)
             if let notice = ChatProblemText.notice(
                 problem: visibleProblem(startProblem: startProblem), program: agent.program,

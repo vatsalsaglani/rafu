@@ -29,9 +29,12 @@ final class ChatConversationModel: ChatConversationViewing {
     private(set) var unreadCount = 0
     private(set) var settings: ChatAgentSettings?
     private(set) var sessionUsage: ChatUsage?
-    private(set) var workingSubagentCount = 0
+    private(set) var runningWork = AgentBackgroundWork()
+    /// The ids of the subagents that surely ended.
+    @ObservationIgnored private(set) var endedSubagents: Set<String> = []
 
-    /// Called when `wantedSubagents(limit:)` can have a new value.
+    /// Called when `wantedSubagents(limit:)` or `runningWork` can have a new
+    /// value.
     @ObservationIgnored var onSubagentsChange: (@MainActor () -> Void)?
     /// Set by the coordinator, which owns it.
     @ObservationIgnored var subagentSteps: ChatSubagentSteps?
@@ -39,6 +42,8 @@ final class ChatConversationModel: ChatConversationViewing {
     @ObservationIgnored private var subagentViewers: [UUID: Set<ChatSubagentKey>] = [:]
     /// The agent runs, so that a report of a subagent can still come.
     @ObservationIgnored private var isLive = false
+    /// When the program of the agent started. What an earlier one ran is gone.
+    @ObservationIgnored private var programStart: Date?
 
     /// Called when `readPoint` or `unreadCount` can have a new value.
     @ObservationIgnored var onReadStateChange: (@MainActor () -> Void)?
@@ -229,8 +234,17 @@ final class ChatConversationModel: ChatConversationViewing {
     func setLive(_ isLive: Bool) {
         guard isLive != self.isLive else { return }
         self.isLive = isLive
-        guard !isLive, workingSubagentCount > 0 else { return }
+        guard !isLive, !runningWork.isEmpty else { return }
         log.cutOffSubagents()
+        rebuild()
+    }
+
+    /// - Parameter date: Nil when Rafu cannot tell it.
+    func setProgramStart(_ date: Date?) {
+        guard date != programStart else { return }
+        programStart = date
+        guard let date, !runningWork.isEmpty else { return }
+        log.cutOffSubagents(startedBefore: date)
         rebuild()
     }
 
@@ -302,7 +316,11 @@ final class ChatConversationModel: ChatConversationViewing {
         for case .settings(let settings) in new.map(\.kind) { self.settings = settings }
         let new = new.filter { if case .settings = $0.kind { false } else { true } }
         log.append(new, arrival: isOld ? nil : now(), isUnread: isUnread)
-        if !isLive { log.cutOffSubagents() }
+        if !isLive {
+            log.cutOffSubagents()
+        } else if let programStart {
+            log.cutOffSubagents(startedBefore: programStart)
+        }
         // A line with no time that is read again could confirm a later message.
         confirmPending(
             with: new.filter { $0.timestamp != nil || Int64(clamping: $0.id.line) > seen })
@@ -345,14 +363,17 @@ final class ChatConversationModel: ChatConversationViewing {
         }
         let unread = log.unreadCount + unreadBridge
         if unread != unreadCount { unreadCount = unread }
-        let working = events.count { event in
-            if case .subagent(let subagent) = event.kind {
-                subagent.state == .working
-            } else {
-                false
+        var work = AgentBackgroundWork()
+        var ended: Set<String> = []
+        for case .subagent(let subagent) in events.map(\.kind) {
+            if subagent.state == .working {
+                work.subagents += 1
+            } else if let id = subagent.agentID, !subagent.isCutOff {
+                ended.insert(id)
             }
         }
-        if working != workingSubagentCount { workingSubagentCount = working }
+        if work != runningWork { runningWork = work }
+        endedSubagents = ended
         onSubagentsChange?()
         onReadStateChange?()
     }

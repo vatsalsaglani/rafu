@@ -564,7 +564,7 @@ struct AttachedWorkbenchTab<Content: View>: View {
 }
 
 /// A terminal, Terminal Group, or Ensemble tab's agent-activity dot, folded
-/// from `AgentCardStatus` (`working`/`needsYou`/`failed`/`doneUnread` only —
+/// from `AgentCardStatus` (`working`, with work in the background too/`needsYou`/`failed`/`doneUnread` only —
 /// `done`, `inactive`, and `stopped` read as no activity, same as a
 /// never-matched session). Kept separate from `AgentCardStatus` itself so
 /// this file never imports `RafuCore`'s session-tracking types; the mapping
@@ -577,7 +577,7 @@ nonisolated enum EditorTabActivityKind: Equatable, Sendable {
 
     static func from(_ status: AgentCardStatus?) -> Self? {
         switch status {
-        case .working: .working
+        case .working, .background: .working
         case .needsYou: .needsYou
         case .failed: .failed
         case .doneUnread: .doneUnread

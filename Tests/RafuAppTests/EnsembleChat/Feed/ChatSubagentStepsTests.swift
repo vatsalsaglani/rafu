@@ -24,14 +24,14 @@ struct ChatSubagentStepsTests {
         var capabilities: ChatCapabilities { .verified(for: program) }
         func updates() -> AsyncStream<ChatSourceUpdate> { stream }
 
-        func send(_ kinds: [ChatEvent.Kind], from line: UInt64 = 0) {
+        func send(_ kinds: [ChatEvent.Kind], from line: UInt64 = 0, at date: Date? = nil) {
             input.yield(
                 .appended(
                     kinds.enumerated().map { index, kind in
                         let line = line + UInt64(index)
                         return ChatEvent(
                             id: .init(sessionID: session.sessionID, line: line), order: line,
-                            timestamp: nil, kind: kind)
+                            timestamp: date, kind: kind)
                     }))
         }
     }
@@ -89,6 +89,9 @@ struct ChatSubagentStepsTests {
     }
 
     @MainActor
+    private final class Reports { var values: [UUID: AgentChatWork] = [:] }
+
+    @MainActor
     private final class Rig {
         let files = Files()
         let sources = Sources()
@@ -98,7 +101,9 @@ struct ChatSubagentStepsTests {
         let viewer = UUID()
         var model: ChatConversationModel { coordinator.model }
 
-        init(_ program: ChatProgram = .claudeCode) async throws {
+        let reports = Reports()
+
+        init(_ program: ChatProgram = .claudeCode, processStart: Date? = nil) async throws {
             finder = Finder(.found(Self.session("a", program)))
             var parts = ChatFeedParts(finder: finder)
             parts.agentProcesses = { shell, _ in [shell] }
@@ -106,6 +111,8 @@ struct ChatSubagentStepsTests {
             parts.retryDelay = { _ in .milliseconds(1) }
             parts.subagentSource = { [files] in files.open($0) }
             parts.grokFacts = { _ in AsyncStream { $0.finish() } }
+            parts.processStart = { _ in processStart }
+            parts.reportWork = { [reports] in reports.values[$1] = $0 }
             signal = ChatTerminalSignal(
                 controllerID: UUID(), shellProcessID: 100, program: program)
             coordinator = ChatFeedCoordinator(board: CanvasID(), card: CanvasCardID(), parts: parts)
@@ -163,7 +170,36 @@ struct ChatSubagentStepsTests {
         #expect(rig.subagents.map(\.state) == [.done, .working])
         #expect(rig.subagents[0].result?.text == "Report")
         #expect(rig.model.events.map(\.order) == rig.model.events.map(\.order).sorted())
-        #expect(rig.model.workingSubagentCount == 1)
+        #expect(rig.model.runningWork.subagents == 1)
+    }
+
+    @Test("The state of the agent gets what still runs, and which subagents ended")
+    func reportsWork() async throws {
+        let rig = try await Rig()
+        let id = rig.signal.controllerID
+        rig.sources.all[0].send([
+            Self.subagent("one"), Self.subagent("two"), Self.subagent("one", .stopped),
+        ])
+        try await until("the reports") { rig.model.runningWork.subagents == 1 }
+        #expect(
+            rig.reports.values[id]
+                == AgentChatWork(work: .init(subagents: 1), endedSubagents: ["id-one"]))
+        rig.coordinator.stop()
+        #expect(rig.reports.values[id] == nil)
+    }
+
+    @Test("A subagent of an earlier run of the program does not run any more")
+    func earlierProgram() async throws {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let rig = try await Rig(processStart: start)
+        defer { rig.coordinator.stop() }
+        rig.sources.all[0].send(
+            [Self.subagent("one"), .agentReply(text: "It works")], at: start - 1)
+        try await until("the reports") { rig.model.events.count == 2 }
+        #expect(rig.model.runningWork.isEmpty)
+        #expect(rig.subagents.map(\.isCutOff) == [true])
+        // Nobody saw its end, so the hooks can still count it.
+        #expect(rig.model.endedSubagents.isEmpty)
     }
 
     @Test("When the agent stops, a working subagent is stopped, and a late report still counts")
@@ -172,10 +208,10 @@ struct ChatSubagentStepsTests {
         defer { rig.coordinator.stop() }
         let source = rig.sources.all[0]
         source.send([Self.subagent("one"), Self.subagent("two", .done)])
-        try await until("the reports") { rig.model.workingSubagentCount == 1 }
+        try await until("the reports") { rig.model.runningWork.subagents == 1 }
         rig.signal.shellProcessID = nil
         rig.coordinator.update(rig.signal)
-        #expect(rig.model.workingSubagentCount == 0)
+        #expect(rig.model.runningWork.subagents == 0)
         #expect(rig.subagents.map(\.state) == [.stopped, .done])
         #expect(rig.subagents.map(\.isCutOff) == [true, false])
         source.send([Self.subagent("one", .done, result: "Late")], from: 5)
@@ -188,7 +224,7 @@ struct ChatSubagentStepsTests {
         let rig = try await Rig()
         defer { rig.coordinator.stop() }
         rig.sources.all[0].send([Self.subagent("one")])
-        try await until("the report") { rig.model.workingSubagentCount == 1 }
+        try await until("the report") { rig.model.runningWork.subagents == 1 }
         rig.finder.set(.found(Rig.session("b", .claudeCode)))
         rig.signal.isProducingOutput = true
         rig.coordinator.update(rig.signal)
@@ -208,7 +244,7 @@ struct ChatSubagentStepsTests {
         defer { rig.coordinator.stop() }
         let working = (0..<5).map { Self.subagent("w\($0)") }
         rig.sources.all[0].send([Self.subagent("old", .done)] + working)
-        try await until("the reports") { rig.model.workingSubagentCount == 5 }
+        try await until("the reports") { rig.model.runningWork.subagents == 5 }
         #expect(rig.files.asked.isEmpty)
 
         rig.model.followSubagents(open: [], viewer: rig.viewer)
@@ -291,7 +327,7 @@ struct ChatSubagentStepsTests {
                 == ["one": 0, "two": 1])
         let index = try #require(asked.firstIndex { $0.subagent.name == "two" })
         rig.files.made[index].send([.agentReply(text: "Found it"), .subagent(.ownEnd())])
-        try await until("the end") { rig.model.workingSubagentCount == 1 }
+        try await until("the end") { rig.model.runningWork.subagents == 1 }
         #expect(rig.subagents.map(\.state) == [.working, .done])
         #expect(rig.activity("two")?.reply?.text == "Found it")
     }

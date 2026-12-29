@@ -34,6 +34,11 @@ struct AgentActivitySummaryTests {
         let two = AgentActivitySummary(entries: [entry(.claudeCode), entry(.codex)])
         #expect(two.label == "2 agents running")
         #expect(two.runningCount == 2)
+        let background = AgentActivitySummary(entries: [
+            .init(provider: .claudeCode, isLive: true, backgroundCount: 2),
+            .init(provider: .codex, isLive: false, backgroundCount: 4),
+        ])
+        #expect(background.label == "1 agent running · 2 in background")
     }
 
     @Test("Providers are distinct and keep first-seen order")

@@ -6,7 +6,7 @@ import Foundation
 ///     <task-notification>
 ///     <task-id>…</task-id>
 ///     <tool-use-id>…</tool-use-id>      absent in about a third
-///     <status>completed</status>        or `failed`, `stopped`
+///     <status>completed</status>        or `failed`, `stopped`, `killed`
 ///     <summary>…</summary>
 ///     <result>…</result>                absent when the task was stopped
 ///     <usage><subagent_tokens>…</subagent_tokens><tool_uses>…</tool_uses>…</usage>
@@ -48,7 +48,7 @@ struct ClaudeTaskNotification: Equatable {
         switch Self.tag("status", in: head) {
         case "completed": state = .done
         case "failed": state = .failed
-        case "stopped": state = .stopped
+        case "stopped", "killed": state = .stopped
         default: return nil
         }
         self.taskID = taskID

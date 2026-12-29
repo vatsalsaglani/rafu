@@ -232,6 +232,38 @@ struct AgentCardStatusTests {
         #expect(AgentCardStatus.stopped.accessibilityValue(elapsed: 999) == "Stopped")
     }
 
+    @Test("Work in the background: never Done and never Inactive; the other states stay")
+    func background() {
+        func status(
+            _ state: AgentSessionState, event: String = "", count: Int, age: TimeInterval = 0,
+            terminal: TerminalSessionStatus = .running, reply: UUID? = nil
+        ) -> AgentCardStatus? {
+            AgentCardStatus.resolve(
+                session: trackedSession(
+                    state: state, lastEventName: event, replyEventID: reply,
+                    updatedAt: now.addingTimeInterval(-age)),
+                terminalStatus: terminal, paneStatus: .stopped, ranAgent: true,
+                isReplyAcknowledged: false, backgroundCount: count, now: now)
+        }
+        #expect(status(.finished, count: 0) == .done)
+        #expect(status(.finished, count: 1) == .background(1))
+        #expect(status(.finished, count: 0, reply: UUID()) == .doneUnread)
+        #expect(status(.finished, count: 2, reply: UUID()) == .background(2))
+        let hour: TimeInterval = 3_600
+        #expect(status(.finished, count: 0, age: hour) == .inactive)
+        #expect(status(.finished, count: 1, age: hour) == .background(1))
+        #expect(status(.working, count: 1) == .working)
+        #expect(status(.waitingForPermission, count: 1) == .needsYou(.approval))
+        #expect(status(.needsInput, count: 1) == .needsYou(.input))
+        #expect(status(.needsInput, event: "StopFailure", count: 1) == .failed)
+        #expect(status(.finished, count: 1, terminal: .exited(code: 0)) == .stopped)
+        #expect(status(.ended, count: 1) == .stopped)
+        let shown = AgentCardStatus.background(2)
+        #expect(shown.word == "In background" && shown.label == "In background · 2")
+        #expect(shown.symbolName == "circle.dotted" && !shown.readsTitleBold)
+        #expect(shown.accessibilityValue(elapsed: 60) == "In background, 2 running")
+    }
+
     @Test("Elapsed labels: now, minutes, hours, and days, at every boundary")
     func elapsedLabels() {
         let start = Date(timeIntervalSince1970: 0)

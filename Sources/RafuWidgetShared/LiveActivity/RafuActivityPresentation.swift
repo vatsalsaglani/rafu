@@ -350,6 +350,7 @@ public enum RafuActivityPresentation {
     public static func phaseWord(_ phase: RafuActivityState.RunsPart.Phase) -> String {
         switch phase {
         case .working: "Working"
+        case .background: "In background"
         case .waiting: "Waiting"
         case .done: "Done"
         }
@@ -452,7 +453,8 @@ public enum RafuActivityPresentation {
         case .agents:
             guard let runs = state.runs else { return nil }
             if let finished = runs.finished { return "\(agentShortName(forID: finished)) done" }
-            return "\(runs.workingCount) working"
+            return runs.workingCount == 0 && runs.backgroundCount > 0
+                ? "\(runs.backgroundCount) in background" : "\(runs.workingCount) working"
         case .usage, .idle:
             return nil
         }
@@ -540,8 +542,11 @@ public enum RafuActivityPresentation {
         if let finished = runs.finished {
             sentences.append("\(agentName(forID: finished)) finished")
         }
-        sentences.append(
-            runs.workingCount == 1 ? "1 agent working" : "\(runs.workingCount) agents working")
+        if runs.workingCount > 0 || runs.backgroundCount == 0 {
+            sentences.append(
+                runs.workingCount == 1
+                    ? "1 agent working" : "\(runs.workingCount) agents working")
+        }
         for row in runs.rows {
             let seconds = Int(max(0, now.timeIntervalSince(row.since)))
             let place = row.terminalTitle.isEmpty ? "" : " in \(row.terminalTitle)"

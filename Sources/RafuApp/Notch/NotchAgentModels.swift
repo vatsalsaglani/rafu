@@ -22,6 +22,9 @@ nonisolated enum TerminalAttentionCause: Equatable, Sendable {
 /// reads terminal output.
 nonisolated enum NotchAgentPhase: Equatable, Sendable {
     case working
+    /// The turn is over, and this many subagents, commands and monitors of the
+    /// agent still run.
+    case background(Int)
     case needsYou
     case replyReady
     case idle
@@ -46,6 +49,7 @@ nonisolated enum NotchAgentPhase: Equatable, Sendable {
     var label: String {
         switch self {
         case .working: "Running"
+        case .background(let count): "\(count) in background"
         case .needsYou: "Needs you"
         case .replyReady: "Reply ready"
         case .idle: "Waiting"
@@ -58,11 +62,17 @@ nonisolated enum NotchAgentPhase: Equatable, Sendable {
     var symbol: String {
         switch self {
         case .working: "play.circle.fill"
+        case .background: "circle.dotted"
         case .needsYou: "exclamationmark.bubble.fill"
         case .replyReady: "checkmark.bubble.fill"
         case .idle: "pause.circle"
         case .stopped: "stop.circle"
         }
+    }
+
+    /// 0 in each other phase.
+    var backgroundCount: Int {
+        if case .background(let count) = self { count } else { 0 }
     }
 
     /// A live agent has a running process. A `.stopped` terminal has not been
@@ -78,8 +88,9 @@ nonisolated enum NotchAgentPhase: Equatable, Sendable {
         case .needsYou: 0
         case .replyReady: 1
         case .working: 2
-        case .idle: 3
-        case .stopped: 4
+        case .background: 3
+        case .idle: 4
+        case .stopped: 5
         }
     }
 }
@@ -333,12 +344,18 @@ nonisolated struct NotchAgentRow: Identifiable, Equatable, Sendable {
 nonisolated struct NotchAgentSummary: Equatable, Sendable {
     let live: Int
     let working: Int
+    /// Agents whose turn is over while a part of their work goes on.
+    let background: Int
     let needsYou: Int
     let replyReady: Int
 
-    init(live: Int = 0, working: Int = 0, needsYou: Int = 0, replyReady: Int = 0) {
+    init(
+        live: Int = 0, working: Int = 0, background: Int = 0, needsYou: Int = 0,
+        replyReady: Int = 0
+    ) {
         self.live = live
         self.working = working
+        self.background = background
         self.needsYou = needsYou
         self.replyReady = replyReady
     }
@@ -349,12 +366,16 @@ nonisolated struct NotchAgentSummary: Equatable, Sendable {
     static func summarize(_ rows: [NotchAgentRow]) -> NotchAgentSummary {
         var live = 0
         var working = 0
+        var background = 0
         var needsYou = 0
         var replyReady = 0
         for row in rows {
             switch row.phase {
             case .working:
                 working += 1
+                live += 1
+            case .background:
+                background += 1
                 live += 1
             case .needsYou:
                 needsYou += 1
@@ -369,7 +390,8 @@ nonisolated struct NotchAgentSummary: Equatable, Sendable {
             }
         }
         return NotchAgentSummary(
-            live: live, working: working, needsYou: needsYou, replyReady: replyReady)
+            live: live, working: working, background: background, needsYou: needsYou,
+            replyReady: replyReady)
     }
 
     /// One accessibility sentence: "3 agents, 1 needs you".
@@ -379,6 +401,9 @@ nonisolated struct NotchAgentSummary: Equatable, Sendable {
         if needsYou > 0 { parts.append("\(needsYou) need\(needsYou == 1 ? "s" : "") you") }
         if replyReady > 0 { parts.append("\(replyReady) reply ready") }
         if working > 0 { parts.append("\(working) running") }
+        if background > 0 {
+            parts.append("\(background) with work in the background")
+        }
         return parts.joined(separator: ", ")
     }
 }

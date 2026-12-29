@@ -7,6 +7,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Changed
 
+- An agent whose turn is over while a subagent still works now says "In background" with the number, and not "Done". The chat, the card on the board, the notch, the Live Activity and the status bar show it.
 - A link in an agent's reply has a colour and an underline. A click opens a web address in Rafu: in the side panel of Ensemble Chat, or as a card on the board. Command-click or Shift-click opens it in your browser.
 
 ### Fixed

@@ -169,7 +169,7 @@ nonisolated enum TerminalNaming {
         if let agentStatus {
             switch agentStatus {
             case .needsYou, .failed, .stopped: return agentStatus.word
-            case .working, .done, .doneUnread, .inactive:
+            case .working, .background, .done, .doneUnread, .inactive:
                 return hasAttention ? "Needs attention" : nil
             }
         }

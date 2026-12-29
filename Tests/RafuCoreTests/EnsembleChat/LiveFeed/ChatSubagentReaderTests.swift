@@ -266,6 +266,8 @@ struct ClaudeCodeSubagentTests {
         let end = try #require(ClaudeTaskNotification(text))
         #expect(end.state == .done && end.result == body)
         #expect(end.durationMs == 5 && end.toolUseCount == nil && end.toolUseID == nil)
+        let killed = text.replacing("<status>completed", with: "<status>killed")
+        #expect(ClaudeTaskNotification(killed)?.state == .stopped)
         for other in [
             "", " " + text, "<task-notification>",
             "<task-notification><task-id>a</task-id></task-notification>",

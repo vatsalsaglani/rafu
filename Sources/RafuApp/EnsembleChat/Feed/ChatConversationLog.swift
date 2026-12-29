@@ -136,11 +136,16 @@ nonisolated struct ChatConversationLog {
     }
 
     /// Nothing runs any more, so nobody reports the end of these.
-    mutating func cutOffSubagents() {
+    /// - Parameter date: Only the ones that started before it: the program that
+    ///   ran them is not the one that runs now.
+    mutating func cutOffSubagents(startedBefore date: Date? = nil) {
         for index in items.indices {
             guard case .subagent(let subagent) = items[index].event.kind,
                 subagent.state == .working
             else { continue }
+            if let date {
+                guard let start = items[index].event.timestamp, start < date else { continue }
+            }
             replace(index, subagent.cutOff())
         }
     }

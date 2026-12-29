@@ -342,7 +342,7 @@ private final class PreviewConversation: ChatConversationViewing {
     var droppedCount: Int { 0 }
     var capabilities: ChatCapabilities? { nil }
     var sessionUsage: ChatUsage? { nil }
-    var workingSubagentCount: Int { 0 }
+    var runningWork: AgentBackgroundWork { AgentBackgroundWork() }
     func subagentActivity(_ key: ChatSubagentKey) -> ChatSubagentActivity? { nil }
     func followSubagents(open: Set<ChatSubagentKey>?, viewer: UUID) {}
     func markRead() {}

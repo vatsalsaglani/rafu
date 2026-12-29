@@ -10,11 +10,17 @@ nonisolated struct AgentActivitySummary: Equatable, Sendable {
         var provider: ConductorCLIID?
         var isLive: Bool
         var needsAttention: Bool
+        /// What still runs after the end of the turn.
+        var backgroundCount: Int
 
-        init(provider: ConductorCLIID?, isLive: Bool, needsAttention: Bool = false) {
+        init(
+            provider: ConductorCLIID?, isLive: Bool, needsAttention: Bool = false,
+            backgroundCount: Int = 0
+        ) {
             self.provider = provider
             self.isLive = isLive
             self.needsAttention = needsAttention
+            self.backgroundCount = backgroundCount
         }
     }
 
@@ -22,28 +28,33 @@ nonisolated struct AgentActivitySummary: Equatable, Sendable {
     let providers: [ConductorCLIID]
     let runningCount: Int
     let attentionCount: Int
+    let backgroundCount: Int
 
     init(entries: [Entry]) {
         var seen: [ConductorCLIID] = []
         var running = 0
         var attention = 0
+        var background = 0
         for entry in entries {
             guard let provider = entry.provider, entry.isLive else { continue }
             running += 1
+            background += entry.backgroundCount
             if entry.needsAttention { attention += 1 }
             if !seen.contains(provider) { seen.append(provider) }
         }
         providers = seen
         runningCount = running
         attentionCount = attention
+        backgroundCount = background
     }
 
     /// Nothing to show when no agent is running.
     var isActive: Bool { runningCount > 0 }
 
-    /// "1 agent running", "3 agents running".
+    /// "1 agent running", "3 agents running · 2 in background".
     var label: String {
-        "\(runningCount) \(runningCount == 1 ? "agent" : "agents") running"
+        let agents = "\(runningCount) \(runningCount == 1 ? "agent" : "agents") running"
+        return backgroundCount > 0 ? "\(agents) · \(backgroundCount) in background" : agents
     }
 
     /// Words for the attention state, so it is never colour alone.

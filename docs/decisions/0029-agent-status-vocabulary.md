@@ -158,6 +158,35 @@ something, such as an approval for a command or an answer to a question.
   there. Focus keeps its earlier effect: it clears the bell and marks the reply
   read.
 
+### Amendment 2026-12-29: "In background"
+
+User report: the header of a chat said "Done" while a background subagent of the
+agent worked for eight more minutes. This amendment adds an eighth state and
+replaces "sub-agents add no state" of the 2026-11-15 amendment for what is shown.
+The state of the parent in the ledger still does not change: only
+`AgentCardStatus.resolve` and the notch phase read the count.
+
+- **Rule.** `background(Int)`, word "In background", shows when the turn is over
+  and at least one subagent, command or monitor of the agent still runs.
+  Precedence: `stopped → failed → needsYou → working → background → inactive →
+  doneUnread → done`. An agent with work in the background is never "Done",
+  "Inactive", "Reply ready" or "Waiting".
+- **Signal.** The larger of two counts (`AgentBackgroundWork.joined`): the session
+  file, which has a start record and an end record (`ChatConversationModel`, only
+  while a chat reads the card), and the sub-agents of the hook ledger. A sub-agent
+  that ended in the file does not count, also when its `SubagentStop` never came
+  (Claude Code writes `killed`). Work that started before the program that runs now
+  does not count.
+- **Expiry.** A sub-agent of the ledger now expires after 30 minutes of silence, not
+  10. One that writes a long text sends no event: 396 seconds were measured. The 30
+  minutes are a choice, not a measured limit.
+- **`SessionStart` in a turn.** Claude Code sends it also when it makes the context
+  smaller. It no longer finishes a session that works and has sub-agents.
+- **Where.** Chat header and rail (a dotted ring that does not turn), board card,
+  tabs, notch ("2 in background"), Live Activity and the status bar ("1 agent
+  running · 2 in background"). It asks for nothing: no attention, no badge.
+- **Not changed.** Rafu Voice speaks at the end of the turn, as before.
+
 ## Alternatives considered
 
 - **Derive Failed from a non-zero exit status.** Rejected: it mislabels a

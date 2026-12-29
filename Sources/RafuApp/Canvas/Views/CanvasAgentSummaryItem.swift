@@ -12,6 +12,8 @@ nonisolated struct CanvasAgentSummaryItem: Equatable {
 
     let agents: Int
     let working: Int
+    /// The agents whose turn is over while a part of their work goes on.
+    let background: Int
     let needsYou: [Entry]
     let failed: [Entry]
 
@@ -21,6 +23,7 @@ nonisolated struct CanvasAgentSummaryItem: Equatable {
     init(cards: [CanvasCard], status: (CanvasCard) -> AgentCardStatus?) {
         var agents = 0
         var working = 0
+        var background = 0
         var needsYou: [Entry] = []
         var failed: [Entry] = []
         for card in cards {
@@ -28,6 +31,7 @@ nonisolated struct CanvasAgentSummaryItem: Equatable {
             agents += 1
             switch cardStatus {
             case .working: working += 1
+            case .background: background += 1
             case .needsYou: needsYou.append(Entry(id: card.id, title: card.title))
             case .failed: failed.append(Entry(id: card.id, title: card.title))
             case .doneUnread, .done, .inactive, .stopped: break
@@ -35,8 +39,18 @@ nonisolated struct CanvasAgentSummaryItem: Equatable {
         }
         self.agents = agents
         self.working = working
+        self.background = background
         self.needsYou = needsYou
         self.failed = failed
+    }
+}
+
+nonisolated extension CanvasAgentSummaryItem {
+    /// "3 agents · 1 working · 1 in background"
+    var countText: String {
+        var parts = ["\(agents) agent\(agents == 1 ? "" : "s")", "\(working) working"]
+        if background > 0 { parts.append("\(background) in background") }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -146,13 +160,11 @@ struct CanvasAgentSummaryBar: View {
         if summary.agents > 0 || !summary.needsYou.isEmpty || !summary.failed.isEmpty {
             HStack(spacing: 6) {
                 if summary.agents > 0 {
-                    Text(
-                        "\(summary.agents) agent\(summary.agents == 1 ? "" : "s") · \(summary.working) working"
-                    )
-                    .font(.rafu(11))
-                    .foregroundStyle(theme.palette.textSecondary)
-                    .lineLimit(1)
-                    .layoutPriority(-1)
+                    Text(summary.countText)
+                        .font(.rafu(11))
+                        .foregroundStyle(theme.palette.textSecondary)
+                        .lineLimit(1)
+                        .layoutPriority(-1)
                 }
                 if !summary.needsYou.isEmpty {
                     jumpMenu(

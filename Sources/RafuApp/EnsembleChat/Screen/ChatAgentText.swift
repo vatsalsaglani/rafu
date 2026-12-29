@@ -12,7 +12,7 @@ nonisolated enum ChatAgentText {
 
     /// Nil when Rafu does not know the state.
     static func state(_ agent: ChatAgentEntry) -> String? {
-        if let status = agent.status { return status.word }
+        if let status = agent.status { return status.label }
         if agent.isStarting { return "Starting" }
         return agent.runState == .running ? nil : "Not running"
     }
@@ -49,18 +49,19 @@ nonisolated enum ChatAgentText {
 
     /// The tooltip and the VoiceOver value of a rail icon.
     static func summary(
-        _ agent: ChatAgentEntry, unreadCount: Int, workingSubagents: Int = 0
+        _ agent: ChatAgentEntry, unreadCount: Int, work: AgentBackgroundWork = AgentBackgroundWork()
     ) -> String {
         [
             state(agent), unreadCount > 0 ? "\(unreadCount) new" : nil,
-            workingSubagents > 0 ? self.workingSubagents(workingSubagents) : nil,
+            running(work),
             agent.cli.displayName, startedBy(agent.startedBy),
         ]
         .compactMap(\.self).joined(separator: ", ")
     }
 
-    static func workingSubagents(_ count: Int) -> String {
-        "\(count) \(count == 1 ? "subagent" : "subagents") working"
+    /// "1 subagent, 2 commands running". Nil when nothing runs.
+    static func running(_ work: AgentBackgroundWork) -> String? {
+        work.words.map { $0 + " running" }
     }
 
     /// A number for each agent that has the same program as another one, so

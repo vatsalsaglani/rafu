@@ -15,6 +15,9 @@ nonisolated enum AgentCardStatus: Equatable, Sendable {
     case working
     case needsYou(Attention)
     case failed
+    /// The turn is over, and this many subagents, commands and monitors of the
+    /// agent still run.
+    case background(Int)
     case doneUnread
     case done
     case inactive
@@ -33,8 +36,8 @@ nonisolated enum AgentCardStatus: Equatable, Sendable {
     /// "Exited", "Unavailable") — an ordinary shell with no matched session,
     /// or a pane whose live status does not map to anything here.
     ///
-    /// Precedence: stopped, failed, needsYou, working, inactive, doneUnread,
-    /// done. Pure and independent of any store or controller, so it stays
+    /// Precedence: stopped, failed, needsYou, working, background, inactive,
+    /// doneUnread, done. Pure and independent of any store or controller, so it stays
     /// testable without either.
     static func resolve(
         session: TrackedAgentSession?,
@@ -42,6 +45,7 @@ nonisolated enum AgentCardStatus: Equatable, Sendable {
         paneStatus: TerminalPaneStatus,
         ranAgent: Bool,
         isReplyAcknowledged: Bool,
+        backgroundCount: Int = 0,
         now: Date
     ) -> AgentCardStatus? {
         let hasLiveSession: Bool
@@ -63,6 +67,8 @@ nonisolated enum AgentCardStatus: Equatable, Sendable {
         if session.state == .waitingForPermission, !isAttentionStale { return .needsYou(.approval) }
         if session.state == .needsInput, !isAttentionStale { return .needsYou(.input) }
         if session.state == .working, !session.isStale(at: now) { return .working }
+        // The agent is not done and not inactive while its work goes on.
+        if backgroundCount > 0 { return .background(backgroundCount) }
 
         let elapsed = now.timeIntervalSince(session.updatedAt)
         let isIdleTooLong =
@@ -76,17 +82,24 @@ nonisolated enum AgentCardStatus: Equatable, Sendable {
     }
 
     /// The header/list word: "Working", "Needs approval", "Needs input",
-    /// "Failed", "Done" (unread or read alike), "Inactive", "Stopped".
+    /// "Failed", "In background", "Done" (unread or read alike), "Inactive",
+    /// "Stopped".
     var word: String {
         switch self {
         case .working: "Working"
         case .needsYou(.approval): "Needs approval"
         case .needsYou(.input): "Needs input"
         case .failed: "Failed"
+        case .background: "In background"
         case .doneUnread, .done: "Done"
         case .inactive: "Inactive"
         case .stopped: "Stopped"
         }
+    }
+
+    /// The word with the number of what still runs: "In background · 2".
+    var label: String {
+        if case .background(let count) = self { "\(word) · \(count)" } else { word }
     }
 
     /// The SF Symbol name, or `nil` for `.working`: that one draws the
@@ -96,6 +109,7 @@ nonisolated enum AgentCardStatus: Equatable, Sendable {
         case .working: nil
         case .needsYou: "exclamationmark.circle.fill"
         case .failed: "exclamationmark.triangle.fill"
+        case .background: "circle.dotted"
         case .doneUnread: "checkmark.circle.fill"
         case .done: "checkmark"
         case .inactive: "moon.fill"
@@ -109,13 +123,14 @@ nonisolated enum AgentCardStatus: Equatable, Sendable {
 
     /// The spoken accessibility value. `elapsed` is the time since the
     /// status's underlying session or pane last changed; statuses that are
-    /// not time-relevant (`needsYou`, `failed`, `stopped`) ignore it.
+    /// not time-relevant (`needsYou`, `failed`, `background`, `stopped`) ignore it.
     func accessibilityValue(elapsed: TimeInterval) -> String {
         switch self {
         case .working: return "Working, \(Self.spokenDuration(elapsed))"
         case .needsYou(.approval): return "Needs approval"
         case .needsYou(.input): return "Needs input"
         case .failed: return "Failed"
+        case .background(let count): return "In background, \(count) running"
         case .doneUnread: return "Done, unread, \(Self.spokenDuration(elapsed)) ago"
         case .done: return "Done, \(Self.spokenDuration(elapsed)) ago"
         case .inactive: return "Inactive, \(Self.spokenDuration(elapsed)) ago"

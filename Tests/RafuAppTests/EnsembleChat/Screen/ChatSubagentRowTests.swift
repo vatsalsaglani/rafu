@@ -32,8 +32,12 @@ struct ChatSubagentRowTests {
             ChatSubagentText.missingResult(working.cutOff())
                 == "The session ended before a result was recorded.")
         #expect(
-            ChatAgentText.summary(ChatFixtures.claude, unreadCount: 0, workingSubagents: 2)
-                .contains("2 subagents working"))
+            ChatAgentText.summary(
+                ChatFixtures.claude, unreadCount: 0, work: .init(subagents: 2, commands: 1)
+            ).contains("2 subagents, 1 command running"))
+        #expect(ChatRailWork.count(.background(3), .init()) == 3)
+        #expect(ChatRailWork.count(.working, .init(subagents: 2)) == 2)
+        #expect(ChatRailWork.isInCorner(.background(1)) && !ChatRailWork.isInCorner(.failed))
     }
 
     @Test("Two groups of subagents draw in each theme, and an open row has its steps")
