@@ -28,7 +28,7 @@ nonisolated enum SettingsRowsUsage {
             page: .usage,
             section: "Rings",
             details:
-                "One ring is the share of this terminal in the 5-hour tokens of its account (an estimate for this Mac). Two rings are the 5-hour and weekly limits of the account. The marks show only when a number exists.",
+                "One ring is the share of this terminal in the 5-hour tokens of its account (an estimate for this Mac). Two rings are the 5-hour and weekly limits of the account, always the used share. The marks show only when a number exists. With them off, Show Usage in the menu of the terminal still works.",
             standard: "On",
             keywords: "limits"),
         SettingsRowInfo(
@@ -48,6 +48,8 @@ nonisolated enum SettingsRowsUsage {
             oldPlace: "Usage › Notch Strip Order",
             page: .usage,
             section: "Order at the notch",
+            details:
+                "The other providers come after them. When a provider has no data, the next one takes its place. The one ring in the Dynamic Island and in the menu bar shows the limit that is nearest to its end, of these 4 and of the agent profiles.",
             keywords: "drag order"),
         SettingsRowInfo(
             id: .usageProviders,
@@ -58,9 +60,9 @@ nonisolated enum SettingsRowsUsage {
             page: .usage,
             section: "Providers",
             leavesThisMac:
-                "When connected: read-only usage requests to the provider (for example api.anthropic.com, chatgpt.com).",
+                "Read-only usage requests, only to the provider that you connect or give a key or a session (for example api.anthropic.com, chatgpt.com). What Rafu reads, in each row, names the server.",
             details:
-                "Never message or prompt content. API keys and imported cookie headers are only in the Keychain of Rafu. A test or a browser import runs only when you ask. Usage also refreshes a short time after an agent turn ends, and each few minutes while the menu bar item or the companion shows.",
+                "Never message or prompt content. API keys that you save and imported cookie headers are only in the Keychain of Rafu. A test or a browser import runs only when you ask. Usage also refreshes a short time after an agent turn ends, and each few minutes while the menu bar item or the companion shows.",
             keywords: "connect limits tokens api key"),
     ]
 }
