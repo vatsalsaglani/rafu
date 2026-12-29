@@ -10,9 +10,17 @@ struct ChatComposer: View {
     let board: CanvasBoardState
     let session: WorkspaceSession
     let sender: (any ChatMessageSending)?
+    /// Nil: the field has no voice.
+    var voice: VoiceSession?
+    /// False: the board has the orb in its own first line.
+    var hasOrb = true
+    /// False: the board draws the line of the box, with the lines below it in it.
+    var hasFrame = true
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
+    @Environment(VoiceCompanionModel.self) private var companion: VoiceCompanionModel?
+    @State private var fieldID = UUID()
     @State private var isFocused = false
     @State private var fieldHandle = ChatMessageFieldHandle()
     /// Files are over the composer, or over the text that the user writes.
@@ -25,21 +33,27 @@ struct ChatComposer: View {
         let route = model.route(in: agents)
         let suggestions = model.suggestions(in: agents)
         let names = ChatAgentText.shortNames(agents)
+        let voice = voice.map {
+            ChatVoice(session: $0, model: model, board: board, workspace: session)
+        }
         VStack(alignment: .leading, spacing: 6) {
             if !suggestions.isEmpty {
                 ChatMentionList(
                     agents: suggestions, names: names, markedID: marked(in: suggestions)?.id,
                     accept: accept)
             }
-            ChatRouteLine(
-                route: route, openCardID: model.openAgent(in: agents)?.id,
-                numbers: ChatAgentText.programNumbers(agents), names: names
-            ) {
-                model.choose($0)
-                fieldHandle.focus()
+            if let voice, !ChatVoiceAbove.isEmpty(voice) {
+                ChatVoiceAbove(
+                    voice: voice, agents: agents, names: names,
+                    focusField: { fieldHandle.focus() })
             }
+            firstLine(route, names: names, voice: hasOrb ? voice : nil)
+                // The line of the board is higher than the empty line here.
+                .frame(minHeight: voice.map(ChatVoiceAbove.isEmpty) == false ? 26 : nil)
+                .alignmentGuide(.chatFirstLine) { $0[VerticalAlignment.center] }
             ChatAttachmentStatus(model: model, sizeProblem: model.sizeProblem(in: agents))
             field(suggestions: suggestions)
+                .chatVoiceLanding(model.voice.landing)
             if !model.attachments.isEmpty {
                 ChatAttachmentThumbs(
                     attachments: model.attachments,
@@ -61,6 +75,7 @@ struct ChatComposer: View {
                 ChatSendButton(
                     isEnabled: model.canSend(in: agents),
                     target: route.target.flatMap { names[$0.id] },
+                    isHeld: model.voice.hold != nil,
                     action: send)
             }
         }
@@ -73,8 +88,24 @@ struct ChatComposer: View {
         .overlay(
             RoundedRectangle(cornerRadius: RafuMetrics.radiusPanel, style: .continuous)
                 .strokeBorder(border, lineWidth: style.lineWidth)
+                .opacity(hasFrame ? 1 : 0)
                 .allowsHitTesting(false)
         )
+        .overlay {
+            if let voice, hasFrame {
+                ChatVoiceThread(
+                    voice: voice, cli: model.openAgent(in: agents)?.cli)
+            }
+        }
+        .background {
+            if model.voice.hold != nil {
+                ChatVoiceStopKey { _ = model.stopVoiceSend(isEscape: true, isReturn: false) }
+            }
+        }
+        .onChange(of: voice?.isOff == false, initial: true) { _, isVoice in
+            companion?.setField(fieldID, isShown: isVoice)
+        }
+        .onDisappear { companion?.setField(fieldID, isShown: false) }
         .overlay { if isDropOver || isDropOverField { ChatDropHint() } }
         // The drag pasteboard, as the paste: one rule for both, and the files
         // keep their order.
@@ -91,6 +122,7 @@ struct ChatComposer: View {
             if model.answerFocusRequest(on: board) { fieldHandle.focus() }
         }
         .onChange(of: isFrameGone, initial: true) { model.checkFrame(on: board) }
+        if let voice { ChatVoiceNote(voice: voice) }
         if let target = route.target {
             ChatModelNoticeLine(
                 agent: target, settings: model.conversations[target.id]?.settings)
@@ -100,6 +132,40 @@ struct ChatComposer: View {
                 // The agent started or stopped, so the reason is old.
                 if let old, let new, old != new { model.clearRefusal() }
             }
+    }
+
+    @ViewBuilder
+    private func firstLine(
+        _ route: ChatRoute, names: [CanvasCardID: String], voice: ChatVoice?
+    ) -> some View {
+        let line = { (part: ChatRouteLine.Part) in
+            ChatRouteLine(
+                route: route, openCardID: model.openAgent(in: agents)?.id,
+                numbers: ChatAgentText.programNumbers(agents), names: names, part: part
+            ) {
+                model.choose($0)
+                fieldHandle.focus()
+            }
+        }
+        let row = HStack(spacing: 8) {
+            line(.all).layoutPriority(1)
+            if let voice { ChatVoiceLead(voice: voice).padding(.trailing, -2) }
+        }
+        if case .ambiguous = route, let voice {
+            // The names must be easy to read, so they can have a line of their own.
+            ViewThatFits(in: .horizontal) {
+                row
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        line(.sentence).layoutPriority(1)
+                        ChatVoiceLead(voice: voice).padding(.trailing, -2)
+                    }
+                    line(.choices)
+                }
+            }
+        } else {
+            row
+        }
     }
 
     private var isFrameGone: Bool {
@@ -130,7 +196,15 @@ struct ChatComposer: View {
                 isFocused = $0
                 if $0 { model.setField(fieldHandle) }
             }, dropChanged: { isDropOverField = $0 },
-            attachments: { model.attachments }
+            attachments: { model.attachments },
+            typed: { model.noteTyped() },
+            keyDown: { event in
+                model.stopVoiceSend(
+                    isEscape: event.keyCode == 53, isReturn: [36, 76].contains(event.keyCode))
+            },
+            tinted: model.voice.taken.map {
+                ($0, NSColor(VoiceOrbPalette.seaGlass.opacity(0.18)))
+            }
         )
         .onChange(of: ObjectIdentifier(model), initial: true) { model.setField(fieldHandle) }
         .onChange(of: suggestions.map(\.id)) { markedIndex = 0 }
@@ -248,11 +322,14 @@ private struct ChatDropHint: View {
 
 /// "To Claude", or the choice when more than one agent has the name.
 private struct ChatRouteLine: View {
+    enum Part { case all, sentence, choices }
+
     let route: ChatRoute
     let openCardID: CanvasCardID?
     /// The same numbers as in the agent rail.
     let numbers: [CanvasCardID: Int]
     let names: [CanvasCardID: String]
+    var part = Part.all
     let choose: (CanvasCardID) -> Void
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
@@ -267,14 +344,24 @@ private struct ChatRouteLine: View {
             case .direct(let agent):
                 target(agent)
                 if agent.id != openCardID {
-                    Text("Only \(names[agent.id] ?? agent.name) gets this message.").lineLimit(1)
+                    // In a narrow field the name in the capsule says it.
+                    ViewThatFits(in: .horizontal) {
+                        Text("Only \(names[agent.id] ?? agent.name) gets this message.")
+                            .lineLimit(1)
+                        Color.clear.frame(width: 0, height: 0)
+                    }
                 }
             case .ambiguous(let agents):
-                Text("More than one agent has this name. Send to").lineLimit(1)
-                ForEach(agents) { agent in
-                    Button(choiceTitle(agent)) { choose(agent.id) }
-                        .buttonStyle(RafuSecondaryButtonStyle(compact: true))
-                        .help(ChatAgentText.subtitle(agent))
+                if part != .choices {
+                    Text("More than one agent has this name. Send to").lineLimit(1)
+                }
+                if part != .sentence {
+                    ForEach(agents) { agent in
+                        Button(choiceTitle(agent)) { choose(agent.id) }
+                            .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+                            .lineLimit(1)
+                            .help(ChatAgentText.subtitle(agent))
+                    }
                 }
             }
         }
@@ -313,6 +400,7 @@ private struct ChatRouteLine: View {
     private func choiceTitle(_ agent: ChatAgentEntry) -> String {
         let name = ChatAgentText.shortName(agent)
         if let number = numbers[agent.id] {
+            if name == agent.cli.displayName { return "\(name) \(number)" }
             return "\(name) (\(agent.cli.displayName) \(number))"
         }
         return "\(name) (\(agent.cli.displayName))"
@@ -366,6 +454,8 @@ private struct ChatSendButton: View {
     let isEnabled: Bool
     /// Nil when the name is ambiguous or there is no agent.
     let target: String?
+    /// The voice sends in a moment.
+    let isHeld: Bool
     let action: () -> Void
     @Environment(\.rafuTheme) private var theme
 
@@ -378,6 +468,7 @@ private struct ChatSendButton: View {
                 .background(
                     Circle().fill(isEnabled ? theme.palette.accent : theme.palette.chipBackground)
                 )
+                .overlay { if isHeld { ChatVoiceSendRing() } }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

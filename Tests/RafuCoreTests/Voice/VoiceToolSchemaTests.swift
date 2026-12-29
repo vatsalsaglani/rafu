@@ -184,7 +184,8 @@ struct VoiceToolSchemaTests {
         #expect(create.contains("There is no link option by voice"))
         #expect(create.contains("beside the selected or focused node"))
         let send = tools.first { $0.name == "terminal_send" }?.description ?? ""
-        #expect(send.contains("into any terminal for the user"))
+        #expect(
+            send.contains("into any terminal for the user") && send.contains("chat_draft_write"))
         #expect(!send.contains("you created"))
         let edge = tools.first { $0.name == "edge_create" }?.description ?? ""
         #expect(edge.contains("never use yourself as from or to"))

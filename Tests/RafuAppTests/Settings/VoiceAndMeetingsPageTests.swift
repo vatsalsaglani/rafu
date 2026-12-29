@@ -117,6 +117,10 @@ struct VoiceSettingsPageTests {
         #expect(
             VoiceCompanionVisibility.isShown(
                 isIdle: false, keepsCompanion: false, showsTimeline: false))
+        // The message field has the orb.
+        #expect(
+            !VoiceCompanionVisibility.isShown(
+                isIdle: false, keepsCompanion: true, showsTimeline: true, hasField: true))
     }
 
     @Test("The cost bar follows the meter of voice", arguments: [0.0, 37, 99, 100, 240])

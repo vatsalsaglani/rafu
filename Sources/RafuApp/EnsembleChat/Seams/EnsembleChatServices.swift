@@ -11,6 +11,8 @@ final class EnsembleChatServices {
     var conversations: (any ChatConversationProviding)?
     var sender: (any ChatMessageSending)?
     var peerLog: (any ChatPeerLogProviding)?
+    /// The voice at the message fields. Nil: a field shows no orb.
+    var voice: VoiceSession?
 
     @ObservationIgnored private var hasInstalled = false
     @ObservationIgnored private let installs: [@MainActor () -> Void]
@@ -19,6 +21,7 @@ final class EnsembleChatServices {
     init(
         installs: [@MainActor () -> Void] = [
             ChatLiveFeedInstall.install, ChatMessagingInstall.install,
+            { EnsembleChatServices.shared.voice = .shared },
         ]
     ) {
         self.installs = installs

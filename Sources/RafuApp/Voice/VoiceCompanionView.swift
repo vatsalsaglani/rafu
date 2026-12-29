@@ -15,6 +15,9 @@ final class VoiceCompanionModel {
     private(set) var isTucked = false
     var showsPill = false
     var showsTimeline = false
+    /// The message fields in view that have the voice. The orb is there then, and
+    /// not in the corner.
+    private(set) var fields: Set<UUID> = []
     /// The host's size; the corner positions follow it.
     var containerSize: CGSize = .zero
     /// The host's origin in global coordinates, to bring chrome rects into
@@ -56,6 +59,11 @@ final class VoiceCompanionModel {
         let stored = defaults.string(forKey: key).flatMap(VoiceCompanionCorner.init(rawValue:))
         let next = stored ?? .defaultCorner
         if next != corner { corner = next }
+    }
+
+    func setField(_ id: UUID, isShown: Bool) {
+        guard fields.contains(id) != isShown else { return }
+        fields.formSymmetricDifference([id])
     }
 
     func snap(to next: VoiceCompanionCorner) {
@@ -133,8 +141,11 @@ extension FocusedValues {
 
 /// When the orb shows. The picture of Settings ▸ Voice asks the same rule.
 nonisolated enum VoiceCompanionVisibility {
-    static func isShown(isIdle: Bool, keepsCompanion: Bool, showsTimeline: Bool) -> Bool {
-        !isIdle || keepsCompanion || showsTimeline
+    /// - Parameter hasField: The window shows a message field with the orb in it.
+    static func isShown(
+        isIdle: Bool, keepsCompanion: Bool, showsTimeline: Bool, hasField: Bool = false
+    ) -> Bool {
+        !hasField && (!isIdle || keepsCompanion || showsTimeline)
     }
 }
 
@@ -152,15 +163,17 @@ struct VoiceCompanionHost: View {
     private var isVisible: Bool {
         VoiceCompanionVisibility.isShown(
             isIdle: session.blobState == .idle, keepsCompanion: keepsCompanion,
-            showsTimeline: model.showsTimeline)
+            showsTimeline: model.showsTimeline, hasField: !model.fields.isEmpty)
     }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if isVisible {
                 VoiceCompanionView(model: model, session: session, reveal: reveal)
+                    .transition(.opacity)
             }
         }
+        .rafuAnimateOnce(.easeOut(duration: 0.2), reduced: nil, value: model.fields.isEmpty)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)

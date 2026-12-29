@@ -135,6 +135,14 @@ final class VoiceSession {
     /// `voice_confirm` counts only in a later turn than the card's, so the
     /// backend can never confirm its own call (ADR 0035, decision 9).
     @ObservationIgnored private var delegationCount = 0
+    /// The Ensemble whose message field the user clicked to talk. Nil: the one
+    /// of the key window.
+    private(set) weak var composeBoard: CanvasBoardState?
+    @ObservationIgnored private(set) weak var composeWorkspace: WorkspaceSession?
+    /// Like `delegationCount`, but it never goes back: a message can stay in the
+    /// field over more than one session.
+    @ObservationIgnored private(set) var composeTurn = 0
+    @ObservationIgnored weak var heldDraft: ChatScreenModel?
     /// The delegation the current tool rows belong to, so the timeline groups
     /// each step under its own delegation (not by time).
     @ObservationIgnored private var currentDelegationID: String?
@@ -301,6 +309,17 @@ final class VoiceSession {
         }
     }
 
+    /// The field of this Ensemble gets the voice.
+    func bind(_ board: CanvasBoardState, in workspace: WorkspaceSession) {
+        composeBoard = board
+        composeWorkspace = workspace
+    }
+
+    func unbind() {
+        composeBoard = nil
+        composeWorkspace = nil
+    }
+
     /// Stop Speaking, or a blob click while Rafu speaks. Backend work goes on.
     func stopSpeaking() {
         playback?.flush()
@@ -375,6 +394,7 @@ final class VoiceSession {
         isClosing = true
         resumeStart(false)
         confirmGate.resolve(.cancel)
+        heldDraft?.endVoiceHold(.ended)
         stopCapture()
         audioTask?.cancel()
         clockTask?.cancel()
@@ -393,6 +413,8 @@ final class VoiceSession {
     // MARK: Open
 
     private func open() {
+        // A new session is for the key window, until `talk(on:in:)` binds it.
+        unbind()
         generation += 1
         let ticket = generation
         openedAt = dependencies.now()
@@ -546,6 +568,8 @@ final class VoiceSession {
         // A waiting Confirm card is cancelled; its call then finds the
         // session gone and drops its result.
         confirmGate.resolve(.cancel)
+        // A send that waits stops: with no session, nobody asked for it.
+        heldDraft?.endVoiceHold(.ended)
         stopCapture()
         audioTask?.cancel()
         audioTask = nil
@@ -856,6 +880,7 @@ final class VoiceSession {
             hint = nil
             noteServerTurnEvent(delegation: true)
             delegationCount += 1
+            composeTurn += 1
             currentDelegationID = id
             turnProgress = VoiceTurnProgress()
             // A reply is coming: have the engine ready before its audio.

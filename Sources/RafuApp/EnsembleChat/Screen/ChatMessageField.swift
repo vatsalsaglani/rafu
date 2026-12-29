@@ -24,6 +24,12 @@ struct ChatMessageField: NSViewRepresentable {
     /// The files that have a tag in the text. A closure, because the text changes
     /// before SwiftUI makes this value again.
     var attachments: () -> [ChatAttachmentRef] = { [] }
+    /// The user changed the text.
+    var typed: () -> Void = {}
+    /// True: the key did its work, and the field does not get it.
+    var keyDown: (NSEvent) -> Bool = { _ in false }
+    /// A part of the text with a tint, and its colour.
+    var tinted: (range: NSRange, color: NSColor)?
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTextSizes) private var sizes
     @Environment(\.chatFieldExit) private var exit
@@ -140,6 +146,7 @@ struct ChatMessageField: NSViewRepresentable {
         var environment = EnvironmentValues()
         private var isShowing = false
         private var hasTags = false
+        private var isTinted = false
 
         init(_ parent: ChatMessageField) { self.parent = parent }
 
@@ -159,6 +166,7 @@ struct ChatMessageField: NSViewRepresentable {
 
         func controlTextDidChange(_ notification: Notification) {
             guard !isShowing, let field = notification.object as? NSTextField else { return }
+            parent.typed()
             parent.text = (field.currentEditor()?.string ?? field.stringValue)
             if let field = field as? ChatMessageTextField {
                 style(field)
@@ -169,6 +177,7 @@ struct ChatMessageField: NSViewRepresentable {
         /// Gives the tags their look. An input method has its own look for the
         /// text that it composes, so this waits for the end of that.
         func style(_ field: ChatMessageTextField) {
+            tint(field)
             guard let editor = field.editor else {
                 if hasTags || !parent.attachments().isEmpty { field.needsDisplay = true }
                 return
@@ -179,6 +188,20 @@ struct ChatMessageField: NSViewRepresentable {
             hasTags = !tags.isEmpty
             ChatTagText.style(storage, tags: tags, look: parent.look)
             editor.typePlainText()
+        }
+
+        /// Temporary attributes: the text itself does not change.
+        private func tint(_ field: ChatMessageTextField) {
+            guard let editor = field.editor, let layout = editor.layoutManager else { return }
+            let end = (editor.string as NSString).length
+            guard isTinted || parent.tinted != nil else { return }
+            layout.removeTemporaryAttribute(
+                .backgroundColor, forCharacterRange: NSRange(location: 0, length: end))
+            isTinted = false
+            guard let tinted = parent.tinted, NSMaxRange(tinted.range) <= end else { return }
+            layout.addTemporaryAttribute(
+                .backgroundColor, value: tinted.color, forCharacterRange: tinted.range)
+            isTinted = true
         }
 
         func controlTextDidEndEditing(_ notification: Notification) {
@@ -232,6 +255,15 @@ final class ChatMessageFieldHandle {
         guard let editor = field?.editor else { return nil }
         guard editor.hasMarkedText() else { return editor.selectedRange() }
         return NSRange(location: NSMaxRange(editor.markedRange()), length: 0)
+    }
+
+    var isComposing: Bool { field?.editor?.hasMarkedText() ?? false }
+
+    /// A person can see the field now.
+    var isVisible: Bool {
+        guard let field, let window = field.window, !field.isHiddenOrHasHiddenAncestor
+        else { return false }
+        return window.isVisible && window.occlusionState.contains(.visible)
     }
 
     var isUndoing: Bool {
@@ -567,6 +599,7 @@ final class ChatMessageEditor: NSTextView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if field?.coordinator?.parent.keyDown(event) == true { return }
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         // Option-Space, and only beside a tag: else it is a character.
         if event.keyCode == 49, flags == .option, !hasMarkedText(), let tag = tagAtSelection {

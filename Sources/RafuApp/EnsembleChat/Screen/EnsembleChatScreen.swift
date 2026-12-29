@@ -53,7 +53,7 @@ struct EnsembleChatScreen: View {
                     .id(agent.id)
                     ChatDock(
                         agent: agent, agents: agents, model: model, panel: panel, board: board,
-                        session: session, sender: services.sender)
+                        session: session, sender: services.sender, voice: services.voice)
                 }
             } else {
                 ChatEmptyStart(board: board, session: session)
@@ -120,6 +120,7 @@ private struct ChatDock: View {
     let board: CanvasBoardState
     let session: WorkspaceSession
     let sender: (any ChatMessageSending)?
+    let voice: VoiceSession?
     @Environment(\.rafuSidebar) private var sidebar
 
     /// Nil when nothing shows at the message field.
@@ -158,7 +159,7 @@ private struct ChatDock: View {
                 VStack(alignment: .leading, spacing: RafuMetrics.space2) {
                     ChatComposer(
                         agents: agents, model: model, board: board, session: session,
-                        sender: sender
+                        sender: sender, voice: voice
                     )
                     .environment(
                         \.chatFieldExit,

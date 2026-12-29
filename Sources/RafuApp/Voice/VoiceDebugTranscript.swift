@@ -213,6 +213,14 @@ nonisolated struct VoiceDebugTranscript: Sendable {
     /// debug transcript never writes their arguments or output to disk.
     static let omittedMeetingData = "[meeting data omitted]"
 
+    /// The text that Rafu writes in the message field.
+    static let omittedDraft = "[message omitted]"
+
+    private static func arguments(_ text: String, of name: String) -> String {
+        if readsMeeting(name) { return omittedMeetingData }
+        return VoiceChatTools.area.declares(name) ? omittedDraft : clean(text)
+    }
+
     static func readsMeeting(_ name: String) -> Bool {
         VoiceMeetingTools.readingNames.contains(name)
     }
@@ -247,7 +255,7 @@ nonisolated struct VoiceDebugTranscript: Sendable {
         case .call(let callID, let name, let arguments):
             object = [
                 "type": "call", "call_id": clean(callID), "name": clean(name),
-                "arguments": readsMeeting(name) ? omittedMeetingData : clean(arguments),
+                "arguments": Self.arguments(arguments, of: name),
             ]
         case .callResult(let callID, let name, let summary, let message, let output, let isError):
             object = [

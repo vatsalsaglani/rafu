@@ -19,7 +19,6 @@ struct CanvasMessageField: View {
     /// Set only in the live preview, which has sample agents.
     @Environment(CanvasCardStandIns.self) private var standIns: CanvasCardStandIns?
     @State private var menuIsFromKeys = false
-    @RafuScaled(RafuMetrics.rowHeight) private var suggestionHeight
 
     nonisolated static let width: CGFloat = 600
     static let margin: CGFloat = 20
@@ -45,24 +44,27 @@ struct CanvasMessageField: View {
         let route = model.route(in: agents.all)
         let target = route.target ?? agents.open
         let suggestions = model.suggestions(in: agents.all).count
-        CanvasMessageFieldLayout(
-            firstLine: suggestions == 0
-                ? 0
-                : CGFloat(suggestions) * suggestionHeight + CGFloat(suggestions - 1) * 2 + 6
-        ) {
+        // The live preview never talks.
+        let voice = standIns == nil ? services.voice : nil
+        let isAmbiguous = if case .ambiguous = route { true } else { false }
+        CanvasMessageFieldLayout {
             ChatComposer(
                 agents: agents.all, model: model, board: board, session: session,
                 sender: standIns == nil
-                    ? CanvasMessageFieldSender(state: state, model: model, services: services) : nil
+                    ? CanvasMessageFieldSender(state: state, model: model, services: services)
+                    : nil,
+                voice: voice, hasOrb: isAmbiguous, hasFrame: false
             )
-            if case .ambiguous = route {
-                // The composer asks which agent the name means.
-            } else {
+            // Else the composer asks which agent the name means.
+            if !isAmbiguous {
                 CanvasMessageFieldTarget(
                     agent: target,
                     name: target.flatMap { ChatAgentText.shortNames(agents.all)[$0.id] } ?? "",
                     isDirect: target?.id != agents.open?.id,
                     isMenuOpen: state.isMenuOpen,
+                    voice: voice.map {
+                        ChatVoice(session: $0, model: model, board: board, workspace: session)
+                    },
                     openMenu: { isFromKeys in
                         menuIsFromKeys = isFromKeys
                         if state.isMenuOpen { closeMenu() } else { state.isMenuOpen = true }
@@ -87,10 +89,20 @@ struct CanvasMessageField: View {
         .chatStyled()
         .background { surface(target?.cli) }
         .overlay { border(target?.cli) }
+        .overlay {
+            if let voice {
+                ChatVoiceThread(
+                    voice: ChatVoice(
+                        session: voice, model: model, board: board, workspace: session),
+                    cli: target?.cli
+                )
+                .chatStyled()
+            }
+        }
         .background {
             CanvasMessageFieldKeys(
                 state: state, wantsKeys: state.wantsKeys,
-                escapeIsUsed: suggestions > 0 || state.isMenuOpen,
+                escapeIsUsed: suggestions > 0 || state.isMenuOpen || model.voice.hold != nil,
                 dismissReply: { replies?.dismissFront() ?? false },
                 tookKeys: { tookKeys(agents) })
         }
@@ -154,6 +166,7 @@ struct CanvasMessageField: View {
 
     private func choose(_ card: CanvasCardID, model: ChatScreenModel) {
         model.open(card)
+        model.address(nil)
         state.address(card)
         board.showAboveMessageField(card)
         closeMenu()
@@ -162,6 +175,7 @@ struct CanvasMessageField: View {
     private func chooseNew(_ program: ConductorCLIID, model: ChatScreenModel) {
         state.chooseNew(program)
         model.open(state.newCard)
+        model.address(nil)
         closeMenu()
     }
 
@@ -251,6 +265,7 @@ private struct CanvasMessageFieldTarget: View {
     /// The text names this agent; the choice stays.
     let isDirect: Bool
     let isMenuOpen: Bool
+    let voice: ChatVoice?
     let openMenu: (_ isFromKeys: Bool) -> Void
     let hide: () -> Void
 
@@ -300,12 +315,16 @@ private struct CanvasMessageFieldTarget: View {
             .accessibilityValue(value)
             .accessibilityAddTraits(isMenuOpen ? .isSelected : [])
             if isDirect, agent != nil {
-                Text("Only \(name) gets this message.")
-                    .font(.rafu(12))
-                    .foregroundStyle(theme.palette.textMuted)
-                    .lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    Text("Only \(name) gets this message.")
+                        .font(.rafu(12))
+                        .foregroundStyle(theme.palette.textMuted)
+                        .lineLimit(1)
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .layoutPriority(1)
             }
-            Spacer(minLength: 0)
+            if let voice { ChatVoiceLead(voice: voice) } else { Spacer(minLength: 0) }
             RafuIconButton(
                 "Hide message field", icon: "chevron.down", tooltip: "Hide the message field",
                 shortcut: "⌃⌘K", size: 22, iconSize: 10, action: hide)
@@ -333,9 +352,6 @@ private nonisolated enum CanvasMessageFieldPart: LayoutValueKey {
 /// and the replies beside its send button, and its two lines of text below its box. The
 /// composer is a row of views, and it does not change for the board.
 private struct CanvasMessageFieldLayout: Layout {
-    /// Where the first line starts: the `@` list is above it.
-    let firstLine: CGFloat
-
     private static let inset: CGFloat = 12
 
     private func sizes(_ width: CGFloat, _ subviews: Subviews) -> (box: CGFloat, lines: [CGFloat]) {
@@ -362,12 +378,16 @@ private struct CanvasMessageFieldLayout: Layout {
         let (box, lines) = sizes(bounds.width, subviews)
         var y = bounds.minY + box
         var index = 0
+        let firstLine =
+            subviews.first { $0[CanvasMessageFieldPart.self] == nil }?
+            .dimensions(in: .init(width: bounds.width, height: box))[.chatFirstLine] ?? 20
         let hasTray = subviews.contains { $0[CanvasMessageFieldPart.self] == .tray }
         for view in subviews {
             switch view[CanvasMessageFieldPart.self] {
             case .target:
                 view.place(
-                    at: CGPoint(x: bounds.minX + 8, y: bounds.minY + 7 + firstLine),
+                    at: CGPoint(
+                        x: bounds.minX + 8, y: bounds.minY + (firstLine - 13).rounded(.down)),
                     proposal: .init(width: bounds.width - 16, height: 26))
             case .hint:
                 // The box ends with 10 pt and a row of 26 pt.
