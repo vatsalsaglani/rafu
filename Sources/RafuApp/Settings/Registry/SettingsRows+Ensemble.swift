@@ -9,6 +9,8 @@ nonisolated enum SettingsRowsEnsemble {
             oldPlace: "(header of each Ensemble)",
             page: .ensemble,
             section: "What agents may do",
+            details:
+                "Off: agents can read an Ensemble but cannot change it. Ask: Rafu asks you before each change. Removing, starting processes, typing and opening apps ask each time; for another change you can choose Always for This Ensemble. Allow: agents change the Ensemble with no question, and can also remove items, start processes and type in terminals. Full access, and a start on another account, ask you also in Allow.",
             standard: "Ask",
             keywords: "permission off ask allow"),
         SettingsRowInfo(
@@ -19,7 +21,7 @@ nonisolated enum SettingsRowsEnsemble {
             page: .ensemble,
             section: "What agents may do",
             details:
-                "When Rafu starts Claude Code in an Ensemble terminal, Claude asks you to confirm the channel server:rafu. Rafu chooses “I am using this for local development” and shows a notice. Rafu never answers another Claude Code question, such as folder trust, new MCP servers or tool permissions. In Ask or Off, you answer.",
+                "When Rafu starts Claude Code in an Ensemble terminal, Claude Code asks you to confirm the channel of Rafu, server:rafu (“Loading development channels”). With this on and Agent control set to Allow, Rafu presses Return one time to choose “I am using this for local development” and shows a notice. Rafu never answers another Claude Code question, such as folder trust, new MCP servers or tool permissions. In Ask or Off, you answer.",
             standard: "On",
             keywords: "mcp server prompt"),
         SettingsRowInfo(
@@ -31,7 +33,7 @@ nonisolated enum SettingsRowsEnsemble {
             section: "What agents may do",
             risk: "Automatic trust",
             details:
-                "A trusted folder lets Antigravity load hooks, MCP servers and plugins from that folder. This applies to an Agent Terminal tab, and to an Ensemble terminal only while its Agent control is Allow. Rafu never answers for an agy that you type, and never answers another Antigravity question.",
+                "When Rafu starts Antigravity (agy), it asks “Do you trust the contents of this project?”. Rafu presses Return one time to choose “Yes, I trust this folder” and, in an Ensemble, shows a notice. A trusted folder lets Antigravity load hooks, MCP servers and plugins from that folder. This applies to an Agent Terminal tab, and to an Ensemble terminal only while its Agent control is Allow. Rafu never answers for an agy that you type, and never answers another Antigravity question, such as tool permissions.",
             standard: "On",
             keywords: "agy security"),
         SettingsRowInfo(
@@ -42,7 +44,7 @@ nonisolated enum SettingsRowsEnsemble {
             section: "What agents may do",
             risk: "No sandbox",
             details:
-                "With full access, Codex runs commands with no approval prompts and no sandbox. Rafu asks also when Agent control is Allow, and the card shows a Full access badge. A saved Ensemble never starts it again by itself. Codex conversations that have full access keep it when they resume. Rafu does not check a full-access flag that you type on codex resume, fork, exec or review.",
+                "With this on, an agent in an Ensemble can ask to start Codex with full access, or to switch a Codex agent that it started to full access. Codex then runs commands with no approval prompts and no sandbox. Rafu asks you each time, also when Agent control is Allow, and the card shows a Full access badge. A saved Ensemble never starts it again by itself. With this off, Rafu refuses each request. Codex conversations that already have full access keep it when they resume. Rafu does not check a full-access flag that is typed on codex resume, fork, exec or review.",
             standard: "Off",
             keywords: "sandbox approvals codex security"),
         SettingsRowInfo(
@@ -53,7 +55,7 @@ nonisolated enum SettingsRowsEnsemble {
             section: "Images from the web",
             leavesThisMac: "A request to the image host, when an image loads.",
             details:
-                "Only https loads. Rafu always refuses IP addresses, local names and private networks.",
+                "Off: Rafu sends no request for any image. Ask: Rafu asks you one time for each Ensemble, before it loads an image. Your yes is for each public https host in that Ensemble; Revoke is under Agent control in its header. Images from a trusted host load with no question. Always allow: images load from each public https host with no question. Only https loads. Rafu always refuses IP addresses, local names and private networks.",
             standard: "Ask",
             keywords: "remote pictures host"),
         SettingsRowInfo(
@@ -65,7 +67,7 @@ nonisolated enum SettingsRowsEnsemble {
             section: "Images from the web",
             isAdvanced: true,
             details:
-                "A host is exact (images.example.com) or one wildcard on a domain (*.example.com). Only https loads. A host can also come from a prompt.",
+                "Images from a trusted host load with no question. A host is exact (images.example.com) or one wildcard on a domain (*.example.com). Only https loads. A host can also come from a prompt. Undo brings back the list before your last change.",
             standard: "Empty",
             keywords: "remote pictures allow list"),
         SettingsRowInfo(

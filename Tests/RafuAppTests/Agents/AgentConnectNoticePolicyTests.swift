@@ -143,7 +143,9 @@ struct AgentConnectNoticePolicyTests {
     @Test("No notice word names the internal board or agent prefixes")
     func noInternalNames() {
         var strings: [String] = [
-            AgentConnectNoticeSettingsSection.toggleTitle, AgentConnectNoticeSettingsSection.footer,
+            SettingsRowID.setupNotices.title, SettingsRowID.setupNotices.info.details ?? "",
+            AgentsSettingsPresentation.setupNotices(true),
+            AgentsSettingsPresentation.setupNotices(false),
             CanvasLinkDisconnectReason.toolsNotConnected.message,
             CanvasAgentActions.antigravityToolsWarningText,
         ]

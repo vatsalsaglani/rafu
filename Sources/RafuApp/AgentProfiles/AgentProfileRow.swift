@@ -190,11 +190,9 @@ private struct AgentProfileCompactSummary: View {
     }
 
     private var tooltip: String {
-        let folder = AgentProfileSignIn.abbreviated(folderPath, home: home)
-        let help = AgentProfileStatusPresentation.help(
-            state, kind: kind, folder: folderPath, home: home, expectedSignIn: expectedSignIn,
-            now: Date())
-        return ([folder, email, help].compactMap { $0 }).joined(separator: "\n")
+        AgentProfileStatusPresentation.tooltip(
+            state, kind: kind, folder: folderPath, home: home, email: email,
+            expectedSignIn: expectedSignIn, now: Date())
     }
 
     private var colour: Color {

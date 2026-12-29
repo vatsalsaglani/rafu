@@ -114,6 +114,18 @@ nonisolated enum AgentProfileStatusPresentation {
         }
     }
 
+    /// The tooltip of a compact row: the folder, the email and the help, each
+    /// on its own line.
+    static func tooltip(
+        _ state: AgentProfileCheckState, kind: AgentProfileKind, folder: String, home: String,
+        email: String?, expectedSignIn: AgentProfileSignInKind?, now: Date
+    ) -> String {
+        let help = help(
+            state, kind: kind, folder: folder, home: home, expectedSignIn: expectedSignIn, now: now)
+        return [AgentProfileSignIn.abbreviated(folder, home: home), email, help]
+            .compactMap { $0 }.joined(separator: "\n")
+    }
+
     /// A known kind word that does not match the kind the user selected.
     static func isOtherKind(_ status: AgentProfileStatus, expected: AgentProfileSignInKind?)
         -> Bool

@@ -331,7 +331,7 @@ struct SettingsStoredKeyTests {
             ensemble.contains(
                 "@AppStorage(RafuHaptics.canvasHapticsDefaultsKey) private var canvasHapticsEnabled = true"
             ))
-        #expect(ensemble.contains("Toggle(\"Haptic feedback on the Ensemble\""))
+        #expect(ensemble.contains(".haptics, isOn: $canvasHapticsEnabled"))
         let window = try source("RafuSettingsView.swift")
         #expect(window.contains("@AppStorage(\"themeChoice\")"))
         #expect(window.contains("@AppStorage(\"themeRevision\")"))
