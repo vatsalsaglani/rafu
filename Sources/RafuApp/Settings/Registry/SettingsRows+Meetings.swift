@@ -57,7 +57,7 @@ nonisolated enum SettingsRowsMeetings {
                 "The transcript and the speaker names go to the provider of the chosen agent.",
             cost: .agentPlan("Uses the plan of that agent."),
             details:
-                "Rafu starts Claude Code or Codex with no visible terminal for this one run. The summary block names the agent. The audio is never sent.",
+                "Rafu starts Claude Code or Codex with no visible terminal for this one run: the agent that you used last in a meeting, or the first that is ready. The summary block names the agent. Before Rafu trusts an agent, it checks it with a fixed text and no meeting text. The audio is never sent.",
             standard: "On",
             keywords: "agent privacy"),
         SettingsRowInfo(

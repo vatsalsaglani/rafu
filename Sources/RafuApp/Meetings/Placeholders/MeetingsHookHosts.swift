@@ -104,7 +104,7 @@ struct MeetingsTabHost: View {
     }
 }
 
-/// The Settings ▸ Meetings pane body, inside the pane's grouped `Form`.
+/// The page Settings ▸ Meetings: the registered hook draws it.
 struct MeetingsSettingsPaneHost: View {
     @Environment(\.openWindow) private var openWindow
     private let factory = MeetingsFeatureFactory.shared
@@ -117,13 +117,10 @@ struct MeetingsSettingsPaneHost: View {
         Group {
             if let feature = resolved, let hook = feature.settingsView {
                 hook(feature)
+            } else if MeetingsAvailability.current.isAvailable {
+                SettingsPage(.meetings) {}
             } else {
-                Section {
-                    Text(MeetingsPlaceholderView.message(for: .current))
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Meetings")
-                }
+                MeetingsNotAvailableSettingsPage()
             }
         }
         .onAppear {

@@ -1,42 +1,74 @@
 import RafuCore
 import SwiftUI
 
-/// The Settings ▸ Meetings sections (the `settingsView` hook). The host puts
-/// them in the pane's grouped `Form`, so this view returns `Section`s.
+/// Settings ▸ Meetings (the `settingsView` hook): the page with the picture.
 struct MeetingsSettingsSections: View {
     let feature: MeetingsFeature
 
     var body: some View {
         if feature.availability.isAvailable {
-            MeetingsAvailableSettingsSections(feature: feature)
+            MeetingsAvailableSettingsPage(
+                model: MeetingsSettingsModel(
+                    installer: feature.modelInstaller, textEngines: feature.textEngines,
+                    speakerEngines: feature.speakerEngines), system: .live(feature))
         } else {
-            Section {
-                Text(MeetingsPlaceholderView.message(for: feature.availability))
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text("Meetings").rafuFormHeader()
-            }
+            MeetingsNotAvailableSettingsPage()
         }
     }
 }
 
-private struct MeetingsAvailableSettingsSections: View {
-    let feature: MeetingsFeature
+/// The page on a Mac that cannot run Meetings.
+struct MeetingsNotAvailableSettingsPage: View {
+    var body: some View {
+        SettingsPage(.meetings) {
+            SettingsStateBox(
+                .notAvailable,
+                text:
+                    "Meetings needs macOS 26 or later. The settings show when Meetings can run.")
+        }
+    }
+}
+
+/// What the page reads and does besides the stored settings. Tests and
+/// pictures give invented answers.
+struct MeetingsSettingsSystem {
+    /// False while a recording or a processing job runs.
+    var canRemoveModels: () -> Bool
+    var canExportDiagnostics: () -> Bool
+    var exportDiagnostics: () -> Void
+    var microphone: () -> SystemMicrophoneAccess
+    /// macOS shows its question. Only a click calls it.
+    var requestMicrophone: () async -> Void
+
+    static func live(_ feature: MeetingsFeature) -> MeetingsSettingsSystem {
+        let voice = VoiceSettingsSystem.live
+        return MeetingsSettingsSystem(
+            canRemoveModels: {
+                !feature.session.isRecordingOrPaused && feature.session.processing.isEmpty
+            },
+            canExportDiagnostics: { feature.canExportDiagnostics },
+            exportDiagnostics: { feature.exportDiagnostics() },
+            microphone: voice.microphone, requestMicrophone: voice.requestMicrophone)
+    }
+}
+
+struct MeetingsAvailableSettingsPage: View {
+    let system: MeetingsSettingsSystem
     @State private var model: MeetingsSettingsModel
+    @State private var preview: SettingsPreviewModel
+    @State private var microphone = SystemMicrophoneAccess.notAsked
     @AppStorage(MeetingAutoSummaryPreference.key) private var autoSummary = true
 
-    init(feature: MeetingsFeature) {
-        self.feature = feature
-        _model = State(
-            initialValue: MeetingsSettingsModel(
-                installer: feature.modelInstaller, textEngines: feature.textEngines,
-                speakerEngines: feature.speakerEngines))
+    init(
+        model: MeetingsSettingsModel, system: MeetingsSettingsSystem,
+        preview: SettingsPreviewModel = SettingsPreviewModel()
+    ) {
+        self.system = system
+        _model = State(initialValue: model)
+        _preview = State(initialValue: preview)
     }
 
-    private var canRemove: Bool {
-        !feature.session.isRecordingOrPaused && feature.session.processing.isEmpty
-    }
-
+    /// Writes the value and tells the picture which row changed.
     private func binding<Value>(
         _ keyPath: ReferenceWritableKeyPath<MeetingsSettingsModel, Value>
     ) -> Binding<Value> {
@@ -44,78 +76,179 @@ private struct MeetingsAvailableSettingsSections: View {
     }
 
     var body: some View {
-        Group {
+        SettingsPage(.meetings) {
+            if let text = model.neededDownload {
+                SettingsStateBox(
+                    .needsDownload, text: text,
+                    button: .init("Show the Models") {
+                        SettingsPaneRouter.shared.request(.meetings, row: .meetingModels)
+                    })
+            }
             enginesSection
-            modelsSection
-            microphoneSection
-            keepAudioSection
-            summarySection
-            agentsSection
-            voiceSection
-            diagnosticsSection
+            MeetingModelsSettingsSection(model: model, canRemove: system.canRemoveModels())
+            recordingSection
+            leavesSection
+            helpSection
+        } picture: {
+            MeetingTimelinePicture(settings: model.pictured(writesSummary: autoSummary))
+        }
+        .environment(preview)
+        .task { await model.run() }
+        .onSettingsPageActive {
+            microphone = system.microphone()
+            Task { await model.refreshDevices() }
         }
     }
 
     // MARK: Sections
 
     private var enginesSection: some View {
-        Section {
-            enginePicker(
-                "Text engine", status: model.textStatus, selection: binding(\.textEngine),
-                options: MeetingTextEngineID.allCases,
-                title: MeetingsSettingsPresentation.textEngineName
-            )
-            .settingsAnchor(.textEngine)
-            ForEach(Array(model.textLines.enumerated()), id: \.offset) { _, line in
-                noteText(line)
+        SettingsSection(SettingsRowID.textEngine.info.section) {
+            SettingsRow(
+                .textEngine, text: model.textEngineText,
+                moreMarks: model.textEngineNeedsDownload ? [.needsDownload] : []
+            ) {
+                SettingsNameMenu(
+                    title: SettingsRowID.textEngine.title,
+                    items: MeetingTextEngineID.allCases.map {
+                        .init(
+                            raw: $0.rawValue, title: MeetingsSettingsPresentation.textEngineName($0)
+                        )
+                    }, selection: model.textEngine.rawValue, hint: model.textEngineText ?? ""
+                ) { raw in
+                    guard let engine = MeetingTextEngineID(rawValue: raw) else { return }
+                    model.textEngine = engine
+                    preview.changed(.textEngine)
+                }
             }
-            enginePicker(
-                "Speaker engine", status: model.speakerStatus,
-                selection: binding(\.speakerEngine),
-                options: MeetingSpeakerEngineID.allCases,
-                title: MeetingsSettingsPresentation.speakerEngineName
-            )
-            .settingsAnchor(.speakerEngine)
-            noteText(model.speakerLine)
-        } header: {
-            Text("Engines").rafuFormHeader()
-        }
-        // One task for the whole pane: it ends when the pane goes away.
-        .task { await model.run() }
-    }
-
-    private func enginePicker<Option: Hashable>(
-        _ label: String, status: String?, selection: Binding<Option>, options: [Option],
-        title: @escaping (Option) -> String
-    ) -> some View {
-        LabeledContent(label) {
-            HStack(spacing: 8) {
-                if let status {
-                    Text(status).font(.rafu(.callout)).foregroundStyle(.secondary)
+            SettingsRow(
+                .speakerEngine, text: model.speakerEngineText,
+                moreMarks: model.speakerEngineNeedsDownload ? [.needsDownload] : []
+            ) {
+                SettingsNameMenu(
+                    title: SettingsRowID.speakerEngine.title,
+                    items: MeetingSpeakerEngineID.allCases.map {
+                        .init(
+                            raw: $0.rawValue,
+                            title: MeetingsSettingsPresentation.speakerEngineName($0))
+                    }, selection: model.speakerEngine.rawValue, hint: model.speakerEngineText ?? ""
+                ) { raw in
+                    guard let engine = MeetingSpeakerEngineID(rawValue: raw) else { return }
+                    model.speakerEngine = engine
+                    preview.changed(.speakerEngine)
                 }
-                Picker(label, selection: selection) {
-                    ForEach(options, id: \.self) { Text(title($0)).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
             }
         }
     }
 
-    private var modelsSection: some View {
-        Section {
-            ForEach(MeetingModelID.allCases, id: \.self) { id in
-                MeetingModelRow(model: id, settings: model, canRemove: canRemove)
+    private var recordingSection: some View {
+        let line = model.microphoneLine
+        return SettingsSection(SettingsRowID.meetingMicrophone.info.section) {
+            SettingsRow(
+                .meetingMicrophone, text: line.text,
+                control: {
+                    SettingsNameMenu(
+                        title: SettingsRowID.meetingMicrophone.title,
+                        items: model.microphoneItems, selection: model.microphone.storageValue,
+                        hint: line.text
+                    ) {
+                        model.microphone = MeetingMicrophoneChoice.resolve(stored: $0)
+                        preview.changed(.meetingMicrophone)
+                    }
+                },
+                actions: {
+                    RafuIconButton(
+                        "Refresh the list of microphones", icon: "arrow.clockwise",
+                        tooltip: "Read the list of microphones again", size: 24, iconSize: 12
+                    ) { Task { await model.refreshDevices() } }
+                },
+                below: {
+                    if let warning = line.warning {
+                        SettingsWarningLine(symbol: "headphones", text: warning)
+                    }
+                })
+            SettingsChoiceRow(
+                .keepAudio,
+                choices: MeetingAudioRetention.allCases.map {
+                    CustomizeSegment(
+                        id: $0.rawValue, title: MeetingsSettingsPresentation.title(for: $0))
+                }, selection: model.audioRetention.rawValue,
+                text: MeetingsSettingsPresentation.keepAudio(model.audioRetention)
+            ) { raw in
+                if let choice = MeetingAudioRetention(rawValue: raw) {
+                    model.audioRetention = choice
+                }
             }
-            if let failure = model.removalFailure {
-                Label(failure, systemImage: "exclamationmark.triangle")
-                    .font(.rafu(.callout)).foregroundStyle(.secondary)
+            SettingsLinkRow(
+                .microphonePermission, title: "Microphone and call audio",
+                value: PermissionGuidePolicy.microphonePresentation(for: microphone).word
+            ) {
+                MicrophoneNextStep(access: microphone) {
+                    Task {
+                        await system.requestMicrophone()
+                        microphone = system.microphone()
+                    }
+                }
             }
-        } header: {
-            Text("Models").rafuFormHeader().settingsAnchor(.meetingModels)
-        } footer: {
-            Text("Rafu downloads a model only when you press Download. Models stay on this Mac.")
-                .rafuFormFooter()
+        }
+    }
+
+    private var leavesSection: some View {
+        SettingsSection(SettingsRowID.meetingSummary.info.section) {
+            SettingsSwitchRow(
+                .meetingSummary, isOn: $autoSummary,
+                text: MeetingsSettingsPresentation.summary(autoSummary))
+            SettingsSwitchRow(
+                .agentsReadMeetings, isOn: binding(\.agentAccessOn),
+                text: MeetingsSettingsPresentation.agentsRead(model.agentAccessOn))
+            SettingsSwitchRow(
+                .voiceReadsMeetings, isOn: binding(\.voiceAccessOn),
+                text: MeetingsSettingsPresentation.voiceReads(model.voiceAccessOn))
+        }
+    }
+
+    private var helpSection: some View {
+        SettingsSection(SettingsRowID.meetingDiagnostics.info.section) {
+            SettingsAdvanced([.meetingDiagnostics]) {
+                SettingsRow(.meetingDiagnostics, text: MeetingsSettingsPresentation.diagnostics) {
+                    Button("Export…", action: system.exportDiagnostics)
+                        .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+                        .disabled(!system.canExportDiagnostics())
+                        .accessibilityLabel("Export the meeting diagnostics")
+                }
+            }
+        }
+    }
+}
+
+/// The four models, with the confirmation before Remove.
+private struct MeetingModelsSettingsSection: View {
+    @Environment(\.rafuTheme) private var theme
+    let model: MeetingsSettingsModel
+    let canRemove: Bool
+
+    var body: some View {
+        SettingsSection(SettingsRowID.meetingModels.info.section) {
+            SettingsRow(
+                .meetingModels, text: MeetingsSettingsPresentation.models(canRemove: canRemove),
+                // A download sends nothing of the user, thus no mark.
+                leavesNow: false,
+                control: {}, actions: {},
+                below: {
+                    VStack(spacing: 0) {
+                        ForEach(MeetingModelID.allCases, id: \.self) { id in
+                            if id != MeetingModelID.allCases.first {
+                                theme.palette.borderSubtle.frame(height: 1)
+                            }
+                            MeetingModelSettingsRow(
+                                model: id, settings: model, canRemove: canRemove)
+                        }
+                        if let failure = model.removalFailure {
+                            SettingsWarningLine(text: failure).padding(.top, 4)
+                        }
+                    }
+                    .padding(.leading, 8)
+                })
         }
         .sheet(
             isPresented: Binding(
@@ -136,107 +269,5 @@ private struct MeetingsAvailableSettingsSections: View {
                 }
             }
         }
-    }
-
-    private var microphoneSection: some View {
-        Section {
-            LabeledContent("Microphone") {
-                HStack(spacing: 8) {
-                    Picker("Microphone", selection: binding(\.microphone)) {
-                        Text("Automatic").tag(MeetingMicrophoneChoice.automatic)
-                        Text("System default").tag(MeetingMicrophoneChoice.systemDefault)
-                        ForEach(model.devices.inputs, id: \.uid) { device in
-                            Text(MeetingsSettingsPresentation.microphoneTitle(device))
-                                .tag(MeetingMicrophoneChoice.device(uid: device.uid))
-                        }
-                        if model.isMicrophoneMissing {
-                            Text("Unknown microphone (not connected)").tag(model.microphone)
-                        }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    Button {
-                        Task { await model.refreshDevices() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                            .labelStyle(.iconOnly)
-                    }
-                    .help("Read the list of microphones again")
-                    .accessibilityLabel("Refresh the list of microphones")
-                }
-            }
-            .settingsAnchor(.meetingMicrophone)
-            let line = model.microphoneLine
-            noteText(line.text)
-            if let warning = line.warning {
-                Label(warning, systemImage: "headphones")
-                    .font(.rafu(.callout)).foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("Microphone").rafuFormHeader()
-        }
-    }
-
-    private var keepAudioSection: some View {
-        Section {
-            Picker("Keep audio", selection: binding(\.audioRetention)) {
-                ForEach(MeetingAudioRetention.allCases, id: \.self) {
-                    Text(MeetingsSettingsPresentation.title(for: $0)).tag($0)
-                }
-            }
-            .settingsAnchor(.keepAudio)
-            noteText(MeetingsSettingsPresentation.retentionNote)
-        } header: {
-            Text("Keep audio").rafuFormHeader()
-        }
-    }
-
-    private var summarySection: some View {
-        Section {
-            Toggle(MeetingsSettingsPresentation.autoSummaryTitle, isOn: $autoSummary)
-                .settingsAnchor(.meetingSummary)
-            noteText(MeetingsSettingsPresentation.autoSummaryNote)
-        } header: {
-            Text("Summary").rafuFormHeader()
-        }
-    }
-
-    private var agentsSection: some View {
-        Section {
-            Toggle("Allow agents to read your meetings", isOn: binding(\.agentAccessOn))
-                .settingsAnchor(.agentsReadMeetings)
-            noteText(MeetingsSettingsPresentation.agentsNote)
-        } header: {
-            Text("Agents").rafuFormHeader()
-        }
-    }
-
-    private var voiceSection: some View {
-        Section {
-            Toggle(
-                MeetingsSettingsPresentation.voiceAccessTitle, isOn: binding(\.voiceAccessOn)
-            )
-            .settingsAnchor(.voiceReadsMeetings)
-            noteText(MeetingsSettingsPresentation.voiceNote)
-        } header: {
-            Text("Voice").rafuFormHeader()
-        }
-    }
-
-    private var diagnosticsSection: some View {
-        Section {
-            Button("Export Meeting Diagnostics…") { feature.exportDiagnostics() }
-                .disabled(!feature.canExportDiagnostics)
-                .help("Save a file for a bug report. It holds no transcript and no audio.")
-                .settingsAnchor(.meetingDiagnostics)
-            noteText(MeetingsSettingsPresentation.diagnosticsNote)
-        } header: {
-            Text("Diagnostics").rafuFormHeader()
-        }
-    }
-
-    private func noteText(_ text: String) -> some View {
-        Text(text).font(.rafu(.callout)).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

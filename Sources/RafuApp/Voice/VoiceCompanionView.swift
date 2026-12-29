@@ -131,10 +131,17 @@ extension FocusedValues {
     @Entry var voiceCompanion: VoiceCompanionModel?
 }
 
+/// When the orb shows. The picture of Settings ▸ Voice asks the same rule.
+nonisolated enum VoiceCompanionVisibility {
+    static func isShown(isIdle: Bool, keepsCompanion: Bool, showsTimeline: Bool) -> Bool {
+        !isIdle || keepsCompanion || showsTimeline
+    }
+}
+
 /// The window's voice surface: the orb, its speech card and its control
 /// pill, fixed in one corner of the workbench above the editor and below
 /// sheets. Shown while a voice session is open (or failed); when idle only
-/// if "Keep Rafu on the canvas when voice is off" is on, or while the
+/// if "Show the orb when voice is off" is on, or while the
 /// timeline is open.
 struct VoiceCompanionHost: View {
     let model: VoiceCompanionModel
@@ -143,7 +150,9 @@ struct VoiceCompanionHost: View {
     @AppStorage(VoicePreferences.keepsCompanionKey) private var keepsCompanion = false
 
     private var isVisible: Bool {
-        session.blobState != .idle || keepsCompanion || model.showsTimeline
+        VoiceCompanionVisibility.isShown(
+            isIdle: session.blobState == .idle, keepsCompanion: keepsCompanion,
+            showsTimeline: model.showsTimeline)
     }
 
     var body: some View {

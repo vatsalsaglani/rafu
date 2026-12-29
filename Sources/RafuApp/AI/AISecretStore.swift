@@ -6,6 +6,15 @@ nonisolated protocol AISecretStoring: Sendable {
     func secret(for configurationID: UUID) async throws -> String?
     func setSecret(_ secret: String, for configurationID: UUID) async throws
     func removeSecret(for configurationID: UUID) async throws
+    /// Whether a key is stored.
+    func hasSecret(for configurationID: UUID) async -> Bool
+}
+
+nonisolated extension AISecretStoring {
+    func hasSecret(for configurationID: UUID) async -> Bool {
+        let secret = try? await secret(for: configurationID)
+        return secret?.isEmpty == false
+    }
 }
 
 actor KeychainAISecretStore: AISecretStoring {
@@ -34,6 +43,11 @@ actor KeychainAISecretStore: AISecretStoring {
             throw AIProviderError.keychainFailure(status: errSecDecode)
         }
         return value
+    }
+
+    /// Whether a key is stored. It does not read the key.
+    func hasSecret(for configurationID: UUID) -> Bool {
+        SecItemCopyMatching(baseQuery(for: configurationID) as CFDictionary, nil) == errSecSuccess
     }
 
     func setSecret(_ secret: String, for configurationID: UUID) throws {

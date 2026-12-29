@@ -206,24 +206,75 @@ final class MeetingsSettingsModel {
 
     // MARK: Presentation
 
-    var textLines: [String] {
-        MeetingsSettingsPresentation.textEngineLines(
-            preference: textEngine, availability: textAvailability)
+    var textEngineText: String? {
+        isReadingAvailability
+            ? nil
+            : MeetingsSettingsPresentation.textEngineText(
+                preference: textEngine, availability: textAvailability)
     }
 
-    var speakerLine: String {
-        MeetingsSettingsPresentation.speakerEngineLine(
-            preference: speakerEngine, availability: speakerAvailability)
+    var speakerEngineText: String? {
+        isReadingAvailability
+            ? nil
+            : MeetingsSettingsPresentation.speakerEngineText(
+                preference: speakerEngine, availability: speakerAvailability)
     }
 
-    var textStatus: String? {
-        if isReadingAvailability { return nil }
-        return MeetingsSettingsPresentation.engineStatus(textAvailability[textEngine])
+    var textEngineNeedsDownload: Bool {
+        if case .needsModel = textAvailability[textEngine] { true } else { false }
     }
 
-    var speakerStatus: String? {
-        if isReadingAvailability { return nil }
-        return MeetingsSettingsPresentation.engineStatus(speakerAvailability[speakerEngine])
+    var speakerEngineNeedsDownload: Bool {
+        if case .needsModel = speakerAvailability[speakerEngine] { true } else { false }
+    }
+
+    /// Why the page shows "Needs a download", or nil.
+    var neededDownload: String? {
+        guard !isReadingAvailability else { return nil }
+        return MeetingsSettingsPresentation.neededDownload(
+            textEngine: textEngine, textNeedsDownload: textEngineNeedsDownload,
+            hasSpeakerEngine: resolvedSpeakerEngine(
+                preference: speakerEngine, availability: speakerAvailability) != nil)
+    }
+
+    /// The values for the picture of the page.
+    func pictured(writesSummary: Bool) -> MeetingTimelineDescription.Settings {
+        MeetingTimelineDescription.Settings(
+            textEngine: textEngine, speakerEngine: speakerEngine,
+            readyText: Set(textAvailability.filter(\.value.isReady).keys),
+            readySpeakers: Set(speakerAvailability.filter(\.value.isReady).keys),
+            microphone: MeetingsSettingsPresentation.usedMicrophone(
+                choice: microphone, devices: devices.inputs, defaultInput: devices.defaultInput),
+            retention: audioRetention, writesSummary: writesSummary, agentsRead: agentAccessOn,
+            voiceReads: voiceAccessOn)
+    }
+
+    /// The choices of the microphone menu.
+    var microphoneItems: [AppearanceChoiceItem] {
+        func item(_ choice: MeetingMicrophoneChoice, _ title: String) -> AppearanceChoiceItem {
+            AppearanceChoiceItem(raw: choice.storageValue, title: title)
+        }
+        return [item(.automatic, "Automatic"), item(.systemDefault, "System default")]
+            + devices.inputs.map {
+                item(.device(uid: $0.uid), MeetingsSettingsPresentation.microphoneTitle($0))
+            }
+            + (isMicrophoneMissing ? [item(microphone, "Unknown microphone (not connected)")] : [])
+    }
+
+    func rowState(for model: MeetingModelID) -> MeetingModelRowState {
+        MeetingsSettingsPresentation.modelRowState(
+            installState: installState(for: model), entry: MeetingModelCatalog.entry(for: model))
+    }
+
+    /// The state of a model is never colour alone.
+    func symbol(for model: MeetingModelID) -> String {
+        switch installState(for: model) {
+        case .installed: "checkmark.circle"
+        case .downloading: "arrow.down.circle"
+        case .verifying: "checkmark.shield"
+        case .notInstalled: "icloud.and.arrow.down"
+        case .failed: "exclamationmark.triangle"
+        }
     }
 
     var microphoneLine: MeetingMicrophoneLine {

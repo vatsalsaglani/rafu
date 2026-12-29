@@ -125,59 +125,128 @@ struct MeetingsSettingsTests {
         #expect(installer.installedModels == [.nemotronEnglish1120])
     }
 
-    // 3. The "In use" lines.
-    @Test func nemotronNotInstalledNamesAppleSpeech() {
-        let lines = MeetingsSettingsPresentation.textEngineLines(
-            preference: .nemotronEnglish,
-            availability: [
-                .nemotronEnglish: .needsModel([.nemotronEnglish1120]), .appleSpeech: .ready,
-            ])
-        #expect(
-            lines == ["In use now: Apple speech, until Nemotron English is installed."])
-    }
+    // 3. The engine that works now.
+    private typealias Words = MeetingsSettingsPresentation
 
-    @Test func missingEngineSaysNotInThisBuild() {
-        let lines = MeetingsSettingsPresentation.textEngineLines(
-            preference: .nemotronEnglish, availability: [.appleSpeech: .ready])
-        #expect(lines.first?.contains("not in this build yet") == true)
-        #expect(MeetingsSettingsPresentation.engineStatus(nil) == "Not in this build yet")
+    @Test func textEngineSentences() {
         #expect(
-            MeetingsSettingsPresentation.engineStatus(.needsModel([.nemotronEnglish1120]))
-                == "Needs a download")
+            Words.textEngineText(
+                preference: .nemotronEnglish,
+                availability: [
+                    .nemotronEnglish: .needsModel([.nemotronEnglish1120]), .appleSpeech: .ready,
+                ]) == "Apple speech is in use until the download.")
+        #expect(
+            Words.textEngineText(
+                preference: .nemotronEnglish, availability: [.appleSpeech: .ready])
+                == "Apple speech is in use. Nemotron English is not in this build yet.")
+        #expect(
+            Words.textEngineText(
+                preference: .whisperKit,
+                availability: [
+                    .whisperKit: .unavailable(reason: "Meetings needs macOS 26"),
+                    .appleSpeech: .ready,
+                ])
+                == "Apple speech is in use. WhisperKit large-v3 is not available: Meetings needs macOS 26."
+        )
+        #expect(
+            Words.textEngineText(preference: .appleSpeech, availability: [.appleSpeech: .ready])
+                == nil)
     }
 
     @Test func whisperKitReadyKeepsLiveTextOnNemotronOrApple() {
-        let withNemotron = MeetingsSettingsPresentation.textEngineLines(
-            preference: .whisperKit,
-            availability: [.whisperKit: .ready, .nemotronEnglish: .ready, .appleSpeech: .ready])
-        #expect(withNemotron[0].contains("WhisperKit large-v3 for the text after Stop"))
-        #expect(withNemotron[0].contains("Live text: Nemotron English"))
-        #expect(withNemotron[1] == MeetingsSettingsPresentation.whisperKitNote)
-
-        let appleOnly = MeetingsSettingsPresentation.textEngineLines(
-            preference: .whisperKit, availability: [.whisperKit: .ready, .appleSpeech: .ready])
-        #expect(appleOnly[0].contains("Live text: Apple speech"))
+        #expect(
+            Words.textEngineText(
+                preference: .whisperKit,
+                availability: [
+                    .whisperKit: .ready, .nemotronEnglish: .ready, .appleSpeech: .ready,
+                ]) == "Live text: Nemotron English.")
+        #expect(
+            Words.textEngineText(
+                preference: .whisperKit, availability: [.whisperKit: .ready, .appleSpeech: .ready])
+                == "Live text: Apple speech.")
+        #expect(
+            SettingsRowID.textEngine.info.details?.contains(
+                "WhisperKit makes the text after Stop. Live text comes from Nemotron English or Apple speech."
+            ) == true)
     }
 
-    @Test func speakerLineWithoutAnyInstalledModel() {
-        let none = MeetingsSettingsPresentation.speakerEngineLine(
-            preference: .nemotron3,
-            availability: [
-                .nemotron3: .needsModel([.nemotron3Fast32]),
-                .speakerKit: .needsModel([.speakerKit]),
-            ])
-        #expect(none.contains("Speakers are not told apart until a speaker model is installed"))
+    @Test func speakerEngineSentences() {
+        let needsBoth: [MeetingSpeakerEngineID: MeetingEngineAvailability] = [
+            .nemotron3: .needsModel([.nemotron3Fast32]), .speakerKit: .needsModel([.speakerKit]),
+        ]
+        #expect(
+            Words.speakerEngineText(preference: .nemotron3, availability: needsBoth)
+                == "Speakers show as “Them” until a model is installed.")
+        #expect(
+            Words.speakerEngineText(
+                preference: .nemotron3,
+                availability: [
+                    .nemotron3: .needsModel([.nemotron3Fast32]), .speakerKit: .ready,
+                ]) == "SpeakerKit is in use until the download.")
+        #expect(
+            Words.speakerEngineText(preference: .nemotron3, availability: [.nemotron3: .ready])
+                == nil)
+    }
 
-        let other = MeetingsSettingsPresentation.speakerEngineLine(
-            preference: .nemotron3,
-            availability: [
-                .nemotron3: .needsModel([.nemotron3Fast32]), .speakerKit: .ready,
-            ])
-        #expect(other == "In use now: SpeakerKit, until Nemotron 3 is installed.")
+    @Test func neededDownloadNamesEachMissingPart() {
+        func text(_ needsText: Bool, _ hasSpeakers: Bool) -> String? {
+            Words.neededDownload(
+                textEngine: .whisperKit, textNeedsDownload: needsText,
+                hasSpeakerEngine: hasSpeakers)
+        }
+        let engine = "WhisperKit large-v3 needs a download. Apple speech is in use."
+        let speakers = "No speaker model is installed. Speakers are not told apart."
+        #expect(text(false, true) == nil)
+        #expect(text(true, true) == engine)
+        #expect(text(false, false) == speakers)
+        #expect(text(true, false) == "\(engine) \(speakers)")
+    }
 
-        let own = MeetingsSettingsPresentation.speakerEngineLine(
-            preference: .nemotron3, availability: [.nemotron3: .ready])
-        #expect(own == "In use now: Nemotron 3.")
+    @Test func switchSentences() {
+        #expect(Words.summary(true) == "Your agent writes it, with no visible terminal.")
+        #expect(Words.summary(false) == "You can ask for one in the meeting.")
+        #expect(Words.agentsRead(true)?.contains("Ensemble terminals") == true)
+        #expect(Words.agentsRead(false) == nil)
+        #expect(Words.voiceReads(true)?.contains("read it to you") == true)
+        #expect(Words.voiceReads(false) == nil)
+        #expect(
+            MeetingAudioRetention.allCases.map(Words.keepAudio) == [
+                nil, "The text stays.", "The text stays.",
+            ])
+        #expect(!Words.models(canRemove: true).contains("cannot remove"))
+        #expect(Words.models(canRemove: false).contains("while a recording or processing runs"))
+    }
+
+    /// The limits and the warnings of the old texts below the settings.
+    @Test func detailsKeepEachLimit() {
+        func details(_ row: SettingsRowID, has parts: [String]) {
+            let info = row.info
+            let text = [info.details, info.leavesThisMac, info.cost?.text]
+                .compactMap { $0 }.joined(separator: " ")
+            for part in parts { #expect(text.contains(part), "\(row): \(part)") }
+        }
+        details(.keepAudio, has: ["needs the audio to make the text again with another engine"])
+        details(
+            .meetingSummary,
+            has: [
+                "Claude Code or Codex", "no visible terminal", "names the agent",
+                "fixed text and no meeting text", "The audio is never sent",
+                "transcript and the speaker names go to the provider", "the plan of that agent",
+            ])
+        details(
+            .agentsReadMeetings,
+            has: ["the tools of Rafu", "sends what it reads to its own provider"]
+        )
+        details(
+            .voiceReadsMeetings, has: ["question in the Ask box", "starts no agent", "OpenAI"])
+        details(.meetingDiagnostics, has: ["No transcript, no audio", "Nothing is sent"])
+        details(.meetingModels, has: ["Nothing of yours is sent"])
+        #expect(Words.diagnostics.contains("app identifiers, error codes and timings"))
+        for row in [SettingsRowID.meetingSummary, .agentsReadMeetings, .voiceReadsMeetings] {
+            #expect(!row.info.isAdvanced)
+            #expect(row.info.marks().contains(.leavesThisMac))
+        }
+        #expect(SettingsRowID.meetingSummary.info.marks().contains(.agentPlan))
     }
 
     // 4. Microphone line.
@@ -288,9 +357,14 @@ struct MeetingsSettingsTests {
             suiteName: name)
         await model.run()
         #expect(model.devices.inputs.count == 2)
-        #expect(model.textStatus == "Needs a download")
-        #expect(
-            model.textLines == ["In use now: Apple speech, until Nemotron English is installed."])
+        #expect(model.textEngineNeedsDownload)
+        #expect(model.textEngineText == "Apple speech is in use until the download.")
+        #expect(model.neededDownload?.contains("Nemotron English needs a download") == true)
+        // The picture gets the engines that are ready and the microphone in use.
+        let pictured = model.pictured(writesSummary: false)
+        #expect(pictured.readyText == [.appleSpeech])
+        #expect(pictured.microphone == "MacBook Pro Microphone")
+        #expect(!pictured.writesSummary && !pictured.agentsRead && !pictured.voiceReads)
         #expect(model.microphoneLine.text == "Automatic uses: MacBook Pro Microphone")
     }
 

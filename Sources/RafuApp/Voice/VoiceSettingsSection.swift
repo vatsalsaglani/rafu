@@ -2,124 +2,278 @@ import AppKit
 import RafuCore
 import SwiftUI
 
-/// Settings ▸ Voice. Every value here is a plain preference; the OpenAI key
-/// stays in Settings ▸ Providers & keys and the Keychain.
+/// What Settings ▸ Voice reads besides the stored settings. Tests and pictures
+/// give invented answers.
+struct VoiceSettingsSystem {
+    /// It must not read the key.
+    var hasKey: () async -> Bool
+    var microphone: () -> SystemMicrophoneAccess
+    /// macOS shows its question. Only a click calls it.
+    var requestMicrophone: () async -> Void
+    var hasChordConflict: () -> Bool
+    var isGlobalHotkey: () -> Bool
+    var hasConnectedAgent: () -> Bool
+    var usage: () -> (meter: VoiceCostMeter, month: String)
+
+    static let live = VoiceSettingsSystem(
+        hasKey: { await VoiceKeyResolver.hasOpenAIKey() },
+        microphone: {
+            switch VoiceMicrophonePermission.access {
+            case .allowed: .allowed
+            case .notAsked: .notAsked
+            case .denied: .denied
+            }
+        },
+        requestMicrophone: { _ = await VoiceMicrophonePermission.request() },
+        hasChordConflict: { VoiceHotkeyConflict.isActive() },
+        isGlobalHotkey: { VoiceHotkey.shared.isGlobal },
+        hasConnectedAgent: { !AgentActivityStore.shared.connectedProviders.isEmpty },
+        usage: {
+            let costs = VoiceSession.shared.costStore
+            return (costs.meter, costs.month)
+        })
+}
+
+/// The sections of Settings ▸ Voice. Every value here is a plain preference;
+/// the OpenAI key stays in Settings ▸ Providers & keys and the Keychain.
 struct VoiceSettingsSection: View {
-    @AppStorage(VoicePreferences.backendKey) private var backend = VoiceBackendModel.default
-        .rawValue
-    @AppStorage(VoicePreferences.voiceKey) private var voice = VoiceVoice.default.rawValue
-    @AppStorage(VoicePreferences.shareTerminalTailKey) private var sharesTerminalTail = true
-    @AppStorage(VoicePreferences.personalizationKey) private var personalization = false
-    @AppStorage(VoicePreferences.monthlyCapKey) private var monthlyCap = Int(
-        VoiceCostMeter.defaultCapDollars)
-    @AppStorage(VoicePreferences.debugTranscriptKey) private var keepsDebugTranscript = false
-    @AppStorage(VoicePreferences.agentUpdatesKey) private var speaksAgentUpdates = true
-    @AppStorage(VoicePreferences.keepsCompanionKey) private var keepsCompanion = false
-    @State private var microphone = VoiceMicrophonePermission.access
-    @State private var isResetPresented = false
+    let system: VoiceSettingsSystem
+    @State private var pathPreview: SettingsPreviewModel
+    @State private var costPreview: SettingsPreviewModel
+    @State private var hasKey = true
+    @State private var microphone = SystemMicrophoneAccess.notAsked
     @State private var chordConflict = false
 
-    private let activity = AgentActivityStore.shared
-    private let costs = VoiceSession.shared.costStore
-    private let profileStore = VoiceStyleProfileStore()
-
-    static let privacyURL = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
+    init(
+        system: VoiceSettingsSystem, pathPreview: SettingsPreviewModel,
+        costPreview: SettingsPreviewModel
+    ) {
+        self.system = system
+        _pathPreview = State(initialValue: pathPreview)
+        _costPreview = State(initialValue: costPreview)
+    }
 
     var body: some View {
-        Section {
-            LabeledContent(
-                "Push to talk",
-                value: VoiceHotkey.shared.isGlobal
-                    ? "⌃⌥Space, in any app" : "⌃⌥Space while Rafu is in front"
-            )
-            .settingsAnchor(.pushToTalk)
-            if chordConflict {
-                Label(
-                    "macOS uses ⌃⌥Space to switch input sources on this Mac. Use ⌃⌥⇧Space (Start Listening), or turn off that shortcut in Keyboard Shortcuts ▸ Input Sources.",
-                    systemImage: "exclamationmark.triangle"
-                )
-                .font(.rafu(.caption))
-                .foregroundStyle(.secondary)
+        Group {
+            if !hasKey {
+                SettingsStateBox(
+                    .needsKey, text: VoiceSettingsPresentation.needsKey,
+                    button: .init("Add a Key") { SettingsPaneRouter.shared.request(.providers) })
             }
-            Text(
-                "Click Rafu's orb or choose Start Listening to keep the microphone open. Rafu checks in after 45 seconds of silence, pauses at 60, and closes the session after 90."
+            VoiceTalkSettingsSection(
+                hasKey: hasKey, chordConflict: chordConflict,
+                isGlobalHotkey: system.isGlobalHotkey(),
+                hasConnectedAgent: system.hasConnectedAgent()
             )
-            .font(.rafu(.caption))
-            .foregroundStyle(.secondary)
-            Toggle("Keep Rafu on the canvas when voice is off", isOn: $keepsCompanion)
-                .help(
-                    "Shows a small, still orb in a corner of each window while no voice session is open."
-                )
-                .settingsAnchor(.keepOrb)
-        } header: {
-            Text("Talking to Rafu").rafuFormHeader()
-        } footer: {
-            Text(
-                "Voice uses OpenAI GPT-Live with the OpenAI key in Settings ▸ Providers & keys. Audio goes to OpenAI only while you hold ⌃⌥Space or keep Rafu listening."
-            ).rafuFormFooter()
-        }
-
-        Section {
-            menuPicker("Backend model", selection: $backend) {
-                ForEach(VoiceBackendModel.allCases) { model in
-                    Text(model.title).tag(model.rawValue)
+            .environment(pathPreview)
+            VoiceCostSettingsSection(usage: system.usage())
+                .environment(costPreview)
+            // No picture shows these rows, thus no "Preview" mark.
+            VoiceAndMicrophoneSettingsSection(microphone: microphone) {
+                Task {
+                    await system.requestMicrophone()
+                    microphone = system.microphone()
                 }
             }
-            .help("The model that reads the Ensemble and calls Rafu's tools.")
-            .settingsAnchor(.backendModel)
-            menuPicker("Voice", selection: $voice) {
-                ForEach(VoiceVoice.allCases) { voice in
-                    Text(voice.title).tag(voice.rawValue)
+            .environment(nil as SettingsPreviewModel?)
+        }
+        .onSettingsPageActive {
+            microphone = system.microphone()
+            chordConflict = system.hasChordConflict()
+            Task { hasKey = await system.hasKey() }
+        }
+    }
+}
+
+private struct VoiceTalkSettingsSection: View {
+    let hasKey: Bool
+    let chordConflict: Bool
+    let isGlobalHotkey: Bool
+    let hasConnectedAgent: Bool
+
+    @AppStorage(VoicePreferences.shareTerminalTailKey) private var sharesTerminalTail = true
+    @AppStorage(VoicePreferences.agentUpdatesKey) private var speaksAgentUpdates = true
+    @AppStorage(VoicePreferences.keepsCompanionKey) private var keepsCompanion = false
+    @AppStorage(MeetingPreferenceKeys.voiceAccess) private var meetings = MeetingVoiceAccess
+        .defaultValue.rawValue
+
+    var body: some View {
+        let readsMeetings = meetings == MeetingVoiceAccess.on.rawValue
+        SettingsSection(SettingsRowID.pushToTalk.info.section) {
+            SettingsRow(
+                .pushToTalk, text: VoiceSettingsPresentation.pushToTalk(isGlobal: isGlobalHotkey),
+                control: { SettingsValueText("⌃⌥Space").rafuKeepsWidth() }, actions: {},
+                below: {
+                    if chordConflict {
+                        SettingsWarningLine(text: VoiceSettingsPresentation.chordConflict)
+                    }
+                })
+            SettingsSwitchRow(
+                .speakUpdates, isOn: $speaksAgentUpdates,
+                text: VoiceSettingsPresentation.speakUpdates(
+                    speaksAgentUpdates, hasConnectedAgent: hasConnectedAgent))
+            SettingsSwitchRow(
+                .shareTerminalOutput, isOn: $sharesTerminalTail,
+                text: VoiceSettingsPresentation.shareTerminalOutput(sharesTerminalTail))
+            SettingsSwitchRow(
+                .keepOrb, isOn: $keepsCompanion,
+                text: VoiceSettingsPresentation.keepOrb(keepsCompanion))
+            SettingsLinkRow(
+                .voiceReadsMeetings, value: EnsembleSettingsPresentation.value(readsMeetings))
+        } picture: {
+            VoicePathPicture(
+                settings: .init(
+                    hasKey: hasKey, speaksUpdates: speaksAgentUpdates,
+                    sharesTerminals: sharesTerminalTail, readsMeetings: readsMeetings,
+                    keepsOrb: keepsCompanion))
+        }
+    }
+}
+
+private struct VoiceCostSettingsSection: View {
+    let usage: (meter: VoiceCostMeter, month: String)
+    @Environment(SettingsPreviewModel.self) private var preview: SettingsPreviewModel?
+    @AppStorage(VoicePreferences.monthlyCapKey) private var monthlyCap = Int(
+        VoiceCostMeter.defaultCapDollars)
+
+    var body: some View {
+        let limit = VoiceSettingsPresentation.limit(monthlyCap)
+        SettingsSection(SettingsRowID.monthlyLimit.info.section) {
+            SettingsRow(
+                .monthlyLimit, text: VoiceSettingsPresentation.monthlyLimit(limit),
+                isSpokenByControl: true
+            ) {
+                VoiceLimitStepper(limit: limit) {
+                    monthlyCap = $0
+                    preview?.changed(.monthlyLimit)
                 }
             }
-            .help("Applies to the next voice session.")
-            .settingsAnchor(.voice)
-        } header: {
-            Text("Model and Voice").rafuFormHeader()
-        }
-
-        Section {
-            Toggle("Speak when an agent finishes or needs you", isOn: $speaksAgentUpdates)
-                .settingsAnchor(.speakUpdates)
-            if speaksAgentUpdates, activity.connectedProviders.isEmpty {
-                Label(
-                    "Connect each agent in its Setup in the Agents pane. Without its activity hooks, Rafu cannot tell when an agent is done.",
-                    systemImage: "info.circle"
-                )
-                .font(.rafu(.caption))
-                .foregroundStyle(.secondary)
+            SettingsRow(.monthlyCost) {
+                SettingsValueText(
+                    VoiceCostDescription(meter: usage.meter, month: usage.month, limit: limit).line)
             }
-        } header: {
-            Text("Agent Updates").rafuFormHeader()
-        } footer: {
-            Text(
-                "While a voice session is open, Rafu says one short sentence when Claude Code or Codex in the shown Ensemble finishes, needs your approval, or waits for you. It waits while you talk. It reads the first sentence of the agent's reply, with secrets removed."
-            ).rafuFormFooter()
+        } picture: {
+            VoiceCostPicture(meter: usage.meter, month: usage.month, limit: limit)
         }
+    }
+}
 
-        Section {
-            Toggle("Share terminal output in Allow mode", isOn: $sharesTerminalTail)
-                .settingsAnchor(.shareTerminalOutput)
-        } footer: {
-            Text(
-                "In an Ensemble set to Allow, Rafu may read up to 40 visible lines of each terminal, with secrets removed. Ask and Off never share terminal output."
-            ).rafuFormFooter()
+/// The limit in dollars, with one dollar for each step.
+private struct VoiceLimitStepper: View {
+    @Environment(\.rafuTheme) private var theme
+    let limit: Int
+    let change: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 1) {
+            step("Decrease the monthly limit", icon: "minus", to: limit - 1)
+            Text("$\(limit)")
+                .font(.rafu(12).monospacedDigit())
+                .foregroundStyle(theme.palette.textPrimary)
+                .rafuFrame(minWidth: 34)
+            step("Increase the monthly limit", icon: "plus", to: limit + 1)
         }
-
-        Section {
-            Toggle("Personalization", isOn: $personalization)
-                .settingsAnchor(.personalization)
-            HStack(spacing: 8) {
-                Button("View") { showProfile() }
-                Button("Reset…") { isResetPresented = true }
+        .padding(.horizontal, 2)
+        .background(theme.palette.hover, in: .rect(cornerRadius: 7, style: .continuous))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(SettingsRowID.monthlyLimit.title)
+        .accessibilityValue("$\(limit)")
+        .accessibilityHint(
+            SettingsRowSpeech.hint(
+                marks: SettingsRowID.monthlyLimit.info.marks(),
+                text: VoiceSettingsPresentation.monthlyLimit(limit), reason: nil)
+        )
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: set(limit + 1)
+            case .decrement: set(limit - 1)
+            @unknown default: break
             }
-        } header: {
-            Text("Personalization").rafuFormHeader()
-        } footer: {
-            Text(
-                "A small local profile of your preferences, never audio or transcripts. Rafu stores it on this Mac only. Learning arrives in a later version."
-            ).rafuFormFooter()
+        }
+    }
+
+    private func set(_ next: Int) {
+        if VoicePreferences.capRange.contains(next) { change(next) }
+    }
+
+    private func step(_ name: String, icon: RafuGlyph, to next: Int) -> some View {
+        let isPossible = VoicePreferences.capRange.contains(next)
+        return RafuIconButton(name, icon: icon, tooltip: "$\(next)", size: 24, iconSize: 10) {
+            set(next)
+        }
+        .disabled(!isPossible)
+        .settingsPreviewed(isPossible ? .monthlyLimit : nil, value: .number(next))
+    }
+}
+
+private struct VoiceAndMicrophoneSettingsSection: View {
+    let microphone: SystemMicrophoneAccess
+    let requestMicrophone: () -> Void
+
+    @AppStorage(VoicePreferences.voiceKey) private var voice = VoiceVoice.default.rawValue
+    @AppStorage(VoicePreferences.backendKey) private var backend = VoiceBackendModel.default
+        .rawValue
+    @AppStorage(VoicePreferences.personalizationKey) private var personalization = false
+    @AppStorage(VoicePreferences.debugTranscriptKey) private var keepsDebugTranscript = false
+    @State private var isResetPresented = false
+
+    private let profileStore = VoiceStyleProfileStore()
+
+    var body: some View {
+        SettingsSection(SettingsRowID.voice.info.section) {
+            SettingsRow(.voice) {
+                SettingsNameMenu(
+                    title: SettingsRowID.voice.title,
+                    items: VoiceVoice.allCases.map { .init(raw: $0.rawValue, title: $0.title) },
+                    selection: voice, hint: "Applies to the next voice session."
+                ) { voice = $0 }
+            }
+            SettingsRow(
+                .voiceMicrophone, text: VoiceSettingsPresentation.microphone(microphone),
+                control: {
+                    SettingsMarkView(
+                        mark: PermissionGuidePolicy.microphonePresentation(for: microphone).mark)
+                    MicrophoneNextStep(access: microphone, request: requestMicrophone)
+                },
+                actions: {
+                    RafuIconButton(
+                        "Show Microphone in Permissions", icon: "chevron.right",
+                        tooltip: "Show in Permissions", size: 24, iconSize: 11
+                    ) {
+                        SettingsPaneRouter.shared.request(
+                            .permissions, row: .microphonePermission)
+                    }
+                })
+            SettingsAdvanced([.backendModel, .personalization, .debugTranscript]) {
+                SettingsRow(.backendModel, text: VoiceSettingsPresentation.backendModel) {
+                    SettingsNameMenu(
+                        title: SettingsRowID.backendModel.title,
+                        items: VoiceBackendModel.allCases.map {
+                            .init(raw: $0.rawValue, title: $0.title)
+                        }, selection: backend, hint: VoiceSettingsPresentation.backendModel
+                    ) { backend = $0 }
+                }
+                SettingsSwitchRow(
+                    .personalization, isOn: $personalization,
+                    text: VoiceSettingsPresentation.personalization(personalization)
+                ) {
+                    RafuIconButton(
+                        "View the voice profile", icon: "eye", tooltip: "View the profile",
+                        size: 24, iconSize: 12, action: showProfile)
+                    Button("Reset…") { isResetPresented = true }
+                        .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+                }
+                SettingsSwitchRow(
+                    .debugTranscript, isOn: $keepsDebugTranscript,
+                    text: VoiceSettingsPresentation.debugTranscript(keepsDebugTranscript)
+                ) {
+                    RafuIconButton(
+                        "Show the debug transcripts in Finder", icon: "folder",
+                        tooltip: "Show in Finder: \(VoiceDebugTranscript.displayPath())", size: 24,
+                        iconSize: 12, action: showTranscriptFolder)
+                }
+            }
         }
         .sheet(isPresented: $isResetPresented) {
             RafuConfirmPopup(
@@ -134,81 +288,6 @@ struct VoiceSettingsSection: View {
             ) {
                 isResetPresented = false
             }
-        }
-
-        Section {
-            Stepper(
-                "Monthly cap: $\(monthlyCap)", value: $monthlyCap, in: VoicePreferences.capRange
-            )
-            .settingsAnchor(.monthlyLimit)
-            LabeledContent("This month", value: costLine)
-                .settingsAnchor(.monthlyCost)
-        } header: {
-            Text("Cost").rafuFormHeader()
-        } footer: {
-            Text(
-                "GPT-Live costs about $0.05 per minute of open session. The cap stops new sessions, never a running one."
-            ).rafuFormFooter()
-        }
-
-        Section {
-            Toggle("Keep a debug transcript", isOn: $keepsDebugTranscript)
-                .settingsAnchor(.debugTranscript)
-            Button("Show in Finder") { showTranscriptFolder() }
-        } header: {
-            Text("Debugging").rafuFormHeader()
-        } footer: {
-            Text(
-                "Rafu writes what you say, what Rafu says, and every tool call with its arguments and results to \(VoiceDebugTranscript.displayPath()) on this Mac. It can hold text from your notes and terminals, and what Rafu says about a meeting. It never writes meeting tool data, the key or audio. Applies from the next voice session. Rafu keeps the newest \(VoiceDebugTranscript.keptFiles) files."
-            ).rafuFormFooter()
-        }
-
-        Section {
-            LabeledContent("Access", value: microphoneText)
-                .settingsAnchor(.voiceMicrophone)
-            // macOS lists an app under Privacy ▸ Microphone only after the app asks, so
-            // "Open System Settings" cannot help before the first request.
-            if microphone == .notAsked {
-                Button("Allow Microphone…") {
-                    Task {
-                        _ = await VoiceMicrophonePermission.request()
-                        microphone = VoiceMicrophonePermission.access
-                    }
-                }
-            } else {
-                Button("Open System Settings") { NSWorkspace.shared.open(Self.privacyURL) }
-            }
-        } header: {
-            Text("Microphone").rafuFormHeader()
-        }
-        .onSettingsPageShown {
-            microphone = VoiceMicrophonePermission.access
-            chordConflict = VoiceHotkeyConflict.isActive()
-        }
-    }
-
-    private func menuPicker<Content: View>(
-        _ title: String, selection: Binding<String>, @ViewBuilder content: () -> Content
-    ) -> some View {
-        LabeledContent(title) {
-            Picker(title, selection: selection, content: content)
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
-                .frame(minWidth: SettingsPresentationLayout.minimumPopupWidth, alignment: .trailing)
-        }
-    }
-
-    private var costLine: String {
-        let minutes = Int((costs.monthlySeconds / 60).rounded())
-        return String(format: "$%.2f (%d min)", costs.monthlyCost, minutes)
-    }
-
-    private var microphoneText: String {
-        switch microphone {
-        case .allowed: "Allowed"
-        case .notAsked: "Rafu asks the first time you talk"
-        case .denied: "Off. Turn it on in System Settings."
         }
     }
 
@@ -231,5 +310,100 @@ struct VoiceSettingsSection: View {
             message = "No profile yet."
         }
         RafuPopupPresenter.presentMessage(kind: .info, title: "Voice Profile", message: message)
+    }
+}
+
+/// The one button that helps in this state. macOS lists an app under
+/// Privacy ▸ Microphone only after the app asks, so "Open System Settings"
+/// cannot help before the first request.
+struct MicrophoneNextStep: View {
+    let access: SystemMicrophoneAccess
+    let request: () -> Void
+
+    var body: some View {
+        switch access {
+        case .allowed: EmptyView()
+        case .notAsked:
+            Button("Ask macOS", action: request)
+                .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+        case .denied:
+            Button("Open System Settings") {
+                NSWorkspace.shared.open(SystemPermissionAnchor.microphone.settingsURL)
+            }
+            .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+        }
+    }
+}
+
+nonisolated extension PermissionStatusPresentation {
+    /// The state as a mark: an icon and words.
+    var mark: SettingsMark {
+        SettingsMark(
+            text: word, symbol: symbolName,
+            tone: tone == .positive ? .good : tone == .warning ? .risk : .quiet)
+    }
+}
+
+/// The one sentence of each row, for each state.
+nonisolated enum VoiceSettingsPresentation {
+    static let needsKey = "Voice uses OpenAI GPT-Live. Add an OpenAI key in Providers & keys."
+
+    static func pushToTalk(isGlobal: Bool) -> String {
+        "Hold to talk, \(isGlobal ? "in any app" : "while Rafu is in front"). Or click the orb to keep the microphone open."
+    }
+
+    static let chordConflict =
+        "macOS uses ⌃⌥Space to switch input sources on this Mac. Use ⌃⌥⇧Space (Start Listening), or turn off that shortcut in Keyboard Shortcuts ▸ Input Sources."
+
+    static func speakUpdates(_ isOn: Bool, hasConnectedAgent: Bool) -> String {
+        guard isOn else { return "Rafu does not speak about agents." }
+        let sentence = "One short sentence. Rafu waits while you talk."
+        return hasConnectedAgent
+            ? sentence
+            : sentence
+                + " Connect each agent in its Setup in the Agents pane. Without its activity hooks, Rafu cannot tell when an agent is done."
+    }
+
+    static func shareTerminalOutput(_ isOn: Bool) -> String {
+        isOn
+            ? "40 lines of each terminal, only in an Ensemble set to Allow."
+            : "Voice cannot see what a terminal shows."
+    }
+
+    static func keepOrb(_ isOn: Bool) -> String {
+        isOn
+            ? "Small and still, in a corner of each window."
+            : "It shows only while a voice session is open."
+    }
+
+    static func limit(_ stored: Int) -> Int {
+        min(VoicePreferences.capRange.upperBound, max(VoicePreferences.capRange.lowerBound, stored))
+    }
+
+    static func monthlyLimit(_ limit: Int) -> String {
+        "About \(VoiceCostDescription.minutes(limit)) minutes of open session each month."
+    }
+
+    static func microphone(_ access: SystemMicrophoneAccess) -> String {
+        switch access {
+        case .allowed: "Rafu uses it only while you talk or record."
+        case .notAsked: "Rafu also asks the first time you talk."
+        case .denied: "Turn it on in System Settings."
+        }
+    }
+
+    static let backendModel = "It reads the Ensemble and calls the tools of Rafu."
+
+    /// The profile has no effect yet: learning comes later.
+    static func personalization(_ isOn: Bool) -> String {
+        isOn
+            ? "A small profile, on this Mac only. Rafu does not learn yet."
+            : "No effect yet: learning arrives in a later version."
+    }
+
+    static func debugTranscript(_ isOn: Bool) -> String {
+        isOn
+            ? "What you say, what Rafu says and each tool call, in a file on this Mac."
+            : "Rafu writes no file."
     }
 }

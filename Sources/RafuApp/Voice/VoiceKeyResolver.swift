@@ -35,13 +35,28 @@ enum VoiceKeyResolver {
             UserDefaultsAIProviderConfigurationStore(),
         secrets: any AISecretStoring = KeychainAISecretStore()
     ) async throws -> String {
+        guard let id = await configurationID(configurations),
+            let key = try? await secrets.secret(for: id), !key.isEmpty
+        else { throw VoiceError.noOpenAIKey }
+        return key
+    }
+
+    /// Whether voice has a key, for Settings ▸ Voice. It does not read the key.
+    static func hasOpenAIKey(
+        configurations: any AIProviderConfigurationStoring =
+            UserDefaultsAIProviderConfigurationStore(),
+        secrets: any AISecretStoring = KeychainAISecretStore()
+    ) async -> Bool {
+        guard let id = await configurationID(configurations) else { return false }
+        return await secrets.hasSecret(for: id)
+    }
+
+    private static func configurationID(_ configurations: any AIProviderConfigurationStoring)
+        async -> UUID?
+    {
         let all = (try? await configurations.load()) ?? []
         let selected = await configurations.selectedConfigurationID()
         let openAI = all.filter { $0.kind == .openAI }
-        guard
-            let configuration = openAI.first(where: { $0.id == selected }) ?? openAI.first,
-            let key = try? await secrets.secret(for: configuration.id), !key.isEmpty
-        else { throw VoiceError.noOpenAIKey }
-        return key
+        return (openAI.first { $0.id == selected } ?? openAI.first)?.id
     }
 }

@@ -60,10 +60,10 @@ struct MeetingsVoiceAccessTests {
 
     @Test("The switch text says that titles and transcript text go to the voice service")
     func switchText() {
+        let row = SettingsRowID.voiceReadsMeetings
+        #expect(row.title == "Allow Voice to read your meetings")
         #expect(
-            MeetingsSettingsPresentation.voiceNote.contains(
-                "Meeting titles and transcript text go to the voice service."))
-        #expect(
-            MeetingsSettingsPresentation.voiceAccessTitle == "Allow Voice to read your meetings")
+            row.info.leavesThisMac
+                == "Meeting titles and transcript text go to the voice service (OpenAI).")
     }
 }
