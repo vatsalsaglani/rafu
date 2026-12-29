@@ -4,7 +4,9 @@ import SwiftUI
 
 /// Pure placement and sizing for the floating permission guide panel.
 nonisolated enum PermissionGuidePanelGeometry {
-    static let size = CGSize(width: 360, height: 520)
+    /// With the title row, which the guide draws itself.
+    static let size = CGSize(
+        width: 360, height: 520 + SettingsPresentationLayout.titleRowHeight)
     static let edgeMargin: CGFloat = 24
     static let refreshInterval: TimeInterval = 2.0
 
@@ -159,10 +161,15 @@ final class PermissionGuidePanel: NSPanel {
     init(contentRect: NSRect, permission: ManagedPermission) {
         super.init(
             contentRect: contentRect,
-            styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel],
+            // Not a utility window: its small title bar cannot look like the
+            // title row of Settings.
+            styleMask: [.titled, .closable, .fullSizeContentView, .nonactivatingPanel],
             backing: .buffered,
             defer: false)
         title = "\(permission.title) Guide"
+        // `FlatWindowChrome` keeps these after the content is in the window.
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
         level = .floating
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         // Keep background drag off so dragging the app icon starts a file drag
@@ -206,6 +213,7 @@ struct PermissionGuidePanelView: View {
             hasOpenedList: hasOpenedList, appName: store.appName)
 
         VStack(alignment: .leading, spacing: 0) {
+            SettingsTitleRow(title: "\(permission.title) Guide")
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     header
@@ -227,7 +235,7 @@ struct PermissionGuidePanelView: View {
                         .foregroundStyle(theme.palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(14)
+                .padding(EdgeInsets(top: 4, leading: 14, bottom: 14, trailing: 14))
             }
             theme.palette.borderSubtle.frame(height: 1)
             footer(status: status, isComplete: guide.isComplete)
@@ -235,6 +243,8 @@ struct PermissionGuidePanelView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.palette.appBackground)
+        // As the Settings window: no grey title bar. The title row moves the window.
+        .background(FlatWindowChrome(titleBarColor: NSColor(theme.palette.appBackground)))
         .onExitCommand(perform: onClose)
         .sheet(isPresented: $isResetConfirmPresented) {
             PermissionConfirmation(

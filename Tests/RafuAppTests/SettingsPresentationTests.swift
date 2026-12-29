@@ -112,8 +112,8 @@ struct SettingsPresentationTests {
 
         let servers = try Self.source(
             "Sources/RafuApp/Settings/LanguageServersSettingsSection.swift")
-        #expect(servers.contains(".help(\"Refresh\")"))
-        #expect(servers.contains("Table(rows)"))
+        #expect(servers.contains("\"Read the list of servers again\""))
+        #expect(servers.contains("header(\"Languages\")"))
 
         let ensemble = try Self.source("Sources/RafuApp/Settings/EnsembleSettingsTab.swift")
         #expect(!ensemble.contains("Verb version"))

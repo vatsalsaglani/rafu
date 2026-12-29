@@ -13,8 +13,8 @@ import Observation
 /// `.task { await model.load() }` guarded by `hasLoaded`, and revoke
 /// launching an independent, cancellable `Task` rather than blocking a view
 /// action. Revoking only edits the trust JSON: it never tears down a
-/// currently-running language server for that workspace (see the footer
-/// text `LanguageServersSettingsSection` shows beside this list).
+/// currently-running language server for that workspace (see the details of
+/// the row `SettingsRowID.trustedWorkspaces`).
 @Observable
 @MainActor
 final class WorkspaceTrustSettingsModel {
@@ -69,7 +69,8 @@ final class WorkspaceTrustSettingsModel {
         }
     }
 
-    private func reload() async {
+    /// Reads the list again. The user approves a server in a workspace window.
+    func reload() async {
         do {
             let file = try await store.load()
             rows = Self.rows(from: file).sorted(by: Self.isOrderedBefore)

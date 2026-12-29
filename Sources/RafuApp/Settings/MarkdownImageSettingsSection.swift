@@ -4,43 +4,32 @@ import SwiftUI
 /// relative to the Markdown document. Read at paste time by
 /// `CodeEditorView.Coordinator` through `MarkdownImageFolder.storedTemplate()`.
 struct MarkdownImageSettingsSection: View {
-    @Environment(\.rafuTheme) private var theme
     @AppStorage(MarkdownImageFolder.defaultsKey) private var folderTemplate =
         MarkdownImageFolder.defaultTemplate
+    @State private var preview = SettingsPreviewModel()
 
     var body: some View {
-        Section {
-            LabeledContent("Image folder") {
-                TextField(
-                    "Image folder", text: $folderTemplate,
-                    prompt: Text("assets").foregroundStyle(theme.palette.textMuted)
-                )
-                .rafuFrame(width: 200)
-            }
-            .help(
-                "Folder for pasted and dropped images, relative to the Markdown file. ${name} is the file name without its extension."
-            )
-            .settingsAnchor(.imageFolder)
-        } header: {
-            Text("Markdown").rafuFormHeader()
-        } footer: {
-            footer.rafuFormFooter()
+        let isValid = MarkdownImageFolder.isValid(
+            template: MarkdownImageFolder.used(folderTemplate))
+        SettingsSection(SettingsRowID.imageFolder.info.section, picturePlace: .beside) {
+            SettingsRow(
+                .imageFolder, text: isValid ? GeneralSettingsPresentation.imageFolder : nil,
+                control: {
+                    SettingsFormField(
+                        title: SettingsRowID.imageFolder.title,
+                        prompt: MarkdownImageFolder.defaultTemplate, text: $folderTemplate
+                    )
+                    .rafuFrame(width: 136)
+                    .onSubmit { preview.changed(.imageFolder) }
+                }, actions: {},
+                below: {
+                    if !isValid {
+                        SettingsWarningLine(text: GeneralSettingsPresentation.imageFolderRefused)
+                    }
+                })
+        } picture: {
+            MarkdownImagePicture(template: folderTemplate)
         }
-    }
-
-    @ViewBuilder
-    private var footer: some View {
-        if MarkdownImageFolder.isValid(template: folderTemplate)
-            || folderTemplate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            Text(
-                "Paste or drop an image into a saved Markdown file to store it in this folder beside the file and insert a link. Use ${name}.assets for one folder per file."
-            )
-        } else {
-            Label(
-                "Use a relative folder without “..”, for example assets or ${name}.assets.",
-                systemImage: "exclamationmark.triangle"
-            )
-        }
+        .environment(preview)
     }
 }

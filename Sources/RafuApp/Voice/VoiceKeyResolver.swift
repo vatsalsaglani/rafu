@@ -55,8 +55,7 @@ enum VoiceKeyResolver {
         async -> UUID?
     {
         let all = (try? await configurations.load()) ?? []
-        let selected = await configurations.selectedConfigurationID()
-        let openAI = all.filter { $0.kind == .openAI }
-        return (openAI.first { $0.id == selected } ?? openAI.first)?.id
+        return AIProviderSelection.forVoice(
+            all, selectedID: await configurations.selectedConfigurationID())?.id
     }
 }

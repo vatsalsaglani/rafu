@@ -98,12 +98,7 @@ struct AIThemeGeneratorSection: View {
         generationTask = Task {
             defer { isGenerating = false }
             do {
-                let configurations = try await configurationStore.load()
-                let selectedID = await configurationStore.selectedConfigurationID()
-                guard
-                    let configuration = configurations.first(where: { $0.id == selectedID })
-                        ?? configurations.first
-                else {
+                guard let configuration = try await configurationStore.configurationInUse() else {
                     statusMessage =
                         "No AI provider configured. Add one under Settings → Providers & keys."
                     return

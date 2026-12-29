@@ -10,10 +10,12 @@ nonisolated enum SettingsRowsProviders {
             page: .providers,
             section: "Providers",
             leavesThisMac:
-                "Only the diff that you select, when you ask for a commit message. Test Connection sends one request.",
+                "Only what you ask for: the diff that you select for a commit message, the file names for an ignore file, your description of a theme, and what you say to Voice. Test Connection sends one request.",
             cost: .money("Each request uses your provider account."),
             details:
                 "Provider: OpenAI, Anthropic, Google or OpenAI-compatible. API (Responses or Chat Completions) shows only for the OpenAI kinds. The model ID is sent exactly as typed. The alias is never sent.",
-            keywords: "api key openai anthropic google model commit message")
+            keywords:
+                "api key openai anthropic google model commit message ignore file theme voice base url alias"
+        )
     ]
 }

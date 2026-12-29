@@ -136,9 +136,13 @@ nonisolated enum MarkdownImageFolder {
     /// The template stored in user defaults, or the default when unset or
     /// blank.
     static func storedTemplate(in defaults: UserDefaults = .standard) -> String {
-        let stored = defaults.string(forKey: defaultsKey) ?? ""
-        return stored.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? defaultTemplate : stored
+        used(defaults.string(forKey: defaultsKey) ?? "")
+    }
+
+    /// `template`, or the default when it is blank.
+    static func used(_ template: String) -> String {
+        template.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? defaultTemplate : template
     }
 }
 
