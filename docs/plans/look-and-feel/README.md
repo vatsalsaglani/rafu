@@ -42,4 +42,6 @@ Known limits that the build must respect:
 
 **Running work in Ensemble Chat** (`running-work/`, 2026-12-29): subagents, shell commands and monitors at the message field. The user chose option A, the strip.
 
-**The Rafu Voice in the message field** (`voice-in-chat/`, 2026-12-29): the voice orb lives in the field, and pictures sit in the text. The user likes option B, "Thread"; the place of the orb (Row, Lead or Send) is open.
+**The Rafu Voice in the message field** (`voice-in-chat/`, 2026-12-29): the voice orb lives in the field, and pictures sit in the text. The user likes option B, "Thread"; the user chose the form "Lead", at the end of the "To" line (2026-12-29).
+
+**Views in chat replies** (`intelligent-ui/`, 2026-12-29): an agent puts a small readable block in its reply, and Rafu draws it as a native view: facts, test result, steps, changed files, comparison, chart, timeline, choice, link. Waits for the choice of the user.
