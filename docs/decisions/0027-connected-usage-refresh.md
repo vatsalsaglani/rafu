@@ -1,6 +1,8 @@
 # ADR 0027: Refresh connected usage with bounded credential reads
 
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded 2026-12-29 by the decision about reading Claude Code's Keychain item with the
+  macOS security tool ([`0076-read-claude-keychain-item-with-the-macos-security-tool.md`](0076-read-claude-keychain-item-with-the-macos-security-tool.md)):
+  how the item is read, "macOS still controls access to the item", and which failures stop later reads. The rest stays.
 - **Date:** 2026-10-19
 - **Supersedes:** ADR 0017 only for connected Claude Keychain reads and stale usage display.
 

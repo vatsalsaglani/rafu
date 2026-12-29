@@ -976,7 +976,7 @@ nonisolated enum UsageAccountConnectText {
     static func disclosure(kind: AgentProfileKind, profileName: String) -> String {
         switch kind {
         case .claude:
-            "Connect reads the Claude Code sign-in of \(profileName): the file .credentials.json in its folder, else its own item in the macOS Keychain. macOS can ask you to allow access to that item. While connected, Rafu reads the item again when the token expires (at most once in 15 minutes), so macOS can ask again. Rafu sends the token only to api.anthropic.com and keeps it only in memory."
+            "Connect reads the Claude Code sign-in of \(profileName): the file .credentials.json in its folder, else its own item in the macOS Keychain. Rafu reads the item with the macOS program /usr/bin/security, as Claude Code does, so macOS does not ask you. While connected, Rafu reads it again when the token expires (at most once in 15 minutes). Disconnect stops this. Rafu sends the token only to api.anthropic.com and keeps it only in memory."
         case .codex:
             "Connect reads the Codex sign-in of \(profileName): the file auth.json in its folder. Rafu sends the token only to chatgpt.com and keeps it only in memory."
         }
@@ -991,6 +991,7 @@ nonisolated enum UsageAccountConnectText {
             "Connection failed: credentials are expired. Open the profile in its agent to sign in again, then connect again."
         case .credentialAccessDenied: UsageConnectionIssueText.credentialAccessDenied
         case .keychainError(let status): UsageConnectionIssueText.keychainError(status)
+        case .keychainTimedOut: UsageConnectionIssueText.keychainTimedOut
         case .unsupportedProvider: "Connection failed: this provider is not supported."
         case .cancelled: "Connection cancelled."
         }
@@ -1331,6 +1332,8 @@ private struct UsageOAuthConnectionStatus: View {
             UsageConnectionIssueText.credentialAccessDenied
         case .failed(.keychainError(let status)):
             UsageConnectionIssueText.keychainError(status)
+        case .failed(.keychainTimedOut):
+            UsageConnectionIssueText.keychainTimedOut
         case .failed(.unsupportedProvider):
             "Connection failed: this provider is not supported."
         case .failed(.cancelled):
@@ -1341,14 +1344,17 @@ private struct UsageOAuthConnectionStatus: View {
     }
 }
 
-/// Settings text for the two Keychain failures. Kept apart from the view so
-/// tests can pin the words: a denial tells the person to choose Allow, any
-/// other Keychain failure shows the real status number.
+/// Settings text for the Keychain failures. Kept apart from the view so
+/// tests can pin the words: a denial tells the person to choose Allow, a time
+/// limit tells them to unlock the keychain, any other failure shows its number.
 nonisolated enum UsageConnectionIssueText {
     static let credentialAccessDenied =
         "Connection failed: you denied Keychain access. Connect again and choose Allow."
 
+    static let keychainTimedOut =
+        "Connection failed: the Keychain did not answer in time. Unlock your login keychain, then connect again."
+
     static func keychainError(_ status: Int32) -> String {
-        "Connection failed: the Keychain returned error \(status). If you installed a new Rafu version, quit and reopen it, then connect again."
+        "Connection failed: the Keychain tool returned error \(status). Connect again."
     }
 }

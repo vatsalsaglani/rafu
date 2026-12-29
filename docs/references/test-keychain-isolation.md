@@ -25,6 +25,12 @@ to tests that do not build a reader themselves but reach one through a model:
 `clicked()` pins the panel and triggers a usage refresh, so such a test must
 first assign a fixture reader to the model.
 
+Claude Code's own item (2026-12-29): the production readers of
+`UsageOAuthConnector` and `UsageRegistryReader` now run `/usr/bin/security`,
+which does not ask. A test that reaches them would read the real sign-in with
+no hang and no sign. So a test always injects the Keychain reader, or gives
+`UsageClaudeKeychainTool.read` a fake `MeetingAgentProcessRunning`.
+
 Fixed call sites (2026-10-19):
 
 - `NotchCompanionModelTests`: the private `fixtureReader(descriptors:)` and

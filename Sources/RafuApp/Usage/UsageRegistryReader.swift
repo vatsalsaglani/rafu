@@ -135,43 +135,12 @@ nonisolated struct UsageRegistryReader: Sendable {
     static func productionCredentials(
         _ ids: [UsageProviderID], now: Date
     ) async -> [UsageProviderID: String] {
-        let consentStore = UsageNetworkConsentStore()
         var credentials: [UsageProviderID: String] = [:]
 
         for id in ids {
             switch id {
             case .claude, .codex:
-                guard consentStore.hasConsent(for: id) else { continue }
-
-                if let encoded = usableFileCredential(
-                    UsageOAuthConnector.productionCredentialFile(for: id), for: id, now: now)
-                {
-                    credentials[id] = encoded
-                    continue
-                }
-
-                if let transient = await UsageCredentialStore.shared
-                    .transientExternalCredential(for: id),
-                    let envelope = UsageExternalCredentialEnvelope.parse(transient),
-                    envelope.isUsable(for: id, at: now)
-                {
-                    credentials[id] = transient
-                    continue
-                }
-
-                // Consent exists but no usable credential is left (Rafu
-                // relaunched, or the token expired). See
-                // `UsageCredentialStore.refreshClaudeKeychainCredential`.
-                if id == .claude,
-                    let refreshed = await UsageCredentialStore.shared
-                        .refreshClaudeKeychainCredential(
-                            now: now,
-                            keychainReader: {
-                                UsageOAuthConnector.productionClaudeKeychainCredential()
-                            })
-                {
-                    credentials[id] = refreshed
-                }
+                credentials[id] = await defaultAccountCredential(for: id, now: now)
             default:
                 if let credential = try? await UsageCredentialStore.shared.credential(for: id) {
                     credentials[id] = credential
@@ -179,6 +148,46 @@ nonisolated struct UsageRegistryReader: Sendable {
             }
         }
         return credentials
+    }
+
+    /// The token of the default Claude or Codex account, or `nil`. Consent is
+    /// checked first, again right before the Keychain read, and once more
+    /// after it: a Disconnect during the read leaves no memory copy.
+    static func defaultAccountCredential(
+        for id: UsageProviderID,
+        now: Date,
+        store: UsageCredentialStore = .shared,
+        hasConsent: @Sendable (UsageProviderID) -> Bool = {
+            UsageNetworkConsentStore().hasConsent(for: $0)
+        },
+        fileReader: UsageOAuthConnector.CredentialFileReader = UsageOAuthConnector
+            .productionCredentialFile(for:),
+        keychainReader: UsageOAuthConnector.ClaudeKeychainReader = {
+            await UsageOAuthConnector.productionClaudeKeychainCredential(
+                timeLimit: UsageClaudeKeychainTool.backgroundTimeLimit)
+        }
+    ) async -> String? {
+        guard hasConsent(id) else { return nil }
+        if let encoded = usableFileCredential(fileReader(id), for: id, now: now) {
+            return encoded
+        }
+        if let transient = await store.transientExternalCredential(for: id),
+            let envelope = UsageExternalCredentialEnvelope.parse(transient),
+            envelope.isUsable(for: id, at: now)
+        {
+            return transient
+        }
+        // Consent exists but no usable credential is left (Rafu relaunched,
+        // or the token expired). See
+        // `UsageCredentialStore.refreshClaudeKeychainCredential`.
+        guard id == .claude, hasConsent(id) else { return nil }
+        let refreshed = await store.refreshClaudeKeychainCredential(
+            now: now, keychainReader: keychainReader)
+        guard hasConsent(id) else {
+            await store.removeTransientExternalCredential(for: id)
+            return nil
+        }
+        return refreshed
     }
 
     /// The encoded minimal envelope of a CLI credential file when it parses
@@ -204,8 +213,7 @@ nonisolated struct UsageRegistryReader: Sendable {
     /// for that account) the one Keychain service of the profile's folder.
     /// Consent for the account is checked here too: first, again right
     /// before the Keychain read, and once more after it (a Disconnect can
-    /// happen while the read waits on a macOS prompt; the memory copy is
-    /// then dropped). Nothing is logged.
+    /// happen while the read runs; the memory copy is then dropped).
     static func profileCredential(
         _ profile: UsageAccountProfile,
         now: Date,
@@ -215,8 +223,10 @@ nonisolated struct UsageRegistryReader: Sendable {
         },
         fileReader: UsageOAuthConnector.ProfileCredentialFileReader = UsageOAuthConnector
             .productionProfileCredentialFile,
-        keychainReader: @escaping UsageOAuthConnector.ProfileKeychainReader = UsageOAuthConnector
-            .productionClaudeKeychainCredential(service:)
+        keychainReader: @escaping UsageOAuthConnector.ProfileKeychainReader = {
+            await UsageOAuthConnector.productionClaudeKeychainCredential(
+                service: $0, timeLimit: UsageClaudeKeychainTool.backgroundTimeLimit)
+        }
     ) async -> UsageProfileCredential {
         let account = profile.accountID
         guard profile.folder.hasPrefix("/"), hasConsent(account) else { return .unavailable }
@@ -235,7 +245,7 @@ nonisolated struct UsageRegistryReader: Sendable {
         guard hasConsent(account) else { return .unavailable }
         let service = UsageOAuthConnector.claudeKeychainService(forProfileFolder: profile.folder)
         let refreshed = await store.refreshClaudeKeychainCredential(
-            for: account, now: now, keychainReader: { keychainReader(service) })
+            for: account, now: now, keychainReader: { await keychainReader(service) })
         guard hasConsent(account) else {
             await store.removeTransientExternalCredential(for: account)
             return .unavailable
@@ -252,7 +262,7 @@ nonisolated enum UsageProfileCredential: Equatable, Sendable {
     /// The profile's sign-in is not there (no usable file and, for Claude
     /// Code, no Keychain item of that folder): Settings says "Connect again".
     case missing
-    /// Nothing usable now (no consent, the 15-minute gate, a denial, a
-    /// Keychain error). The local numbers show.
+    /// Nothing usable now (no consent, the 15-minute gate, a denial, a time
+    /// limit, a Keychain error). The local numbers show.
     case unavailable
 }

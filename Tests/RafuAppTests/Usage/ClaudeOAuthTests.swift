@@ -1,6 +1,5 @@
 import Foundation
 import RafuCore
-import Security
 import Synchronization
 import Testing
 
@@ -285,19 +284,7 @@ func claudeDisconnectPreservesEnablement() async {
     #expect(enable.isEnabled(.claude, default: true))
 }
 
-// MARK: Keychain status mapping
-
-@Test("Keychain statuses classify as user denial, not found, or a numbered error")
-func keychainStatusClassification() {
-    typealias Result = UsageClaudeKeychainReadResult
-    #expect(Result.classify(status: errSecSuccess) == nil)
-    #expect(Result.classify(status: errSecItemNotFound) == .unavailable)
-    #expect(Result.classify(status: -128) == .denied)
-    #expect(Result.classify(status: -25_293) == .denied)
-    #expect(Result.classify(status: -25_308) == .keychainError(-25_308))
-    #expect(Result.classify(status: -34_018) == .keychainError(-34_018))
-    #expect(Result.classify(status: -67_061) == .keychainError(-67_061))
-}
+// MARK: Keychain results of Connect and refresh
 
 @Test("Claude Connect reports a user Keychain denial as the denied issue")
 func keychainUserDenialMapsToAccessDenied() async {
@@ -315,52 +302,96 @@ func keychainUserDenialMapsToAccessDenied() async {
     #expect(!consent.hasConsent(for: .claude))
 }
 
-@Test("Claude Connect keeps the real status of any other Keychain failure")
+@Test("Claude Connect keeps the number of any other Keychain failure")
 func keychainOtherStatusMapsToKeychainErrorWithStatus() async {
     let suite = TestDefaultsSuite.name("ClaudeConnectorTests")
     defer { TestDefaultsSuite.remove(suite) }
     let consent = UsageNetworkConsentStore(suiteName: suite)
     let connector = UsageOAuthConnector(
         credentialFileReader: { _ in nil },
-        claudeKeychainReader: { .keychainError(-67_062) },
+        claudeKeychainReader: { .keychainError(36) },
         credentialStore: UsageCredentialStore(
             servicePrefix: "test.claude.\(UUID().uuidString)"),
         consentStore: consent)
 
-    #expect(await connector.connect(.claude) == .failed(.keychainError(-67_062)))
+    #expect(await connector.connect(.claude) == .failed(.keychainError(36)))
     #expect(!consent.hasConsent(for: .claude))
 }
 
-@Test("A refresh read stops for good only after a user denial; other errors retry later")
-func refreshLatchesOnlyOnUserDenial() async {
+@Test("Claude Connect reports the time limit of the Keychain tool")
+func keychainTimeLimitMapsToItsOwnIssue() async {
+    let suite = TestDefaultsSuite.name("ClaudeConnectorTests")
+    defer { TestDefaultsSuite.remove(suite) }
+    let consent = UsageNetworkConsentStore(suiteName: suite)
+    let connector = UsageOAuthConnector(
+        credentialFileReader: { _ in nil },
+        claudeKeychainReader: { .timedOut },
+        credentialStore: UsageCredentialStore(
+            servicePrefix: "test.claude.\(UUID().uuidString)"),
+        consentStore: consent)
+
+    #expect(await connector.connect(.claude) == .failed(.keychainTimedOut))
+    #expect(!consent.hasConsent(for: .claude))
+}
+
+@Test(
+    "A refresh read stops after a denial and after any Keychain error, and Connect clears the stop",
+    arguments: [UsageClaudeKeychainReadResult.denied, .keychainError(36)])
+func refreshStopsAfterAFailure(failure: UsageClaudeKeychainReadResult) async {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let later = now.addingTimeInterval(UsageCredentialStore.keychainRefreshInterval + 1)
-
-    let errorStore = UsageCredentialStore(servicePrefix: "test.claude.\(UUID().uuidString)")
-    let errorReads = ClaudeSynchronousCounter()
-    let failing: @Sendable () -> UsageClaudeKeychainReadResult = {
-        errorReads.increment()
-        return .keychainError(-34_018)
+    let suite = TestDefaultsSuite.name("ClaudeConnectorTests")
+    defer { TestDefaultsSuite.remove(suite) }
+    let store = UsageCredentialStore(servicePrefix: "test.claude.\(UUID().uuidString)")
+    let reads = ClaudeSynchronousCounter()
+    let failing: @Sendable () async -> UsageClaudeKeychainReadResult = {
+        reads.increment()
+        return failure
     }
-    #expect(
-        await errorStore.refreshClaudeKeychainCredential(now: now, keychainReader: failing) == nil)
-    #expect(
-        await errorStore.refreshClaudeKeychainCredential(now: later, keychainReader: failing) == nil
-    )
-    #expect(errorReads.count == 2)
+    #expect(await store.refreshClaudeKeychainCredential(now: now, keychainReader: failing) == nil)
+    #expect(await store.refreshClaudeKeychainCredential(now: later, keychainReader: failing) == nil)
+    #expect(reads.count == 1)
 
-    let deniedStore = UsageCredentialStore(servicePrefix: "test.claude.\(UUID().uuidString)")
-    let deniedReads = ClaudeSynchronousCounter()
-    let denied: @Sendable () -> UsageClaudeKeychainReadResult = {
-        deniedReads.increment()
-        return .denied
+    let connector = UsageOAuthConnector(
+        credentialFileReader: { _ in nil },
+        claudeKeychainReader: {
+            .credential(claudeCredentials(token: "t", expiresAt: now.addingTimeInterval(3_600)))
+        },
+        credentialStore: store,
+        consentStore: UsageNetworkConsentStore(suiteName: suite))
+    #expect(await connector.connect(.claude, now: now) == .connected)
+    #expect(await store.refreshClaudeKeychainCredential(now: later, keychainReader: failing) == nil)
+    #expect(reads.count == 2)
+}
+
+@Test("One time limit retries after the gate; the second in a row stops; a good read clears it")
+func refreshStopsAfterTwoTimeLimits() async {
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    let step = UsageCredentialStore.keychainRefreshInterval + 1
+    let store = UsageCredentialStore(servicePrefix: "test.claude.\(UUID().uuidString)")
+    let good = UsageClaudeKeychainReadResult.credential(
+        claudeCredentials(token: "t", expiresAt: start.addingTimeInterval(1_000_000)))
+    let script: [UsageClaudeKeychainReadResult] = [.timedOut, good, .timedOut, .timedOut, good]
+    let reads = ClaudeSynchronousCounter()
+    var found: [Bool] = []
+    for (index, result) in script.enumerated() {
+        let token = await store.refreshClaudeKeychainCredential(
+            now: start.addingTimeInterval(Double(index) * step),
+            keychainReader: {
+                reads.increment()
+                return result
+            })
+        found.append(token != nil)
     }
-    #expect(
-        await deniedStore.refreshClaudeKeychainCredential(now: now, keychainReader: denied) == nil)
-    #expect(
-        await deniedStore.refreshClaudeKeychainCredential(now: later, keychainReader: denied) == nil
-    )
-    #expect(deniedReads.count == 1)
+    // The last read never ran: two time limits in a row came before it.
+    #expect(found == [false, true, false, false, false])
+    #expect(reads.count == 4)
+
+    // The gate still holds after one time limit, and Disconnect clears the count.
+    await store.removeTransientExternalCredential(for: .claude)
+    _ = await store.refreshClaudeKeychainCredential(now: start, keychainReader: { .timedOut })
+    #expect(!(await store.claimKeychainRefresh(for: .claude, now: start.addingTimeInterval(60))))
+    #expect(await store.claimKeychainRefresh(for: .claude, now: start.addingTimeInterval(step)))
 }
 
 @Test("Claude OAuth accepts inactive-shaped limits and keeps one window per scoped model")

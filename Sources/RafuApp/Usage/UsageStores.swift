@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import OSLog
 import RafuCore
 import Security
 import Synchronization
@@ -388,9 +387,12 @@ nonisolated enum UsageOAuthConnectionIssue: Equatable, Sendable {
     case credentialsInvalid
     case credentialsExpired
     case credentialAccessDenied
-    /// The Keychain refused for a reason other than the person's denial.
-    /// Carries the raw `OSStatus` so Settings can show the real number.
+    /// The Keychain read failed for a reason other than the person's denial.
+    /// Carries the number of the Keychain tool so Settings can show it.
     case keychainError(Int32)
+    /// The Keychain tool did not answer in its time limit (for example it
+    /// waits for the login keychain to be unlocked).
+    case keychainTimedOut
     case unsupportedProvider
     case cancelled
     /// A profile account was refused: the limit of connected accounts
@@ -408,33 +410,21 @@ nonisolated enum UsageOAuthCredentialLoadResult: Equatable, Sendable {
     case failed(UsageOAuthConnectionIssue)
 }
 
+/// What one read of a Claude Code Keychain item gave
+/// (`UsageClaudeKeychainTool`).
 nonisolated enum UsageClaudeKeychainReadResult: Equatable, Sendable {
     case credential(String)
+    /// No such item.
     case unavailable
-    /// The person denied (or cancelled) the Keychain prompt.
+    /// The person denied (or cancelled) a macOS Keychain question.
     case denied
-    /// Any other Keychain failure, with its raw `OSStatus`.
-    case keychainError(OSStatus)
-
-    /// Maps the status of a failed or empty `SecItemCopyMatching` read.
-    /// `nil` means success: the caller then decodes the returned data.
-    /// Only an explicit user denial (-128 `errSecUserCanceled`, -25293
-    /// `errSecAuthFailed`) is `.denied`. Everything else (for example
-    /// -25308 interaction not allowed, -34018 missing entitlement, or a
-    /// -67xxx code-signing error) keeps its number, because the person
-    /// cannot fix those by choosing Allow.
-    static func classify(status: OSStatus) -> UsageClaudeKeychainReadResult? {
-        switch status {
-        case errSecSuccess:
-            nil
-        case errSecItemNotFound:
-            .unavailable
-        case errSecUserCanceled, errSecAuthFailed:
-            .denied
-        default:
-            .keychainError(status)
-        }
-    }
+    /// The tool did not end in the time limit; Rafu stopped it.
+    case timedOut
+    /// The task of the caller was cancelled; the output was dropped.
+    case cancelled
+    /// Any other failure: the exit code of the tool, or a negative number
+    /// of Rafu (`startFailureCode`, `unusableOutputCode`).
+    case keychainError(Int32)
 }
 
 /// The persistent methods store only user-entered API keys/imported cookies
@@ -455,6 +445,9 @@ actor UsageCredentialStore {
     /// One memory copy for each account. A request for account A can only
     /// get the copy of account A.
     private var transientExternalCredentials: [UsageAccountID: String] = [:]
+    /// Rises at each Connect and Disconnect of an account, so a Keychain read
+    /// that was in flight cannot save its token afterwards.
+    private var credentialGenerations: [UsageAccountID: Int] = [:]
 
     init(servicePrefix: String = "rafu.usage") {
         self.servicePrefix = servicePrefix
@@ -541,12 +534,15 @@ actor UsageCredentialStore {
         return true
     }
 
-    /// Clears the memory copy, the Keychain read time and the denial stop of
-    /// one account. No other account changes.
+    /// Clears the memory copy, the Keychain read time, the stop and the count
+    /// of time limits of one account, and makes a read in flight for it
+    /// worthless. No other account changes.
     func removeTransientExternalCredential(for account: UsageAccountID) {
+        credentialGenerations[account, default: 0] += 1
         transientExternalCredentials[account] = nil
         keychainRefreshAttempts[account] = nil
-        keychainRefreshDenied.remove(account)
+        keychainRefreshStopped.remove(account)
+        keychainRefreshTimeouts[account] = nil
         keychainItemMissing.remove(account)
     }
 
@@ -560,31 +556,30 @@ actor UsageCredentialStore {
     // MARK: Claude Code Keychain re-read after Connect
 
     /// The shortest interval between two refresh-time reads of Claude
-    /// Code's Keychain item. Bounds how often macOS can show its Keychain
-    /// prompt when the person chose "Allow" rather than "Always Allow".
+    /// Code's Keychain item.
     static let keychainRefreshInterval: TimeInterval = 15 * 60
+    /// This many time limits with no good read between them stop the reads.
+    /// One is permitted: a Mac under load can start the tool slowly.
+    static let maximumKeychainRefreshTimeouts = 2
 
     private var keychainRefreshAttempts: [UsageAccountID: Date] = [:]
-    private var keychainRefreshDenied: Set<UsageAccountID> = []
+    private var keychainRefreshStopped: Set<UsageAccountID> = []
+    private var keychainRefreshTimeouts: [UsageAccountID: Int] = [:]
     private var keychainItemMissing: Set<UsageAccountID> = []
 
     func claimKeychainRefresh(for id: UsageProviderID, now: Date) -> Bool {
         claimKeychainRefresh(for: UsageAccountID(provider: id), now: now)
     }
 
-    func recordKeychainRefreshDenied(for id: UsageProviderID) {
-        recordKeychainRefreshDenied(for: UsageAccountID(provider: id))
-    }
-
     /// `true` when a refresh may read the Claude Code Keychain item of this
-    /// account now, and records the attempt. Only Claude qualifies. A denial
-    /// stops every later attempt for this account until its next Connect or
+    /// account now, and records the attempt. Only Claude qualifies. A stop
+    /// ends every later attempt for this account until its next Connect or
     /// Disconnect (`removeTransientExternalCredential(for:)` clears it). The
-    /// gate and the denial are for one account: a denial for one profile does
+    /// gate and the stop are for one account: a failure for one profile does
     /// not stop another. The caller must also hold network consent: this
     /// gate does not check it.
     func claimKeychainRefresh(for account: UsageAccountID, now: Date) -> Bool {
-        guard account.provider == .claude, !keychainRefreshDenied.contains(account) else {
+        guard account.provider == .claude, !keychainRefreshStopped.contains(account) else {
             return false
         }
         if let last = keychainRefreshAttempts[account],
@@ -597,10 +592,6 @@ actor UsageCredentialStore {
         return true
     }
 
-    func recordKeychainRefreshDenied(for account: UsageAccountID) {
-        keychainRefreshDenied.insert(account)
-    }
-
     /// After Connect, Claude Code keeps its OAuth token in its own Keychain
     /// item and replaces it when the token expires; Rafu's copy lives only
     /// in process memory. Without a re-read, every relaunch and every token
@@ -610,11 +601,14 @@ actor UsageCredentialStore {
     /// or memory credential exists, and the gate above allows it. A usable
     /// credential is cached in memory exactly like the Connect path; nothing
     /// is logged and nothing is written to Rafu's Keychain.
+    ///
+    /// The actor is free while the reader runs. The gate is claimed before
+    /// the read, so a second refresh gets `nil` at once.
     func refreshClaudeKeychainCredential(
         now: Date,
-        keychainReader: @Sendable () -> UsageClaudeKeychainReadResult
-    ) -> String? {
-        refreshClaudeKeychainCredential(
+        keychainReader: @Sendable () async -> UsageClaudeKeychainReadResult
+    ) async -> String? {
+        await refreshClaudeKeychainCredential(
             for: UsageAccountID(provider: .claude), now: now, keychainReader: keychainReader)
     }
 
@@ -624,27 +618,40 @@ actor UsageCredentialStore {
     func refreshClaudeKeychainCredential(
         for account: UsageAccountID,
         now: Date,
-        keychainReader: @Sendable () -> UsageClaudeKeychainReadResult
-    ) -> String? {
+        keychainReader: @Sendable () async -> UsageClaudeKeychainReadResult
+    ) async -> String? {
         guard claimKeychainRefresh(for: account, now: now) else { return nil }
-        switch keychainReader() {
+        let generation = credentialGenerations[account, default: 0]
+        let result = await keychainReader()
+        // A Connect or Disconnect during the read: its state wins, and this
+        // result changes nothing.
+        guard credentialGenerations[account, default: 0] == generation else { return nil }
+        switch result {
         case .credential(let contents):
             keychainItemMissing.remove(account)
+            keychainRefreshTimeouts[account] = nil
             guard let envelope = UsageExternalCredentialParser.claude(contents: contents),
                 envelope.isUsable(for: .claude, at: now),
                 let encoded = envelope.encoded(),
                 setTransientExternalCredential(encoded, for: account)
             else { return nil }
             return encoded
-        case .denied:
-            // Only a real denial stops later attempts. Other Keychain
-            // errors retry after `keychainRefreshInterval`.
-            recordKeychainRefreshDenied(for: account)
+        case .denied, .keychainError:
+            // The tool can show a macOS question in a case that Rafu does
+            // not know, so a failure is never tried again by itself.
+            keychainRefreshStopped.insert(account)
+            return nil
+        case .timedOut:
+            let count = keychainRefreshTimeouts[account, default: 0] + 1
+            keychainRefreshTimeouts[account] = count
+            if count >= Self.maximumKeychainRefreshTimeouts {
+                keychainRefreshStopped.insert(account)
+            }
             return nil
         case .unavailable:
             keychainItemMissing.insert(account)
             return nil
-        case .keychainError:
+        case .cancelled:
             return nil
         }
     }
@@ -665,13 +672,11 @@ actor UsageCredentialStore {
 
 /// Explicit, no-network OAuth connection workflow. Production reads the CLI
 /// credential file first; only Claude may fall back to Claude Code's
-/// Keychain, and only from this Connect path. Injected readers/loaders keep
+/// Keychain item, which `/usr/bin/security` reads. Injected readers/loaders keep
 /// tests away from the user's home directory and Keychain.
 nonisolated struct UsageOAuthConnector: Sendable {
-    private static let keychainLog = Logger(
-        subsystem: "dev.vatsalsaglani.rafu", category: "usage")
     typealias CredentialFileReader = @Sendable (UsageProviderID) -> String?
-    typealias ClaudeKeychainReader = @Sendable () -> UsageClaudeKeychainReadResult
+    typealias ClaudeKeychainReader = @Sendable () async -> UsageClaudeKeychainReadResult
     typealias CredentialLoader =
         @Sendable (UsageProviderID, Date) async -> UsageOAuthCredentialLoadResult
     /// Reports whether the vendor app's OWN signed-in session exists on this
@@ -683,7 +688,7 @@ nonisolated struct UsageOAuthConnector: Sendable {
     typealias ProfileCredentialFileReader = @Sendable (UsageAccountProfile) -> String?
     /// Reads exactly the one Claude Code Keychain service it is given. The
     /// connector always passes `claudeKeychainService(forProfileFolder:)`.
-    typealias ProfileKeychainReader = @Sendable (String) -> UsageClaudeKeychainReadResult
+    typealias ProfileKeychainReader = @Sendable (String) async -> UsageClaudeKeychainReadResult
     typealias ProfileCredentialLoader =
         @Sendable (UsageAccountProfile, Date) async -> UsageOAuthCredentialLoadResult
 
@@ -704,12 +709,16 @@ nonisolated struct UsageOAuthConnector: Sendable {
 
     init(
         credentialFileReader: @escaping CredentialFileReader = Self.productionCredentialFile,
-        claudeKeychainReader: @escaping ClaudeKeychainReader = Self
-            .productionClaudeKeychainCredential,
+        claudeKeychainReader: @escaping ClaudeKeychainReader = {
+            await Self.productionClaudeKeychainCredential(
+                timeLimit: UsageClaudeKeychainTool.connectTimeLimit)
+        },
         profileCredentialFileReader: @escaping ProfileCredentialFileReader = Self
             .productionProfileCredentialFile,
-        profileKeychainReader: @escaping ProfileKeychainReader = Self
-            .productionClaudeKeychainCredential(service:),
+        profileKeychainReader: @escaping ProfileKeychainReader = {
+            await Self.productionClaudeKeychainCredential(
+                service: $0, timeLimit: UsageClaudeKeychainTool.connectTimeLimit)
+        },
         localSessionProbe: @escaping LocalSessionProbe = Self.productionLocalSession,
         credentialStore: UsageCredentialStore = .shared,
         consentStore: UsageNetworkConsentStore = UsageNetworkConsentStore()
@@ -718,12 +727,12 @@ nonisolated struct UsageOAuthConnector: Sendable {
         self.consentStore = consentStore
         self.localSessionProbe = localSessionProbe
         credentialLoader = { id, now in
-            Self.loadCredential(
+            await Self.loadCredential(
                 for: id, now: now, credentialFileReader: credentialFileReader,
                 claudeKeychainReader: claudeKeychainReader)
         }
         profileCredentialLoader = { profile, now in
-            Self.loadProfileCredential(
+            await Self.loadProfileCredential(
                 profile, now: now, fileReader: profileCredentialFileReader,
                 keychainReader: profileKeychainReader)
         }
@@ -999,46 +1008,13 @@ nonisolated struct UsageOAuthConnector: Sendable {
         return boundedContents(of: url)
     }
 
-    static func productionClaudeKeychainCredential() -> UsageClaudeKeychainReadResult {
-        productionClaudeKeychainCredential(service: defaultClaudeKeychainService)
-    }
-
-    /// One `SecItemCopyMatching` query for exactly `service`. The query is
-    /// the same for the default account and a profile; only the service
-    /// name differs. It never lists or searches items.
-    static func productionClaudeKeychainCredential(service: String)
-        -> UsageClaudeKeychainReadResult
-    {
-        // No `kSecAttrSynchronizable`: Claude Code writes a local login
-        // keychain item, and the "any" value also searches the
-        // data-protection keychain, which an app without keychain
-        // entitlements may not query.
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if let failure = UsageClaudeKeychainReadResult.classify(status: status) {
-            if status != errSecItemNotFound {
-                // The status number only: never the item, the service name
-                // (a profile's name holds a hash of its path), or a token.
-                Self.keychainLog.notice(
-                    "Claude Keychain read failed, status \(status, privacy: .public)")
-            }
-            return failure
-        }
-        guard
-            let data = result as? Data,
-            !data.isEmpty, data.count <= UsageExternalCredentialParser.maximumSourceBytes
-        else { return .unavailable }
-        guard let credential = String(data: data, encoding: .utf8) else {
-            return .unavailable
-        }
-        return .credential(credential)
+    /// One read of exactly `service` with `/usr/bin/security`. The read is
+    /// the same for the default account and a profile; only the service name
+    /// differs. It never lists or searches items.
+    static func productionClaudeKeychainCredential(
+        service: String = defaultClaudeKeychainService, timeLimit: Duration
+    ) async -> UsageClaudeKeychainReadResult {
+        await UsageClaudeKeychainTool.read(service: service, timeLimit: timeLimit)
     }
 
     private static func loadCredential(
@@ -1046,14 +1022,14 @@ nonisolated struct UsageOAuthConnector: Sendable {
         now: Date,
         credentialFileReader: CredentialFileReader,
         claudeKeychainReader: ClaudeKeychainReader
-    ) -> UsageOAuthCredentialLoadResult {
+    ) async -> UsageOAuthCredentialLoadResult {
         switch id {
         case .claude:
             let fileResult = classify(
                 credentialFileReader(.claude), for: .claude, now: now,
                 cacheTransiently: false)
             if case .credential = fileResult { return fileResult }
-            switch claudeKeychainReader() {
+            switch await claudeKeychainReader() {
             case .credential(let contents):
                 return classify(
                     contents, for: .claude, now: now, cacheTransiently: true)
@@ -1061,6 +1037,10 @@ nonisolated struct UsageOAuthConnector: Sendable {
                 return .failed(.credentialsUnavailable)
             case .denied:
                 return .failed(.credentialAccessDenied)
+            case .timedOut:
+                return .failed(.keychainTimedOut)
+            case .cancelled:
+                return .failed(.cancelled)
             case .keychainError(let status):
                 return .failed(.keychainError(status))
             }
@@ -1081,7 +1061,7 @@ nonisolated struct UsageOAuthConnector: Sendable {
         now: Date,
         fileReader: ProfileCredentialFileReader,
         keychainReader: ProfileKeychainReader
-    ) -> UsageOAuthCredentialLoadResult {
+    ) async -> UsageOAuthCredentialLoadResult {
         guard profile.folder.hasPrefix("/") else { return .failed(.credentialsUnavailable) }
         let provider = profile.kind.usageProvider
         let fileResult = classify(
@@ -1092,13 +1072,17 @@ nonisolated struct UsageOAuthConnector: Sendable {
         case .claude:
             if case .credential = fileResult { return fileResult }
             let service = claudeKeychainService(forProfileFolder: profile.folder)
-            switch keychainReader(service) {
+            switch await keychainReader(service) {
             case .credential(let contents):
                 return classify(contents, for: .claude, now: now, cacheTransiently: true)
             case .unavailable:
                 return .failed(.credentialsUnavailable)
             case .denied:
                 return .failed(.credentialAccessDenied)
+            case .timedOut:
+                return .failed(.keychainTimedOut)
+            case .cancelled:
+                return .failed(.cancelled)
             case .keychainError(let status):
                 return .failed(.keychainError(status))
             }

@@ -53,10 +53,15 @@ Every reason, in the order a refresh meets it:
   `ISO8601DateFormatter` build accepts more.
 - After Connect, a refresh may re-read `Claude Code-credentials` when consent
   exists and neither the file nor the memory copy is usable. It is
-  rate-limited to once per 15 minutes per process, a denial stops all
-  re-reads until the next Connect or Disconnect, and only an unexpired
-  credential is cached (in memory, as before). This is the bounded exception recorded in
-  [ADR 0027](../decisions/0027-connected-usage-refresh.md).
+  rate-limited to once per 15 minutes for each account, a failure other than
+  "not found" stops all re-reads until the next Connect, Disconnect or launch
+  (the first time limit permits one more read), and only an unexpired
+  credential is cached (in memory, as before). This is the bounded exception
+  recorded in the decision about connected usage refresh
+  ([ADR 0027](../decisions/0027-connected-usage-refresh.md)). Since 2026-12-29
+  `/usr/bin/security` reads the item, so macOS does not ask (the decision about
+  reading Claude Code's Keychain item with the macOS security tool,
+  [ADR 0076](../decisions/0076-read-claude-keychain-item-with-the-macos-security-tool.md)).
 - A failed refresh keeps the last good snapshot for up to 6 hours, marked
   stale ("Showing the last successful update"), only while the provider is
   enabled and — for exact data — network consent still exists.
@@ -267,7 +272,7 @@ swift test --filter ClaudeOAuth
 Manual checks: a not-connected Claude card shows the token line, "Estimated
 from local transcripts", and the Connect button; after Connect it shows 5h,
 7d, and model rings with "↻" countdowns; relaunch Rafu and confirm the rings
-return without a second Connect (one Keychain prompt at most); toggle
+return without a second Connect and with no Keychain prompt; toggle
 Used/Remaining; enable Reduce Motion; check VoiceOver on a ring.
 
 Refresh schedule (2026-11-15), toolchain: Xcode with macOS 27.2 SDK (26B118),

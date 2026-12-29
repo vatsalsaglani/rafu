@@ -706,11 +706,15 @@ private func profile(_ kind: AgentProfileKind, folder: String = "/tmp/rafu-test-
         #expect(!consent.hasConsent(for: account.accountID))
     }
 
-    @Test func theDisclosureNamesTheProfileAndTheKeychainPrompt() {
+    @Test func theDisclosureNamesTheProfileAndTheKeychainTool() {
         let claude = UsageAccountConnectText.disclosure(kind: .claude, profileName: "Personal")
         #expect(claude.contains("Personal"))
-        #expect(claude.contains("macOS can ask"))
-        #expect(claude.contains("ask again"))
+        #expect(
+            claude.contains(
+                "Rafu reads the item with the macOS program /usr/bin/security, as Claude Code does, so macOS does not ask you."
+            ))
+        #expect(claude.contains("at most once in 15 minutes"))
+        #expect(claude.contains("Disconnect stops this."))
         #expect(claude.contains("api.anthropic.com"))
         let codex = UsageAccountConnectText.disclosure(kind: .codex, profileName: "Work")
         #expect(codex.contains("Work"))
@@ -944,6 +948,98 @@ private final class Flag: Sendable {
         #expect(result == .unavailable)
         #expect(keychain.queried.count == 1)
         #expect(await store.transientExternalCredential(for: account.accountID) == nil)
+    }
+
+    @Test func disconnectDuringTheReadLeavesNoMemoryCopyForAProfile() async {
+        let suite = TestDefaultsSuite.name("UsageProfileConsentRace")
+        defer { TestDefaultsSuite.remove(suite) }
+        let consent = UsageNetworkConsentStore(suiteName: suite)
+        let store = UsageCredentialStore(servicePrefix: "test.\(UUID().uuidString)")
+        let connector = UsageOAuthConnector(
+            credentialLoader: { _, _ in .failed(.credentialsUnavailable) },
+            credentialStore: store, consentStore: consent)
+        let account = profile(.claude)
+        consent.setConsent(true, for: account.accountID)
+        let result = await UsageRegistryReader.profileCredential(
+            account, now: now, store: store, hasConsent: { consent.hasConsent(for: $0) },
+            fileReader: { _ in nil },
+            keychainReader: { _ in
+                // The store is free during the read, so this does not wait.
+                await connector.disconnect(account: account.accountID)
+                return .credential(claudeCredentials(token: "late"))
+            })
+        #expect(result == .unavailable)
+        #expect(await store.transientExternalCredential(for: account.accountID) == nil)
+    }
+
+    @Test func disconnectDuringTheReadLeavesNoMemoryCopyForTheDefaultAccount() async {
+        let suite = TestDefaultsSuite.name("UsageProfileConsentRace")
+        defer { TestDefaultsSuite.remove(suite) }
+        let consent = UsageNetworkConsentStore(suiteName: suite)
+        let store = UsageCredentialStore(servicePrefix: "test.\(UUID().uuidString)")
+        let connector = UsageOAuthConnector(
+            credentialLoader: { _, _ in .failed(.credentialsUnavailable) },
+            credentialStore: store, consentStore: consent)
+        consent.setConsent(true, for: .claude)
+        let result = await UsageRegistryReader.defaultAccountCredential(
+            for: .claude, now: now, store: store, hasConsent: { consent.hasConsent(for: $0) },
+            fileReader: { _ in nil },
+            keychainReader: {
+                await connector.disconnect(.claude)
+                return .credential(claudeCredentials(token: "late"))
+            })
+        #expect(result == nil)
+        #expect(await store.transientExternalCredential(for: .claude) == nil)
+    }
+
+    /// The store alone, with no consent check after the read: a Disconnect
+    /// and a new Connect during the read keep the newer state.
+    @Test func aReadThatANewerConnectReplacedChangesNothing() async {
+        let store = UsageCredentialStore(servicePrefix: "test.\(UUID().uuidString)")
+        let newer = envelope("newer")
+        for late in [
+            UsageClaudeKeychainReadResult.credential(claudeCredentials(token: "late")), .denied,
+            .unavailable,
+        ] {
+            await store.removeTransientExternalCredential(for: .claude)
+            let result = await store.refreshClaudeKeychainCredential(
+                now: now,
+                keychainReader: {
+                    await store.removeTransientExternalCredential(for: .claude)
+                    await store.setTransientExternalCredential(newer, for: .claude)
+                    return late
+                })
+            #expect(result == nil)
+            #expect(await store.transientExternalCredential(for: .claude) == newer)
+            #expect(!(await store.isKeychainItemMissing(for: UsageAccountID(provider: .claude))))
+            #expect(await store.claimKeychainRefresh(for: .claude, now: now))
+        }
+    }
+
+    @Test func theDefaultAccountReadsFileThenMemoryThenKeychain() async {
+        let store = UsageCredentialStore(servicePrefix: "test.\(UUID().uuidString)")
+        let reads = Counter()
+        func token(
+            _ id: UsageProviderID, consent: Bool = true, file: String? = nil, at date: Date = now
+        ) async -> String? {
+            let encoded = await UsageRegistryReader.defaultAccountCredential(
+                for: id, now: date, store: store, hasConsent: { _ in consent },
+                fileReader: { _ in file },
+                keychainReader: {
+                    reads.increment()
+                    return .credential(claudeCredentials(token: "keychain"))
+                })
+            return encoded.flatMap { UsageExternalCredentialEnvelope.parse($0)?.accessToken }
+        }
+        #expect(await token(.claude, consent: false, file: claudeCredentials(token: "file")) == nil)
+        #expect(await token(.codex) == nil)
+        #expect(await token(.claude, file: claudeCredentials(token: "file")) == "file")
+        #expect(reads.value == 0)
+        #expect(await token(.claude) == "keychain")
+        #expect(reads.value == 1)
+        // The memory copy serves the next refresh.
+        #expect(await token(.claude, at: now.addingTimeInterval(1)) == "keychain")
+        #expect(reads.value == 1)
     }
 
     @Test func twoConnectsAtOnceCannotPassTheLimit() async {
