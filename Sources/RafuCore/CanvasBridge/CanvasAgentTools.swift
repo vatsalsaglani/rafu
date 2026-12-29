@@ -382,6 +382,16 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         }
     }
 
+    /// True for the call that the app makes for a `send_message` to an agent with
+    /// no message link: the link, live, and then the message. `edge_create` takes
+    /// no such argument from an agent.
+    public var linksAndSends: Bool { tool == .edgeCreate && link == true }
+
+    /// The tools whose "Always for This Ensemble" the call needs, and gives.
+    public var grantTools: [CanvasAgentTool] {
+        linksAndSends ? [.edgeCreate, .linkSetState] : [tool]
+    }
+
     /// What a `terminal_start` call asks for.
     public var startChoice: CanvasAgentTerminalStart {
         start.flatMap(CanvasAgentTerminalStart.init(rawValue:)) ?? .resume
@@ -403,6 +413,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         case .nodeRemove where (nodeIDs?.count ?? 1) > 1:
             return "Remove \(nodeIDs?.count ?? 0) nodes"
         case .linkSetState where all == true: return "Change all message links"
+        case .edgeCreate where linksAndSends: return "Link two agents and send a message"
         case .ensembleEdit:
             return action.flatMap(CanvasAgentEnsembleAction.init(rawValue:))?.actionTitle
                 ?? tool.actionTitle
@@ -421,8 +432,10 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         // The name says more than the ID.
         if nameLines == nil { add("Node", nodeID) }
         if tool == .terminalStart { add("Start", startChoice.approvalLine) }
-        add("From", from)
-        add("To", to)
+        if nameLines == nil {
+            add("From", from)
+            add("To", to)
+        }
         add("Link", edgeID)
         add("Kind", kind)
         add("Title", title)
@@ -467,7 +480,12 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
                     : "In place: Rafu types the change into the running agent")
         }
         if queue == true { lines.append("Queue: run when the agent's turn ends") }
-        if link == true { lines.append("Link: live message link to this terminal") }
+        if link == true {
+            lines.append(
+                linksAndSends
+                    ? "Link: live message link between the two agents"
+                    : "Link: live message link to this terminal")
+        }
         if let command { add("Command", CanvasAgentShell.commandLine(command)) }
         add("State", state)
         add("Path", path)

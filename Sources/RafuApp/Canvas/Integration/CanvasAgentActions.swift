@@ -31,6 +31,8 @@ struct CanvasAgentCaller {
     /// The user, from Rafu's own interface. Only the app sets it: `provider` comes
     /// from a connected program, so it does not prove this.
     var isUser = false
+    /// The bridge that holds the links of the caller.
+    var bridge = CanvasLiveBridge.shared
     /// Sends one message over the caller's live message link (like `send_message`).
     let sendMessage:
         @MainActor (_ destination: String, _ text: String) async -> CanvasBridgeResponse
@@ -213,7 +215,9 @@ final class CanvasAgentCenter {
                 controllerID: approval.controllerID, now: now())
         }
         if choice == .always, approval.allowsAlways {
-            always.insert(Self.grantKey(approval.call.tool, approval.boardID))
+            for tool in approval.call.grantTools {
+                always.insert(Self.grantKey(tool, approval.boardID))
+            }
         }
         if let waiting = approval.continuation {
             approval.continuation = nil
@@ -330,7 +334,7 @@ enum CanvasAgentActions {
         }
         var decision = CanvasAgentPolicy.decide(
             mode: board.agentControlMode, risk: risk,
-            alwaysAllowed: center.isAlwaysAllowed(call.tool, on: board.id))
+            alwaysAllowed: call.grantTools.allSatisfy { center.isAlwaysAllowed($0, on: board.id) })
         // A Live message link is the user's consent for messages, like send_message.
         if routedByLink, decision == .ask { decision = .allow }
         // Full access needs the user's Settings switch and always asks.
@@ -515,6 +519,8 @@ enum CanvasAgentActions {
         case .agentsStop: return try await agentsStop(call, caller: caller)
         case .agentRead: return try await agentRead(call, caller: caller)
         case .terminalSend: return try await terminalSend(call, caller: caller)
+        case .edgeCreate where call.linksAndSends:
+            return try await linkAndSend(call, caller: caller)
         case .edgeCreate: return try edgeCreate(call, board: board)
         case .edgeRemove: return try edgeRemove(call, board: board)
         case .linkSetState where call.all == true: return setAllLinks(call, caller: caller)
@@ -1474,6 +1480,35 @@ enum CanvasAgentActions {
                 : "Added a relationship link.", edge: connection.id)
     }
 
+    /// A `send_message` to an agent with no link: `edge_create`, `link_set_state`
+    /// live, and then the message.
+    private static func linkAndSend(_ call: CanvasAgentToolCall, caller: CanvasAgentCaller)
+        async throws -> CanvasBridgeResponse
+    {
+        let board = caller.board
+        let to = try findCard(call.to, in: board)
+        // The user can make a link while the question waits. Its state stays.
+        let isNew = messageLinks(caller.card.id, to.id, on: board).isEmpty
+        let edgeID = try edgeCreate(call, board: board).toolResult?.edgeID
+        if isNew {
+            var live = CanvasAgentToolCall(tool: .linkSetState)
+            live.edgeID = edgeID
+            live.state = "live"
+            _ = try linkSetState(live, caller: caller)
+        }
+        var response = await caller.sendMessage(to.id.rawValue.uuidString, call.text ?? "")
+        guard isNew else { return response }
+        if var result = response.toolResult {
+            result.edgeID = edgeID
+            result.message = "Rafu made a live link to that agent. \(result.message ?? "")"
+            response.toolResult = result
+        }
+        response.error = response.error.map {
+            "Rafu made a live link to that agent, but the message did not go. \($0)"
+        }
+        return response
+    }
+
     private static func findEdge(_ id: String?, in board: CanvasBoardState) throws
         -> CanvasConnection
     {
@@ -1498,11 +1533,11 @@ enum CanvasAgentActions {
         let edge = try findEdge(call.edgeID, in: board)
         guard edge.isMessageLink else { throw CanvasAgentToolError.invalidArgument("edge_id") }
         if call.state == "live" {
-            CanvasLiveBridge.shared.resume(edge.id, in: board, cause: .agentTool)
+            caller.bridge.resume(edge.id, in: board, cause: .agentTool)
         } else {
-            CanvasLiveBridge.shared.pause(edge.id, in: board, cause: .agentTool)
+            caller.bridge.pause(edge.id, in: board, cause: .agentTool)
         }
-        let state = CanvasLiveBridge.shared.linkState(of: edge, in: board)
+        let state = caller.bridge.linkState(of: edge, in: board)
         var message = linkStateMessage(requested: call.state, state: state)
         if call.state == "live", state.kind == .disconnected {
             message += startHint(

@@ -12,7 +12,7 @@ and sensitive tools.
 | Tool | Risk | Arguments |
 |---|---|---|
 | `list_connections` | read | — |
-| `send_message` | Live link | `destination` (@mention or node ID), `text` (≤ 16 KiB) |
+| `send_message` | Live link; with no link, edit (Rafu makes the link) | `destination` (@mention or node ID), `text` (≤ 16 KiB) |
 | `receive_messages` | read | — (Claude Code, Antigravity and Grok Build only; Antigravity and Grok Build get one message for each call and must call it to read, and Rafu tells them at the end of a turn that one waits; Codex has no inbox: its messages arrive as new turns) |
 | `ensemble_describe` | read | `query`? (words; only the nodes that have them) |
 | `ensemble_show` | view | `place` (board, chat, panel, panel_closed), `node_id` (not for panel_closed) |

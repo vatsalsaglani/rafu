@@ -77,9 +77,9 @@ to reply, or when it only gives a result or an acknowledgement.
 ## An agent you typed into a shell node
 
 You ran `terminal_send {"command": ["claude"]}` in a shell node, and a later
-`terminal_send` with `text` says there is no connected agent. Link it:
-`edge_create` kind `message` from your node to that node, `link_set_state`
-live, then `send_message`. The link shows Live once the agent connects.
+`terminal_send` with `text` says there is no connected agent. Call
+`send_message` with that node ID: Rafu makes the live link and sends the
+message. If it says that no agent is there, wait until the agent connects.
 
 ## Fan out tests
 
