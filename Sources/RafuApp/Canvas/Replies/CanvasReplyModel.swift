@@ -67,9 +67,13 @@ nonisolated struct CanvasReplyPeer: Equatable, Sendable {
         isSent = message.direction == .sent
         name = message.peerName
         card = message.peerCardID.map(CanvasCardID.init(rawValue:))
-        let text = CanvasReplyText.plain(message.text, isMarkdown: true)
-        let isWhole = text.isWhole && text.text.count <= Self.lineLimit
-        line = isWhole ? text.text : text.text.prefix(Self.lineLimit - 1) + "…"
+        line = Self.line(of: message.text)
+    }
+
+    static func line(of text: String) -> String {
+        let text = CanvasReplyText.plain(text, isMarkdown: true)
+        let isWhole = text.isWhole && text.text.count <= lineLimit
+        return isWhole ? text.text : text.text.prefix(lineLimit - 1) + "…"
     }
 }
 
@@ -79,6 +83,9 @@ nonisolated struct CanvasReplyRequest: Equatable, Sendable {
     let key: UUID
     /// "Run command". Never the command.
     let title: String
+    /// The notice about messages that wait. Rafu often delivers them itself a
+    /// moment later, and each new message gives the notice a new key.
+    var isMessageNotice = false
 }
 
 /// A message of the user that Rafu did not type.
@@ -89,13 +96,15 @@ nonisolated struct CanvasReplyProblem: Identifiable, Equatable, Sendable {
 }
 
 /// What one object of the stack shows: the replies of one agent, its question, or
-/// its problem.
+/// its problem. A `CanvasReplyPair` has an ID of the same kind.
 nonisolated struct CanvasReplyGroup: Identifiable, Equatable, Sendable {
-    enum Kind: Hashable, Sendable { case reply, question, problem }
+    enum Kind: Hashable, Sendable { case reply, question, problem, pair }
 
     struct ID: Hashable, Sendable {
         let card: CanvasCardID
         let kind: Kind
+        /// The second agent of a pair.
+        var peer: CanvasCardID?
     }
 
     /// What only the view can know.
@@ -112,6 +121,10 @@ nonisolated struct CanvasReplyGroup: Identifiable, Equatable, Sendable {
     /// Oldest first. Empty for a question and for a problem.
     var items: [CanvasReplyItem] = []
     var request: CanvasReplyRequest?
+    /// When the request came into view.
+    var shownAt: Date?
+    /// The request has its answer. The slip stays a moment, with no buttons.
+    var isClosed = false
     var problem: CanvasReplyProblem?
     /// The user keeps it.
     var isPinned = false
@@ -136,6 +149,8 @@ nonisolated struct CanvasReplyDigest: Equatable, Sendable {
         /// The newest reply.
         let line: String
         let time: String
+        /// For the messages between two agents: the sender and the receiver.
+        var ends: CanvasReplyEnds?
     }
 
     let rows: [Row]

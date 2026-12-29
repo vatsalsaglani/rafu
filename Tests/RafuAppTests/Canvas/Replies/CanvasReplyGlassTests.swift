@@ -54,7 +54,7 @@ struct CanvasReplyGlassTests {
         let agents: [ConductorCLIID?] = [nil, .claudeCode, .codex, .antigravity, .grokBuild]
         let tints =
             agents.map { CanvasReplyTint(theme: theme, agent: $0, mode: mode) }
-            + [CanvasReplySurface.Edge.question, .problem].map {
+            + [CanvasReplySurface.Edge.pair, .question, .problem].map {
                 CanvasReplyTint(theme: theme, agent: nil, edge: $0, mode: mode)
             }
         for tint in tints {

@@ -9,7 +9,8 @@ extension EnvironmentValues {
 /// The surface of one slip or sheet: glass, a material, or solid. It is a view of
 /// its own, so that a movement of the board runs only this body.
 struct CanvasReplySurface: View {
-    nonisolated enum Edge: Equatable, Sendable { case agent, question, problem }
+    /// `pair`: messages between agents, with no colour of an agent.
+    nonisolated enum Edge: Equatable, Sendable { case agent, pair, question, problem }
 
     @Environment(\.rafuTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -87,10 +88,10 @@ struct CanvasReplySurface: View {
     private func line(_ shape: RoundedRectangle) -> some View {
         let palette = theme.palette
         let cards = CanvasCardPalette.of(theme)
-        let isAgent = edge == .agent
+        let isAgent = edge == .agent || edge == .pair
         let color =
             switch edge {
-            case .agent: tint.agent.color
+            case .agent, .pair: tint.agent.color
             case .question: cards.attention
             case .problem: cards.state(.failed)
             }
@@ -101,21 +102,26 @@ struct CanvasReplySurface: View {
             let quiet = palette.borderSubtle.mix(with: palette.borderStrong, by: 0.5)
             style = AnyShapeStyle(
                 LinearGradient(
-                    stops: isAgent
-                        ? [
-                            .init(
-                                color: palette.borderSubtle.mix(with: color, by: 0.85), location: 0),
-                            .init(color: quiet, location: 0.40),
-                            .init(color: quiet, location: 0.64),
-                            .init(
-                                color: palette.borderSubtle.mix(with: palette.accent, by: 0.65),
-                                location: 1),
-                        ]
-                        : [
-                            .init(color: color, location: 0),
-                            .init(
-                                color: palette.borderSubtle.mix(with: color, by: 0.45), location: 1),
-                        ], startPoint: UnitPoint(x: 0, y: 0.3), endPoint: UnitPoint(x: 1, y: 0.7)))
+                    stops: edge == .pair
+                        ? [.init(color: quiet, location: 0)]
+                        : isAgent
+                            ? [
+                                .init(
+                                    color: palette.borderSubtle.mix(with: color, by: 0.85),
+                                    location: 0),
+                                .init(color: quiet, location: 0.40),
+                                .init(color: quiet, location: 0.64),
+                                .init(
+                                    color: palette.borderSubtle.mix(with: palette.accent, by: 0.65),
+                                    location: 1),
+                            ]
+                            : [
+                                .init(color: color, location: 0),
+                                .init(
+                                    color: palette.borderSubtle.mix(with: color, by: 0.45),
+                                    location: 1),
+                            ], startPoint: UnitPoint(x: 0, y: 0.3),
+                    endPoint: UnitPoint(x: 1, y: 0.7)))
         }
         return shape.strokeBorder(style, lineWidth: contrast == .increased ? 1.5 : 1)
             .opacity(isAgent && mode == .flow && contrast != .increased ? 0.6 : 1)

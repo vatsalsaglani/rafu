@@ -36,7 +36,8 @@ struct CanvasReplyQuestion: View {
         let tint = CanvasReplyTint.of(theme, agent: nil, edge: .question, mode: mode)
         let radius = CanvasReplyLayout.radius(mode, isOpen: false)
         let request = request
-        let isNotice = request.map(CompanionNoticeActions.handles) == true
+        let isNotice =
+            request.map(CompanionNoticeActions.handles) ?? (group.request?.isMessageNotice == true)
         let content = request.flatMap { request in
             CanvasApprovalStripContent.resolve(
                 request: request,
@@ -51,7 +52,7 @@ struct CanvasReplyQuestion: View {
                     .foregroundStyle(tint.text.color)
                     .lineLimit(1)
                     .layoutPriority(1)
-                if isNotice {
+                if isNotice, request != nil {
                     Spacer(minLength: 0)
                 } else if let content {
                     CanvasApprovalStripText(content: content, folder: tint.smallText.color)
@@ -61,7 +62,14 @@ struct CanvasReplyQuestion: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !isNotice, let content, let request { buttons(content, request) }
-                CanvasReplyRequestIcons(id: group.id, isQuestion: true, store: store)
+                if request == nil, !isNotice {
+                    Label("Answered", systemImage: "checkmark").font(.rafu(11))
+                        .foregroundStyle(tint.smallText.color)
+                        .padding(.trailing, 4)
+                }
+                if request != nil {
+                    CanvasReplyRequestIcons(id: group.id, isQuestion: true, store: store)
+                }
             }
             .padding(.vertical, 4)
             .rafuFrame(minHeight: CanvasReplyLayout.rowHeight)
@@ -106,7 +114,8 @@ struct CanvasReplyQuestion: View {
     }
 
     private func line(_ text: String, _ tint: CanvasReplyTint) -> some View {
-        Text(text).font(.rafu(12)).foregroundStyle(tint.text.color)
+        Text(text).font(.rafu(12))
+            .foregroundStyle(request == nil ? tint.smallText.color : tint.text.color)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -278,7 +287,12 @@ struct CanvasReplyPeers: View {
             .accessibilityHint(isOpen ? "Hides the messages" : "Shows the messages")
             if isOpen {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(item.peers.enumerated()), id: \.offset) { _, peer in row(peer) }
+                    ForEach(Array(item.peers.enumerated()), id: \.offset) { _, peer in
+                        let other = Self.agent(of: peer, in: agents)
+                        CanvasReplyPeerRow(
+                            to: other?.cli, isSent: peer.isSent, line: peer.line, tint: tint,
+                            label: "\(peer.isSent ? "To" : "From") \(peer.name)")
+                    }
                 }
                 .padding(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -295,19 +309,47 @@ struct CanvasReplyPeers: View {
             cli: cli, size: 12, tint: CanvasReplyTint.of(theme, agent: cli, mode: .flow).agent.color
         )
     }
+}
 
-    private func row(_ peer: CanvasReplyPeer) -> some View {
+/// One message between agents: who, and its one line. Below a reply it has only
+/// the other agent; in a pair it has both.
+struct CanvasReplyPeerRow: View {
+    @Environment(\.rafuTheme) private var theme
+    var from: ConductorCLIID?
+    let to: ConductorCLIID?
+    let isSent: Bool
+    let line: String
+    var time: String?
+    let tint: CanvasReplyTint
+    /// "Codex to Claude Code", for VoiceOver.
+    let label: String
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             HStack(spacing: 3) {
-                Image(systemName: peer.isSent ? "arrow.right" : "arrow.left")
+                if let from { mark(from) }
+                Image(systemName: isSent ? "arrow.right" : "arrow.left")
                     .font(.rafu(9, weight: .semibold))
-                if let cli = Self.agent(of: peer, in: agents)?.cli { mark(cli) }
+                if let to { mark(to) }
             }
             .foregroundStyle(tint.smallText.color)
-            Text(peer.line).font(.rafu(12)).foregroundStyle(tint.text.color)
+            Text(line).font(.rafu(12)).foregroundStyle(tint.text.color)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: time == nil ? nil : .infinity, alignment: .leading)
+            if let time {
+                Text(time).font(.rafu(10.5)).monospacedDigit()
+                    .foregroundStyle(tint.smallText.color)
+                    .fixedSize()
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(peer.isSent ? "To" : "From") \(peer.name): \(peer.line)")
+        .accessibilityLabel("\(label): \(line)")
+        .accessibilityValue(time ?? "")
+    }
+
+    private func mark(_ cli: ConductorCLIID) -> some View {
+        AgentIconView(
+            cli: cli, size: 12, tint: CanvasReplyTint.of(theme, agent: cli, mode: .flow).agent.color
+        )
     }
 }

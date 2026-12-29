@@ -1,7 +1,8 @@
 # ADR 0075: Replies of agents show above the message field on the board
 
 - **Status:** Accepted (2026-12-28) on the user's approval of the prototype.
-  Built on `main`; hand checks open.
+  Built on `main`; hand checks open. Amended 2026-12-29 after the first real test
+  (messages between agents, the terminal with the keyboard, short requests).
 - **Date:** 2026-12-28
 
 ## Context
@@ -31,7 +32,21 @@ turned the field on sees no change.
   the message of another agent started. Example: the user asks Claude to ask
   Codex; the answer of Claude shows, and no reply of Codex shows. A subagent shows
   none.
-- A terminal card that has the keyboard gets no reply object.
+- A message that one agent sends to another shows as a quiet slip, in Flow and in
+  Slips. Two agents have one slip, with a count and the newest line. Only a click
+  opens the messages. The slip leaves after 4 to 8 seconds. At most two are in view,
+  and they fold before a reply does. They mark nothing read, are not in the count of
+  replies that the user did not see, and VoiceOver does not speak them by itself.
+  Rafu shows a message when it is delivered, and only while the board shows.
+- An agent whose terminal has the keyboard gets no reply object while the user can
+  read the terminal: the middle of its card is in view, and the zoom is 50 percent or
+  more (`CanvasTerminalLiveRule.readableScale`). When the user moves the board away
+  or makes it smaller, the replies of the last 10 seconds show. Rafu looks at the
+  board when a reply comes and when the board rests, not at each step of a move.
+- A request of an agent shows after it is open for 0.7 seconds, and the notice about
+  messages that wait after 3 seconds. VoiceOver speaks at the same time. A slip that
+  shows stays at least 1 second; when its request closes in that second, it has no
+  buttons and says "Answered".
 - Replies stay in memory only. No reply text goes to a file or a log.
 - A reply never takes the keyboard, changes the addressed agent, or changes the
   draft. "Reply to this agent" is the one action that addresses an agent, and the
@@ -53,6 +68,10 @@ turned the field on sees no change.
 
 - **Only a sheet** (prototype). Rejected.
 - **The reply on the card** (prototype). Rejected.
+
+- **Replies of agents that the user did not address, as replies.** Rejected. The
+  messages between the agents show the exchange, and a reply stays an answer to the
+  user.
 
 ## Consequences
 

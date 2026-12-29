@@ -64,6 +64,7 @@ final class CanvasReplyStore {
     @ObservationIgnored private var readers: [CanvasCardID: CanvasReplyReader] = [:]
     /// The count of the last look. A change to zero is a look in another place.
     @ObservationIgnored private var unread: [CanvasCardID: Int] = [:]
+    @ObservationIgnored private var messages = CanvasReplyMessageReader()
     @ObservationIgnored private var knownProblems: Set<ChatPendingMessage.ID> = []
     @ObservationIgnored private var context: CanvasReplyBoard.Context
 
@@ -75,6 +76,9 @@ final class CanvasReplyStore {
     @ObservationIgnored private var windowIsKey = true
 
     @ObservationIgnored private var wake: (at: Date, timer: RafuActivityTimer)?
+    /// Counts the looks at the movement of the board. An old one does nothing.
+    @ObservationIgnored private var boardWatch: (id: Int, isOn: Bool) = (0, false)
+    @ObservationIgnored private var restTimer: RafuActivityTimer?
 
     init(board: CanvasBoardState, session: WorkspaceSession, parts: Parts = Parts()) {
         self.board = board
@@ -83,7 +87,10 @@ final class CanvasReplyStore {
         context = CanvasReplyBoard.Context(now: parts.clock.now)
     }
 
-    isolated deinit { wake?.timer.cancel() }
+    isolated deinit {
+        wake?.timer.cancel()
+        restTimer?.cancel()
+    }
 
     /// Sample replies for the live preview. Never with `start()`.
     func show(_ replies: CanvasReplyBoard, agents: [CanvasCardID: CanvasReplyAgent]) {
@@ -138,6 +145,7 @@ final class CanvasReplyStore {
         send([.presence(false)])
         wake?.timer.cancel()
         wake = nil
+        stopWatchingBoard()
     }
 
     // MARK: What the views tell
@@ -209,7 +217,11 @@ final class CanvasReplyStore {
         if agents != shown { agents = shown }
         context.workingCards = Set(shown.filter(\.value.isWorking).keys)
         context.names = shown.mapValues(\.name)
+        if let board, let last = context.keyboardCard, last != reading.keyboardCard {
+            context.cardLeftBehind = Self.isReadable(last, on: board) ? nil : last
+        }
         context.keyboardCard = reading.keyboardCard
+        lookAtBoard()
 
         var events: [CanvasReplyBoard.Event] = [.cards(cards)]
         var items: [CanvasReplyItem] = []
@@ -227,6 +239,9 @@ final class CanvasReplyStore {
             }
         }
         events += items.sorted { $0.date < $1.date }.map { .replied($0) }
+        // Nobody wants the messages from before the user came to the board.
+        let new = messages.read(reading)
+        if !isReturning { events += new.map { .message($0) } }
         events.append(
             .requests(
                 Dictionary(
@@ -291,6 +306,65 @@ final class CanvasReplyStore {
         }
         for effect in effects { perform(effect) }
         scheduleWake()
+        watchBoard()
+    }
+
+    // MARK: The place of the terminal
+
+    /// The user can read the terminal that has the keyboard: the middle of its card
+    /// is in view, and the board is not so small that a card shows its short form.
+    static func isReadable(_ card: CanvasCardID, on board: CanvasBoardState) -> Bool {
+        let viewport = board.viewport
+        guard viewport.scale >= CanvasTerminalLiveRule.readableScale,
+            let rect = board.cards.first(where: { $0.id == card })?.rect
+        else { return false }
+        let middle = CGPoint(
+            x: (rect.x + rect.width / 2) * viewport.scale + viewport.x,
+            y: (rect.y + rect.height / 2) * viewport.scale + viewport.y)
+        return CGRect(origin: .zero, size: board.visibleSize).contains(middle)
+    }
+
+    /// Never in a tracked read: a step of a board move must not run the feed.
+    private func lookAtBoard() {
+        guard let board, let card = context.keyboardCard else { return }
+        context.isKeyboardCardReadable = Self.isReadable(card, on: board)
+    }
+
+    /// Looks again when the board rests after its next move, and only while that
+    /// can change what shows. The first step of a move gives one call, and then a
+    /// timer waits for the end.
+    private func watchBoard() {
+        guard isRunning, let board, replies.dependsOnBoard(context) else {
+            stopWatchingBoard()
+            return
+        }
+        guard !boardWatch.isOn else { return }
+        boardWatch = (boardWatch.id + 1, true)
+        let id = boardWatch.id
+        withObservationTracking {
+            _ = board.viewport
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.boardMoved(id) }
+        }
+    }
+
+    private func boardMoved(_ id: Int) {
+        guard let board, boardWatch.isOn, boardWatch.id == id else { return }
+        let seen = board.stamp
+        restTimer?.cancel()
+        restTimer = parts.clock.schedule(after: CanvasBoardMotion.restSeconds) { [weak self] in
+            guard let self, boardWatch.id == id else { return }
+            guard self.board?.stamp == seen else { return boardMoved(id) }
+            stopWatchingBoard()
+            lookAtBoard()
+            send([.refresh])
+        }
+    }
+
+    private func stopWatchingBoard() {
+        restTimer?.cancel()
+        restTimer = nil
+        boardWatch.isOn = false
     }
 
     private func perform(_ effect: CanvasReplyBoard.Effect) {
