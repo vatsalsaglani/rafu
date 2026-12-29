@@ -1,0 +1,719 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Rafu voice in the message field - prototype</title><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+:root{--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;--mono:"SF Mono","JetBrains Mono",Menlo,monospace;--ease:cubic-bezier(.32,.72,0,1);--lv:0;--ov:0}
+@property --ang{syntax:"<angle>";inherits:false;initial-value:0deg}
+@property --p{syntax:"<angle>";inherits:false;initial-value:0deg}
+body[data-theme=indigo]{--app:#090B10;--editor:#181D29;--elev:#1E2432;--selbg:#242C3C;--hover:#202735;--border:#262E3E;--bstrong:#6A748D;--text:#E7EAF2;--text2:#9AA3B8;--muted:#8A93A8;--accent:#E3A857;--onaccent:#201709;--err:#E17079;--warn:#E8894A;--info:#82A7F0;--ok:#7CC08A;--violet:#9D8CE8;--shadow:.3;--ag-claude:#E08A63;--ag-codex:#5CC8A8}
+body[data-theme=khadi]{--app:#EBE5D8;--editor:#FAF7F0;--elev:#FFFFFF;--selbg:#DDD3BE;--hover:#E4DCCB;--border:#E3DCCB;--bstrong:#5D6474;--text:#2B2F3A;--text2:#494E5B;--muted:#565C6A;--accent:#7A5417;--onaccent:#FFF9EE;--err:#A7322B;--warn:#944513;--info:#3455B4;--ok:#26683A;--violet:#6C4FC4;--shadow:.09;--ag-claude:#B5532F;--ag-codex:#0B7D61}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:13px/1.4 var(--ui);color:var(--text);background:var(--app);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+svg.ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+svg.mark{width:13px;height:13px;fill:currentColor;flex:none;display:block}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[hidden]{display:none!important}
+
+/* prototype bar */
+.pbar{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 10px;background:var(--app);border-bottom:1px dashed var(--bstrong)}
+.pbar .tag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px dashed var(--bstrong);border-radius:4px;padding:1px 5px}
+.pg{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.pg>span{font-size:11px;color:var(--muted)}
+.seg{display:flex;background:var(--editor);border:1px solid var(--border);border-radius:7px;padding:1px}
+.seg button{font-size:11px;padding:3px 8px;border-radius:5px;color:var(--text2);white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--selbg);color:var(--text);font-weight:600}
+.pbar select,.pbtn{font:11px var(--ui);color:var(--text);background:var(--editor);border:1px solid var(--border);border-radius:6px;padding:3px 8px;max-width:100%}
+.pbtn[aria-pressed=true]{background:var(--selbg);font-weight:600}
+
+.page{display:grid;grid-template-columns:minmax(0,1fr) 384px;gap:16px;padding:14px;max-width:1280px;margin:0 auto;align-items:start}
+@media(max-width:940px){.page{grid-template-columns:minmax(0,1fr);padding:10px}}
+
+/* the window */
+.win{border:1px solid var(--border);border-radius:12px;background:var(--editor);overflow:hidden;display:flex;flex-direction:column;height:580px;position:relative;box-shadow:0 10px 30px rgba(0,0,0,calc(var(--shadow)*.8))}
+.wbar{flex:none;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--border);background:var(--app)}
+.wbar .dots{display:flex;gap:6px}.wbar .dots i{width:10px;height:10px;border-radius:50%;background:var(--bstrong);opacity:.5}
+.wbar .wt{font-size:12px;font-weight:600;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.wbar .vs{display:flex;background:var(--editor);border:1px solid var(--border);border-radius:7px;padding:1px;flex:none}
+.wbar .vs span{font-size:11px;padding:2px 8px;border-radius:5px;color:var(--text2)}
+.wbar .vs span.on{background:var(--selbg);color:var(--text);font-weight:600}
+.wbody{flex:1;min-height:0;position:relative}
+.sbar{flex:none;height:24px;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:1px solid var(--border);background:var(--app);font-size:11px;color:var(--text2)}
+.sbar .sp{flex:1}
+.vsi{display:flex;align-items:center;gap:4px;color:var(--muted)}
+.vsi svg{width:12px;height:12px}
+.vsi .w{font-weight:600;color:var(--text2)}
+body:not([data-v=idle]):not([data-v=error]) .vsi svg{color:var(--accent)}
+body[data-v=error] .vsi svg{color:var(--warn)}
+
+@keyframes turn{to{--ang:360deg}}
+
+/* chat place */
+.chat{position:absolute;inset:0;display:flex;flex-direction:column;padding:0 16px 10px}
+.feed{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:12px 0}
+body[data-opt=c]:not([data-v=idle]):not([data-v=error]) .feed{padding-bottom:66px}
+.am{max-width:min(520px,92%)}
+.am .who,.um .who{font-size:11px;color:var(--muted);display:flex;gap:6px;align-items:center;margin-bottom:3px}
+.am .who b,.um .who b{color:var(--text2);font-weight:600}
+.am .who svg{color:var(--ag-claude)}
+.am p{margin:0;font-size:14px;line-height:1.5}
+.um{align-self:flex-end;max-width:min(460px,88%);display:flex;flex-direction:column;align-items:flex-end}
+.um .bub{background:color-mix(in srgb,var(--accent) 14%,var(--editor));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:12px;padding:6px 11px;font-size:14px;line-height:1.45}
+.um.new .bub{animation:rise .3s var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.um .st{font-size:11px;color:var(--muted);margin-top:2px}
+
+/* board place */
+.board{position:absolute;inset:0;background-image:radial-gradient(circle,color-mix(in srgb,var(--bstrong) 38%,transparent) 1px,transparent 1.3px);background-size:24px 24px}
+.bcard{position:absolute;top:18px;height:150px;border-radius:8px;background:var(--elev);border:1px solid var(--border);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 4px 9px rgba(0,0,0,calc(var(--shadow)*.55));--ag:var(--bstrong)}
+.bcard[data-a=claude]{--ag:var(--ag-claude)}.bcard[data-a=codex]{--ag:var(--ag-codex)}
+.bcard .hd{flex:none;height:30px;display:flex;align-items:center;gap:6px;padding:0 8px;border-bottom:1px solid var(--border);font-weight:600;font-size:12px;min-width:0}
+.bcard .hd svg{color:var(--ag)}
+.bcard .hd .ti{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.bcard .pl{font-size:11px;font-weight:500;color:var(--text);background:var(--hover);border-radius:9px;padding:0 7px;height:18px;display:flex;align-items:center;flex:none}
+.bcard pre{margin:0;flex:1;padding:8px 10px;font:11px/1.55 var(--mono);color:var(--text2);background:var(--editor);white-space:pre-wrap;overflow:hidden}
+.slotb{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(600px,calc(100% - 40px))}
+
+/* the message field: sizes and parts as ChatComposer */
+.cmpw{position:relative;--ag:var(--ag-claude)}
+.cmpw[data-ag=codex]{--ag:var(--ag-codex)}
+.cmpw[data-ag=none]{--ag:var(--bstrong)}
+.cmp{position:relative;background:var(--elev);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.cmp::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(135deg,var(--accent),var(--ag));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+body[data-place=board] .cmp{box-shadow:0 6px 9px rgba(0,0,0,calc(var(--shadow)*1.4)),0 16px 22px -8px color-mix(in srgb,var(--ag) 55%,transparent)}
+body[data-place=board] .cmp::before{padding:1.25px;background:linear-gradient(100deg,color-mix(in srgb,var(--ag) 75%,var(--border)),var(--border) 38%,var(--border) 62%,color-mix(in srgb,var(--accent) 70%,var(--border)))}
+.rl{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);min-height:28px;flex-wrap:wrap}
+.rl .only{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.rl .sp{flex:1}
+.achip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px 2px 6px;border-radius:99px;background:color-mix(in srgb,var(--ag) 14%,transparent);border:1px solid color-mix(in srgb,var(--ag) 35%,transparent);color:var(--text);font-weight:500;white-space:nowrap}
+.achip svg{color:var(--ag)}
+.tchip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 7px;border-radius:8px;background:color-mix(in srgb,var(--ag) 14%,var(--hover));color:var(--text);font-weight:600;white-space:nowrap}
+.tchip svg.mark{color:var(--ag)}.tchip svg.ic{width:9px;height:9px;color:var(--muted);stroke-width:2}
+.cbtn{height:22px;padding:0 8px;border-radius:6px;background:var(--hover);box-shadow:inset 0 0 0 1px var(--border);font-size:11.5px;font-weight:600;color:var(--text);white-space:nowrap}
+.cbtn:active,.ib:active,.send:active{transform:scale(.96)}
+.ib{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--text2);flex:none;position:relative}
+.ib:hover{background:var(--hover);color:var(--text)}
+.fld{font-size:14px;line-height:1.45;min-height:21px;max-height:164px;overflow:auto;outline:none;white-space:pre-wrap;word-break:break-word;caret-color:var(--accent)}
+.fld[data-empty="1"]::before{content:attr(data-ph);color:var(--muted);pointer-events:none}
+.fld.land{animation:land .34s ease-out}
+@keyframes land{from{opacity:0}}
+.row{display:flex;align-items:center;gap:8px;min-width:0}
+.row .sp{flex:1;min-width:0}
+.row .clip{margin-left:-6px}
+.mm{height:24px;padding:0 9px;border-radius:99px;border:1px solid color-mix(in srgb,var(--ag) 40%,var(--border));background:var(--hover);font-size:12px;color:var(--text2);display:flex;align-items:center;gap:5px;min-width:0;flex:0 1 auto}
+.mm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mm svg{width:9px;height:9px;stroke-width:2}
+.send{width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--onaccent);display:grid;place-items:center;flex:none;position:relative}
+.send svg{stroke-width:2}
+.send:disabled{background:var(--hover);color:var(--muted);cursor:default}
+.send .hr{position:absolute;inset:-4px;border-radius:50%;background:conic-gradient(var(--accent) var(--p),color-mix(in srgb,var(--accent) 22%,transparent) 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));opacity:0;pointer-events:none}
+.send.hold .hr{opacity:1;animation:fill 1.5s linear forwards}
+@keyframes fill{to{--p:360deg}}
+
+/* the orb of Rafu is the voice control: sea glass, three leaves, one light */
+body{--orb:color-mix(in srgb,#7FD8CC 75%,var(--info));--orb-hi:color-mix(in srgb,var(--orb) 40%,#fff);--orb-lo:color-mix(in srgb,var(--orb) 78%,#000);--leaf1:var(--accent);--leaf2:var(--warn);--leaf3:var(--info);--ox:6%;--oy:100%}
+body[data-theme=khadi]{--leaf2:var(--ok)}
+body[data-opt=b][data-orb=lead]{--ox:96%;--oy:0%}
+body[data-opt=b][data-orb=send]{--ox:92%;--oy:100%}
+.vctl{position:relative;flex:none;display:flex}
+.mic{width:26px;height:26px;border-radius:50%;--s:22px}
+.mic:hover{background:none}
+.mic .o{width:var(--s);height:var(--s);display:block;position:relative;transition:transform .32s var(--ease)}
+.mic .o svg{width:100%;height:100%;display:block;overflow:visible}
+.mic .lf{transform-origin:16px 16px;transform:rotate(var(--rot,0deg)) scale(calc(.84 + var(--lv)*.2 + var(--ov)*.2));transition:opacity .3s}
+.mic .gly{color:var(--text);transition:opacity .2s;opacity:0}
+.mic .rg{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 1.5px var(--orb);opacity:0;pointer-events:none}
+.mic .bdg{position:absolute;right:-2px;bottom:-2px;width:13px;height:13px;border-radius:50%;background:var(--elev);box-shadow:0 0 0 1px var(--bstrong);display:none;place-items:center;color:var(--text)}
+.mic .bdg svg{width:9px;height:9px;stroke-width:1.8}
+body[data-v=idle] .mic .lf,body[data-v=error] .mic .lf,body[data-v=paused] .mic .lf{opacity:.22}
+body[data-v=idle]:not([data-blocked="1"]) .mic .gly{opacity:1}
+body[data-v=idle] .mic:hover .o{transform:scale(1.08)}
+body[data-v=listening] .mic .o,body[data-v=speaking] .mic .o{transform:scale(1.14)}
+body[data-v=listening] .mic .rg{opacity:calc(var(--lv)*.85);transform:scale(calc(1.12 + var(--lv)*.3))}
+body[data-v=connecting] .mic .lf,body[data-v=thinking] .mic .lf{animation:orbturn 2.6s linear infinite}
+@keyframes orbturn{from{transform:rotate(0) scale(.88)}to{transform:rotate(360deg) scale(.88)}}
+body[data-v=paused] .mic .bdg,body[data-v=confirm] .mic .bdg,body[data-v=error] .mic .bdg,body[data-blocked="1"] .mic .bdg{display:grid}
+body[data-v=error] .mic .bdg,body[data-blocked="1"] .mic .bdg{color:var(--warn)}
+body[data-opt=b][data-orb=lead] .mic{--s:24px}
+body[data-opt=b][data-orb=send] .mic{--s:24px}
+/* the other voice controls: only when the pointer or the keyboard is at the orb */
+.vpill{position:absolute;bottom:100%;left:-6px;padding-bottom:6px;display:none;z-index:7}
+body[data-opt=b][data-orb=lead] .vpill,body[data-opt=b][data-orb=send] .vpill{left:auto;right:-6px}
+.vpill>div{display:flex;gap:2px;padding:3px;border-radius:99px;background:var(--elev);border:1px solid var(--bstrong);box-shadow:0 6px 16px rgba(0,0,0,calc(var(--shadow)*1.2))}
+body:not([data-v=idle]):not([data-v=error]) .vctl:hover .vpill,body:not([data-v=idle]):not([data-v=error]) .vctl:focus-within .vpill,body[data-pill="1"]:not([data-v=idle]) .vpill{display:block;animation:mat .18s var(--ease)}
+.vpill [data-on]{display:none}
+body[data-v=speaking] .vpill [data-on=speaking]{display:grid}
+/* the heard words beside the orb, on the first line (form "Lead") */
+.lw{display:none}
+body[data-opt=b][data-orb=lead] .lw{display:flex;flex:1 1 0;min-width:0;justify-content:flex-end;overflow:hidden;white-space:nowrap;font-size:12px;color:var(--text2)}
+body[data-opt=b][data-orb=lead] .lw>span{flex:none;padding-left:16px}
+body[data-opt=b][data-orb=lead] .lw.cut{-webkit-mask:linear-gradient(90deg,transparent,#000 22px);mask:linear-gradient(90deg,transparent,#000 22px)}
+body[data-opt=b][data-orb=lead] .lw .w{font-weight:600;color:var(--text)}
+body[data-opt=b][data-orb=lead] .lw i{font-style:normal;color:var(--muted)}
+body[data-opt=b][data-orb=lead] .rl{flex-wrap:nowrap}
+body[data-opt=b][data-orb=lead] .rl .sp{display:none}
+body[data-opt=b][data-orb=lead] .rl.amb{flex-wrap:wrap}
+body[data-opt=b][data-orb=lead] .vctl{margin:0 5px 0 12px}
+body[data-opt=b][data-orb=lead]:not([data-v=idle]):not([data-v=error]) .cap{display:none}
+/* a question of Rafu, at the field */
+.cfm{display:flex;align-items:center;gap:8px;padding:5px 5px 5px 9px;border-radius:9px;background:color-mix(in srgb,var(--warn) 9%,var(--elev));border:1px solid color-mix(in srgb,var(--warn) 50%,var(--border));font-size:12px;min-width:0}
+.cfm>svg{color:var(--warn)}
+.cfm .q{flex:1;min-width:0}
+.cfm .q b{display:block;font-weight:600}
+.cfm .q span{color:var(--text2);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfm .yes{background:var(--accent);color:var(--onaccent);border-radius:50%}
+.cfm .yes:hover{background:var(--accent);color:var(--onaccent)}
+.cfm.in{animation:rise .28s var(--ease)}
+.rv{background:color-mix(in srgb,var(--orb) 16%,transparent);box-shadow:-3px 0 0 var(--orb);border-radius:2px;padding:1px 0}
+.vword{font-size:11px;font-weight:600;color:var(--text2);white-space:nowrap;display:none}
+body[data-opt=a]:not([data-v=idle]) .vword{display:block}
+
+/* "By voice" mark with Undo */
+.bv{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text2);white-space:nowrap;flex:none}
+.bv svg.sk{width:12px;height:12px;color:var(--accent)}
+.bv .ib{width:22px;height:22px}
+
+/* a message that waits beside the field */
+.slip{display:flex;align-items:center;gap:7px;padding:5px 5px 5px 8px;border-radius:9px;background:color-mix(in srgb,var(--sa) 7%,var(--elev));border:1px solid color-mix(in srgb,var(--sa) 45%,var(--border));font-size:12px;--sa:var(--ag-claude);min-width:0}
+.slip[data-a=codex]{--sa:var(--ag-codex)}
+.slip svg.mark{color:var(--sa)}
+.slip b{font-weight:600;white-space:nowrap;flex:none}
+.slip .tx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text2)}
+.slip.in{animation:rise .28s var(--ease)}
+.slip[data-k=held]{flex-wrap:wrap;padding:6px 6px 8px 9px;margin-bottom:2px;border-style:dashed}
+.slip[data-k=held] .sub{flex:1;min-width:0;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slip[data-k=held] .tx{flex:1 0 100%;white-space:normal;color:var(--text);font-size:14px;line-height:1.45;padding:2px 0 0 20px}
+
+/* A: nothing more. B: the line of the field is the voice */
+.thglow,.thread,.cap,.stage{display:none}
+body[data-opt=b]:not([data-v=idle]):not([data-v=error]) .thread{display:block;position:absolute;inset:-1px;border-radius:13px;padding:2px;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;background:linear-gradient(100deg,var(--accent),var(--ag) 45%,var(--violet));opacity:.4;transition:opacity .2s}
+body[data-opt=b]:not([data-v=idle]):not([data-v=error]) .thglow{display:block;position:absolute;inset:2px;border-radius:14px;background:linear-gradient(100deg,var(--accent),var(--ag) 45%,var(--violet));filter:blur(14px);opacity:0;pointer-events:none}
+body[data-opt=b][data-v=connecting] .thread{opacity:.3}
+body[data-opt=b][data-v=listening] .thread,body[data-opt=b][data-v=speaking] .thread,body[data-opt=b][data-v=connecting] .thread{background:radial-gradient(farthest-corner at var(--ox) var(--oy),var(--orb),var(--accent) 34%,var(--ag) 62%,color-mix(in srgb,var(--violet) 55%,transparent))}
+body[data-opt=b][data-v=listening] .thglow,body[data-opt=b][data-v=speaking] .thglow{background:radial-gradient(closest-side at var(--ox) var(--oy),var(--orb),transparent)}
+body[data-opt=b][data-v=listening] .thread{opacity:calc(.4 + var(--lv)*.6);transition:none}
+body[data-opt=b][data-v=confirm] .thread{opacity:.8;background:var(--warn)}
+body[data-opt=b][data-v=listening] .thglow{opacity:calc(var(--lv)*.55)}
+body[data-opt=b][data-v=thinking] .thread{opacity:1;background:conic-gradient(from var(--ang),var(--accent),var(--ag) 22%,transparent 42%,transparent 70%,var(--violet) 88%,var(--accent));animation:turn 1.8s linear infinite}
+body[data-opt=b][data-v=speaking] .thread{opacity:calc(.5 + var(--ov)*.5)}
+body[data-opt=b][data-v=speaking] .thglow{opacity:calc(var(--ov)*.4)}
+body[data-opt=b][data-v=paused] .thread{opacity:.25;background:var(--bstrong)}
+body[data-opt=b]:not([data-v=idle]):not([data-v=error]) .cap{display:flex;align-items:baseline;gap:7px;font-size:12px;line-height:1.4;min-height:17px;color:var(--text2);animation:land .2s ease-out}
+.cap .w{font-weight:600;color:var(--text);flex:none}
+.cap .t{min-width:0;flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cap .t i,.stage .t i{font-style:normal;color:var(--muted)}
+
+/* C: a glass strip above the field */
+body[data-opt=c]:not([data-v=idle]):not([data-v=error]) .stage{display:flex;position:absolute;left:0;right:0;bottom:calc(100% + 8px);align-items:center;gap:10px;padding:8px 8px 8px 10px;border-radius:14px;background:color-mix(in srgb,var(--elev) 74%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);border:1px solid color-mix(in srgb,var(--text) 16%,transparent);box-shadow:0 8px 22px rgba(0,0,0,calc(var(--shadow)*1.1));animation:mat .3s var(--ease);transform-origin:20px 100%;z-index:6}
+@keyframes mat{from{opacity:0;transform:translateY(8px) scale(.97)}}
+.bars{display:flex;align-items:center;gap:2px;height:22px;flex:none}
+.bars i{width:2.5px;height:22px;border-radius:2px;background:var(--accent);transform:scaleY(.12);opacity:.9}
+.stage .tx{flex:1;min-width:0;font-size:12px;line-height:1.4}
+.stage .tx .w{font-weight:600;color:var(--text);display:block}
+.stage .tx .t{color:var(--text2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:17px}
+@media(max-width:520px){.bars{display:none}}
+
+.tok{display:inline-flex;align-items:center;gap:4px;height:20px;vertical-align:-4px;margin:0 1px;padding:0 6px 0 2px;border-radius:6px;background:color-mix(in srgb,var(--accent) 13%,var(--hover));border:1px solid color-mix(in srgb,var(--accent) 42%,var(--border));font-size:12px;line-height:18px;font-weight:600;color:var(--text);cursor:default;white-space:nowrap;-webkit-user-select:all;user-select:all}
+.tok img{width:15px;height:15px;border-radius:3px;object-fit:cover;display:block}
+.tok .fi{width:15px;height:15px;display:grid;place-items:center;color:var(--text2)}
+.tok .tg{display:none}
+body[data-tok=tag] .tok{padding:0 4px;font:500 12.5px/18px var(--mono);background:color-mix(in srgb,var(--info) 16%,transparent);border-color:color-mix(in srgb,var(--info) 30%,transparent)}
+body[data-tok=tag] .tok img,body[data-tok=tag] .tok .fi,body[data-tok=tag] .tok .pl{display:none}
+body[data-tok=tag] .tok .tg{display:inline}
+.thumbs{display:none;gap:6px;flex-wrap:wrap}
+body[data-tok=tag] .thumbs:not(:empty),.um .thumbs:not(:empty){display:flex}
+.th{position:relative;width:32px;height:32px;border-radius:6px;overflow:hidden;border:1px solid var(--border);flex:none;background:var(--hover)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th i{position:absolute;right:0;bottom:0;min-width:14px;height:14px;padding:0 3px;border-top-left-radius:5px;background:var(--elev);color:var(--text);font:600 10px/14px var(--ui);font-style:normal;text-align:center}
+.um .thumbs{margin-top:6px;justify-content:flex-end}
+.big{position:fixed;z-index:98;pointer-events:none;background:var(--elev);border:1px solid var(--bstrong);border-radius:10px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;transform:scale(.96);transform-origin:50% 100%;transition:opacity .14s,transform .18s var(--ease);max-width:calc(100vw - 16px)}
+.big.show{opacity:1;transform:none}
+.big img{display:block;width:300px;max-width:100%;border-radius:6px}
+.big div{font-size:11px;color:var(--text2);padding:5px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.big div b{color:var(--text)}
+.work{display:flex;align-items:center;gap:6px;height:24px;padding:0 10px;margin:0 0 6px;border-radius:99px;background:var(--elev);border:1px solid var(--border);font-size:11.5px;color:var(--text);width:max-content;max-width:100%}
+.work svg{width:11px;height:11px;color:var(--info);stroke-width:1.9}
+.work span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.line{font:11.5px/1.5 var(--mono);color:var(--text);background:var(--app);border:1px solid var(--border);border-radius:7px;padding:7px 9px;white-space:pre-wrap;word-break:break-all;margin:0 0 6px;min-height:34px}
+.line em{font-style:normal;color:var(--text2)}
+.line mark{background:color-mix(in srgb,var(--info) 18%,transparent);color:var(--text);border-radius:3px}
+.lrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text2)}
+.lrow .sp{flex:1}
+.under{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text);min-height:24px;padding:6px 12px 0}
+.under svg.ic{color:var(--muted)}
+.under.warn svg.ic:first-child{color:var(--warn)}
+.under span{min-width:0}
+.under .ib{width:22px;height:22px;color:var(--text2)}
+
+.tip{position:fixed;z-index:99;pointer-events:none;background:var(--elev);color:var(--text);border:1px solid var(--bstrong);border-radius:6px;padding:3px 7px;font-size:11px;max-width:250px;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;transition:opacity .12s}
+.tip.show{opacity:1}
+.tip kbd{font:10px var(--ui);color:var(--muted);margin-left:6px}
+
+/* the notes beside the window */
+.side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.box{background:var(--editor);border:1px solid var(--border);border-radius:10px;padding:12px 14px;min-width:0}
+.box h2{margin:0 0 4px;font-size:15px;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.box h3{margin:0 0 6px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.box p{margin:0 0 6px;color:var(--text2)}
+.rec{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:var(--accent);color:var(--onaccent);border-radius:4px;padding:1px 6px}
+.pc{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:12px;color:var(--text2)}
+.pc b{color:var(--text);font-weight:600}
+.say{font-size:13px;color:var(--text);border-left:2px solid var(--accent);padding:1px 0 1px 9px;margin:6px 0 10px}
+.say i{font-style:normal;color:var(--muted);font-size:11px;display:block}
+.rail{position:relative;height:14px;margin:4px 2px 8px}
+.rail::before{content:"";position:absolute;left:0;right:0;top:6px;height:2px;border-radius:2px;background:var(--border)}
+.rail .tk{position:absolute;top:3px;width:2px;height:8px;border-radius:1px;background:var(--bstrong);margin-left:-1px}
+.rail .tk.on{background:var(--accent)}
+.rail .ph{position:absolute;top:1px;left:0;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.ev{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.ev li{display:grid;grid-template-columns:8px 46px 1fr;gap:8px}
+.ev li::before{content:"";width:8px;height:8px;border-radius:50%;margin-top:4px;box-shadow:inset 0 0 0 1.5px var(--bstrong);transition:background .2s}
+.ev li.on::before{background:var(--accent);box-shadow:none}
+.ev .tm{font:600 11px var(--mono);color:var(--text2);text-align:right;padding-top:1px;white-space:nowrap}
+.ev li.on .tm{color:var(--text)}
+body[data-still="1"] *,body[data-still="1"] *::before,body[data-still="1"] *::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}
+.ev .lb{font-weight:600;color:var(--text)}
+.ev .nt{display:block;font-size:11.5px;color:var(--text2)}
+.facts{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12px}
+.facts dt{font:600 11px var(--mono);color:var(--text);white-space:nowrap}
+.facts dd{margin:0;color:var(--text2)}
+.warnb{border-style:dashed;border-color:var(--bstrong)}
+
+body[data-motion=off] *,body[data-motion=off] *::before,body[data-motion=off] *::after{animation:none!important;transition:opacity .15s linear!important}
+body[data-motion=off][data-still="1"] *{transition:none!important}
+body[data-motion=off] .mic .rg,body[data-motion=off] .mic .lf,body[data-motion=off] .mic .o{transform:none!important}
+body[data-motion=off][data-opt=b][data-v=thinking] .thread{background:linear-gradient(100deg,var(--accent),var(--ag) 45%,var(--violet))}
+body[data-motion=off] .send.hold .hr{--p:360deg}
+@media (prefers-reduced-transparency:reduce){body[data-opt=c] .stage{background:var(--elev)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+@media (prefers-contrast:more){.cmp::before{background:var(--bstrong)!important;padding:1.5px}body[data-opt=c] .stage{background:var(--elev)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-color:var(--bstrong)}}
+</style></head>
+<body data-theme="indigo" data-opt="b" data-place="chat" data-v="idle" data-motion="on">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="mk-claude" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"/></symbol>
+<symbol id="mk-codex" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"/></symbol>
+<symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3.5M4 7.2l4-4 4 4"/></symbol>
+<symbol id="i-chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+<symbol id="i-close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+<symbol id="i-clip" viewBox="0 0 16 16"><path d="M11.5 7.5 7 12a2.5 2.5 0 0 1-3.5-3.5l5-5a1.7 1.7 0 0 1 2.4 2.4L6.4 10.4"/></symbol>
+<symbol id="i-arc" viewBox="0 0 16 16"><path d="M8 2.5A5.5 5.5 0 1 1 2.5 8"/></symbol>
+<symbol id="i-more" viewBox="0 0 16 16"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2.4"/></symbol>
+<symbol id="i-pause" viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" stroke-width="2"/></symbol>
+<symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 2.5 14 13H2zM8 6.5v3M8 11.2v.01"/></symbol>
+<symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 2.5l1.4 3.7 3.6 1.3-3.6 1.3L8 12.5 6.6 8.8 3 7.5l3.6-1.3z"/></symbol>
+<symbol id="i-mic" viewBox="0 0 16 16"><path d="M8 2a2 2 0 0 1 2 2v3.5a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2zM4.2 7.5a3.8 3.8 0 0 0 7.6 0M8 11.3v2.2M6 13.5h4"/></symbol>
+<symbol id="i-micoff" viewBox="0 0 16 16"><path d="M8 2a2 2 0 0 1 2 2v3.5a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2zM4.2 7.5a3.8 3.8 0 0 0 7.6 0M8 11.3v2.2M6 13.5h4M2.5 2.5l11 11"/></symbol>
+<symbol id="i-spk" viewBox="0 0 16 16"><path d="M2.5 6.5h2l3-2.5v8l-3-2.5h-2zM10 6.2a2.6 2.6 0 0 1 0 3.6M11.8 4.5a5 5 0 0 1 0 7"/></symbol>
+<symbol id="i-undo" viewBox="0 0 16 16"><path d="M5.5 3.5 3 6l2.5 2.5M3 6h6a3.5 3.5 0 0 1 0 7H6.5"/></symbol>
+<symbol id="i-down" viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7.2l3 3 3-3M3.5 13.5h9"/></symbol>
+<symbol id="i-gear" viewBox="0 0 16 16"><path d="M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM8 2v1.7M8 12.3V14M2 8h1.7M12.3 8H14M3.8 3.8 5 5M11 11l1.2 1.2M3.8 12.2 5 11M11 5l1.2-1.2"/></symbol>
+<symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></symbol>
+<symbol id="i-hand" viewBox="0 0 16 16"><path d="M5.5 8V4.2a1 1 0 0 1 2 0V7M7.5 7V3.2a1 1 0 0 1 2 0V7M9.5 7V4.2a1 1 0 0 1 2 0V9.5c0 2.6-1.4 4-3.6 4-1.9 0-3-1-3.8-2.9L3.3 9c-.4-1 .9-1.6 1.5-.7l.7 1"/></symbol>
+<symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></symbol>
+<symbol id="i-list" viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11zM5 6.5h6M5 9.5h4"/></symbol>
+<symbol id="i-spkoff" viewBox="0 0 16 16"><path d="M2.5 6.5h2l3-2.5v8l-3-2.5h-2zM10.5 6.5l3 3M13.5 6.5l-3 3"/></symbol>
+<radialGradient id="og" cx=".36" cy=".3" r=".78"><stop offset="0" style="stop-color:var(--orb-hi);stop-opacity:.75"/><stop offset=".55" style="stop-color:var(--orb);stop-opacity:.42"/><stop offset="1" style="stop-color:var(--orb-lo);stop-opacity:.8"/></radialGradient>
+<symbol id="i-ring" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5"/></symbol>
+</defs></svg>
+
+<div class="pbar" role="toolbar" aria-label="Prototype switches">
+  <span class="tag">Prototype</span>
+  <div class="pg"><span>Option</span><div class="seg" data-k="opt"><button data-v="a">A Quiet</button><button data-v="b">B Thread</button><button data-v="c">C Stage</button></div></div>
+  <div class="pg"><span>Place</span><div class="seg" data-k="place"><button data-v="chat">Chat</button><button data-v="board">Board</button></div></div>
+  <div class="pg"><span>Theme</span><div class="seg" data-k="theme"><button data-v="indigo">Indigo</button><button data-v="khadi">Khadi</button></div></div>
+  <div class="pg"><span>Pictures</span><div class="seg" data-k="pic"><button data-v="p0">None</button><button data-v="p1">One</button><button data-v="p3">Three</button></div><div class="seg" data-k="tok"><button data-v="pill">Pill</button><button data-v="tag">Tag</button></div></div>
+  <div class="pg"><span>Scenario</span><select id="scsel" aria-label="Scenario"></select><button class="pbtn" id="replay">Play again</button><button class="pbtn" id="rm" aria-pressed="false">Reduce Motion</button></div>
+  <div class="pg" id="orbpg"><span>Orb (in B)</span><div class="seg" data-k="orb"><button data-v="orow">Row</button><button data-v="olead">Lead</button><button data-v="osend">Send</button></div></div>
+</div>
+
+<div class="page">
+  <div class="win" id="win">
+    <div class="wbar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="wt">rafu · Parser work</div><div class="vs" aria-hidden="true"><span id="vsb">Board</span><span id="vsc">Chat</span></div></div>
+    <div class="wbody">
+      <div class="chat" id="chat"><div class="feed" id="feed"></div><div id="slotc"></div></div>
+      <div class="board" id="board" hidden><div id="cards"></div><div class="slotb" id="slotb"></div></div>
+    </div>
+    <div class="sbar"><span>main</span><span class="sp"></span><span class="vsi" id="vsi" data-tip="The voice item of the status bar, as today"><svg class="ic"><use id="vsig" href="#i-ring"/></svg><span class="w" id="vsiw"></span></span><span>Ln 1, Col 1</span></div>
+  </div>
+
+  <div class="side">
+    <div class="box" id="optbox"></div>
+    <div class="box"><h3 id="sct"></h3><div class="say" id="say"></div>
+      <div class="rail" id="rail" aria-hidden="true"></div><ol class="ev" id="ev"></ol></div>
+    <div class="box"><h3>What the agent gets</h3><div class="line" id="line"></div>
+      <div class="lrow"><span id="bytes"></span><span class="sp"></span><button class="pbtn" id="addpic">Add a picture</button></div>
+      <p style="margin-top:8px">Paste a picture into the field, or use the button. Type around the token. Backspace removes it as one character, and ⌘Z puts it back. Point at it for the large view. A number does not change after it is given, and a removed number is not used again in the same message.</p></div>
+    <div class="box"><h3>Measured delays of the voice service</h3>
+      <dl class="facts">
+        <dt>1.1–1.4 s</dt><dd>from the click to an open session</dd>
+        <dt>1–3 s</dt><dd>from your voice to your words as text</dd>
+        <dt>~1.3 s</dt><dd>after you stop: a short “Okay.”</dd>
+        <dt>~2.2 s</dt><dd>after you stop: Rafu can write (median of 6 runs)</dd>
+        <dt>~4.5 s</dt><dd>after you stop: Rafu says the result (median of 6 runs)</dd>
+        <dt>$0.05</dt><dd>for each open minute; silence costs the same</dd>
+        <dt>90 s</dt><dd>of silence closes the session</dd>
+      </dl></div>
+    <div class="box warnb"><h3>What this page is</h3><p>A drawing of a proposal. Today Rafu's voice has no tool for the message field, and a pasted picture is a chip with a file name above the text. The line for the agent has a new form here; it is not tested with the four programs. Times are from the protocol note of 2026-11-07; the time of a second call in one sentence is not measured. Texts and model names are examples.</p></div>
+  </div>
+</div>
+<div class="tip" id="tip" role="tooltip"></div><div class="big" id="big" aria-hidden="true"></div>
+
+<template id="tcmp">
+<div class="cmpw" id="cmpw" data-ag="claude">
+  <div class="stage" id="stage" role="group" aria-label="Rafu voice">
+    <div class="bars" id="bars" aria-hidden="true"></div>
+    <div class="tx"><span class="w" id="stw"></span><span class="t" id="stt"></span></div>
+    <button class="ib" id="stp" data-tip="Stop Listening" aria-label="Stop Listening"><svg class="ic"><use href="#i-pause"/></svg></button>
+    <button class="ib" id="stx" data-tip="End Voice Session" aria-label="End Voice Session"><svg class="ic"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="work" id="work" hidden data-tip="A stand-in. The prototype for running work draws this part."><svg class="ic"><use href="#i-arc"/></svg><span>2 subagents working</span></div>
+  <div class="thglow" aria-hidden="true"></div>
+  <div class="cmp" role="group" aria-label="Message field">
+    <div class="slip" id="slip" hidden></div>
+    <div class="cfm" id="cfm" hidden></div>
+    <div class="rl" id="rl"><span id="rlc" style="display:contents"></span><span class="lw" id="lw" aria-hidden="true"></span><span id="vlead" style="display:contents"></span><button class="ib" id="rlh" data-tip="Hide the message field" data-k="⌃⌘K" aria-label="Hide message field"><svg class="ic"><use href="#i-chev"/></svg></button></div>
+    <div class="cap" id="cap" aria-live="off"><span class="w" id="capw"></span><span class="t" id="capt"></span></div>
+    <div class="fld" id="fld" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message" data-ph="Write a message. Use @ to name an agent." data-empty="1" spellcheck="false"></div>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="row">
+      <button class="ib clip" data-tip="Attach files. You can also paste or drop files and pictures." aria-label="Attach Files"><svg class="ic"><use href="#i-clip"/></svg></button>
+      <span id="vrow" style="display:contents"><span class="vctl" id="vctl">
+        <button class="ib mic" id="mic" aria-label="Talk to Rafu" aria-pressed="false"><span class="rg"></span><span class="o"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="var(--elev)"/><g class="lf"><path d="M16 16c-7-1-10-6-8-10 5-1 9 4 8 10z" fill="var(--leaf1)"/><path d="M16 16c7-1 10-6 8-10-5-1-9 4-8 10z" fill="var(--leaf3)" transform="rotate(120 16 16)"/><path d="M16 16c-7-1-10-6-8-10 5-1 9 4 8 10z" fill="var(--leaf2)" transform="rotate(240 16 16)"/></g><circle cx="16" cy="16" r="15" fill="url(#og)"/><path d="M7.5 10.5a10 10 0 0 1 8-5.5" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="16" r="14.5" fill="none" stroke="color-mix(in srgb,var(--orb) 65%,var(--text))" stroke-opacity=".6"/><use class="gly" href="#i-mic" x="8" y="8" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="bdg"><svg class="ic"><use id="micg" href="#i-pause"/></svg></span></button>
+        <span class="vpill" role="group" aria-label="Rafu voice controls"><div>
+          <button class="ib" data-on="speaking" id="pss" data-tip="Stop Speaking" aria-label="Stop Speaking"><svg class="ic"><use href="#i-spkoff"/></svg></button>
+          <button class="ib" id="ptl" data-tip="Show Voice Timeline" aria-label="Show Voice Timeline"><svg class="ic"><use href="#i-list"/></svg></button>
+          <button class="ib" id="pgs" data-tip="Voice Settings" aria-label="Voice Settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+          <button class="ib" id="pend" data-tip="End Voice Session" aria-label="End Voice Session"><svg class="ic"><use href="#i-close"/></svg></button>
+        </div></span></span></span>
+      <span class="vword" id="vword"></span>
+      <button class="mm" id="mm" data-tip="Model and effort" aria-label="Model and effort"><span id="mml"></span><svg class="ic"><use href="#i-chev"/></svg></button>
+      <span class="sp"></span>
+      <span id="vsend" style="display:contents"></span>
+      <button class="send" id="send" aria-label="Send"><span class="hr"></span><svg class="ic"><use href="#i-send"/></svg></button>
+    </div>
+    <div class="thread" aria-hidden="true"></div>
+  </div>
+  <div class="under" id="under" role="status"></div>
+</div>
+</template>
+
+<script>
+const $=s=>document.querySelector(s),B=document.body;
+const AG={claude:{name:'Claude Code',mark:'mk-claude',model:'Opus 5.6 · Medium'},codex:{name:'Codex',mark:'mk-codex',model:'GPT-6.3 Astra · High'},
+  claude1:{name:'Claude Code 1',mark:'mk-claude',model:'Opus 5.6 · Medium',tint:'claude'},claude2:{name:'Claude Code 2',mark:'mk-claude',model:'Opus 5.6 · High',tint:'claude'}};
+const OPT={
+ a:{n:'A · Quiet',d:'The orb of Rafu is beside the paperclip, with one word for the state. Your words do not show. You see only the finished message.',
+    g:'The least to look at. Almost no new drawing.',w:'For 2 to 4.5 s there is only one word. You cannot see a wrong word before the message is there.'},
+ b:{n:'B · Thread',rec:1,d:'The orb of Rafu is in the field, and the coloured line of the field flows from it. The line lights with your level and turns while Rafu works. The words that Rafu heard show 1 to 3 s after you said them.',
+    g:'One thing to look at and to click. It uses the coloured line that the field has now. You see a wrong word early.',w:'In the forms Row and Send the field is one line higher while the voice is open.'},
+ c:{n:'C · Stage',d:'A glass strip opens above the field, with a level meter, the words that Rafu heard and the voice controls. The orb is beside the paperclip.',
+    g:'All of the voice is at the field: words, level, Stop Listening, End.',w:'On the board it takes the place of the replies above the field. It is a second thing to look at.'}};
+const CONNECT=1.2,LAG=2,CALL=2.2,SAY=4.5;
+const YOU1='Tell Claude to fix the, uh, failing parser test and then run the whole suite again and tell me what still fails.';
+const M1='Fix the failing parser test. Then run the full suite again and tell me which tests still fail.';
+const M1S='Fix the failing parser test and run the suite again.';
+const M2A='Fix the failing parser test.',M2B='Write a changelog entry for the parser fix.';
+const M3='Update the changelog for the parser fix.';
+
+let st,S={opt:'b',place:'chat',theme:'indigo',sc:'idle',pic:'p0',tok:'pill',orb:'olead',ctl:false,rm:false,still:false,at:null},timers=[],raf=0,t0=0,touched=false,instant=false,hist=[];
+function fresh(){return{v:'idle',blocked:false,text:'',by:null,to:'claude',amb:false,slip:null,under:null,hold:false,sent:[],cap:'',rafu:'',two:false,att:[],next:{Image:1,File:1},work:false,confirm:null,rv:null}}
+/* made-up pictures: small drawings, so that the page needs no file */
+const svg=(a,b,x)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 180"><rect width="300" height="180" fill="${a}"/>${x}<rect x="16" y="150" width="120" height="8" rx="4" fill="${b}" opacity=".5"/></svg>`);
+const PICS=[
+ {name:'pasted-20261229-213252-c7c31777.png',size:'205 kB',url:svg('#181D29','#9AA3B8','<rect x="16" y="30" width="268" height="70" rx="10" fill="#1E2432" stroke="#E3A857" stroke-width="2"/><rect x="30" y="46" width="150" height="8" rx="4" fill="#E7EAF2"/><circle cx="262" cy="80" r="10" fill="#E3A857"/>')},
+ {name:'pasted-20261229-213320-5893ad09.png',size:'148 kB',url:svg('#FAF7F0','#565C6A','<rect x="16" y="24" width="44" height="120" rx="8" fill="#E4DCCB"/><circle cx="38" cy="48" r="10" fill="#B5532F"/><circle cx="38" cy="80" r="10" fill="#0B7D61"/><rect x="76" y="30" width="190" height="10" rx="5" fill="#2B2F3A"/><rect x="76" y="52" width="140" height="8" rx="4" fill="#565C6A"/>')},
+ {name:'pasted-20261229-213418-6e82d212.png',size:'96 kB',url:svg('#0C1210','#A3B3A6','<rect x="20" y="40" width="260" height="34" rx="8" fill="#1C2621"/><circle cx="44" cy="57" r="9" fill="#E08A63"/><rect x="62" y="52" width="110" height="9" rx="4" fill="#E6ECE4"/><rect x="238" y="47" width="26" height="20" rx="10" fill="#C8D96A"/><rect x="20" y="86" width="260" height="34" rx="8" fill="#1C2621" opacity=".6"/>')}];
+const DIR='/Users/you/Library/Application Support/Rafu/Attachments/';
+const TOK=/\[(Image|File) (\d+)\]/g;
+function addAtt(pic){const kind='Image',n=st.next[kind]++;st.att.push({kind,n,tok:`[${kind} ${n}]`,name:pic.name,size:pic.size,url:pic.url,path:DIR+pic.name});return st.att[st.att.length-1]}
+function findAtt(tok,list){return(list||st.att).find(a=>a.tok===tok)}
+function preset(){if(S.sc==='full'){const a=addAtt(PICS[0]),b=addAtt(PICS[2]);st.text=`The badge in ${b.tok} is not clear. Make it like the one in ${a.tok}.`;st.by='user';return}
+  if(st.text||S.pic==='p0')return;
+  if(S.pic==='p1'){const a=addAtt(PICS[0]);st.text=`Why is the line of the field orange here? ${a.tok}`}
+  else{const a=addAtt(PICS[0]),b=addAtt(PICS[1]),c=addAtt(PICS[2]);st.text=`The badge in ${c.tok} is not clear. Make it like ${a.tok}, and keep the row of ${b.tok}.`}
+  st.by='user'}
+function snap(){hist.push({text:st.text,to:st.to,by:st.by,att:st.att.slice(),next:{...st.next}})}
+function prune(){st.att=st.att.filter(a=>st.text.includes(a.tok))}
+function agentLine(text,att){const t=text.replace(/\s*\n\s*/g,' ').trim();return att.length?(t?t+' ':'')+'Read these files first: '+att.map(a=>`${a.tok} "${a.path}"`).join(', '):t}
+function waitState(){st.v='listening';st.text=M1;st.by='voice';st.to='claude'}
+
+/* The scenarios. t is in seconds; "info" rows are facts that do not play. */
+const SC={
+ idle:{n:'Idle',say:null,end:0,steps:[
+  {t:0,l:'The voice is off',n:'No session is open, so there is no cost. The microphone opens only when you click it or hold ⌃⌥Space.'}]},
+ listen:{n:'Listening, with live level',say:YOU1,end:6,talk:[[.4,6.4]],caps:[{text:YOU1,a:.4,b:6.4}],steps:[
+  {t:0,l:'You click the microphone',n:'Rafu records from this moment and sends the audio when the session is open.',f(){st.v='connecting'}},
+  {t:CONNECT,l:'The session is open',n:'1.1 to 1.4 s after the click.',f(){st.v='listening'}},
+  {t:.4+LAG,l:'Your first words show as text',n:'The text comes 1 to 3 s behind your voice. This page uses 2 s. The level ring is live.'},
+  {t:6,l:'Rafu waits until you stop',n:'The voice service decides when your sentence ends. Rafu has no setting for that.'}]},
+ write:{n:'Rafu writes the message',say:YOU1,end:7.6,caps:[{text:YOU1,a:-6,b:0,until:CALL}],says:[{text:'Okay.',a:1.3,b:1.7},{text:'It is in the field for Claude Code. Say “send it”, or press Return.',a:SAY,b:7.3}],
+  pre(){st.v='listening'},steps:[
+  {t:0,l:'You stop talking'},
+  {t:1,l:'Rafu starts to work',n:'About 1 s after the end of your speech.',f(){st.v='thinking'}},
+  {t:1.3,l:'Rafu says “Okay.”',n:'A short filler of the voice service.'},
+  {t:CALL,l:'The message is in the field',n:'Median 2.2 s after you stop. The whole text comes at one time, and “To” is set.',f(){write(M1,'claude')}},
+  {t:SAY,l:'Rafu says that it is ready',n:'Median 4.5 s after you stop.',f(){st.v='speaking'}},
+  {t:7.3,l:'The message waits',n:'Nothing is sent. Return sends it.',f(){st.v='listening'}}]},
+ wait:{n:'The message waits for OK',say:null,end:0,pre:waitState,steps:[
+  {t:0,l:'The message waits for you',n:'Return or the Send button sends it. You can change the text by hand or by voice. Undo puts back the text that was there before.'},
+  {info:'45 s',l:'Silence: Rafu asks if it must keep listening'},
+  {info:'60 s',l:'The microphone goes off'},
+  {info:'90 s',l:'The voice session closes',n:'The message stays in the field.'}]},
+ correct:{n:'Correction by voice',say:'Make it shorter. And give it to Codex.',end:9,talk:[[.3,2.6]],caps:[{text:'Make it shorter. And give it to Codex.',a:.3,b:2.6,until:2.6+CALL}],says:[{text:'Shorter, and for Codex.',a:2.6+SAY,b:8.6}],
+  pre:waitState,steps:[
+  {t:.3,l:'You talk'},
+  {t:2.6,l:'You stop talking'},
+  {t:3.6,l:'Rafu starts to work',f(){st.v='thinking'}},
+  {t:2.6+CALL,l:'Rafu changes the message',n:'Only a message that Rafu wrote and that you did not edit. The old text is one Undo step.',f(){write(M1S,'codex')}},
+  {t:2.6+SAY,l:'Rafu says what changed',f(){st.v='speaking'}},
+  {t:8.6,l:'The message waits',f(){st.v='listening'}}]},
+ two:{n:'One sentence for two agents',say:'Claude, fix the failing parser test. And Codex, write a changelog entry for it.',end:9,caps:[{text:'Claude, fix the failing parser test. And Codex, write a changelog entry for it.',a:-5,b:0,until:CALL}],says:[{text:'Two messages. The first one is for Claude Code.',a:SAY,b:7}],
+  pre(){st.v='listening'},steps:[
+  {t:0,l:'You stop talking'},
+  {t:1,l:'Rafu starts to work',f(){st.v='thinking'}},
+  {t:CALL,l:'The first message is in the field',f(){write(M2A,'claude')}},
+  {t:2.9,l:'The second message waits above it',n:'The time of the second call is not measured. Rafu asks the service for one call at a time.',f(){st.slip={kind:'next',to:'codex',text:M2B}}},
+  {t:SAY,l:'Rafu says that there are two',f(){st.v='speaking'}},
+  {t:7,l:'Both wait',f(){st.v='listening'}},
+  {t:8.5,l:'You press Return',n:'The first message goes to Claude Code. The second one moves into the field and waits too.',f(){send()}}]},
+ send:{n:'Send by voice',say:'Send it.',end:8.5,talk:[[.3,1]],caps:[{text:'Send it.',a:.3,b:1,until:1+CALL}],says:[{text:'Sent to Claude Code.',a:1+SAY+1.5,b:8.2}],
+  pre:waitState,steps:[
+  {t:.3,l:'You say “Send it.”'},
+  {t:1,l:'You stop talking'},
+  {t:2,l:'Rafu starts to work',f(){st.v='thinking'}},
+  {t:1+CALL,l:'The send starts, with time to stop it',n:'Only when you spoke after the message was in the field, and the text did not change after that.',f(){st.hold=true;st.under={t:'Rafu sends this in 1.5 s. Press Esc to stop it.'}}},
+  {t:1+CALL+1.5,l:'The message is sent',f(){send()}},
+  {t:1+SAY+1.5,l:'Rafu says that it is sent',n:'Rafu says it only after the send.',f(){st.v='speaking'}},
+  {t:8.2,l:'The voice listens again',f(){st.v='listening'}}]},
+ unheard:{n:'Not understood: nothing heard',say:'(too quiet)',end:2.8,talk:[[1.3,1.9]],quiet:1,steps:[
+  {t:0,l:'You hold ⌃⌥Space',f(){st.v='connecting'}},
+  {t:CONNECT,l:'The session is open',f(){st.v='listening'}},
+  {t:2,l:'You let the key go',f(){st.v='thinking'}},
+  {t:2.2,l:'Rafu did not hear you',n:'The level stayed below the speech level, so Rafu does not wait for an answer. The field does not change.',f(){st.v='paused';st.under={t:'Rafu did not hear you. Hold ⌃⌥Space while you talk, or click the microphone.'}}},
+  {info:'8 s',l:'With no answer from the service, the same message shows'}]},
+ which:{n:'Not understood: which agent',say:'Tell Claude to rebase the branch on main.',end:7.3,two:1,caps:[{text:'Tell Claude to rebase the branch on main.',a:-3,b:0,until:CALL}],says:[{text:'Which one, Claude Code 1 or Claude Code 2?',a:SAY,b:7}],
+  pre(){st.v='listening';st.two=true;st.to='claude1'},steps:[
+  {t:0,l:'You stop talking'},
+  {t:1,l:'Rafu starts to work',f(){st.v='thinking'}},
+  {t:CALL,l:'The text is in the field, with no agent',n:'Two agents have the name Claude. Rafu does not guess. Send is off.',f(){write('Rebase the branch on main.',null);st.amb=true}},
+  {t:SAY,l:'Rafu asks one short question',f(){st.v='speaking'}},
+  {t:7,l:'You answer by voice, or you click one',f(){st.v='listening'}}]},
+ nokey:{n:'Not available: no API key',say:null,end:.6,steps:[
+  {t:0,l:'You click the microphone',f(){st.v='connecting'}},
+  {t:.3,l:'Rafu finds no OpenAI key',n:'No session opens. Nothing is sent.',f(){st.v='error';st.under={warn:1,t:'Add an OpenAI key in Settings ▸ Providers & keys',gear:'Open Settings'}}}]},
+ limit:{n:'Not available: monthly limit',say:null,end:.3,steps:[
+  {t:0,l:'You click the microphone'},
+  {t:.1,l:'The monthly limit is reached',n:'The limit stops a new session. It never stops a session that runs.',f(){st.v='error';st.under={warn:1,t:'Monthly voice cap reached. You can change the limit in Settings ▸ Voice.',gear:'Open Voice Settings'}}}]},
+ meeting:{n:'Not available: a meeting records',say:null,end:.2,steps:[
+  {t:0,l:'You click the microphone'},
+  {t:.1,l:'No session opens',n:'The recording has the microphone. You can type as usual.',f(){st.blocked=true;st.under={warn:1,t:'Voice is off while a meeting records.'}}}]},
+ full:{n:'All at one time: voice, running work, two pictures',say:'Tell Claude that the second one is the rail.',end:5,talk:[[.3,5.4]],caps:[{text:'Tell Claude that the second one is the rail.',a:.3,b:5.4}],
+  pre(){st.v='listening';st.work=true},steps:[
+  {t:0,l:'The voice listens, two subagents work, the text has two pictures',n:'The line above the field is a stand-in for running work. The other prototype draws it.'},
+  {t:.3+LAG,l:'Your words show as text',n:'Rafu does not get the pictures or the text that you typed. When its message is ready, it waits above your text.'},
+  {t:5,l:'At 420 points of width',n:'The name of the model gets shorter first. In C the level meter goes away. The tokens and the Send button keep their size.'}]},
+ confirm:{n:'Rafu asks before it acts (Confirm)',say:'Start a new Codex for the docs.',end:5,caps:[{text:'Start a new Codex for the docs.',a:-3,b:0,until:CALL}],
+  pre(){st.v='listening'},steps:[
+  {t:0,l:'You stop talking'},
+  {t:1,l:'Rafu starts to work',f(){st.v='thinking'}},
+  {t:CALL,l:'The question shows at the field',n:'In Ask mode, a start of a terminal needs your answer. The question was on the card of the floating orb before. Rafu waits 60 s, then it cancels.',f(){st.v='confirm';st.confirm={t:'Start Codex in a new terminal?',d:'Ensemble “Parser work” · agent codex'}}},
+  {t:5,l:'You click, or you say yes',n:'A spoken yes counts only when you say it after the question showed.'}]},
+ update:{n:'Rafu says that an agent is done',say:null,end:4,says:[{text:'Codex in “Changelog” is done.',a:.8,b:3}],
+  pre(){st.v='paused'},steps:[
+  {t:0,l:'Codex finishes while the voice is open and paused'},
+  {t:.8,l:'Rafu says it, and the words show at the orb',n:'Rafu speaks an update only while a voice session is open. This path is not checked with the live service.',f(){st.v='speaking'}},
+  {t:3,l:'The voice is paused again',n:'Click the orb while Rafu speaks to stop the speech.',f(){st.v='paused'}}]},
+ typing:{n:'You type while the voice is open',say:'Tell Claude to update the changelog for the parser fix.',end:7.6,caps:[{text:'Tell Claude to update the changelog for the parser fix.',a:-4,b:0,until:CALL}],says:[{text:'You are typing, so my message waits above the field text.',a:SAY,b:7.2}],type:{a:.6,b:3.8,text:'also check why the lint job is so slow'},
+  pre(){st.v='listening'},steps:[
+  {t:0,l:'You stop talking'},
+  {t:.6,l:'You start to type'},
+  {t:1,l:'Rafu starts to work',f(){st.v='thinking'}},
+  {t:CALL,l:'Rafu’s message is ready, but you type',n:'Your text and the insertion point do not change. The message of Rafu waits in its own box with a dashed line, above the “To” line. The arrow puts it below your text, with a mark; the cross removes it.',f(){st.slip={kind:'held',to:'claude',text:M3}}},
+  {t:SAY,l:'Rafu says where the message is',f(){st.v='speaking'}},
+  {t:7.2,l:'The voice listens again',f(){st.v='listening'}}]}
+};
+
+function write(text,to){snap();st.text=text;st.by='voice';if(to)st.to=to;st.amb=false}
+function undo(){const h=hist.pop();if(!h)return;st.text=h.text;st.to=h.to;st.by=h.by;st.att=h.att;st.next=h.next;render(true);caret(st.text.length)}
+function send(){if(!st.text.trim()||st.amb)return;prune();st.sent.push({text:st.text,to:st.to,att:st.att});st.text='';st.att=[];st.next={Image:1,File:1};st.by=null;st.hold=false;st.under=null;hist=[];
+  if(st.slip&&st.slip.kind==='next'){st.text=st.slip.text;st.to=st.slip.to;st.by='voice';st.slip=null}else st.to=st.two?'claude1':'claude'}
+function takeSlip(){const s=st.slip;if(!s)return;snap();const base=st.text.trim()?st.text.replace(/\s+$/,'')+'\n':'';st.rv=[base.length,s.text.length];st.rvt=s.text;st.text=base+s.text;st.to=s.to;st.by=st.by==='user'?'user':'voice';st.slip=null;render(true)}
+
+/* the field: text with tokens. The text of a token is the text that the agent reads */
+function tokHTML(a){return`<span class="tok" contenteditable="false" data-tok="${a.tok}">${a.url?`<img src="${a.url}" alt="">`:'<span class="fi"><svg class="ic"><use href="#i-doc"/></svg></span>'}<span class="pl">${a.kind} ${a.n}</span><span class="tg">${a.tok}</span></span>`}
+function rich(text,att){let out='',i=0;text.replace(TOK,(m,k,n,at)=>{const a=findAtt(m,att);if(!a)return m;out+=esc(text.slice(i,at))+tokHTML(a);i=at+m.length;return m});return out+esc(text.slice(i))}
+function plain(node){let s='';node.childNodes.forEach(c=>{if(c.nodeType===3)s+=c.nodeValue;else if(c.dataset&&c.dataset.tok)s+=c.dataset.tok;else if(c.nodeName==='BR')s+='\n';else s+=(c.nodeName==='DIV'&&s?'\n':'')+plain(c)});return s}
+function caretAt(){const sel=getSelection();if(!sel.rangeCount||!E.fld.contains(sel.anchorNode))return null;const r=document.createRange();r.selectNodeContents(E.fld);r.setEnd(sel.anchorNode,sel.anchorOffset);const d=document.createElement('div');d.appendChild(r.cloneContents());return plain(d).length}
+function caret(off){let n=off;const r=document.createRange();r.selectNodeContents(E.fld);r.collapse(false);
+  for(const c of E.fld.childNodes){const len=c.nodeType===3?c.nodeValue.length:(c.dataset&&c.dataset.tok||'').length;
+    if(c.nodeType===3&&n<=len){r.setStart(c,n);r.collapse(true);break}if(c.nodeType!==3&&n<=len){r.setStartAfter(c);r.collapse(true);break}n-=len}
+  E.fld.focus();const s=getSelection();s.removeAllRanges();s.addRange(r)}
+function putToken(pic){snap();const a=addAtt(pic);let off=caretAt();if(off==null)off=st.text.length;
+  const pad=off>0&&!/\s$/.test(st.text.slice(0,off))?' ':'';st.text=st.text.slice(0,off)+pad+a.tok+' '+st.text.slice(off);st.by=st.by||'user';touched=true;render(true);caret(off+pad.length+a.tok.length+1)}
+
+const WORD={idle:'',connecting:'Connecting',listening:'Listening',thinking:'Thinking',speaking:'Speaking',paused:'Paused',confirm:'Confirm',error:'Voice off'};
+const GLY={paused:'i-pause',confirm:'i-hand',error:'i-alert'};
+const SGL={idle:'i-ring',connecting:'i-arc',listening:'i-mic',thinking:'i-more',speaking:'i-spk',paused:'i-pause',confirm:'i-hand',error:'i-alert'};
+const ORB={orow:{n:'Row',d:'The orb is in the bottom row beside the paperclip. The heard words have their own line above the text.'},
+ olead:{n:'Lead',rec:1,d:'The orb is at the end of the first line. The heard words are beside it, on the same line, so the field does not get higher.'},
+ osend:{n:'Send',d:'The orb is beside the Send button. The heard words have their own line above the text. On the board this place also has the hint and the replies.'}};
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mark=a=>`<svg class="mark"><use href="#${AG[a].mark}"/></svg>`;
+const E={};
+function mount(){const slot=S.place==='chat'?$('#slotc'):$('#slotb');if(!E.cmpw){slot.appendChild($('#tcmp').content.cloneNode(true));
+  'cmpw stage stw stt stp stx slip rl rlc rlh lw vlead vrow vsend vctl cfm cap capw capt fld mic micg vword mm mml send under bars thumbs work'.split(' ').forEach(k=>E[k]=$('#'+k));
+  for(let i=0;i<14;i++)E.bars.appendChild(document.createElement('i'));wire()}else slot.appendChild(E.cmpw)}
+
+const thumbs=att=>att.map(a=>`<span class="th" data-tok="${a.tok}">${a.url?`<img src="${a.url}" alt="">`:''}<i>${a.n}</i></span>`).join('');
+function outside(){const used=st.att.filter(a=>st.text.includes(a.tok)),l=agentLine(st.text,used);
+  $('#line').innerHTML=l?esc(l).replace(TOK,m=>`<mark>${m}</mark>`):'<em>The field is empty.</em>';
+  $('#bytes').textContent=new TextEncoder().encode(l).length.toLocaleString('en-US')+' of 4,096 bytes · '+used.length+' of 10 files'}
+function render(force){
+  B.dataset.v=st.v;B.dataset.blocked=st.blocked?'1':'';
+  const to=st.amb?null:st.to,ag=to&&AG[to];
+  E.cmpw.dataset.ag=ag?(ag.tint||to):'none';
+  // the first line: "To" in the chat, the choice of the agent on the board
+  let h='';
+  if(st.amb)h=`<span>More than one agent has this name. Send to</span><button class="cbtn" data-pick="claude1" data-tip="Claude Code · Opus 5.6">Claude Code 1</button><button class="cbtn" data-pick="claude2" data-tip="Claude Code · Opus 5.6">Claude Code 2</button>`;
+  else if(S.place==='chat'){h=`<span>To</span><span class="achip">${mark(to)}${AG[to].name}</span>`;if(to==='codex')h+=`<span class="only">Only Codex gets this message.</span>`}
+  else h=`<button class="tchip" data-tip="Choose the agent that gets this message" aria-label="Agent for this message">${mark(to)}${AG[to].name}<svg class="ic"><use href="#i-chev"/></svg></button>`;
+  h+='<span class="sp"></span>';
+  if(st.by==='voice'&&st.text)h+=`<span class="bv"><svg class="ic sk"><use href="#i-spark"/></svg>By voice<button class="ib" id="undo" data-tip="Undo: put back the text from before" data-k="⌘Z" aria-label="Undo the text of Rafu"><svg class="ic"><use href="#i-undo"/></svg></button></span>`;
+  E.rlc.innerHTML=h;E.rl.classList.toggle('amb',st.amb);E.rlh.hidden=S.place!=='board';
+  const home=S.opt!=='b'||S.orb==='orow'?E.vrow:S.orb==='olead'?E.vlead:E.vsend;if(E.vctl.parentNode!==home)home.appendChild(E.vctl);
+  const c=st.confirm;E.cfm.hidden=!c;
+  if(c&&!E.cfm.dataset.on){E.cfm.innerHTML=`<svg class="ic"><use href="#i-hand"/></svg><span class="q"><b>${esc(c.t)}</b><span>${esc(c.d)}</span></span><button class="ib yes" id="cok" data-tip="Allow Once" aria-label="Allow Once"><svg class="ic"><use href="#i-check"/></svg></button><button class="ib" id="cno" data-tip="Cancel" aria-label="Cancel"><svg class="ic"><use href="#i-close"/></svg></button>`;E.cfm.dataset.on='1';if(!instant)E.cfm.classList.add('in')}
+  if(!c){delete E.cfm.dataset.on;E.cfm.classList.remove('in')}
+  if(force||plain(E.fld)!==st.text){E.fld.innerHTML=st.rv&&st.text.slice(st.rv[0],st.rv[0]+st.rv[1])===st.rvt?rich(st.text.slice(0,st.rv[0]),st.att)+'<span class="rv">'+esc(st.rvt)+'</span>'+rich(st.text.slice(st.rv[0]+st.rv[1]),st.att):rich(st.text,st.att);if(st.by==='voice'&&st.text&&!instant&&!force){E.fld.classList.remove('land');void E.fld.offsetWidth;E.fld.classList.add('land')}}
+  E.fld.dataset.empty=st.text?'':'1';E.work.hidden=!st.work;
+  E.thumbs.innerHTML=thumbs(st.att);outside();
+  // a message that waits
+  const s=st.slip;E.slip.hidden=!s;
+  if(s){const was=E.slip.dataset.k;E.slip.dataset.a=s.to;E.slip.dataset.k=s.kind;
+    const x=`<button class="ib" id="drop" data-tip="Remove this message" aria-label="Remove the message of Rafu"><svg class="ic"><use href="#i-close"/></svg></button>`;
+    E.slip.innerHTML=s.kind==='next'?`${mark(s.to)}<b>Next, for ${AG[s.to].name}</b><span class="tx">${esc(s.text)}</span>${x}`:
+      `${mark(s.to)}<b>Rafu wrote, for ${AG[s.to].name}</b><span class="sub">Not in your text.</span><button class="ib" id="take" data-tip="Put it below your text" aria-label="Put the message of Rafu below your text"><svg class="ic"><use href="#i-down"/></svg></button>${x}<span class="tx">${esc(s.text)}</span>`;
+    if(!was&&!instant)E.slip.classList.add('in')}else{delete E.slip.dataset.k;E.slip.classList.remove('in')}
+  const u=st.under;E.under.className='under'+(u&&u.warn?' warn':'');
+  E.under.innerHTML=u?`<svg class="ic"><use href="#${u.warn?'i-alert':'i-spark'}"/></svg><span>${esc(u.t)}</span>`+(u.gear?`<button class="ib" data-tip="${u.gear}" aria-label="${u.gear}"><svg class="ic"><use href="#i-gear"/></svg></button>`:''):'';
+  E.send.disabled=!st.text.trim()||st.amb;E.send.classList.toggle('hold',st.hold);
+  E.send.dataset.tip=st.amb?'Choose the agent first':to?`Send to ${AG[to].name}`:'';E.send.dataset.k=st.amb?'':'Return';
+  E.mml.textContent=ag?ag.model:'Choose the agent first';
+  // the microphone and the words for the state
+  const open=!['idle','error'].includes(st.v);
+  E.micg.setAttribute('href','#'+(st.blocked?'i-micoff':GLY[st.v]||'i-pause'));E.mic.setAttribute('aria-pressed',open);
+  E.mic.dataset.tip=st.blocked?'Voice is off while a meeting records.':st.v==='error'?'Rafu voice is off. Click to dismiss.':st.v==='listening'?'Stop Listening':st.v==='speaking'?'Stop Speaking':st.v==='paused'?'Start Listening':st.v==='confirm'?'Rafu needs your answer':open?'Rafu voice: '+WORD[st.v]:'Talk to Rafu. Rafu writes the message here.';
+  E.mic.dataset.k=open||st.blocked?'':'hold ⌃⌥Space';
+  E.mic.setAttribute('aria-label',open?'Rafu voice: '+WORD[st.v]:'Talk to Rafu');
+  E.vword.textContent=WORD[st.v];E.capw.textContent=WORD[st.v];E.stw.textContent=WORD[st.v];
+  E.stp.dataset.tip=st.v==='paused'?'Start Listening':'Stop Listening';
+  $('#vsig').setAttribute('href','#'+SGL[st.v]);$('#vsiw').textContent=st.v==='idle'?'':WORD[st.v];
+  words();
+  // what the chat and the board show
+  const sent=st.sent.map(m=>`<div class="um${instant?'':' new'}"><div class="who"><b>You</b>9:31 PM</div><div class="bub">${rich(m.text,m.att)}</div><div class="thumbs">${thumbs(m.att)}</div><div class="st">Sent to ${AG[m.to].name}</div></div>`).join('');
+  $('#feed').innerHTML=`<div class="am"><div class="who">${mark('claude')}<b>Claude Code</b>9:27 PM</div><p>The parser test fails on an empty input. I can correct it when you tell me to.</p></div><div class="um"><div class="who"><b>You</b>9:29 PM</div><div class="bub">/effort high</div></div>`+sent;
+  const got=a=>st.sent.some(m=>m.to===a);
+  const card=(a,x,w,body)=>`<div class="bcard" data-a="${AG[a].tint||a}" style="left:${x}%;width:${w}%"><div class="hd">${mark(a)}<span class="ti">${AG[a].name}</span><span class="pl">${got(a)?'Working':'Idle'}</span></div><pre>${got(a)?'> '+esc(st.sent.filter(m=>m.to===a).pop().text):body}</pre></div>`;
+  $('#cards').innerHTML=st.two?card('claude1',4,29,'ready')+card('claude2',35.5,29,'ready')+card('codex',67,29,'ready'):card('claude',5,43,'1 test fails:\nparser_empty_input')+card('codex',52,43,'ready');
+}
+function words(){const you=st.cap?`<i>You: </i>${esc(st.cap)}`:'',r=st.rafu?`<i>Rafu: </i>${esc(st.rafu)}`:'';
+  const t=st.v==='speaking'||(!st.cap&&st.rafu)?r:you||r;if(E.capt.innerHTML!==t){E.capt.innerHTML=t;E.stt.innerHTML=t}
+  const l=`<span>${t||(WORD[st.v]?`<span class="w">${WORD[st.v]}</span>`:'')}</span>`;if(E.lw.innerHTML!==l)E.lw.innerHTML=l;E.lw.classList.toggle('cut',E.lw.firstChild.offsetWidth>E.lw.clientWidth)}
+
+/* time: the level, the late words, typed letters and the marker of the list */
+function inWin(w,t){return!!w&&w.some(x=>t>=x[0]&&t<x[1])}
+function env(t){return Math.max(.08,Math.min(1,.5+.28*Math.sin(t*9.1)+.2*Math.sin(t*23.7+1)+.14*Math.sin(t*3.3+2)))}
+function frame(t){const sc=SC[S.sc],calm=S.still||B.dataset.motion==='off';
+  let lv=inWin(sc.talk,t)?(calm?.6:env(t))*(sc.quiet?.14:1):0,ov=0;
+  (sc.says||[]).forEach(s=>{if(t>=s.a&&t<s.b)ov=calm?.6:env(t+5)});
+  if(st.v!=='listening'&&st.v!=='connecting')lv=0;
+  B.style.setProperty('--lv',lv.toFixed(3));B.style.setProperty('--ov',ov.toFixed(3));
+  if(!calm&&(lv||ov))B.style.setProperty('--rot',((t*38)%360).toFixed(1)+'deg');
+  if(S.opt==='c'&&E.bars){const k=Math.max(lv,ov);[...E.bars.children].forEach((b,i)=>b.style.transform=`scaleY(${(.12+k*(calm?.6:.45+.5*Math.abs(Math.sin(t*7+i*1.7)))).toFixed(3)})`)}
+  let cap='',rafu='';
+  (sc.caps||[]).forEach(c=>{const p=(t-LAG-c.a)/(c.b-c.a);if(p>0&&t<(c.until??1e9)){const w=c.text.split(' ');cap=w.slice(0,Math.max(1,Math.ceil(w.length*Math.min(1,p)))).join(' ')}});
+  (sc.says||[]).forEach(s=>{const p=(t-.25-s.a)/(s.b-s.a);if(p>0&&t<s.b+.6){const w=s.text.split(' ');rafu=w.slice(0,Math.max(1,Math.ceil(w.length*Math.min(1,p)))).join(' ')}});
+  if(cap!==st.cap||rafu!==st.rafu){st.cap=cap;st.rafu=rafu;words()}
+  if(sc.type&&!touched){const p=(t-sc.type.a)/(sc.type.b-sc.type.a);if(p>0){const x=sc.type.text.slice(0,Math.ceil(sc.type.text.length*Math.min(1,p)));
+    if(x!==st.text){st.text=x;st.by='user';E.fld.textContent=x;E.fld.dataset.empty='';E.send.disabled=false;outside()}}}
+  const ph=$('#rail .ph');if(ph&&sc.end)ph.style.left=Math.max(0,Math.min(1,t/sc.end))*100+'%';
+  document.querySelectorAll('#ev li[data-t]').forEach((li,i)=>{const on=t>=+li.dataset.t-.001;li.classList.toggle('on',on);const tk=$('#rail').children[i];if(tk&&tk.classList.contains('tk'))tk.classList.toggle('on',on)})}
+function stop(){timers.forEach(clearTimeout);timers=[];cancelAnimationFrame(raf)}
+function play(){stop();const sc=SC[S.sc];st=fresh();hist=[];touched=false;if(sc.pre)sc.pre();if(sc.two)st.two=true;preset();
+  const steps=sc.steps.filter(s=>s.info==null);panel();B.dataset.still=S.still||S.at!=null?'1':'';
+  if(S.still||S.at!=null){const T=S.at??sc.end;instant=true;steps.forEach(s=>{if(s.t<=T&&s.f)s.f()});render();frame(T);instant=false;return}
+  instant=true;steps.forEach(s=>{if(s.t<=0&&s.f)s.f()});render();instant=false;
+  t0=performance.now();steps.forEach(s=>{if(s.t>0&&s.f)timers.push(setTimeout(()=>{s.f();render()},s.t*1000))});
+  const loop=()=>{const t=(performance.now()-t0)/1000;frame(Math.min(t,sc.end));if(t<sc.end)raf=requestAnimationFrame(loop)};loop()}
+
+function panel(){const o=OPT[S.opt],sc=SC[S.sc];
+  $('#optbox').innerHTML=`<h2>${o.n}${o.rec?'<span class="rec">Recommended</span>':''}</h2><p>${o.d}</p><div class="pc"><b>Good</b><span>${o.g}</span><b>Weak</b><span>${o.w}</span></div>`+
+   (S.opt==='b'?`<p style="margin-top:8px"><b style="color:var(--text)">Orb: ${ORB[S.orb].n}</b>${ORB[S.orb].rec?' <span class="rec">Recommended</span>':''}<br>${ORB[S.orb].d}</p><p>Click the orb to start, to pause, to stop Rafu's speech or to dismiss an error. Point at it, or go to it with Tab, for the timeline, the settings and End. There is no floating orb while a message field shows. A is the quiet choice for Settings.</p>`:'<p style="margin-top:8px">There is no floating orb while a message field shows.</p>');
+  $('#sct').textContent='Scenario: '+sc.n;
+  $('#say').innerHTML=sc.say?`<i>You say</i>“${esc(sc.say)}”`:'<i>You say</i>Nothing.';
+  const steps=sc.steps,rail=$('#rail');rail.innerHTML='';rail.hidden=!sc.end;
+  steps.forEach(s=>{if(s.info==null&&sc.end){const k=document.createElement('span');k.className='tk';k.style.left=Math.min(1,s.t/sc.end)*100+'%';rail.appendChild(k)}});
+  if(sc.end){const p=document.createElement('span');p.className='ph';rail.appendChild(p)}
+  $('#ev').innerHTML=steps.map(s=>`<li ${s.info==null?`data-t="${s.t}"`:'class="on"'}><span class="tm">${s.info??(s.t.toFixed(1)+' s')}</span><span><span class="lb">${s.l}</span>${s.n?`<span class="nt">${s.n}</span>`:''}</span></li>`).join('')}
+
+/* the user's own hands always win */
+function wire(){
+  E.fld.addEventListener('input',()=>{touched=true;const hadRv=!!st.rv;st.rv=null;const t=plain(E.fld).replace(/\n$/,'');st.text=t;st.by='user';E.fld.dataset.empty=st.text?'':'1';
+    const off=caretAt(),want=(t.match(TOK)||[]).filter(m=>findAtt(m)).length;
+    if(want!==E.fld.querySelectorAll('.tok').length||hadRv||E.fld.querySelector('div,br,span:not(.tok):not(.pl):not(.tg):not(.fi)')){E.fld.innerHTML=rich(t,st.att);if(off!=null)caret(off)}
+    prune();E.thumbs.innerHTML=thumbs(st.att);outside();
+    E.send.disabled=!st.text.trim()||st.amb;const bv=E.rl.querySelector('.bv');if(bv)bv.remove();if(st.hold){st.hold=false;st.under={t:'Not sent. You changed the text.'};render()}});
+  E.fld.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!e.isComposing){send();render()}}
+    if(e.key==='Backspace'&&getSelection().isCollapsed){const off=caretAt(),m=off!=null&&/\[(Image|File) \d+\]$/.exec(st.text.slice(0,off));
+      if(m&&findAtt(m[0])){e.preventDefault();snap();const tail=st.text.slice(off);st.text=st.text.slice(0,m.index)+(/\s$/.test(st.text.slice(0,m.index))&&/^\s/.test(tail)?tail.slice(1):tail);prune();touched=true;st.by='user';render(true);caret(m.index);return}}
+    if((e.metaKey||e.ctrlKey)&&e.key==='z'&&!e.shiftKey&&hist.length&&st.text!==hist[hist.length-1].text&&(st.by==='voice'||hist[hist.length-1].att.length!==st.att.length)){e.preventDefault();undo();return}
+    if(e.key==='Escape'&&st.hold){stop();st.hold=false;st.under={t:'Not sent. The message waits.'};render()}
+  });
+  E.fld.addEventListener('paste',e=>{e.preventDefault();const f=[...(e.clipboardData.files||[])].find(f=>f.type.startsWith('image/'));
+    if(f){const d=new Date(),z=n=>String(n).padStart(2,'0');putToken({name:`pasted-${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`,size:Math.max(1,Math.round(f.size/1000))+' kB',url:URL.createObjectURL(f)});return}
+    const t=e.clipboardData.getData('text/plain').replace(/\r?\n/g,' ');if(!t)return;let off=caretAt();if(off==null)off=st.text.length;
+    st.text=st.text.slice(0,off)+t+st.text.slice(off);st.by='user';touched=true;render(true);caret(off+t.length)});
+  E.fld.addEventListener('copy',e=>{const s=getSelection();if(!s.rangeCount)return;const d=document.createElement('div');d.appendChild(s.getRangeAt(0).cloneContents());e.clipboardData.setData('text/plain',plain(d));e.preventDefault()});
+  E.send.addEventListener('click',()=>{send();render()});
+  const quiet=()=>{stop();st.cap=st.rafu='';B.style.setProperty('--lv',0);B.style.setProperty('--ov',0)};
+  E.mic.addEventListener('click',()=>{if(st.blocked||st.v==='confirm')return;if(st.v==='idle'){set('sc','listen');return}
+    quiet();if(st.v==='error'){st.v='idle';st.under=null}else st.v=st.v==='listening'?'paused':'listening';render()});
+  E.stp.addEventListener('click',()=>E.mic.click());
+  const end=()=>{quiet();st.v='idle';st.confirm=null;render()};E.stx.addEventListener('click',end);$('#pend').addEventListener('click',end);
+  $('#pss').addEventListener('click',()=>{quiet();st.v='listening';render()});
+  E.cmpw.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.id==='undo')undo();if(b.id==='take')takeSlip();if(b.id==='drop'){st.slip=null;render()}
+    if(b.id==='cok'||b.id==='cno'){stop();st.confirm=null;st.v='listening';st.under={t:b.id==='cok'?'Allowed once. Codex starts in a terminal that you can see.':'Cancelled. It did not happen.'};render()}
+    if(b.dataset.pick){st.to=b.dataset.pick;st.amb=false;render()}})}
+$('#addpic').addEventListener('click',()=>{if(st.att.length>=10)return;putToken(PICS[(st.next.Image-1)%3])});
+const big=$('#big');
+function showBig(el){const a=el&&(findAtt(el.dataset.tok)||st.sent.flatMap(m=>m.att).find(x=>x.tok===el.dataset.tok&&el.closest('.um')));
+  if(!a||!a.url){big.classList.remove('show');return}big.innerHTML=`<img src="${a.url}" alt=""><div><b>${a.kind} ${a.n}</b> · ${a.size} · ${esc(a.name)}</div>`;
+  const r=el.getBoundingClientRect(),w=Math.min(314,innerWidth-16),h=big.offsetHeight||230;big.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+'px';
+  big.style.top=(r.top-h-8<8?r.bottom+8:r.top-h-8)+'px';big.classList.add('show')}
+document.addEventListener('mouseover',e=>showBig(e.target.closest('.tok,.th')));
+const tip=$('#tip');
+function showTip(el){const t=el&&el.dataset.tip;if(!t){tip.classList.remove('show');return}tip.innerHTML=esc(t)+(el.dataset.k?`<kbd>${esc(el.dataset.k)}</kbd>`:'');
+  const r=el.getBoundingClientRect();tip.classList.add('show');const w=tip.offsetWidth,hh=tip.offsetHeight;
+  tip.style.left=Math.max(6,Math.min(innerWidth-w-6,r.left+r.width/2-w/2))+'px';tip.style.top=(r.top-hh-6<4?r.bottom+6:r.top-hh-6)+'px'}
+document.addEventListener('mouseover',e=>showTip(e.target.closest('[data-tip]')));
+document.addEventListener('focusin',e=>showTip(e.target.closest('[data-tip]')));
+document.addEventListener('focusout',()=>showTip(null));
+
+/* switches and the URL hash: #b-chat-indigo-write, with -rm, -still or -at2.5 */
+function apply(){B.dataset.theme=S.theme;B.dataset.opt=S.opt;B.dataset.place=S.place;B.dataset.tok=S.tok;B.dataset.orb=S.orb.slice(1);B.dataset.pill=S.ctl?'1':'';$('#orbpg').hidden=S.opt!=='b';
+  B.dataset.motion=S.rm||matchMedia('(prefers-reduced-motion: reduce)').matches?'off':'on';
+  $('#chat').hidden=S.place!=='chat';$('#board').hidden=S.place!=='board';$('#vsc').className=S.place==='chat'?'on':'';$('#vsb').className=S.place==='board'?'on':'';
+  document.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',S[g.dataset.k]===b.dataset.v)));
+  $('#scsel').value=S.sc;$('#rm').setAttribute('aria-pressed',S.rm);mount()}
+function hash(){const h='#'+[S.opt,S.place,S.theme,S.sc,S.orb,S.pic,S.tok].join('-')+(S.rm?'-rm':'');if(location.hash!==h)history.replaceState(null,'',h)}
+function read(){location.hash.slice(1).split('-').filter(Boolean).forEach(p=>{
+  if(OPT[p])S.opt=p;else if(p==='chat'||p==='board')S.place=p;else if(p==='indigo'||p==='khadi')S.theme=p;else if(SC[p])S.sc=p;else if(/^p[013]$/.test(p))S.pic=p;else if(p==='pill'||p==='tag')S.tok=p;else if(ORB[p])S.orb=p;else if(p==='ctl')S.ctl=true;
+  else if(p==='rm')S.rm=true;else if(p==='still')S.still=true;else if(/^at[\d.]+$/.test(p))S.at=+p.slice(2)})}
+function set(k,v){S[k]=v;S.still=false;S.at=null;S.ctl=false;if((k==='tok'||k==='orb')&&st){apply();hash();panel();render(true);frame(SC[S.sc].end);return}apply();hash();play()}
+$('#scsel').innerHTML=Object.keys(SC).map(k=>`<option value="${k}">${SC[k].n}</option>`).join('');
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>set(b.parentNode.dataset.k,b.dataset.v)));
+$('#scsel').addEventListener('change',e=>set('sc',e.target.value));
+$('#replay').addEventListener('click',()=>set('sc',S.sc));
+$('#rm').addEventListener('click',()=>set('rm',!S.rm));
+addEventListener('hashchange',()=>{S.rm=S.still=S.ctl=false;S.at=null;read();apply();play()});
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',()=>{apply();play()});
+read();apply();play();window.__ready=true;
+</script></body></html>

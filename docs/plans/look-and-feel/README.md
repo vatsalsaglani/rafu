@@ -41,3 +41,5 @@ Known limits that the build must respect:
   record. Gradient slab and Bent screen are opaque.
 
 **Running work in Ensemble Chat** (`running-work/`, 2026-12-29): subagents, shell commands and monitors at the message field. The user chose option A, the strip.
+
+**The Rafu Voice in the message field** (`voice-in-chat/`, 2026-12-29): the voice orb lives in the field, and pictures sit in the text. The user likes option B, "Thread"; the place of the orb (Row, Lead or Send) is open.
