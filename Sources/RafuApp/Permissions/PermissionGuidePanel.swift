@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Pure placement and sizing for the floating permission guide panel.
 nonisolated enum PermissionGuidePanelGeometry {
-    static let size = CGSize(width: 420, height: 540)
+    static let size = CGSize(width: 360, height: 520)
     static let edgeMargin: CGFloat = 24
     static let refreshInterval: TimeInterval = 2.0
 
@@ -45,6 +45,8 @@ final class PermissionGuidePanelController: NSObject, NSWindowDelegate {
             store: store,
             onClose: { [weak self] in self?.close() }
         )
+        // The other permission starts at its first step.
+        .id(permission)
         .rafuTheme(RafuThemeCatalog.resolvedForCurrentAppearance())
         .rafuTypeScope()
 
@@ -175,218 +177,352 @@ final class PermissionGuidePanel: NSPanel {
     }
 }
 
-/// Body of the floating guide panel.
+/// Body of the floating guide panel: the steps with the current one open.
 struct PermissionGuidePanelView: View {
     let permission: ManagedPermission
     let store: PermissionGuideStore
     let onClose: () -> Void
 
+    /// The user opened the list from here, thus step 2 is current.
+    @State private var hasOpenedList: Bool
     @State private var isResetConfirmPresented = false
     @State private var isRestartConfirmPresented = false
     @Environment(\.rafuTheme) private var theme
 
+    init(
+        permission: ManagedPermission, store: PermissionGuideStore, hasOpenedList: Bool = false,
+        onClose: @escaping () -> Void
+    ) {
+        self.permission = permission
+        self.store = store
+        self.onClose = onClose
+        _hasOpenedList = State(initialValue: hasOpenedList)
+    }
+
     var body: some View {
         let status = store.status(for: permission)
-        let presentation = PermissionGuidePolicy.presentation(for: status)
-        let steps = PermissionGuidePolicy.guideSteps(
-            for: permission, status: status, appName: store.appName)
+        let guide = PermissionGuidePolicy.guide(
+            for: permission, status: status, needsRestart: store.needsRestart(permission),
+            hasOpenedList: hasOpenedList, appName: store.appName)
 
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: RafuMetrics.space3) {
-                    header(presentation: presentation)
-                    riskBanner
-                    stepsCard(steps: steps)
-                    dragTile
+                VStack(alignment: .leading, spacing: 10) {
+                    header
+                    PermissionGuideProgress(guide: guide)
+                    VStack(alignment: .leading, spacing: 9) {
+                        ForEach(guide.steps) { step in
+                            PermissionGuideStepRow(step: step) { controls(step, guide: guide) }
+                        }
+                    }
+                    if guide.isComplete { done(guide) }
                     if let notice = store.notice(for: permission) {
-                        noticeRow(notice)
+                        PermissionNoticeLine(notice: notice)
                     }
                     if let restartError = store.restartError {
-                        noticeRow(PermissionActionNotice(message: restartError, isError: true))
+                        PermissionNoticeLine(notice: .init(message: restartError, isError: true))
                     }
                     Text(PermissionGuidePolicy.helperAppNote)
-                        .font(.rafu(.caption))
-                        .foregroundStyle(.secondary)
+                        .font(.rafu(11.5))
+                        .foregroundStyle(theme.palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(RafuMetrics.space4)
+                .padding(14)
             }
-
-            Divider()
-
-            footer(status: status)
-                .padding(RafuMetrics.space3)
+            theme.palette.borderSubtle.frame(height: 1)
+            footer(status: status, isComplete: guide.isComplete)
+                .padding(EdgeInsets(top: 9, leading: 14, bottom: 10, trailing: 14))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(theme.palette.editorBackground)
+        .background(theme.palette.appBackground)
         .onExitCommand(perform: onClose)
         .sheet(isPresented: $isResetConfirmPresented) {
-            let copy = PermissionGuidePolicy.resetConfirmation(
-                for: permission, appName: store.appName)
-            RafuConfirmPopup(
-                title: copy.title,
-                message: copy.message,
-                actions: [
-                    .init(copy.confirmButtonTitle, isDestructive: true) {
-                        isResetConfirmPresented = false
-                        Task { await store.removeOldEntry(for: permission) }
-                    }
-                ]
-            ) {
-                isResetConfirmPresented = false
-            }
+            PermissionConfirmation(
+                copy: PermissionGuidePolicy.resetConfirmation(
+                    for: permission, appName: store.appName),
+                confirm: {
+                    isResetConfirmPresented = false
+                    Task { await store.removeOldEntry(for: permission) }
+                }, cancel: { isResetConfirmPresented = false })
         }
         .sheet(isPresented: $isRestartConfirmPresented) {
-            let copy = PermissionGuidePolicy.restartConfirmation()
-            RafuConfirmPopup(
-                title: copy.title,
-                message: copy.message,
-                actions: [
-                    .init(copy.confirmButtonTitle, isDestructive: true) {
-                        isRestartConfirmPresented = false
-                        store.restartApp()
-                    }
-                ]
-            ) {
-                isRestartConfirmPresented = false
-            }
+            PermissionConfirmation(
+                copy: PermissionGuidePolicy.restartConfirmation(),
+                confirm: {
+                    isRestartConfirmPresented = false
+                    store.restartApp()
+                }, cancel: { isRestartConfirmPresented = false })
         }
     }
 
-    private func header(presentation: PermissionStatusPresentation) -> some View {
-        VStack(alignment: .leading, spacing: RafuMetrics.space1) {
-            HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
-                Text(permission.title)
-                    .font(.rafu(.headline))
-                Spacer(minLength: RafuMetrics.space2)
-                PermissionStatusBadge(presentation: presentation)
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            MeetingFlowLayout(spacing: 8, lineSpacing: 4) {
+                HStack(spacing: 7) {
+                    Image(systemName: permission.symbolName)
+                        .foregroundStyle(theme.palette.textSecondary)
+                        .accessibilityHidden(true)
+                    Text(permission.title).foregroundStyle(theme.palette.textPrimary)
+                }
+                .font(.rafu(15, weight: .semibold))
+                SettingsMarkView(
+                    mark: PermissionGuidePolicy.presentation(
+                        for: store.status(for: permission),
+                        needsRestart: store.needsRestart(permission)
+                    ).mark)
             }
             Text(permission.purposeText)
-                .font(.rafu(.callout))
-                .foregroundStyle(.secondary)
+                .font(.rafu(12))
+                .foregroundStyle(theme.palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            PermissionGuideRisk()
         }
     }
 
-    private var riskBanner: some View {
-        HStack(alignment: .top, spacing: RafuMetrics.space2) {
-            Image(systemName: "exclamationmark.shield")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(PermissionGuidePolicy.terminalRiskNotice)
-                .font(.rafu(.callout))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(RafuMetrics.space2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
-                .fill(theme.palette.elevatedBackground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
-                .strokeBorder(theme.palette.borderSubtle, lineWidth: RafuMetrics.hairline)
-        )
-        .accessibilityElement(children: .combine)
-    }
+    // MARK: The controls of a step
 
-    private func stepsCard(steps: [PermissionGuideStep]) -> some View {
-        VStack(alignment: .leading, spacing: RafuMetrics.space2) {
-            Text("Steps")
-                .font(.rafu(.subheadline).weight(.semibold))
-            ForEach(steps) { step in
-                HStack(alignment: .firstTextBaseline, spacing: RafuMetrics.space2) {
-                    Text("\(step.number).")
-                        .font(.rafu(.callout).weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .rafuFrame(width: 18, alignment: .trailing)
-                    Text(step.text)
-                        .font(.rafu(.callout))
-                        .fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder
+    private func controls(_ step: PermissionGuide.Step, guide: PermissionGuide) -> some View {
+        switch step.kind {
+        case .openList:
+            MeetingFlowLayout(spacing: 6, lineSpacing: 6) {
+                Button("Open System Settings", action: openList)
+                    .buttonStyle(RafuProminentButtonStyle(compact: true))
+                    .accessibilityLabel("Open System Settings for \(permission.title)")
+                Button("Ask macOS") {
+                    store.request(permission)
+                    hasOpenedList = true
                 }
-                .accessibilityElement(children: .combine)
+                .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+                .accessibilityLabel("Ask macOS for \(permission.title) permission")
+            }
+        case .addApp:
+            dragTile
+            PermissionGuideExample(appName: store.appName)
+            HStack(spacing: 6) {
+                Circle().fill(theme.palette.accent).rafuFrame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+                Text("Rafu looks again every 2 seconds.")
+                    .font(.rafu(11.5))
+                    .foregroundStyle(theme.palette.textSecondary)
+                Spacer(minLength: 0)
+                RafuIconButton(
+                    "Open System Settings for \(permission.title)", icon: "gearshape",
+                    tooltip: "Open System Settings again", size: 24, iconSize: 12, action: openList)
+            }
+        case .restart:
+            if step.state == .current {
+                Button("Restart Rafu…") { isRestartConfirmPresented = true }
+                    .buttonStyle(RafuProminentButtonStyle(compact: true))
+            } else {
+                Button("Restart Rafu…") { isRestartConfirmPresented = true }
+                    .buttonStyle(RafuSecondaryButtonStyle(compact: true))
             }
         }
+    }
+
+    private func openList() {
+        store.openSystemSettings(for: SystemPermissionAnchor(permission))
+        hasOpenedList = true
     }
 
     private var dragTile: some View {
-        HStack(spacing: RafuMetrics.space3) {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        return HStack(spacing: 6) {
             PermissionAppBundleDragSourceView(
-                bundleURL: store.bundleURL,
-                appName: store.appName
+                bundleURL: store.bundleURL, appName: store.appName,
+                titleColor: NSColor(theme.palette.textPrimary),
+                textColor: NSColor(theme.palette.textSecondary)
             )
             .frame(maxWidth: .infinity)
-            Button("Show in Finder") {
-                store.revealAppInFinder()
-            }
-            .help("Select \(store.appName) in Finder so you can add it with the plus button.")
-            .accessibilityLabel("Show \(store.appName) in Finder")
+            RafuIconButton(
+                "Show \(store.appName) in Finder", icon: "folder",
+                tooltip: "Show \(store.appName) in Finder, for the plus button", size: 26,
+                iconSize: 13
+            ) { store.revealAppInFinder() }
         }
-        .padding(RafuMetrics.space2)
-        .background(
-            RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
-                .fill(theme.palette.elevatedBackground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: RafuMetrics.radiusControl, style: .continuous)
-                .strokeBorder(theme.palette.borderSubtle, lineWidth: RafuMetrics.hairline)
-        )
+        .padding(EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 6))
+        .background(theme.palette.elevatedBackground, in: shape)
+        .overlay { shape.strokeBorder(theme.palette.borderStrong) }
     }
 
-    private func noticeRow(_ notice: PermissionActionNotice) -> some View {
-        HStack(alignment: .top, spacing: RafuMetrics.space2) {
-            Image(
-                systemName: notice.isError ? "exclamationmark.triangle" : "checkmark.circle"
-            )
-            .foregroundStyle(notice.isError ? .orange : .secondary)
-            .accessibilityHidden(true)
-            Text(notice.message)
-                .font(.rafu(.caption))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+    private func done(_ guide: PermissionGuide) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(theme.palette.success)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(guide.doneTitle).font(.rafu(12.5, weight: .semibold))
+                    .foregroundStyle(theme.palette.textPrimary)
+                Text(guide.doneText).font(.rafu(11.5))
+                    .foregroundStyle(theme.palette.textSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.palette.success.opacity(0.1), in: shape)
+        .overlay { shape.strokeBorder(theme.palette.success.opacity(0.5)) }
         .accessibilityElement(children: .combine)
     }
 
-    private func footer(status: PermissionRowStatus) -> some View {
-        VStack(alignment: .leading, spacing: RafuMetrics.space2) {
-            HStack(spacing: RafuMetrics.space2) {
-                Button("Open System Settings") {
-                    store.openSystemSettings(for: SystemPermissionAnchor(permission))
-                }
-                .accessibilityLabel("Open System Settings for \(permission.title)")
-
-                if !status.isAllowed {
-                    Button("Ask macOS") {
-                        store.request(permission)
-                    }
-                    .accessibilityLabel("Ask macOS for \(permission.title) permission")
-                }
-
-                Spacer(minLength: RafuMetrics.space1)
-
-                Button("Done") {
-                    onClose()
-                }
-                .keyboardShortcut(.cancelAction)
-            }
-
-            HStack(spacing: RafuMetrics.space2) {
-                if !status.isAllowed {
-                    Button("Remove Old Entry…") {
-                        isResetConfirmPresented = true
-                    }
+    private func footer(status: PermissionRowStatus, isComplete: Bool) -> some View {
+        HStack(spacing: 8) {
+            if !status.isAllowed {
+                Button("Remove Old Entry…") { isResetConfirmPresented = true }
+                    .buttonStyle(RafuSecondaryButtonStyle(compact: true))
                     .disabled(store.resettingPermission != nil)
                     .accessibilityLabel("Remove old \(permission.title) entry")
-                }
-
-                if permission.requiresRestartAfterGrant {
-                    Button("Restart Rafu") {
-                        isRestartConfirmPresented = true
-                    }
-                    .accessibilityLabel("Restart Rafu")
+            }
+            if store.resettingPermission == permission {
+                ProgressView().controlSize(.small).accessibilityLabel("Removing old entry")
+            }
+            Spacer(minLength: 4)
+            Group {
+                if isComplete {
+                    Button("Done", action: onClose)
+                        .buttonStyle(RafuProminentButtonStyle(compact: true))
+                } else {
+                    Button("Done", action: onClose)
+                        .buttonStyle(RafuSecondaryButtonStyle(compact: true))
                 }
             }
+            .keyboardShortcut(.cancelAction)
+        }
+    }
+}
+
+/// The warning that both permissions need, on one or two lines.
+private struct PermissionGuideRisk: View {
+    @Environment(\.rafuTheme) private var theme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "exclamationmark.shield")
+                .foregroundStyle(theme.palette.warning)
+                .accessibilityHidden(true)
+            Text(PermissionGuidePolicy.terminalRiskNotice)
+                .foregroundStyle(theme.palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.rafu(11.5, weight: .medium))
+        .padding(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.palette.warning.opacity(0.1), in: shape)
+        .overlay { shape.strokeBorder(theme.palette.warning.opacity(0.65)) }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct PermissionGuideProgress: View {
+    @Environment(\.rafuTheme) private var theme
+    let guide: PermissionGuide
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(guide.steps) { step in
+                Capsule().fill(color(step.state)).rafuFrame(height: 4)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(guide.progressText)
+    }
+
+    private func color(_ state: PermissionGuide.State) -> Color {
+        switch state {
+        case .done: theme.palette.success
+        case .current: theme.palette.accent
+        case .next: theme.palette.borderStrong.opacity(0.5)
+        }
+    }
+}
+
+private struct PermissionGuideStepRow<Controls: View>: View {
+    @Environment(\.rafuTheme) private var theme
+    let step: PermissionGuide.Step
+    @ViewBuilder let controls: Controls
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            number
+            VStack(alignment: .leading, spacing: 6) {
+                Text(step.title)
+                    .font(.rafu(12.5, weight: .semibold))
+                    .foregroundStyle(
+                        step.state == .next && !step.isOpen
+                            ? theme.palette.textSecondary : theme.palette.textPrimary
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 1)
+                    .accessibilityLabel(step.spokenTitle)
+                if step.isOpen {
+                    Text(step.text)
+                        .font(.rafu(11.5))
+                        .foregroundStyle(theme.palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    controls
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var number: some View {
+        Group {
+            if step.state == .done {
+                Image(systemName: "checkmark").font(.rafu(9.5, weight: .bold))
+                    .foregroundStyle(theme.palette.appBackground)
+            } else {
+                Text(verbatim: "\(step.number)").font(.rafu(10.5, weight: .semibold))
+                    .foregroundStyle(theme.palette.textPrimary)
+            }
+        }
+        .rafuFrame(width: 18, height: 18)
+        .background(step.state == .done ? theme.palette.success : theme.palette.hover, in: .circle)
+        .overlay {
+            if step.state == .current {
+                Circle().strokeBorder(theme.palette.accent, lineWidth: 1.5)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A small drawing of the list in System Settings. It is no control.
+private struct PermissionGuideExample: View {
+    @Environment(\.rafuTheme) private var theme
+    let appName: String
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Example of System Settings")
+                .font(.rafu(10.5, weight: .semibold))
+                .foregroundStyle(theme.palette.textSecondary)
+            row("Another app", isOn: true)
+            row(appName, isOn: false)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.palette.editorBackground, in: shape)
+        .overlay { shape.strokeBorder(theme.palette.borderSubtle) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Example of System Settings: turn on the switch next to \(appName).")
+    }
+
+    private func row(_ name: String, isOn: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(name).font(.rafu(11.5)).foregroundStyle(theme.palette.textPrimary)
+            Spacer(minLength: 6)
+            if !isOn {
+                Text("Turn it on").font(.rafu(10.5)).foregroundStyle(theme.palette.textSecondary)
+                Image(systemName: "arrow.right").font(.rafu(9)).foregroundStyle(
+                    theme.palette.accent)
+            }
+            Toggle(name, isOn: .constant(isOn)).toggleStyle(CustomizeSwitchStyle()).labelsHidden()
+                .allowsHitTesting(false)
         }
     }
 }
@@ -396,6 +532,8 @@ struct PermissionGuidePanelView: View {
 struct PermissionAppBundleDragSourceView: NSViewRepresentable {
     let bundleURL: URL
     let appName: String
+    let titleColor: NSColor
+    let textColor: NSColor
 
     func makeNSView(context: Context) -> PermissionBundleDragNSView {
         PermissionBundleDragNSView(bundleURL: bundleURL, appName: appName)
@@ -403,6 +541,8 @@ struct PermissionAppBundleDragSourceView: NSViewRepresentable {
 
     func updateNSView(_ nsView: PermissionBundleDragNSView, context: Context) {
         nsView.update(bundleURL: bundleURL, appName: appName)
+        nsView.apply(
+            titleColor: titleColor, textColor: textColor, scale: context.environment.rafuTypeScale)
     }
 }
 
@@ -415,7 +555,7 @@ final class PermissionBundleDragNSView: NSView, NSDraggingSource {
 
     private let iconView = NSImageView()
     private let titleField = NSTextField(labelWithString: "")
-    private let subtitleField = NSTextField(labelWithString: "Drag into System Settings")
+    private let subtitleField = NSTextField(labelWithString: "Drag this icon into the list")
 
     private static let dragThreshold: CGFloat = 3
     private static let iconSize: CGFloat = 40
@@ -447,6 +587,14 @@ final class PermissionBundleDragNSView: NSView, NSDraggingSource {
         setAccessibilityLabel("\(appName) app icon")
         setAccessibilityHelp(
             "Drag into the System Settings list. Keyboard users can click Show in Finder.")
+    }
+
+    /// The colours and the text size of the panel around it.
+    func apply(titleColor: NSColor, textColor: NSColor, scale: CGFloat) {
+        titleField.textColor = titleColor
+        subtitleField.textColor = textColor
+        titleField.font = .systemFont(ofSize: 13 * scale, weight: .semibold)
+        subtitleField.font = .systemFont(ofSize: 11.5 * scale)
     }
 
     override func resetCursorRects() {

@@ -23,6 +23,13 @@ nonisolated protocol SystemPermissionStatus: Sendable {
 
     /// Requests Microphone access. Call only from an explicit button click.
     func requestMicrophone() async -> Bool
+
+    /// Whether macOS shows notifications of Rafu, or `nil` when it cannot
+    /// tell. It never asks.
+    func notificationAccess() async -> SystemMicrophoneAccess?
+
+    /// Requests notifications. Call only from an explicit button click.
+    func requestNotifications() async
 }
 
 /// Live macOS implementation of `SystemPermissionStatus`.
@@ -61,6 +68,14 @@ nonisolated struct LiveSystemPermissionStatus: SystemPermissionStatus {
 
     func requestMicrophone() async -> Bool {
         await AVCaptureDevice.requestAccess(for: .audio)
+    }
+
+    func notificationAccess() async -> SystemMicrophoneAccess? {
+        await SystemTerminalAttentionNotifier.access()
+    }
+
+    func requestNotifications() async {
+        await SystemTerminalAttentionNotifier.request()
     }
 }
 

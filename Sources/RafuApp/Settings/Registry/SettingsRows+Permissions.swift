@@ -54,7 +54,7 @@ nonisolated enum SettingsRowsPermissions {
             page: .permissions,
             section: "Asked only when needed",
             keywords: "alerts banner privacy",
-            isNew: true, isBuilt: false),
+            isNew: true),
         SettingsRowInfo(
             id: .fullDiskAccess,
             title: "Full Disk Access",

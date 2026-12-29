@@ -36,21 +36,95 @@ nonisolated struct MeetingMicrophoneLine: Hashable, Sendable {
 
 nonisolated enum MeetingsSettingsPresentation {
     static let headsetWarning = "A headset microphone gives poor text. Use the Mac microphone."
-    static let whisperKitNote =
-        "WhisperKit makes the text after Stop. Live text comes from Nemotron English or Apple speech."
-    static let noSpeakerEngineLine =
-        "Speakers are not told apart until a speaker model is installed."
-    static let retentionNote = "Rafu needs the audio to make the text again with another engine."
-    static let agentsNote =
-        "Agents in Ensemble terminals can then search and read your meetings through Rafu's tools. An agent sends what it reads to its own provider."
-    static let voiceAccessTitle = "Allow Voice to read your meetings"
-    static let voiceNote =
-        "Meeting titles and transcript text go to the voice service. Voice can then find a meeting, read it to you, open it and put a question in its Ask box. It starts no agent."
-    static let autoSummaryTitle = "Write a title and summary after each meeting"
-    static let autoSummaryNote =
-        "Rafu sends the transcript and the speaker names to the provider of the chosen agent. The audio is never sent."
-    static let diagnosticsNote =
-        "Device names, app identifiers, error codes and timings. No transcript, no audio."
+    static let diagnostics =
+        "A file with device names, app identifiers, error codes and timings."
+
+    // MARK: The one sentence of a row, for each state
+
+    static func keepAudio(_ retention: MeetingAudioRetention) -> String? {
+        retention.days == nil ? nil : "The text stays."
+    }
+
+    static func summary(_ isOn: Bool) -> String {
+        isOn
+            ? "Your agent writes it, with no visible terminal."
+            : "You can ask for one in the meeting."
+    }
+
+    static func agentsRead(_ isOn: Bool) -> String? {
+        isOn ? "Agents in Ensemble terminals can search and read them." : nil
+    }
+
+    static func voiceReads(_ isOn: Bool) -> String? {
+        isOn ? "Voice can find a meeting, read it to you and open it." : nil
+    }
+
+    static func models(canRemove: Bool) -> String {
+        "Only when you press Download. Models stay on this Mac."
+            + (canRemove
+                ? "" : " Rafu cannot remove a model while a recording or processing runs.")
+    }
+
+    /// The text of the box above the page, or nil when no download is needed.
+    static func neededDownload(
+        textEngine: MeetingTextEngineID, textNeedsDownload: Bool, hasSpeakerEngine: Bool
+    ) -> String? {
+        let text =
+            textNeedsDownload
+            ? "\(textEngineName(textEngine)) needs a download. Apple speech is in use." : nil
+        let speakers =
+            hasSpeakerEngine
+            ? nil : "No speaker model is installed. Speakers are not told apart."
+        let parts = [text, speakers].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    static func textEngineText(
+        preference: MeetingTextEngineID,
+        availability: [MeetingTextEngineID: MeetingEngineAvailability]
+    ) -> String? {
+        if resolvedFinalTextEngine(preference: preference, availability: availability)
+            == preference
+        {
+            let live = resolvedLiveTextEngine(preference: preference, availability: availability)
+            return live == preference ? nil : "Live text: \(textEngineName(live))."
+        }
+        return inUse(
+            textEngineName(.appleSpeech), not: textEngineName(preference),
+            availability: availability[preference])
+    }
+
+    static func speakerEngineText(
+        preference: MeetingSpeakerEngineID,
+        availability: [MeetingSpeakerEngineID: MeetingEngineAvailability]
+    ) -> String? {
+        let used = resolvedSpeakerEngine(preference: preference, availability: availability)
+        switch used {
+        case preference: return nil
+        case nil: return "Speakers show as “Them” until a model is installed."
+        case let other?:
+            return inUse(
+                speakerEngineName(other), not: speakerEngineName(preference),
+                availability: availability[preference])
+        }
+    }
+
+    private static func inUse(
+        _ used: String, not preferred: String, availability: MeetingEngineAvailability?
+    ) -> String {
+        if case .needsModel = availability { return "\(used) is in use until the download." }
+        return "\(used) is in use" + untilClause(name: preferred, availability: availability)
+    }
+
+    /// The name of the microphone that Rafu records now.
+    static func usedMicrophone(
+        choice: MeetingMicrophoneChoice, devices: [MeetingInputDevice],
+        defaultInput: MeetingInputDevice?
+    ) -> String {
+        MeetingMicrophonePolicy.resolve(
+            choice: choice, defaultInput: defaultInput, inputs: devices
+        ).device.map(microphoneTitle) ?? "No microphone"
+    }
 
     // MARK: Model rows
 
@@ -135,71 +209,6 @@ nonisolated enum MeetingsSettingsPresentation {
         case .needsModel: ", until \(name) is installed."
         case .unavailable(let reason): ". \(name) is not available: \(reason)."
         case .ready: "."
-        }
-    }
-
-    /// The lines under the "Text engine" picker. The first line names the
-    /// engine in use. WhisperKit adds its note.
-    static func textEngineLines(
-        preference: MeetingTextEngineID,
-        availability: [MeetingTextEngineID: MeetingEngineAvailability]
-    ) -> [String] {
-        let final = resolvedFinalTextEngine(preference: preference, availability: availability)
-        var lines: [String] = []
-        switch preference {
-        case .whisperKit:
-            let name = textEngineName(.whisperKit)
-            if final == .whisperKit {
-                let live = resolvedLiveTextEngine(
-                    preference: preference, availability: availability)
-                lines.append(
-                    "In use now: \(name) for the text after Stop. Live text: \(textEngineName(live))."
-                )
-            } else {
-                lines.append(
-                    "In use now: Apple speech"
-                        + untilClause(name: name, availability: availability[.whisperKit]))
-            }
-            lines.append(whisperKitNote)
-        case .appleSpeech:
-            lines.append("In use now: Apple speech.")
-        case .nemotronEnglish:
-            let name = textEngineName(.nemotronEnglish)
-            if final == .nemotronEnglish {
-                lines.append("In use now: \(name).")
-            } else {
-                lines.append(
-                    "In use now: Apple speech"
-                        + untilClause(
-                            name: name, availability: availability[.nemotronEnglish]))
-            }
-        }
-        return lines
-    }
-
-    /// The line under the "Speaker engine" picker.
-    static func speakerEngineLine(
-        preference: MeetingSpeakerEngineID,
-        availability: [MeetingSpeakerEngineID: MeetingEngineAvailability]
-    ) -> String {
-        let name = speakerEngineName(preference)
-        guard
-            let resolved = resolvedSpeakerEngine(
-                preference: preference, availability: availability)
-        else { return noSpeakerEngineLine }
-        if resolved == preference { return "In use now: \(name)." }
-        return "In use now: \(speakerEngineName(resolved))"
-            + untilClause(name: name, availability: availability[preference])
-    }
-
-    /// The short status beside a picker: "Needs a download", "Not in this
-    /// build yet", the reason, or nil when the engine is ready.
-    static func engineStatus(_ availability: MeetingEngineAvailability?) -> String? {
-        switch availability {
-        case nil: "Not in this build yet"
-        case .ready: nil
-        case .needsModel: "Needs a download"
-        case .unavailable(let reason): reason
         }
     }
 
