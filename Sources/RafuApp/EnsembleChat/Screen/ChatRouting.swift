@@ -25,26 +25,7 @@ nonisolated enum ChatRoute: Equatable, Sendable {
 /// only: a name that is almost correct is not a name.
 nonisolated enum ChatRouting {
     /// The names in the text, each one time and with no `@`.
-    static func names(in text: String) -> [String] {
-        var names: [String] = []
-        var previous: Character?
-        var index = text.startIndex
-        while index < text.endIndex {
-            let character = text[index]
-            index = text.index(after: index)
-            // "me@codex" is an address and not a name.
-            guard character == "@", !(previous.map(isNameCharacter) ?? false) else {
-                previous = character
-                continue
-            }
-            let end = text[index...].firstIndex { !isNameCharacter($0) } ?? text.endIndex
-            let name = key(String(text[index..<end]))
-            if !name.isEmpty, !names.contains(name) { names.append(name) }
-            previous = end > index ? text[text.index(before: end)] : character
-            index = end
-        }
-        return names
-    }
+    static func names(in text: String) -> [String] { ChatMentionNames.names(in: text) }
 
     /// - Parameter chosen: The answer of the user to an ambiguous name.
     static func route(
@@ -118,20 +99,11 @@ nonisolated enum ChatRouting {
         return ranges
     }
 
-    /// A mention holds letters, digits and hyphens only.
     private static func isNameCharacter(_ character: Character) -> Bool {
-        character.isLetter || character.isNumber || character == "-"
+        ChatMentionNames.isNameCharacter(character)
     }
 
-    private static func key(_ name: String) -> String {
-        folded(name).trimmingCharacters(in: CharacterSet(charactersIn: "@-"))
-    }
+    private static func key(_ name: String) -> String { ChatMentionNames.key(name) }
 
-    private static func folded(_ name: String) -> String {
-        name.folding(
-            options: [.caseInsensitive, .diacriticInsensitive],
-            locale: Locale(identifier: "en_US_POSIX")
-        )
-        .lowercased()
-    }
+    private static func folded(_ name: String) -> String { ChatMentionNames.folded(name) }
 }

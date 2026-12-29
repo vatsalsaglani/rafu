@@ -11,7 +11,7 @@ import Testing
 @Suite("Views in replies: the spec and the catalog")
 @MainActor
 struct ChatViewSpecTests {
-    @Test("Each kind is one element, with nothing that can act", arguments: ChatViewKind.allCases)
+    @Test("Each kind is one element, with nothing that can act", arguments: ChatViewCatalog.kinds)
     func oneElement(kind: ChatViewKind) throws {
         let spec = ChatViewSpec.make(try ChatViewSamples.sample(kind).block)
         let element = try #require(spec.elements[spec.root])
@@ -34,7 +34,7 @@ struct ChatViewSpecTests {
     @Test("The catalog has the nine components and nothing that can act or load")
     func catalog() throws {
         let catalog = try ChatViewCatalog.buildThrowing()
-        #expect(catalog.componentNames == ChatViewKind.allCases.map(ChatViewCatalog.componentName))
+        #expect(catalog.componentNames == ChatViewCatalog.kinds.map(ChatViewCatalog.componentName))
         #expect(catalog.componentNames.count == 9)
         #expect(catalog.actions.isEmpty && catalog.functions.isEmpty)
         #expect(catalog.directives.isEmpty && catalog.validators.isEmpty)

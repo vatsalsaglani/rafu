@@ -532,6 +532,8 @@ enum CanvasAgentActions {
         case .diagramBuild: return try diagramBuild(call, caller: caller)
         case .viewRender: return try viewRender(call, caller: caller)
         case .viewUpdate: return try await viewUpdate(call, caller: caller)
+        // Rafu does not offer this tool yet (`CanvasAgentTool.offersReplyView`).
+        case .replyView: throw CanvasAgentToolError.notAvailable
         case .agentConfigure: return await agentConfigure(call, caller: caller)
         case .actionStatus: return .init(error: "No action matches that request_id.")
         case .meetingAccess, .meetingSearch, .meetingRead:

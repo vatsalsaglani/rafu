@@ -31,7 +31,7 @@ struct ChatViewPictures {
 
         for (look, letter) in Self.looks {
             var rows: [(CGFloat, AnyView)] = []
-            for kind in ChatViewKind.allCases {
+            for kind in ChatViewCatalog.kinds {
                 let sample = try ChatViewSamples.sample(kind)
                 rows.append(
                     (
@@ -82,7 +82,7 @@ struct ChatViewPictures {
             "link: Read this", "Decision record | docs/decisions/0079-views.md | new, 64 lines",
             "The page | https://a.example/x",
         ])
-        let kinds = try ChatViewKind.allCases.map(ChatViewSamples.sample) + [links]
+        let kinds = try ChatViewCatalog.kinds.map(ChatViewSamples.sample) + [links]
         for (name, width, reading) in [
             ("large-420", 420, AppearanceReadingTextSize.large), ("narrow-260", 260, .standard),
         ] {

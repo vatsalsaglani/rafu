@@ -65,6 +65,9 @@ extension ChatViewBlock {
             }
         case .link(let links):
             lines += links.map { "\($0.title): \($0.target)\(dash($0.note))" }
+        case .view:
+            // The name means nothing to the user.
+            lines = [title.map { "View: " + $0 } ?? "View"]
         }
         return lines.joined(separator: "\n")
     }

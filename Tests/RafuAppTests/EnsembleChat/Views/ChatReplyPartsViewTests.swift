@@ -59,6 +59,20 @@ struct ChatReplyPartsViewTests {
         #expect(!off.contains { $0.contains("Facts from Claude Code") })
     }
 
+    @Test("A rich view shows as its plain text until its own row exists")
+    func richView() async throws {
+        let words = await words(rig([try reply(.view)]), with: "View: Release state")
+        #expect(words.contains("Some words."))
+        #expect(!words.contains { $0.contains("k7m2q-9xdp4") || $0.contains("Not a view") })
+        let block = try ChatViewSamples.sample(.view)
+        #expect(ChatViewRig(width: 400, view(block)).size.height > 10)
+    }
+
+    private func view(_ sample: (block: ChatViewBlock, source: String)) -> ChatViewBlockView {
+        ChatViewBlockView(
+            sample.block, source: sample.source, look: .tint, agentName: "Codex", program: .codex)
+    }
+
     @Test("A link card goes through the link path of the chat")
     func link() async throws {
         var opened: [URL] = []

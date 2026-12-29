@@ -80,7 +80,8 @@ nonisolated enum CanvasAgentNoticeText {
             .terminalStart, .agentsResume, .agentsStop, .agentRead, .terminalSend, .edgeCreate,
             .edgeRemove, .linkSetState, .actionStatus, .iconSearch,
             .export,
-            .diagramBuild, .agentConfigure, .meetingAccess, .meetingSearch, .meetingRead:
+            .diagramBuild, .agentConfigure, .meetingAccess, .meetingSearch, .meetingRead,
+            .replyView:
             return nil
         }
     }

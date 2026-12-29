@@ -108,6 +108,8 @@ nonisolated enum ChatViewSpec {
                     ]
                 }
             ]
+        // Its spec comes from `ChatViewStore` and has its own catalog.
+        case .view: [:]
         }
     }
 

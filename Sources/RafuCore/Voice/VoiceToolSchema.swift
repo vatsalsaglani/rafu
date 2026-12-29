@@ -42,6 +42,7 @@ public nonisolated enum VoiceToolSchema {
     /// to the voice service.
     public static let hiddenEnsembleTools: Set<String> = [
         CanvasAgentTool.viewRender.rawValue, CanvasAgentTool.viewUpdate.rawValue,
+        CanvasAgentTool.replyView.rawValue,
         CanvasAgentTool.meetingAccess.rawValue, CanvasAgentTool.meetingSearch.rawValue,
         CanvasAgentTool.meetingRead.rawValue, CanvasAgentTool.agentRead.rawValue,
     ]

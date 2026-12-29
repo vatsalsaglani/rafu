@@ -3,7 +3,7 @@ import Testing
 
 @testable import RafuCore
 
-/// The nine kinds with the example blocks of the prototype.
+/// The kinds with the example blocks of the prototype.
 @Suite("The plain text of a view")
 struct ChatViewPlainTextTests {
     struct Sample: Sendable, CustomTestStringConvertible {
@@ -103,6 +103,9 @@ struct ChatViewPlainTextTests {
                 "Rafu 0.1.40-beta: https://github.com/example/rafu - Disk image, 48 MB",
                 "Decision record: docs/decisions/0079.md",
             ]),
+        .init(
+            kind: .view, block: ["view: Release state", "k7m2q-9xdp4"],
+            text: ["View: Release state"]),
     ]
 
     @Test("Each kind is read, and gives its plain lines", arguments: samples)

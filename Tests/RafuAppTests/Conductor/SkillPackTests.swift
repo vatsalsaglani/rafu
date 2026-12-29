@@ -48,7 +48,7 @@ func bundledAgentSkillCoversEveryTool() throws {
         try ConductorBundledSkillCatalog.bundledSkills().first { $0.skill == "rafu-meetings" })
     let meetingsText = String(
         decoding: try meetings.data(for: .init(pathComponents: ["SKILL.md"])), as: UTF8.self)
-    for tool in CanvasAgentTool.allCases {
+    for tool in CanvasAgentTool.offered {
         let source = meetingTools.contains(tool) ? meetingsText : text
         #expect(
             source.contains("`\(tool.rawValue)`"),

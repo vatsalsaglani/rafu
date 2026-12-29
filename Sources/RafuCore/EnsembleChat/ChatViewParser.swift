@@ -49,6 +49,8 @@ extension ChatViewKind {
             .init(marks: [.now], rows: 2...6, cells: 2...3)
         case .link:
             .init(marks: [], rows: 1...4, cells: 2...3)
+        case .view:
+            .init(marks: [], rows: 1...1, cells: 1...1)
         }
     }
 }
@@ -102,6 +104,7 @@ enum ChatViewParser {
             case .timeline: timeline(rows)
             case .choice: try choice(rows)
             case .link: try link(rows)
+            case .view: try view(rows)
             }
         return ChatViewBlock(look: head.look, title: head.title, content: content)
     }
@@ -418,6 +421,16 @@ enum ChatViewParser {
         return .link(links)
     }
 
+    /// The reader does not know if Rafu made this name. The store decides.
+    private static func view(_ rows: [Row]) throws(ChatViewBlockFailure)
+        -> ChatViewBlock.Content
+    {
+        guard let name = ChatViewName(rawValue: rows[0].cells[0]) else {
+            throw .init(.badViewName, line: rows[0].line)
+        }
+        return .view(name: name)
+    }
+
     // MARK: - Small rules
 
     private static func isDigit(_ byte: UInt8) -> Bool {
@@ -432,7 +445,7 @@ enum ChatViewParser {
         line.unicodeScalars.allSatisfy(isSpace)
     }
 
-    private static func trimmed(_ text: String) -> String {
+    static func trimmed(_ text: String) -> String {
         var scalars = text.unicodeScalars[...]
         while let first = scalars.first, isSpace(first) { scalars.removeFirst() }
         while let last = scalars.last, isSpace(last) { scalars.removeLast() }
@@ -442,7 +455,7 @@ enum ChatViewParser {
     /// Control characters, line and paragraph separators, and the characters
     /// that override or isolate the direction of text. The direction marks
     /// stay, because right-to-left text can need them.
-    private static func hasForbiddenCharacter(_ text: String) -> Bool {
+    static func hasForbiddenCharacter(_ text: String) -> Bool {
         text.unicodeScalars.contains { scalar in
             switch scalar.value {
             case 0x00...0x1F, 0x7F...0x9F, 0x2028...0x202E, 0x2066...0x2069: true

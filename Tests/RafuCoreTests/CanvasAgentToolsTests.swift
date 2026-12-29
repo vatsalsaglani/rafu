@@ -13,7 +13,7 @@ private let nodeB = "7F9619FF-8B86-D011-B42D-00C04FC964FF"
         #expect(name.allSatisfy { $0.isLowercase || $0 == "_" })
     }
     let definitions = CanvasAgentToolCatalog.definitions
-    #expect(definitions.count == CanvasAgentTool.allCases.count)
+    #expect(definitions.count == CanvasAgentTool.offered.count)
     for definition in definitions {
         let schema = try #require(definition["inputSchema"] as? [String: Any])
         #expect(schema["type"] as? String == "object")

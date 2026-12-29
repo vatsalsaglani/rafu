@@ -35,7 +35,7 @@ struct ChatViewBlockViewTests {
 
     @Test(
         "Each kind draws at once in each look and width, inside its width",
-        arguments: ChatViewKind.allCases)
+        arguments: ChatViewCatalog.kinds)
     func draws(kind: ChatViewKind) throws {
         let sample = try ChatViewSamples.sample(kind)
         let host = Host()
@@ -77,6 +77,7 @@ struct ChatViewBlockViewTests {
             case .chart: ["chart: T", "\(long) | 12", "b | 0"]
             case .timeline: ["timeline: T", "\(long) | \(long) | \(long)", "b | c"]
             case .choice: ["choice: \(long.prefix(80))", "a | \(long) | \(long)", "> b | c"]
+            case .view: ["view: \(long.prefix(80))", "k7m2q-9xdp4"]
             case .link: ["link: T", "\(long) | https://\(long).example/ | \(long)"]
             }
         for width: CGFloat in [700, 400, 240] {

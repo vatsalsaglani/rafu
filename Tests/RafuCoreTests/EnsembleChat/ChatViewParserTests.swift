@@ -158,6 +158,7 @@ struct ChatViewParserTests {
             case .timeline: "t\(index) | e"
             case .choice: "a\(index) | A"
             case .link: "T | docs/a\(index).md"
+            case .view: "k7m2q-9xdp4"
             }
         }
         return [kind == .choice ? "choice: Q?" : kind.rawValue] + rows
@@ -168,6 +169,7 @@ struct ChatViewParserTests {
         arguments: [
             (ChatViewKind.facts, 2, 12), (.tests, 1, 13), (.steps, 2, 12), (.files, 1, 24),
             (.compare, 3, 9), (.chart, 2, 12), (.timeline, 2, 16), (.choice, 2, 6), (.link, 1, 4),
+            (.view, 1, 1),
         ])
     func rowRange(kind: ChatViewKind, minimum: Int, maximum: Int) {
         #expect(Self.reason(Self.block(of: kind, rows: minimum)) == nil)

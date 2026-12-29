@@ -278,10 +278,10 @@ struct AntigravityToolServerConfigurationTests {
         #expect(rules.contains("mcp(rafu-lightning/list_connections)"))
         #expect(rules.contains("mcp(rafu-lightning/send_message)"))
         #expect(rules.contains("mcp(rafu-lightning/receive_messages)"))
-        for tool in CanvasAgentTool.allCases {
+        for tool in CanvasAgentTool.offered {
             #expect(rules.contains("mcp(rafu-lightning/\(tool.rawValue))"))
         }
-        #expect(rules.count == CanvasAgentTool.allCases.count + 3)
+        #expect(rules.count == CanvasAgentTool.offered.count + 3)
         let argument = AntigravityToolServerConfiguration.settingsArgument(entryName: "rafu")
         #expect(argument.hasPrefix(#"{"permissions":{"allow":["mcp(rafu/"#))
         #expect(!argument.contains(" "))

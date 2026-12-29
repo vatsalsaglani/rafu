@@ -227,7 +227,8 @@ public actor RafuAttachmentStore {
         return folder
     }
 
-    private static func write(_ data: Data, to name: String, in folder: Int32) -> Bool {
+    /// Also for `ChatViewStore`.
+    static func write(_ data: Data, to name: String, in folder: Int32) -> Bool {
         let file = openat(
             folder, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard file >= 0 else { return false }
