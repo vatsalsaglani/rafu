@@ -52,16 +52,18 @@ enum AntigravityHistoryIndex {
     static let conversationIDByteLimit = 256
     static let timeByteLimit = 64
 
-    /// One fixed statement. The only bound value is the row limit.
+    /// One fixed statement. The bound values are the row limit and one
+    /// conversation id, or `NULL` for all of them.
     static let query = """
         SELECT conversation_id, title, preview, step_count, last_modified_time, workspace_uris \
         FROM conversation_summaries \
         WHERE nesting_depth = 0 AND parent_conversation_id = '' AND step_count > 0 \
         AND app_data_dir = 'antigravity-cli' \
-        ORDER BY last_modified_time DESC LIMIT ?
+        AND (?2 IS NULL OR conversation_id = ?2) \
+        ORDER BY last_modified_time DESC LIMIT ?1
         """
 
-    static func read(databaseURL: URL, limit: Int) throws -> Result {
+    static func read(databaseURL: URL, limit: Int, conversationID: String? = nil) throws -> Result {
         let path = databaseURL.standardizedFileURL.path
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
@@ -90,6 +92,14 @@ enum AntigravityHistoryIndex {
         defer { sqlite3_finalize(statement) }
         guard sqlite3_bind_int64(statement, 1, Int64(max(limit, 0))) == SQLITE_OK else {
             return Result(rows: [], userVersion: version, failure: .readError)
+        }
+
+        if let conversationID {
+            // SQLite makes a copy (`SQLITE_TRANSIENT`).
+            let copy = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+            guard sqlite3_bind_text(statement, 2, conversationID, -1, copy) == SQLITE_OK else {
+                return Result(rows: [], userVersion: version, failure: .readError)
+            }
         }
 
         var rows: [AntigravityHistoryRow] = []

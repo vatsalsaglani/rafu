@@ -123,7 +123,7 @@ struct CanvasMessageFieldMenu: View {
         } label: {
             HStack(spacing: 7) {
                 AgentIconView(cli: agent.cli, size: 14, tint: palette.agent(agent.cli))
-                Text(agent.name)
+                Text(ChatAgentText.shortName(agent))
                     .font(.rafu(12, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                 if let number {

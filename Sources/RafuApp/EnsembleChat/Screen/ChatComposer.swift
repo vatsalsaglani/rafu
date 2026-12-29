@@ -24,14 +24,16 @@ struct ChatComposer: View {
     var body: some View {
         let route = model.route(in: agents)
         let suggestions = model.suggestions(in: agents)
+        let names = ChatAgentText.shortNames(agents)
         VStack(alignment: .leading, spacing: 6) {
             if !suggestions.isEmpty {
                 ChatMentionList(
-                    agents: suggestions, markedID: marked(in: suggestions)?.id, accept: accept)
+                    agents: suggestions, names: names, markedID: marked(in: suggestions)?.id,
+                    accept: accept)
             }
             ChatRouteLine(
                 route: route, openCardID: model.openAgent(in: agents)?.id,
-                numbers: ChatAgentText.programNumbers(agents)
+                numbers: ChatAgentText.programNumbers(agents), names: names
             ) {
                 model.choose($0)
                 fieldHandle.focus()
@@ -54,7 +56,9 @@ struct ChatComposer: View {
                 }
                 Spacer(minLength: 0)
                 ChatSendButton(
-                    isEnabled: model.canSend(in: agents), target: route.target?.name, action: send)
+                    isEnabled: model.canSend(in: agents),
+                    target: route.target.flatMap { names[$0.id] },
+                    action: send)
             }
         }
         .padding(.horizontal, RafuMetrics.space3)
@@ -240,6 +244,7 @@ private struct ChatRouteLine: View {
     let openCardID: CanvasCardID?
     /// The same numbers as in the agent rail.
     let numbers: [CanvasCardID: Int]
+    let names: [CanvasCardID: String]
     let choose: (CanvasCardID) -> Void
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
@@ -254,7 +259,7 @@ private struct ChatRouteLine: View {
             case .direct(let agent):
                 target(agent)
                 if agent.id != openCardID {
-                    Text("Only \(agent.name) gets this message.").lineLimit(1)
+                    Text("Only \(names[agent.id] ?? agent.name) gets this message.").lineLimit(1)
                 }
             case .ambiguous(let agents):
                 Text("More than one agent has this name. Send to").lineLimit(1)
@@ -275,11 +280,12 @@ private struct ChatRouteLine: View {
             Text("To")
             HStack(spacing: 5) {
                 ChatAgentMark(cli: agent.cli, size: 13)
-                Text(agent.name)
+                Text(names[agent.id] ?? agent.name)
                     .fontWeight(.medium)
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
             }
+            .help(ChatAgentText.spokenName(agent))
             .padding(.leading, 6)
             .padding(.trailing, 8)
             .padding(.vertical, 2)
@@ -291,21 +297,24 @@ private struct ChatRouteLine: View {
                 Capsule(style: .circular).strokeBorder(
                     style.tint(agent.cli).opacity(style.isFlat ? 1 : 0.35)))
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("To \(ChatAgentText.spokenName(agent))")
     }
 
     /// Equal names get the program or a number, so that the choice is clear.
     private func choiceTitle(_ agent: ChatAgentEntry) -> String {
+        let name = ChatAgentText.shortName(agent)
         if let number = numbers[agent.id] {
-            return "\(agent.name) (\(agent.cli.displayName) \(number))"
+            return "\(name) (\(agent.cli.displayName) \(number))"
         }
-        return "\(agent.name) (\(agent.cli.displayName))"
+        return "\(name) (\(agent.cli.displayName))"
     }
 }
 
 /// The agents that match the text after `@`.
 private struct ChatMentionList: View {
     let agents: [ChatAgentEntry]
+    let names: [CanvasCardID: String]
     let markedID: CanvasCardID?
     let accept: (ChatAgentEntry) -> Void
     @Environment(\.rafuTheme) private var theme
@@ -318,7 +327,8 @@ private struct ChatMentionList: View {
                 } label: {
                     HStack(spacing: RafuMetrics.space2) {
                         ChatAgentMark(cli: agent.cli, size: 14)
-                        Text(agent.name).foregroundStyle(theme.palette.textPrimary)
+                        Text(names[agent.id] ?? agent.name)
+                            .foregroundStyle(theme.palette.textPrimary)
                         Text(ChatAgentText.subtitle(agent))
                             .foregroundStyle(theme.palette.textMuted)
                         Spacer(minLength: 0)
@@ -407,12 +417,12 @@ private struct ChatSendResultLine: View {
                         "\(agent.name) did not run. Rafu starts it. \(ChatAgentActions.startEffect(agent, on: board))"
                     )
                 } else {
-                    Text("Sent to \(agent.name). The answer is in that chat.")
+                    Text("Sent to \(ChatAgentText.shortName(agent)). The answer is in that chat.")
                 }
                 if agent.id == model.sentElsewhere {
                     Button("Open") { model.open(agent.id) }
                         .buttonStyle(RafuSecondaryButtonStyle(compact: true))
-                        .help("Open the chat with \(agent.name)")
+                        .help("Open the chat with \(ChatAgentText.shortName(agent))")
                 }
             }
             .font(.rafu(12))

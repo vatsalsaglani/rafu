@@ -160,8 +160,14 @@ private actor ChatFileFeed {
             var events = ChatLineEvents(sessionID: session.sessionID, line: line.number)
             reader.read(entry, into: &events)
             guard line.isBeforeStart else { return events.events }
-            // The reader gives the model one time, so the later lines do not have it.
-            return events.events.filter { if case .settings = $0.kind { true } else { false } }
+            // The reader gives the model and the title one time, so the later lines
+            // do not have them.
+            return events.events.filter {
+                switch $0.kind {
+                case .settings, .title: true
+                default: false
+                }
+            }
         }
     }
 }

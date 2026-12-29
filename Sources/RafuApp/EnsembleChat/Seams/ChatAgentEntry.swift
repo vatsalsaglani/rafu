@@ -43,6 +43,9 @@ nonisolated struct ChatAgentEntry: Identifiable, Equatable, Sendable {
     /// It has no card yet: the first message from the board adds it. A choice of
     /// a model is then for that start.
     var isNew = false
+    /// The title of the conversation that the terminal shows, for the user only.
+    /// A message and an agent never get it.
+    var conversationTitle: String?
 
     var id: CanvasCardID { cardID }
 

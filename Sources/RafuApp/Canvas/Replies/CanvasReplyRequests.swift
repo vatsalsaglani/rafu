@@ -109,7 +109,7 @@ struct CanvasReplyQuestion: View {
     }
 
     private func title(isNotice: Bool) -> String {
-        let name = agent?.name ?? "The agent"
+        let name = agent?.shownName ?? "The agent"
         return isNotice ? name : "\(name) asks"
     }
 
@@ -156,7 +156,7 @@ struct CanvasReplyProblemObject: View {
     var body: some View {
         let tint = CanvasReplyTint.of(theme, agent: nil, edge: .problem, mode: mode)
         let radius = CanvasReplyLayout.radius(mode, isOpen: true)
-        let title = "Not delivered to \(agent?.name ?? "the agent")"
+        let title = "Not delivered to \(agent?.shownName ?? "the agent")"
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 CanvasReplyAlertIcon(color: CanvasCardPalette.of(theme).state(.failed))
@@ -181,7 +181,7 @@ struct CanvasReplyProblemObject: View {
                 Label("Show terminal", systemImage: "terminal")
             }
             .buttonStyle(RafuSecondaryButtonStyle(compact: true))
-            .help("Move the board to the terminal of \(agent?.name ?? "the agent")")
+            .help("Move the board to the terminal of \(agent?.shownName ?? "the agent")")
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, 6)
             .padding(.bottom, 10)

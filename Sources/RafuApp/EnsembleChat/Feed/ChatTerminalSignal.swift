@@ -24,6 +24,12 @@ nonisolated struct ChatTerminalSignal: Equatable, Sendable {
     var isProducingOutput = false
     /// Claude Code's hooks are known to be absent.
     var hooksAreMissing = false
+
+    /// The hooks or the output say that the turn of `old` is over.
+    func endsTurn(of old: ChatTerminalSignal) -> Bool {
+        old.isProducingOutput && !isProducingOutput
+            || old.hookState != .finished && hookState == .finished
+    }
 }
 
 /// Where a card is now.

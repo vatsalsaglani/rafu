@@ -459,7 +459,7 @@ struct CanvasCardShell: View {
         return VStack(alignment: .leading, spacing: metrics.rowGap) {
             HStack(spacing: metrics.iconGap) {
                 summaryGlyph(metrics, isAgent: status != nil)
-                Text(displayTitle)
+                Text(compactTitle)
                     .font(.rafu(metrics.titleFont, weight: .semibold))
                     .foregroundStyle(theme.palette.textPrimary)
                     .lineLimit(1)
@@ -482,7 +482,7 @@ struct CanvasCardShell: View {
                     CanvasStoppedAgentLine(board: board.id, card: card)
                 } else {
                     let text = CanvasCardPresentation.compactLine(
-                        line, title: displayTitle, kind: card.content.kindName,
+                        line, title: compactTitle, kind: card.content.kindName,
                         // The line of a note already has its tasks.
                         state: status == nil && isTerminal ? headerState : nil,
                         isAgent: status != nil)
@@ -528,7 +528,7 @@ struct CanvasCardShell: View {
     private func silhouetteFace(_ metrics: CanvasCompactFaceMetrics, scale: Double) -> some View {
         if let status = agentCardStatus {
             CanvasFarAgentFace(
-                cli: agentCLI, status: status, palette: .of(theme), title: displayTitle,
+                cli: agentCLI, status: status, palette: .of(theme), title: compactTitle,
                 size: CGSize(width: card.rect.width, height: card.rect.height), scale: scale)
         } else {
             VStack(spacing: metrics.padding / 2) {
@@ -539,7 +539,7 @@ struct CanvasCardShell: View {
                     face: .silhouette, onScreenWidth: card.rect.width * scale,
                     onScreenHeight: card.rect.height * scale)
                 {
-                    Text(displayTitle)
+                    Text(compactTitle)
                         .font(.rafu(metrics.titleFont, weight: .semibold))
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(1)
@@ -873,6 +873,16 @@ struct CanvasCardShell: View {
                 pageTitle: session.canvasResources[board.id]?.web(for: card)?.pageTitle)
         }
         return CanvasCardPresentation.displayTitle(title: card.title, content: card.content)
+    }
+
+    /// The title when the card is zoomed out. The name of a program alone says
+    /// little there, so the title of the conversation takes its place.
+    private var compactTitle: String {
+        guard agentCLI != nil, terminalPane?.explicitUserName == nil,
+            !ChatAgentText.isOwnName(card.title),
+            let title = ChatConversationTitles.shared.titles[card.id]
+        else { return displayTitle }
+        return title
     }
 
     private var accessibilityTitle: String {

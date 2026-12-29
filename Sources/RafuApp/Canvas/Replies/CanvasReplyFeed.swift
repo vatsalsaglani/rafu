@@ -218,6 +218,8 @@ struct CanvasReplyFeed {
     private func agent(
         _ entry: ChatAgentEntry, _ conversation: (any ChatConversationViewing)?
     ) -> Agent {
+        var entry = entry
+        entry.conversationTitle = conversation?.title
         let request = entry.controllerID.flatMap(requests.current(for:)).map {
             let isMessageNotice = AntigravityMessageNudge.isMessageNotice($0)
             return CanvasReplyRequest(
@@ -230,7 +232,8 @@ struct CanvasReplyFeed {
             card: entry.id,
             shown: CanvasReplyAgent(
                 name: entry.name, cli: entry.cli, controllerID: entry.controllerID,
-                isWorking: entry.status == .working),
+                isWorking: entry.status == .working,
+                shortName: ChatAgentText.shortName(entry)),
             program: entry.program,
             conversation: conversation.map {
                 Conversation(

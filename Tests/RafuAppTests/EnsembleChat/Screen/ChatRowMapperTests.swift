@@ -407,6 +407,7 @@ struct ChatRowMapperTests {
                 case .usage: "usage"
                 // It is never in a list of events.
                 case .settings: "settings"
+                case .title: "title"
                 case .notice: "notice"
                 }
             })

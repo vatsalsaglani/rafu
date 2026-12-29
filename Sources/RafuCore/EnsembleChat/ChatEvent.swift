@@ -45,6 +45,9 @@ public struct ChatEvent: Identifiable, Equatable, Sendable {
         /// The model changed. `ChatConversationViewing.settings` keeps the newest
         /// one, and the event itself does not go in the list of events.
         case settings(ChatAgentSettings)
+        /// A new title of the conversation. As `settings`, it does not go in the
+        /// list of events: `ChatConversationViewing.title` keeps it.
+        case title(ChatSessionTitle)
         case notice(String)
     }
 
@@ -84,7 +87,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .taskList(let tasks): tasks.reduce(0) { $0 + $1.title.utf8.count }
         case .peerMessage(let message): message.textByteCount
         case .boardChange(let change): change.textByteCount
-        case .sessionBoundary, .usage, .settings: 0
+        case .sessionBoundary, .usage, .settings, .title: 0
         }
     }
 
@@ -104,6 +107,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .sessionBoundary: "sessionBoundary"
         case .usage: "usage"
         case .settings: "settings"
+        case .title: "title"
         case .notice: "notice, \(textByteCount) bytes"
         }
     }

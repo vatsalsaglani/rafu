@@ -26,6 +26,7 @@
         var capabilities: ChatCapabilities?
         var unreadCount: Int
         var settings: ChatAgentSettings?
+        var title: String?
         var sessionUsage: ChatUsage?
         var activities: [ChatSubagentKey: ChatSubagentActivity] = [:]
 

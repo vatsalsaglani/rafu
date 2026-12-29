@@ -10,6 +10,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Zoom for diagrams and frames in the side panel of Ensemble Chat: pinch, Command-scroll, the − and + buttons, or Command-+ and Command-−. Drag or scroll to move a diagram, and use Command-0 or the zoom level to see everything. The text stays sharp when you zoom in.
 - Ensemble Chat shows what an agent runs now directly above the message field: a row for each subagent, background command and monitor, with its last step or its command, and its time. A press shows it in the conversation. A finished one leaves after 3 seconds, and a failed one stays until you look at it. Settings ▸ Appearance ▸ More ▸ "Running work in a chat" changes the rows to one thin line, or turns them off.
 - In Ensemble Chat, a command that Claude Code or Antigravity runs in the background has a row of its own: working, ended with its exit code, failed or stopped. Open the row to see the command and the last lines of its output. Rafu reads the output only while the row is open, and keeps it in memory only. A monitor of Claude Code has a row with its last events.
+- Ensemble Chat shows the title of the conversation as the name of an agent, and not only "Claude Code" or "Codex": in the header, in the tooltips of the agents, in the "To" line and in the list for `@`. The replies on the board and a zoomed-out card show it too. A card that you or an agent renamed keeps its name, and the title is then on the second line.
 
 ### Changed
 

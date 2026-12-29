@@ -28,6 +28,7 @@ final class ChatConversationModel: ChatConversationViewing {
     var capabilities: ChatCapabilities?
     private(set) var unreadCount = 0
     private(set) var settings: ChatAgentSettings?
+    private(set) var title: String?
     private(set) var sessionUsage: ChatUsage?
     private(set) var runningWork = AgentBackgroundWork()
     private(set) var workEvents: [ChatEvent] = []
@@ -49,6 +50,16 @@ final class ChatConversationModel: ChatConversationViewing {
     /// Called when `readPoint` or `unreadCount` can have a new value.
     @ObservationIgnored var onReadStateChange: (@MainActor () -> Void)?
     @ObservationIgnored private(set) var readPoint: ReadPoint?
+
+    /// Called when `title` has a new value.
+    @ObservationIgnored var onTitleChange: (@MainActor (String?) -> Void)?
+    @ObservationIgnored private var sessionTitle = ChatSessionTitle() {
+        didSet {
+            guard sessionTitle.text != title else { return }
+            title = sessionTitle.text
+            onTitleChange?(title)
+        }
+    }
 
     @ObservationIgnored private var log: ChatConversationLog
     @ObservationIgnored private var bridgeEntries: [ChatPeerLogEntry] = []
@@ -304,6 +315,16 @@ final class ChatConversationModel: ChatConversationViewing {
         sessionUsage = facts?.usage
     }
 
+    /// What a read beside the feed found.
+    ///
+    /// - Parameter isNewest: False when the feed gives the titles too: its title
+    ///   can be newer than the one of the read.
+    func setTitle(_ found: ChatSessionTitle, isNewest: Bool) {
+        var title = isNewest ? sessionTitle : found
+        title.update(with: isNewest ? found : sessionTitle)
+        sessionTitle = title
+    }
+
     func show(_ problem: ChatSourceProblem?) {
         if self.problem != problem { self.problem = problem }
     }
@@ -341,9 +362,15 @@ final class ChatConversationModel: ChatConversationViewing {
                 }
             }
         }
-        // Kept apart from the events: in the log, the item limit removes it.
-        for case .settings(let settings) in new.map(\.kind) { self.settings = settings }
-        let new = new.filter { if case .settings = $0.kind { false } else { true } }
+        // Kept apart from the events: in the log, the item limit removes them.
+        let new = new.filter { event in
+            switch event.kind {
+            case .settings(let settings): self.settings = settings
+            case .title(let title): sessionTitle.update(with: title)
+            default: return true
+            }
+            return false
+        }
         log.append(new, arrival: isOld ? nil : now(), isUnread: isUnread)
         if !isLive {
             log.cutOffWork()
@@ -361,6 +388,7 @@ final class ChatConversationModel: ChatConversationViewing {
         let isFirst = sessionID == nil
         sessionID = session.sessionID
         settings = nil
+        sessionTitle = ChatSessionTitle()
         sessionUsage = nil
         show(nil)
         if isFirst {

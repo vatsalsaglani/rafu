@@ -28,22 +28,23 @@ struct ChatAgentHeader: View {
                         style.tint(agent.cli).opacity(style.isFlat ? 1 : 0.45),
                         lineWidth: style.lineWidth))
             VStack(alignment: .leading, spacing: 2) {
-                if typeScale > 1 {
-                    // Larger text needs more room than a narrow chat has.
-                    ViewThatFits(in: .horizontal) {
-                        titleLine
-                        VStack(alignment: .leading, spacing: 2) {
-                            name
-                            tags
-                        }
-                    }
-                } else {
+                ViewThatFits(in: .horizontal) {
                     titleLine
+                    // A long title is cut, while a useful part of it has room.
+                    titleLine.frame(
+                        minWidth: 0, idealWidth: 240 * typeScale, maxWidth: .infinity,
+                        alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        name
+                        tags
+                    }
                 }
+                .chatFade(on: ChatAgentText.shownName(agent))
                 subtitle
                     .font(.rafu(12))
                     .foregroundStyle(theme.palette.textMuted)
                     .rafuLineLimit(1)
+                    .help(ChatAgentText.secondTitle(agent) ?? "")
                 if let usage {
                     Text(usage)
                         .font(.rafu(12))
@@ -73,10 +74,13 @@ struct ChatAgentHeader: View {
     }
 
     private var name: some View {
-        Text(agent.name)
+        let name = ChatAgentText.shownName(agent)
+        return Text(name)
             .font(.rafu(22, design: .serif))
             .foregroundStyle(theme.palette.textPrimary)
             .lineLimit(1)
+            .contentTransition(.opacity)
+            .help(name)
             .accessibilityAddTraits(.isHeader)
     }
 
