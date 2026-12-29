@@ -55,6 +55,7 @@ enum ChatViewSamples {
             "link",
             "Rafu 0.1.40-beta | https://github.com/example/rafu/releases/tag/v0.1.40-beta | Disk image, 48 MB",
         ],
+        .view: ["view: Release state", "k7m2q-9xdp4"],
     ]
 
     static func sample(_ kind: ChatViewKind) throws -> (block: ChatViewBlock, source: String) {

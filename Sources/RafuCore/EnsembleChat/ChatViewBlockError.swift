@@ -40,6 +40,7 @@ public enum ChatViewBlockError: Error, Equatable, Sendable {
     case badAnswerID
     case repeatedAnswerID
     case badLinkTarget
+    case badViewName
 
     /// The reason in words.
     public var message: String {
@@ -59,8 +60,11 @@ public enum ChatViewBlockError: Error, Equatable, Sendable {
         case .choiceWithoutTitle: "A choice must have its question as the title."
         case .emptyLine: "A block must not have an empty line."
         case .tooFewRows(let minimum):
-            "This kind needs \(minimum) rows or more. Use a sentence for less."
-        case .tooManyRows(let maximum): "This kind permits \(maximum) rows."
+            minimum == 1
+                ? "This kind needs a row."
+                : "This kind needs \(minimum) rows or more. Use a sentence for less."
+        case .tooManyRows(let maximum):
+            "This kind permits \(maximum) \(maximum == 1 ? "row" : "rows")."
         case .controlCharacter: "A line has a control character."
         case .rowNotAtLeftEdge: "A row must start at the left edge."
         case .emptyCell: "A row has an empty cell."
@@ -102,6 +106,7 @@ public enum ChatViewBlockError: Error, Equatable, Sendable {
         case .badAnswerID: "The first cell is a short id of 1 to 3 small letters or digits."
         case .repeatedAnswerID: "Two answers have the same id."
         case .badLinkTarget: "The second cell is an https address, or a path in the project."
+        case .badViewName: "The second line is not a name that Rafu gave to a view."
         }
     }
 
@@ -143,6 +148,7 @@ public enum ChatViewBlockError: Error, Equatable, Sendable {
         case .badAnswerID: "badAnswerID"
         case .repeatedAnswerID: "repeatedAnswerID"
         case .badLinkTarget: "badLinkTarget"
+        case .badViewName: "badViewName"
         }
     }
 

@@ -290,7 +290,7 @@ public nonisolated enum GrokToolServerConfiguration {
     public static func allowRules(entryName: String) -> [String] {
         let tools = Set(
             AntigravityToolServerConfiguration.messagingToolNames
-                + CanvasAgentTool.allCases.map(\.rawValue))
+                + CanvasAgentTool.offered.map(\.rawValue))
         return tools.sorted().map { "MCPTool(\(entryName)__\($0))" }
     }
 

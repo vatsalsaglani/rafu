@@ -91,6 +91,10 @@ public nonisolated enum CanvasAgentToolError: Error, Equatable, Sendable {
     case headingNotFound
     case noteTooLarge
     case textTooLarge(kilobytes: Int)
+    /// The tool is in the code and Rafu does not offer it yet.
+    case notAvailable
+    /// The name of a `reply_view` call cannot be the name of a view.
+    case replyViewNotFound
 
     public var message: String {
         switch self {
@@ -103,6 +107,8 @@ public nonisolated enum CanvasAgentToolError: Error, Equatable, Sendable {
         case .noteTooLarge: "A note can contain at most 64 KiB of UTF-8 text."
         case .textTooLarge(let kilobytes):
             "\"text\" is too long for this node kind: at most \(kilobytes) KiB of UTF-8."
+        case .notAvailable: "This Rafu does not have this tool yet."
+        case .replyViewNotFound: ChatViewStoreError.notFound.message
         }
     }
 }
@@ -134,10 +140,20 @@ public nonisolated enum CanvasAgentTool: String, CaseIterable, Codable, Sendable
     case diagramBuild = "diagram_build"
     case viewRender = "view_render"
     case viewUpdate = "view_update"
+    case replyView = "reply_view"
     case agentConfigure = "agent_configure"
     case meetingAccess = "meeting_access"
     case meetingSearch = "meeting_search"
     case meetingRead = "meeting_read"
+
+    /// Turns `reply_view` on. It is off because the app cannot draw a rich view
+    /// in the chat yet: an agent would make views that the user cannot see.
+    /// While it is off, no list and no permission rule names the tool, and a call
+    /// is refused.
+    public static let offersReplyView = false
+
+    /// The tools that an agent can see and call.
+    public static let offered = allCases.filter { $0 != .replyView || offersReplyView }
 
     /// The words shown in the approval and the activity log.
     public var actionTitle: String {
@@ -168,6 +184,7 @@ public nonisolated enum CanvasAgentTool: String, CaseIterable, Codable, Sendable
         case .diagramBuild: "Build a diagram"
         case .viewRender: "Show a view"
         case .viewUpdate: "Change a view"
+        case .replyView: "Make a view for a reply"
         case .agentConfigure: "Change an agent's model or effort"
         case .meetingAccess: "Check access to meetings"
         case .meetingSearch: "Search meetings"
@@ -235,6 +252,9 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
     /// `view_update`: JSONL SpecStream patches, at most `maximumViewBytes` and
     /// `maximumViewPatchLines` lines.
     public var viewPatches: String?
+    /// `reply_view`: the name of the view to change (`ChatViewName`). Nil makes a
+    /// new view.
+    public var viewName: String?
     /// `view_update`: restore the view's initial state (Reset View).
     public var reset: Bool?
     /// `agent_configure` and `terminal_create`: an allowlisted model token.
@@ -362,7 +382,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         case .ensembleDescribe, .noteRead, .actionStatus, .iconSearch, .meetingAccess,
             .meetingSearch, .meetingRead:
             .read
-        case .ensembleShow: .view
+        case .ensembleShow, .replyView: .view
         case .nodeRemove, .edgeRemove, .terminalStart, .agentsResume, .agentsStop, .terminalSend,
             .export, .agentConfigure:
             .sensitive
@@ -561,6 +581,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         case .diagramBuild: return placement.union(["spec", "frame_id"])
         case .viewRender: return placement.union(["title", "spec"])
         case .viewUpdate: return ["node_id", "spec", "patches", "reset"]
+        case .replyView: return ["title", "spec", "name", "patches"]
         case .agentConfigure:
             return ["node_id", "model", "effort", "mode", "speed", "strategy", "queue"]
         case .meetingAccess: return []
@@ -570,10 +591,12 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
     }
 
     /// Validates MCP `arguments`. Unknown keys are rejected.
-    public static func parse(tool name: String, arguments: [String: Any])
-        throws(CanvasAgentToolError) -> CanvasAgentToolCall
-    {
+    public static func parse(
+        tool name: String, arguments: [String: Any],
+        offered: [CanvasAgentTool] = CanvasAgentTool.offered
+    ) throws(CanvasAgentToolError) -> CanvasAgentToolCall {
         guard let tool = CanvasAgentTool(rawValue: name) else { throw .unknownTool }
+        guard offered.contains(tool) else { throw .notAvailable }
         let allowed = allowedKeys(for: tool)
         for key in arguments.keys.sorted() where !allowed.contains(key) {
             throw .unexpectedArgument(String(key.prefix(64)))
@@ -676,8 +699,9 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         call.seconds = try number("seconds")
         call.fps = try integer("fps")
         if let value = arguments["spec"] {
-            if tool == .viewRender || tool == .viewUpdate {
-                call.viewSpec = try CanvasAgentViewSpec.canonicalText(value)
+            if tool == .viewRender || tool == .viewUpdate || tool == .replyView {
+                call.viewSpec = try CanvasAgentViewSpec.canonicalText(
+                    value, limits: call.viewLimits)
             } else {
                 guard let object = value as? [String: Any] else {
                     throw .invalidArgument("spec")
@@ -686,6 +710,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
             }
         }
         call.viewPatches = try string("patches")
+        call.viewName = try string("name")
         if let value = arguments["reset"] {
             guard let flag = value as? Bool else { throw .invalidArgument("reset") }
             call.reset = flag
@@ -708,7 +733,7 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         }
         call.kind = call.kind?.lowercased()
         call.mode = call.mode?.lowercased()
-        try call.validate()
+        try call.validate(offered: offered)
         return call
     }
 
@@ -721,7 +746,10 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
     }
 
     /// Both the MCP server and the app call this. It bounds every field.
-    public func validate() throws(CanvasAgentToolError) {
+    public func validate(offered: [CanvasAgentTool] = CanvasAgentTool.offered)
+        throws(CanvasAgentToolError)
+    {
+        guard offered.contains(tool) else { throw .notAvailable }
         try validateFieldBounds()
         try validateRequirements()
     }
@@ -926,11 +954,13 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
         }
         if let fps, !(1...30).contains(fps) { throw .invalidArgument("fps") }
         if let diagram { try diagram.validate() }
-        if let viewSpec, viewSpec.utf8.count > Self.maximumViewBytes {
+        if let viewSpec, viewSpec.utf8.count > viewLimits.maximumBytes {
             throw .invalidArgumentReason(
-                key: "spec", reason: CanvasAgentViewSpec.tooLargeReason(bytes: viewSpec.utf8.count))
+                key: "spec", reason: viewLimits.tooLargeReason(bytes: viewSpec.utf8.count))
         }
-        if let viewPatches { try CanvasAgentViewSpec.validatePatches(viewPatches) }
+        if let viewPatches {
+            try CanvasAgentViewSpec.validatePatches(viewPatches, limits: viewLimits)
+        }
     }
 
     private func validateRequirements() throws(CanvasAgentToolError) {
@@ -1077,9 +1107,31 @@ public nonisolated struct CanvasAgentToolCall: Codable, Hashable, Sendable {
                 throw .invalidArgumentReason(
                     key: "spec", reason: "give spec, patches or reset, not two")
             }
+        case .replyView: try validateReplyView()
         case .meetingAccess, .meetingSearch: break
         case .meetingRead: try require(meetingID, "meeting_id")
         }
+    }
+
+    /// The size rules of the views of this tool.
+    private var viewLimits: CanvasAgentViewSpec.Limits { tool == .replyView ? .reply : .board }
+
+    /// `{title, spec}` makes a view and `{name, spec | patches}` changes one.
+    private func validateReplyView() throws(CanvasAgentToolError) {
+        guard let viewName else {
+            guard viewPatches == nil else { throw .missingArgument("name") }
+            guard let title else { throw .missingArgument("title") }
+            if let problem = ChatViewEnvelope.titleProblem(title) {
+                throw .invalidArgumentReason(key: "title", reason: problem)
+            }
+            guard viewSpec != nil else { throw .missingArgument("spec") }
+            return
+        }
+        guard ChatViewName(rawValue: viewName) != nil else { throw .replyViewNotFound }
+        if title != nil {
+            throw .invalidArgumentReason(key: "title", reason: "give it only for a new view")
+        }
+        try requireOne("spec", viewSpec != nil, "patches", viewPatches != nil)
     }
 
     private func validateNodeCreate() throws(CanvasAgentToolError) {
@@ -1647,6 +1699,8 @@ public nonisolated struct CanvasAgentToolResult: Codable, Hashable, Sendable {
     public var nodeID: String?
     public var edgeID: String?
     public var requestID: String?
+    /// `reply_view`: the name that the agent writes in its reply.
+    public var viewName: String?
     public var text: String?
     public var offset: Int?
     public var totalLength: Int?
@@ -1787,8 +1841,10 @@ public nonisolated enum CanvasAgentToolCatalog {
     }
 
     /// MCP `tools/list` entries for the orchestration tools.
-    public static var definitions: [[String: Any]] {
-        CanvasAgentTool.allCases.map { tool in
+    public static var definitions: [[String: Any]] { definitions(of: CanvasAgentTool.offered) }
+
+    static func definitions(of tools: [CanvasAgentTool]) -> [[String: Any]] {
+        tools.map { tool in
             let (description, inputSchema) = definition(for: tool)
             var entry: [String: Any] = [
                 "name": tool.rawValue, "description": description, "inputSchema": inputSchema,
@@ -2053,7 +2109,7 @@ public nonisolated enum CanvasAgentToolCatalog {
                     ["request_id": property("string", "The request_id you received.")],
                     required: ["request_id"])
             )
-        case .viewRender, .viewUpdate: return viewDefinition(for: tool)
+        case .viewRender, .viewUpdate, .replyView: return viewDefinition(for: tool)
         case .agentConfigure: return configureDefinition()
         case .meetingAccess, .meetingSearch, .meetingRead: return meetingDefinition(for: tool)
         default: return diagramDefinition(for: tool)
@@ -2150,6 +2206,13 @@ public nonisolated enum CanvasAgentToolCatalog {
         )
     }
 
+    /// The components of `view_render` that a view in a reply cannot have: they
+    /// open above the chat, load an image, or need the board.
+    public static let replyViewExcludedComponents = [
+        "Dialog", "Drawer", "Popover", "Carousel", "Image", "Figure", "Mermaid", "CardLink",
+        "TerminalStatus", "AgentStatus", "IconLibraryIcon",
+    ]
+
     private static func viewDefinition(for tool: CanvasAgentTool) -> (String, [String: Any]) {
         switch tool {
         case .viewRender:
@@ -2167,6 +2230,35 @@ public nonisolated enum CanvasAgentToolCatalog {
                         "title": title, "near": near, "x": x, "y": y,
                         "spec": CanvasAgentViewVocabulary.specSchema,
                     ], required: ["spec"])
+            )
+        case .replyView:
+            return (
+                "Make a rich view for your reply in Rafu Chat: tabs, a table to sort, a chart or a "
+                    + "form. For less, write text or a simple rafu block. Give title and spec to "
+                    + "make a view. Then write this block in your reply, at the left edge, with the "
+                    + "name from the result:\n```rafu\nview: <title>\n<name>\n```\nPut the answer "
+                    + "in a sentence before it. Without the block the user does not see the view. "
+                    + "To change the view while you work, give name with spec or patches. A view "
+                    + "closes when the user sends a message or you make a new view. Same spec "
+                    + "language and components as view_render, without: "
+                    + replyViewExcludedComponents.joined(separator: ", ")
+                    + ". Actions: the state actions, open_file {path}, and draft_answer {fields: "
+                    + "[{label, value}]} (1 to \(ChatAnswerDraft.fieldCount.upperBound) fields), "
+                    + "which puts an answer in the message field of the user. Nothing is sent. At "
+                    + "most \(ChatViewLimits.specBytes / 1_024) KiB, \(ChatViewLimits.specElements) "
+                    + "elements, \(ChatViewLimits.specDepth) levels and "
+                    + "\(ChatViewLimits.repeatRows) rows. No password input.",
+                schema([
+                    "title": property(
+                        "string",
+                        "For a new view: one line, at most \(ChatViewLimits.titleBytes) bytes, no @name."
+                    ),
+                    "spec": CanvasAgentViewVocabulary.specSchema,
+                    "name": property("string", "The name of your open view, to change it."),
+                    "patches": property(
+                        "string", "With name: JSON Lines of SpecStream patches.",
+                        ["maxLength": ChatViewLimits.specBytes]),
+                ])
             )
         default:
             return (
@@ -2324,42 +2416,79 @@ public nonisolated enum CanvasAgentViewSummary {
     }
 }
 
-/// Parses and bounds the `spec` argument of `view_render` / `view_update`.
+/// Parses and bounds the `spec` argument of `view_render`, `view_update` and
+/// `reply_view`.
 /// RafuCore checks the shape and size only; the app decodes the spec and
 /// validates it against the Rafu catalog. Error reasons are fixed text and
 /// numbers, never spec content.
 public nonisolated enum CanvasAgentViewSpec {
     static let shapeReason = "spec must be an object with root (string) and elements (object)"
 
-    static func tooLargeReason(bytes: Int) -> String {
-        "spec is \(CanvasAgentShellRefusal.grouped(bytes)) bytes; at most "
-            + "\(CanvasAgentToolCall.maximumViewBytes / 1_024) KiB per call; "
-            + "add more with view_update patches"
+    /// The size rules of one call.
+    public struct Limits: Equatable, Sendable {
+        let maximumBytes: Int
+        let maximumElements: Int
+        private let advice: String
+
+        /// A card of the Ensemble.
+        public static let board = Limits(
+            maximumBytes: CanvasAgentToolCall.maximumViewBytes,
+            maximumElements: CanvasAgentToolCall.maximumViewElements,
+            advice: "per call; add more with view_update patches")
+        /// A view in a reply. Patches cannot make it larger.
+        public static let reply = Limits(
+            maximumBytes: ChatViewLimits.specBytes,
+            maximumElements: ChatViewLimits.specElements, advice: "for a view in a reply")
+
+        func tooLargeReason(bytes: Int) -> String {
+            "spec is \(CanvasAgentShellRefusal.grouped(bytes)) bytes; at most "
+                + "\(maximumBytes / 1_024) KiB \(advice)"
+        }
+    }
+
+    /// True when a text is a spec object within the limits. The text can come
+    /// from a file.
+    public static func isValid(_ text: String, limits: Limits) -> Bool {
+        guard text.utf8.count <= limits.maximumBytes,
+            let value = try? JSONSerialization.jsonObject(with: Data(text.utf8))
+        else { return false }
+        return (try? checked(value, limits: limits)) != nil
     }
 
     /// The canonical text of a spec object: sorted keys, no escaped slashes.
-    public static func canonicalText(_ value: Any) throws(CanvasAgentToolError) -> String {
-        guard let object = value as? [String: Any], object["root"] is String,
-            let elements = object["elements"] as? [String: Any]
-        else { throw .invalidArgumentReason(key: "spec", reason: shapeReason) }
-        guard elements.count <= CanvasAgentToolCall.maximumViewElements else {
-            throw .invalidArgumentReason(
-                key: "spec",
-                reason: "spec has \(elements.count) elements; at most "
-                    + "\(CanvasAgentToolCall.maximumViewElements)")
-        }
-        guard !containsForbiddenKey(object, depth: 0) else {
-            throw .invalidArgumentReason(key: "spec", reason: "spec contains a forbidden key")
-        }
+    public static func canonicalText(_ value: Any, limits: Limits = .board)
+        throws(CanvasAgentToolError) -> String
+    {
+        let object = try checked(value, limits: limits)
         guard JSONSerialization.isValidJSONObject(object),
             let data = try? JSONSerialization.data(
                 withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]),
             let text = String(data: data, encoding: .utf8)
         else { throw .invalidArgumentReason(key: "spec", reason: shapeReason) }
-        guard data.count <= CanvasAgentToolCall.maximumViewBytes else {
-            throw .invalidArgumentReason(key: "spec", reason: tooLargeReason(bytes: data.count))
+        guard data.count <= limits.maximumBytes else {
+            throw .invalidArgumentReason(
+                key: "spec", reason: limits.tooLargeReason(bytes: data.count))
         }
         return text
+    }
+
+    /// The shape, the count of elements, and the keys.
+    private static func checked(_ value: Any, limits: Limits) throws(CanvasAgentToolError)
+        -> [String: Any]
+    {
+        guard let object = value as? [String: Any], object["root"] is String,
+            let elements = object["elements"] as? [String: Any]
+        else { throw .invalidArgumentReason(key: "spec", reason: shapeReason) }
+        guard elements.count <= limits.maximumElements else {
+            throw .invalidArgumentReason(
+                key: "spec",
+                reason: "spec has \(elements.count) elements; at most "
+                    + "\(limits.maximumElements)")
+        }
+        guard !containsForbiddenKey(object, depth: 0) else {
+            throw .invalidArgumentReason(key: "spec", reason: "spec contains a forbidden key")
+        }
+        return object
     }
 
     /// `__proto__` anywhere, or nesting deeper than 64 levels, is refused.
@@ -2378,12 +2507,12 @@ public nonisolated enum CanvasAgentViewSpec {
 
     /// Bounds the `patches` text: bytes, line count, and each non-blank line
     /// starts with `{`. The app applies and validates the patches.
-    static func validatePatches(_ text: String) throws(CanvasAgentToolError) {
-        guard text.utf8.count <= CanvasAgentToolCall.maximumViewBytes else {
+    static func validatePatches(_ text: String, limits: Limits) throws(CanvasAgentToolError) {
+        guard text.utf8.count <= limits.maximumBytes else {
             throw .invalidArgumentReason(
                 key: "patches",
                 reason: "patches are \(CanvasAgentShellRefusal.grouped(text.utf8.count)) bytes; "
-                    + "at most \(CanvasAgentToolCall.maximumViewBytes / 1_024) KiB per call")
+                    + "at most \(limits.maximumBytes / 1_024) KiB per call")
         }
         guard !text.contains("\0") else { throw .invalidArgument("patches") }
         let lines = text.split(whereSeparator: \.isNewline)

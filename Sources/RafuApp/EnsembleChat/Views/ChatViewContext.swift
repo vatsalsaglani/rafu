@@ -58,7 +58,7 @@ nonisolated enum ChatViewMetrics {
         switch kind {
         case .facts, .steps: 460
         case .chart, .link: 440
-        case .timeline, .choice: 520
+        case .timeline, .choice, .view: 520
         case .tests, .compare: 620
         case .files: 660
         }

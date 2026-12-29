@@ -4,7 +4,7 @@ import Foundation
 /// The raw value is the word on the first line of the block. A word that is not
 /// here stays text.
 public enum ChatViewKind: String, CaseIterable, Sendable {
-    case facts, tests, steps, files, compare, chart, timeline, choice, link
+    case facts, tests, steps, files, compare, chart, timeline, choice, link, view
 
     /// The name in words, for VoiceOver and for the reason of a wrong block.
     public var name: String {
@@ -18,6 +18,7 @@ public enum ChatViewKind: String, CaseIterable, Sendable {
         case .timeline: "Timeline"
         case .choice: "Choice"
         case .link: "Link"
+        case .view: "View"
         }
     }
 }
@@ -89,6 +90,7 @@ public struct ChatViewBlock: Equatable, Sendable {
         case .timeline: .timeline
         case .choice: .choice
         case .link: .link
+        case .view: .view
         }
     }
 
@@ -103,6 +105,9 @@ public struct ChatViewBlock: Equatable, Sendable {
         case timeline([Event])
         case choice([Answer])
         case link([Link])
+        /// A rich view that the agent made with the tool `reply_view`. Only
+        /// `ChatViewStore` knows if it exists for this conversation.
+        case view(name: ChatViewName)
     }
 
     public struct Fact: Equatable, Sendable {

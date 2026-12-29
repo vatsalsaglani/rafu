@@ -71,6 +71,19 @@ struct ChatViewBlockView: View {
     }
 
     var body: some View {
+        if block.kind == .view {
+            // Until the row for a rich view exists, its plain text.
+            Text(block.plainText)
+                .font(.chatView(ChatViewMetrics.replyText))
+                .foregroundStyle(theme.palette.textPrimary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            view
+        }
+    }
+
+    private var view: some View {
         ChatViewContainer(
             heading: .init(
                 title: block.title ?? block.kind.name, icon: block.kind.icon,
@@ -136,6 +149,7 @@ nonisolated extension ChatViewKind {
         case .timeline: .timeline
         case .choice: .choice
         case .link: .link
+        case .view: .system("macwindow")
         }
     }
 }
@@ -174,7 +188,7 @@ private struct ChatViewSummary: View {
                 removed: files.reduce(0) { $0 + ($1.removed ?? 0) }, showsZero: true
             )
             .fixedSize()
-        case .facts, .compare, .chart, .timeline, .choice, .link:
+        case .facts, .compare, .chart, .timeline, .choice, .link, .view:
             EmptyView()
         }
     }

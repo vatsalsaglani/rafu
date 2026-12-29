@@ -625,7 +625,7 @@ func canvasRefusedRegisterGivesTheReason() throws {
     let tools = try #require(result["tools"] as? [[String: Any]])
     let names = Set(tools.compactMap { $0["name"] as? String })
     #expect(names.isSuperset(of: ["list_connections", "send_message", "receive_messages"]))
-    #expect(names.isSuperset(of: Set(CanvasAgentTool.allCases.map(\.rawValue))))
+    #expect(names.isSuperset(of: Set(CanvasAgentTool.offered.map(\.rawValue))))
 }
 
 private func canvasInitializeInstructions(provider: String) throws -> String {

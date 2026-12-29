@@ -267,7 +267,7 @@ public nonisolated enum AntigravityToolServerConfiguration {
 
     /// `mcp(<entry>/<tool>)` for each tool of Rafu's server, sorted, each once.
     public static func permissionRules(entryName: String) -> [String] {
-        let tools = Set(messagingToolNames + CanvasAgentTool.allCases.map(\.rawValue))
+        let tools = Set(messagingToolNames + CanvasAgentTool.offered.map(\.rawValue))
         return tools.sorted().map { "mcp(\(entryName)/\($0))" }
     }
 
