@@ -1,60 +1,93 @@
 import RafuCore
 import SwiftUI
 
-/// Settings ▸ General: about, updates, files and Markdown.
+/// Settings ▸ General: about, updates, files and Markdown. Each section with a
+/// picture owns the preview of that picture.
 struct GeneralSettingsPage: View {
-    @AppStorage("showsProcessMemory") private var showsProcessMemory = false
-    @AppStorage(FileIconProvider.colouredFileIconsKey) private var colouredFileIcons = false
+    private let updates: AppUpdateStore
+    private let filesPreview: SettingsPreviewModel
+
+    /// The parameters are for tests and pictures.
+    init(updates: AppUpdateStore = .shared, filesPreview: SettingsPreviewModel? = nil) {
+        self.updates = updates
+        self.filesPreview = filesPreview ?? SettingsPreviewModel()
+    }
 
     var body: some View {
         SettingsPage(.general) {
-            SettingsFormSections {
-                about
-                AppUpdateSettingsSection()
-                workspace
-                MarkdownImageSettingsSection()
+            GeneralAboutSection()
+            AppUpdateSettingsSection(store: updates)
+            GeneralFilesSection(preview: filesPreview)
+            MarkdownImageSettingsSection()
+        }
+    }
+}
+
+/// The one sentence of each row, for each state.
+nonisolated enum GeneralSettingsPresentation {
+    static let about = "Focused repository mending, native to macOS."
+
+    static func commandLineTool(_ name: String) -> String { "\(name), in the app" }
+
+    static func automaticUpdates(_ isOn: Bool) -> String {
+        isOn ? "One time each day." : "Only when you ask."
+    }
+
+    static let availableUpdate = "Install is your choice."
+
+    static func checkNow(version: String, isBusy: Bool) -> String {
+        isBusy ? "A check or an install is in progress." : "You have version \(version)."
+    }
+
+    /// Why the update rows are off. `nil`: Rafu can update itself.
+    static func updateReason(isRunning: Bool, explanation: String?) -> String? {
+        isRunning ? nil : explanation ?? "The updater did not start."
+    }
+
+    static func colouredFileIcons(_ isOn: Bool) -> String? {
+        isOn ? "In the Files list and in tabs." : nil
+    }
+
+    static let imageFolder = "Beside the Markdown file."
+    static let imageFolderRefused =
+        "Use a relative folder without “..”, for example assets or ${name}.assets."
+}
+
+private struct GeneralAboutSection: View {
+    var body: some View {
+        SettingsSection(SettingsRowID.about.info.section) {
+            SettingsRow(.about, title: "\(RafuBuildInformation.appName) રફૂ") {
+                SettingsValueText(GeneralSettingsPresentation.about)
+            }
+            SettingsRow(.version) { SettingsValueText(RafuBuildInformation.version) }
+            SettingsRow(.commandLineTool) {
+                SettingsValueText(
+                    GeneralSettingsPresentation.commandLineTool(RafuBuildInformation.cliName))
             }
         }
     }
+}
 
-    private var about: some View {
-        Section {
-            HStack(spacing: RafuMetrics.space4) {
-                RafuBrandMarkView().frame(width: 48, height: 48)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(RafuBuildInformation.appName)
-                            .font(.rafu(.title2).weight(.semibold))
-                        Text("રફૂ").font(.rafu(.title3)).foregroundStyle(.secondary)
-                    }
-                    Text("Focused repository mending, native to macOS.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .settingsAnchor(.about)
-            LabeledContent("Version", value: RafuBuildInformation.version)
-                .settingsAnchor(.version)
-            LabeledContent(
-                "Command Line Tool",
-                value: "Bundled as \(RafuBuildInformation.cliName)"
-            )
-            .settingsAnchor(.commandLineTool)
-        }
+private struct GeneralFilesSection: View {
+    @AppStorage("showsProcessMemory") private var showsProcessMemory = false
+    @AppStorage(FileIconProvider.colouredFileIconsKey) private var colouredFileIcons = false
+    @State private var preview: SettingsPreviewModel
+
+    init(preview: SettingsPreviewModel) {
+        _preview = State(initialValue: preview)
     }
 
-    private var workspace: some View {
-        Section {
-            Toggle("Show process memory in status bar", isOn: $showsProcessMemory)
-                .settingsAnchor(.processMemory)
-
-            Toggle("Coloured file icons", isOn: $colouredFileIcons)
-                .help(
-                    "Show file-type colours in the Files list and tabs. Off keeps icons quiet; Git state and selection still use colour and a letter."
-                )
-                .settingsAnchor(.colouredFileIcons)
-        } header: {
-            Text("Workspace").rafuFormHeader()
+    var body: some View {
+        SettingsSection(
+            SettingsRowID.colouredFileIcons.info.section, picturePlace: .beside
+        ) {
+            SettingsSwitchRow(
+                .colouredFileIcons, isOn: $colouredFileIcons,
+                text: GeneralSettingsPresentation.colouredFileIcons(colouredFileIcons))
+            SettingsSwitchRow(.processMemory, isOn: $showsProcessMemory)
+        } picture: {
+            FilesPicture(showsColours: colouredFileIcons, showsMemory: showsProcessMemory)
         }
+        .environment(preview)
     }
 }

@@ -10,6 +10,8 @@ nonisolated enum SettingsRowsLanguageServers {
             page: .languageServers,
             section: "Servers",
             leavesThisMac: "A download from the server’s host when you install.",
+            details:
+                "Rafu downloads and runs a server only when you install it, and only for a workspace that you trust.",
             keywords: "lsp install"),
         SettingsRowInfo(
             id: .serverPack,

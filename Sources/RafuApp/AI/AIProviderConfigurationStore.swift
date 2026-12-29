@@ -7,6 +7,30 @@ nonisolated protocol AIProviderConfigurationStoring: Sendable {
     func setSelectedConfigurationID(_ id: UUID?) async
 }
 
+/// Which provider a feature uses. The features and Settings both ask here.
+nonisolated enum AIProviderSelection {
+    /// For commit messages, ignore files and themes: the selected provider,
+    /// else the first one.
+    static func inUse(_ all: [AIProviderConfiguration], selectedID: UUID?)
+        -> AIProviderConfiguration?
+    {
+        all.first { $0.id == selectedID } ?? all.first
+    }
+
+    /// For voice: the same, and only an OpenAI provider.
+    static func forVoice(_ all: [AIProviderConfiguration], selectedID: UUID?)
+        -> AIProviderConfiguration?
+    {
+        inUse(all.filter { $0.kind == .openAI }, selectedID: selectedID)
+    }
+}
+
+nonisolated extension AIProviderConfigurationStoring {
+    func configurationInUse() async throws -> AIProviderConfiguration? {
+        AIProviderSelection.inUse(try await load(), selectedID: await selectedConfigurationID())
+    }
+}
+
 actor UserDefaultsAIProviderConfigurationStore: AIProviderConfigurationStoring {
     private let defaults: UserDefaults
     private let key: String

@@ -5442,12 +5442,7 @@ final class WorkspaceSession {
     func inlineCompletion(prefix: String, suffix: String, fileName: String) async -> String? {
         guard isAICompletionEnabled else { return nil }
         do {
-            let configurations = try await aiConfigurationStore.load()
-            let preferredID = await aiConfigurationStore.selectedConfigurationID()
-            guard
-                let configuration = preferredID.flatMap({ id in
-                    configurations.first(where: { $0.id == id })
-                }) ?? configurations.first,
+            guard let configuration = try await aiConfigurationStore.configurationInUse(),
                 let apiKey = try await aiSecretStore.secret(for: configuration.id)
             else { return nil }
 
@@ -5717,13 +5712,7 @@ final class WorkspaceSession {
             let existingContent = (try? await fileService.readText(at: existingURL)) ?? ""
             let tree = IgnoreFileTreeSerializer.serialize(paths: paths)
 
-            let configurations = try await aiConfigurationStore.load()
-            let preferredID = await aiConfigurationStore.selectedConfigurationID()
-            guard
-                let configuration = preferredID.flatMap({ preferredID in
-                    configurations.first(where: { $0.id == preferredID })
-                }) ?? configurations.first
-            else {
+            guard let configuration = try await aiConfigurationStore.configurationInUse() else {
                 throw AIProviderError.invalidConfiguration(
                     "Configure and save a commit-message provider in Settings first."
                 )
@@ -5865,13 +5854,7 @@ final class WorkspaceSession {
             let changes = resolution.changes
             guard !changes.isEmpty else { throw AIProviderError.selectedDiffsRequired }
 
-            let configurations = try await aiConfigurationStore.load()
-            let preferredID = await aiConfigurationStore.selectedConfigurationID()
-            guard
-                let configuration = preferredID.flatMap({ preferredID in
-                    configurations.first(where: { $0.id == preferredID })
-                }) ?? configurations.first
-            else {
+            guard let configuration = try await aiConfigurationStore.configurationInUse() else {
                 throw AIProviderError.invalidConfiguration(
                     "Configure and save a commit-message provider in Settings first."
                 )

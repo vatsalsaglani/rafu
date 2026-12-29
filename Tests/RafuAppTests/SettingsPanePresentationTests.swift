@@ -53,25 +53,12 @@ struct SettingsPanePresentationTests {
 
     // MARK: S5 Language servers
 
-    @Test("Table height fits the rows up to a cap")
-    func languageServerTableHeight() {
-        let presentation = LanguageServerTablePresentation.self
-        #expect(
-            presentation.tableHeight(rowCount: 0)
-                == presentation.headerHeight + presentation.rowHeight)
-        #expect(
-            presentation.tableHeight(rowCount: 3)
-                == presentation.headerHeight + 3 * presentation.rowHeight)
-        #expect(presentation.tableHeight(rowCount: 500) == presentation.maximumHeight)
-    }
-
     @Test("Server status words are short and never empty")
     func languageServerStatusText() {
-        #expect(LanguageServerTablePresentation.statusText(.notInstalled) == "Not installed")
-        #expect(
-            LanguageServerTablePresentation.statusText(.installed(version: "1.2.3"))
-                == "Installed · 1.2.3")
-        #expect(LanguageServerTablePresentation.sizeText(nil) == "—")
+        let words = LanguageServersSettingsPresentation.self
+        #expect(words.state(.notInstalled) == "Not installed")
+        #expect(words.state(.installed(version: "1.2.3")) == "Installed · 1.2.3")
+        #expect(words.size(nil) == "—")
     }
 
     // MARK: S6 Usage

@@ -21,7 +21,19 @@ final class AIProviderSettingsModel {
     var draftTransport = OpenAICompatibleTransport.responses
     var draftMaxOutputTokens = 256
     var apiKey = ""
-    private(set) var hasStoredAPIKey = false
+    /// The providers with a key in the Keychain. The keys themselves are read
+    /// only for a request that the user starts.
+    private(set) var storedKeyIDs: Set<UUID> = []
+    var hasStoredAPIKey: Bool { selectedID.map(storedKeyIDs.contains) ?? false }
+    /// The selection that the store has. The features use it; a provider that
+    /// was only added is not there.
+    private(set) var storedSelectedID: UUID?
+    /// The providers that the features can load.
+    var savedConfigurations: [AIProviderConfiguration] {
+        configurations.filter { persistedIDs.contains($0.id) }
+    }
+    /// Goes up when the user changed what the features use.
+    private(set) var changeCount = 0
     /// Ids of providers the store has written. A provider added with the "+"
     /// button is in `configurations` but not here until the first Save, so the
     /// view can tell "unchanged" from "never saved".
@@ -58,12 +70,12 @@ final class AIProviderSettingsModel {
                 stored.isEmpty
                 ? [AIProviderConfiguration.defaultConfiguration(for: .openAI)] : stored
             persistedIDs = Set(stored.map(\.id))
-            let preferredID = await configurationStore.selectedConfigurationID()
-            let resolvedID =
-                preferredID.flatMap { preferredID in
-                    configurations.first(where: { $0.id == preferredID })?.id
-                } ?? configurations[0].id
-            await select(resolvedID)
+            var keyIDs: Set<UUID> = []
+            for id in persistedIDs where await secretStore.hasSecret(for: id) { keyIDs.insert(id) }
+            storedKeyIDs = keyIDs
+            let inUse = AIProviderSelection.inUse(
+                configurations, selectedID: await configurationStore.selectedConfigurationID())
+            await select(inUse?.id ?? configurations[0].id)
         } catch {
             status = .failure(Self.message(for: error))
         }
@@ -72,15 +84,10 @@ final class AIProviderSettingsModel {
     func select(_ id: UUID) async {
         guard let configuration = configurations.first(where: { $0.id == id }) else { return }
         selectedID = id
-        await configurationStore.setSelectedConfigurationID(id)
+        storedSelectedID = id
         apply(configuration)
         apiKey = ""
-        do {
-            hasStoredAPIKey = try await secretStore.secret(for: id) != nil
-        } catch {
-            hasStoredAPIKey = false
-            status = .failure(Self.message(for: error))
-        }
+        await configurationStore.setSelectedConfigurationID(id)
     }
 
     func add(_ kind: AIProviderKind) {
@@ -90,7 +97,6 @@ final class AIProviderSettingsModel {
         selectedID = configuration.id
         apply(configuration)
         apiKey = ""
-        hasStoredAPIKey = false
         status = .idle
     }
 
@@ -106,7 +112,10 @@ final class AIProviderSettingsModel {
     }
 
     func beginSelect(_ id: UUID) {
-        startOperation { model in await model.select(id) }
+        startOperation { model in
+            await model.select(id)
+            model.changeCount += 1
+        }
     }
 
     func beginTest() {
@@ -148,11 +157,13 @@ final class AIProviderSettingsModel {
         if !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             try await secretStore.setSecret(apiKey, for: configuration.id)
             apiKey = ""
-            hasStoredAPIKey = true
+            storedKeyIDs.insert(configuration.id)
         }
         try await configurationStore.save(configurations)
         persistedIDs = Set(configurations.map(\.id))
+        storedSelectedID = configuration.id
         await configurationStore.setSelectedConfigurationID(configuration.id)
+        changeCount += 1
         status = .success("Provider saved.")
     }
 
@@ -172,14 +183,17 @@ final class AIProviderSettingsModel {
         guard let selectedID else { return }
         configurations.removeAll { $0.id == selectedID }
         try await secretStore.removeSecret(for: selectedID)
+        storedKeyIDs.remove(selectedID)
         try await configurationStore.save(configurations)
         persistedIDs = Set(configurations.map(\.id))
         if let next = configurations.first {
             await select(next.id)
         } else {
+            storedSelectedID = nil
             await configurationStore.setSelectedConfigurationID(nil)
             add(.openAI)
         }
+        changeCount += 1
         status = .success("Provider removed.")
     }
 
@@ -187,7 +201,8 @@ final class AIProviderSettingsModel {
         guard let selectedID else { return }
         try await secretStore.removeSecret(for: selectedID)
         apiKey = ""
-        hasStoredAPIKey = false
+        storedKeyIDs.remove(selectedID)
+        changeCount += 1
         status = .success("API key removed from Keychain.")
     }
 
