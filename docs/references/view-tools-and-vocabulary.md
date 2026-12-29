@@ -63,7 +63,7 @@ SKILL.md exists in the catalog.
 
 ### Three skills, one install
 
-Settings ▸ Ensemble ▸ Agent Skill installs all three bundled skills,
+Settings ▸ Agents ▸ "Rafu skills for another agent" (Advanced) installs all three bundled skills,
 `rafu-ensemble`, `rafu-view` and `json-render-swift-use`
 (`ConductorBundledSkillCatalog.skills`), to the same destinations
 (`~/.claude/skills/<id>`, `~/.codex/skills/<id>`, or a custom folder). The
@@ -128,7 +128,7 @@ validation of every JSON block). Parallel mode only: 523 tests in 40 suites and
 - `swift test --filter AgentSkillBundleTests`
 - Manual (Rafu Lightning only): MCP Ask from Claude Code (approval shows count
   and types, no text), MCP Allow from Codex with a `view_update` patch and a
-  reset, Settings ▸ Ensemble install writes all three skills and the conflict
+  reset, the install in Settings ▸ Agents writes all three skills and the conflict
   prompt appears when it should.
 
 ## Related code, ADRs, and phases

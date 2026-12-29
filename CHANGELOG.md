@@ -7,6 +7,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Added
 
+- Settings has a new window: a sidebar with 11 pages, a search for each setting, and pictures that show what a choice does before you select it. Marks show what leaves this Mac, what costs money and what gives an agent more access.
+- Agent replies show on the Ensemble board as small glass slips, and a click opens the text without a move to another view. Messages between agents show too. Settings ▸ Appearance has Flow, Slips and Off.
 - What's New: after an update, Rafu opens a short tour of the new features one time, with pictures and a button to try each one. Help ▸ What's New in Rafu opens it at any time.
 - Settings ▸ Appearance is a new page for the look of Rafu. It has three looks to start from (Quiet, Rafu and Playful) and a live preview that shows each choice at once. Undo and Reset take a choice back.
 - Settings ▸ Appearance ▸ Interface text and Density set the size of the text in all windows (Standard, Large or Larger) and the spacing of the rows (Compact or Comfortable). Code, terminal, chat and note sizes stay their own options.
@@ -34,6 +36,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Changed
 
+- Rafu asks before it removes a provider, an API key or a custom language server, and before it uninstalls a language server.
 - At a medium zoom, each card on an Ensemble board has its state colour, a state label and one useful line. A stopped agent shows when it was last active, and a large card has its Resume button.
 - Moving and zooming an Ensemble board does less work for each step: a card draws again only when it changes, and a long pan makes only a few saves.
 - Rafu is now an optimized (Release) build, so the download is smaller. Before, the download held a Debug build.
@@ -45,6 +48,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Fixed
 
+- macOS no longer asks again and again if Rafu may read "Claude Code-credentials". Rafu now reads the sign-in with the same macOS program as Claude Code, and only after you connect Claude in Settings ▸ Usage.
+- The icon of Gemini CLI shows again.
 - Shift-Command-Z redoes a change on an Ensemble board.
 - A question from a Grok Build agent on the board says Grok Build, not Claude.
 - A stopped agent is no longer an empty box on a zoomed-out Ensemble board after a restart of Rafu.

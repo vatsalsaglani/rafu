@@ -454,8 +454,8 @@ Verified 2026-11-12 by `CanvasChannelPromptVoiceTests` and code reading. A Claud
 that voice starts with `terminal_create` is an ordinary board terminal: the
 `claude` shell function sends the same `launch` bridge request as a hand-typed
 Claude. Voice has no allow/ask setting for Claude's own development-channel
-dialog, so the board's Agent control (Allow) and Settings ▸ Ensemble ▸ "Confirm
-Rafu's development-channel prompt automatically" decide whether Rafu presses
+dialog, so the board's Agent control (Allow) and Settings ▸ Ensemble ▸ "Answer
+Claude Code’s channel question" decide whether Rafu presses
 Return for it (ADR 0026, amendment 2026-11-12;
 [`canvas-live-sessions.md`](canvas-live-sessions.md)). In Ask, a spoken yes
 confirms the action, not Claude's dialog.

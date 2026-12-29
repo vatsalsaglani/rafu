@@ -3,7 +3,7 @@
 - Applies to: `Sources/RafuAgentEventHelper/**` (the `rafu-agent-events`
   hook helper), `Sources/RafuCore/AgentTracking/**` (event model, spool,
   ledger, terminal matching, hook configuration merge and installer),
-  `Sources/RafuApp/AgentTracking/**` (`AgentActivityStore`, Settings ▸ Agents
+  `Sources/RafuApp/AgentTracking/**` (`AgentActivityStore`, the Agents pane
   ▸ Activity tracking, notch "Other agents"), `Sources/RafuApp/Notch/NotchNowPlaying*.swift`,
   `Vendor/MediaRemoteAdapter/**`, `script/build_media_helper.sh`, and the
   `Contents/Helpers` and `Contents/Resources` staging in `script/build_and_run.sh`.
@@ -222,7 +222,7 @@ build OK; 466 tests in 33 suites (parallel) and 3726 tests in 301 suites
     - Triggers: at launch, after `AgentActivityStore.shared.start()`, and only
       when a provider is recorded as connected
       (`AgentHookSetupModel.refreshHelperAtLaunch`); and at the end of the
-      Settings ▸ Agents status read (`refresh()`), which does not use that
+      the Agents pane status read (`refresh()`), which does not use that
       gate, so a stale recorded state is repaired there.
     - Only when a provider file refers to this variant's helper:
       `AgentHookConfiguration.referencesHelper` is true when any hook command
@@ -282,8 +282,8 @@ build OK; 466 tests in 33 suites (parallel) and 3726 tests in 301 suites
     newline), stderr to `/dev/null`, command processes ended after 5 s.
     Pipe and exit handlers are built in a `nonisolated` static function and
     hop to the main queue, so they are never main-actor-inferred.
-19. `NotchNowPlaying` uses system media when Settings ▸ General ▸ Notch ▸
-    "Now Playing: read what any app plays" is on (default on, key
+19. `NotchNowPlaying` uses system media when Settings ▸ Notch & Island ▸
+    "Now Playing reads each app" is on (default on, key
     `notchNowPlayingSystemMedia`) and the adapter files are in the bundle.
     When the adapter process ends it falls back to the Music/Spotify public
     path for the rest of the run; `stop()` resets that.
@@ -335,7 +335,7 @@ swift test --filter "Agent hook|Agent session|Agent terminal|Agent activity|Agen
 ls "dist/Rafu Lightning.app/Contents/Helpers"
 ```
 
-Manual (macOS): Settings ▸ Agents ▸ Activity tracking ▸ Connect Claude Code;
+Manual (macOS): Agents pane ▸ Claude Code ▸ Connect;
 check the sheet path and entries; confirm; check the `.rafu-backup-*` file;
 start `claude` in a Rafu terminal and in another terminal app; check the
 notch, the titlebar, and an Ensemble terminal node header; Disconnect and

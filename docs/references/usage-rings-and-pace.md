@@ -179,7 +179,7 @@ legend text, and VoiceOver, never through hue.
 
 ### Ring colors: Color or Monochrome (2026-10-21)
 
-Settings ▸ Usage ▸ Display has a second row, **Ring colors**, with the same
+Settings ▸ Usage ▸ Rings has a second row, **Ring colours**, with the same
 themed segmented control as "Rings show". There is no toggle in the notch.
 
 - `UsageRingPalette` (`.color`, `.monochrome`) is next to `UsageDisplayMode`

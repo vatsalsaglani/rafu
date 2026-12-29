@@ -10,7 +10,7 @@ Last verified: Swift 6.4.2 (local) and 6.3.3 (CI), macOS 27, 2026-11-08. Both te
 - **When:** only when the GPT-Live backend calls `compose_view`. Never a fallback after `show_view` fails.
 - **Policy:** Off refuses (`agent_control_off`); Ask runs at once with the Undo notice "Rafu (voice) composed
   <title>"; Allow runs. The voice rate limit applies (`rate_limited`). No key: `no_openai_key`, "Add an OpenAI key in
-  Settings ▸ AI".
+  Settings ▸ Providers & keys".
 - **What Rafu sends to OpenAI:** the prompt, candidate ids and descriptions (counts, the Ensemble title up to 80
   characters, file node titles up to 60 characters), and the `context` after `VoiceOutputScrubber` (Ensemble title,
   counts, `terminal_output_shared`, the user's context).

@@ -150,7 +150,7 @@ terminal-only before): see the section "Every prompt reaches Rafu (2026-11-22, C
     only it. `isAnswerConnected` checks only it.
   - The review preview now shows the entries that are really removed (with their own timeouts), not a copy of the
     current command.
-- **Settings.** Settings > Agents > "Answers from Up next": the switch "Answer Claude Code permission requests from
+- **Setup.** Agents pane ▸ Claude Code ▸ Setup ▸ "Answers from Up next": the switch "Answer Claude Code permission requests from
   Up next" (off by default, `agentTrackingClaudeAnswersEnabled`) and an "Answer hook" row with its own reviewed
   Connect and Disconnect. Connect is disabled until Claude Code activity tracking is connected. The switch alone
   installs nothing. The last seen state of the entry is kept in `agentTrackingClaudeAnswersConnected`, like the

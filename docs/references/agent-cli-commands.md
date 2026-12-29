@@ -141,7 +141,7 @@ swift test --filter ChatAgentSettingsActionsTests  # the user in Ensemble Chat
    `/effort low` are typed, the reply says whether the terminal confirmed it, and the conversation continues.
    Record Claude's exact answer lines.
 2. The same while Claude is working: the reply says it is busy and offers to queue. Accept: the change runs after
-   the Stop (Settings ▸ Agents ▸ Activity tracking must be connected).
+   the Stop (Activity tracking must be connected in the Agents pane).
 3. Running Codex: say "Use gpt-5 with low reasoning in Tests". The destructive Confirm names the restart; Codex
    quits and resumes with its history intact. Record whether `/quit` quits, and whether `model_reasoning_effort` is
    accepted.

@@ -659,7 +659,7 @@ follow the same skip.
 
 - `CanvasSnapper` computes snapping and guides while moving and resizing.
 - Haptics use a throttled `.alignment` pattern (`RafuHaptics`), gated by the
-  `canvasHapticsEnabled` user default (default on, toggle in Settings > General).
+  `canvasHapticsEnabled` user default (default on, toggle in Settings ▸ Ensemble).
 - Apple documentation says haptics are for user-initiated events and work on
   Force Touch trackpads. SwiftUI `sensoryFeedback` supports `.alignment` on
   macOS and `.levelChange` on macOS only. `.success`, `.error`, `.impact` and

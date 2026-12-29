@@ -43,6 +43,16 @@
    read deadline ended before the server thread got processor time. Seen in several rounds with no change of that code
    (last on 2026-12-27, two other builds at the same time); it passes alone and serially.
 
+7. **A test run can hang in `NSOpenPanel` or `NSPasteboard` because the macOS clipboard service is stuck**
+   (2026-12-29). `pboard` waited without end for a Universal Clipboard item from another device. Signs:
+   `pbpaste > /dev/null` with a 5 second limit does not return, and a `sample` of `pboard` shows
+   `prepareDataForItemIdentifier` in a wait. Remedy: restart `pboard` (`killall pboard`). This deletes the
+   clipboard content, so ask the user first.
+8. **`swift test --filter` matches function and suite names, not the display title of a test.** A filter that
+   matches nothing exits with 0. Check the number of tests that ran.
+9. **A test off the main actor that calls a main-actor function gets only a warning, and can stop the test process
+   with signal 5.** Mark such a test `@MainActor`.
+
 ## Why it matters
 
 - A PTY-induced `SIGTTIN` timeout looks like a broken terminal test when the code is healthy.

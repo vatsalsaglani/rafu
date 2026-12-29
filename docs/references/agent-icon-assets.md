@@ -29,7 +29,7 @@ source file came from
 | `openCode` | `opencode` | `agent-opencode.svg` | `ebfb6fa62d13adadcb7b870a13cff01952b9ab9c3f4c40ce1ea7e7adda0cb7c0` |
 | `cline` | `cline` | `agent-cline.svg` | `c5773fd2d3f5302c0237df15e1c38a7cd7dcddbbe0b1550eed964356686743e6` |
 | `kimi` | `kimi` | `agent-kimi.svg` | `ec134c64f7e70b931128c85ccc05afee1bd2cd0549b2fad2c97cc6ae24c8db70` |
-| `geminiCLI` | `gemini` | `agent-gemini.svg` | `7bcfe61adbb20478548f27949a4294f006cd97b1a23e207ae62793ecc38b5d80` |
+| `geminiCLI` | `gemini` | `agent-gemini.svg` | `d56e3c1bd24b0dfe57acddf8b09f41dc467b68928a92663cfbb3a7c78c7e12af` |
 | `grokBuild` (replaced `cursor` on 2026-12-07) | `grok` | `agent-grok.svg` | `b2a1586218284760dacb7eb961bb84de830ebdab127146092a5475ce07498c58` |
 | `antigravity` | `antigravity` | `agent-antigravity.svg` | `664230644f855f8767d06d2a4f7aa33e69a53795ce1e6399ddeb9200f81d3198` |
 
@@ -88,6 +88,13 @@ combine the marks.
 `ConductorCLIID`. Every entry retains the `terminal` system symbol and
 secondary tint as a fallback, so a missing or rejected asset degrades without
 hiding the provider's text identity.
+
+### Write the arc flags of an SVG path with spaces (2026-12-29)
+
+An SVG icon with compact arc flags (for example `0 01-4.45`) can draw as a dot in `NSImage`. Write the flags and the
+next number with spaces (`0 0 1 -4.45`). `agent-gemini.svg` was corrected this way. A refresh with the loop below
+brings the compact form back, so correct the file again and check the picture. The table above has the SHA-256
+of the corrected file.
 
 ## Exact refresh procedure
 

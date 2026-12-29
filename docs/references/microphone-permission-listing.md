@@ -18,10 +18,9 @@
 - Rafu's voice session asks for the microphone only after it has read the OpenAI
   key. A user who never saved a key, or who opens Settings first, therefore never
   triggered the request.
-- Settings ▸ Voice shows **Allow Microphone…** when the status is "not asked"
-  (`AVCaptureDevice.authorizationStatus` is `.notDetermined`). It calls
-  `VoiceMicrophonePermission.request()` and then re-reads the status. When the
-  status is allowed or denied, the button is "Open System Settings".
+- Since the Settings window with a sidebar (2026-12-29), Settings ▸ Voice has a
+  link row for the microphone (its home is Settings ▸ Permissions). Each of the
+  two shows **Ask macOS** when the permission was not requested.
 - `request()` asks once; a later call returns the stored answer at once.
 
 ## Why it matters
@@ -37,8 +36,8 @@ the Privacy listing is a manual check.
 
 ## Verification
 
-Manual (Rafu Lightning only): with the microphone "not asked", press Allow
-Microphone… in Settings ▸ Voice, answer the system prompt, then confirm Rafu
+Manual (Rafu Lightning only): with the microphone "not asked", press Ask
+macOS in Settings ▸ Voice, answer the system prompt, then confirm Rafu
 Lightning appears under Privacy ▸ Microphone.
 
 ## Related code, ADRs, and phases

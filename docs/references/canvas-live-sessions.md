@@ -472,8 +472,7 @@ Gates. All must hold, and Rafu checks them on every sample:
    nothing from the terminal and presses nothing. The watch still runs (since
    2026-11-12) and looks once a second, so a switch to Allow after the start is
    honoured. The board is looked up by terminal at every sample.
-3. Settings ▸ Ensemble ▸ "Confirm Rafu's development-channel prompt
-   automatically" is on (`ensemble.confirmChannelPrompt`, default on). It is
+3. Settings ▸ Ensemble ▸ "Answer Claude Code’s channel question" is on (`ensemble.confirmChannelPrompt`, default on). It is
    read at every sample too.
 
 Window and sampling. There is no terminal content hook, so after the launch one
@@ -1216,7 +1215,7 @@ new text yet. Decision record: the dated amendment in
   start it with `terminal_send`.
 - **Old sessions.** A running agent keeps the old server instructions, and a running Claude helper keeps the old
   first line, until the agent starts again. Installed skill copies in `~/.claude/skills` and `~/.codex/skills` stay
-  old until the user installs them again from Settings > Ensemble.
+  old until the user installs them again (Settings ▸ Agents ▸ "Rafu skills for another agent").
 
 Verification:
 

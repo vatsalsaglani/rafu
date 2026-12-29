@@ -377,7 +377,7 @@ swift test --filter NotchIslandGeometryTests
 ./script/build_and_run.sh --verify
 ```
 
-Then, on a Mac with a Dynamic Island, set Settings ▸ Notch ▸ Usage glance to "In
+Then, on a Mac with a Dynamic Island, set Settings ▸ Notch & Island ▸ Position to "In
 the menu bar" and click the item.
 
 ## Related code, ADRs, and phases

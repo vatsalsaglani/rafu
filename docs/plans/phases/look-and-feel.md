@@ -474,6 +474,25 @@ pictures: `docs/plans/look-and-feel/comparisons/replies-*`.
 **Not checked by hand yet:** the real glass, real agents, VoiceOver, a second
 window, frame rate and memory.
 
+## Built: the Settings window with a sidebar, search and pictures (merged on `main`)
+
+**Status (2026-12-29).** Built, merged and reviewed. Hand checks by the user are pending. The window has a sidebar
+with 4 groups and 11 pages, a search, one registry of rows, preview pictures, link rows and new confirmations for
+removals. The rules are in the decision record about the Settings window (ADR 0077) and in
+[`settings-surface.md`](../../references/settings-surface.md). Comparison pictures:
+`docs/plans/look-and-feel/comparisons/settings-*`.
+
+**Later:** a count beside a category, "Changed by you" with a reset, a privacy page, a Full Disk Access card.
+
+### Hand checks for the user — Settings window
+
+- Open Settings after an update (a saved window of the old width gets the new one); drag the window by its title.
+- The sidebar with Tab, arrows and letters; `Command-F` and `/`; search by an old name of a row.
+- The preview under the pointer on each page with a picture; the stored value does not change until a click.
+- The four new confirmations: provider, API key, custom server, uninstall of a server.
+- The narrow window at the largest text; Indigo and Khadi; Reduce Motion; VoiceOver; a second window open.
+- The permission guide and each permission card, also after a return from System Settings.
+
 ## Rule for all lanes: the app looks like the prototype
 
 User direction (2026-12-26): "I want the implementation output as at is in the proto". The prototypes in

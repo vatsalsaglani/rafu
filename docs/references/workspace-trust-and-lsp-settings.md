@@ -7,7 +7,7 @@
 
 ### Trust persistence and revocation UI
 
-`WorkspaceTrustStore` persists user trust approvals (workspace path → server ID mappings) via atomic file writes. The Language Servers pane in Settings now displays a "Workspace Trust" section listing current approvals from `WorkspaceTrustStore.load()`, with a Revoke button per row.
+`WorkspaceTrustStore` persists user trust approvals (workspace path → server ID mappings) via atomic file writes. The Language Servers page of Settings lists current approvals from `WorkspaceTrustStore.load()` in the row "Workspaces that you trust", with a Revoke button per workspace.
 
 **Revoke semantics:** Clicking Revoke:
 1. Calls `WorkspaceTrustStore.revoke(serverID:forWorkspaceKey:)` — an atomic write mirroring the `approve` path
@@ -43,7 +43,7 @@ The deferred-teardown design avoids complex live coordination (Settings ↔ Lang
 **Trust flow (coordinator-tested):**
 - Unit tests in lane-2 verify that `approveTrust` + resolver-snapshot rebuild makes `session(forLanguageID:)` succeed (existing trust-flow tests)
 - UI test (manual): install a server → trust prompt appears → approve → Re-invoke navigation → server starts
-- Revoke test (manual): Settings → Workspace Trust → Revoke → close/reopen workspace → server NOT auto-started (unless retrusted)
+- Revoke test (manual): Settings ▸ Language Servers ▸ "Workspaces that you trust" → Revoke → close/reopen workspace → server NOT auto-started (unless retrusted)
 
 **Verification:**
 ```bash

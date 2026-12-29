@@ -13,7 +13,7 @@ are drawings, not a specification: text, model names and data are examples. The 
 | [`customize.html`](customize.html) | The Appearance settings with ready-made looks, all options, and a live preview | One large preview; changes apply at once |
 | [`whats-new/`](whats-new/index.html) | The What's New window after an update: one page for each feature, playful text, the real mascot | Tour, chosen by the user on 2026-12-28 |
 | [`replies/`](replies/index.html) | Replies of agents on the board, with no move to Chat: a sheet above the message field, a bubble at the card, thin slips, and messages on a link; 13 situations to play | "Flow" (option D), asked for by the user on 2026-12-28: slips that flow into a glass sheet. Approved by the user on 2026-12-28 as the standard, with option C "Slips" as the quiet choice in Settings; the final glass is judged in the app |
-| [`settings/`](settings/index.html) | The whole Settings window in three structures (A sidebar, B top bar, C overview), pictures that show what a choice does, the permission guide, and a table of each setting with its old and new place. The user chose A, the sidebar, on 2026-12-29 | |
+| [`settings/`](settings/index.html) | The whole Settings window in three structures (A sidebar, B top bar, C overview), pictures that show what a choice does, the permission guide, and a table of each setting with its old and new place. The user chose A, the sidebar, on 2026-12-29. **Built and merged; hand checks by the user are pending** (ADR 0077, [`settings-surface.md`](../../references/settings-surface.md)) | |
 
 Screenshots of each option are in [`screenshots/`](screenshots/), named by prototype and number.
 
