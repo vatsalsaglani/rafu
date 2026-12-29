@@ -1,4 +1,5 @@
 import AppKit
+import RafuCore
 import SwiftUI
 
 /// The text field of the composer. SwiftUI's own field does not tell about a
@@ -20,9 +21,13 @@ struct ChatMessageField: NSViewRepresentable {
     let focusChanged: (Bool) -> Void
     /// Files are over the field while the user writes in it.
     let dropChanged: (Bool) -> Void
+    /// The files that have a tag in the text. A closure, because the text changes
+    /// before SwiftUI makes this value again.
+    var attachments: () -> [ChatAttachmentRef] = { [] }
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTextSizes) private var sizes
     @Environment(\.chatFieldExit) private var exit
+    @Environment(\.chatStyle) private var style
 
     /// The same size as the messages above the field.
     static func font(_ size: AppearanceReadingTextSize) -> NSFont {
@@ -52,6 +57,7 @@ struct ChatMessageField: NSViewRepresentable {
 
     func updateNSView(_ field: ChatMessageTextField, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.environment = context.environment
         handle.field = field
         let font = Self.font(sizes.reading)
         if field.font != font { field.setFont(font) }
@@ -64,6 +70,24 @@ struct ChatMessageField: NSViewRepresentable {
             field.placeholderAttributedString = placeholder
         }
         context.coordinator.show(text, in: field)
+        context.coordinator.style(field)
+        field.closeAttachment(unless: attachments())
+    }
+
+    static func dismantleNSView(_ field: ChatMessageTextField, coordinator: Coordinator) {
+        field.closeAttachment()
+        field.editor?.runWaiting(isEnd: true)
+    }
+
+    fileprivate var look: ChatTagLook {
+        ChatTagLook(
+            font: Self.font(sizes.reading), text: NSColor(theme.palette.textPrimary),
+            fill: NSColor(style.tagFill), border: NSColor(style.tagBorder))
+    }
+
+    /// The tags in `text`, by the files of the message now.
+    fileprivate func tags(in text: String) -> [ChatAttachmentToken.Place] {
+        ChatAttachmentToken.places(in: text, of: attachments().tokens)
     }
 
     func sizeThatFits(
@@ -71,7 +95,9 @@ struct ChatMessageField: NSViewRepresentable {
     ) -> CGSize? {
         let width = proposal.width.map { $0.isFinite ? max($0, 0) : 400 } ?? 400
         return CGSize(
-            width: width, height: Self.height(of: text, width: width, size: sizes.reading))
+            width: width,
+            height: Self.height(
+                of: text, width: width, size: sizes.reading, tags: tags(in: text)))
     }
 
     private static let ruler: NSTextFieldCell = {
@@ -82,7 +108,8 @@ struct ChatMessageField: NSViewRepresentable {
     }()
 
     static func height(
-        of text: String, width: CGFloat, size: AppearanceReadingTextSize = .standard
+        of text: String, width: CGFloat, size: AppearanceReadingTextSize = .standard,
+        tags: [ChatAttachmentToken.Place] = []
     ) -> CGFloat {
         ruler.font = font(size)
         func height(_ text: String) -> CGFloat {
@@ -91,6 +118,13 @@ struct ChatMessageField: NSViewRepresentable {
             // field wider by that.
             let bounds = CGRect(x: 0, y: 0, width: max(width, 40) + 4, height: 100_000)
             return ruler.cellSize(forBounds: bounds).height.rounded(.up)
+        }
+        if !tags.isEmpty {
+            // A tag has a font of its own and does not break.
+            return ChatTagText(
+                text, tags: tags, look: ChatTagLook(font: font(size)), width: max(width, 40) + 4,
+                lineLimit: lineLimit
+            ).height
         }
         // This many characters are always more than eight lines of the column.
         let part = String(text.prefix(4_000))
@@ -103,7 +137,9 @@ struct ChatMessageField: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: ChatMessageField
+        var environment = EnvironmentValues()
         private var isShowing = false
+        private var hasTags = false
 
         init(_ parent: ChatMessageField) { self.parent = parent }
 
@@ -124,10 +160,32 @@ struct ChatMessageField: NSViewRepresentable {
         func controlTextDidChange(_ notification: Notification) {
             guard !isShowing, let field = notification.object as? NSTextField else { return }
             parent.text = (field.currentEditor()?.string ?? field.stringValue)
+            if let field = field as? ChatMessageTextField {
+                style(field)
+                field.closeAttachment()
+            }
+        }
+
+        /// Gives the tags their look. An input method has its own look for the
+        /// text that it composes, so this waits for the end of that.
+        func style(_ field: ChatMessageTextField) {
+            guard let editor = field.editor else {
+                if hasTags || !parent.attachments().isEmpty { field.needsDisplay = true }
+                return
+            }
+            guard !editor.hasMarkedText(), let storage = editor.textStorage else { return }
+            let tags = parent.tags(in: editor.string)
+            guard hasTags || !tags.isEmpty else { return }
+            hasTags = !tags.isEmpty
+            ChatTagText.style(storage, tags: tags, look: parent.look)
+            editor.typePlainText()
         }
 
         func controlTextDidEndEditing(_ notification: Notification) {
+            hasTags = false
+            let editor = (notification.object as? ChatMessageTextField)?.editor
             parent.focusChanged(false)
+            editor?.runWaiting(isEnd: true)
         }
 
         func control(
@@ -166,6 +224,36 @@ extension EnvironmentValues {
 @MainActor
 final class ChatMessageFieldHandle {
     fileprivate(set) weak var field: ChatMessageTextField?
+    /// The model with the text of the field.
+    weak var owner: ChatScreenModel?
+
+    /// Nil when the field does not have the keyboard.
+    var selection: NSRange? {
+        guard let editor = field?.editor else { return nil }
+        guard editor.hasMarkedText() else { return editor.selectedRange() }
+        return NSRange(location: NSMaxRange(editor.markedRange()), length: 0)
+    }
+
+    var isUndoing: Bool {
+        guard let undo = field?.editor?.undoManager else { return false }
+        return undo.isUndoing || undo.isRedoing
+    }
+
+    /// Runs `edit` now, or after the input method has composed its text.
+    func whenTextIsComplete(_ edit: @escaping @MainActor () -> Void) {
+        if let editor = field?.editor { editor.whenTextIsComplete(edit) } else { edit() }
+    }
+
+    /// One undo step. The insertion point stays where the user writes.
+    ///
+    /// - Returns: False when the field does not have the keyboard, or does not
+    ///   show `draft` yet. The caller then changes the text itself.
+    func replace(_ range: NSRange, with text: String, in draft: String) -> Bool {
+        guard let editor = field?.editor, editor.string == draft, !editor.hasMarkedText()
+        else { return false }
+        editor.replace(range, with: text)
+        return true
+    }
 
     /// In a later turn, so that the field has the new text first. A field that
     /// has the keyboard keeps its selection.
@@ -182,6 +270,11 @@ final class ChatMessageFieldHandle {
 
 final class ChatMessageTextField: NSTextField {
     fileprivate weak var coordinator: ChatMessageField.Coordinator?
+    private lazy var largeView = ChatAttachmentPopover()
+    private var pointedToken: ChatAttachmentToken?
+
+    /// Nil when the field does not have the keyboard.
+    var editor: ChatMessageEditor? { currentEditor() as? ChatMessageEditor }
 
     override class var cellClass: AnyClass? {
         get { ChatMessageFieldCell.self }
@@ -200,13 +293,83 @@ final class ChatMessageTextField: NSTextField {
 
     override func becomeFirstResponder() -> Bool {
         let isDone = super.becomeFirstResponder()
-        if isDone { coordinator?.parent.focusChanged(true) }
+        if isDone {
+            coordinator?.style(self)
+            coordinator?.parent.focusChanged(true)
+        }
         return isDone
     }
 
     fileprivate func take(_ pasteboard: NSPasteboard) -> Bool {
         guard let item = ChatPasteboard.item(in: pasteboard) else { return false }
         return coordinator?.parent.take(item) ?? false
+    }
+
+    // MARK: Tags
+
+    /// The tags of the text that shows now.
+    fileprivate var tags: [ChatAttachmentToken.Place] {
+        coordinator?.parent.tags(in: editor?.string ?? stringValue) ?? []
+    }
+
+    /// The text with its tags, for a field without the keyboard. Nil when it has
+    /// no tags: the cell then draws it as each text field.
+    fileprivate func tagText(width: CGFloat) -> ChatTagText? {
+        let tags = tags
+        guard !tags.isEmpty, let look = coordinator?.parent.look else { return nil }
+        return ChatTagText(
+            stringValue, tags: tags, look: look, width: width,
+            lineLimit: ChatMessageField.lineLimit)
+    }
+
+    /// The boxes of a tag in the field.
+    func boxes(of tag: ChatAttachmentToken.Place) -> [CGRect] {
+        if let editor, let layout = editor.layoutManager as? ChatTagLayoutManager {
+            return layout.boxes(of: tag.range).map { editor.convert($0, to: self) }
+        }
+        guard let text = tagText(width: bounds.width) else { return [] }
+        // The layout does not keep its text.
+        return withExtendedLifetime(text) { text.layout.boxes(of: tag.range) }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard !trackingAreas.contains(where: { $0.owner === self }) else { return }
+        addTrackingArea(
+            NSTrackingArea(
+                rect: .zero,
+                options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let point = convert(event.locationInWindow, from: nil)
+        let tag = tags.first { tag in boxes(of: tag).contains { $0.contains(point) } }
+        guard tag?.token != pointedToken else { return }
+        pointedToken = tag?.token
+        if let tag { showAttachment(tag, isPointed: true) } else { closeAttachment() }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        guard pointedToken != nil else { return }
+        pointedToken = nil
+        closeAttachment()
+    }
+
+    /// The large view of a file, at its tag.
+    fileprivate func showAttachment(_ tag: ChatAttachmentToken.Place, isPointed: Bool = false) {
+        guard let coordinator, let box = boxes(of: tag).first,
+            let ref = coordinator.parent.attachments().first(where: { $0.token == tag.token })
+        else { return }
+        largeView.show(
+            ref, at: box, of: self, environment: coordinator.environment, isPointed: isPointed)
+    }
+
+    fileprivate func closeAttachment(unless attachments: [ChatAttachmentRef] = []) {
+        if let shown = largeView.shown, attachments.contains(shown) { return }
+        largeView.close()
     }
 
     fileprivate func setDropTarget(_ isTarget: Bool) {
@@ -218,10 +381,18 @@ private final class ChatMessageFieldCell: NSTextFieldCell {
     private var editor: ChatMessageEditor?
 
     override func fieldEditor(for controlView: NSView) -> NSTextView? {
-        let editor = editor ?? ChatMessageEditor(frame: .zero)
+        let editor = editor ?? ChatMessageEditor(text: ChatTagText())
         self.editor = editor
         editor.field = controlView as? ChatMessageTextField
         return editor
+    }
+
+    override func drawInterior(withFrame frame: NSRect, in view: NSView) {
+        guard let field = view as? ChatMessageTextField, !stringValue.isEmpty,
+            let text = field.tagText(width: frame.width)
+        else { return super.drawInterior(withFrame: frame, in: view) }
+        // The field editor draws the text while it is there.
+        if field.editor == nil { text.draw(at: frame.origin) }
     }
 }
 
@@ -232,13 +403,13 @@ final class ChatMessageEditor: NSTextView {
     /// A test sets its own, so that it does not touch the user's clipboard.
     var pastePasteboard = NSPasteboard.general
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        setUp()
-    }
+    /// It keeps the text storage: a text view does not.
+    private let tagText: ChatTagText
+    private var waiting: [@MainActor () -> Void] = []
 
-    override init(frame: NSRect, textContainer: NSTextContainer?) {
-        super.init(frame: frame, textContainer: textContainer)
+    init(text: ChatTagText) {
+        tagText = text
+        super.init(frame: .zero, textContainer: text.container)
         setUp()
     }
 
@@ -255,6 +426,171 @@ final class ChatMessageEditor: NSTextView {
         isAutomaticDashSubstitutionEnabled = false
         isAutomaticTextReplacementEnabled = true
         isAutomaticSpellingCorrectionEnabled = true
+    }
+
+    // MARK: Text of the model
+
+    fileprivate func replace(_ range: NSRange, with text: String) {
+        let selection = selectedRange()
+        breakUndoCoalescing()
+        insertText(text, replacementRange: range)
+        breakUndoCoalescing()
+        guard selection != range else { return }
+        let edit = ChatTextEdit(range: range, length: (text as NSString).length)
+        setSelectedRange(edit.moved(selection, movesAtEdge: true))
+    }
+
+    fileprivate func whenTextIsComplete(_ edit: @escaping @MainActor () -> Void) {
+        if hasMarkedText() { waiting.append(edit) } else { edit() }
+    }
+
+    /// Runs the changes that waited for the input method.
+    fileprivate func runWaiting(isEnd: Bool = false) {
+        guard !waiting.isEmpty, isEnd || !hasMarkedText() else { return }
+        let edits = waiting
+        waiting = []
+        // In a later turn: the text view is in the middle of its own change.
+        Task { for edit in edits { edit() } }
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        runWaiting()
+    }
+
+    override func unmarkText() {
+        super.unmarkText()
+        runWaiting()
+    }
+
+    // MARK: Tags
+
+    private var tags: [ChatAttachmentToken.Place] { field?.tags ?? [] }
+
+    /// The text after a tag does not get the look of the tag.
+    fileprivate func typePlainText() {
+        guard let font = field?.font else { return }
+        var attributes = typingAttributes
+        attributes[.font] = font
+        attributes[.kern] = nil
+        if let textStorage, textStorage.length > 0 {
+            attributes[.paragraphStyle] = textStorage.attribute(
+                .paragraphStyle, at: 0, effectiveRange: nil)
+        }
+        typingAttributes = attributes
+    }
+
+    /// The insertion point goes over a tag as over one character, and a selection
+    /// has all of a tag or nothing of it.
+    override func setSelectedRanges(
+        _ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool
+    ) {
+        let tags = hasMarkedText() ? [] : tags
+        guard !tags.isEmpty else {
+            return super.setSelectedRanges(
+                ranges, affinity: affinity, stillSelecting: stillSelecting)
+        }
+        let old = selectedRange()
+        let isPointer =
+            NSApplication.shared.currentEvent.map {
+                [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains($0.type)
+            } ?? false
+        super.setSelectedRanges(
+            ranges.map {
+                NSValue(
+                    range: Self.selection(
+                        $0.rangeValue, from: old, tags: tags.map(\.range), jumps: !isPointer))
+            }, affinity: affinity, stillSelecting: stillSelecting)
+        typePlainText()
+    }
+
+    /// - Parameter jumps: An end that was at one side of a tag goes to the other
+    ///   side. False: it goes to the nearest side.
+    static func selection(
+        _ new: NSRange, from old: NSRange, tags: [NSRange], jumps: Bool
+    ) -> NSRange {
+        func outside(_ index: Int) -> Int {
+            guard let tag = tags.first(where: { $0.location < index && index < NSMaxRange($0) })
+            else { return index }
+            let (start, end) = (tag.location, NSMaxRange(tag))
+            if jumps {
+                if [old.location, NSMaxRange(old)].contains(end) { return start }
+                if [old.location, NSMaxRange(old)].contains(start) { return end }
+            }
+            return index - start < end - index ? start : end
+        }
+        let start = outside(new.location)
+        return NSRange(
+            location: start,
+            length: new.length == 0 ? 0 : max(0, outside(NSMaxRange(new)) - start))
+    }
+
+    /// Removes the tag at the insertion point as one character.
+    ///
+    /// - Returns: False when there is none, or when text is selected.
+    private func deleteTag(isBefore: Bool) -> Bool {
+        let selection = selectedRange()
+        guard selection.length == 0, !hasMarkedText(),
+            let tag = tags.first(where: {
+                (isBefore ? NSMaxRange($0.range) : $0.range.location) == selection.location
+            })
+        else { return false }
+        replace(tag.range, with: "")
+        setSelectedRange(NSRange(location: tag.range.location, length: 0))
+        return true
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        if !deleteTag(isBefore: true) { super.deleteBackward(sender) }
+    }
+
+    override func deleteWordBackward(_ sender: Any?) {
+        if !deleteTag(isBefore: true) { super.deleteWordBackward(sender) }
+    }
+
+    override func deleteForward(_ sender: Any?) {
+        if !deleteTag(isBefore: false) { super.deleteForward(sender) }
+    }
+
+    override func deleteWordForward(_ sender: Any?) {
+        if !deleteTag(isBefore: false) { super.deleteWordForward(sender) }
+    }
+
+    // MARK: The large view of a file
+
+    /// The tag beside the insertion point, or in the selection.
+    private var tagAtSelection: ChatAttachmentToken.Place? {
+        let selection = selectedRange()
+        return tags.first {
+            $0.range.location <= NSMaxRange(selection) && selection.location <= NSMaxRange($0.range)
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        // Option-Space, and only beside a tag: else it is a character.
+        if event.keyCode == 49, flags == .option, !hasMarkedText(), let tag = tagAtSelection {
+            field?.showAttachment(tag)
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    @objc private func showAttachment(_ sender: Any?) {
+        if let tag = tagAtSelection { field?.showAttachment(tag) }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        // This also moves the insertion point to the click.
+        let menu = super.menu(for: event)
+        guard let menu, tagAtSelection != nil else { return menu }
+        let item = NSMenuItem(
+            title: "Show Attachment", action: #selector(showAttachment(_:)), keyEquivalent: " ")
+        item.keyEquivalentModifierMask = .option
+        item.target = self
+        menu.insertItem(item, at: 0)
+        menu.insertItem(.separator(), at: 1)
+        return menu
     }
 
     private func hasFiles(_ pasteboard: NSPasteboard) -> Bool {

@@ -25,6 +25,9 @@ nonisolated struct ChatStyle: Equatable, Sendable {
     private let statusMark: [StatusKind: Color]
     private let toneText: [Tone: Color]
     private let toneMark: [Tone: Color]
+    /// The tag of a file in a text. The text in it stays the primary text.
+    let tagFill: Color
+    let tagBorder: Color
     let toolDot: Color
     let rafuDot: Color
     let errorDot: Color
@@ -57,6 +60,7 @@ nonisolated struct ChatStyle: Equatable, Sendable {
     static let washFill = ChatFill.wash
     static let washHeight: CGFloat = 160
     static let textContrast = 4.5
+    static let tagFillPart = 0.16
 
     init(theme: RafuTheme, isFlat: Bool) {
         let ui = theme.ui
@@ -116,6 +120,8 @@ nonisolated struct ChatStyle: Equatable, Sendable {
         }
         goodText = word(ui.success ?? RafuTheme.defaultSuccessHex)
         badText = word(error)
+        tagFill = isFlat ? .clear : ChatTone(hex: info).color.opacity(Self.tagFillPart)
+        tagBorder = mark(info).color.opacity(isFlat ? 1 : 0.3)
         toolDot = otherTint
         rafuDot = mark(ui.remoteIndicator ?? info).color
         errorDot = mark(error).color

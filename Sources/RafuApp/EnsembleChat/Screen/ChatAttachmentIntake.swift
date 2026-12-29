@@ -63,6 +63,11 @@ nonisolated enum ChatAttachmentIntake {
         var problems: [Problem] = []
     }
 
+    /// A file reference URL has no path of its own.
+    static func path(of url: URL) -> String {
+        ((url as NSURL).filePathURL ?? url).path(percentEncoded: false)
+    }
+
     /// Looks at each file. A link stays as the user gave it when its target is a
     /// file. A file that the message has already is left out.
     @concurrent
@@ -71,8 +76,7 @@ nonisolated enum ChatAttachmentIntake {
         var paths = Set(existing.map(\.path))
         var tooMany = 0
         for url in urls {
-            // A file reference URL has no path of its own.
-            let path = ((url as NSURL).filePathURL ?? url).path(percentEncoded: false)
+            let path = path(of: url)
             guard !paths.contains(path) else { continue }
             guard paths.count < ChatAttachmentLimits.countPerMessage else {
                 tooMany += 1

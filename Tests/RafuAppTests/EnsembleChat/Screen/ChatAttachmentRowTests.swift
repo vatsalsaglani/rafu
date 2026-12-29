@@ -65,7 +65,7 @@ struct ChatAttachmentRowTests {
         #expect(model.canSend(in: agents))
         let files = model.attachments
         send(model, sender)
-        #expect(sender.sent.map(\.text) == [""])
+        #expect(sender.sent.map(\.text) == ["[File 1] [Image 1]"])
         #expect(model.attachments.isEmpty && model.attachmentNotice == nil)
         let pending = conversations.fixture(ChatFixtures.claude.id).pending
         #expect(pending.map(\.attachments) == [files])
@@ -117,9 +117,9 @@ struct ChatAttachmentRowTests {
         #expect(problem.hasPrefix("The message and its file path are 4,"))
         #expect(problem.hasSuffix(" of 4,096 bytes. Remove a file or make the text shorter."))
         #expect(!model.canSend(in: agents))
-        model.draft = "x"
-        #expect(model.canSend(in: agents))
-        model.draft = String(repeating: "x", count: 100_000)
+        model.draft = "x [File 1]"
+        #expect(model.canSend(in: agents) && model.attachments.count == 1)
+        model.draft += String(repeating: "x", count: 100_000)
         #expect(!model.canSend(in: agents))
     }
 
@@ -132,11 +132,11 @@ struct ChatAttachmentRowTests {
         let gone = try #require(ChatAttachmentRef(path: "/no such folder/b.txt", kind: .file))
         let ref = try #require(ChatAttachmentRef(path: file.path, kind: .file, byteCount: 1))
         await model.putBack("First\nline", attachments: [ref, gone]).value
-        #expect(model.draft == "First\nline")
-        #expect(model.attachments == [ref])
+        #expect(model.draft == "First\nline [File 1] ")
+        #expect(model.attachments == [ref.numbered(1)])
         #expect(model.attachmentNotice == "Rafu cannot find or read “b.txt”.")
         await model.putBack("Second", attachments: []).value
-        #expect(model.draft == "First\nline\nSecond")
+        #expect(model.draft == "First\nline [File 1] \nSecond")
     }
 
     @Test("Put back moves the message out of the conversation, unless its files do not fit")
@@ -147,14 +147,16 @@ struct ChatAttachmentRowTests {
         func message(_ text: String, files: [URL], state: ChatPendingMessage.State) throws
             -> ChatPendingMessage
         {
-            let refs = try files.map {
-                try #require(ChatAttachmentRef(path: $0.path, kind: .file, byteCount: 1))
+            let refs = try files.enumerated().map {
+                try #require(
+                    ChatAttachmentRef(
+                        path: $0.element.path, kind: .file, byteCount: 1, number: $0.offset + 1))
             }
             return ChatPendingMessage(
                 text: ChatAttachmentLine.make(text: text, attachments: refs), displayText: text,
                 attachments: refs, author: .user, sentAt: ChatFixtures.time(1), state: state)
         }
-        let lost = try message("Lost", files: [folder.file("a.txt")], state: .unconfirmed)
+        let lost = try message("Lost [File 1]", files: [folder.file("a.txt")], state: .unconfirmed)
         let refused = try message("Refused", files: [], state: .notSent("No."))
         let waiting = try message("Waits", files: [], state: .waiting)
         let conversation = ChatFixtureConversation(pending: [lost, refused, waiting])
@@ -170,12 +172,12 @@ struct ChatAttachmentRowTests {
 
         await model.takeBack(try row(lost), of: agent.id).value
         #expect(conversation.pending == [refused, waiting])
-        #expect(model.draft == "Lost" && model.attachments == lost.attachments)
+        #expect(model.draft == "Lost [File 1]" && model.attachments == lost.attachments)
         await model.takeBack(try row(refused), of: agent.id).value
-        #expect(conversation.pending == [waiting] && model.draft == "Lost\nRefused")
+        #expect(conversation.pending == [waiting] && model.draft == "Lost [File 1]\nRefused")
         // The agent can still take this one.
         await model.takeBack(try row(waiting), of: agent.id).value
-        #expect(conversation.pending == [waiting] && model.draft == "Lost\nRefused")
+        #expect(conversation.pending == [waiting] && model.draft == "Lost [File 1]\nRefused")
 
         let many = try message(
             "Many", files: (0..<10).map { try folder.file("\($0).txt") }, state: .unconfirmed)
@@ -221,6 +223,7 @@ struct ChatAttachmentRowTests {
         }
         // The menu item and Command-V both need this.
         #expect(editor.validateUserInterfaceItem(item))
+        editor.setSelectedRange(NSRange(location: 1, length: 0))
         editor.paste(nil)
         #expect(await waitUntil { model.attachments.count == 1 })
         editor.pastePasteboard.releaseGlobally()
@@ -231,7 +234,7 @@ struct ChatAttachmentRowTests {
         }
         #expect(editor.tryToPerform(#selector(NSText.paste(_:)), with: nil))
         #expect(await waitUntil { model.attachments.count == 2 })
-        #expect(model.draft == "ab" && editor.string == "ab")
+        #expect(model.draft == "a [Image 1] [File 1] b" && editor.string == model.draft)
         editor.pastePasteboard.releaseGlobally()
     }
 

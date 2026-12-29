@@ -45,7 +45,7 @@ final class ChatAttachmentFiles {
 
     var pathsInUse: Set<String> {
         composers.reduce(into: queue.attachmentPaths) { paths, composer in
-            paths.formUnion(composer.model?.attachments.map(\.path) ?? [])
+            paths.formUnion(composer.model?.files.given.map(\.path) ?? [])
         }
     }
 

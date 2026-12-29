@@ -156,6 +156,8 @@ private struct ChatUserRow: View {
 
     var body: some View {
         let sender = ChatRowAuthor(author, agents: agents)
+        // A line of an older Rafu has no numbers.
+        let hasTags = !attachments.isEmpty && attachments.allSatisfy { $0.number != nil }
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: RafuMetrics.radiusPanel,
             bottomLeadingRadius: RafuMetrics.radiusPanel, bottomTrailingRadius: 4,
@@ -173,13 +175,18 @@ private struct ChatUserRow: View {
                 VStack(alignment: .leading, spacing: RafuMetrics.space2) {
                     // A message can have only files.
                     if !text.isEmpty {
-                        Text(ChatMentionText.styled(text, agents: agents, color: style.mentionText))
-                            .font(.rafuReading(14))
-                            .lineSpacing(sizes.reading.size(3))
-                            .foregroundStyle(theme.palette.textPrimary)
-                            .textSelection(.enabled)
+                        ChatTaggedText(
+                            text: text, tokens: hasTags ? attachments.tokens : [],
+                            agents: agents
+                        )
+                        .font(.rafuReading(14))
+                        .lineSpacing(sizes.reading.size(3))
+                        .foregroundStyle(theme.palette.textPrimary)
+                        .textSelection(.enabled)
                     }
-                    if !attachments.isEmpty { ChatAttachmentStrip(attachments: attachments) }
+                    if !attachments.isEmpty, !hasTags {
+                        ChatAttachmentStrip(attachments: attachments)
+                    }
                 }
                 .padding(.horizontal, 13)
                 .padding(.vertical, RafuMetrics.space2)
@@ -190,6 +197,9 @@ private struct ChatUserRow: View {
                 )
             }
             .accessibilityElement(children: .combine)
+            if hasTags {
+                ChatAttachmentThumbs(attachments: attachments).padding(.top, 2)
+            }
             if let delivery {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -250,6 +260,89 @@ struct ChatRowAuthor {
             isAgent = true
             cli = agent?.cli
         }
+    }
+}
+
+/// The text of a message, with a box behind the tag of each file.
+private struct ChatTaggedText: View {
+    let text: String
+    let tokens: Set<ChatAttachmentToken>
+    let agents: [ChatAgentEntry]
+    @Environment(\.chatStyle) private var style
+    @Environment(\.rafuTypeScale) private var scale
+    @Environment(\.rafuTextSizes) private var sizes
+
+    var body: some View {
+        let places = ChatAttachmentToken.places(in: text, of: tokens)
+        if places.isEmpty {
+            words(text)
+        } else {
+            styled(places)
+                .textRenderer(ChatTagRenderer(fill: style.tagFill, border: style.tagBorder))
+        }
+    }
+
+    private func words(_ text: String) -> Text {
+        Text(ChatMentionText.styled(text, agents: agents, color: style.mentionText))
+    }
+
+    private func styled(_ places: [ChatAttachmentToken.Place]) -> Text {
+        let source = text as NSString
+        let font = RafuFont.rafuReading(12.5, weight: .medium, design: .monospaced)
+            .resolved(scale: scale, reading: sizes.reading)
+        var result = Text(verbatim: "")
+        var end = 0
+        for place in places {
+            let before = source.substring(
+                with: NSRange(location: end, length: place.range.location - end))
+            // The kerning is the room for the sides of the box.
+            let start = words(String(before.dropLast()))
+            let edge = words(String(before.suffix(1))).kerning(ChatTagRenderer.side)
+            let name = Text(verbatim: String(place.token.text.dropLast())).font(font)
+                .customAttribute(ChatTagMark())
+            let close = Text(verbatim: "]").font(font).kerning(ChatTagRenderer.side + 1)
+                .customAttribute(ChatTagMark(isEnd: true))
+            result = Text("\(result)\(start)\(edge)\(name)\(close)")
+            end = NSMaxRange(place.range)
+        }
+        return Text("\(result)\(words(source.substring(from: end)))")
+    }
+}
+
+private nonisolated struct ChatTagMark: TextAttribute {
+    /// The last part of a tag.
+    var isEnd = false
+}
+
+private nonisolated struct ChatTagRenderer: TextRenderer {
+    static let side: CGFloat = 2.5
+    let fill: Color
+    let border: Color
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout {
+            var tag: CGRect?
+            for run in line {
+                guard let mark = run[ChatTagMark.self] else { continue }
+                var part = run.typographicBounds.rect
+                if mark.isEnd { part.size.width -= Self.side + 1 }
+                tag = tag?.union(part) ?? part
+                if mark.isEnd, let done = tag {
+                    drawBox(done, in: &context)
+                    tag = nil
+                }
+            }
+            // A tag that breaks in two lines.
+            if let tag { drawBox(tag, in: &context) }
+            context.draw(line)
+        }
+    }
+
+    private func drawBox(_ tag: CGRect, in context: inout GraphicsContext) {
+        let shape = Path(
+            roundedRect: tag.insetBy(dx: -Self.side, dy: -1), cornerRadius: 5, style: .continuous)
+        context.fill(shape, with: .color(fill))
+        context.stroke(shape, with: .color(border), lineWidth: 1)
     }
 }
 

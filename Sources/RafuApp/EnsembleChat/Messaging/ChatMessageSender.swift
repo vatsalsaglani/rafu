@@ -8,6 +8,10 @@ import RafuCore
 struct ChatMessageSender: ChatMessageSending {
     nonisolated static let maximumBytes = ChatAttachmentLine.maximumBytes
 
+    /// The programs that get the line without tags. The tags are not proven with
+    /// each program: add one here when it does not take them.
+    nonisolated static let programsWithoutTags: Set<ConductorCLIID> = []
+
     nonisolated static let countReason =
         "One message can have \(ChatAttachmentLimits.countPerMessage) files."
     nonisolated static let emptyReason = "Write a message first."
@@ -49,10 +53,11 @@ struct ChatMessageSender: ChatMessageSending {
         let words = Self.typedLine(
             text, frame: frame, target: CanvasBridgePeer.mention(for: target.title),
             agents: Set(agents.map(\.mention)))
-        if let reason = Self.refusal(for: words, attachments: attachments) {
+        let cli = agents.first { $0.id == card }?.cli
+        if let reason = Self.refusal(for: words, attachments: attachments, cli: cli) {
             return .refused(reason)
         }
-        let line = ChatAttachmentLine.make(text: words, attachments: attachments)
+        let line = Self.line(words, attachments: attachments, cli: cli)
         func message(_ state: ChatPendingMessage.State) -> ChatPendingMessage {
             ChatPendingMessage(
                 text: line, displayText: text.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -105,6 +110,16 @@ struct ChatMessageSender: ChatMessageSending {
             || ChatStartHealth.resolve(
                 record: records[card], runState: .running, isStarting: records.isStarting(card),
                 isAgentSeen: false, hasPendingLines: hasLines, now: now()) == .starting
+    }
+
+    /// The complete line for one program. Each other part of Rafu gets it here.
+    nonisolated static func line(
+        _ words: String, attachments: [ChatAttachmentRef], cli: ConductorCLIID?,
+        withoutTags: Set<ConductorCLIID> = programsWithoutTags
+    ) -> String {
+        let form: ChatAttachmentLine.Form =
+            cli.map(withoutTags.contains) == true ? .plain : .tagged
+        return ChatAttachmentLine.make(text: words, attachments: attachments, form: form)
     }
 
     /// `typedLine(_:target:agents:)` with the node ID of the frame at the end.
@@ -167,9 +182,11 @@ struct ChatMessageSender: ChatMessageSending {
 
     /// Why the line cannot be typed, or `nil`. Format characters are allowed:
     /// an emoji can contain one. A message can have files and no text.
-    static func refusal(for text: String, attachments: [ChatAttachmentRef] = []) -> String? {
+    static func refusal(
+        for text: String, attachments: [ChatAttachmentRef] = [], cli: ConductorCLIID? = nil
+    ) -> String? {
         guard !attachments.isEmpty || !text.allSatisfy(\.isWhitespace) else { return emptyReason }
-        let byteCount = ChatAttachmentLine.make(text: text, attachments: attachments).utf8.count
+        let byteCount = line(text, attachments: attachments, cli: cli).utf8.count
         guard byteCount <= maximumBytes else {
             return attachments.isEmpty
                 ? sizeReason : sizeReason(byteCount, files: attachments.count)

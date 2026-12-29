@@ -38,11 +38,14 @@ struct ChatComposer: View {
                 model.choose($0)
                 fieldHandle.focus()
             }
-            if !model.attachments.isEmpty {
-                ChatAttachmentChips(model: model) { fieldHandle.focus() }
-            }
             ChatAttachmentStatus(model: model, sizeProblem: model.sizeProblem(in: agents))
             field(suggestions: suggestions)
+            if !model.attachments.isEmpty {
+                ChatAttachmentThumbs(
+                    attachments: model.attachments,
+                    editing: .init(
+                        remove: model.removeAttachment, focusField: { fieldHandle.focus() }))
+            }
             HStack(spacing: RafuMetrics.space2) {
                 Button("Attach Files", systemImage: "paperclip", action: chooseFiles)
                     .buttonStyle(RafuIconButtonStyle(size: 24))
@@ -123,8 +126,13 @@ struct ChatComposer: View {
                 model.add(item)
                 return true
             },
-            focusChanged: { isFocused = $0 }, dropChanged: { isDropOverField = $0 }
+            focusChanged: {
+                isFocused = $0
+                if $0 { model.setField(fieldHandle) }
+            }, dropChanged: { isDropOverField = $0 },
+            attachments: { model.attachments }
         )
+        .onChange(of: ObjectIdentifier(model), initial: true) { model.setField(fieldHandle) }
         .onChange(of: suggestions.map(\.id)) { markedIndex = 0 }
     }
 

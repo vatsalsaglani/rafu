@@ -187,6 +187,42 @@ struct ChatMessagingTests {
         #expect(fixture.queue.attachmentPaths == Set(files.map(\.path)))
     }
 
+    @Test("Each program gets the tags with their paths; one change gives a program the old line")
+    func lineForm() throws {
+        let files = try [("/a.png", 1), ("/b.png", 2)].map {
+            try #require(ChatAttachmentRef(path: $0.0, kind: .image, number: $0.1))
+        }
+        func line(_ cli: ConductorCLIID?, _ withoutTags: Set<ConductorCLIID>? = nil) -> String {
+            let text = "Make [Image 2] like [Image 1]."
+            guard let withoutTags else {
+                return ChatMessageSender.line(text, attachments: files, cli: cli)
+            }
+            return ChatMessageSender.line(
+                text, attachments: files, cli: cli, withoutTags: withoutTags)
+        }
+        for cli in [ConductorCLIID.claudeCode, .codex, .antigravity, .grokBuild, nil] {
+            #expect(
+                line(cli)
+                    == #"Make [Image 2] like [Image 1]. Read these files first: [Image 1] "/a.png", [Image 2] "/b.png""#
+            )
+        }
+        #expect(
+            line(.codex, [.codex])
+                == #"Make the second file like the first file. Read these files first: "/a.png", "/b.png""#
+        )
+        #expect(line(.claudeCode, [.codex]) == line(.claudeCode))
+        let fixture = try ChatMessagingFixture()
+        guard case .sent(let sent) = fixture.send("@lead see\n[Image 1]", attachments: [files[0]])
+        else {
+            Issue.record("The message was refused")
+            return
+        }
+        #expect(
+            fixture.typed.lines == [#"see [Image 1] Read these files first: [Image 1] "/a.png""#])
+        #expect(sent.displayText == "@lead see\n[Image 1]")
+        #expect(ChatAttachmentLine.parse(sent.text)?.attachments == [files[0]])
+    }
+
     @Test("A line that is too long with its files, and an eleventh file, type nothing")
     func tooLongWithFiles() throws {
         let fixture = try ChatMessagingFixture()

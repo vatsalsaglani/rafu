@@ -62,6 +62,79 @@ struct ChatAttachmentLineTests {
         #expect(ChatAttachmentLine.parse(line) == nil)
     }
 
+    private func numbered(_ files: (String, Int)...) throws -> [ChatAttachmentRef] {
+        try files.map { path, number in
+            try #require(
+                ChatAttachmentRef(
+                    path: path, kind: ChatAttachmentRef.kind(ofPath: path), number: number))
+        }
+    }
+
+    @Test("Files with numbers: each path has its tag, and the line comes apart again")
+    func tagged() throws {
+        let files = try numbered(("/a b/one.png", 1), ("/two.png", 4), ("/r.pdf", 1))
+        let text = "Make [Image 4] like [Image 1], see [File 1]."
+        let line = ChatAttachmentLine.make(text: text, attachments: files)
+        #expect(
+            line == text
+                + #" Read these files first: [Image 1] "/a b/one.png", [Image 4] "/two.png", [File 1] "/r.pdf""#
+        )
+        #expect(ChatAttachmentLine.parse(line) == .init(text: text, attachments: files))
+        #expect(ChatAttachmentLine.parse(line)?.attachments.map(\.number) == [1, 4, 1])
+        // One file without a number: no line has two forms.
+        let mixed = try numbered(("/a.png", 1)) + refs("/b.png")
+        #expect(
+            ChatAttachmentLine.make(text: "Go", attachments: mixed)
+                == #"Go Read these files first: "/a.png", "/b.png""#)
+    }
+
+    @Test("The plain form has words in place of the tags")
+    func plainForm() throws {
+        let files = try numbered(("/one.png", 1), ("/two.png", 3), ("/r.pdf", 1))
+        func line(_ text: String) -> String {
+            ChatAttachmentLine.make(text: text, attachments: files, form: .plain)
+        }
+        let end = #"Read these files first: "/one.png", "/two.png", "/r.pdf""#
+        #expect(
+            line("Make [Image 3] like [Image 1], not [Image 2]. See [File 1].")
+                == "Make the second file like the first file, not [Image 2]. See the third file. "
+                + end)
+        #expect(line("[Image 1] [Image 3] [File 1] ") == end)
+        #expect(ChatAttachmentLine.parse(line("Go"))?.attachments.count == 3)
+    }
+
+    @Test("Names that look like the line or a tag, ten files, and one file two times")
+    func taggedRoundTrips() throws {
+        let odd = try numbered(
+            ("/a/Read these files first: [Image 1] ", 1), ("/[Image 1].md", 2),
+            ("/x, [File 9].png", 9),
+            ("/, [Image 2] ", 3))
+        for text in ["", "[Image 9]", #"Read these files first: [File 1] "/z""#, "[Image 7]"] {
+            let line = ChatAttachmentLine.make(text: text, attachments: odd)
+            #expect(ChatAttachmentLine.parse(line) == .init(text: text, attachments: odd))
+        }
+        let ten = try (1...10).map {
+            try #require(ChatAttachmentRef(path: "/f.txt", kind: .file, number: $0))
+        }
+        let line = ChatAttachmentLine.make(text: "Go", attachments: ten)
+        #expect(ChatAttachmentLine.parse(line)?.attachments == ten)
+    }
+
+    @Test(
+        "A tagged line in doubt stays as it is",
+        arguments: [
+            #"[Image 1] "/a.txt""#, #"[File 1] "/a.png""#, #"[Image 0] "/a.png""#,
+            #"[Image 01] "/a.png""#, #"[Image #1] "/a.png""#, #"[image 1] "/a.png""#,
+            #"[Image 1] "a.png""#, #"[Image 1]"/a.png""#, #"[Image 1] "/a.png", "/b.png""#,
+            #""/b.png", [Image 1] "/a.png""#, #"[Image 1] "/a.png", [Image 1] "/b.png""#,
+            #"[Image 1] "/a.png", "#, #"[Image 1] "/a.png" and [Image 2] "/b.png""#,
+            #"[Image 1] "/a\b.png""#, #"[Image 10000] "/a.png""#,
+            (1...11).map { "[File \($0)] \"/\($0)\"" }.joined(separator: ", "),
+        ])
+    func taggedDoubt(files: String) {
+        #expect(ChatAttachmentLine.parse("Go Read these files first: " + files) == nil)
+    }
+
     @Test("A path that could break the line is refused")
     func paths() {
         #expect(ChatAttachmentRef.problem(inPath: "/a/b c.png") == nil)
