@@ -12,6 +12,8 @@ enum ChatFrameKey: Equatable {
     case undo
     case redo
     case fit
+    case zoomIn
+    case zoomOut
     /// N, T, F, W and G work on the board only. Here they do nothing.
     case boardOnly
 
@@ -31,6 +33,9 @@ enum ChatFrameKey: Equatable {
             case ("z", true): return .redo
             case ("a", false): return .selectAll
             case ("0", false): return .fit
+            // "+" needs Shift on many layouts.
+            case ("+", _), ("=", _): return .zoomIn
+            case ("-", _), ("_", _): return .zoomOut
             default: return nil
             }
         }
@@ -61,7 +66,7 @@ enum ChatFrameKey: Equatable {
     /// A key that must not repeat while it is down.
     var isOnce: Bool {
         switch self {
-        case .move, .undo, .redo: false
+        case .move, .undo, .redo, .zoomIn, .zoomOut: false
         default: true
         }
     }

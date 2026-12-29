@@ -161,6 +161,8 @@ struct ChatFrameActions {
         case .undo: history { board.performUndo() }
         case .redo: history { board.performRedo() }
         case .fit: state.fit()
+        case .zoomIn: state.zoom(by: ChatZoomControls.step)
+        case .zoomOut: state.zoom(by: 1 / ChatZoomControls.step)
         case .boardOnly: break
         }
     }

@@ -34,6 +34,8 @@ struct ChatFramePane: View {
                     title: card.title, open: open, hasKeys: $hasKeys)
                 if scene?.items.isEmpty == true { empty }
                 nameField
+                ChatZoomControls(state: state)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
             .rafuFrame(minHeight: 220)
             .background(theme.palette.appBackground)

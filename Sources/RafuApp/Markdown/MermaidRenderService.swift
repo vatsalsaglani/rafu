@@ -62,6 +62,8 @@ actor MermaidRenderService {
         let pointSize: CGSize
         let scale: CGFloat
         let accessibilityLabel: String
+        /// Where the picture starts in the diagram. Zero for the full diagram.
+        var origin = CGPoint.zero
     }
 
     enum Failure: Error, Sendable, Equatable {
@@ -113,10 +115,12 @@ actor MermaidRenderService {
     /// `maxRasterPixels`, and refusing entirely past `maxPointArea`. `diagram.source` is normalised
     /// (`normalizeMermaid(_:)` in `MarkdownModels.swift`) before this is
     /// ever called, so upstream's header-strictness quirks never reach here.
+    /// `region` draws only that part of the diagram, in the diagram's points.
     func raster(
         for diagram: MermaidDiagram,
         theme spec: MermaidThemeSpec,
-        scale: CGFloat
+        scale: CGFloat,
+        region: CGRect? = nil
     ) throws -> Raster {
         let entry = try entry(for: diagram)
         guard entry.positioned.width > 0, entry.positioned.height > 0 else {
@@ -130,9 +134,11 @@ actor MermaidRenderService {
         }
 
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        let effectiveScale = clampedScale(for: bounds.size, requested: scale)
-        let pixelWidth = Int((width * effectiveScale).rounded(.up))
-        let pixelHeight = Int((height * effectiveScale).rounded(.up))
+        let part = region.map { $0.intersection(bounds) } ?? bounds
+        guard !part.isEmpty else { throw Failure.empty }
+        let effectiveScale = clampedScale(for: part.size, requested: scale)
+        let pixelWidth = Int((part.width * effectiveScale).rounded(.up))
+        let pixelHeight = Int((part.height * effectiveScale).rounded(.up))
         guard pixelWidth > 0, pixelHeight > 0,
             let context = CGContext(
                 data: nil,
@@ -152,15 +158,22 @@ actor MermaidRenderService {
         // BeautifulMermaid draws for a top-left-origin coordinate space, so
         // this bottom-left-origin `CGContext` must be flipped before
         // rendering into it.
-        context.translateBy(x: 0, y: bounds.height)
+        // From the top of the picture: its height is rounded up to a full pixel.
+        context.translateBy(x: 0, y: CGFloat(pixelHeight) / effectiveScale)
         context.scaleBy(x: 1, y: -1)
-        context.translateBy(x: -bounds.minX, y: -bounds.minY)
+        context.translateBy(x: -part.minX, y: -part.minY)
         renderer.render(entry.positioned, in: context, bounds: bounds)
 
         guard let image = context.makeImage() else { throw Failure.contextCreationFailed }
         return Raster(
-            image: image, pointSize: bounds.size, scale: effectiveScale,
-            accessibilityLabel: entry.label)
+            image: image,
+            pointSize: region == nil
+                ? bounds.size
+                : CGSize(
+                    width: CGFloat(pixelWidth) / effectiveScale,
+                    height: CGFloat(pixelHeight) / effectiveScale),
+            scale: effectiveScale,
+            accessibilityLabel: entry.label, origin: part.origin)
     }
 
     /// Maps a caught `Failure` to a Rafu-authored, user-facing reason. Never

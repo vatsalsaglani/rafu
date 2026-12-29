@@ -5,6 +5,10 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+### Added
+
+- Zoom for diagrams and frames in the side panel of Ensemble Chat: pinch, Command-scroll, the − and + buttons, or Command-+ and Command-−. Drag or scroll to move a diagram, and use Command-0 or the zoom level to see everything. The text stays sharp when you zoom in.
+
 ### Changed
 
 - A link in an agent's reply has a colour and an underline. A click opens a web address in Rafu: in the side panel of Ensemble Chat, or as a card on the board. Command-click or Shift-click opens it in your browser.

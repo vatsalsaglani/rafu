@@ -20,8 +20,11 @@ struct CanvasMermaidCard: View {
     @Environment(\.displayScale) private var displayScale
     let card: CanvasCard
     let board: CanvasBoardState
+    /// The side panel gives the diagram its own zoom. On the board it has none.
+    var zoom: ChatFrameSurfaceState?
     @State private var isEditing = false
     @State private var raster: MermaidRenderService.Raster?
+    @State private var diagram: MermaidDiagram?
     @State private var failure: String?
     @State private var handle = CanvasTextEditorHandle()
 
@@ -34,7 +37,7 @@ struct CanvasMermaidCard: View {
     /// made at twice the display scale to stay sharp. Two steps only, so
     /// zooming does not re-render on every frame.
     private var rasterScale: CGFloat {
-        displayScale * (board.viewportScale > 1.25 ? 2 : 1)
+        displayScale * (zoom == nil && board.viewportScale > 1.25 ? 2 : 1)
     }
 
     var body: some View {
@@ -43,6 +46,10 @@ struct CanvasMermaidCard: View {
                 editor
             } else if let failure {
                 failureView(failure)
+            } else if let raster, let diagram, let zoom {
+                ChatDiagramSurface(
+                    diagram: diagram, theme: MermaidThemeSpec(theme: theme), raster: raster,
+                    board: board, state: zoom)
             } else if let raster {
                 Image(decorative: raster.image, scale: raster.scale)
                     .resizable()
@@ -132,6 +139,7 @@ struct CanvasMermaidCard: View {
                 let result = try await MermaidRenderService.shared.raster(
                     for: diagram, theme: spec, scale: rasterScale)
                 raster = result
+                self.diagram = diagram
                 failure = nil
             } catch is CancellationError {
                 // A newer render superseded this one.

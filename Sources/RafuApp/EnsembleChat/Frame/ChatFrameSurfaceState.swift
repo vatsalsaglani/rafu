@@ -134,6 +134,14 @@ final class ChatFrameSurfaceState {
         fit()
     }
 
+    /// The drawing is a diagram of this size.
+    func show(size: CGSize) {
+        let area = CanvasRect(x: 0, y: 0, width: Double(size.width), height: Double(size.height))
+        guard extent != area else { return }
+        extent = area
+        if showsAll { fit() } else { show(viewport) }
+    }
+
     // MARK: Viewport
 
     func fit() {
@@ -175,6 +183,13 @@ final class ChatFrameSurfaceState {
                 in: visibleSize, anchor: anchor))
     }
 
+    /// Zooms about the middle of the pane, for a button or a key.
+    func zoom(by factor: Double) {
+        zoom(
+            toScale: viewport.scale * factor, from: viewport,
+            anchor: CGPoint(x: visibleSize.width / 2, y: visibleSize.height / 2))
+    }
+
     private func show(_ value: CanvasViewport) {
         let next =
             extent.map { ChatFrameGeometry.limited(value, extent: $0, in: visibleSize) } ?? value
@@ -204,7 +219,7 @@ final class ChatFrameSurfaceState {
     }
 }
 
-/// One state for each frame that the panel of a chat showed. It stays when
+/// One state for each frame and diagram that the panel of a chat showed. It stays when
 /// the chat goes to Board and back.
 @MainActor
 final class ChatFrameSurfaceStates {

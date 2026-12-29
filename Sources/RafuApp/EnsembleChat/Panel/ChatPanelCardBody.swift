@@ -33,7 +33,10 @@ struct ChatPanelCardBody: View {
                 .onTapGesture(count: 2) { session.openCanvasFile(path) }
                 .help("Double-click to open \(path)")
         case .web: CanvasWebCard(card: card, board: board, session: session)
-        case .mermaid: CanvasMermaidCard(card: card, board: board)
+        case .mermaid:
+            CanvasMermaidCard(
+                card: card, board: board,
+                zoom: EnsembleChatViewStates.shared.state(for: board).frames.state(for: card.id))
         case .generatedView(let view):
             GeneratedViewCard(card: card, content: view, board: board, session: session)
         case .terminal: CanvasTerminalCard(card: card, board: board, session: session)
