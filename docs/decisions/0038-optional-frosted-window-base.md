@@ -273,6 +273,18 @@ card with Real frost that lies over no other card blurs the board behind it.
 **Not measured.** The WindowServer and frame cost of the per-card
 `.ultraThinMaterial` blur has no number yet.
 
+## Amendment 2026-12-28: the replies on the board can be glass
+
+The reply slips and the reply sheet above the board message field (see the record
+about replies on the board, ADR 0075) are a second named exception to "board
+controls are opaque". Flow uses Apple's glass on macOS 26 and later and a SwiftUI
+material on macOS 15; Slips uses the material on each version. Both blur only what
+is in the window. The surfaces are solid while the board moves and until it rests
+again, with Reduce Transparency and with Increase Contrast. A tint keeps the text
+at 4.5:1 above the colours of the theme (the blur and the light of the glass are
+not in that calculation). Cards and the message field stay as before. The
+WindowServer cost and the frame cost are not measured.
+
 ## Alternatives considered
 
 - **SwiftUI `Material`.** Rejected. It blurs only inside the window.

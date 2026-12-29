@@ -459,6 +459,21 @@ Pictures, old at the left and new at the right:
 **Decision record written:** the record about the interface text size and density (ADR 0072), accepted on
 the user's direction of 2026-12-26.
 
+## Built: replies on the board ("Flow", merged on `main`)
+
+**Status.** Flow parts 1 to 3 are merged (`main` at `228ca8e7`): the rules and the
+store, the stack with the option "Replies on the board" (Flow, Slips, Off), and
+the questions, notices and problems. **Open:** part 4, the slip on the link
+between two agents. The rules are in the record about replies on the board (ADR
+0075) and in [`board-replies.md`](../../references/board-replies.md). Comparison
+pictures: `docs/plans/look-and-feel/comparisons/replies-*`.
+
+**Verification on `main`.** The parallel and the `--no-parallel` runs pass, 1,800
++ 6,606 tests.
+
+**Not checked by hand yet:** the real glass, real agents, VoiceOver, a second
+window, frame rate and memory.
+
 ## Rule for all lanes: the app looks like the prototype
 
 User direction (2026-12-26): "I want the implementation output as at is in the proto". The prototypes in
