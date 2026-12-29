@@ -24,6 +24,8 @@ struct CustomizeSegments: View {
     let title: String
     let segments: [CustomizeSegment]
     let selection: String
+    /// Tells which segment the pointer enters and leaves.
+    var hover: ((_ id: String, _ isInside: Bool) -> Void)?
     let select: (String) -> Void
 
     var body: some View {
@@ -36,6 +38,7 @@ struct CustomizeSegments: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(segment.isDisabled)
+                .onHover { hover?(segment.id, $0) }
                 .help(segment.help ?? "")
                 .accessibilityLabel(segment.title)
                 .accessibilityAddTraits(segment.id == selection ? .isSelected : [])

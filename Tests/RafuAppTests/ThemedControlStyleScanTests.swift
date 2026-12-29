@@ -15,8 +15,8 @@ import Testing
 ///
 /// - `TabView` — its macOS bar paints the selected tab with the system
 ///   accent and ignores `.tint`, exactly as `Picker(.segmented)` does.
-///   The macOS redesign permits native toolbar tabs only in the standard
-///   Settings window. Workbench content still uses themed controls.
+///   The sidebar list of a native `List` does the same, so the Settings
+///   window has rows of its own.
 /// - Stock SwiftUI controls Rafu does not hand-draw (`Toggle`'s switch,
 ///   determinate `ProgressView`, `Slider`, `Stepper`, `ColorPicker`, text
 ///   selection). Scanning for `Toggle(` is hopeless — dozens of legitimate
@@ -58,11 +58,6 @@ struct ThemedControlStyleScanTests {
                     !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
                 else { continue }
                 for needle in banned where line.contains(needle) {
-                    if needle == "TabView",
-                        file == root.appending(path: "Settings/RafuSettingsView.swift")
-                    {
-                        continue
-                    }
                     offenders.append(
                         "\(file.lastPathComponent):\(index + 1) — \(needle)")
                 }
@@ -72,8 +67,8 @@ struct ThemedControlStyleScanTests {
         #expect(
             offenders.isEmpty,
             """
-            Use RafuSegmentedPicker / RafuProminentButtonStyle / \
-            native toolbar tabs only in the Settings window, and install themes with View.rafuTheme(_:) so \
+            Use RafuSegmentedPicker / RafuProminentButtonStyle, \
+            no tab view, and install themes with View.rafuTheme(_:) so \
             stock controls inherit the theme tint: \
             \(offenders.joined(separator: ", "))
             """

@@ -63,7 +63,9 @@ private struct MeetingsAvailableSettingsSections: View {
             enginePicker(
                 "Text engine", status: model.textStatus, selection: binding(\.textEngine),
                 options: MeetingTextEngineID.allCases,
-                title: MeetingsSettingsPresentation.textEngineName)
+                title: MeetingsSettingsPresentation.textEngineName
+            )
+            .settingsAnchor(.textEngine)
             ForEach(Array(model.textLines.enumerated()), id: \.offset) { _, line in
                 noteText(line)
             }
@@ -71,7 +73,9 @@ private struct MeetingsAvailableSettingsSections: View {
                 "Speaker engine", status: model.speakerStatus,
                 selection: binding(\.speakerEngine),
                 options: MeetingSpeakerEngineID.allCases,
-                title: MeetingsSettingsPresentation.speakerEngineName)
+                title: MeetingsSettingsPresentation.speakerEngineName
+            )
+            .settingsAnchor(.speakerEngine)
             noteText(model.speakerLine)
         } header: {
             Text("Engines").rafuFormHeader()
@@ -108,7 +112,7 @@ private struct MeetingsAvailableSettingsSections: View {
                     .font(.rafu(.callout)).foregroundStyle(.secondary)
             }
         } header: {
-            Text("Models").rafuFormHeader()
+            Text("Models").rafuFormHeader().settingsAnchor(.meetingModels)
         } footer: {
             Text("Rafu downloads a model only when you press Download. Models stay on this Mac.")
                 .rafuFormFooter()
@@ -161,6 +165,7 @@ private struct MeetingsAvailableSettingsSections: View {
                     .accessibilityLabel("Refresh the list of microphones")
                 }
             }
+            .settingsAnchor(.meetingMicrophone)
             let line = model.microphoneLine
             noteText(line.text)
             if let warning = line.warning {
@@ -179,6 +184,7 @@ private struct MeetingsAvailableSettingsSections: View {
                     Text(MeetingsSettingsPresentation.title(for: $0)).tag($0)
                 }
             }
+            .settingsAnchor(.keepAudio)
             noteText(MeetingsSettingsPresentation.retentionNote)
         } header: {
             Text("Keep audio").rafuFormHeader()
@@ -188,6 +194,7 @@ private struct MeetingsAvailableSettingsSections: View {
     private var summarySection: some View {
         Section {
             Toggle(MeetingsSettingsPresentation.autoSummaryTitle, isOn: $autoSummary)
+                .settingsAnchor(.meetingSummary)
             noteText(MeetingsSettingsPresentation.autoSummaryNote)
         } header: {
             Text("Summary").rafuFormHeader()
@@ -197,6 +204,7 @@ private struct MeetingsAvailableSettingsSections: View {
     private var agentsSection: some View {
         Section {
             Toggle("Allow agents to read your meetings", isOn: binding(\.agentAccessOn))
+                .settingsAnchor(.agentsReadMeetings)
             noteText(MeetingsSettingsPresentation.agentsNote)
         } header: {
             Text("Agents").rafuFormHeader()
@@ -206,7 +214,9 @@ private struct MeetingsAvailableSettingsSections: View {
     private var voiceSection: some View {
         Section {
             Toggle(
-                MeetingsSettingsPresentation.voiceAccessTitle, isOn: binding(\.voiceAccessOn))
+                MeetingsSettingsPresentation.voiceAccessTitle, isOn: binding(\.voiceAccessOn)
+            )
+            .settingsAnchor(.voiceReadsMeetings)
             noteText(MeetingsSettingsPresentation.voiceNote)
         } header: {
             Text("Voice").rafuFormHeader()
@@ -218,6 +228,7 @@ private struct MeetingsAvailableSettingsSections: View {
             Button("Export Meeting Diagnostics…") { feature.exportDiagnostics() }
                 .disabled(!feature.canExportDiagnostics)
                 .help("Save a file for a bug report. It holds no transcript and no audio.")
+                .settingsAnchor(.meetingDiagnostics)
             noteText(MeetingsSettingsPresentation.diagnosticsNote)
         } header: {
             Text("Diagnostics").rafuFormHeader()

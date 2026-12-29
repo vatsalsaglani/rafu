@@ -4,20 +4,30 @@ import SwiftUI
 /// page: a small title, one raised surface with hairlines, and a quiet text
 /// below it.
 struct CustomizeFormStyle: FormStyle {
+    /// False in a page that scrolls itself.
+    var scrolls = true
+
     func makeBody(configuration: Configuration) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(sections: configuration.content) { section in
-                    CustomizeFormSection(section: section)
-                }
+        Group {
+            if scrolls {
+                ScrollView { sections(configuration).padding(CustomizeArrangement.inset) }
+                    .textFieldStyle(.plain)
+            } else {
+                sections(configuration).textFieldStyle(CustomizeFormFieldStyle())
             }
-            .padding(CustomizeArrangement.inset)
         }
         .labeledContentStyle(CustomizeLabeledStyle())
         .toggleStyle(CustomizeFormSwitchStyle())
         .buttonStyle(RafuSecondaryButtonStyle(compact: true))
-        .textFieldStyle(.plain)
         .font(.rafu(12.5))
+    }
+
+    private func sections(_ configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(sections: configuration.content) { section in
+                CustomizeFormSection(section: section)
+            }
+        }
     }
 }
 
@@ -61,6 +71,28 @@ private struct CustomizeLabeledStyle: LabeledContentStyle {
             configuration.label.lineLimit(1)
             Spacer(minLength: 0)
             configuration.content
+        }
+    }
+}
+
+/// A field that shows its edge, so that a name and a value differ. The colour
+/// of the row is also the colour of a prompt: give the prompt its own.
+private struct CustomizeFormFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration
+            .textFieldStyle(.plain)
+            .modifier(Edge())
+    }
+
+    private struct Edge: ViewModifier {
+        @Environment(\.rafuTheme) private var theme
+
+        func body(content: Content) -> some View {
+            let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+            content
+                .padding(EdgeInsets(top: 3, leading: 6, bottom: 3, trailing: 6))
+                .background(theme.palette.editorBackground, in: shape)
+                .overlay { shape.strokeBorder(theme.palette.borderSubtle) }
         }
     }
 }

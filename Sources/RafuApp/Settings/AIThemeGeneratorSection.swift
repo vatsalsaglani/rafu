@@ -69,7 +69,7 @@ struct AIThemeGeneratorSection: View {
             Text("Design a Theme with AI")
         } footer: {
             Text(
-                "Generate uses the provider configured under Settings → AI and sends only your "
+                "Generate uses the provider configured under Settings → Providers & keys and sends only your "
                     + "description. The result is validated and saved to your theme folder."
             )
         }
@@ -104,14 +104,15 @@ struct AIThemeGeneratorSection: View {
                     let configuration = configurations.first(where: { $0.id == selectedID })
                         ?? configurations.first
                 else {
-                    statusMessage = "No AI provider configured. Add one under Settings → AI."
+                    statusMessage =
+                        "No AI provider configured. Add one under Settings → Providers & keys."
                     return
                 }
                 guard let apiKey = try await secretStore.secret(for: configuration.id),
                     !apiKey.isEmpty
                 else {
                     statusMessage =
-                        "No API key stored for \(configuration.name). Save one under Settings → AI."
+                        "No API key stored for \(configuration.name). Save one under Settings → Providers & keys."
                     return
                 }
                 var generousConfiguration = configuration

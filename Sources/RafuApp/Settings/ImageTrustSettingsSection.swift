@@ -43,6 +43,7 @@ nonisolated enum ImageTrustAddState: Equatable, Sendable {
 /// Always allow) and the trust list of image hosts. Building the view does no
 /// file I/O; the list loads when the section appears.
 struct ImageTrustSettingsSection: View {
+    @Environment(\.rafuTheme) private var theme
     let model: RemoteImageTrustModel
     @State private var newPattern = ""
     @State private var isConfirmingRemoveAll = false
@@ -64,6 +65,7 @@ struct ImageTrustSettingsSection: View {
                 }
             }
             .accessibilityHint("Off loads nothing. Ask asks once for each Ensemble.")
+            .settingsAnchor(.webImages)
         } header: {
             Text("Images from the web").rafuFormHeader()
         } footer: {
@@ -74,7 +76,9 @@ struct ImageTrustSettingsSection: View {
         Section {
             HStack(spacing: 8) {
                 TextField(
-                    "Host", text: $newPattern, prompt: Text("images.example.com or *.example.com")
+                    "Host", text: $newPattern,
+                    prompt: Text("images.example.com or *.example.com")
+                        .foregroundStyle(theme.palette.textMuted)
                 )
                 .autocorrectionDisabled()
                 .onSubmit { add(addState) }
@@ -82,6 +86,7 @@ struct ImageTrustSettingsSection: View {
                 Button("Add") { add(addState) }
                     .disabled(!addState.canAdd)
             }
+            .settingsAnchor(.trustedImageHosts)
             if let message = addState.message {
                 Text(message)
                     .font(.rafu(.caption))

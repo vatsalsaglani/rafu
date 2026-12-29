@@ -27,7 +27,7 @@ struct UsageSettingsSection: View {
                     }
                 }
             } header: {
-                Text("Providers").rafuFormHeader()
+                Text("Providers").rafuFormHeader().settingsAnchor(.usageProviders)
             } footer: {
                 Text(
                     "Rafu reads only metric fields — percent used, token totals, reset times — never message or prompt content. API keys and imported cookie headers are stored only in Rafu's Keychain. Provider tests and browser imports run only when you explicitly request them. Usage also refreshes shortly after an agent turn ends when an agent is connected in the Agents pane, and every few minutes while the menu bar item or the notch companion is showing."
@@ -60,6 +60,7 @@ private struct UsageDisplayModeSection: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Rings show used or remaining usage")
             }
+            .settingsAnchor(.ringMode)
             LabeledContent("Ring colors") {
                 RafuSegmentedPicker(
                     items: UsageRingPalette.allCases,
@@ -71,12 +72,16 @@ private struct UsageDisplayModeSection: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Usage ring colors")
             }
+            .settingsAnchor(.ringColours)
             Toggle(
                 "Show profile names in the notch, the menu bar and widgets",
                 isOn: Binding(
                     get: { companion.usageShowsProfileNames },
-                    set: { companion.setUsageShowsProfileNames($0) }))
+                    set: { companion.setUsageShowsProfileNames($0) })
+            )
+            .settingsAnchor(.profileNames)
             Toggle("Show usage rings in terminal title bars", isOn: $showsTitleRings)
+                .settingsAnchor(.titleBarRings)
         } header: {
             Text("Display").rafuFormHeader()
         } footer: {
@@ -169,6 +174,7 @@ private struct UsageStripOrderSection: View {
             if rows.isEmpty {
                 Text("Enable a provider below to arrange the notch strip.")
                     .foregroundStyle(.secondary)
+                    .settingsAnchor(.notchOrder)
             } else {
                 List {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -188,6 +194,7 @@ private struct UsageStripOrderSection: View {
                 .listStyle(.bordered)
                 .rafuFrame(height: CGFloat(rows.count) * 28 + 8)
                 .accessibilityLabel("Notch strip order")
+                .settingsAnchor(.notchOrder)
             }
         } header: {
             Text("Notch Strip Order").rafuFormHeader()

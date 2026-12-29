@@ -16,15 +16,19 @@ struct AgentHistorySettingsSection: View {
     var body: some View {
         Section {
             Toggle("Show Claude Code history", isOn: $showsClaudeCode)
+                .settingsAnchor(.historyClaudeCode)
             AgentHistoryFolderRow(
                 title: "Claude Code folder", url: locations.claudeProjectsDirectory)
             Toggle("Show Codex history", isOn: $showsCodex)
+                .settingsAnchor(.historyCodex)
             AgentHistoryFolderRow(title: "Codex folder", url: locations.codexSessionsDirectory)
             Toggle("Show Antigravity history", isOn: $showsAntigravity)
+                .settingsAnchor(.historyAntigravity)
             if let antigravity = locations.antigravityDirectory {
                 AgentHistoryFolderRow(title: "Antigravity folder", url: antigravity)
             }
             Toggle("Show Grok Build history", isOn: $showsGrokBuild)
+                .settingsAnchor(.historyGrokBuild)
             if let grok = locations.grokDirectory {
                 AgentHistoryFolderRow(title: "Grok Build folder", url: grok)
             }

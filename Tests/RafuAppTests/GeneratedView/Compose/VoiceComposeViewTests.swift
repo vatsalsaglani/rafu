@@ -142,7 +142,7 @@ struct VoiceComposeViewTests {
         let evaluator = ComposeEvaluatorDouble([])
         let outcome = await fixture.run(arguments, environment: .double(evaluator, hasKey: false))
         #expect(outcome.summary == "no_openai_key")
-        #expect(outcome.output.contains("Add an OpenAI key in Settings ▸ AI"))
+        #expect(outcome.output.contains("Add an OpenAI key in Settings ▸ Providers & keys"))
         #expect(await evaluator.calls.isEmpty)
         #expect(fixture.views.isEmpty)
     }

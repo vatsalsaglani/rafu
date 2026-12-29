@@ -104,7 +104,7 @@ nonisolated extension CustomizeRow {
             case .boardMessageField:
                 "Off: the board is clear, a small button brings the field back, and the mascot goes too."
             case .boardMascot:
-                "The mascot sits on the terminal that gets your message, so it shows only with the message field. It does not loop. The notch mascot has its own switch in General."
+                "The mascot sits on the terminal that gets your message, so it shows only with the message field. It does not loop. The notch mascot has its own switch in Notch & Island."
             case .boardReplies:
                 "Flow: a reply to you shows above the message field, and a click makes it a sheet with all of its text. Slips: one quiet line for each agent, which opens under the pointer. Off: only the card shows that a reply came. Rafu never saves this text."
             case .boardEmptyState:

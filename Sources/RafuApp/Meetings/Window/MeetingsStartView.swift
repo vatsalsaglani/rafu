@@ -60,7 +60,7 @@ struct MeetingsStartView: View {
     private func perform(_ action: MeetingsStartCheckRow.Action) {
         switch action {
         case .changeMicrophone:
-            SettingsPaneRouter.shared.request(.meetings)
+            SettingsPaneRouter.shared.request(.meetings, row: .meetingMicrophone)
             openSettings()
         case .downloadModel:
             onDownload()

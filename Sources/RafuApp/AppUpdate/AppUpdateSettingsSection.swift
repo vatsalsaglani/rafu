@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings section "Updates": the automatic-check switch and a manual
 /// check. Rafu installs an update only after the user clicks Install in the
-/// update alert. The pane that shows this section is chosen at merge.
+/// update alert.
 struct AppUpdateSettingsSection: View {
     @Bindable var store: AppUpdateStore
 
@@ -19,16 +19,19 @@ struct AppUpdateSettingsSection: View {
                     }
                     .disabled(!store.canCheckForUpdates)
                 }
+                .settingsAnchor(.availableUpdate)
             }
             Toggle("Check for updates automatically", isOn: $store.automaticallyChecksForUpdates)
                 .disabled(!store.isRunning)
                 .help("Rafu looks for a new version one time each day")
+                .settingsAnchor(.automaticUpdates)
             LabeledContent("Version \(store.version)") {
                 Button("Check for Updates…") {
                     store.checkForUpdates()
                 }
                 .disabled(!store.canCheckForUpdates)
             }
+            .settingsAnchor(.checkForUpdates)
         } header: {
             Text("Updates").rafuFormHeader()
         } footer: {

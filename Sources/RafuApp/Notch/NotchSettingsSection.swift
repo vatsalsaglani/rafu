@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings ▸ General ▸ Notch: whether the notch companion exists, whether it
+/// Settings ▸ Notch & Island: whether the notch companion exists, whether it
 /// shows the mascot, how it opens, what it does on a Mac without a notch, and
 /// which sections its panel offers. Every control writes `UserDefaults`
 /// through `@AppStorage` (the same keys `NotchDisplayPreferenceStore` reads)
@@ -55,21 +55,25 @@ struct NotchSettingsSection: View {
                 .help(
                     "A strip hugging the notch on notched Macs, with the Rafu mascot and a panel of your Ensembles, agents, Now Playing, and usage. On a Mac without a notch it appears only if you turn on the floating pill below; the attention HUD still appears on demand when a terminal session needs you."
                 )
+                .settingsAnchor(.companion)
             Toggle("Show the Rafu mascot", isOn: $mascotEnabled)
                 .help(
                     "The mascot reacts to your agents: running, needs you, reply ready. Off shows the plain Rafu mark."
                 )
                 .disabled(!companionEnabled)
+                .settingsAnchor(.mascot)
             Toggle("Open when the pointer rests on the notch", isOn: $opensOnHover)
                 .help(
                     "Off: resting the pointer on the notch only widens the strip, and a click opens the panel."
                 )
                 .disabled(!companionEnabled || isIsland || isInMenuBar)
+                .settingsAnchor(.openOnHover)
             Toggle("Show a floating pill on displays without a notch", isOn: $pillOnPlainDisplays)
                 .help(
                     "Adds a small pill at the top centre, under the menu bar, on the built-in display of a Mac that has no notch."
                 )
                 .disabled(!companionEnabled || isInMenuBar)
+                .settingsAnchor(.floatingPill)
             Picker("Companion position", selection: $usageGlancePosition) {
                 ForEach(UsageGlancePosition.allCases) { position in
                     Text(position.title(on: surface)).tag(position)
@@ -77,20 +81,24 @@ struct NotchSettingsSection: View {
             }
             .help(positionHelp)
             .disabled(!companionEnabled)
+            .settingsAnchor(.companionPosition)
             Toggle("Show approval peek", isOn: $approvalPeek)
                 .help(
                     "Shows a small card below the notch, the pill or the menu bar item when an agent asks for approval. Off: requests show only in Up next."
                 )
                 .disabled(!companionEnabled)
+                .settingsAnchor(.approvalPeek)
             ForEach(NotchSection.allCases) { section in
                 NotchSectionToggle(section: section)
                     .disabled(!companionEnabled)
+                    .settingsAnchor(section.settingsRow)
             }
             Toggle("Now Playing: read what any app plays", isOn: $systemNowPlaying)
                 .help(
                     "Uses the bundled MediaRemote adapter, as Cider does, to show what any app plays (browsers and video too) without an Automation prompt. It relies on a private macOS framework. Off, or when the adapter is missing or stops, Rafu asks Music and Spotify instead."
                 )
                 .disabled(!companionEnabled)
+                .settingsAnchor(.nowPlayingAnyApp)
         } header: {
             Text("Notch").rafuFormHeader()
         } footer: {
@@ -116,6 +124,19 @@ struct NotchSettingsSection: View {
         }
         .onChange(of: approvalPeek) { _, _ in
             NotchCompanionModel.shared.displayPreferencesDidChange()
+        }
+    }
+}
+
+extension NotchSection {
+    /// The row of this section in Settings.
+    fileprivate var settingsRow: SettingsRowID {
+        switch self {
+        case .ensembles: .panelAgents
+        case .upNext: .panelUpNext
+        case .nowPlaying: .panelNowPlaying
+        case .usage: .panelUsage
+        case .meetings: .panelMeetings
         }
     }
 }

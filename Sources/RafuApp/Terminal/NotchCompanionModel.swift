@@ -115,7 +115,7 @@ final class NotchCompanionModel: NSObject {
     /// other strip metrics so a view never reads the screen.
     private(set) var islandOpenCornerRadius: CGFloat = NotchIslandGeometry.openCornerRadius
 
-    // MARK: - What the notch shows (Settings ▸ General ▸ Notch)
+    // MARK: - What the notch shows (Settings ▸ Notch & Island)
 
     /// Sections offered as tabs in the open panel, in tab order. Reloaded by
     /// `reloadDisplayPreferences()` — never read from `UserDefaults` in a view

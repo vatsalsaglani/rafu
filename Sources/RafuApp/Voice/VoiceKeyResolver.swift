@@ -15,7 +15,7 @@ nonisolated enum VoiceError: Error, Equatable, LocalizedError {
     /// A short reason for the blob and the status item.
     var blobReason: String {
         switch self {
-        case .noOpenAIKey: "Add an OpenAI key in Settings ▸ AI"
+        case .noOpenAIKey: "Add an OpenAI key in Settings ▸ Providers & keys"
         case .microphoneDenied: "Microphone access is off"
         case .monthlyCapReached: "Monthly voice cap reached"
         case .startTimedOut: "GPT-Live did not answer"

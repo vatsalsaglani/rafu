@@ -3,7 +3,7 @@ import JSONRenderCompose
 import JSONRenderCore
 
 /// How a composition reaches its evaluator. `live` reads the user's OpenAI
-/// key from Settings ▸ AI (`KeychainAISecretStore` through
+/// key from Settings ▸ Providers & keys (`KeychainAISecretStore` through
 /// `VoiceKeyResolver`) once per request, inside the evaluator's key provider;
 /// the key goes into that request's `Authorization` header and nowhere else.
 /// Tests inject an evaluator double, so no test reaches the network.
