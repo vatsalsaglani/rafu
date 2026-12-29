@@ -103,6 +103,8 @@ private struct AgentTranscriptMessageBody: View {
         } else {
             Markdown(text)
                 .rafuMarkdownStyling()
+                .markdownImageProvider(AgentPictureLinkProvider())
+                .markdownInlineImageProvider(MeetingNoInlineImageProvider())
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

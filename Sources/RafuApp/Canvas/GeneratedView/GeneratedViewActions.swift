@@ -14,7 +14,7 @@ final class GeneratedViewActions: GeneratedViewHost {
 
     /// The validator text an agent sees is bounded; it holds codes, element
     /// keys and types, never prop values.
-    static let messageLimit = 1_000
+    nonisolated static let messageLimit = 1_000
 
     /// A decoded, validated spec and its canonical text.
     struct Checked {
@@ -63,7 +63,7 @@ final class GeneratedViewActions: GeneratedViewHost {
             warnings: report.warnings.count)
     }
 
-    private static func bounded(_ text: String) -> String {
+    private nonisolated static func bounded(_ text: String) -> String {
         guard text.utf8.count > messageLimit else { return text }
         return String(text.prefix(messageLimit - 1)) + "…"
     }
@@ -186,7 +186,7 @@ final class GeneratedViewActions: GeneratedViewHost {
 
     /// JSON Lines to patches. A bad line names its number and the decoder's
     /// fixed reason, never the line.
-    static func patches(_ text: String) throws -> [SpecPatch] {
+    nonisolated static func patches(_ text: String) throws -> [SpecPatch] {
         var patches: [SpecPatch] = []
         for (index, line) in text.split(whereSeparator: \.isNewline).enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -201,7 +201,7 @@ final class GeneratedViewActions: GeneratedViewHost {
         return patches
     }
 
-    private static func text(_ error: StreamError) -> String {
+    nonisolated static func text(_ error: StreamError) -> String {
         switch error {
         case .badLine(let index, let reason): "line \(index + 1): \(reason)"
         case .patchFailed(let index, let op, let path, let reason):

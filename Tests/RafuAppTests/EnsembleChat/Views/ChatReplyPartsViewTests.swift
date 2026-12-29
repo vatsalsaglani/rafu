@@ -59,11 +59,16 @@ struct ChatReplyPartsViewTests {
         #expect(!off.contains { $0.contains("Facts from Claude Code") })
     }
 
-    @Test("A rich view shows as its plain text until its own row exists")
+    @Test("A rich view comes from the store, and a name with no view gives the reason")
     func richView() async throws {
-        let words = await words(rig([try reply(.view)]), with: "View: Release state")
+        // The time of the fixtures is fixed, so the copy can be older than 90 days.
+        let words = await words(rig([try reply(.view)]), with: "Rafu ")
         #expect(words.contains("Some words."))
-        #expect(!words.contains { $0.contains("k7m2q-9xdp4") || $0.contains("Not a view") })
+        #expect(
+            words.contains {
+                $0.contains("Rafu has no view with this name for this conversation.")
+                    || $0.contains("Rafu no longer has this view.")
+            }, "\(words)")
         let block = try ChatViewSamples.sample(.view)
         #expect(ChatViewRig(width: 400, view(block)).size.height > 10)
     }

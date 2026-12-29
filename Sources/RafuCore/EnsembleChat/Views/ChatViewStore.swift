@@ -146,6 +146,19 @@ public actor ChatViewStore {
         return view
     }
 
+    /// The spec to apply patches to. The rules are the ones of `update`.
+    public func openSpec(at place: ChatViewPlace, name: ChatViewName, session: String?)
+        throws(ChatViewStoreError) -> String
+    {
+        guard let folder = findCard(place) else { throw .notFound }
+        defer { Darwin.close(folder) }
+        guard let view = load(name, at: place, in: folder),
+            view.session == nil || view.session == session
+        else { throw .notFound }
+        guard view.isOpen else { throw .closed }
+        return view.spec
+    }
+
     /// The view that the agent of this place can change now.
     public func openView(at place: ChatViewPlace) -> ChatViewName? { openViews[place] }
 

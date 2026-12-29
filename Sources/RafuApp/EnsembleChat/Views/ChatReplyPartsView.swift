@@ -15,11 +15,14 @@ struct ChatReplyPartsView: View {
     var openLink: ((URL) -> Void)?
     var openFile: ((String) -> Void)?
     var choose: ((ChatViewBlock.Answer, ChatViewBlock) -> Void)?
+    /// Draws a rich view: the block, its text, its look and its place in the reply.
+    /// Nil shows the words of the block.
+    var rich: ((ChatViewBlock, String, ChatViewLook, Int) -> ChatRichViewRow?)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // The parts have no id, and one reply never changes its order.
-            ForEach(parts.indices, id: \.self) { part(parts[$0]) }
+            ForEach(parts.indices, id: \.self) { part(parts[$0], at: $0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
@@ -27,15 +30,19 @@ struct ChatReplyPartsView: View {
     }
 
     @ViewBuilder
-    private func part(_ part: ChatReplyPart) -> some View {
+    private func part(_ part: ChatReplyPart, at index: Int) -> some View {
         switch part {
         case .text(let text):
             ChatReplyText(text: text).textSelection(.enabled)
         case .view(let block, let source):
-            ChatViewBlockView(
-                block, source: source, look: views.look(for: block.look), agentName: agentName,
-                program: program, choice: choice(block), isNew: isNew, openLink: openLink,
-                openFile: openFile, choose: choose.map { choose in { choose($0, block) } })
+            if let row = rich?(block, source, views.look(for: block.look), index) {
+                row
+            } else {
+                ChatViewBlockView(
+                    block, source: source, look: views.look(for: block.look), agentName: agentName,
+                    program: program, choice: choice(block), isNew: isNew, openLink: openLink,
+                    openFile: openFile, choose: choose.map { choose in { choose($0, block) } })
+            }
         case .notAView(let source, let reason, let line):
             ChatWrongBlockView(
                 source: source, reason: isWriting && reason == .noEndLine ? nil : reason.message,

@@ -68,6 +68,10 @@ final class ChatLiveConversations: ChatConversationProviding {
         return coordinator.model
     }
 
+    func liveSessionID(board: CanvasID, card: CanvasCardID) -> String? {
+        entries[Key(board: board, card: card)]?.coordinator.liveSessionID
+    }
+
     func loadHistory(board: CanvasID, card: CanvasCardID) {
         _ = conversation(board: board, card: card)
         guard let coordinator = entries[Key(board: board, card: card)]?.coordinator else { return }

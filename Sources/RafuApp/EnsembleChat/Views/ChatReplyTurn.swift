@@ -17,6 +17,8 @@ nonisolated struct ChatReplyTurn: Equatable, Sendable {
         let question: ChatViewBlock
         let id: String
     }
+    /// The replies with no message of the user after them.
+    private(set) var current: Set<ChatRow.ID> = []
 
     init() {}
 
@@ -29,6 +31,7 @@ nonisolated struct ChatReplyTurn: Equatable, Sendable {
             case .user, .pending: return
             case .reply:
                 if openReply == nil { openReply = row.id }
+                current.insert(row.id)
                 if case .notAView(_, .noEndLine, _)? = row.parts.last { unfinished.insert(row.id) }
             default: continue
             }

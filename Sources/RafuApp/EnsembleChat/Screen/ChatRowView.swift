@@ -96,6 +96,38 @@ struct ChatRowView: View {
                     () throws(ChatAnswerDraftError) in
                     try model.putAnswer(answer, to: question, in: row.id, of: agent.id)
                 }
+            },
+            rich: rich)
+    }
+
+    /// The place comes from the card of this chat and the session from the file of
+    /// the conversation. The reply gives only the name.
+    private func rich(_ block: ChatViewBlock, _ source: String, _ look: ChatViewLook, _ part: Int)
+        -> ChatRichViewRow?
+    {
+        guard case .view(let name) = block.content, case .event(let event) = row.id else {
+            return nil
+        }
+        return ChatRichViewRow(
+            reference: .init(
+                place: .init(board: board.id.rawValue, card: agent.id.rawValue),
+                session: event.sessionID, name: name),
+            title: block.title, source: source, look: look, agentName: agent.name,
+            program: agent.cli, row: row.id, part: part, board: board,
+            turn: .init(
+                isEarlier: !turn.current.contains(row.id),
+                isWorking: agent.status?.isInTurn == true, date: row.date),
+            isNew: isNew,
+            openLink: { url in actions.openLink({ openURL(url) }, on: board) },
+            openFile: { actions.openFile($0, in: session) },
+            draft: { draft in
+                actions.answer {
+                    () throws(ChatAnswerDraftError) in
+                    try model.putAnswer(
+                        ChatAnswer(
+                            text: try draft.text.get(), title: block.title ?? "",
+                            source: .view(name), card: agent.id))
+                }
             })
     }
 
@@ -455,6 +487,8 @@ struct ChatReplyText: View {
             ForegroundColor(theme.palette.info)
             UnderlineStyle(.single)
         }
+        .markdownImageProvider(AgentPictureLinkProvider(isPressable: !isOnBoard))
+        .markdownInlineImageProvider(MeetingNoInlineImageProvider())
     }
 }
 

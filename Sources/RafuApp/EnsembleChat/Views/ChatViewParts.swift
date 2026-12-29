@@ -136,7 +136,7 @@ struct ChatViewStar: View {
 
 /// A short word in the head of a view.
 struct ChatViewChip: View {
-    enum Tone { case plain, good, bad }
+    enum Tone { case plain, good, bad, warning }
 
     let text: String
     var symbol: String?
@@ -150,6 +150,7 @@ struct ChatViewChip: View {
             case .plain: ink.strongLine
             case .good: ink.good
             case .bad: ink.bad
+            case .warning: ink.warning
             }
         let shape = Capsule(style: .circular)
         HStack(spacing: 3 * view.scale) {
