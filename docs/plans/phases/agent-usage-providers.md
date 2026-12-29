@@ -15,6 +15,16 @@ The U-A…U-F staging table below is SUPERSEDED by that split (it remains
 as scope reference; W0≈U-A, W2≈U-B(+ADR), W3≈U-C, W4≈U-D+OpenRouter+Qwen,
 W1/W6–W8≈U-E/U-F).
 
+**Work log, 2026-12-29 — no macOS question for Claude Code's sign-in item.**
+Rafu now reads the item with `/usr/bin/security` after Connect, because each
+token renewal of Claude Code removed the "Always Allow" of Rafu. This replaces
+the sentences below that say the Keychain read raises a macOS dialog and never
+happens in a background refresh. See the decision about reading Claude Code's
+Keychain item with the macOS security tool
+([`0076-read-claude-keychain-item-with-the-macos-security-tool.md`](../../decisions/0076-read-claude-keychain-item-with-the-macos-security-tool.md))
+and [`claude-keychain-usage-credential.md`](../../references/claude-keychain-usage-credential.md).
+Owed: the hand checks in that note.
+
 **Work log, 2026-11-15 — hook-driven usage refresh (merge 1f8d146).** The
 menu-bar percent and popover rings did not update by themselves: the 180 s
 timer started only in `NotchCompanionModel.clicked()` for a pinned panel, and

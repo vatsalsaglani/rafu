@@ -528,7 +528,7 @@ nonisolated enum ClaudeProvider {
         displayName: "Claude",
         authPattern: .piggybackNetwork,
         disclosure:
-            "Reads recent Claude Code transcripts locally for an estimate. Connect authorizes Rafu to read Claude Code credentials (again while connected, when the saved token expires) and make read-only exact usage requests only to api.anthropic.com; disconnect keeps local estimates enabled.",
+            "Reads recent Claude Code transcripts locally for an estimate. Connect authorizes Rafu to read Claude Code credentials (again while connected, when the saved token expires) and make read-only exact usage requests only to api.anthropic.com. Rafu reads the Claude Code Keychain item with the macOS program /usr/bin/security, as Claude Code does, so macOS does not ask you. Disconnect stops these reads and requests; local estimates stay enabled.",
         defaultEnabled: true,
         makeStrategies: { _ in [ClaudeOAuthStrategy(), ClaudeLocalTranscriptStrategy()] }
     )
