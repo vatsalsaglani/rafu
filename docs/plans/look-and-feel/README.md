@@ -39,3 +39,5 @@ Known limits that the build must respect:
   cards that are out of focus. `customize.html` also uses blur to show the Frosted window setting that exists today.
   The decision record about the frosted window base (0038) keeps cards opaque, so Real frost needs a change to that
   record. Gradient slab and Bent screen are opaque.
+
+**Running work in Ensemble Chat** (`running-work/`, 2026-12-29): subagents, shell commands and monitors at the message field. The user chose option A, the strip.
