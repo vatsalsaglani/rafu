@@ -15,6 +15,11 @@
   [`voice-control.md`](../plans/phases/voice-control.md). The design artifact (private):
   https://claude.ai/artifact/FCY8SC8zgPvAjiwiuUKgiu
 
+- **2026-12-30:** while a window shows a message field (Ensemble Chat, or the open field of the
+  board), the orb is in the field and the floating companion is hidden. In every other view the
+  companion works as this note says. See the amendment of 2026-12-29 in the decision record about
+  voice through GPT-Live ([0035](../decisions/0035-voice-through-gpt-live.md)).
+
 ## Rule or observed behavior
 
 ### Host

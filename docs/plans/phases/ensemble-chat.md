@@ -481,6 +481,19 @@ Board… (the same question as on the board). Delete closes the open tab when th
 tabs are kept for each board as card IDs in `ensembleChat.closedTabs`. Picture:
 `docs/plans/look-and-feel/comparisons/chat-panel-close-tab.png`.
 
+## Tags, voice, links and views in replies (2026-12-30)
+
+| Part | State on `main` | Still needs a live test |
+|---|---|---|
+| Files as tags, `[Image 1]` ([ADR 0067](../../decisions/0067-chat-pictures-in-app-data-and-typed-paths.md)) | Built | The new line in Claude Code, Codex, Antigravity, Grok Build |
+| Voice in the message field ([ADR 0035](../../decisions/0035-voice-through-gpt-live.md)) | Built | A real microphone and the voice service |
+| `rafu` blocks, looks, choice drafts ([ADR 0079](../../decisions/0079-views-in-chat-replies.md)) | Built; agent instructions off | The four programs |
+| Rich views with `reply_view` ([ADR 0080](../../decisions/0080-rich-views-in-chat-replies-made-with-a-tool.md)) | Partly built; tool off | The four programs |
+| Closing rules, Settings delete button, board line, instructions for rich views | In progress | |
+| Link after `/resume` | Built; the user passed the test | Resume after a stop |
+
+Facts: [`chat-reply-views-and-message-field.md`](../../references/chat-reply-views-and-message-field.md).
+
 ## Resume into a background conversation (2026-12-29, user report)
 
 The chat now follows the conversation that the terminal shows after `/resume` in Claude Code, and reads only the last 32 MB of a large session file at first; hand checks are open ([note](../../references/claude-resume-background-conversation.md), decision record about the session that a terminal shows, [ADR 0078](../../decisions/0078-one-value-for-the-session-that-a-terminal-shows.md)).

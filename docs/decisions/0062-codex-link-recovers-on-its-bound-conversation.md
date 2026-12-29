@@ -85,3 +85,5 @@ Codex names a subagent in a `subAgentActivity` item of its parent before the sub
 relay now remembers that thread as expected, so a subagent no longer suspends the link. The limit of remembered threads
 is 64, not 8. A request of the terminal for the subagent (for example a turn that the user writes to it) still suspends
 the link. See [the note about live sessions](../references/canvas-live-sessions.md).
+
+Added 2026-12-30: a `collabAgentToolCall` item and a `thread/started` with a parent thread name a subagent too.

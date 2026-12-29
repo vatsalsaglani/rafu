@@ -11,11 +11,16 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Ensemble Chat shows what an agent runs now directly above the message field: a row for each subagent, background command and monitor, with its last step or its command, and its time. A press shows it in the conversation. A finished one leaves after 3 seconds, and a failed one stays until you look at it. Settings ▸ Appearance ▸ More ▸ "Running work in a chat" changes the rows to one thin line, or turns them off.
 - In Ensemble Chat, a command that Claude Code or Antigravity runs in the background has a row of its own: working, ended with its exit code, failed or stopped. Open the row to see the command and the last lines of its output. Rafu reads the output only while the row is open, and keeps it in memory only. A monitor of Claude Code has a row with its last events.
 - Ensemble Chat shows the title of the conversation as the name of an agent, and not only "Claude Code" or "Codex": in the header, in the tooltips of the agents, in the "To" line and in the list for `@`. The replies on the board and a zoomed-out card show it too. A card that you or an agent renamed keeps its name, and the title is then on the second line.
+- Ensemble Chat draws a small view in place of a `rafu` block in a reply: facts, a test result, steps, changed files, a comparison, a chart, a timeline, a choice or links. A choice puts your answer in the message field, and only you send it. Settings ▸ Appearance ▸ Views in replies sets the look or turns views off. Rafu does not yet tell agents how to write these blocks.
 
 ### Changed
 
 - An agent whose turn is over while a subagent, a background command or a monitor still works now says "In background" with the number, and not "Done". The chat, the card on the board, the notch, the Live Activity and the status bar show it.
 - A link in an agent's reply has a colour and an underline. A click opens a web address in Rafu: in the side panel of Ensemble Chat, or as a card on the board. Command-click or Shift-click opens it in your browser.
+- A file or picture that you add to a chat message is a tag in your text, such as `[Image 1]`, with a small numbered picture below. You can name it in your sentence, and the agent gets the same number. A removed number is not used again in that message.
+- The Rafu Voice works in the message field. Click the microphone, or hold Control-Option-Space, and say what an agent must do: Rafu writes the message and it waits. Say "send it" to send it; you have 1.5 seconds to stop it with Escape. Rafu does not send by voice a message that you changed, or an answer that you chose. While a window shows a message field, the voice orb is in the field.
+- A spoken send or "yes" counts only after you speak again. An update that Rafu speaks does not count.
+- Rafu does not load a picture whose address is in a chat reply or in Agent History. You see where the picture is, and a click opens a web picture. Before, the picture loaded by itself, and its address could carry text to a server.
 
 ### Fixed
 

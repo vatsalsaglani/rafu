@@ -167,6 +167,8 @@ A task that discovers a reusable platform, SDK, toolchain, lifecycle, concurrenc
 | [`board-replies.md`](board-replies.md) | Changing the replies above the board message field, or reading who wrote a prompt: no partial reply text, the recorded author and its limits, Grok Build records with no times, shadow and card overlay traps, a board move that takes the keyboard focus, and the open fault of the shared Markdown style in Chat (2026-12-29) |
 | [`claude-resume-background-conversation.md`](claude-resume-background-conversation.md) | Changing which conversation a terminal shows after `/resume` in Claude Code, or the first read of a large session file: the one record, the neutral lines after it, why `continued-in` is not followed, the 6-hour expiry exception, the 32 MB first read and its measurement, open hand checks and known limits (one capture, 2026-12-29) |
 
+| [`chat-reply-views-and-message-field.md`](chat-reply-views-and-message-field.md) | Changing `rafu` blocks or rich views in chat replies, showing text of an agent (remote pictures), or keyboard, undo and text-system behavior of the message field (2026-12-30) |
+
 ## Reference-note template
 
 ```markdown

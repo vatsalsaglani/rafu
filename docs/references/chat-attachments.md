@@ -11,8 +11,13 @@
 
 ### The typed line
 
-`<text> Read these files first: "<path>", "<path>"`
+`<text> Read these files first: [Image 1] "<path>", [File 1] "<path>"`
 
+- Changed 2026-12-30: each file has a tag, `[Image 1]` or `[File 1]`, in the text of the user and before its path.
+  The older form `"<path>", "<path>"` still parses. `ChatMessageSender.programsWithoutTags` (empty now) gives one
+  program the old form, with "the first file" for a tag. The new form is **not proven with the four programs**;
+  the live tests below used the old form.
+- A number never changes and is not used again in the same message (`ChatMessageFiles`).
 - At most 10 files and 4,096 bytes. A longer line types nothing; the text and the files stay, the Send button is
   off, and the reason gives the number of bytes.
 - `ChatAttachmentLine.make` builds the line and `parse` reads it back. `parse` takes the last marker that fits. In

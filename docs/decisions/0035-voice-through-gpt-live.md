@@ -357,6 +357,22 @@ actions).
 Consequences: the tool list that the voice backend gets is longer (cost per session rises a little). A misheard
 "start recording" is stopped by the card. The Confirm card cannot show when only the Meetings window is open.
 
+## Amendment (2026-12-30): voice writes into the message field
+
+On the user's direction. Built; not checked with a real microphone.
+
+1. A new tool area with `chat_draft_write`, `chat_draft_clear` and `chat_draft_send`. A spoken message for an agent
+   goes into the message field. `terminal_send` by voice is refused in code where the agent is ready for a message;
+   it stays for the answer to a question of a dialog.
+2. **"Send it" sends with no Confirm card, in Ask and in Allow.** This changes decision 9 for this one call. Three
+   guards: the user spoke in a later turn; the message and its agent did not change; 1.5 seconds to stop it, with
+   Escape or another key.
+3. Voice does not send a message that the user changed or typed, or an answer from a view. It reads no typed text.
+4. A send and a spoken `voice_confirm` need speech of the user since the last turn, not only a new turn.
+5. Agent control Off refuses all three.
+6. When a window shows a message field, the orb is in the field and the floating companion does not show there
+   (changes the amendment of 2026-11-10).
+
 ## Related
 
 - Code: `Sources/RafuCore/Voice/`, `Sources/RafuApp/Voice/`,

@@ -116,6 +116,19 @@ Each of these failed one time in a full run while other work used the Mac, and p
 - Tests of the note menu, the note caret and clicks on cards (their exact names were not kept).
 - "After a pan a card shows a new title, colour, content, size, selection and focus" (`CanvasViewportStepTests`): the rename field was not drawn yet.
 
+## Later cases (2026-12-30)
+
+Lane reports, last checked on macOS 27.3:
+
+- **A random generator that always returns 0 makes `Int.random(in:using:)` loop forever**, because it draws again
+  for some values. Use a seeded generator such as SplitMix64 (`ChatViewReferenceTests`).
+- **Wait on a real event, not on time.**
+- **The board viewport tests (save count) and the permission guide title row test can reach their 60 s limit** when
+  the Mac is loaded (load average near 30). They pass alone. On `main` at the voice speech rule commit, the serial
+  run passed 8,920 tests; the parallel run had 4 such timeouts. Not recorded as a failing or a passing run.
+- **Measure main-actor work around an `await`**, so that the wait is not counted as main-actor time.
+- **Headless Chrome has a minimum window width of 500** (prototype checks).
+
 ## Why it matters
 
 CI runs serial, but a parallel run under load is the only mode that exposes a

@@ -20,7 +20,8 @@ followed an almost empty file.
    old behaviour.
 3. **No guess** by folder, title or age.
 
-This does not change who has the Ensemble link (ADR 0074).
+This did not change who has the Ensemble link (ADR 0074). **Changed 2026-12-30:** the shown conversation now gets
+the link; see the amendment of ADR 0074.
 
 ## Alternatives considered
 

@@ -95,6 +95,14 @@ Repeat the capture after a Claude Code update: a changed record gives the old be
 - [ADR 0078](../decisions/0078-one-value-for-the-session-that-a-terminal-shows.md)
 - [Ensemble Chat](../plans/phases/ensemble-chat.md)
 
+## Link and Resume after a stop (2026-12-30)
+
+- The shown conversation also gets the Ensemble link, and the link goes back when the terminal no longer shows it
+  ([bridge note](ensemble-bridge-resilience.md)).
+- Resume of a stopped session has its own, less strict rule (`ClaudeStoppedSession`): only a real message of the user
+  or of the model ends the `/resume` record, because Claude Code writes bookkeeping lines after it.
+- The user passed the live test of `/resume` on `main`, **except Resume after a stop**, which is not tested by hand.
+
 ## Check against real files (2026-12-29, Debug build)
 
 - The reader gave the correct conversation for the one real record.

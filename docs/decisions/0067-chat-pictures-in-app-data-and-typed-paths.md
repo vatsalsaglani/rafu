@@ -67,6 +67,12 @@ A dropped file has a path. A pasted picture can have no file, so Rafu must save 
 - Errors of the store and the short descriptions of attachment values have no path and no file name. The words that
   the user sees can have a file name, so they must not go to a log.
 
+## Amendment 2026-12-30: tags in the message
+
+The first point of the decision changes. Each file has a tag, `[Image 1]` or `[File 1]`, in the message text, and the
+line is `<text> Read these files first: [Image 1] "<path>"`. A number never changes and is not used again in the same
+message. Rafu still reads the old form. The new form is not proven with the four programs.
+
 ## Revisit trigger
 
 A program that cannot read the private folder without a permission question that the user does not accept, or a

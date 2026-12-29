@@ -237,6 +237,11 @@ other than `response.output_item.done` with `item.type == "function_call"` and
   from a turn that started after the card appeared (`not_heard` otherwise);
   `voice_cancel` counts in any turn. Residual risk, accepted: a latched
   session can get a server-detected turn on noise.
+  **Changed 2026-12-30:** a new turn is no proof that the user spoke. The service can start a turn after an update
+  that Rafu speaks. `VoiceSession.composeTurn` counts a turn only when `hasSpokenSinceTurn` is set: by the local
+  microphone check (not while Rafu is audible without echo cancellation), or by a gap of more than 1.5 s between
+  heard words. The input transcript comes 1 to 3 s late, so the local check is the main sign. A send by voice and
+  a spoken confirmation both need such a turn. Not checked with a real microphone.
 - **`parallel_tool_calls: false`** is sent inside `delegation.responses`.
   Verified 2026-11-07: the server accepts it and `session.started` echoes
   `"parallel_tool_calls":false` (spike probe `probes/ptc.json`). The server

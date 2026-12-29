@@ -1435,6 +1435,10 @@ Codex sends no `thread/started` for a subagent. The parent names it first, in an
 - The relay remembers at most 64 thread ids (`maximumOtherThreads`), for threads
   that the terminal started and for subagents. The oldest goes first.
 
+**Added 2026-12-30:** the relay also reads two more forms: a `collabAgentToolCall` item (`receiverThreadIds`,
+order not known) and a `thread/started` with a `parentThreadId`. So "no `thread/started`" above is what was recorded,
+not a rule.
+
 ### Why it matters
 
 Before, the first event of a subagent was an event of an unknown thread. The link

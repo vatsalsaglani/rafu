@@ -55,6 +55,15 @@ A Claude Code that an agent starts has the same shape as a moved session.
 Hand checks: move a session to the background, reconnect, select "Use New Session" and call a tool; start a nested
 `claude` and select "Keep".
 
+## Amendment 2026-12-30: the conversation that the user opened with `/resume`
+
+Decisions 1 and 5 have one exception. When the user's own `/resume` shows another conversation in a terminal
+([ADR 0078](0078-one-value-for-the-session-that-a-terminal-shows.md)), the helper of that conversation gets the link
+and the waiting messages with **no question**. Conditions: Rafu verifies the process of the helper and its parent
+Claude Code; exactly one terminal shows that conversation; the place is not held by another program. When the
+terminal no longer shows it, the link goes back. Other sessions of that terminal get a text and no question in that
+time. The proof is the record in the session file, not process ancestry or shape, so the reasons below stay true.
+
 ## Revisit trigger
 
 Claude Code gives a proof that one session continues another, or another program shows the same move.

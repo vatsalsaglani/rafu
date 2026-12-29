@@ -16,6 +16,11 @@
   [`view-tools-and-vocabulary.md`](../references/view-tools-and-vocabulary.md),
   [`voice-delta-streaming.md`](../references/voice-delta-streaming.md).
 
+## Amendment 2026-12-30: views in chat replies
+
+Ensemble Chat has its own catalogs, apart from the board: see [ADR 0079](0079-views-in-chat-replies.md) and
+[ADR 0080](0080-rich-views-in-chat-replies-made-with-a-tool.md). The board tools make no inline view.
+
 ## Context
 
 Agents in Ensemble terminals, and the voice backend, can only add notes, files,

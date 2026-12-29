@@ -260,6 +260,16 @@ full frame checks. A reconnect to another thread never resumes the link.
 - A second Claude Code session in one terminal gets a question to the user
   ([ADR 0074](../decisions/0074-the-user-decides-which-claude-code-session-has-the-ensemble-link.md)).
 
+## A conversation opened with `/resume` (2026-12-30)
+
+- The helper of a Claude Code conversation that a terminal shows after `/resume` gets the link of that terminal with
+  no question (amendment of [ADR 0074](../decisions/0074-the-user-decides-which-claude-code-session-has-the-ensemble-link.md)).
+- Rafu takes the process of the helper from the socket (`LOCAL_PEERPID`) and reads the conversation id from the one
+  `--session-id` argument of its parent. The helper claims nothing (`CanvasLinkPeer`).
+- The program path of the helper at its start also counts, because an update of Rafu moves the file.
+- A Claude Code session in a terminal that this launch of Rafu does not know gets an error text that says why and
+  what to do.
+
 ## Related
 
 - Code: `RafuCore/CanvasBridge/CanvasBridgeMCPServer.swift`,
