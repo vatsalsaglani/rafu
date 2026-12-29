@@ -32,7 +32,8 @@ struct EnsembleChatBar: View {
     private var panelButton: some View {
         let title = panel.item == nil ? "Show Side Panel" : "Hide Side Panel"
         return Button {
-            panel.item = EnsembleChatLayoutRules.toggledPanelItem(panel.item, cards: board.cards)
+            panel.item = EnsembleChatLayoutRules.toggledPanelItem(
+                panel.item, cards: panel.cardsWithTab(board.cards))
             if panel.item == nil { panel.isFullSize = false }
         } label: {
             Label(title, systemImage: "sidebar.right")

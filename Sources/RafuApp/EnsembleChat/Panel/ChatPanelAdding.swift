@@ -59,7 +59,8 @@ enum ChatPanelAdding {
         }
         let panel = EnsembleChatViewStates.shared.state(for: board).panel
         if panel.item == nil {
-            panel.item = EnsembleChatLayoutRules.toggledPanelItem(nil, cards: board.cards)
+            panel.item = EnsembleChatLayoutRules.toggledPanelItem(
+                nil, cards: panel.cardsWithTab(board.cards))
         }
         panel.isAdding = true
     }

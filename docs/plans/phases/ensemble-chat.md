@@ -471,3 +471,12 @@ Checks still open inside the first release:
 - **Version drift.** Each transcript format is private to its program and can
   change with an update.
 - **Memory.** Each conversation needs a hard item limit to stay in the idle budget.
+
+## Close a tab of the side panel (2026-12-29, user request)
+
+Each tab except the message links has a close button: always on the open tab, on hover on a tab that shows its name.
+Close hides the tab and keeps the card on the board. The menu at the end of the tabs lists the closed tabs, and any
+other way to open the card brings its tab back. The right-click menu also has Close Other Tabs and Remove from the
+Board… (the same question as on the board). Delete closes the open tab when the tabs have the keyboard. The closed
+tabs are kept for each board as card IDs in `ensembleChat.closedTabs`. Picture:
+`docs/plans/look-and-feel/comparisons/chat-panel-close-tab.png`.

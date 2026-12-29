@@ -48,6 +48,7 @@ final class EnsembleChatViewStates {
         entries.removeAll { $0.board == nil }
         if let entry = entries.first(where: { $0.board === board }) { return entry.state }
         let state = EnsembleChatViewState()
+        state.panel.remember(for: board.id)
         entries.append(Entry(board: board, state: state))
         return state
     }

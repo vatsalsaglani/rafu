@@ -202,7 +202,7 @@ private struct ChatPanelButtons: View {
         HStack(spacing: RafuMetrics.space1) {
             button("Terminal of \(agent.name)", symbol: "terminal", item: .terminal(agent.id))
             button("Messages between agents", symbol: "arrow.left.arrow.right", item: .links)
-            if let card = ChatPanelCards.newest(in: board.cards) {
+            if let card = ChatPanelCards.newest(in: panel.cardsWithTab(board.cards)) {
                 button("Cards of this Ensemble", symbol: "square.on.square", item: .card(card))
             }
         }

@@ -52,6 +52,8 @@ private struct ChatPanelContainer: View {
     var body: some View {
         let card = item.cardID.flatMap { id in board.cards.first { $0.id == id } }
         let face = ChatPanelFace.resolve(item, card: card)
+        let items = ChatPanelTabs.items(
+            cards: board.cards, terminal: shownTerminal, closed: selection.closed)
         let handOver = ChatPanelHandOver.decide(
             resources?.standing(of: presentationID) ?? .free)
         HStack(spacing: 0) {
@@ -61,9 +63,10 @@ private struct ChatPanelContainer: View {
             VStack(spacing: 0) {
                 ChatPanelTabStrip(
                     board: board, selection: selection, item: item,
-                    items: ChatPanelTabs.items(
-                        cards: board.cards, terminal: shownTerminal), label: label,
-                    isFocused: $tabsFocused, choose: choose, add: add, enterContent: enterContent)
+                    items: items, closedItems: closedItems, label: label,
+                    isFocused: $tabsFocused, choose: choose,
+                    close: { selection.closeTabs($0, in: items) }, remove: remove, add: add,
+                    enterContent: enterContent)
                 // The address bar of a web card already names it.
                 if let card, face != .missing, face != .web || handOver != .show { header(card) }
                 content(face, card: card, handOver: handOver)
@@ -129,6 +132,12 @@ private struct ChatPanelContainer: View {
     private var shownTerminal: CanvasCardID? {
         if case .terminal(let id) = item { return id }
         return lastTerminal
+    }
+
+    /// The tabs that the user closed and can open again.
+    private var closedItems: [ChatPanelItem] {
+        ChatPanelTabs.items(cards: board.cards, terminal: nil)
+            .filter { $0.cardID.map(selection.closed.contains) ?? false }
     }
 
     // MARK: Content
@@ -237,6 +246,12 @@ private struct ChatPanelContainer: View {
         selection.item = item
         guard let id = item.cardID, resources?.webs[id]?.phase == .sleeping else { return }
         session.connectCanvasWeb(id, board: board.id)
+    }
+
+    /// It asks first for a terminal and for a note with text, as on the board.
+    private func remove(_ item: ChatPanelItem) {
+        guard let id = item.cardID else { return }
+        session.closeCanvasCards([id], on: board)
     }
 
     private func enterContent() {

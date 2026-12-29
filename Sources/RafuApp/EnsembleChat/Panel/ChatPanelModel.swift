@@ -62,7 +62,7 @@ nonisolated enum ChatPanelFace: Equatable, Sendable {
     }
 }
 
-extension ChatPanelItem {
+nonisolated extension ChatPanelItem {
     var cardID: CanvasCardID? {
         switch self {
         case .card(let id), .terminal(let id), .frame(let id): id
@@ -74,7 +74,9 @@ extension ChatPanelItem {
 /// The tabs of the panel: the message links, the terminal the user opened
 /// last, then the cards of the board in board order.
 nonisolated enum ChatPanelTabs {
-    static func items(cards: [CanvasCard], terminal: CanvasCardID?) -> [ChatPanelItem] {
+    static func items(
+        cards: [CanvasCard], terminal: CanvasCardID?, closed: Set<CanvasCardID> = []
+    ) -> [ChatPanelItem] {
         var items: [ChatPanelItem] = [.links]
         if let terminal, cards.contains(where: { $0.id == terminal }) {
             items.append(.terminal(terminal))
@@ -87,7 +89,17 @@ nonisolated enum ChatPanelTabs {
             case .terminal, .shape, .stroke, .text, .serviceIcon: break
             }
         }
-        return items
+        return items.filter { $0.cardID.map { !closed.contains($0) } ?? true }
+    }
+
+    /// The tab to open when `open` closes: the next one that stays, or else
+    /// the one before it.
+    static func afterClosing(
+        _ tabs: Set<ChatPanelItem>, open: ChatPanelItem, in items: [ChatPanelItem]
+    ) -> ChatPanelItem {
+        guard let index = items.firstIndex(of: open) else { return .links }
+        return items[index...].first { !tabs.contains($0) }
+            ?? items[..<index].last { !tabs.contains($0) } ?? .links
     }
 
     /// `item` as the tab that shows it: a terminal or a frame can also arrive
@@ -110,6 +122,27 @@ nonisolated enum ChatPanelTabs {
         guard let index = items.firstIndex(of: item) else { return items.first }
         let next = index + (forward ? 1 : -1)
         return items.indices.contains(next) ? items[next] : nil
+    }
+}
+
+/// The closed tabs of each board, by the IDs of the cards only.
+nonisolated enum ChatPanelClosedTabs {
+    static let defaultsKey = "ensembleChat.closedTabs"
+
+    static func stored(for board: CanvasID, in defaults: UserDefaults) -> Set<CanvasCardID> {
+        let boards = defaults.dictionary(forKey: defaultsKey) as? [String: [String]] ?? [:]
+        return Set(
+            (boards[board.rawValue.uuidString] ?? [])
+                .compactMap { UUID(uuidString: $0).map(CanvasCardID.init(rawValue:)) })
+    }
+
+    static func store(
+        _ closed: Set<CanvasCardID>, for board: CanvasID, in defaults: UserDefaults
+    ) {
+        var boards = defaults.dictionary(forKey: defaultsKey) as? [String: [String]] ?? [:]
+        boards[board.rawValue.uuidString] =
+            closed.isEmpty ? nil : closed.map(\.rawValue.uuidString).sorted()
+        defaults.set(boards, forKey: defaultsKey)
     }
 }
 

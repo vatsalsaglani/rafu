@@ -76,6 +76,45 @@ struct ChatPanelModelTests {
         #expect(ChatPanelTabs.neighbour(of: .frame(frame.id), in: items, forward: true) == nil)
     }
 
+    @Test("A closed tab goes, its card stays, and a neighbour opens; the links never close")
+    func closeTabs() {
+        let cards = ["A", "B", "C"].map { CanvasCard(title: $0, content: .note(snapshot: "")) }
+        let tabs = cards.map { ChatPanelItem.card($0.id) }
+        let selection = ChatPanelSelection(item: tabs[1])
+        func items() -> [ChatPanelItem] {
+            ChatPanelTabs.items(cards: cards, terminal: nil, closed: selection.closed)
+        }
+        selection.closeTabs([tabs[1]], in: items())
+        #expect(items() == [.links, tabs[0], tabs[2]])
+        #expect(selection.item == tabs[2])
+        // The last tab gives its place to the one before it.
+        selection.closeTabs([tabs[2]], in: items())
+        #expect(selection.item == tabs[0])
+        // Another tab closes and the open one stays.
+        selection.item = tabs[1]
+        #expect(items() == [.links, tabs[0], tabs[1]], "To open a card brings its tab back")
+        selection.closeTabs([tabs[0]], in: items())
+        #expect(selection.item == tabs[1])
+        selection.closeTabs([tabs[1]], in: items())
+        #expect(selection.item == .links)
+        selection.closeTabs([.links], in: items())
+        #expect(items() == [.links])
+    }
+
+    @Test("Each board keeps its closed tabs, and an empty list leaves nothing behind")
+    func closedTabsStorage() throws {
+        let suite = TestDefaultsSuite.name("dev.rafu.chat-panel-closed")
+        defer { TestDefaultsSuite.remove(suite) }
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let (first, second) = (CanvasID(), CanvasID())
+        let card = CanvasCardID()
+        ChatPanelClosedTabs.store([card], for: first, in: defaults)
+        #expect(ChatPanelClosedTabs.stored(for: first, in: defaults) == [card])
+        #expect(ChatPanelClosedTabs.stored(for: second, in: defaults).isEmpty)
+        ChatPanelClosedTabs.store([], for: first, in: defaults)
+        #expect(defaults.dictionary(forKey: ChatPanelClosedTabs.defaultsKey)?.isEmpty == true)
+    }
+
     @Test("A web tab names its site and its state; a note tab has its title")
     func webTabLabel() throws {
         let local = try CanvasWebDestination("http://127.0.0.1:8777")

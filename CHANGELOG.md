@@ -48,6 +48,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Fixed
 
+- A tab in the side panel of Ensemble Chat has a close button. The card stays on the board, and the menu of the tabs opens a closed tab again.
 - macOS no longer asks again and again if Rafu may read "Claude Code-credentials". Rafu now reads the sign-in with the same macOS program as Claude Code, and only after you connect Claude in Settings ▸ Usage.
 - The icon of Gemini CLI shows again.
 - Shift-Command-Z redoes a change on an Ensemble board.

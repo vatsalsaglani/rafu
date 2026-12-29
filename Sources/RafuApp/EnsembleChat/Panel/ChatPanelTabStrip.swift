@@ -34,9 +34,15 @@ struct ChatPanelTabStrip: View {
     let selection: ChatPanelSelection
     let item: ChatPanelItem
     let items: [ChatPanelItem]
+    /// The closed tabs, for the menu.
+    var closedItems: [ChatPanelItem] = []
     let label: (ChatPanelItem) -> ChatPanelTabLabel
     var isFocused: FocusState<Bool>.Binding
     let choose: (ChatPanelItem) -> Void
+    /// Closes tabs; the cards stay on the board.
+    let close: (Set<ChatPanelItem>) -> Void
+    /// Removes the card from the board.
+    let remove: (ChatPanelItem) -> Void
     let add: (ChatPanelAddChoice) -> Void
     /// Return on the focused strip gives the keyboard to the open card.
     let enterContent: () -> Void
@@ -84,8 +90,8 @@ struct ChatPanelTabStrip: View {
         let labels = items.map { (item: $0, label: label($0)) }
         return ViewThatFits(in: .horizontal) {
             if items.count <= Self.namedTabs {
-                row(labels, names: .all)
-                row(labels, names: .unmarked)
+                fittingRow(labels, names: .all)
+                fittingRow(labels, names: .unmarked)
             }
             HStack(spacing: 2) {
                 ScrollViewReader { proxy in
@@ -103,6 +109,11 @@ struct ChatPanelTabStrip: View {
         .focused(isFocused)
         .onKeyPress(.leftArrow) { move(forward: false) }
         .onKeyPress(.rightArrow) { move(forward: true) }
+        .onKeyPress(keys: [.delete, .deleteForward]) { _ in
+            guard item.cardID != nil else { return .ignored }
+            close([item])
+            return .handled
+        }
         .onKeyPress(.return) {
             enterContent()
             return .handled
@@ -118,6 +129,16 @@ struct ChatPanelTabStrip: View {
         .accessibilityLabel("Side panel tabs")
     }
 
+    /// The tabs with their names, and the menu when it has a closed tab.
+    private func fittingRow(
+        _ labels: [(item: ChatPanelItem, label: ChatPanelTabLabel)], names: Names
+    ) -> some View {
+        HStack(spacing: 2) {
+            row(labels, names: names)
+            if !closedItems.isEmpty { allTabsMenu(labels) }
+        }
+    }
+
     private func row(
         _ labels: [(item: ChatPanelItem, label: ChatPanelTabLabel)], names: Names
     ) -> some View {
@@ -127,12 +148,27 @@ struct ChatPanelTabStrip: View {
                     label: tab.label, isOpen: tab.item == item,
                     // The links have an icon that no other tab has.
                     showsName: tab.item != .links
-                        && (names == .all || names == .unmarked && !tab.label.hasSiteMark)
+                        && (names == .all || names == .unmarked && !tab.label.hasSiteMark),
+                    close: tab.item.cardID == nil ? nil : { close([tab.item]) }
                 ) { choose(tab.item) }
+                .contextMenu { if tab.item.cardID != nil { tabMenu(tab.item) } }
                 .id(tab.item)
             }
         }
         .padding(.vertical, 5)
+    }
+
+    @ViewBuilder
+    private func tabMenu(_ tab: ChatPanelItem) -> some View {
+        let others = Set(items.filter { $0 != tab && $0.cardID != nil })
+        Button("Close Tab", systemImage: "xmark") { close([tab]) }
+        Button("Close Other Tabs") {
+            choose(tab)
+            close(others)
+        }
+        .disabled(others.isEmpty)
+        Divider()
+        Button("Remove from the Board…", systemImage: "trash", role: .destructive) { remove(tab) }
     }
 
     private func allTabsMenu(_ labels: [(item: ChatPanelItem, label: ChatPanelTabLabel)])
@@ -146,6 +182,14 @@ struct ChatPanelTabStrip: View {
                     Label(
                         tab.label.spoken,
                         systemImage: tab.label.isAsleep ? "moon.zzz" : tab.label.symbol)
+                }
+            }
+            if !closedItems.isEmpty {
+                Section("Closed Tabs") {
+                    ForEach(closedItems, id: \.self) { closed in
+                        let label = label(closed)
+                        Button(label.spoken, systemImage: label.symbol) { choose(closed) }
+                    }
                 }
             }
         } label: {
@@ -212,6 +256,8 @@ private struct ChatPanelTab: View {
     let label: ChatPanelTabLabel
     let isOpen: Bool
     let showsName: Bool
+    /// Nil for the message links, which stay.
+    let close: (() -> Void)?
     let open: () -> Void
     @State private var isHovering = false
 
@@ -237,7 +283,8 @@ private struct ChatPanelTab: View {
                 }
             }
             .foregroundStyle(isOpen ? theme.palette.textPrimary : theme.palette.textSecondary)
-            .padding(.horizontal, 7)
+            .padding(.leading, 7)
+            .padding(.trailing, isOpen && close != nil ? 25 : 7)
             .rafuFrame(minWidth: 28)
             .rafuFrame(height: 28)
             .background(shape.fill(fill))
@@ -251,11 +298,35 @@ private struct ChatPanelTab: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            // An icon alone has no space for it: open the tab, or use the menu.
+            if let close, isOpen || isHovering && showsName { closeButton(close) }
+        }
         .onHover { isHovering = $0 }
         .chatMotion(isHovering ? RafuMotion.hoverIn : RafuMotion.hoverOut, on: isHovering)
         .help(label.spoken)
         .accessibilityLabel(label.spoken)
         .accessibilityAddTraits(isOpen ? .isSelected : [])
+        .accessibilityActions { if let close { Button("Close Tab", action: close) } }
+    }
+
+    private func closeButton(_ close: @escaping () -> Void) -> some View {
+        Button(action: close) {
+            Image(systemName: "xmark")
+                .font(.rafu(9, weight: .semibold))
+                .foregroundStyle(isOpen ? theme.palette.textPrimary : theme.palette.textSecondary)
+                .rafuFrame(width: 18, height: 18)
+                // Over the name of a tab that is not open, the name must not show through.
+                .background(
+                    isOpen ? .clear : theme.palette.editorBackground,
+                    in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                )
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 4)
+        .help("Close Tab. The card stays on the board.")
+        .accessibilityHidden(true)
     }
 
     private var fill: Color {
