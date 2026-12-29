@@ -68,7 +68,9 @@ final class ChatAttachmentThumbnails {
     var count: Int { pictures.count }
 
     @concurrent
-    nonisolated static func load(path: String, isPicture: Bool, known: Stamp?) async -> Loaded {
+    nonisolated static func load(
+        path: String, isPicture: Bool, known: Stamp?, side: CGFloat = side
+    ) async -> Loaded {
         var info = stat()
         guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
             return .new(.missing, nil)
@@ -78,13 +80,13 @@ final class ChatAttachmentThumbnails {
             nanoseconds: info.st_mtimespec.tv_nsec)
         guard isPicture, info.st_size <= maximumBytes else { return .new(.icon, stamp) }
         guard stamp != known else { return .unchanged }
-        guard !Task.isCancelled, let picture = thumbnail(path: path) else {
+        guard !Task.isCancelled, let picture = thumbnail(path: path, side: side) else {
             return .new(.icon, stamp)
         }
         return .new(.picture(picture), stamp)
     }
 
-    nonisolated private static func thumbnail(path: String) -> CGImage? {
+    nonisolated private static func thumbnail(path: String, side: CGFloat) -> CGImage? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard
             let source = CGImageSourceCreateWithURL(URL(filePath: path) as CFURL, options),

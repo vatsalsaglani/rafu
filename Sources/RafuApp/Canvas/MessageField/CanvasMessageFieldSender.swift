@@ -107,10 +107,12 @@ struct CanvasMessageFieldSender: ChatMessageSending {
         let names = services.directory?.agents(on: board, session: session).map(\.mention) ?? []
         let words = ChatMessageSender.typedLine(
             text, frame: frame, target: "", agents: Set(names))
-        if let reason = ChatMessageSender.refusal(for: words, attachments: attachments) {
+        let program = state.newProgram ?? CanvasMessageFieldAgents.standardProgram()
+        if let reason = ChatMessageSender.refusal(
+            for: words, attachments: attachments, cli: program)
+        {
             return .refused(reason)
         }
-        let program = state.newProgram ?? CanvasMessageFieldAgents.standardProgram()
         let started: CanvasCardID
         switch start(program, settings.nextStart(for: card, cli: program), board, session) {
         case .refused(let reason): return .refused(reason)

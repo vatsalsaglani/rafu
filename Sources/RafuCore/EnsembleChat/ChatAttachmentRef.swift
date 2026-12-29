@@ -17,6 +17,9 @@ public struct ChatAttachmentRef: Hashable, Sendable {
     public let path: String
     public let kind: Kind
     public let byteCount: Int64?
+    /// The number in the tag of the file (`ChatAttachmentToken`). Nil in a line
+    /// of an older Rafu, and before the message gives it one.
+    public private(set) var number: Int?
 
     /// Why Rafu cannot name a path in the line that it types.
     public enum PathProblem: Hashable, Sendable {
@@ -55,11 +58,18 @@ public struct ChatAttachmentRef: Hashable, Sendable {
     public var name: String { String(path.split(separator: "/").last ?? "/") }
 
     /// Nil when the path has a `PathProblem`.
-    public init?(path: String, kind: Kind, byteCount: Int64? = nil) {
+    public init?(path: String, kind: Kind, byteCount: Int64? = nil, number: Int? = nil) {
         guard Self.problem(inPath: path) == nil else { return nil }
+        self.number = number
         self.path = path
         self.kind = kind
         self.byteCount = byteCount
+    }
+
+    public func numbered(_ number: Int?) -> ChatAttachmentRef {
+        var copy = self
+        copy.number = number
+        return copy
     }
 }
 

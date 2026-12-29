@@ -29,12 +29,15 @@ final class ChatScreenModel {
             if !draft.isEmpty { frameNotice = nil }
             // The words are the reference: without them, it is gone.
             if let frameWords, !draft.contains(frameWords) { dropFrame() }
+            draftChanged(from: oldValue)
         }
     }
-    /// The files of the message in the composer, in the order of the user.
-    private(set) var attachments: [ChatAttachmentRef] = [] {
+    /// The files of the message in the composer, in the order of the user. Each
+    /// one has its tag in `draft`.
+    var attachments: [ChatAttachmentRef] { files.attachments }
+    private(set) var files = ChatMessageFiles() {
         didSet {
-            guard attachments != oldValue else { return }
+            guard files.attachments != oldValue.attachments else { return }
             clearRefusal()
             sentElsewhere = nil
             startedCardID = nil
@@ -88,9 +91,20 @@ final class ChatScreenModel {
     private var dismissedName: String?
     private var chosenCardID: CanvasCardID?
 
-    @ObservationIgnored private let files: ChatAttachmentFiles
+    @ObservationIgnored private let store: ChatAttachmentFiles
+    /// The text field that shows `draft`, while the user writes in it.
+    @ObservationIgnored private weak var fieldHandle: ChatMessageFieldHandle?
+    /// Where the texts go that wait for a file or an input method.
+    @ObservationIgnored private var places: [UUID: NSRange] = [:]
+    /// The change that Rafu makes in the text now.
+    @ObservationIgnored private var ownEdit: ChatTextEdit?
+    /// The last adding of files. The next one waits for it, so that the numbers
+    /// have the order of the user.
+    @ObservationIgnored private var lastAdding: Task<Void, Never>?
+    /// The message that was sent last: Undo brings its text back in the field.
+    @ObservationIgnored private var sentMessage: (draft: String, files: ChatMessageFiles)?
 
-    init(files: ChatAttachmentFiles = .shared) { self.files = files }
+    init(files: ChatAttachmentFiles = .shared) { store = files }
 
     // MARK: Agents
 
@@ -288,6 +302,79 @@ final class ChatScreenModel {
             + draft[range.upperBound...].drop { $0 == " " }
     }
 
+    // MARK: Text at the insertion point
+
+    /// The field of the composer that the user writes in now.
+    func setField(_ handle: ChatMessageFieldHandle) {
+        fieldHandle = handle
+        handle.owner = self
+    }
+
+    /// Nil when no field with the keyboard shows this draft.
+    private var field: ChatMessageFieldHandle? {
+        fieldHandle.flatMap { $0.owner === self ? $0 : nil }
+    }
+
+    /// Puts `text` in the message at the insertion point, with the spaces that it
+    /// needs. It takes the place of the selection. Without the keyboard in the
+    /// field it goes to the end of the text.
+    ///
+    /// It is one undo step in a field that has the keyboard; a field without it
+    /// has no undo steps. It never goes inside the tag of a file. While an input
+    /// method composes text it waits, and it keeps its place.
+    func insert(_ text: String) {
+        let id = keepPlace()
+        whenTextIsComplete { self.insert(text, at: id, endsWithSpace: false) }
+    }
+
+    /// The place stays right while the user writes on.
+    private func keepPlace() -> UUID {
+        let id = UUID()
+        places[id] =
+            field?.selection ?? NSRange(location: (draft as NSString).length, length: 0)
+        return id
+    }
+
+    private func whenTextIsComplete(_ edit: @escaping @MainActor () -> Void) {
+        if let field { field.whenTextIsComplete(edit) } else { edit() }
+    }
+
+    private func insert(_ text: String, at id: UUID, endsWithSpace: Bool) {
+        guard let place = places.removeValue(forKey: id) else { return }
+        let end = (draft as NSString).length
+        let start = min(place.location, end)
+        let range = files.widened(
+            NSRange(location: start, length: min(place.length, end - start)), in: draft)
+        let words = ChatTextEdit.spaced(
+            text, replacing: range, in: draft, endsWithSpace: endsWithSpace)
+        ownEdit = ChatTextEdit(range: range, length: (words as NSString).length)
+        defer { ownEdit = nil }
+        replace(range, with: words)
+    }
+
+    private func replace(_ range: NSRange, with text: String) {
+        guard field?.replace(range, with: text, in: draft) != true else { return }
+        draft = (draft as NSString).replacingCharacters(in: range, with: text)
+    }
+
+    private func draftChanged(from old: String) {
+        if let sentMessage, draft == sentMessage.draft, attachments.isEmpty,
+            field?.isUndoing == true
+        {
+            files = sentMessage.files
+            return
+        }
+        guard !places.isEmpty || !files.given.isEmpty else { return }
+        if !places.isEmpty {
+            // The next text for the same place comes after the text of Rafu.
+            let edit = ownEdit ?? ChatTextEdit(from: old, to: draft)
+            places = places.mapValues { edit.moved($0, movesAtEdge: ownEdit != nil) }
+        }
+        var changed = files
+        changed.textChanged(from: old, to: draft)
+        if changed != files { files = changed }
+    }
+
     // MARK: Files
 
     func add(_ item: ChatPasteboard.Item) {
@@ -297,9 +384,11 @@ final class ChatScreenModel {
         }
     }
 
+    /// Puts the tags of the files at the insertion point. A file that the message
+    /// has already gets a second mention.
     @discardableResult
     func addFiles(_ urls: [URL]) -> Task<Void, Never> {
-        adding { [existing = attachments] in
+        adding(paths: urls.map(ChatAttachmentIntake.path)) { [existing = attachments] in
             await ChatAttachmentIntake.check(urls, existing: existing)
         }
     }
@@ -311,37 +400,83 @@ final class ChatScreenModel {
             attachmentNotice = ChatAttachmentIntake.notice([.tooMany(count: 1)])
             return Task {}
         }
-        return adding { [files] in
+        return adding { [store] in
             do {
-                return .init(refs: [try await files.save(picture: data)])
+                return .init(refs: [try await store.save(picture: data)])
             } catch {
                 return .init(problems: [.picture(reason: ChatAttachmentFiles.reason(error))])
             }
         }
     }
 
+    /// - Parameters:
+    ///   - paths: The files in the order of the user, also those that the message
+    ///     has. Empty for a new picture.
+    ///   - returned: The files of a message that comes back. The text has their
+    ///     tags already.
     private func adding(
+        paths: [String] = [], returned: [String: Int] = [:],
         _ look: @escaping @MainActor () async -> ChatAttachmentIntake.Checked
     ) -> Task<Void, Never> {
-        files.keepFiles(of: self)
+        store.keepFiles(of: self)
         attachmentNotice = nil
         addingCount += 1
-        return Task {
+        let id = keepPlace()
+        let task = Task { [previous = lastAdding] in
             let checked = await look()
-            addingCount -= 1
-            // Another paste can have ended in the meantime.
-            let new = checked.refs.filter { ref in !attachments.contains { $0.path == ref.path } }
-            let room = ChatAttachmentLimits.countPerMessage - attachments.count
-            attachments += new.prefix(room)
-            var problems = checked.problems
-            if new.count > room { problems.append(.tooMany(count: new.count - room)) }
-            if let notice = ChatAttachmentIntake.notice(problems) { attachmentNotice = notice }
+            await previous?.value
+            whenTextIsComplete {
+                self.added(checked, paths: paths, returned: returned, at: id)
+            }
         }
+        lastAdding = task
+        return task
     }
 
+    private func added(
+        _ checked: ChatAttachmentIntake.Checked, paths: [String], returned: [String: Int],
+        at id: UUID
+    ) {
+        addingCount -= 1
+        var tags: [String] = []
+        var count = attachments.count
+        var tooMany = 0
+        for path in paths.isEmpty ? checked.refs.map(\.path) : paths {
+            // Another paste can have ended in the meantime.
+            if let tag = attachments.first(where: { $0.path == path })?.token?.text {
+                if !tags.contains(tag) { tags.append(tag) }
+                continue
+            }
+            guard let ref = checked.refs.first(where: { $0.path == path }) else { continue }
+            guard count < ChatAttachmentLimits.countPerMessage else {
+                tooMany += 1
+                continue
+            }
+            guard let new = files.add(ref.numbered(returned[path]), in: draft) else { continue }
+            count += 1
+            if returned[path] == nil, let tag = new.token?.text { tags.append(tag) }
+        }
+        if tags.isEmpty {
+            places[id] = nil
+        } else {
+            insert(tags.joined(separator: " "), at: id, endsWithSpace: true)
+        }
+        var problems = checked.problems
+        if tooMany > 0 { problems.append(.tooMany(count: tooMany)) }
+        if let notice = ChatAttachmentIntake.notice(problems) { attachmentNotice = notice }
+    }
+
+    /// Takes each tag of the file out of the text, and the file with them.
     func removeAttachment(_ attachment: ChatAttachmentRef) {
-        attachments.removeAll { $0 == attachment }
-        attachmentNotice = nil
+        whenTextIsComplete { [self] in
+            let text = files.removing(attachment, from: draft)
+            let edit = ChatTextEdit(from: draft, to: text)
+            replace(
+                edit.range,
+                with: (text as NSString).substring(
+                    with: NSRange(location: edit.range.location, length: edit.length)))
+            attachmentNotice = nil
+        }
     }
 
     /// Moves a message that was not sent from the conversation to the composer. It
@@ -360,19 +495,30 @@ final class ChatScreenModel {
     }
 
     /// Puts the parts of a message in the composer again, below the text that is
-    /// there now.
+    /// there now. The files keep their numbers when these are free.
     @discardableResult
     func putBack(
         _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID? = nil
     ) -> Task<Void, Never> {
+        var kept = files
+        let (text, returned) = kept.takeBack(text, files: attachments)
+        files = kept
         if !text.isEmpty { draft = isDraftEmpty ? text : draft + "\n" + text }
         // One message is about one frame.
         if let frame, frameReference == nil, let words = ChatFrameLine.reference(in: text) {
             frameReference = frame
             frameWords = words
         }
-        guard !attachments.isEmpty else { return Task {} }
-        return addFiles(attachments.map { URL(filePath: $0.path, directoryHint: .notDirectory) })
+        guard !returned.isEmpty else { return Task {} }
+        let numbers = returned.compactMap { ref in ref.number.map { (ref.path, $0) } }
+        return adding(
+            paths: returned.map(\.path),
+            returned: Dictionary(numbers, uniquingKeysWith: { first, _ in first })
+        ) { [existing = self.attachments] in
+            await ChatAttachmentIntake.check(
+                returned.map { URL(filePath: $0.path, directoryHint: .notDirectory) },
+                existing: existing)
+        }
     }
 
     /// Why the text and the files do not fit in one line. The Send button is off
@@ -380,14 +526,17 @@ final class ChatScreenModel {
     func sizeProblem(in agents: [ChatAgentEntry]) -> String? {
         guard !attachments.isEmpty else { return nil }
         // No need to look for names in a text that is much too long.
+        let route = route(in: agents)
         let isLong = draft.utf8.count > ChatMessageSender.maximumBytes * 4
         let words =
             isLong
             ? draft
             : ChatMessageSender.typedLine(
-                draft, frame: frameReference, target: route(in: agents).target?.mention ?? "",
+                draft, frame: frameReference, target: route.target?.mention ?? "",
                 agents: Set(agents.map(\.mention)))
-        let byteCount = ChatAttachmentLine.make(text: words, attachments: attachments).utf8.count
+        let byteCount = ChatMessageSender.line(
+            words, attachments: attachments, cli: route.target?.cli
+        ).utf8.count
         guard byteCount > ChatMessageSender.maximumBytes else { return nil }
         return ChatMessageSender.sizeReason(byteCount, files: attachments.count)
     }
@@ -398,7 +547,7 @@ final class ChatScreenModel {
     }
 
     /// Removes the old pictures of Rafu, one time for each run.
-    func sweepFiles() { files.sweepOnce() }
+    func sweepFiles() { store.sweepOnce() }
 
     /// Does nothing when the message is empty, the name is ambiguous, or Rafu
     /// still looks at a file.
@@ -422,8 +571,9 @@ final class ChatScreenModel {
         {
         case .sent(let message), .held(let message):
             conversations[target.id]?.addPending(message)
+            sentMessage = (draft, files)
+            files = ChatMessageFiles()
             draft = ""
-            attachments = []
             attachmentNotice = nil
             chosenCardID = nil
             sentElsewhere = target.id == openAgent(in: agents)?.id ? nil : target.id
