@@ -1,5 +1,10 @@
 # Look and feel: prototypes (2026-12-26)
 
+**Pictures are not in Git (user decision, 2026-12-29).** The folders `screenshots/` and `comparisons/` held about
+300 MB of pictures. The owner keeps them on the Mac, in the folder `rafu-design-pictures` beside the project. Git
+ignores both folders, so a link to a picture there opens only after you copy the folder back. New comparison
+pictures go to the same folders and also into `rafu-design-pictures`.
+
 Clickable HTML prototypes for the next visual round. Open a file in a browser; it needs no server and no network. They
 are drawings, not a specification: text, model names and data are examples. The user likes them ("love all of them") and asked for a Customize page where a user can turn options on and see the result. 
 

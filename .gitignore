@@ -30,3 +30,8 @@ cmd-f-error.txt
 select-multi-words-and-update-error.txt
 # Generated Visual Plan runtime bundles; retain MDX, SVG, and prototype sources.
 docs/plans/wireframes/workspace-canvas/*.plan.html
+
+# Design screenshots and comparison pictures: about 300 MB, kept on the Mac of
+# the owner and not in Git (see docs/plans/look-and-feel/README.md).
+/docs/plans/look-and-feel/comparisons/
+/docs/plans/look-and-feel/screenshots/
