@@ -19,6 +19,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Resume on a Claude Code card no longer opens an empty chat. When you only used a session to open another conversation with `/resume`, Resume opens that conversation. A session with no message is never remembered.
 - When you type `/resume` in Claude Code in an Ensemble terminal and pick a conversation that runs in the background, that conversation gets the Ensemble link at once. Its Rafu tools work again, also after a restart or an update of Rafu, and Rafu asks no question. When you leave the conversation, the link goes back.
 - When Rafu cannot link a Claude Code conversation, its tools now say why and what to do.
+- A Codex agent keeps its Ensemble link when it starts subagents. Before, some subagents took the link down for the rest of the turn.
 
 ## [0.1.40-beta] - 2026-12-29
 
