@@ -22,7 +22,9 @@ jobs:
     # A cold SwiftPM build of the full package plus the test suite runs well
     # past 15 minutes on a hosted macOS runner; the cache below makes warm
     # runs much faster, but the timeout must still cover a cache miss.
-    timeout-minutes: 45
+    # 2026-12-29: with an old cache the compile alone took 38 minutes, and the
+    # 45 minute limit ended the run when the tests had just started.
+    timeout-minutes: 100
 
     steps:
       - name: Check out repository
@@ -72,12 +74,13 @@ jobs:
         # log before the stall.
         # RAFU_TEST_WATCHDOG_SECONDS: the suite normally ends in a few minutes.
         # The test host pipes its log in 64 KB bursts, so a hung test is
-        # invisible in the log. After 25 minutes script/test.sh prints the live
+        # invisible in the log. After 50 minutes (the time includes the compile of
+        # the tests, 20 minutes with an old cache) script/test.sh prints the live
         # event file (it names the hung test), the process list and a stack
         # sample of the test host, then stops the run.
         env:
           RAFU_TEST_FLAGS: --no-parallel
-          RAFU_TEST_WATCHDOG_SECONDS: "1500"
+          RAFU_TEST_WATCHDOG_SECONDS: "3000"
         run: ./script/verify.sh
 
       - name: Test the update feed script

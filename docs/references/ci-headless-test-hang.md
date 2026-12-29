@@ -47,7 +47,7 @@ hang that CI does not have today.
 
 ## What the repository does now
 
-- `script/test.sh` with `RAFU_TEST_WATCHDOG_SECONDS=N` (set to 1500 in
+- `script/test.sh` with `RAFU_TEST_WATCHDOG_SECONDS=N` (set to 3000 in
   `ci.yml`): after N seconds it prints the last events of SwiftPM's live event
   file (`--event-stream-output-path`, written event by event: the last
   `testStarted` with no later `testEnded` is the hung test), the process list
@@ -65,3 +65,11 @@ hang that CI does not have today.
 --filter RemoteImageLoaderTests` must print the event lines, the process list and
 exit 143. Related: [`time-sensitive-tests.md`](time-sensitive-tests.md),
 [`build-and-run.md`](build-and-run.md).
+
+## The limits must cover a compile with an old cache (2026-12-29)
+
+A cancelled CI run is not always a hang. The run of commit `7b43754f` spent about 38 minutes on compiling (the test
+build alone took 1,200 s) and reached the 45 minute job limit when the tests had just started. A cancelled run does not
+save its cache, so a restart is as slow. The watchdog also counts the compile, because `swift test` builds first. The job
+limit is now 100 minutes and the watchdog 3,000 s. Evidence: the `Build complete!` lines of the log
+(`gh run view <id> --log`) and the annotation "The job has exceeded the maximum execution time".
