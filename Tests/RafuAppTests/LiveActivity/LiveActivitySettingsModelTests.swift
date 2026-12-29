@@ -28,7 +28,6 @@ struct LiveActivitySettingsModelTests {
             #expect(model.showsRequestText)
             #expect(model.scenes == .default)
             #expect(model.order == [.request, .meeting, .agents, .usage])
-            #expect(model.selection == nil)
             #expect(model.nameStyle == .off)
             #expect(model.customName.isEmpty)
         }
@@ -117,38 +116,21 @@ struct LiveActivitySettingsModelTests {
         }
     }
 
-    @Test func selectionMovesAndButtonsDisableAtTheEnds() {
+    @Test func movesStopAtTheEnds() {
         withModel { model, _, _ in
-            #expect(!model.canMoveSelectionUp)
-            #expect(!model.canMoveSelectionDown)
-            model.moveSelectionUp()
+            #expect(!model.scenes.canMoveUp(.request))
+            #expect(model.scenes.canMoveDown(.request))
+            model.moveUp(.request)
             #expect(model.scenes == .default)
-
-            model.selection = .request
-            #expect(!model.canMoveSelectionUp)
-            #expect(model.canMoveSelectionDown)
-            model.moveSelectionDown()
+            model.moveDown(.request)
             #expect(model.order == [.meeting, .request, .agents, .usage])
-            #expect(model.canMoveSelectionUp)
+            #expect(model.scenes.canMoveUp(.request))
 
-            model.selection = .usage
-            #expect(model.canMoveSelectionUp)
-            #expect(!model.canMoveSelectionDown)
-            model.moveSelectionDown()
+            #expect(!model.scenes.canMoveDown(.usage))
+            model.moveDown(.usage)
             #expect(model.order == [.meeting, .request, .agents, .usage])
-            model.moveSelectionUp()
+            model.moveUp(.usage)
             #expect(model.order == [.meeting, .request, .usage, .agents])
-            #expect(model.selection == .usage)
-        }
-    }
-
-    @Test func requestTextControlFollowsRequests() {
-        withModel { model, _, _ in
-            #expect(model.requestTextControlIsEnabled)
-            model.setOn(false, for: .request)
-            #expect(!model.requestTextControlIsEnabled)
-            model.setOn(true, for: .request)
-            #expect(model.requestTextControlIsEnabled)
         }
     }
 
@@ -162,12 +144,11 @@ struct LiveActivitySettingsModelTests {
 
     @Test func unsupportedSystemChangesNothing() {
         withModel(isSupported: false) { model, defaults, _ in
-            model.selection = .request
             model.setEnabled(true)
             model.setShowsRequestText(false)
             model.setOn(false, for: .agents)
             model.move(fromOffsets: IndexSet(integer: 0), toOffset: 4)
-            model.moveSelectionDown()
+            model.moveDown(.request)
             model.setNameStyle(.gujarati)
             model.setCustomName("ab")
             #expect(model.nameStyle == .off)
@@ -177,8 +158,6 @@ struct LiveActivitySettingsModelTests {
             #expect(!model.isEnabled)
             #expect(model.showsRequestText)
             #expect(model.scenes == .default)
-            #expect(!model.canMoveSelectionDown)
-            #expect(!model.requestTextControlIsEnabled)
             #expect(defaults.object(forKey: "liveActivity.enabled") == nil)
             #expect(defaults.data(forKey: RafuActivitySceneSettings.storageKey) == nil)
         }

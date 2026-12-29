@@ -16,7 +16,7 @@ nonisolated enum TerminalAttentionSurface: String, CaseIterable, Sendable {
     var displayName: String {
         switch self {
         case .notification: "Notification"
-        case .hud: "Notch HUD"
+        case .hud: "Notch alert"
         case .both: "Both"
         case .none: "Off"
         }

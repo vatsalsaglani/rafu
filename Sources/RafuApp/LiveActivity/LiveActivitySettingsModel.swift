@@ -67,7 +67,7 @@ final class LiveActivitySettingsModel {
             OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0))
     }
 
-    static let unavailableText = "Needs macOS 27.3 or later."
+    nonisolated static let unavailableText = "Needs macOS 27.3 or later."
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -81,8 +81,6 @@ final class LiveActivitySettingsModel {
     private(set) var nameStyle: RafuActivityNameStyle
     /// The stored, sanitized custom name ("" when none).
     private(set) var customName: String
-    /// The selected row, for the Move Up and Move Down buttons.
-    var selection: RafuActivityScene.Kind?
 
     init(
         defaults: UserDefaults = .standard,
@@ -121,20 +119,15 @@ final class LiveActivitySettingsModel {
     /// The kinds in the user's order.
     var order: [RafuActivityScene.Kind] { scenes.normalized().order }
 
-    /// "Show the request text" does nothing while requests are off.
-    var requestTextControlIsEnabled: Bool {
-        isSupported && scenes.isOn(.request)
-    }
-
-    var canMoveSelectionUp: Bool {
-        isSupported && selection.map(scenes.canMoveUp) == true
-    }
-
-    var canMoveSelectionDown: Bool {
-        isSupported && selection.map(scenes.canMoveDown) == true
-    }
-
     func isOn(_ kind: RafuActivityScene.Kind) -> Bool { scenes.isOn(kind) }
+
+    /// The values for the picture of the page.
+    func pictured(showsControls: Bool) -> MacTopEdge.LiveActivity {
+        MacTopEdge.LiveActivity(
+            isSupported: isSupported, isEnabled: isEnabled, scenes: scenes,
+            showsRequestText: showsRequestText, nameStyle: nameStyle, customName: customName,
+            showsControls: showsControls)
+    }
 
     func rowLabel(for kind: RafuActivityScene.Kind) -> String {
         RafuActivityPresentation.settingsRowLabel(
@@ -171,6 +164,12 @@ final class LiveActivitySettingsModel {
         defaults.set(clean, forKey: RafuActivityWordmark.customKey)
     }
 
+    /// One change of the list, for example `{ $0.moveUp(.usage) }`.
+    func edit(_ edit: (inout RafuActivitySceneSettings) -> Void) {
+        guard isSupported else { return }
+        change(edit)
+    }
+
     func setOn(_ value: Bool, for kind: RafuActivityScene.Kind) {
         guard isSupported else { return }
         change { $0.setOn(value, for: kind) }
@@ -189,14 +188,6 @@ final class LiveActivitySettingsModel {
     func moveDown(_ kind: RafuActivityScene.Kind) {
         guard isSupported else { return }
         change { $0.moveDown(kind) }
-    }
-
-    func moveSelectionUp() {
-        if let selection { moveUp(selection) }
-    }
-
-    func moveSelectionDown() {
-        if let selection { moveDown(selection) }
     }
 
     private func change(_ edit: (inout RafuActivitySceneSettings) -> Void) {

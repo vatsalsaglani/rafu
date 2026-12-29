@@ -8,6 +8,18 @@ import RafuCore
 // window, no clock and no store, so the tests drive it directly. Request
 // text stays in memory and is never logged.
 
+/// Whether the peek may show at all. The Settings picture asks the same rule.
+nonisolated enum ApprovalPeekPolicy {
+    /// - Parameters:
+    ///   - isEnabled: Settings ▸ "Show a card when an agent asks".
+    ///   - presence: with no companion there is nothing to hang the card on.
+    static func allowsCard(
+        isEnabled: Bool, presence: CompanionPresence, isPanelOpen: Bool, isMenuPopoverShown: Bool
+    ) -> Bool {
+        isEnabled && presence != .none && !isPanelOpen && !isMenuPopoverShown
+    }
+}
+
 /// One request the peek can show: the oldest request of one agent terminal.
 nonisolated struct ApprovalPeekEntry: Equatable, Sendable {
     let controllerID: UUID

@@ -48,18 +48,6 @@ nonisolated enum NotchSection: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// One-line explanation for Settings.
-    var summary: String {
-        switch self {
-        case .ensembles:
-            "Open windows, their Ensembles, and the agents running in them and outside Rafu."
-        case .upNext: "Agents that need you or have a reply ready, with quick replies."
-        case .nowPlaying: "What is playing on this Mac, with transport controls."
-        case .usage: "Agent usage limits and token totals."
-        case .meetings: "The meeting that is recording, with pause and stop."
-        }
-    }
-
     /// `UserDefaults` key for this section's visibility flag.
     var defaultsKey: String { "notchSection.\(rawValue)" }
 

@@ -501,7 +501,7 @@ final class NotchCompanionModel: NSObject {
     /// while hover-to-open is on. With it off, peeking is only the wider
     /// wings strip and a click opens the panel.
     var isPanelOpen: Bool {
-        hoverState == .pinned || (hoverState == .peeking && opensOnHover)
+        CompanionHoverPolicy.isPanelOpen(hoverState, opensOnHover: opensOnHover)
     }
 
     /// Which companion surfaces should exist for the current surface, usage
