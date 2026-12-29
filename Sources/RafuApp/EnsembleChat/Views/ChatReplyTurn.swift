@@ -8,6 +8,8 @@ nonisolated struct ChatReplyTurn: Equatable, Sendable {
     /// The replies after the last message of the user whose last block has no end
     /// line. The agent possibly still writes them.
     private(set) var unfinished: Set<ChatRow.ID> = []
+    /// The replies with no message of the user after them.
+    private(set) var current: Set<ChatRow.ID> = []
 
     init() {}
 
@@ -19,6 +21,7 @@ nonisolated struct ChatReplyTurn: Equatable, Sendable {
             case .user, .pending: return
             case .reply:
                 if openReply == nil { openReply = row.id }
+                current.insert(row.id)
                 if case .notAView(_, .noEndLine, _)? = row.parts.last { unfinished.insert(row.id) }
             default: continue
             }

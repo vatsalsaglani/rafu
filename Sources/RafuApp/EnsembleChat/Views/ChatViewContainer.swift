@@ -25,7 +25,9 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     private let agentName: String
     private let program: ConductorCLIID?
     private let source: String?
+    private let sourceTitle: String?
     private let copy: (() -> Void)?
+    private let reset: (() -> Void)?
     private let maxWidth: CGFloat
     private let isNew: Bool
     private let summary: Summary
@@ -44,7 +46,10 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
 
     /// - Parameters:
     ///   - source: the text that the agent wrote. Nil hides the source button.
+    ///   - sourceTitle: the words of the source button for a long text that is not
+    ///     in the reply. The text then scrolls in a box.
     ///   - copy: nil hides the copy button.
+    ///   - reset: nil hides the button that puts the start values back.
     ///   - maxWidth: at the standard reading size.
     ///   - isNew: true for a view that came while the user looks: it comes in
     ///     one time.
@@ -52,7 +57,8 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     ///   - summary: short facts beside the title.
     init(
         heading: Heading, look: ChatViewLook, agentName: String, program: ConductorCLIID?,
-        source: String? = nil, copy: (() -> Void)? = nil, maxWidth: CGFloat = .infinity,
+        source: String? = nil, sourceTitle: String? = nil, copy: (() -> Void)? = nil,
+        reset: (() -> Void)? = nil, maxWidth: CGFloat = .infinity,
         isNew: Bool = false, showsSource: Bool = false, @ViewBuilder summary: () -> Summary,
         @ViewBuilder content: () -> Content
     ) {
@@ -61,7 +67,9 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
         self.agentName = agentName
         self.program = program
         self.source = source
+        self.sourceTitle = sourceTitle
         self.copy = copy
+        self.reset = reset
         self.maxWidth = maxWidth
         self.isNew = isNew
         self.summary = summary()
@@ -81,7 +89,11 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
         VStack(alignment: .leading, spacing: 4 * scale) {
             if hasHeading { head(ink: ink, scale: scale) }
             if isSourceShown, let source {
-                ChatViewSourceText(source: source)
+                if sourceTitle == nil {
+                    ChatViewSourceText(source: source)
+                } else {
+                    ChatViewSourceBox(source: source)
+                }
             } else {
                 content
             }
@@ -164,7 +176,8 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
         HStack(spacing: 1) {
             if source != nil {
                 let title =
-                    isSourceShown ? "Show the view" : "Show the text that \(agentName) wrote"
+                    isSourceShown
+                    ? "Show the view" : sourceTitle ?? "Show the text that \(agentName) wrote"
                 ChatViewToolButton(
                     title: title, icon: .source,
                     isActive: isSourceShown
@@ -172,6 +185,13 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
                 .focused($hasFocusedTool)
             }
             if let copy { ChatViewCopyButton(copy: copy).focused($hasFocusedTool) }
+            if let reset {
+                ChatViewToolButton(
+                    title: "Reset the view", icon: .system("arrow.counterclockwise"),
+                    action: reset
+                )
+                .focused($hasFocusedTool)
+            }
         }
     }
 }
@@ -300,5 +320,37 @@ private struct ChatViewSourceText: View {
             text += part
         }
         return text
+    }
+}
+
+/// A long text, for example the spec of a rich view, that scrolls in its box.
+struct ChatViewSourceBox: View {
+    let source: String
+    @Environment(\.chatView) private var view
+    @Environment(\.rafuTheme) private var theme
+
+    var body: some View {
+        let s = view.scale
+        let shape = RoundedRectangle(cornerRadius: 6 * s, style: .continuous)
+        ViewThatFits(in: .vertical) {
+            text
+            ScrollView { text }
+        }
+        .frame(maxHeight: 330 * s)
+        .background(shape.fill(theme.palette.appBackground))
+        .overlay { shape.strokeBorder(view.ink.line.color).allowsHitTesting(false) }
+        .clipShape(shape)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("The spec of the view")
+    }
+
+    private var text: some View {
+        Text(source)
+            .chatViewCode(11, spacing: 0.3)
+            .foregroundStyle(theme.palette.textPrimary)
+            .textSelection(.enabled)
+            .padding(.vertical, 7 * view.scale)
+            .padding(.horizontal, 9 * view.scale)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -5,6 +5,10 @@ import SwiftUI
 nonisolated enum ChatViewIcon: Hashable, Sendable {
     case facts, tests, steps, files, compare, chart, timeline, choice, link
     case source, copy, tilde
+    /// A rich view, one that is gone, and an answer that goes to the message field.
+    case view, gone, toField
+    /// One file of the project.
+    case file
     /// For content that is not one of the nine kinds.
     case system(String)
 }
@@ -120,6 +124,23 @@ nonisolated struct ChatViewIconShape: Shape {
             line(
                 (10.5, 5.5), (10.5, 4), (10, 2.9), (9, 2.5), (4, 2.5), (2.9, 2.9), (2.5, 4),
                 (2.5, 9), (2.9, 10.1), (4, 10.5), (5.5, 10.5))
+        case .file:
+            line(
+                (9, 2.5), (4.5, 2.5), (3.5, 3.5), (3.5, 12.5), (4.5, 13.5), (11, 13.5),
+                (12, 12.5), (12, 5.5), isClosed: true)
+            line((9, 2.5), (9, 5.5), (12, 5.5))
+        case .view:
+            box(2, 2.5, 12, 11)
+            line((2, 6), (14, 6))
+            line((6.5, 6), (6.5, 13.5))
+        case .gone:
+            box(2, 2.5, 12, 11)
+            line((6, 6.5), (10, 10.5))
+            line((10, 6.5), (6, 10.5))
+        case .toField:
+            box(2, 9.5, 12, 4)
+            line((8, 2), (8, 7))
+            line((6, 5.2), (8, 7.2), (10, 5.2))
         case .tilde:
             path.move(to: CGPoint(x: 3, y: 9))
             path.addCurve(

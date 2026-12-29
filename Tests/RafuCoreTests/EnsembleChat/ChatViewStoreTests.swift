@@ -82,6 +82,28 @@ struct ChatViewStoreTests {
 
     // MARK: Create, change, close
 
+    @Test("The spec for patches comes only from the open view of its place and session")
+    func openSpec() async throws {
+        defer { clean() }
+        let store = store()
+        let view = try await make(store)
+        #expect(
+            try await store.openSpec(at: place, name: view.name, session: "s1") == view.spec)
+        let elsewhere = ChatViewPlace(board: place.board, card: UUID())
+        await #expect(throws: ChatViewStoreError.notFound) {
+            try await store.openSpec(at: elsewhere, name: view.name, session: "s1")
+        }
+        for session in ["s2", nil] {
+            await #expect(throws: ChatViewStoreError.notFound) {
+                try await store.openSpec(at: place, name: view.name, session: session)
+            }
+        }
+        await store.closeAll(at: place)
+        await #expect(throws: ChatViewStoreError.closed) {
+            try await store.openSpec(at: place, name: view.name, session: "s1")
+        }
+    }
+
     @Test("A new view is a private file, and another store reads it as closed")
     func create() async throws {
         defer { clean() }

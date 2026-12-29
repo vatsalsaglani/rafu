@@ -33,6 +33,8 @@ struct CanvasAgentCaller {
     var isUser = false
     /// The bridge that holds the links of the caller.
     var bridge = CanvasLiveBridge.shared
+    /// The views that agents make for their replies in Ensemble Chat.
+    var replyViews = ChatRichViews.shared
     /// Sends one message over the caller's live message link (like `send_message`).
     let sendMessage:
         @MainActor (_ destination: String, _ text: String) async -> CanvasBridgeResponse
@@ -311,13 +313,16 @@ enum CanvasAgentActions {
         return CanvasLiveBridge.shared.hasLiveRoute(from: caller.controllerID, to: node)
     }
 
-    static func handle(_ original: CanvasAgentToolCall, caller: CanvasAgentCaller) async
-        -> CanvasBridgeResponse
-    {
+    /// `offered` is not the standard list only in a test of a tool that Rafu does
+    /// not offer yet.
+    static func handle(
+        _ original: CanvasAgentToolCall, caller: CanvasAgentCaller,
+        offered: [CanvasAgentTool] = CanvasAgentTool.offered
+    ) async -> CanvasBridgeResponse {
         var call = original
         // Set only by the app below; never trusted from a request.
         call.clearAppFields()
-        do { try call.validate() } catch { return .init(error: error.message) }
+        do { try call.validate(offered: offered) } catch { return .init(error: error.message) }
         let center = CanvasAgentCenter.shared
         if call.tool == .actionStatus, let id = call.requestID.flatMap(UUID.init(uuidString:)) {
             return center.status(of: id, for: caller.controllerID)
@@ -470,7 +475,12 @@ enum CanvasAgentActions {
         } catch {
             response = .init(error: Self.failureText(error))
         }
-        if call.risk != .read {
+        if call.tool == .replyView {
+            // The board did not change: only the activity log gets a line.
+            CanvasAgentCenter.shared.record(
+                caller.board.id, agent: caller.agentName, action: call.actionTitle,
+                outcome: replyViewOutcome(call, response))
+        } else if call.risk != .read {
             CanvasAgentCenter.shared.record(
                 caller.board.id, agent: caller.agentName, action: call.actionTitle,
                 outcome: response.error.map { "Failed: \($0)" } ?? response.toolResult?.message
@@ -532,8 +542,7 @@ enum CanvasAgentActions {
         case .diagramBuild: return try diagramBuild(call, caller: caller)
         case .viewRender: return try viewRender(call, caller: caller)
         case .viewUpdate: return try await viewUpdate(call, caller: caller)
-        // Rafu does not offer this tool yet (`CanvasAgentTool.offersReplyView`).
-        case .replyView: throw CanvasAgentToolError.notAvailable
+        case .replyView: return try await replyView(call, caller: caller)
         case .agentConfigure: return await agentConfigure(call, caller: caller)
         case .actionStatus: return .init(error: "No action matches that request_id.")
         case .meetingAccess, .meetingSearch, .meetingRead:

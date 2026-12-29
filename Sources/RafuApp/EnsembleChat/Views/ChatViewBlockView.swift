@@ -72,7 +72,7 @@ struct ChatViewBlockView: View {
 
     var body: some View {
         if block.kind == .view {
-            // Until the row for a rich view exists, its plain text.
+            // `ChatRichViewRow` draws a rich view. This is for a place that has none.
             Text(block.plainText)
                 .font(.chatView(ChatViewMetrics.replyText))
                 .foregroundStyle(theme.palette.textPrimary)
@@ -149,7 +149,7 @@ nonisolated extension ChatViewKind {
         case .timeline: .timeline
         case .choice: .choice
         case .link: .link
-        case .view: .system("macwindow")
+        case .view: .view
         }
     }
 }

@@ -93,7 +93,31 @@ struct ChatRowView: View {
             openFile: { actions.openFile($0, in: session) },
             // The lane for choice drafts gives the closure here, for example
             // `{ model.putAnswer($0, for: row.id) }`. Until then no answer is a button.
-            choose: nil)
+            choose: nil, rich: rich)
+    }
+
+    /// The place comes from the card of this chat and the session from the file of
+    /// the conversation. The reply gives only the name.
+    private func rich(_ block: ChatViewBlock, _ source: String, _ look: ChatViewLook, _ part: Int)
+        -> ChatRichViewRow?
+    {
+        guard case .view(let name) = block.content, case .event(let event) = row.id else {
+            return nil
+        }
+        return ChatRichViewRow(
+            reference: .init(
+                place: .init(board: board.id.rawValue, card: agent.id.rawValue),
+                session: event.sessionID, name: name),
+            title: block.title, source: source, look: look, agentName: agent.name,
+            program: agent.cli, row: row.id, part: part, board: board,
+            turn: .init(
+                isEarlier: !turn.current.contains(row.id),
+                isWorking: agent.status?.isInTurn == true, date: row.date),
+            isNew: isNew,
+            openLink: { url in actions.openLink({ openURL(url) }, on: board) },
+            openFile: { actions.openFile($0, in: session) },
+            // The lane for form drafts gives the closure and `isAnswered` here.
+            draft: nil)
     }
 
     private var isOpen: Bool { model.openRows.contains(row.id) }

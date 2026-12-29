@@ -73,6 +73,8 @@ final class ChatFeedCoordinator {
     private let parts: ChatFeedParts
 
     private(set) var session: ChatSessionRef?
+    /// Nil also when `session` is only an old conversation from the index.
+    var liveSessionID: String? { isHistory ? nil : session?.sessionID }
     private var signal: ChatTerminalSignal?
     private var agentProcessID: Int32?
     private var isStopped = false

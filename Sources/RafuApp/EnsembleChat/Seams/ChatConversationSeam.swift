@@ -50,4 +50,11 @@ protocol ChatConversationProviding {
     /// The user looks at this agent. If it does not run, its last conversation
     /// comes from its session file, one time.
     func loadHistory(board: CanvasID, card: CanvasCardID)
+    /// The session that the agent of this card has now. Nil when Rafu does not
+    /// know it, also when only an old conversation shows. It starts no feed.
+    func liveSessionID(board: CanvasID, card: CanvasCardID) -> String?
+}
+
+extension ChatConversationProviding {
+    func liveSessionID(board: CanvasID, card: CanvasCardID) -> String? { nil }
 }
