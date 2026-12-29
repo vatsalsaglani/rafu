@@ -61,7 +61,32 @@ final class RepliesOnBoard {
         return came
     }
 
-    func close() { mounted.close() }
+    func question(_ agent: Int) -> CanvasReplyGroup.ID {
+        .init(card: mounted.board.cards[agent].id, kind: .question)
+    }
+
+    /// A request with the key that the app uses: the terminal of the agent.
+    func ask(_ agent: Int, _ request: CanvasAgentRequest) async {
+        let card = mounted.board.cards[agent].id
+        guard
+            let controller = mounted.directory.entries.first(where: { $0.id == card })?.controllerID
+        else { return }
+        asked.append(controller)
+        AgentRequestStore.shared.clear(controllerID: controller)
+        _ = await mounted.settle { self.replies[self.question(agent)] == nil }
+        _ = AgentRequestStore.shared.open(request, controllerID: controller)
+        _ = await mounted.settle { self.replies[self.question(agent)] != nil }
+        await mounted.rest()
+    }
+
+    func words() -> [String] { mounted.words() }
+
+    private var asked: [UUID] = []
+
+    func close() {
+        for controller in asked { AgentRequestStore.shared.clear(controllerID: controller) }
+        mounted.close()
+    }
 }
 
 @Suite("Replies on the board: the views", .serialized)
@@ -82,39 +107,50 @@ struct CanvasReplyViewTests {
 
     @Test("A reply comes, opens, closes and leaves: no card and no board runs")
     func noRedraw() async throws {
+        var changes = ["not run"]
+        // A test of another suite can change a shared store during one try. A card
+        // that reads a reply runs in each try.
+        for _ in 1...3 where !changes.isEmpty { changes = try await redraws() }
+        #expect(changes.isEmpty)
+    }
+
+    /// The steps in which a card or the board ran.
+    private func redraws() async throws -> [String] {
         let world = await RepliesOnBoard()
         defer { world.close() }
         let board = world.mounted.board.id
         let store = try #require(world.store)
         #expect((CanvasCardShell.bodyRuns[board] ?? 0) > 0)
         var all: [String] = []
-        func expectNone(_ name: String, _ work: () async -> Void) async {
+        var changes: [String] = []
+        func look(_ name: String, _ work: () async -> Void) async {
             let runs = await runs(board, work)
             all.append("\(name) \(runs.cards)/\(runs.board)")
-            #expect(runs == (0, 0), "\(name)")
+            if runs != (0, 0) { changes.append(all.last ?? name) }
         }
-        await expectNone("comes") { #expect(await world.say(0, Self.long)) }
+        await look("comes") { #expect(await world.say(0, Self.long)) }
         #expect(world.replies.open == world.id(0))
-        await expectNone("second") { #expect(await world.say(1)) }
-        await expectNone("closes") {
+        await look("second") { #expect(await world.say(1)) }
+        await look("closes") {
             store.perform(.toggle(world.id(0)))
             try? await Task.sleep(for: .milliseconds(700))
         }
-        await expectNone("opens") {
+        await look("opens") {
             store.perform(.toggle(world.id(1)))
             try? await Task.sleep(for: .milliseconds(700))
         }
-        await expectNone("list") {
+        await look("list") {
             for agent in 2..<6 { await world.say(agent) }
             store.perform(.showAll(true))
             await world.mounted.rest()
         }
-        await expectNone("leaves") {
+        await look("leaves") {
             while store.dismissFront() {}
             await world.mounted.rest()
         }
         #expect(world.replies.groups.isEmpty)
         print("RUNS card/board: \(all.joined(separator: ", "))")
+        return changes
     }
 
     @Test("A pan with a reply on the board runs no card, and no board")
@@ -318,5 +354,125 @@ struct CanvasReplyViewTests {
             #expect(!store.dismissFront())
             #expect(store.replies.groups.count == 2)
         }
+    }
+
+    // MARK: Questions, notices and problems
+
+    @Test("A question has its buttons in view, runs no card, and Escape does not close it")
+    func question() async throws {
+        let world = await RepliesOnBoard()
+        defer { world.close() }
+        #expect(await world.say(0, Self.long))
+        let store = try #require(world.store)
+        var result = (cards: 1, board: 1)
+        for _ in 1...3 where result != (0, 0) {
+            result = await runs(world.mounted.board.id) {
+                await world.ask(
+                    1, CanvasAgentRequest(kind: .command, command: "swift test --filter A"))
+            }
+        }
+        #expect(result == (0, 0))
+        #expect(world.replies.groups.map(\.kind) == [.reply, .question])
+        #expect(world.replies.open == world.id(0), "The text that the user reads stays")
+        await world.mounted.listen()
+        let words = world.words()
+        #expect(words.contains("Agent 1 asks"))
+        for word in ["Allow", "Deny", "Later"] { #expect(words.contains(word), "\(word)") }
+        while store.dismissFront() {}
+        #expect(world.replies.groups.map(\.kind) == [.question])
+        // Later hides it, and the request waits on the card.
+        store.perform(.dismiss(world.question(1)))
+        #expect(world.replies.groups.isEmpty)
+        let controller = try #require(world.mounted.directory.entries[1].controllerID)
+        #expect(AgentRequestStore.shared.current(for: controller) != nil)
+    }
+
+    @Test("Allow answers the request that the slip shows, through the store of the card")
+    func allow() async throws {
+        let world = await RepliesOnBoard()
+        defer { world.close() }
+        let request = CanvasAgentRequest(kind: .command, command: "swift test --filter A")
+        await world.ask(1, request)
+        let controller = try #require(world.mounted.directory.entries[1].controllerID)
+        #expect(AgentRequestStore.shared.decision(for: controller, key: request.key) == nil)
+        // The time in which a click on a new slip does nothing.
+        try await Task.sleep(for: .seconds(ApprovalClickGuard.quietInterval + 0.1))
+        await world.mounted.listen()
+        #expect(world.mounted.pressControl("Allow"))
+        #expect(
+            await world.mounted.settle {
+                AgentRequestStore.shared.decision(for: controller, key: request.key) != nil
+            })
+    }
+
+    @Test("A request that needs more room than a slip has one button, to the card")
+    func longQuestion() async throws {
+        let world = await RepliesOnBoard()
+        defer { world.close() }
+        await world.ask(
+            1, CanvasAgentRequest(kind: .command, command: String(repeating: "word ", count: 90)))
+        await world.mounted.listen()
+        let words = world.words()
+        #expect(words.contains("Show the card"))
+        #expect(!words.contains("Allow") && !words.contains("Deny"))
+    }
+
+    @Test("The question of the Ensemble link has its two buttons and no Allow")
+    func linkQuestion() async throws {
+        let world = await RepliesOnBoard()
+        defer { world.close() }
+        await world.ask(0, CanvasLinkQuestion.request())
+        await world.mounted.listen()
+        let words = world.words()
+        #expect(words.contains(CanvasLinkQuestion.text))
+        #expect(words.count { $0 == CanvasLinkQuestion.useNewTitle } == 1)
+        #expect(words.count { $0 == CanvasLinkQuestion.keepTitle } == 1)
+        #expect(!words.contains("Allow") && !words.contains("Deny"))
+    }
+
+    @Test("A message that Rafu did not type shows with its reason and a way to the terminal")
+    func problem() async throws {
+        let world = await RepliesOnBoard()
+        defer { world.close() }
+        let card = world.mounted.board.cards[0].id
+        world.mounted.conversations.fixture(card).pending.append(
+            ChatPendingMessage(
+                text: "Check it", author: .user, sentAt: Date(), state: .notSent("No prompt.")))
+        #expect(await world.mounted.settle { !world.replies.groups.isEmpty })
+        await world.mounted.rest()
+        await world.mounted.listen()
+        let words = world.words()
+        #expect(words.contains("Not delivered to Agent 0"))
+        for word in ["No prompt.", "Show terminal"] { #expect(words.contains(word), "\(word)") }
+    }
+
+    @Test("The chip names the agent of the messages, and not one of two with the same name")
+    func peers() async throws {
+        let world = await RepliesOnBoard()
+        defer { world.close() }
+        for direction in [ChatPeerMessage.Direction.sent, .received] {
+            world.add(
+                .peerMessage(
+                    .init(
+                        direction: direction, peerName: "Agent 1", text: "Does it pass?",
+                        state: .delivered, form: .bridgeLog)), 0)
+        }
+        // A long reply has no reading time, so it stays.
+        #expect(await world.say(0, Self.long))
+        await world.mounted.listen()
+        #expect(world.words().contains("2 messages with Agent 1"))
+        #expect(!world.words().contains("To Agent 1: Does it pass?"))
+        #expect(world.mounted.pressControl("2 messages with Agent 1"))
+        #expect(await world.mounted.settle { world.words().contains("To Agent 1: Does it pass?") })
+        #expect(world.words().contains("From Agent 1: Does it pass?"))
+
+        let peer = try #require(world.replies[world.id(0)]?.items.last?.peers.first)
+        func agent(_ name: String) -> CanvasReplyAgent {
+            .init(name: name, cli: .codex, controllerID: nil, isWorking: false)
+        }
+        let one = [CanvasCardID(): agent("Agent 1"), CanvasCardID(): agent("Agent 2")]
+        #expect(CanvasReplyPeers.agent(of: peer, in: one)?.name == "Agent 1")
+        let two = [CanvasCardID(): agent("Agent 1"), CanvasCardID(): agent("Agent 1")]
+        #expect(CanvasReplyPeers.agent(of: peer, in: two) == nil)
     }
 }

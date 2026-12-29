@@ -69,6 +69,20 @@ struct CanvasReplyLayoutTests {
         #expect(result.height + Self.field + CanvasReplyLayout.topMargin <= height)
     }
 
+    @Test("A question and a problem take more room than a slip")
+    func requestHeights() {
+        func height(_ kind: CanvasReplyGroup.Kind) -> Double {
+            CanvasReplyLayout.arrange(
+                groups([kind]), open: nil, boardHeight: 900, fieldHeight: Self.field
+            ).height
+        }
+        #expect(height(.reply) == 38)
+        #expect(height(.question) == 70)
+        #expect(height(.problem) == 102)
+        #expect(CanvasReplyQuestion.columns(width: 600, scale: 1) == 39)
+        #expect(CanvasReplyQuestion.columns(width: 300, scale: 1) == 0)
+    }
+
     @Test("Nothing gives nothing")
     func empty() {
         let result = CanvasReplyLayout.arrange(

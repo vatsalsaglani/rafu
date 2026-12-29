@@ -61,7 +61,8 @@ nonisolated enum CanvasReplyLayout {
         _ groups: [CanvasReplyGroup], open: CanvasReplyGroup.ID?, boardHeight: Double,
         fieldHeight: Double, scale: Double = 1
     ) -> Arrangement {
-        let slip = rowHeight * scale + gap
+        let row = rowHeight * scale
+        let slip = row + gap
         let room = boardHeight - fieldHeight - topMargin
         // The limit and not the height of the text now, so that no slip folds
         // while the sheet opens.
@@ -69,7 +70,17 @@ nonisolated enum CanvasReplyLayout {
         var shown = groups.map(\.id)
         var folded = 0
         func height() -> Double {
-            Double(shown.count + (folded > 0 ? 1 : 0)) * slip + sheet
+            shown.reduce(sheet + (folded > 0 ? slip : 0)) { height, id in
+                // A command or a notice can have some lines. A problem has its
+                // reason and a button.
+                let more =
+                    switch id.kind {
+                    case .reply: 0.0
+                    case .question: 1.0
+                    case .problem: 2.0
+                    }
+                return height + slip + more * row
+            }
         }
         while true {
             let replies = shown.filter { $0.kind == .reply }
@@ -79,9 +90,9 @@ nonisolated enum CanvasReplyLayout {
             shown.removeAll { $0 == oldest }
             folded += 1
         }
-        let row = listRowHeight * scale
+        let listRow = listRowHeight * scale
         return Arrangement(
             shown: shown, foldedCount: folded, height: height(),
-            listLimit: min(max(2.5 * row, room - height()), 8 * row))
+            listLimit: min(max(2.5 * listRow, room - height()), 8 * listRow))
     }
 }

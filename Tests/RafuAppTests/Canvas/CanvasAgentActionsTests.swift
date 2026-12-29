@@ -908,6 +908,41 @@ struct CanvasTerminalStartTests {
         #expect(fixture.board.terminalStartRequest == nil)
     }
 
+    @Test("A task in a full command has the agent as its author, so it does not address the peer")
+    func commandWithATaskHasItsAuthor() async throws {
+        let fixture = try await CanvasAgentFixture(presented: false)
+        fixture.board.setAgentControlMode(.allow)
+        let typed = TypedLines()
+        let seams = CanvasTerminalStarter.DrainSeams(
+            isReady: { _ in true },
+            send: { _, line in
+                typed.lines.append(line)
+                return true
+            })
+        try await CanvasTerminalStarter.$drainSeams.withValue(seams) {
+            let created = try await fixture.call(
+                "terminal_create", ["command": ["claude", "fix the first part"]])
+            #expect(created.error == nil)
+            _ = await waitUntil { typed.lines.count == 1 }
+            let nodeID = try #require(created.toolResult?.nodeID)
+            let sent = try await fixture.call(
+                "terminal_send",
+                ["node_id": nodeID, "command": ["claude", "--continue", "fix the second part"]])
+            #expect(sent.error == nil)
+            _ = await waitUntil { typed.lines.count == 2 }
+        }
+        let card = try #require(fixture.board.cards.last)
+        let prompts = ChatTypedPrompts.shared.messages(for: card.id)
+        #expect(prompts.map(\.text) == ["fix the first part", "fix the second part"])
+        for prompt in prompts {
+            guard case .agent(let writer, _) = prompt.author else {
+                Issue.record("The prompt has the wrong author")
+                continue
+            }
+            #expect(fixture.board.cards.contains { $0.id.rawValue == writer })
+        }
+    }
+
     @Test("terminal_create types cline --tui, the same line as the Agents pane")
     func createTypesTheRosterLine() async throws {
         let fixture = try await CanvasAgentFixture(presented: false)

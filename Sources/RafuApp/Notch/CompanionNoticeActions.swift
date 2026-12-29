@@ -1,9 +1,14 @@
 import RafuCore
 import SwiftUI
 
+extension EnvironmentValues {
+    /// The text colour of `CompanionNoticeActions`. Nil: the one of the black notch.
+    @Entry var companionNoticeInk: Color?
+}
+
 /// The buttons of a notice that Rafu itself opened, thus the user can act on it
-/// here and not only in the terminal. The notch card, Up next, Chat and the
-/// Review of an Ensemble card show this one view.
+/// here and not only in the terminal. The notch card, Up next, Chat, the
+/// Review of an Ensemble card and the replies on the board show this one view.
 struct CompanionNoticeActions: View {
     let controllerID: UUID
     let request: CanvasAgentRequest
@@ -12,6 +17,7 @@ struct CompanionNoticeActions: View {
     let openTerminal: () -> Void
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.companionNoticeInk) private var ink
 
     nonisolated static func handles(_ request: CanvasAgentRequest) -> Bool {
         AntigravityMessageNudge.isMessageNotice(request)
@@ -58,7 +64,7 @@ struct CompanionNoticeActions: View {
                         .foregroundStyle(theme.palette.warning)
                 }
                 .font(.system(size: 11))
-                .foregroundStyle(NotchInk(theme: theme).primary)
+                .foregroundStyle(ink ?? NotchInk(theme: theme).primary)
             }
         }
     }

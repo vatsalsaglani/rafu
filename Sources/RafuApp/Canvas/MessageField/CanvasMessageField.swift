@@ -69,7 +69,7 @@ struct CanvasMessageField: View {
                 )
                 .layoutValue(key: CanvasMessageFieldPart.self, value: .target)
             }
-            if let hint = Self.hint(target) {
+            if let hint = Self.hint(target, hasReplies: replies != nil) {
                 Text(hint)
                     .font(.rafu(10.5))
                     .foregroundStyle(theme.palette.textMuted)
@@ -138,10 +138,13 @@ struct CanvasMessageField: View {
     }
 
     /// Why nothing happens at once, or what the first message does.
-    static func hint(_ agent: ChatAgentEntry?) -> String? {
+    static func hint(_ agent: ChatAgentEntry?, hasReplies: Bool = false) -> String? {
         guard let agent else { return nil }
         if agent.isNew { return "The agent starts in a terminal that you can see" }
-        if agent.status == .needsYou(.approval) { return "Answer the request on the card first" }
+        if agent.status == .needsYou(.approval) {
+            // The question above the field has the buttons.
+            return hasReplies ? "Answer the request first" : "Answer the request on the card first"
+        }
         return ChatAgentActions.offersStart(agent) ? "It starts when you send" : nil
     }
 

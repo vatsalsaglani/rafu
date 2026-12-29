@@ -92,6 +92,9 @@ final class CanvasReplyStore {
         self.agents = agents
     }
 
+    /// The place of the answers, for the view of a question.
+    var requests: AgentRequestStore { parts.requests }
+
     // MARK: Life
 
     /// The reply stack shows. It installs the chat parts itself, because the

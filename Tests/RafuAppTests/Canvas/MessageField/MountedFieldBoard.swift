@@ -175,4 +175,50 @@ final class MountedFieldBoard {
         window.orderOut(nil)
         window.contentView = nil
     }
+
+    /// SwiftUI makes its elements only for an assistive client.
+    func listen() async {
+        NSApplication.shared.perform(
+            NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(true),
+            with: "AXEnhancedUserInterface")
+        await rest()
+    }
+
+    /// The names of the controls and the texts, as VoiceOver gets them. First
+    /// `listen()`.
+    func words() -> [String] { elements().flatMap(\.words) }
+
+    /// A press of VoiceOver on the control with this name.
+    func pressControl(_ name: String) -> Bool {
+        guard let element = elements().first(where: { $0.words.contains(name) })?.object else {
+            return false
+        }
+        let selector = NSSelectorFromString("accessibilityPerformPress")
+        guard element.responds(to: selector) else { return false }
+        element.perform(selector)
+        return true
+    }
+
+    /// By message: SwiftUI also answers with attributed strings.
+    private func elements() -> [(object: AnyObject, words: [String])] {
+        func all(_ element: Any, _ depth: Int) -> [(object: AnyObject, words: [String])] {
+            let object = element as AnyObject
+            func ask(_ name: String) -> Any? {
+                let selector = NSSelectorFromString(name)
+                guard object.responds(to: selector) else { return nil }
+                return object.perform(selector)?.takeUnretainedValue()
+            }
+            guard depth < 40,
+                (element as? any NSAccessibilityProtocol)?.isAccessibilityHidden() != true
+            else { return [] }
+            let words = ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"]
+                .compactMap {
+                    let answer = ask($0)
+                    return (answer as? NSAttributedString)?.string ?? answer as? String
+                }.filter { !$0.isEmpty }
+            let children = ask("accessibilityChildren") as? [Any] ?? []
+            return [(object, words)] + children.flatMap { all($0, depth + 1) }
+        }
+        return window.contentView.map { all($0, 0) } ?? []
+    }
 }

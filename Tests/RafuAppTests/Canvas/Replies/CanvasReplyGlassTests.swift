@@ -51,8 +51,13 @@ struct CanvasReplyGlassTests {
             + [ChatTone(red: 1, green: 1, blue: 1), ChatTone(red: 0, green: 0, blue: 0)]
         let boards =
             surfaces + surfaces.flatMap { surface in marks.map { surface.mixed(with: $0, 0.2) } }
-        for agent in [nil, .claudeCode, .codex, .antigravity, .grokBuild] as [ConductorCLIID?] {
-            let tint = CanvasReplyTint(theme: theme, agent: agent, mode: mode)
+        let agents: [ConductorCLIID?] = [nil, .claudeCode, .codex, .antigravity, .grokBuild]
+        let tints =
+            agents.map { CanvasReplyTint(theme: theme, agent: $0, mode: mode) }
+            + [CanvasReplySurface.Edge.question, .problem].map {
+                CanvasReplyTint(theme: theme, agent: nil, edge: $0, mode: mode)
+            }
+        for tint in tints {
             for (name, text) in [("text", tint.text), ("small text", tint.smallText)] {
                 let solid = text.contrast(
                     with: tint.surface.mixed(with: tint.agent, tint.agentPart))

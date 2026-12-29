@@ -5,7 +5,7 @@ import SwiftUI
 /// board. It is not in a view that reads the board, so a reply runs no card.
 struct CanvasReplyStack: View {
     @Environment(\.rafuMotionLevel) private var motionLevel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.canvasReplyGlass) private var standard
@@ -51,8 +51,8 @@ struct CanvasReplyStack: View {
     }
 
     private func plan(_ replies: CanvasReplyBoard) -> CanvasReplyLayout.Arrangement {
-        // Questions and problems have no view yet.
-        let groups = replies.groups.filter { $0.kind == .reply && replies.digest == nil }
+        // The digest has the replies, and not the questions and the problems.
+        let groups = replies.groups.filter { $0.kind != .reply || replies.digest == nil }
         return CanvasReplyLayout.arrange(
             groups, open: replies.open, boardHeight: size.height,
             fieldHeight: showsField ? fieldReserve : 56, scale: scale)
@@ -69,10 +69,7 @@ struct CanvasReplyStack: View {
                     .transition(transition)
             }
         }
-        .frame(
-            width: CanvasReplyLayout.width(
-                boardWidth: size.width, showsField: showsField, scale: scale)
-        )
+        .frame(width: width)
         .padding(.bottom, rows.isEmpty ? 0 : gap)
         .animation(
             store.isInstant
@@ -133,12 +130,27 @@ struct CanvasReplyStack: View {
                 limit: CanvasReplyLayout.bodyLimit(boardHeight: size.height), mode: mode,
                 motion: motion, store: store)
         case .group(let group):
-            CanvasReplyObject(
-                group: group, agent: store.agents[group.card], isOpen: replies.open == group.id,
-                time: replies.readingTime.flatMap { $0.group == group.id ? $0 : nil },
-                limit: CanvasReplyLayout.bodyLimit(boardHeight: size.height), mode: mode,
-                motion: motion, store: store)
+            let agent = store.agents[group.card]
+            switch group.kind {
+            case .reply:
+                CanvasReplyObject(
+                    group: group, agent: agent, isOpen: replies.open == group.id,
+                    time: replies.readingTime.flatMap { $0.group == group.id ? $0 : nil },
+                    limit: CanvasReplyLayout.bodyLimit(boardHeight: size.height), mode: mode,
+                    motion: motion, store: store)
+            case .question:
+                CanvasReplyQuestion(
+                    group: group, agent: agent, keys: replies.groups.compactMap(\.request?.key),
+                    width: width, mode: mode, motion: motion, store: store)
+            case .problem:
+                CanvasReplyProblemObject(
+                    group: group, agent: agent, mode: mode, motion: motion, store: store)
+            }
         }
+    }
+
+    private var width: CGFloat {
+        CanvasReplyLayout.width(boardWidth: size.width, showsField: showsField, scale: scale)
     }
 
     /// The newest first.

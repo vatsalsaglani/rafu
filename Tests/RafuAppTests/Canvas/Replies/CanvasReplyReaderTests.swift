@@ -128,12 +128,32 @@ struct CanvasReplyReaderTests {
         let last = read(&claude, claudeLog)
         #expect(last.map(\.text) == ["Codex found the cause."])
         #expect(last.map(\.peerCount) == [1])
+        #expect(last.first?.peers.map(\.name) == ["Codex"])
+        #expect(last.first?.peers.map(\.isSent) == [false])
         #expect(!codex.isAddressed)
 
         // The user writes to Codex: from now on it shows.
         codexLog.ask(at: 27)
         codexLog.answer("For you.", at: 28)
         #expect(read(&codex, codexLog, program: .codex).map(\.text) == ["For you."])
+    }
+
+    @Test("The board keeps the newest messages between agents, as short lines, and counts all")
+    func manyPeers() throws {
+        var reader = reader()
+        var log = Log()
+        log.ask(at: 21)
+        for _ in 0..<30 { log.receive(from: "Codex", at: 22) }
+        log.answer("Done.", at: 23)
+        let item = try #require(read(&reader, log).last)
+        #expect(item.peerCount == 30)
+        #expect(item.peers.count == CanvasReplyPeer.limit)
+        let long = CanvasReplyPeer(
+            ChatPeerMessage(
+                direction: .sent, peerName: "Codex", text: String(repeating: "SECRET ", count: 900),
+                state: .delivered, form: .bridgeLog))
+        #expect(long.line.count == CanvasReplyPeer.lineLimit)
+        #expect(!"\(long)".contains("SECRET") && !"\(item)".contains("Done"))
     }
 
     @Test("A prompt that an agent wrote does not address the agent")

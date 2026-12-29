@@ -72,11 +72,14 @@ nonisolated struct CanvasReplyReader: Equatable, Sendable {
                 isAfter(firstLook, event),
                 let reply = ChatRowMapper.reply(text: text, program: program)
             {
+                let peers = Self.peers(before: index, in: events, authors)
                 items.append(
                     CanvasReplyItem(
                         id: event.id, card: card, date: event.timestamp ?? now, text: reply.text,
                         isMarkdown: reply.isMarkdown,
-                        peerCount: Self.peerCount(before: index, in: events, authors)))
+                        peerCount: peers.count,
+                        peers: peers.prefix(CanvasReplyPeer.limit).reversed()
+                            .map(CanvasReplyPeer.init)))
             }
         }
         return items
@@ -120,17 +123,17 @@ nonisolated struct CanvasReplyReader: Equatable, Sendable {
         return linesOfRafu.contains { text.hasPrefix($0) }
     }
 
-    /// The messages between agents after the last prompt of the user.
-    private static func peerCount(
+    /// The messages between agents after the last prompt of the user, newest first.
+    private static func peers(
         before index: Int, in events: [ChatEvent],
         _ authors: [ChatEvent.ID: ChatPendingMessage.Author]
-    ) -> Int {
-        var count = 0
+    ) -> [ChatPeerMessage] {
+        var messages: [ChatPeerMessage] = []
         for event in events[..<index].reversed() {
-            if case .peerMessage = event.kind { count += 1 }
+            if case .peerMessage(let message) = event.kind { messages.append(message) }
             if isPromptOfUser(event, authors) { break }
         }
-        return count
+        return messages
     }
 
     /// The events that the conversation counts as not read: the newest `count`
@@ -179,7 +182,9 @@ struct CanvasReplyFeed {
                 guard case .notSent(let reason) = message.state, message.author == .user else {
                     return nil
                 }
-                return CanvasReplyProblem(id: message.id, reason: reason)
+                return CanvasReplyProblem(
+                    id: message.id, reason: reason,
+                    time: message.sentAt.formatted(date: .omitted, time: .shortened))
             }
         }
     }
@@ -208,12 +213,12 @@ struct CanvasReplyFeed {
     private func agent(
         _ entry: ChatAgentEntry, _ conversation: (any ChatConversationViewing)?
     ) -> Agent {
-        let request = entry.controllerID.flatMap(requests.current(for:)).flatMap {
-            // The header of the card has a button for the messages that wait.
-            AntigravityMessageNudge.isMessageNotice($0)
-                ? nil
-                : CanvasReplyRequest(
-                    key: $0.key, title: CompanionRequestPresentation.title(for: $0))
+        let request = entry.controllerID.flatMap(requests.current(for:)).map {
+            CanvasReplyRequest(
+                key: $0.key,
+                title: AntigravityMessageNudge.isMessageNotice($0)
+                    ? "Ensemble messages wait"
+                    : CompanionRequestPresentation.title(for: $0))
         }
         return Agent(
             card: entry.id,

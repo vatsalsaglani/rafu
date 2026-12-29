@@ -19,9 +19,7 @@ enum CanvasReplyMotion {
 struct CanvasReplyObject: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuMotionLevel) private var motionLevel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.rafuTypeScale) private var scale
-    @Environment(\.rafuTextSizes) private var sizes
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     let group: CanvasReplyGroup
     let agent: CanvasReplyAgent?
@@ -151,9 +149,10 @@ struct CanvasReplyObject: View {
                         }
                         ChatReplyRow(
                             text: item.text, isMarkdown: item.isMarkdown, name: name,
-                            isSelectable: false,
-                            size: max(13 * scale, sizes.reading.size(13, body: 13))
-                        )
+                            isOnBoard: true)
+                        if item.peerCount > 0 {
+                            CanvasReplyPeers(item: item, agents: store.agents, tint: tint)
+                        }
                     }
                 }
             }
@@ -183,7 +182,7 @@ struct CanvasReplyObject: View {
 private struct CanvasReplyHeader: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuMotionLevel) private var motionLevel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
 
     let group: CanvasReplyGroup
     let name: String
@@ -282,7 +281,7 @@ private struct CanvasReplyHeader: View {
 /// The buttons of an open object, in the order of the prototype.
 private struct CanvasReplyIcons: View {
     @Environment(\.rafuMotionLevel) private var motionLevel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafuReduceMotion) private var reduceMotion
     @RafuScaled(22) private var side
     let group: CanvasReplyGroup
     let name: String

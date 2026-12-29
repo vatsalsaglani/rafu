@@ -180,7 +180,8 @@ struct CanvasApprovalStripBar<Review: View>: View {
                 .font(.rafu(12, weight: .semibold))
                 .foregroundStyle(palette.attention)
                 .accessibilityHidden(true)
-            text.frame(maxWidth: .infinity, alignment: .leading)
+            CanvasApprovalStripText(content: content, folder: palette.strip.folder.color)
+                .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) { buttons }.fixedSize()
         }
         .padding(EdgeInsets(top: 5, leading: 9, bottom: 5, trailing: 6))
@@ -194,46 +195,10 @@ struct CanvasApprovalStripBar<Review: View>: View {
         .accessibilityLabel("Needs approval")
     }
 
-    @ViewBuilder private var text: some View {
-        switch content {
-        case .answer(let command, let folder, _):
-            VStack(alignment: .leading, spacing: 2) {
-                // Never cut: what the strip shows is what runs.
-                Text(verbatim: command)
-                    .font(.rafu(11, design: .monospaced))
-                    .foregroundStyle(theme.palette.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let folder {
-                    Text(verbatim: "in \(folder)")
-                        .font(.rafu(10.5))
-                        .foregroundStyle(CanvasCardPalette.of(theme).strip.folder.color)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        case .review(let title), .terminal(let title): line(title)
-        case .sending: line("Sending the answer…")
-        }
-    }
-
-    private func line(_ text: String) -> some View {
-        Text(text).font(.rafu(11.5)).foregroundStyle(theme.palette.textPrimary)
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
     @ViewBuilder private var buttons: some View {
         switch content {
         case .answer(_, _, let actions):
-            if let deny = actions.deny {
-                CanvasApprovalButton("Deny", isMain: false, help: "Deny this request") {
-                    choose(deny.decision)
-                }
-            }
-            if let allow = actions.primary {
-                CanvasApprovalButton("Allow", isMain: true, help: "Allow this command one time") {
-                    choose(allow.decision)
-                }
-            }
+            CanvasApprovalAnswerButtons(actions: actions, choose: choose)
         case .review:
             CanvasApprovalButton(
                 "Review", isMain: true, help: "Show the whole request, then answer it"
@@ -257,8 +222,61 @@ extension CanvasApprovalStripBar where Review == EmptyView {
     }
 }
 
+/// The words of the strip. The replies on the board show the same.
+struct CanvasApprovalStripText: View {
+    @Environment(\.rafuTheme) private var theme
+    let content: CanvasApprovalStripContent
+    let folder: Color
+
+    var body: some View {
+        switch content {
+        case .answer(let command, let cwd, _):
+            VStack(alignment: .leading, spacing: 2) {
+                // Never cut: what the strip shows is what runs.
+                Text(verbatim: command)
+                    .font(.rafu(11, design: .monospaced))
+                    .foregroundStyle(theme.palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let cwd {
+                    Text(verbatim: "in \(cwd)")
+                        .font(.rafu(10.5))
+                        .foregroundStyle(folder)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        case .review(let title), .terminal(let title): line(title)
+        case .sending: line("Sending the answer…")
+        }
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text).font(.rafu(11.5)).foregroundStyle(theme.palette.textPrimary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Deny and Allow of a request that the strip shows whole.
+struct CanvasApprovalAnswerButtons: View {
+    let actions: CompanionRequestActions
+    let choose: (CanvasAgentRequestDecision) -> Void
+
+    var body: some View {
+        if let deny = actions.deny {
+            CanvasApprovalButton("Deny", isMain: false, help: "Deny this request") {
+                choose(deny.decision)
+            }
+        }
+        if let allow = actions.primary {
+            CanvasApprovalButton("Allow", isMain: true, help: "Allow this command one time") {
+                choose(allow.decision)
+            }
+        }
+    }
+}
+
 /// A button of the strip: 24 pt high, 12 pt semibold.
-private struct CanvasApprovalButton: View {
+struct CanvasApprovalButton: View {
     @Environment(\.rafuTheme) private var theme
     let title: String
     let isMain: Bool

@@ -207,6 +207,21 @@ struct CanvasReplyStoreTests {
         #expect(world.store.replies.open == nil)
     }
 
+    @Test("The notice about messages that wait is a slip also")
+    func messageNotice() async throws {
+        let world = World()
+        await world.start()
+        let controller = try #require(world.codex.controllerID)
+        _ = world.requests.open(
+            CanvasAgentRequest(
+                kind: .notice, reason: AntigravityMessageNudge.noticeReason, text: "1 message",
+                offersSessionAllow: false, offersCancel: false), controllerID: controller)
+        await world.settle()
+        let group = try #require(world.store.replies.groups.first)
+        #expect(group.kind == .question && group.request?.title == "Ensemble messages wait")
+        world.store.stop()
+    }
+
     @Test("A request of an agent is a question, and its answer closes it")
     func question() async throws {
         let world = World()

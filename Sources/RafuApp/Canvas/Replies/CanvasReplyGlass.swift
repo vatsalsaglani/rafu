@@ -48,6 +48,7 @@ nonisolated struct CanvasReplyTint: Equatable, Sendable {
     static let behindPart = CanvasFrostTint.behind
 
     let surface: ChatTone
+    /// The colour of the agent, or of the state for a question and a problem.
     let agent: ChatTone
     let surfacePart: Double
     let agentPart: Double
@@ -55,13 +56,21 @@ nonisolated struct CanvasReplyTint: Equatable, Sendable {
     /// The one line of a slip, the time and the small words.
     let smallText: ChatTone
 
-    init(theme: RafuTheme, agent: ConductorCLIID?, mode: CanvasReplyMode = .flow) {
+    init(
+        theme: RafuTheme, agent: ConductorCLIID?, edge: CanvasReplySurface.Edge = .agent,
+        mode: CanvasReplyMode = .flow
+    ) {
         let ui = theme.ui
         let isDark = theme.isDark
         surface = ChatTone(hex: ui.elevatedBackground)
         text = ChatTone(hex: ui.textPrimary)
         smallText = ChatTone(hex: ui.textSecondary).mixed(with: text, 0.75)
-        self.agent = Self.tone(of: agent, theme: theme)
+        self.agent =
+            switch edge {
+            case .agent: Self.tone(of: agent, theme: theme)
+            case .question: ChatTone(hex: ui.warning ?? RafuTheme.defaultWarningHex)
+            case .problem: ChatTone(hex: ui.error ?? RafuTheme.defaultErrorHex)
+            }
         let wanted: Double
         switch mode {
         case .flow:
@@ -89,13 +98,15 @@ nonisolated struct CanvasReplyTint: Equatable, Sendable {
         let colors: [String?]
         let isDark: Bool
         let agent: ConductorCLIID?
+        let edge: CanvasReplySurface.Edge
         let mode: CanvasReplyMode
     }
     @MainActor private static var cache: [Key: CanvasReplyTint] = [:]
 
     /// The look at the contrast is too much work for a view body.
     @MainActor static func of(
-        _ theme: RafuTheme, agent: ConductorCLIID?, mode: CanvasReplyMode
+        _ theme: RafuTheme, agent: ConductorCLIID?, edge: CanvasReplySurface.Edge = .agent,
+        mode: CanvasReplyMode
     ) -> CanvasReplyTint {
         let ui = theme.ui
         let key = Key(
@@ -105,11 +116,11 @@ nonisolated struct CanvasReplyTint: Equatable, Sendable {
                 ui.accent, ui.borderStrong, ui.error, ui.warning, ui.success, ui.info,
                 ui.remoteIndicator, ui.violet,
             ] + [theme.editor.background] + CanvasGlassTint.terminalTexts(theme),
-            isDark: theme.isDark, agent: agent, mode: mode)
+            isDark: theme.isDark, agent: agent, edge: edge, mode: mode)
         if let cached = cache[key] { return cached }
         // A person who edits a theme makes many tints.
         if cache.count >= 64 { cache.removeAll() }
-        let tint = CanvasReplyTint(theme: theme, agent: agent, mode: mode)
+        let tint = CanvasReplyTint(theme: theme, agent: agent, edge: edge, mode: mode)
         cache[key] = tint
         return tint
     }

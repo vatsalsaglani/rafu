@@ -15,7 +15,7 @@ struct CanvasReplyPictureTests {
     nonisolated static let folder = ProcessInfo.processInfo.environment["RAFU_REPLY_PICS"]
     nonisolated static let themes = ["indigo", "khadi"]
 
-    enum Agent: Int { case claude, codex, agy, grok }
+    enum Agent: Int { case claude, codex, agy, grok, docs, tests }
 
     private struct Lines: View {
         let lines: [String]
@@ -109,14 +109,16 @@ struct CanvasReplyPictureTests {
             _ theme: String, _ replies: AppearanceBoardReplies = .flow,
             size: CGSize = CGSize(width: 1440, height: 815), hidesField: Bool = false,
             motion: RafuMotionLevel = .calm, glass: CanvasReplyGlass.Form = .material,
-            contrast: Bool = false, text: CGFloat = 1, draft: String = "", target: Agent = .claude
+            contrast: Bool = false, text: CGFloat = 1, draft: String = "", target: Agent = .claude,
+            extra: [MountedFieldBoard.Agent] = []
         ) async throws {
             var look = CanvasCardAppearance(
                 cards: .stateEdge, focus: .glow, unfocused: .flat,
                 showsMessageField: !hidesField, showsMascot: !hidesField, replies: replies)
             look.offersMessageField = hidesField
             mounted = MountedFieldBoard(
-                look, CanvasReplyPictureTests.agents, theme: theme, size: size, standsIn: true,
+                look, CanvasReplyPictureTests.agents + extra, theme: theme, size: size,
+                standsIn: true,
                 motion: motion
             ) { view in
                 AnyView(
@@ -150,14 +152,17 @@ struct CanvasReplyPictureTests {
 
         func send(_ event: CanvasReplyBoard.Event) { _ = board.apply(event, context) }
 
-        func say(_ agent: Agent, _ text: String, after: TimeInterval = 0) {
+        func say(
+            _ agent: Agent, _ text: String, after: TimeInterval = 0, peers: [CanvasReplyPeer] = []
+        ) {
             context.now += after
             line += 1
             send(
                 .replied(
                     CanvasReplyItem(
                         id: .init(sessionID: "s", line: line), card: id(agent).card,
-                        date: context.now, text: text, isMarkdown: true)))
+                        date: context.now, text: text, isMarkdown: true, peerCount: peers.count,
+                        peers: peers)))
         }
 
         func show() async {
@@ -184,7 +189,25 @@ struct CanvasReplyPictureTests {
             try data.write(to: folder.appending(path: "\(name).png"))
         }
 
-        func close() { mounted.close() }
+        private var asked: [UUID] = []
+
+        func ask(_ agent: Agent, _ request: CanvasAgentRequest) {
+            guard let controller = mounted.directory.entries[agent.rawValue].controllerID else {
+                return
+            }
+            asked.append(controller)
+            _ = AgentRequestStore.shared.open(request, controllerID: controller)
+            send(
+                .requests([
+                    id(agent).card: .init(
+                        key: request.key, title: CompanionRequestPresentation.title(for: request))
+                ]))
+        }
+
+        func close() {
+            for controller in asked { AgentRequestStore.shared.clear(controllerID: controller) }
+            mounted.close()
+        }
     }
 
     private func picture(_ name: String, _ scene: Scene, _ work: (Scene) -> Void) async throws {
@@ -226,11 +249,6 @@ struct CanvasReplyPictureTests {
             $0.say(.codex, Self.tiles)
         }
         try await picture("D-7-\(theme)", try await Scene(theme)) { away($0) }
-        try await picture("D-more-\(theme)", try await Scene(theme)) {
-            three($0)
-            $0.say(.grok, "The edge routing is correct now.")
-            $0.send(.toggle($0.id(.codex)))
-        }
     }
 
     private func away(_ scene: Scene) {
@@ -243,6 +261,96 @@ struct CanvasReplyPictureTests {
         scene.say(.claude, "All three steps are done. 41 tests pass.", after: 120)
         scene.context.now += 120
         scene.send(.presence(true))
+    }
+
+    @Test("Questions, notices and problems", .enabled(if: folder != nil), arguments: themes)
+    func requests(_ theme: String) async throws {
+        let command = CanvasAgentRequest(
+            kind: .command, command: "swift test --filter EdgeRouting", cwd: "/Users/me/rafu")
+        for (name, form) in [("D", AppearanceBoardReplies.flow), ("C", .slips)] {
+            try await picture("\(name)-5-\(theme)", try await Scene(theme, form)) {
+                $0.say(.claude, Self.middle)
+                $0.ask(.codex, command)
+            }
+        }
+        try await picture("D-5-\(theme)-ic", try await Scene(theme, contrast: true)) {
+            $0.say(.claude, Self.middle)
+            $0.ask(.codex, command)
+        }
+        try await picture(
+            "D-5-\(theme)-xl", try await Scene(theme, text: 1.35)
+        ) {
+            $0.say(.claude, Self.middle)
+            $0.ask(.codex, command)
+        }
+        try await picture("D-long-\(theme)", try await Scene(theme)) {
+            $0.ask(
+                .codex,
+                CanvasAgentRequest(
+                    kind: .command, command: String(repeating: "swift test ", count: 20)))
+        }
+        try await picture("D-link-\(theme)", try await Scene(theme)) {
+            $0.say(.codex, Self.tiles)
+            $0.ask(.claude, CanvasLinkQuestion.request())
+        }
+        try await picture(
+            "D-8-\(theme)", try await Scene(theme, draft: "Check the link test", target: .grok)
+        ) {
+            $0.send(
+                .problem(
+                    .init(
+                        id: UUID(),
+                        reason:
+                            "Rafu does not know this Grok screen, so it cannot type the message. Your text is back in the field.",
+                        time: "3:30 PM"), $0.id(.grok).card))
+        }
+    }
+
+    @Test("The messages between agents", .enabled(if: folder != nil), arguments: themes)
+    func peers(_ theme: String) async throws {
+        let scene = try await Scene(theme)
+        defer { scene.close() }
+        func peer(_ direction: ChatPeerMessage.Direction, _ text: String) -> CanvasReplyPeer {
+            CanvasReplyPeer(
+                ChatPeerMessage(
+                    direction: direction, peerName: "Codex", text: text, state: .delivered,
+                    form: .bridgeLog))
+        }
+        scene.say(
+            .claude,
+            "Codex confirms that the edge test passes on `main`, so I did not change it.",
+            peers: [
+                peer(.sent, "Does the edge test still fail on main?"),
+                peer(.received, "No. It passes since commit a6506944."),
+            ])
+        await scene.show()
+        try scene.save("D-4-\(theme)")
+        await scene.mounted.listen()
+        #expect(scene.mounted.pressControl("2 messages with Codex"))
+        await scene.mounted.rest()
+        try scene.save("D-4-\(theme)-open")
+    }
+
+    @Test("The folded agents", .enabled(if: folder != nil), arguments: themes)
+    func folded(_ theme: String) async throws {
+        let extra = [("Docs", ConductorCLIID.claudeCode), ("Edge tests", .codex)].map { name, cli in
+            MountedFieldBoard.Agent(
+                name: name, cli: cli, status: .done,
+                rect: .init(x: 4_000, y: 40, width: 340, height: 290))
+        }
+        for isOpen in [false, true] {
+            try await picture(
+                "D-more-\(theme)\(isOpen ? "-open" : "")", try await Scene(theme, extra: extra)
+            ) {
+                $0.say(.grok, "The edge routing is correct now.")
+                $0.say(.docs, "The guide has the new keys.")
+                $0.say(.tests, "18 tests pass.")
+                $0.say(.codex, Self.tiles)
+                $0.say(.agy, Self.pong)
+                $0.say(.claude, Self.long)
+                $0.send(.showAll(isOpen))
+            }
+        }
     }
 
     @Test("Slips", .enabled(if: folder != nil), arguments: themes)

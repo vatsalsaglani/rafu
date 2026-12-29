@@ -23,11 +23,13 @@ nonisolated struct CanvasReplyItem: Identifiable, Equatable, Sendable {
     let characterCount: Int
     /// The messages between agents from the prompt of the user to this reply.
     let peerCount: Int
+    /// The newest of these messages, oldest first.
+    let peers: [CanvasReplyPeer]
     var isSeen: Bool
 
     init(
         id: ChatEvent.ID, card: CanvasCardID, date: Date, text: String, isMarkdown: Bool,
-        peerCount: Int = 0, isSeen: Bool = false
+        peerCount: Int = 0, peers: [CanvasReplyPeer] = [], isSeen: Bool = false
     ) {
         self.id = id
         self.card = card
@@ -36,6 +38,7 @@ nonisolated struct CanvasReplyItem: Identifiable, Equatable, Sendable {
         self.text = text
         self.isMarkdown = isMarkdown
         self.peerCount = peerCount
+        self.peers = peers
         self.isSeen = isSeen
         let plain = CanvasReplyText.plain(text, isMarkdown: isMarkdown)
         let isShort = plain.text.count <= Self.lineLimit
@@ -44,7 +47,30 @@ nonisolated struct CanvasReplyItem: Identifiable, Equatable, Sendable {
         characterCount = plain.text.count
     }
 
-    var byteCount: Int { text.utf8.count }
+    var byteCount: Int { peers.reduce(text.utf8.count) { $0 + $1.line.utf8.count } }
+}
+
+/// A message between the agent of a reply and another agent, as one line.
+nonisolated struct CanvasReplyPeer: Equatable, Sendable {
+    /// The most messages of one reply that the board keeps.
+    static let limit = 20
+    static let lineLimit = 320
+
+    /// The agent of the reply sent it.
+    let isSent: Bool
+    /// The other agent.
+    let name: String
+    let card: CanvasCardID?
+    let line: String
+
+    init(_ message: ChatPeerMessage) {
+        isSent = message.direction == .sent
+        name = message.peerName
+        card = message.peerCardID.map(CanvasCardID.init(rawValue:))
+        let text = CanvasReplyText.plain(message.text, isMarkdown: true)
+        let isWhole = text.isWhole && text.text.count <= Self.lineLimit
+        line = isWhole ? text.text : text.text.prefix(Self.lineLimit - 1) + "…"
+    }
 }
 
 /// A question of an agent that waits for the user. The answer goes through
@@ -59,6 +85,7 @@ nonisolated struct CanvasReplyRequest: Equatable, Sendable {
 nonisolated struct CanvasReplyProblem: Identifiable, Equatable, Sendable {
     let id: ChatPendingMessage.ID
     let reason: String
+    var time = ""
 }
 
 /// What one object of the stack shows: the replies of one agent, its question, or
@@ -135,6 +162,10 @@ nonisolated enum CanvasReplyMode: Hashable, Sendable {
 
 extension CanvasReplyItem: ChatRedactedDescription {
     var redactedSummary: String { "CanvasReplyItem(\(byteCount) bytes)" }
+}
+
+extension CanvasReplyPeer: ChatRedactedDescription {
+    var redactedSummary: String { "CanvasReplyPeer(\(line.utf8.count) bytes)" }
 }
 
 extension CanvasReplyRequest: ChatRedactedDescription {
