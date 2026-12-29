@@ -35,6 +35,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Control-Command-1 to 6 add a note, file, image, web page, frame or diagram, also when the side panel of Ensemble Chat is closed. Control-Command-N opens the Add list, which shows these keys.
 - In Ensemble Chat, a click on a mention in a note opens the chat of that agent, or that card in the side panel.
 - When a second Claude Code session in a terminal asks for the Ensemble link, for example after you move your session to the background, Rafu asks you which one has it: Use New Session or Keep. Waiting messages go to the session that you choose. Only you can answer.
+- The Dynamic Island / Live Activity feature needs macOS 27.3 or later.
 
 ### Changed
 
