@@ -38,7 +38,7 @@ struct CanvasBridgeIPCTests {
         #expect(try LauncherIPCCodec.encode(envelope).count < 3_072)
         let server = LauncherIPCServer(
             socketURL: socketURL,
-            handler: { received in
+            handler: { received, _ in
                 #expect(received.kind == .canvasBridge)
                 #expect(received.requestID == envelope.requestID)
                 #expect(received.canvasBridge == request)
@@ -69,7 +69,7 @@ struct CanvasBridgeIPCTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let server = LauncherIPCServer(
             socketURL: socketURL,
-            handler: { _ in
+            handler: { _, _ in
                 Issue.record("An unknown request kind must not reach the handler")
                 return .canvasBridge(.init())
             })

@@ -78,7 +78,8 @@ private struct CanvasLiveBridgeFixture {
 
     init(
         activity: CanvasActivityProbe? = nil, linkLog: CanvasLinkLogProbe? = nil,
-        schedule: CanvasLiveBridge.Schedule? = nil
+        schedule: CanvasLiveBridge.Schedule? = nil,
+        linkPeers: CanvasLinkPeerParts = CanvasLinkPeerParts()
     ) throws {
         let session = WorkspaceSession(
             restorationStore: WorkspaceRestorationStore(
@@ -117,7 +118,7 @@ private struct CanvasLiveBridgeFixture {
             endActivity: { _ in activity?.end() },
             expectsAgent: { hints.cards.contains($0) },
             sendToCodex: { _, _, thread, text in try await codex.send(thread: thread, text: text) },
-            linkLog: { linkLog?.record($0) }, schedule: schedule)
+            linkLog: { linkLog?.record($0) }, schedule: schedule, linkPeers: linkPeers)
         self.hints = hints
         self.codex = codex
         board.revokeSessionLinks = { [weak bridge, weak board] edges in
@@ -2564,6 +2565,295 @@ struct CanvasLinkQuestionTests {
                 for: ApprovalPeekEntry(
                     controllerID: UUID(), title: "t", cli: .claudeCode, request: request))
                 == "Claude Code needs you: Ensemble link. Answer on the card.")
+    }
+}
+
+/// The user opened a conversation with /resume: its helper has a token of an
+/// older launch of Rafu and gets the link of the terminal with no question.
+/// All ids are made up, and no process is read.
+@Suite("The Ensemble link follows the conversation that a terminal shows")
+@MainActor
+struct CanvasLinkAdoptionTests {
+    private typealias Fixture = CanvasLiveBridgeFixture
+
+    /// The terminals, the hooks and the processes of a test.
+    @MainActor private final class World {
+        var shown: [UUID: String] = [:]
+        var hooks: [String: [Int32]] = [:]
+        nonisolated let processes = Mutex<[ProcessIdentity: CanvasLinkPeer.Conversation]>([:])
+        nonisolated let reads = Mutex(0)
+
+        var parts: CanvasLinkPeerParts {
+            CanvasLinkPeerParts(
+                shownConversations: { self.shown }, hookProcesses: { self.hooks[$0] },
+                conversation: { peer in
+                    self.reads.withLock { $0 += 1 }
+                    return self.processes.withLock { $0[peer] }
+                })
+        }
+    }
+
+    private static let shown = "a1b2c3d4-2222-4222-8222-222222222222"
+    private static let claude = ProcessIdentity(processID: 500, startedAt: 7)
+    private static let peer = ProcessIdentity(processID: 501, startedAt: 8)
+    private static let oldToken = "a-token-of-an-older-launch"
+
+    private let world = World()
+    private let log = CanvasLinkLogProbe()
+    private let timers = WaitTimers()
+    private let fixture: Fixture
+    private let helper = UUID().uuidString
+
+    /// Terminals 0 and 1 are connected and linked. Terminal 0 shows the
+    /// conversation of `helper`.
+    init() async throws {
+        fixture = try Fixture(linkLog: log, schedule: timers.schedule, linkPeers: world.parts)
+        await fixture.registerPair()
+        world.shown[fixture.controllers[0].id] = Self.shown
+        world.processes.withLock {
+            $0[Self.peer] = CanvasLinkPeer.Conversation(id: Self.shown, process: Self.claude)
+        }
+    }
+
+    /// A request of the helper of the shown conversation.
+    private func call(
+        _ operation: String, token: String = oldToken, client: String? = nil,
+        peer: ProcessIdentity? = peer, provider: String = "claude", text: String? = nil
+    ) async -> CanvasBridgeResponse {
+        var request = fixture.request(
+            0, operation, destination: text == nil ? nil : 1, text: text,
+            client: client ?? helper, provider: provider)
+        request.token = token
+        return await fixture.bridge.handle(request, peer: peer)
+    }
+
+    /// The session that started in terminal 0.
+    private func start(_ operation: String = "register", client: Int = 0) async -> String? {
+        await fixture.bridge.handle(
+            fixture.request(0, operation, client: fixture.clients[client])
+        ).error
+    }
+
+    private var question: CanvasAgentRequest? {
+        AgentRequestStore.shared.requests(for: fixture.controllers[0].id)
+            .first(where: CanvasLinkQuestion.isLinkQuestion)
+    }
+
+    private func pass(_ seconds: TimeInterval) async {
+        fixture.clock.date.addTimeInterval(seconds)
+        _ = await fixture.bridge.handle(fixture.request(1, "register"))
+    }
+
+    @Test("The helper of the shown conversation gets the place, the tools and the messages")
+    func adopted() async throws {
+        #expect(
+            await fixture.bridge.handle(
+                fixture.request(1, "send", destination: 0, text: "one")
+            ).error == nil)
+        let response = await call("register")
+        #expect(response.error == nil)
+        #expect(response.peers.map(\.connected) == [true])
+        #expect(question == nil)
+        #expect(await call("list").peers.count == 1)
+        #expect(await call("receive").messages.map(\.text) == ["one"])
+        #expect(await call("send", text: "two").error == nil)
+        #expect(
+            await fixture.bridge.handle(fixture.request(1, "receive")).messages.map(\.text)
+                == ["two"])
+        #expect(world.reads.withLock { $0 } == 1)
+        #expect(log.lines.filter { $0.hasPrefix("link_adoption") }.count == 1)
+        #expect(!log.lines.contains { $0.contains(Self.oldToken) || $0.contains(Self.shown) })
+
+        // The session that started there waits, with no question.
+        #expect(await start("list") != nil)
+        #expect(await start() == CanvasLinkQuestion.shownText)
+        #expect(question == nil)
+        #expect(await call("list").error == nil)
+    }
+
+    @Test("Each check that fails alone gives the old answer")
+    func refusals() async throws {
+        func refused(_ peer: ProcessIdentity? = Self.peer, provider: String = "claude") async
+            -> Bool
+        {
+            await pass(3)
+            #expect(await start() == nil)
+            let error = await call("register", peer: peer, provider: provider).error
+            return error?.hasPrefix("This terminal session is no longer available.") == true
+        }
+        let id = fixture.controllers[0].id
+        // No process from the kernel, another process with the same id, or a
+        // process that is not a helper of a known conversation.
+        #expect(await refused(nil))
+        #expect(await refused(ProcessIdentity(processID: 501, startedAt: 9)))
+        #expect(await refused(provider: "codex"))
+        // The terminal shows another conversation, its own one, or two show it.
+        world.shown[id] = "b1b2c3d4-3333-4333-8333-333333333333"
+        #expect(await refused())
+        world.shown[id] = nil
+        #expect(await refused())
+        world.shown = [id: Self.shown, fixture.controllers[1].id: Self.shown]
+        #expect(await refused())
+        // Also when the second terminal is not in an Ensemble.
+        world.shown = [id: Self.shown, UUID(): Self.shown]
+        #expect(await refused())
+        world.shown = [UUID(): Self.shown]
+        #expect(await refused())
+        // The hooks saw this conversation in another process.
+        world.shown = [id: Self.shown]
+        world.hooks[Self.shown] = [900, 901]
+        #expect(await refused())
+        world.hooks[Self.shown] = [900, Self.claude.processID]
+        #expect(!(await refused()))
+    }
+
+    @Test("Only the process that registered can use the adoption")
+    func oneProcess() async throws {
+        #expect(await call("register").error == nil)
+        let other = ProcessIdentity(processID: 777, startedAt: 1)
+        for peer in [nil, other] {
+            #expect(await call("list", peer: peer).error != nil)
+            #expect(await call("register", peer: peer).error != nil)
+        }
+        #expect(await call("list", client: UUID().uuidString).error != nil)
+        #expect(await call("list", token: "another-old-token").error != nil)
+        #expect(await call("list").error == nil)
+
+        // A second helper of the same conversation waits while the first is live.
+        world.processes.withLock { $0[other] = $0[Self.peer] }
+        let second = UUID().uuidString
+        #expect(await call("register", client: second, peer: other).error != nil)
+        #expect(await call("list").error == nil)
+        await pass(16)
+        #expect(await call("register", client: second, peer: other).error == nil)
+        #expect(await call("list").error != nil)
+    }
+
+    @Test("A helper that has no answer is read again only after 2 seconds")
+    func throttle() async throws {
+        world.processes.withLock { $0 = [:] }
+        for _ in 0..<3 { #expect(await call("register").error != nil) }
+        #expect(world.reads.withLock { $0 } == 1)
+        await pass(3)
+        #expect(await call("register").error != nil)
+        #expect(world.reads.withLock { $0 } == 2)
+        // With no shown conversation, no process is read.
+        await pass(3)
+        world.shown = [:]
+        #expect(await call("register").error != nil)
+        #expect(world.reads.withLock { $0 } == 2)
+    }
+
+    @Test("The start session gets the link back, with its messages, when the show ends")
+    func ends() async throws {
+        #expect(await call("register").error == nil)
+        #expect(
+            await fixture.bridge.handle(
+                fixture.request(1, "send", destination: 0, text: "late")
+            ).error == nil)
+        #expect(await start() == CanvasLinkQuestion.shownText)
+        world.shown = [:]
+        #expect(await start() == nil)
+        #expect(
+            await fixture.bridge.handle(fixture.request(0, "receive")).messages.map(\.text)
+                == ["late"])
+        for operation in ["list", "register"] { #expect(await call(operation).error != nil) }
+        #expect(await start("list") == nil)
+        #expect(question == nil)
+
+        // The user opens it again, and then it shows in a second terminal too.
+        world.shown[fixture.controllers[0].id] = Self.shown
+        #expect(await call("register").error == nil)
+        world.shown[fixture.controllers[1].id] = Self.shown
+        #expect(await call("list").error != nil)
+        #expect(await start() == nil)
+        // It is only in the other terminal now: the link goes there.
+        world.shown[fixture.controllers[0].id] = nil
+        await pass(3)
+        #expect(await call("register").error == nil)
+        #expect(await start("list") == nil)
+        #expect(await fixture.bridge.handle(fixture.request(1, "list")).error != nil)
+    }
+
+    @Test("The terminal that closes or starts again ends it")
+    func terminalEnds() async throws {
+        #expect(await call("register").error == nil)
+        fixture.bridge.install(controller: fixture.controllers[0], token: "a-new-token")
+        #expect(await call("list").error != nil)
+        #expect(await call("register").error == nil)
+        fixture.bridge.remove(fixture.controllers[0])
+        #expect(await call("list").error != nil)
+    }
+
+    @Test("No useless question: an open one closes, and another session gets a fixed answer")
+    func question() async throws {
+        world.shown = [:]
+        #expect(await start(client: 2) == CanvasLinkQuestion.waitingText)
+        #expect(question != nil)
+        // Rafu sees the record of /resume a moment later.
+        world.shown[fixture.controllers[0].id] = Self.shown
+        timers.run(15)
+        #expect(question == nil)
+        #expect(await start(client: 2) == CanvasLinkQuestion.shownText)
+        #expect(question == nil)
+
+        // The question is open when the helper comes.
+        world.shown = [:]
+        #expect(await start(client: 2) == CanvasLinkQuestion.waitingText)
+        world.shown[fixture.controllers[0].id] = Self.shown
+        #expect(await call("register").error == nil)
+        #expect(question == nil)
+        #expect(await start(client: 2) == CanvasLinkQuestion.shownText)
+        #expect(await call("list").error == nil)
+    }
+
+    @Test("A session that the user sent away gets the link when the user opens it again")
+    func ownToken() async throws {
+        world.shown = [:]
+        let token = fixture.tokens[0]
+        #expect(await call("register", token: token).error == CanvasLinkQuestion.waitingText)
+        let request = try #require(question)
+        fixture.bridge.answerLinkQuestion(
+            controllerID: fixture.controllers[0].id, key: request.key, useNew: true)
+        #expect(await start() == CanvasLinkQuestion.displacedText)
+        // The first session is the background conversation that /resume opened.
+        world.shown[fixture.controllers[0].id] = Self.shown
+        let first = fixture.clients[0]
+        #expect(await call("register", token: token, client: first).error == nil)
+        #expect(await call("list", token: token, client: first).error == nil)
+        #expect(await call("send", token: token, client: first, text: "one").error == nil)
+        #expect(await start(client: 2) == CanvasLinkQuestion.shownText)
+    }
+
+    @Test("Another program in the terminal keeps its place")
+    func otherPrograms() async throws {
+        #expect(await start("unregister") == nil)
+        for provider in ["agy", "grok"] {
+            let client = UUID().uuidString
+            let own = fixture.request(0, "register", client: client, provider: provider)
+            #expect(await fixture.bridge.handle(own, peer: Self.peer).error == nil)
+            await pass(3)
+            #expect(await fixture.bridge.handle(own).error == nil)
+            #expect(await call("register").error != nil)
+            _ = await fixture.bridge.handle(
+                fixture.request(0, "unregister", client: client, provider: provider))
+        }
+        let route = Fixture.route()
+        #expect(await fixture.bridge.handle(fixture.bind(route: route)).error == nil)
+        await pass(3)
+        #expect(await call("register").error != nil)
+    }
+
+    @Test("Only a Claude Code session of an unknown terminal is told how to get the link")
+    func text() async throws {
+        world.shown = [:]
+        let claude = await call("register").error
+        #expect(claude?.hasSuffix(CanvasLinkQuestion.unknownTerminalText) == true)
+        // The helper cuts the reason at 300 characters.
+        #expect((claude?.count ?? 0) <= 300)
+        #expect(
+            await call("register", provider: "agy").error
+                == "This terminal session is no longer available.")
     }
 }
 

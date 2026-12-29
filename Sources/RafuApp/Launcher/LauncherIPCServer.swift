@@ -17,8 +17,10 @@ nonisolated enum LauncherIPCServerError: Error, Equatable, Sendable {
 /// never shares mutable byte buffers.
 actor LauncherIPCServer {
     typealias PeerUIDProvider = @Sendable (Int32) throws -> uid_t
+    /// The process at the other end, read when the connection is accepted.
+    typealias PeerProcessProvider = @Sendable (Int32) -> ProcessIdentity?
     typealias RequestHandler =
-        @MainActor @Sendable (LauncherIPCEnvelope) async -> LauncherIPCResponse
+        @MainActor @Sendable (LauncherIPCEnvelope, ProcessIdentity?) async -> LauncherIPCResponse
 
     nonisolated static let shared = LauncherIPCServer()
 
@@ -51,6 +53,7 @@ actor LauncherIPCServer {
 
     private let socketURL: URL
     private let peerUID: PeerUIDProvider
+    private let peerProcess: PeerProcessProvider
     private let handler: RequestHandler
     private let connectionTimeout: TimeInterval
     private let maxConnections: Int
@@ -62,12 +65,14 @@ actor LauncherIPCServer {
     init(
         socketURL: URL = LauncherIPCSocketPath.resolve(),
         peerUID: @escaping PeerUIDProvider = LauncherIPCServer.systemPeerUID,
+        peerProcess: @escaping PeerProcessProvider = { ProcessIdentity.peer(ofSocket: $0) },
         handler: @escaping RequestHandler = LauncherIPCServer.defaultHandler,
         connectionTimeout: TimeInterval = LauncherIPCServer.defaultConnectionTimeout,
         maxConnections: Int = LauncherIPCServer.defaultMaxConnections
     ) {
         self.socketURL = socketURL
         self.peerUID = peerUID
+        self.peerProcess = peerProcess
         self.handler = handler
         self.connectionTimeout = connectionTimeout
         self.maxConnections = maxConnections
@@ -190,6 +195,7 @@ actor LauncherIPCServer {
             fileDescriptor,
             expectedUID: getuid(),
             peerUID: peerUID,
+            peer: peerProcess(fileDescriptor),
             handler: handler
         )
         connectionFinished(id)
@@ -260,6 +266,8 @@ actor LauncherIPCServer {
         let id = UUID()
         let expectedUID = getuid()
         let peerUID = peerUID
+        // Now, and not in the task: a peer that ends later gives its id away.
+        let peer = peerProcess(fileDescriptor)
         let handler = handler
         let task = Task.detached(name: "Launcher IPC connection") { [weak self] in
             guard let server = self else {
@@ -270,10 +278,13 @@ actor LauncherIPCServer {
                 fileDescriptor,
                 expectedUID: expectedUID,
                 peerUID: peerUID,
+                peer: peer,
                 handler: handler
             )
-            Darwin.close(fileDescriptor)
+            // The server forgets the number first. `stopListening()` shuts down each
+            // one that it knows, and a closed number can already be another file.
             await server.connectionFinished(id)
+            Darwin.close(fileDescriptor)
         }
         connections[id] = Connection(fileDescriptor: fileDescriptor, task: task)
     }
@@ -288,6 +299,7 @@ actor LauncherIPCServer {
         _ fileDescriptor: Int32,
         expectedUID: uid_t,
         peerUID: PeerUIDProvider,
+        peer: ProcessIdentity?,
         handler: RequestHandler
     ) async {
         do {
@@ -320,7 +332,7 @@ actor LauncherIPCServer {
                 return
             }
 
-            response = await handler(envelope)
+            response = await handler(envelope, peer)
             try writeResponse(response, to: fileDescriptor)
             switch response {
             case .accepted:
@@ -510,10 +522,10 @@ actor LauncherIPCServer {
 
     @MainActor
     private static func defaultHandler(
-        _ envelope: LauncherIPCEnvelope
+        _ envelope: LauncherIPCEnvelope, peer: ProcessIdentity?
     ) async -> LauncherIPCResponse {
         if envelope.kind == .canvasBridge, let request = envelope.canvasBridge {
-            return .canvasBridge(await CanvasLiveBridge.shared.handle(request))
+            return .canvasBridge(await CanvasLiveBridge.shared.handle(request, peer: peer))
         }
         return LauncherRequestRouter.shared.handle(envelope)
     }

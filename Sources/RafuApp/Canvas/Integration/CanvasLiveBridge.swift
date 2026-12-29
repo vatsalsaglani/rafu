@@ -40,6 +40,8 @@ final class CanvasLiveBridge {
     typealias Schedule =
         @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Task<Void, Never>
     @ObservationIgnored private let schedule: Schedule
+    /// Which helper serves the conversation on a screen (`CanvasLinkPeer`).
+    @ObservationIgnored private let linkPeers: CanvasLinkPeerParts
 
     /// `beginActivity` and `endActivity` are test seams; the defaults use `ProcessInfo`.
     init(
@@ -64,7 +66,8 @@ final class CanvasLiveBridge {
         agentRequests: AgentRequestStore = .shared,
         messageNotes: CanvasMessageNoteWriter? = nil,
         linkLog: @escaping @MainActor (String) -> Void = CanvasLiveBridge.writeLinkLog,
-        schedule: Schedule? = nil
+        schedule: Schedule? = nil,
+        linkPeers: CanvasLinkPeerParts = CanvasLinkPeerParts()
     ) {
         resolveLocation = location
         self.now = now
@@ -76,6 +79,7 @@ final class CanvasLiveBridge {
         self.sendToCodex = sendToCodex
         self.agentRequests = agentRequests
         self.linkLog = linkLog
+        self.linkPeers = linkPeers
         self.schedule =
             schedule ?? { delay, work in
                 Task { @MainActor in
@@ -218,6 +222,24 @@ final class CanvasLiveBridge {
         let clientID: String
         var lastAsked: Date
     }
+
+    /// A helper that has the link of a terminal because that terminal shows its
+    /// conversation. Its own token is of another terminal, or of an older launch
+    /// of Rafu. It gets no question: the user opened the conversation there.
+    private struct Adoption {
+        /// The token that the helper sends, and the token of the terminal.
+        let sentToken: String
+        let token: String
+        let conversationID: String
+        let helper: ProcessIdentity
+        /// The client that had the place before.
+        let previousClientID: String?
+    }
+    /// By client id. At most one for each terminal.
+    @ObservationIgnored private var adoptions: [String: Adoption] = [:]
+    /// When the process of a client was last read with no result.
+    @ObservationIgnored private var adoptionChecks: [String: Date] = [:]
+    static let adoptionCheckInterval: TimeInterval = 2
     @ObservationIgnored private var endpoints: [String: Endpoint] = [:] {
         didSet { syncAntigravityMessages() }
     }
@@ -795,11 +817,27 @@ final class CanvasLiveBridge {
         }
     }
 
-    func handle(_ request: CanvasBridgeRequest) async -> CanvasBridgeResponse {
+    /// `peer` is the process that sent the request, from the kernel. Without it
+    /// only the token counts.
+    func handle(_ request: CanvasBridgeRequest, peer: ProcessIdentity? = nil) async
+        -> CanvasBridgeResponse
+    {
+        var request = request
+        if let token = await adoptedToken(for: request, peer: peer) { request.token = token }
+        return await answer(request, peer: peer)
+    }
+
+    private func answer(_ request: CanvasBridgeRequest, peer: ProcessIdentity?) async
+        -> CanvasBridgeResponse
+    {
         guard UUID(uuidString: request.clientID) != nil,
             var source = endpoints[request.token], let controller = source.controller,
-            source.generation == controller.generation, location(of: controller.id) != nil
-        else { return .init(error: "This terminal session is no longer available.") }
+            isCurrent(source)
+        else {
+            let text = "This terminal session is no longer available."
+            guard request.provider == "claude" else { return .init(error: text) }
+            return .init(error: text + " " + CanvasLinkQuestion.unknownTerminalText)
+        }
         guard
             [
                 "bind", "suspend", "resume", "release", "register", "list", "send", "receive",
@@ -1021,6 +1059,13 @@ final class CanvasLiveBridge {
                 guard request.provider == "claude", source.provider == "claude" else {
                     return .init(error: "Another agent is already connected in this terminal.")
                 }
+                if linkPeers.shownConversations()[controller.id] != nil {
+                    // Neither answer to a question could help.
+                    closeLinkQuestion(&source, controllerID: controller.id, word: "closed")
+                    source.inboxHeir = nil
+                    endpoints[request.token] = source
+                    return .init(error: CanvasLinkQuestion.shownText)
+                }
                 return askForLink(request, source: source, controllerID: controller.id)
             }
             // The supervisor's thread stays on its own route. The helper sends
@@ -1089,7 +1134,8 @@ final class CanvasLiveBridge {
                 return await self.handle(
                     CanvasBridgeRequest(
                         token: token, operation: "send", clientID: clientID,
-                        provider: provider, destination: destination, text: text))
+                        provider: provider, destination: destination, text: text),
+                    peer: peer)
             }
             return await CanvasAgentActions.handle(call, caller: caller)
         case "receive":
@@ -1218,6 +1264,111 @@ final class CanvasLiveBridge {
         }
     }
 
+    // MARK: The conversation that the user opened with /resume
+
+    private func isCurrent(_ endpoint: Endpoint) -> Bool {
+        guard let controller = endpoint.controller else { return false }
+        return endpoint.generation == controller.generation && location(of: controller.id) != nil
+    }
+
+    /// The token of the terminal that shows the conversation of this helper. Nil:
+    /// the request counts as it is, with its own token.
+    private func adoptedToken(for request: CanvasBridgeRequest, peer: ProcessIdentity?) async
+        -> String?
+    {
+        let registers = request.operation == "register" && request.provider == "claude"
+        guard registers || !adoptions.isEmpty else { return nil }
+        let shown = linkPeers.shownConversations()
+        endAdoptions(shown: shown)
+        if let adoption = adoptions[request.clientID], adoption.sentToken == request.token {
+            return adoption.helper == peer ? adoption.token : nil
+        }
+        guard registers, !shown.isEmpty, let peer, UUID(uuidString: request.clientID) != nil
+        else { return nil }
+        if let own = endpoints[request.token], own.clientID == request.clientID, isCurrent(own) {
+            return nil
+        }
+        let date = now()
+        adoptionChecks = adoptionChecks.filter {
+            date.timeIntervalSince($0.value) < Self.adoptionCheckInterval
+        }
+        guard adoptionChecks[request.clientID] == nil else { return nil }
+        adoptionChecks[request.clientID] = date
+        guard let conversation = await linkPeers.conversation(peer) else { return nil }
+        return adopt(request, peer: peer, conversation: conversation)
+    }
+
+    /// Gives the place of the one terminal that shows this conversation to its
+    /// helper. It reads the state again, because the check of the process had a
+    /// wait. It has no wait itself.
+    private func adopt(
+        _ request: CanvasBridgeRequest, peer: ProcessIdentity,
+        conversation: CanvasLinkPeer.Conversation
+    ) -> String? {
+        let client = request.clientID
+        let terminals = linkPeers.shownConversations().filter { $0.value == conversation.id }
+        guard terminals.count == 1, let controllerID = terminals.keys.first,
+            let (token, endpoint) = endpoints.first(where: {
+                $0.value.controller?.id == controllerID && isCurrent($0.value)
+            }), !endpoint.suspended,
+            linkPeers.hookProcesses(conversation.id)?.contains(conversation.process.processID)
+                ?? true
+        else { return nil }
+        var source = endpoint
+        let holder = source.clientID == client ? nil : source.clientID
+        if source.clientID != client, routeHeld(source) {
+            // Another program, or another helper that has this conversation now.
+            guard source.provider == "claude",
+                holder.flatMap({ adoptions[$0] })?.conversationID != conversation.id
+            else { return nil }
+        }
+        closeLinkQuestion(&source, controllerID: controllerID, word: "closed")
+        source.inboxHeir = nil
+        source.displaced.remove(client)
+        if source.provider != "claude" {
+            source.threadID = nil
+            source.inbox = []
+        }
+        // The messages that wait stay: they are for the agent on the screen.
+        source.provider = "claude"
+        source.clientID = client
+        source.connectedSince = now()
+        source.lastSeen = now()
+        let previous = holder.map { adoptions[$0]?.previousClientID ?? $0 }
+        if let holder { adoptions[holder] = nil }
+        adoptions[client] = Adoption(
+            sentToken: request.token, token: token, conversationID: conversation.id, helper: peer,
+            previousClientID: previous)
+        adoptionChecks[client] = nil
+        endpoints[token] = source
+        linkLog("link_adoption \(controllerID.uuidString) started")
+        return token
+    }
+
+    /// Ends each adoption whose terminal no longer shows the conversation, or
+    /// when a second terminal shows it too. The place is then free for the
+    /// session that started in the terminal.
+    private func endAdoptions(shown: [UUID: String]) {
+        for (client, adoption) in adoptions {
+            let endpoint = endpoints[adoption.token]
+            let holds = endpoint.map { isCurrent($0) && $0.clientID == client } ?? false
+            let terminals = shown.filter { $0.value == adoption.conversationID }
+            if holds, terminals.count == 1, terminals.keys.first == endpoint?.controller?.id {
+                continue
+            }
+            adoptions[client] = nil
+            guard holds, var source = endpoint, let controller = source.controller else { continue }
+            source.clientID = nil
+            source.connectedSince = nil
+            source.inboxHeir = adoption.previousClientID
+            endpoints[adoption.token] = source
+            updateActivity()
+            revision &+= 1
+            linkLog("link_adoption \(controller.id.uuidString) ended")
+            noteLinkChanges(.agentExited)
+        }
+    }
+
     // MARK: The question about the Ensemble link
 
     /// A second Claude Code session asks for a place that is in use. Opens one
@@ -1248,13 +1399,16 @@ final class CanvasLiveBridge {
         return .init(error: CanvasLinkQuestion.waitingText)
     }
 
-    /// Closes a question whose session no longer asks, or whose place is free.
+    /// Closes a question whose session no longer asks, or whose place is free. An
+    /// answer also has no use when the terminal shows another conversation.
     private func watchLinkQuestion(token: String, key: UUID) {
         _ = schedule(Self.routeFreshness) { [weak self] in
             guard let self, var source = endpoints[token], let controller = source.controller,
                 let question = source.linkQuestion, question.request.key == key
             else { return }
-            let asks = now().timeIntervalSince(question.lastAsked) < Self.routeFreshness
+            let asks =
+                now().timeIntervalSince(question.lastAsked) < Self.routeFreshness
+                && linkPeers.shownConversations()[controller.id] == nil
             guard !asks || !routeHeld(source) else {
                 watchLinkQuestion(token: token, key: key)
                 return

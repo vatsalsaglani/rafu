@@ -25,6 +25,16 @@ nonisolated enum CanvasLinkQuestion {
     static let displacedText =
         "A newer Claude Code session took the Ensemble link of this terminal."
 
+    /// What each other session gets while the terminal shows a conversation that
+    /// the user opened with /resume. There is no question then.
+    static let shownText =
+        "This terminal shows another Claude Code conversation. The Ensemble link is for that conversation."
+
+    /// What a Claude Code session gets whose terminal this launch of Rafu does
+    /// not know.
+    static let unknownTerminalText =
+        "This conversation is not in a terminal of this Rafu session. To link it: in an Ensemble terminal start claude, type /resume and select this conversation."
+
     static func request() -> CanvasAgentRequest {
         CanvasAgentRequest(
             kind: .notice, reason: reason, text: text, offersSessionAllow: false,
