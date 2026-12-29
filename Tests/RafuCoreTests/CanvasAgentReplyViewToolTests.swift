@@ -31,9 +31,10 @@ struct CanvasAgentReplyViewToolTests {
         } catch { return error }
     }
 
-    @Test("No list and no permission rule names the tool while it is off, and a call is refused")
+    @Test(
+        "No list and no permission rule names the tool while it is off, and a call is refused",
+        .enabled(if: !CanvasAgentTool.offersReplyView))
     func off() throws {
-        try #require(!CanvasAgentTool.offersReplyView)
         #expect(CanvasAgentTool.offered == CanvasAgentTool.allCases.filter { $0 != .replyView })
         #expect(
             !CanvasAgentToolCatalog.definitions.contains { $0["name"] as? String == "reply_view" })
@@ -54,6 +55,37 @@ struct CanvasAgentReplyViewToolTests {
         call.title = "A"
         call.viewSpec = #"{"elements":{},"root":"r"}"#
         #expect(throws: CanvasAgentToolError.notAvailable) { try call.validate() }
+    }
+
+    @Test(
+        "The lists and the permission rules name the tool while it is on",
+        .enabled(if: CanvasAgentTool.offersReplyView))
+    func on() throws {
+        #expect(CanvasAgentTool.offered == CanvasAgentTool.allCases)
+        #expect(
+            CanvasAgentToolCatalog.definitions.contains { $0["name"] as? String == "reply_view" })
+        #expect(
+            AntigravityToolServerConfiguration.permissionRules(entryName: "rafu")
+                .contains("mcp(rafu/reply_view)"))
+        #expect(
+            GrokToolServerConfiguration.allowRules(entryName: "rafu")
+                .contains("MCPTool(rafu__reply_view)"))
+        _ = try CanvasAgentToolCall.parse(
+            tool: "reply_view", arguments: ["title": "A", "spec": Self.spec()])
+    }
+
+    @Test(
+        "The instructions name views in replies only while they are on, below 4,000 bytes",
+        arguments: ["claude", "codex", "agy", "grok"], [true, false])
+    func instructions(provider: String, isOn: Bool) {
+        let text = CanvasBridgeMCPServer.instructions(for: provider, offersReplyViews: isOn)
+        #expect(text.utf8.count < 4_000, "\(text.utf8.count)")
+        #expect(text.contains("reply_view") == isOn)
+        #expect(text.contains("rafu block") == isOn)
+        #expect(text.contains("view_render") && text.contains("view_update patches it"))
+        #expect(text.contains("rafu-view skill"))
+        let sentence = CanvasBridgeMCPServer.viewGuidance(offersReplyViews: isOn)
+        #expect(sentence.utf8.count == (isOn ? 114 : 116))
     }
 
     @Test("Voice never sees the tool")

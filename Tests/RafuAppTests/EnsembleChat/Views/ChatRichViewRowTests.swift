@@ -272,6 +272,30 @@ struct ChatRichViewRowTests {
         #expect(old.contains("In the reply"))
     }
 
+    @Test("The menu deletes one view, and the row says that the user did it")
+    func deleteOne() async throws {
+        let (rig, name) = try await made("plan")
+        let row = row(rig, name)
+        let window = ChatViewRig(width: 700, row)
+        let before = await words(window, with: "More for this view")
+        #expect(before.contains { $0.contains("Plan of the work") })
+        row.delete()
+        let after = await words(window, with: "You deleted this view.")
+        #expect(!after.contains("More for this view"))
+        #expect(after.contains("A view that you deleted"))
+        #expect(await rig.views.savedCount() == 0)
+    }
+
+    @Test("A view of an earlier turn that is not there is not a fault of the agent")
+    func missingEarlier() async throws {
+        let rig = try await ChatRichToolRig()
+        let name = try #require(ChatViewName(rawValue: "aaaaa-22222"))
+        let row = row(rig, name, turn: .init(isEarlier: true, date: Date()))
+        let words = await words(
+            ChatViewRig(width: 700, row), with: "Rafu does not have this view.")
+        #expect(!words.contains { $0.contains("aaaaa-22222") })
+    }
+
     @Test("Numbers for 40 rich views in one conversation")
     func numbers() async throws {
         let clock = ContinuousClock()

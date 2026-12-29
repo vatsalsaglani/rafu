@@ -37,6 +37,29 @@ struct EnsembleAndAgentsPictures {
         }
     }
 
+    @Test("Draws the row that deletes the saved views", .enabled(if: SettingsPictures.isOn))
+    func savedViews() async throws {
+        _ = SettingsPictures()
+        let rig = try await ChatRichToolRig()
+        rig.feed.sessions = [rig.board.cards[0].id: "s1"]
+        for name in ["dash", "table", "form"] { try await rig.make(name) }
+        for (suffix, width) in Self.widths {
+            let window = SettingsWindowModel(pane: .ensemble)
+            window.show(.ensemble, row: .savedViews)
+            try await SettingsPictures.drawView("ens-saved-views" + suffix, width: width) {
+                SettingsWindowFrame(window: window) { _ in EnsembleSettingsPage(views: rig.views) }
+                    .navigationTitle("Ensemble")
+            }
+        }
+        try await SettingsPictures.drawView("ens-saved-views-question", width: 480, height: 320) {
+            RafuConfirmPopup(
+                symbol: "trash", title: "Delete all saved views?",
+                message: EnsembleSettingsPresentation.deleteSavedViews,
+                actions: [.init("Delete Saved Views", isDestructive: true) {}]
+            ) {}
+        }
+    }
+
     @Test("Draws the Agents page", .enabled(if: SettingsPictures.isOn))
     func agents() async throws {
         _ = SettingsPictures()

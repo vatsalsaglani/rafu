@@ -71,6 +71,17 @@ nonisolated enum SettingsRowsEnsemble {
             standard: "Empty",
             keywords: "remote pictures allow list"),
         SettingsRowInfo(
+            id: .savedViews,
+            title: "Saved views",
+            oldPlace: "",
+            page: .ensemble,
+            section: "Views in replies",
+            details:
+                "An agent can make a view with tabs, a table, a chart or a form for its reply in Chat. Rafu keeps one private copy of each view on this Mac and deletes it 90 days after its last change, or when you delete the Ensemble. When more than 40 views are saved for one agent, or more than 64 MB for all, the oldest go first. To delete one view, use the menu in its title line. Views in replies in Appearance turns the views off, and deletes nothing.",
+            standard: "Empty",
+            keywords: "delete remove rich chat tables charts forms storage privacy",
+            isNew: true),
+        SettingsRowInfo(
             id: .haptics,
             title: "Haptic feedback on the Ensemble",
             oldPlace: "General › Ensemble",

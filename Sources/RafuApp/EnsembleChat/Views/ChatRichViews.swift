@@ -34,6 +34,8 @@ final class ChatRichViewSource {
         case earlierRafu(ChatViewEnvelope)
         /// No copy for this terminal and this conversation.
         case missing
+        /// The user deleted the copy in this run of Rafu.
+        case deleted
     }
 
     let reference: ChatRichReference
@@ -61,6 +63,8 @@ final class ChatRichViewSource {
     /// Shows a state now, or after a short time when the last one is too new. The
     /// states between two draws never show, and the last one always does.
     func show(_ content: Content) {
+        // A read that started before the deletion does not bring the view back.
+        guard newest != .deleted else { return }
         if case .view(let new) = content, let old = newestView,
             new.envelope.revision < old.envelope.revision
         {
@@ -94,16 +98,21 @@ final class ChatRichViewSource {
     }
 
     fileprivate func forget() {
-        newest = .missing
-        content = .missing
+        // A name that never had a view keeps its reason.
+        guard newest != nil, newest != .missing else { return }
+        waiting?.cancel()
+        waiting = nil
+        newest = .deleted
+        content = .deleted
     }
 }
 
 /// The rich views of all chats: the one way to the saved copies, and the live
 /// state of each view that a window shows.
 ///
-/// The closing rules (a message of the user, a new conversation, an agent that
-/// stopped) call `closeAll(at:)`. A new view closes the one before it here.
+/// A view closes when the user writes to its agent, when the conversation of the
+/// terminal changes, and when the agent stops (`close(for:on:)`). A new view
+/// closes the one before it here.
 @MainActor
 final class ChatRichViews {
     /// Tests give their own time.
@@ -227,15 +236,23 @@ final class ChatRichViews {
     private func inOrder<Value: Sendable>(
         at place: ChatViewPlace, _ work: @escaping @MainActor () async throws -> Value
     ) async throws -> Value {
+        try await enqueue(at: place, work).value
+    }
+
+    /// The work has its place in the order when this returns.
+    @discardableResult
+    private func enqueue<Value: Sendable>(
+        at place: ChatViewPlace, _ work: @escaping @MainActor () async throws -> Value
+    ) -> Task<Value, any Error> {
         let earlier = changes[place]?.task
+        let id = UUID()
         let task = Task {
             await earlier?.value
+            defer { if changes[place]?.id == id { changes[place] = nil } }
             return try await work()
         }
-        let id = UUID()
         changes[place] = (id, Task { _ = await task.result })
-        defer { if changes[place]?.id == id { changes[place] = nil } }
-        return try await task.value
+        return task
     }
 
     /// Old copies go one time after each start of Rafu, at the first use.
@@ -276,7 +293,10 @@ final class ChatRichViews {
     /// Reads the copy one time. It can come from another version of Rafu, or a
     /// program can have changed the file, so Rafu examines the spec again.
     func load(_ source: ChatRichViewSource) async {
-        if case .view = source.content { return }
+        switch source.content {
+        case .view, .deleted: return
+        case .earlierRafu, .missing, nil: break
+        }
         sweepOnce()
         let reference = source.reference
         try? await inOrder(at: reference.place) { [self] in
@@ -311,12 +331,27 @@ final class ChatRichViews {
 
     // MARK: Closing and deletion
 
+    /// The user wrote to the agent of this terminal, its conversation changed, or
+    /// it stopped. A message of another agent is not a reason.
+    nonisolated static let closeLive: @MainActor (CanvasCardID, CanvasID) -> Void = { card, board in
+        shared.close(for: card, on: board)
+    }
+
+    /// It takes its place in the order of the changes now, so a view that the
+    /// agent makes after this call stays open.
+    func close(for card: CanvasCardID, on board: CanvasID) {
+        let place = ChatViewPlace(board: board.rawValue, card: card.rawValue)
+        enqueue(at: place) { [self] in await closeNow(at: place) }
+    }
+
     /// The agent can no longer change the views of this terminal.
     func closeAll(at place: ChatViewPlace) async {
-        try? await inOrder(at: place) { [self] in
-            await store.closeAll(at: place)
-            for (reference, source) in sources where reference.place == place { source.close() }
-        }
+        try? await inOrder(at: place) { [self] in await closeNow(at: place) }
+    }
+
+    private func closeNow(at place: ChatViewPlace) async {
+        await store.closeAll(at: place)
+        for (reference, source) in sources where reference.place == place { source.close() }
     }
 
     func sweep() async { await store.sweep() }
@@ -326,20 +361,29 @@ final class ChatRichViews {
         forget { $0 == reference }
     }
 
+    /// The user deleted this Ensemble.
     func remove(board: UUID) async throws(ChatViewStoreError) {
-        forget { $0.place.board == board }
+        await finishChanges { $0.board == board }
         try await store.remove(board: board)
+        forget { $0.place.board == board }
     }
 
     func removeAll() async throws(ChatViewStoreError) {
-        forget { _ in true }
+        await finishChanges { _ in true }
         try await store.removeAll()
+        forget { _ in true }
+    }
+
+    /// The number of the saved views of all Ensembles.
+    func savedCount() async -> Int { await store.count() }
+
+    /// A change that already started would write its copy after a deletion.
+    private func finishChanges(_ isAt: (ChatViewPlace) -> Bool) async {
+        for task in changes.filter({ isAt($0.key) }).map({ $0.value.task }) { await task.value }
     }
 
     private func forget(_ isRemoved: (ChatRichReference) -> Bool) {
-        for (reference, source) in sources where isRemoved(reference) {
-            source.forget()
-            sources[reference] = nil
-        }
+        // A row keeps its source, so the source stays and says that it is empty.
+        for (reference, source) in sources where isRemoved(reference) { source.forget() }
     }
 }

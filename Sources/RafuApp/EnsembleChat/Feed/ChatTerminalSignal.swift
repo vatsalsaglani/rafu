@@ -25,6 +25,16 @@ nonisolated struct ChatTerminalSignal: Equatable, Sendable {
     /// Claude Code's hooks are known to be absent.
     var hooksAreMissing = false
 
+    var runsAgent: Bool { shellProcessID != nil && program != nil }
+
+    /// The same agent still runs. When the shell is in front again, the agent
+    /// ended: `program` is nil then.
+    func isSameRun(as new: ChatTerminalSignal?) -> Bool {
+        guard let new else { return false }
+        return new.runsAgent && new.program == program && new.controllerID == controllerID
+            && new.generation == generation && new.shellProcessID == shellProcessID
+    }
+
     /// The hooks or the output say that the turn of `old` is over.
     func endsTurn(of old: ChatTerminalSignal) -> Bool {
         old.isProducingOutput && !isProducingOutput

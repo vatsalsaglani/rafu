@@ -50,6 +50,22 @@ struct ChatReplyPartsViewTests {
         .agentReply(text: "Some words.\n\n" + (try ChatViewSamples.sample(kind)).source)
     }
 
+    @Test("Above the message field of the board, a rich view is one line with nothing to press")
+    func boardLine() async throws {
+        let reply = "Two tests fail.\n\n```rafu\nview: Release state\nk7m2q-9xdp4\n```\n"
+        let parts = ChatReadReply(source: reply, program: .claudeCode).drawnParts
+        let rig = ChatViewRig(
+            width: 420,
+            VStack(alignment: .leading) {
+                Text("Above")
+                ChatBoardReplyParts(parts: parts)
+            })
+        let words = await words(rig, with: "View: Release state, in Chat")
+        #expect(words.contains("Two tests fail."))
+        #expect(!words.contains { $0.contains("k7m2q") })
+        #expect(!rig.press("View: Release state, in Chat"))
+    }
+
     @Test("A block draws as a view, and Off shows the text of the agent")
     func off() async throws {
         let facts = try reply(.facts)

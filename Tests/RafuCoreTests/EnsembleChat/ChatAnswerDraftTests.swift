@@ -34,6 +34,32 @@ struct ChatAnswerDraftTests {
                 == .success(#"My answer to "Q": A: no."#))
     }
 
+    @Test("The fixed start of an answer marks the last view with that title")
+    func answeredViews() throws {
+        func name(_ text: String) throws -> ChatViewName { try #require(.init(rawValue: text)) }
+        let first = try name("aaaaa-22222")
+        let second = try name("bbbbb-33333")
+        let other = try name("ccccc-44444")
+        let views = [(name: first, title: "Q"), (second, "Q"), (other, "The  other one")]
+        func answered(_ message: String) -> Set<ChatViewName> {
+            ChatAnswerDraft.answeredViews(in: message, among: views)
+        }
+        let text = try Self.draft([Field(label: "A", value: .text("x"))]).get()
+        #expect(answered(text) == [second])
+        // The user can write before it and after it, and an agent program can
+        // change the spaces.
+        #expect(answered("Yes.\n" + text + " Go on.") == [second])
+        #expect(answered("My answer  to\n\"The other one\": A: y.") == [other])
+        #expect(answered(text + " My answer to \"The other one\": A: y.") == [second, other])
+        for message in [
+            "", "Q", "My answer to \"q\": A: x.", "My answer to \"Q\"", "My answer to Q: A: x.",
+            "My answer to \"Qa\": A: x.",
+        ] {
+            #expect(answered(message).isEmpty, Comment(rawValue: message))
+        }
+        #expect(ChatAnswerDraft.answeredViews(in: text, among: []).isEmpty)
+    }
+
     @Test("An answer never names an agent")
     func names() {
         for value in ["ask @codex to do it", "@codex", "a\n@codex", "(@Codex)", "@codex."] {

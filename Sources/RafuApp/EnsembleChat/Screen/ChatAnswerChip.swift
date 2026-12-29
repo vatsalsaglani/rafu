@@ -6,6 +6,8 @@ import SwiftUI
 struct ChatAnswerChip: View {
     /// The question, or the title of the view.
     let title: String
+    /// The answer comes from the form of a rich view.
+    var isFromView = false
     /// Nil for an agent that is gone.
     let agentName: String?
     let cli: ConductorCLIID?
@@ -26,9 +28,9 @@ struct ChatAnswerChip: View {
         let tint = style.tint(cli)
         HStack(spacing: 4) {
             HStack(spacing: 4) {
-                ChatViewIconImage(icon: .choice, size: 11)
+                ChatViewIconImage(icon: isFromView ? .view : .choice, size: 11)
                     .foregroundStyle(tint)
-                Text("Answer to its question").lineLimit(1)
+                Text(isFromView ? "Answer to its view" : "Answer to its question").lineLimit(1)
             }
             .help(words)
             .accessibilityElement(children: .ignore)

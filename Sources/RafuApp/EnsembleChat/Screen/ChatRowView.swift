@@ -128,7 +128,7 @@ struct ChatRowView: View {
                             text: try draft.text.get(), title: block.title ?? "",
                             source: .view(name), card: agent.id))
                 }
-            })
+            }, isAnswered: turn.answeredViews.contains(name), notify: actions.show)
     }
 
     private var isOpen: Bool { model.openRows.contains(row.id) }

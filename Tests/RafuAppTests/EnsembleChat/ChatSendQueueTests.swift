@@ -14,6 +14,7 @@ struct ChatSendQueueTests {
         var owesReturn = false
         var isChangingSettings = false
         var typed: [String] = []
+        var closed = 0
         var states: [UUID: [ChatPendingMessage.State]] = [:]
     }
 
@@ -33,6 +34,7 @@ struct ChatSendQueueTests {
             return true
         }
         parts.update = { [world] _, _, id, state in world.states[id, default: []].append(state) }
+        parts.closeViews = { [world] _, _ in world.closed += 1 }
         parts.records = records
         parts.now = { [world] in world.time }
         queue = ChatSendQueue(parts: parts)
@@ -40,9 +42,9 @@ struct ChatSendQueueTests {
 
     private var card: CanvasCardID { fixture.lead.id }
 
-    private func add(_ text: String) -> UUID {
+    private func add(_ text: String, author: ChatPendingMessage.Author = .user) -> UUID {
         let message = ChatPendingMessage(
-            text: text, sentAt: world.time, state: .held(.starting))
+            text: text, author: author, sentAt: world.time, state: .held(.starting))
         queue.add(message, to: card, on: fixture.board, session: fixture.session)
         return message.id
     }
@@ -72,6 +74,20 @@ struct ChatSendQueueTests {
         #expect(world.typed == ["one", "two"])
         #expect(ids.map { world.states[$0] } == [[.waiting], [.waiting]])
         #expect(queue.count(for: card) == 0)
+    }
+
+    @Test("A message of the user closes the views when it is typed, not one of an agent")
+    func closesViews() {
+        world.readiness = .ready
+        _ = add("go")
+        _ = add("tidy up", author: .agent(cardID: UUID(), name: "Codex"))
+        look()
+        #expect(world.closed == 0)
+        look(after: 1)
+        #expect(world.typed == ["go"] && world.closed == 1)
+        look(after: 60)
+        look(after: 60)
+        #expect(world.typed == ["go", "tidy up"] && world.closed == 1)
     }
 
     @Test("A line that Rafu types for another reason goes first, and the settle time follows it")

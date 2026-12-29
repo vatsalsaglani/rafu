@@ -52,7 +52,8 @@ struct ChatReplyPartsView: View {
 }
 
 /// A reply with blocks above the message field of the board: each block shows as
-/// its plain text, because a click on the board never takes the keyboard.
+/// its plain text, because a click on the board never takes the keyboard. A rich
+/// view has no text in the reply, so one line says where it is.
 struct ChatBoardReplyParts: View {
     let parts: [ChatReplyPart]
     @Environment(\.rafuTheme) private var theme
@@ -73,10 +74,31 @@ struct ChatBoardReplyParts: View {
         // Off shows the text of the agent.
         case .view(_, let source) where options.replyViews == .off:
             ChatReplyText(text: source, isOnBoard: true)
+        case .view(let block, _) where block.kind == .view: richView(block.title)
         case .view(let block, _): Text(block.plainText).font(font).foregroundStyle(color)
         case .notAView(let source, _, _):
             Text(source).font(font.monospaced()).foregroundStyle(color)
         }
+    }
+
+    /// One line in the place of a rich view. Nothing here takes a press: the view
+    /// is in the chat.
+    private func richView(_ title: String?) -> some View {
+        HStack(spacing: 6) {
+            ChatViewIconImage(icon: .view, size: 13 * max(scale, 1))
+                .foregroundStyle(theme.palette.textSecondary)
+            Text(title ?? "View")
+                .fontWeight(.medium)
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Text("in Chat")
+                .foregroundStyle(theme.palette.textSecondary)
+                .fixedSize()
+        }
+        .font(font)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title.map { "View: \($0), in Chat" } ?? "View, in Chat")
     }
 
     private var color: Color { theme.palette.textPrimary }

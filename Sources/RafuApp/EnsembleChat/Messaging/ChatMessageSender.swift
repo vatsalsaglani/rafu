@@ -38,8 +38,28 @@ struct ChatMessageSender: ChatMessageSending {
     }
     var records: ChatStartRecords = .shared
     var queue: ChatSendQueue = .shared
+    /// The rich views of the agent do not change after a message of the user.
+    var closeViews: @MainActor (CanvasCardID, CanvasID) -> Void = ChatRichViews.closeLive
 
+    /// The one way for each message of the user: the chat, the message field of
+    /// the board, and the voice.
     func send(
+        _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID?,
+        to card: CanvasCardID, on board: CanvasBoardState, session: WorkspaceSession
+    ) -> ChatSendResult {
+        let result = deliver(
+            text, attachments: attachments, frame: frame, to: card, on: board, session: session)
+        switch result {
+        // The chat shows a held message below the reply too, so the view in that
+        // reply is an earlier one now. The queue closes a view that comes while
+        // the message waits.
+        case .sent, .held: closeViews(card, board.id)
+        case .refused: break
+        }
+        return result
+    }
+
+    private func deliver(
         _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID?,
         to card: CanvasCardID, on board: CanvasBoardState, session: WorkspaceSession
     ) -> ChatSendResult {

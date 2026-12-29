@@ -31,6 +31,9 @@ struct EnsembleSettingsPageTests {
         #expect(Words.trustedImageHosts(isEmpty: false) == "They load with no question.")
         #expect(Words.haptics(true)?.contains("snaps to a guide") == true)
         #expect(Words.haptics(false) == nil)
+        #expect(Words.savedViews(nil) == nil && Words.savedViews(0) == "None yet.")
+        #expect(Words.savedViews(1) == "1 view that an agent made for a reply.")
+        #expect(Words.savedViews(12) == "12 views that agents made for replies.")
         #expect(Words.value(true) == "On" && Words.value(false) == "Off")
     }
 

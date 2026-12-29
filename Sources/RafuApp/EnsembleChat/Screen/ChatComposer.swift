@@ -170,8 +170,10 @@ struct ChatComposer: View {
 
     private func chip(_ answer: ChatAnswer) -> some View {
         let agent = agents.first { $0.id == answer.card }
+        let isFromView = if case .view = answer.source { true } else { false }
         return ChatAnswerChip(
-            title: answer.title, agentName: agent.map(ChatAgentText.shortName),
+            title: answer.title, isFromView: isFromView,
+            agentName: agent.map(ChatAgentText.shortName),
             cli: agent?.cli, remove: model.removeAnswer)
     }
 

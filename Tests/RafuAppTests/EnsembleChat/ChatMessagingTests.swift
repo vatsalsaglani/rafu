@@ -10,6 +10,7 @@ private final class TypedLines {
     var succeeds = true
     var canStart = true
     var started: [CanvasCardID] = []
+    var closed: [CanvasCardID] = []
 }
 
 /// A board with one live shell terminal, one stopped agent node and a note.
@@ -67,7 +68,8 @@ private struct ChatMessagingFixture {
             start: { agent, _, _ in
                 typed.started.append(agent.id)
                 return typed.canStart
-            }, records: records, queue: queue)
+            }, records: records, queue: queue,
+            closeViews: { card, _ in typed.closed.append(card) })
         return sender.send(
             text, attachments: attachments, frame: frame, to: card ?? live, on: board,
             session: session)
@@ -88,6 +90,22 @@ struct ChatMessagingTests {
         #expect(pending.sentAt == Date(timeIntervalSince1970: 5))
         #expect(pending.state == .waiting)
         #expect(fixture.typed.lines == ["Fix it 👩‍💻"])
+    }
+
+    @Test("A sent or a held message closes the views of its agent, and a refused one does not")
+    func closesViews() throws {
+        let fixture = try ChatMessagingFixture()
+        _ = fixture.send(" ")
+        fixture.typed.succeeds = false
+        _ = fixture.send("Fix it")
+        #expect(fixture.typed.closed.isEmpty)
+        fixture.typed.succeeds = true
+        _ = fixture.send("Fix it")
+        #expect(fixture.typed.closed == [fixture.live])
+        _ = fixture.send("Fix it", owesReturn: true)
+        #expect(fixture.typed.closed == [fixture.live, fixture.live])
+        _ = fixture.send("Fix it", to: fixture.stopped)
+        #expect(fixture.typed.closed.last == fixture.stopped)
     }
 
     @Test("A message waits while another line of Rafu is not complete", arguments: 0..<3)

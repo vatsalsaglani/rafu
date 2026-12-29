@@ -231,6 +231,67 @@ struct ChatAnswerTests {
                 == [.earlier])
     }
 
+    // MARK: The state of the form in a rich view
+
+    private static let formAnswer = "My answer to \"Release\": Channel: Beta."
+
+    /// The views whose form has an answer, as a new start of Rafu finds them.
+    private func answered(
+        _ kinds: [ChatEvent.Kind], pending: [ChatPendingMessage] = []
+    ) -> Set<String> {
+        let events = ChatFixtures.events(kinds)
+        var replies: [ChatEvent.ID: ChatReadReply] = [:]
+        for event in events {
+            if case .agentReply(let text) = event.kind {
+                replies[event.id] = ChatReadReply(source: text, program: nil)
+            }
+        }
+        let content = ChatRowMapper(events: events, pending: pending).content(replies: replies)
+        return Set(content.turn.answeredViews.map(\.rawValue))
+    }
+
+    private func view(_ name: String, _ title: String = "Release") -> ChatEvent.Kind {
+        .agentReply(text: "Select.\n\n```rafu\nview: \(title)\n\(name)\n```\n")
+    }
+
+    @Test("A form is sent when a later message of the user has its answer")
+    func formState() {
+        let (one, two) = ("aaaaa-22222", "bbbbb-33333")
+        let answer = user(Self.formAnswer)
+        #expect(answered([view(one)]) == [])
+        #expect(answered([view(one), answer]) == [one])
+        #expect(answered([view(one), user("Later")]) == [])
+        #expect(answered([view(one, "Other"), answer]) == [])
+        // Only a view before the message, and the last one with the title.
+        #expect(answered([answer, view(one)]) == [])
+        #expect(answered([view(one), answer, view(two)]) == [one])
+        #expect(answered([view(one), view(two), answer]) == [two])
+        #expect(answered([view(one), view(two), answer, answer]) == [two])
+        // An answer in a later turn is still an answer.
+        #expect(answered([view(one), user("First the tests"), answer]) == [one])
+    }
+
+    @Test("A sent answer closes the form at once, and one that did not go does not")
+    func pendingForm() {
+        func message(
+            _ state: ChatPendingMessage.State, _ author: ChatPendingMessage.Author = .user
+        ) -> [ChatPendingMessage] {
+            [
+                ChatPendingMessage(
+                    text: Self.formAnswer, author: author, sentAt: ChatFixtures.time(50),
+                    state: state)
+            ]
+        }
+        let one = "aaaaa-22222"
+        #expect(answered([view(one)], pending: message(.waiting)) == [one])
+        #expect(answered([view(one)], pending: message(.held(.stopped))) == [one])
+        #expect(answered([view(one)], pending: message(.notSent("x"))) == [])
+        #expect(
+            answered(
+                [view(one)], pending: message(.waiting, .agent(cardID: UUID(), name: "Codex")))
+                == [])
+    }
+
     @Test("Undo of a send brings the answer and its mark back")
     func undoneSend() throws {
         try put(0)

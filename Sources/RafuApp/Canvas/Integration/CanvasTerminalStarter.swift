@@ -273,6 +273,10 @@ enum CanvasTerminalStarter {
                             if $0.startsAntigravity { antigravityLaunched(controller) }
                             if let prompt = $0.chatPrompt {
                                 ChatTypedPrompts.shared.record(prompt, for: card)
+                                // A line that the user spoke to the agent.
+                                if prompt.author == .user {
+                                    ChatRichViews.closeLive(card, board.id)
+                                }
                             }
                         })
                     if board.pendingTerminalLines[card] == nil { return true }

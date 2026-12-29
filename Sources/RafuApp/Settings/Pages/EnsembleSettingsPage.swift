@@ -6,12 +6,14 @@ import SwiftUI
 struct EnsembleSettingsPage: View {
     @State private var preview: SettingsPreviewModel
     private let images: RemoteImageTrustModel
+    private let views: ChatRichViews
 
     init(
-        images: RemoteImageTrustModel = .shared,
+        images: RemoteImageTrustModel = .shared, views: ChatRichViews = .shared,
         preview: SettingsPreviewModel = SettingsPreviewModel()
     ) {
         self.images = images
+        self.views = views
         _preview = State(initialValue: preview)
     }
 
@@ -19,9 +21,12 @@ struct EnsembleSettingsPage: View {
         SettingsPage(.ensemble) {
             EnsembleRulesSettingsSection()
             ImageTrustSettingsSection(model: images)
-            // The picture does not show haptics, thus it must not say "Preview".
-            EnsembleHapticsSettingsSection()
-                .environment(nil as SettingsPreviewModel?)
+            // The picture does not show the rest, thus it must not say "Preview".
+            Group {
+                SavedViewsSettingsSection(views: views)
+                EnsembleHapticsSettingsSection()
+            }
+            .environment(nil as SettingsPreviewModel?)
         } picture: {
             SmallEnsemblePicture(images: images)
         }
@@ -79,6 +84,19 @@ nonisolated enum EnsembleSettingsPresentation {
     static func trustedImageHosts(isEmpty: Bool) -> String {
         isEmpty ? "None yet." : "They load with no question."
     }
+
+    /// Nil while Rafu counts them.
+    static func savedViews(_ count: Int?) -> String? {
+        switch count {
+        case nil: nil
+        case 0: "None yet."
+        case 1: "1 view that an agent made for a reply."
+        case let count?: "\(count.formatted()) views that agents made for replies."
+        }
+    }
+
+    static let deleteSavedViews =
+        "This deletes the views that agents made for their replies, in all Ensembles: tables, charts and forms. The conversations, the text of each reply, and the views on your boards stay. You cannot undo this."
 
     static func haptics(_ isOn: Bool) -> String? {
         isOn
