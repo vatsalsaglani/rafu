@@ -61,3 +61,13 @@ The unit tests of the chat views and the message field, and the lane reports of 
 - `Sources/RafuCore/EnsembleChat/`, `Sources/RafuApp/EnsembleChat/Views/` and `Screen/`,
   `Sources/RafuApp/Markdown/AgentPictureLinkProvider.swift`.
 - [Ensemble Chat](../plans/phases/ensemble-chat.md), [chat attachments](chat-attachments.md).
+
+## Rich views: facts from the build (2026-12-30)
+
+- A row reads its copy one time. A deleted view must stay in memory as "deleted", or the row keeps the old picture.
+- A skill file can hold text for a part that is off: the lines between `<!-- rafu:reply-views -->` and
+  `<!-- /rafu:reply-views -->` go into an install only while the switch is on. When the switch changes, installed
+  skills show "Needs update".
+- A test must not compare the counter of board changes, because all tests share it.
+- The skill `rafu-view` is one file for the release and for Rafu Lightning (the folder of the agent program). After an
+  install from Rafu Lightning, an agent in the release can read about `reply_view`, which it does not have there.
