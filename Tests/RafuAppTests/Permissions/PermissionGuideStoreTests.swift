@@ -124,6 +124,72 @@ struct PermissionGuideStoreTests {
     }
 
     @MainActor
+    @Test("The state of the notifications is read without a question, and asked on a click")
+    func notifications() async throws {
+        let suite = TestDefaultsSuite.name("PermissionGuideStore-notifications")
+        defer { TestDefaultsSuite.remove(suite) }
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let fakeStatus = FakeSystemPermissionStatus()
+        let store = PermissionGuideStore(
+            systemStatus: fakeStatus, actions: FakePermissionSystemActions(), defaults: defaults,
+            versionChange: .unchanged(current: "0.1.31-beta"),
+            bundleIdentifier: "dev.vatsalsaglani.rafu",
+            bundleURL: URL(fileURLWithPath: "/Applications/Rafu.app"), appName: "Rafu")
+
+        // The launch and the guide read nothing about notifications.
+        store.refresh()
+        #expect(store.notificationAccess == nil)
+        #expect(fakeStatus.snapshot().notificationReads == 0)
+
+        await store.refreshNotifications()
+        #expect(store.notificationAccess == .notAsked)
+        #expect(store.pageState.notifications == .notAsked)
+        #expect(fakeStatus.snapshot().notificationRequests == 0)
+
+        await store.requestNotifications()
+        #expect(store.notificationAccess == .allowed)
+        #expect(fakeStatus.snapshot().notificationRequests == 1)
+    }
+
+    @MainActor
+    @Test("A test process has no app bundle, thus it never reaches the notification center")
+    func notificationCenterNeedsAnAppBundle() async {
+        #expect(await SystemTerminalAttentionNotifier.access() == nil)
+        await SystemTerminalAttentionNotifier.request()
+    }
+
+    @MainActor
+    @Test("Screen Recording needs a restart only after it was turned on while Rafu ran")
+    func needsRestart() throws {
+        let suite = TestDefaultsSuite.name("PermissionGuideStore-needs-restart")
+        defer { TestDefaultsSuite.remove(suite) }
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        func makeStore(_ status: FakeSystemPermissionStatus) -> PermissionGuideStore {
+            PermissionGuideStore(
+                systemStatus: status, actions: FakePermissionSystemActions(), defaults: defaults,
+                versionChange: .unchanged(current: "0.1.31-beta"),
+                bundleIdentifier: "dev.vatsalsaglani.rafu",
+                bundleURL: URL(fileURLWithPath: "/Applications/Rafu.app"), appName: "Rafu")
+        }
+        let atLaunch = makeStore(FakeSystemPermissionStatus(screenRecording: true))
+        atLaunch.refresh()
+        #expect(!atLaunch.screenRecordingNeedsRestart)
+
+        let status = FakeSystemPermissionStatus()
+        let store = makeStore(status)
+        #expect(!store.screenRecordingNeedsRestart)
+        status.set(accessibility: true, screenRecording: true, microphone: .notAsked)
+        store.refresh()
+        #expect(store.screenRecordingNeedsRestart)
+        #expect(store.needsRestart(.screenRecording) && !store.needsRestart(.accessibility))
+        store.refresh()
+        #expect(store.screenRecordingNeedsRestart)
+        status.set(accessibility: true, screenRecording: false, microphone: .notAsked)
+        store.refresh()
+        #expect(!store.screenRecordingNeedsRestart)
+    }
+
+    @MainActor
     @Test("Remove Old Entry runs tccutil reset, clears version marker, and shows guide notice")
     func removeOldEntrySuccessAndFailure() async throws {
         let suite = TestDefaultsSuite.name("PermissionGuideStore-reset")
@@ -270,7 +336,7 @@ struct PermissionGuideStoreTests {
 
 // MARK: - Fakes
 
-private nonisolated final class FakeSystemPermissionStatus: SystemPermissionStatus {
+nonisolated final class FakeSystemPermissionStatus: SystemPermissionStatus {
     struct State: Sendable {
         var accessibility: Bool
         var screenRecording: Bool
@@ -278,6 +344,9 @@ private nonisolated final class FakeSystemPermissionStatus: SystemPermissionStat
         var accessibilityRequests = 0
         var screenRecordingRequests = 0
         var microphoneRequests = 0
+        var notifications = SystemMicrophoneAccess.notAsked
+        var notificationReads = 0
+        var notificationRequests = 0
     }
 
     private let state: Mutex<State>
@@ -340,9 +409,23 @@ private nonisolated final class FakeSystemPermissionStatus: SystemPermissionStat
             return value.microphone == .allowed
         }
     }
+
+    func notificationAccess() async -> SystemMicrophoneAccess? {
+        state.withLock { value in
+            value.notificationReads += 1
+            return value.notifications
+        }
+    }
+
+    func requestNotifications() async {
+        state.withLock { value in
+            value.notificationRequests += 1
+            value.notifications = .allowed
+        }
+    }
 }
 
-private nonisolated final class FakePermissionSystemActions: PermissionSystemActions {
+nonisolated final class FakePermissionSystemActions: PermissionSystemActions {
     struct FakeLaunchError: Error {}
 
     struct State: Sendable {

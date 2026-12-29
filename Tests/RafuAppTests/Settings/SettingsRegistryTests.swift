@@ -179,7 +179,7 @@ struct SettingsRegistryTests {
     @Test("A row that no page shows yet is not found")
     func rowsToCome() {
         let missing = SettingsRegistry.all.filter { !$0.isBuilt }
-        #expect(missing.map(\.id) == [.notificationsPermission, .fullDiskAccess])
+        #expect(missing.map(\.id) == [.fullDiskAccess])
         for info in missing {
             let found = SettingsSearch.results(for: info.title).contains {
                 $0.target == .row(info.id)

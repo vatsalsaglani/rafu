@@ -89,6 +89,29 @@ final class SystemTerminalAttentionNotifier: TerminalAttentionNotifying {
         }
     }
 
+    /// For Settings ▸ Permissions. `nil` without an app bundle: the center
+    /// needs one. It never asks.
+    static func access() async -> SystemMicrophoneAccess? {
+        guard hasAppBundle else { return nil }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral: return .allowed
+        case .notDetermined: return .notAsked
+        case .denied: return .denied
+        @unknown default: return nil
+        }
+    }
+
+    /// The click on "Ask macOS" in Settings ▸ Permissions.
+    static func request() async {
+        guard hasAppBundle else { return }
+        _ = await SystemTerminalAttentionNotifier().requestAuthorizationIfNeeded()
+    }
+
+    private static var hasAppBundle: Bool {
+        Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app"
+    }
+
     func post(_ notification: TerminalAttentionNotification) {
         let content = UNMutableNotificationContent()
         content.title = notification.title

@@ -109,27 +109,29 @@ struct PermissionGuidePolicyTests {
         #expect(restart.title == "Restart Rafu?")
         #expect(restart.message == "All terminals and agents in Rafu stop.")
 
-        let oldSteps = PermissionGuidePolicy.guideSteps(
-            for: .accessibility,
-            status: .allowedForOlderCopy(previousVersion: "0.1.30-beta"),
-            appName: "Rafu")
-        #expect(
-            oldSteps.contains {
-                $0.text
-                    == "Select Rafu in the list and click the minus button. Then drag this icon into the list."
-            })
-        #expect(oldSteps.map(\.number) == Array(1...oldSteps.count))
+        let reset = PermissionGuidePolicy.resetConfirmation(
+            for: .accessibility, appName: "Rafu")
+        #expect(reset.title == "Remove the old Accessibility entry?")
+        #expect(reset.confirmButtonTitle == "Remove Old Entry")
 
-        let screenSteps = PermissionGuidePolicy.guideSteps(
-            for: .screenRecording,
-            status: .notAllowed,
-            appName: "Rafu")
-        #expect(screenSteps.contains { $0.text.contains("Restart Rafu") })
-        let axSteps = PermissionGuidePolicy.guideSteps(
-            for: .accessibility,
-            status: .notAllowed,
-            appName: "Rafu")
-        #expect(!axSteps.contains { $0.text.contains("Restart Rafu") })
+        func texts(_ permission: ManagedPermission, _ status: PermissionRowStatus) -> [String] {
+            let guide = PermissionGuidePolicy.guide(
+                for: permission, status: status, needsRestart: false, hasOpenedList: false,
+                appName: "Rafu")
+            #expect(guide.steps.map(\.number) == Array(1...guide.steps.count))
+            return guide.steps.flatMap { [$0.title, $0.text, $0.spokenTitle] }
+                + [guide.doneTitle, guide.doneText, guide.progressText]
+        }
+        let oldSteps = texts(.accessibility, .allowedForOlderCopy(previousVersion: "0.1.30-beta"))
+        #expect(
+            oldSteps.contains(
+                "Select Rafu in the list and click the minus button. Then drag this icon into the list."
+            ))
+        let screenSteps = texts(.screenRecording, .notAllowed)
+        #expect(screenSteps.contains("Restart Rafu"))
+        let axSteps = texts(.accessibility, .notAllowed)
+        #expect(!axSteps.contains { $0.contains("Restart Rafu") })
+        #expect(axSteps.contains { $0.contains("click the plus button and select Rafu") })
 
         // Never leak internal names into user-visible strings.
         let visibleStrings =
@@ -142,11 +144,52 @@ struct PermissionGuidePolicyTests {
                 PermissionGuidePolicy.systemAudioDescription,
                 restart.title,
                 restart.message,
-            ] + oldSteps.map(\.text) + screenSteps.map(\.text) + axSteps.map(\.text)
+            ] + oldSteps + screenSteps + axSteps
         for text in visibleStrings {
             #expect(!text.contains("Canvas"))
             #expect(!text.contains("Conductor"))
         }
+    }
+
+    @Test("The guide opens one step for each state, and the restart from step 2 on")
+    func guideStates() {
+        func guide(
+            _ permission: ManagedPermission, _ status: PermissionRowStatus, restart: Bool = false,
+            opened: Bool = false
+        ) -> PermissionGuide {
+            PermissionGuidePolicy.guide(
+                for: permission, status: status, needsRestart: restart, hasOpenedList: opened,
+                appName: "Rafu Lightning")
+        }
+        let older = PermissionRowStatus.allowedForOlderCopy(previousVersion: "0.1.30-beta")
+
+        for status in [PermissionRowStatus.notAllowed, older] {
+            let start = guide(.accessibility, status)
+            #expect(start.steps.map(\.state) == [.current, .next])
+            #expect(start.steps.map(\.isOpen) == [true, false])
+            #expect(start.progressText == "Step 1 of 2")
+            #expect(!start.isComplete)
+            #expect(
+                guide(.accessibility, status, opened: true).steps.map(\.state) == [.done, .current])
+        }
+        #expect(guide(.accessibility, .allowed).isComplete)
+
+        let second = guide(.screenRecording, .notAllowed, opened: true)
+        #expect(second.steps.map(\.state) == [.done, .current, .next])
+        // macOS can give the old answer until the restart.
+        #expect(second.steps.map(\.isOpen) == [false, true, true])
+        let restart = guide(.screenRecording, .allowed, restart: true, opened: true)
+        #expect(restart.steps.map(\.state) == [.done, .done, .current])
+        #expect(restart.steps.last?.text.contains("stops all terminals and agents") == true)
+        let done = guide(.screenRecording, .allowed)
+        #expect(done.isComplete && done.steps.allSatisfy { !$0.isOpen })
+        #expect(done.doneTitle == "Rafu Lightning has Screen Recording permission.")
+        #expect(
+            PermissionGuidePolicy.presentation(for: .allowed, needsRestart: true).word
+                == "Restart needed")
+        #expect(
+            PermissionGuidePolicy.presentation(for: .notAllowed, needsRestart: true).word
+                == "Not allowed")
     }
 
     @Test("System Settings URLs target the exact Privacy & Security panes")
@@ -166,6 +209,9 @@ struct PermissionGuidePolicyTests {
         #expect(
             SystemPermissionAnchor.systemAudio.settingsURL.absoluteString
                 == "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")
+        #expect(
+            SystemPermissionAnchor.notifications.settingsURL.absoluteString
+                == "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
     }
 
     @Test("tccutil reset command uses argument array and current bundle id only")

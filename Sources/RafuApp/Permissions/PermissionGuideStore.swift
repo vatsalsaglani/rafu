@@ -17,7 +17,11 @@ final class PermissionGuideStore {
 
     private(set) var accessibilityStatus: PermissionRowStatus = .notAllowed
     private(set) var screenRecordingStatus: PermissionRowStatus = .notAllowed
+    /// Screen Recording was off and is on now: macOS applies it after a restart.
+    private(set) var screenRecordingNeedsRestart = false
     private(set) var microphoneAccess: SystemMicrophoneAccess = .notAsked
+    /// `nil` until the first read, and when macOS cannot tell.
+    private(set) var notificationAccess: SystemMicrophoneAccess?
     private(set) var resettingPermission: ManagedPermission?
     private(set) var notices: [ManagedPermission: PermissionActionNotice] = [:]
     private(set) var restartError: String?
@@ -48,6 +52,20 @@ final class PermissionGuideStore {
         self.bundleURL = bundleURL
         self.appName = appName
         refresh()
+        // The first read is the state of the launch: nothing changed yet.
+        screenRecordingNeedsRestart = false
+    }
+
+    /// What Settings ▸ Permissions shows.
+    var pageState: PermissionPageState {
+        PermissionPageState(
+            accessibility: accessibilityStatus, screenRecording: screenRecordingStatus,
+            needsRestart: screenRecordingNeedsRestart, microphone: microphoneAccess,
+            notifications: notificationAccess)
+    }
+
+    func needsRestart(_ permission: ManagedPermission) -> Bool {
+        permission == .screenRecording && screenRecordingNeedsRestart
     }
 
     func status(for permission: ManagedPermission) -> PermissionRowStatus {
@@ -67,9 +85,13 @@ final class PermissionGuideStore {
         accessibilityStatus = evaluateAndPersist(
             permission: .accessibility,
             isAllowed: systemStatus.isAccessibilityAllowed())
+        let wasAllowed = screenRecordingStatus.isAllowed
         screenRecordingStatus = evaluateAndPersist(
             permission: .screenRecording,
             isAllowed: systemStatus.isScreenRecordingAllowed())
+        if screenRecordingStatus.isAllowed != wasAllowed {
+            screenRecordingNeedsRestart = screenRecordingStatus.isAllowed
+        }
         microphoneAccess = systemStatus.microphoneAccess()
     }
 
@@ -89,6 +111,17 @@ final class PermissionGuideStore {
     func requestMicrophone() async {
         _ = await systemStatus.requestMicrophone()
         refresh()
+    }
+
+    /// Reads whether macOS shows notifications of Rafu. It never asks.
+    func refreshNotifications() async {
+        notificationAccess = await systemStatus.notificationAccess()
+    }
+
+    /// Prompts macOS for notifications. Call only from a user button click.
+    func requestNotifications() async {
+        await systemStatus.requestNotifications()
+        await refreshNotifications()
     }
 
     func openSystemSettings(for anchor: SystemPermissionAnchor) {
