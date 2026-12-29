@@ -180,7 +180,7 @@ extension CanvasAgentActions {
         return messageLinks(caller.card.id, item.card.id, on: caller.board)
     }
 
-    private static func messageLinks(
+    static func messageLinks(
         _ a: CanvasCardID, _ b: CanvasCardID, on board: CanvasBoardState
     ) -> [CanvasConnection] {
         board.connections.filter {

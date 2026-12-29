@@ -46,13 +46,12 @@ final class CanvasAgentResumes {
         /// The size of the file of a session. Grok Build writes an empty file at
         /// its start, before the first message.
         var size: @MainActor (URL) async -> Int64? = { await CanvasAgentResumes.size(of: $0) }
-        /// The background conversation that a Claude Code session showed at its
-        /// end, by the file and the id of that session.
-        var shownSessionID: @MainActor (URL, String) async -> String? = {
-            let state = await ClaudeShownSession.state(startFile: $0, startSessionID: $1)
-            guard case .background(let session) = state else { return nil }
-            return session.sessionID
-        }
+        /// The conversation that a Claude Code session leads to, by its file and
+        /// its id. Nil when the file does not tell it.
+        var claudeConversation:
+            @MainActor (URL, String) async -> ClaudeStoppedSession.Conversation? = {
+                await ClaudeStoppedSession.conversation(file: $0, sessionID: $1)
+            }
         /// The folder that the program itself recorded for a session.
         var recordedFolder: @MainActor (ChatIndexSession, AgentHistoryLocations) async -> String? =
             {
@@ -221,6 +220,18 @@ final class CanvasAgentResumes {
             && !derived.keys.contains(key)
     }
 
+    /// What a session file leads to. Claude Code writes lines in a session with
+    /// no message, so its file is never empty. The others have a message in each
+    /// file that is not empty.
+    private func conversation(_ program: ChatProgram, file: URL, id: String) async
+        -> ClaudeStoppedSession.Conversation
+    {
+        if program == .claudeCode, let known = await parts.claudeConversation(file, id) {
+            return known
+        }
+        return await parts.size(file) == 0 ? .empty : .own
+    }
+
     /// A saved pointer to a conversation with no message (Rafu before this check
     /// saved one) gives its place to the last conversation that has messages. A
     /// pointer to a session that only showed a background conversation gives its
@@ -230,20 +241,21 @@ final class CanvasAgentResumes {
             let file = await parts.file(
                 key.program, pointer.sessionID, locations(key.program, account: pointer.account))
         else { return }
-        if key.program == .claudeCode,
-            let shown = await parts.shownSessionID(file, pointer.sessionID)
-        {
-            guard pointers[key] == pointer else { return }
+        let conversation = await conversation(key.program, file: file, id: pointer.sessionID)
+        guard pointers[key] == pointer else { return }
+        switch conversation {
+        case .own: return
+        case .empty: break
+        case .other(let shown):
             let new = ChatResumePointer(
                 boardID: pointer.boardID, cardID: pointer.cardID, program: pointer.program,
-                sessionID: shown, folder: pointer.folder, account: pointer.account,
+                sessionID: shown.sessionID, folder: pointer.folder, account: pointer.account,
                 savedAt: pointer.savedAt)
             pointers[key] = new
             activity[key] = nil
             try? await store.save(new)
             return
         }
-        guard await parts.size(file) == 0, pointers[key] == pointer else { return }
         let older = await derive(key, without: pointer.sessionID)
         guard pointers[key] == pointer else { return }
         pointers[key] = older
@@ -265,7 +277,11 @@ final class CanvasAgentResumes {
             boardID: key.board.rawValue, cardID: key.card.rawValue)
         let rows = (all ?? []).filter { $0.program == key.program }
         var withMessages: Set<String> = []
-        for row in rows where await parts.size(URL(filePath: row.filePath)) ?? 0 > 0 {
+        for row in rows {
+            let file = URL(filePath: row.filePath)
+            guard await parts.size(file) ?? 0 > 0,
+                await conversation(key.program, file: file, id: row.sessionID) == .own
+            else { continue }
             withMessages.insert(row.sessionID)
         }
         let taken = Set(
@@ -473,10 +489,10 @@ final class CanvasAgentResumes {
         }
     }
 
-    /// Saves the conversation that a terminal shows. A session with no file, or
-    /// with an empty one, has no message, so the conversation before it stays the
-    /// last one. The first message changes the state of the terminal, and then
-    /// Rafu looks again.
+    /// Saves the conversation that a terminal shows. A session with no message is
+    /// not saved, so the conversation before it stays the last one. The first
+    /// message changes the state of the terminal, and then Rafu looks again. A
+    /// session that only opened another conversation gives that one.
     func record(
         _ signal: ChatTerminalSignal, at place: CanvasAgentProfilePlace, account: String
     ) async {
@@ -484,13 +500,19 @@ final class CanvasAgentResumes {
             return
         }
         let places = locations(program, account: account)
-        guard let id = await parts.liveSessionID(signal, places),
+        guard var id = await parts.liveSessionID(signal, places),
             AgentHistoryResumeCommand.arguments(
                 for: AgentHistorySessionKey(provider: program.historyProvider, sessionID: id))
                 != nil,
             let folder = parts.folder(shell)
         else { return }
-        if let file = await parts.file(program, id, places), await parts.size(file) == 0 { return }
+        if let file = await parts.file(program, id, places) {
+            switch await conversation(program, file: file, id: id) {
+            case .own: break
+            case .empty: return
+            case .other(let shown): id = shown.sessionID
+            }
+        }
         let pointer = ChatResumePointer(
             boardID: place.board.rawValue, cardID: place.card.rawValue, program: program,
             sessionID: id, folder: folder, account: account, savedAt: parts.now())

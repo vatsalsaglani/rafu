@@ -40,6 +40,8 @@ final class CanvasLiveBridge {
     typealias Schedule =
         @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Task<Void, Never>
     @ObservationIgnored private let schedule: Schedule
+    /// Which helper serves the conversation on a screen (`CanvasLinkPeer`).
+    @ObservationIgnored private let linkPeers: CanvasLinkPeerParts
 
     /// `beginActivity` and `endActivity` are test seams; the defaults use `ProcessInfo`.
     init(
@@ -64,7 +66,8 @@ final class CanvasLiveBridge {
         agentRequests: AgentRequestStore = .shared,
         messageNotes: CanvasMessageNoteWriter? = nil,
         linkLog: @escaping @MainActor (String) -> Void = CanvasLiveBridge.writeLinkLog,
-        schedule: Schedule? = nil
+        schedule: Schedule? = nil,
+        linkPeers: CanvasLinkPeerParts = CanvasLinkPeerParts()
     ) {
         resolveLocation = location
         self.now = now
@@ -76,6 +79,7 @@ final class CanvasLiveBridge {
         self.sendToCodex = sendToCodex
         self.agentRequests = agentRequests
         self.linkLog = linkLog
+        self.linkPeers = linkPeers
         self.schedule =
             schedule ?? { delay, work in
                 Task { @MainActor in
@@ -218,6 +222,24 @@ final class CanvasLiveBridge {
         let clientID: String
         var lastAsked: Date
     }
+
+    /// A helper that has the link of a terminal because that terminal shows its
+    /// conversation. Its own token is of another terminal, or of an older launch
+    /// of Rafu. It gets no question: the user opened the conversation there.
+    private struct Adoption {
+        /// The token that the helper sends, and the token of the terminal.
+        let sentToken: String
+        let token: String
+        let conversationID: String
+        let helper: ProcessIdentity
+        /// The client that had the place before.
+        let previousClientID: String?
+    }
+    /// By client id. At most one for each terminal.
+    @ObservationIgnored private var adoptions: [String: Adoption] = [:]
+    /// When the process of a client was last read with no result.
+    @ObservationIgnored private var adoptionChecks: [String: Date] = [:]
+    static let adoptionCheckInterval: TimeInterval = 2
     @ObservationIgnored private var endpoints: [String: Endpoint] = [:] {
         didSet { syncAntigravityMessages() }
     }
@@ -285,6 +307,9 @@ final class CanvasLiveBridge {
         weak var board: CanvasBoardState?
         init(_ board: CanvasBoardState) { self.board = board }
     }
+    /// The two nodes of each link that the user removed since Rafu started, also
+    /// with Undo. `send_message` never makes such a link again.
+    @ObservationIgnored private var linksRemovedByUser: Set<Set<CanvasCardID>> = []
     @ObservationIgnored private var enabledEdges: [SessionLinkPermission: PermissionBoard] = [:]
     private struct Delivery {
         let sourceToken: String
@@ -412,6 +437,14 @@ final class CanvasLiveBridge {
     func disable(_ edge: UUID, in board: CanvasBoardState, cause: LinkChangeCause) {
         setDisabled(edge, in: board)
         if cause == .boardEdit {
+            if let link = board.connection(edge), link.isMessageLink {
+                let ends: Set = [link.from, link.to]
+                if CanvasEditAuthor.active == nil {
+                    linksRemovedByUser.insert(ends)
+                } else {
+                    linksRemovedByUser.remove(ends)
+                }
+            }
             // The link was removed or changed, not paused. The board calls this
             // before its document changes, so the edge can still be there: drop
             // the messages now, or an Undo and a Resume would send them.
@@ -795,11 +828,27 @@ final class CanvasLiveBridge {
         }
     }
 
-    func handle(_ request: CanvasBridgeRequest) async -> CanvasBridgeResponse {
+    /// `peer` is the process that sent the request, from the kernel. Without it
+    /// only the token counts.
+    func handle(_ request: CanvasBridgeRequest, peer: ProcessIdentity? = nil) async
+        -> CanvasBridgeResponse
+    {
+        var request = request
+        if let token = await adoptedToken(for: request, peer: peer) { request.token = token }
+        return await answer(request, peer: peer)
+    }
+
+    private func answer(_ request: CanvasBridgeRequest, peer: ProcessIdentity?) async
+        -> CanvasBridgeResponse
+    {
         guard UUID(uuidString: request.clientID) != nil,
             var source = endpoints[request.token], let controller = source.controller,
-            source.generation == controller.generation, location(of: controller.id) != nil
-        else { return .init(error: "This terminal session is no longer available.") }
+            isCurrent(source)
+        else {
+            let text = "This terminal session is no longer available."
+            guard request.provider == "claude" else { return .init(error: text) }
+            return .init(error: text + " " + CanvasLinkQuestion.unknownTerminalText)
+        }
         guard
             [
                 "bind", "suspend", "resume", "release", "register", "list", "send", "receive",
@@ -1021,6 +1070,13 @@ final class CanvasLiveBridge {
                 guard request.provider == "claude", source.provider == "claude" else {
                     return .init(error: "Another agent is already connected in this terminal.")
                 }
+                if linkPeers.shownConversations()[controller.id] != nil {
+                    // Neither answer to a question could help.
+                    closeLinkQuestion(&source, controllerID: controller.id, word: "closed")
+                    source.inboxHeir = nil
+                    endpoints[request.token] = source
+                    return .init(error: CanvasLinkQuestion.shownText)
+                }
                 return askForLink(request, source: source, controllerID: controller.id)
             }
             // The supervisor's thread stays on its own route. The helper sends
@@ -1069,7 +1125,7 @@ final class CanvasLiveBridge {
         source.lastSeen = now()
         endpoints[request.token] = source
         switch request.operation {
-        case "list": return .init(peers: peers(for: controller.id))
+        case "list": return .init(peers: peers(for: controller.id, listsUnlinked: true))
         case "heartbeat":
             // Antigravity's heartbeat: the route stays fresh (above) and held
             // messages are retried. It never takes a message out of the inbox.
@@ -1079,19 +1135,11 @@ final class CanvasLiveBridge {
             guard let call = request.agentCall, let provider = source.provider,
                 let place = location(of: controller.id)
             else { return .init(error: "Invalid Ensemble tool request.") }
-            let token = request.token
-            let clientID = request.clientID
-            let caller = CanvasAgentCaller(
-                session: place.session, board: place.board, card: place.card,
-                controllerID: controller.id, provider: provider
-            ) { [weak self] destination, text in
-                guard let self else { return .init(error: "Ensemble connection unavailable.") }
-                return await self.handle(
-                    CanvasBridgeRequest(
-                        token: token, operation: "send", clientID: clientID,
-                        provider: provider, destination: destination, text: text))
-            }
-            return await CanvasAgentActions.handle(call, caller: caller)
+            return await CanvasAgentActions.handle(
+                call,
+                caller: caller(
+                    request, at: place, controllerID: controller.id, provider: provider,
+                    peer: peer))
         case "receive":
             // The heartbeat also retries held messages.
             scheduleFlush(for: controller.id)
@@ -1128,6 +1176,11 @@ final class CanvasLiveBridge {
                     matches.isEmpty
                     ? pausedPeerIDs(for: controller.id, mention: destination) : matches.map(\.id)
                 guard !ids.isEmpty else {
+                    if let linked = await linkAndSend(
+                        text, to: destination, request, controllerID: controller.id, peer: peer)
+                    {
+                        return linked
+                    }
                     return .init(
                         error: "No connected agent matches that mention. Use list_connections."
                             + startHint(from: controller.id, mention: destination))
@@ -1146,6 +1199,11 @@ final class CanvasLiveBridge {
             guard let route = live ?? messageRoute(from: controller.id, cardID: destinationID),
                 let sourceCard = location(of: controller.id)?.card
             else {
+                if let linked = await linkAndSend(
+                    text, to: destinationID, request, controllerID: controller.id, peer: peer)
+                {
+                    return linked
+                }
                 return .init(
                     error: "Connect two live terminal nodes before sending a message."
                         + startHint(from: controller.id, cardID: destinationID))
@@ -1162,7 +1220,9 @@ final class CanvasLiveBridge {
             let targetToken = endpoints.first(where: { $0.value.controller?.id == route.target })?
                 .key
             if live == nil {
-                guard hasLiveEndpoint(route.target) || peerIsStarting(route, token: targetToken)
+                guard
+                    hasLiveEndpoint(route.target)
+                        || peerIsStarting(route.targetCard, token: targetToken)
                 else {
                     return .init(
                         error:
@@ -1174,7 +1234,7 @@ final class CanvasLiveBridge {
             }
             guard let targetToken, hasLiveEndpoint(route.target) else {
                 // Still starting: hold the message and send it when the peer connects.
-                guard peerIsStarting(route, token: targetToken) else {
+                guard peerIsStarting(route.targetCard, token: targetToken) else {
                     return .init(
                         error: "Connect two live terminal nodes before sending a message."
                             + startHint(from: controller.id, cardID: destinationID))
@@ -1218,6 +1278,209 @@ final class CanvasLiveBridge {
         }
     }
 
+    private func caller(
+        _ request: CanvasBridgeRequest, at place: Location, controllerID: UUID, provider: String,
+        peer: ProcessIdentity?
+    ) -> CanvasAgentCaller {
+        let token = request.token
+        let clientID = request.clientID
+        return CanvasAgentCaller(
+            session: place.session, board: place.board, card: place.card,
+            controllerID: controllerID, provider: provider, bridge: self
+        ) { [weak self] destination, text in
+            guard let self else { return .init(error: "Ensemble connection unavailable.") }
+            return await self.handle(
+                CanvasBridgeRequest(
+                    token: token, operation: "send", clientID: clientID,
+                    provider: provider, destination: destination, text: text),
+                peer: peer)
+        }
+    }
+
+    // MARK: A message to an agent with no link
+
+    static let sendMakesLinkText = "No message link yet. send_message to this id makes it."
+    static let userRemovedLinkText =
+        "The user removed the link to that agent, so Rafu does not make it again. Ask the user. After a yes, call edge_create kind message and link_set_state live, then send again."
+
+    /// The agents of the Ensemble that run, or start, with no message link to this
+    /// terminal.
+    private func unlinkedAgents(from controllerID: UUID) -> [(card: CanvasCard, provider: String?)]
+    {
+        guard let source = location(of: controllerID) else { return [] }
+        return source.board.cards.compactMap { card in
+            guard card.id != source.card.id, case .terminal(let groupID) = card.content,
+                CanvasAgentActions.messageLinks(source.card.id, card.id, on: source.board).isEmpty,
+                let target = source.session.terminal.terminalGroup(groupID)?.panes.first?.sessionID
+            else { return nil }
+            let place = endpoints.first { $0.value.controller?.id == target }
+            guard hasLiveEndpoint(target) || peerIsStarting(card.id, token: place?.key) else {
+                return nil
+            }
+            return (card, place?.value.provider)
+        }
+    }
+
+    /// Links this agent to one agent of the Ensemble and sends the message, with
+    /// the rules, the question and the undo of `edge_create` and `link_set_state`.
+    /// Nil: no agent matches, so the usual answer goes.
+    private func linkAndSend(
+        _ text: String, to destination: String, _ request: CanvasBridgeRequest,
+        controllerID: UUID, peer: ProcessIdentity?
+    ) async -> CanvasBridgeResponse? {
+        guard let place = location(of: controllerID),
+            let provider = endpoints[request.token]?.provider
+        else { return nil }
+        let own = place.card.id
+        func matches(_ card: CanvasCard) -> Bool {
+            destination.hasPrefix("@")
+                ? CanvasBridgePeer.mention(for: card.title) == destination.lowercased()
+                : UUID(uuidString: destination) == card.id.rawValue
+        }
+        // A linked agent with this name counts too: it only does not run.
+        guard
+            !place.board.cards.contains(where: {
+                matches($0)
+                    && !CanvasAgentActions.messageLinks(own, $0.id, on: place.board).isEmpty
+            })
+        else { return nil }
+        let agents = unlinkedAgents(from: controllerID).map(\.card).filter(matches)
+        guard let target = agents.first else { return nil }
+        guard agents.count == 1 else {
+            let ids = agents.prefix(8).map(\.id.rawValue.uuidString).joined(separator: ", ")
+            return .init(
+                error: "More than one agent uses that mention. Use one of these node IDs: \(ids).")
+        }
+        guard !linksRemovedByUser.contains([own, target.id]) else {
+            return .init(error: Self.userRemovedLinkText)
+        }
+        var call = CanvasAgentToolCall(tool: .edgeCreate)
+        call.from = own.rawValue.uuidString
+        call.to = target.id.rawValue.uuidString
+        call.kind = "message"
+        call.link = true
+        call.text = text
+        return await CanvasAgentActions.handle(
+            call,
+            caller: caller(
+                request, at: place, controllerID: controllerID, provider: provider, peer: peer))
+    }
+
+    /// "Codex — Tests", or only the title when no agent is connected there.
+    func agentName(of card: CanvasCard, in session: WorkspaceSession) -> String {
+        let title = CanvasAgentText.singleLine(card.title, limit: 40)
+        guard case .terminal(let groupID) = card.content,
+            let target = session.terminal.terminalGroup(groupID)?.panes.first?.sessionID,
+            let provider = connectedProvider(controllerID: target)
+        else { return title }
+        return "\(CanvasAgentNoticeText.vendor(provider: provider)) — \(title)"
+    }
+
+    // MARK: The conversation that the user opened with /resume
+
+    private func isCurrent(_ endpoint: Endpoint) -> Bool {
+        guard let controller = endpoint.controller else { return false }
+        return endpoint.generation == controller.generation && location(of: controller.id) != nil
+    }
+
+    /// The token of the terminal that shows the conversation of this helper. Nil:
+    /// the request counts as it is, with its own token.
+    private func adoptedToken(for request: CanvasBridgeRequest, peer: ProcessIdentity?) async
+        -> String?
+    {
+        let registers = request.operation == "register" && request.provider == "claude"
+        guard registers || !adoptions.isEmpty else { return nil }
+        let shown = linkPeers.shownConversations()
+        endAdoptions(shown: shown)
+        if let adoption = adoptions[request.clientID], adoption.sentToken == request.token {
+            return adoption.helper == peer ? adoption.token : nil
+        }
+        guard registers, !shown.isEmpty, let peer, UUID(uuidString: request.clientID) != nil
+        else { return nil }
+        if let own = endpoints[request.token], own.clientID == request.clientID, isCurrent(own) {
+            return nil
+        }
+        let date = now()
+        adoptionChecks = adoptionChecks.filter {
+            date.timeIntervalSince($0.value) < Self.adoptionCheckInterval
+        }
+        guard adoptionChecks[request.clientID] == nil else { return nil }
+        adoptionChecks[request.clientID] = date
+        guard let conversation = await linkPeers.conversation(peer) else { return nil }
+        return adopt(request, peer: peer, conversation: conversation)
+    }
+
+    /// Gives the place of the one terminal that shows this conversation to its
+    /// helper. It reads the state again, because the check of the process had a
+    /// wait. It has no wait itself.
+    private func adopt(
+        _ request: CanvasBridgeRequest, peer: ProcessIdentity,
+        conversation: CanvasLinkPeer.Conversation
+    ) -> String? {
+        let client = request.clientID
+        let terminals = linkPeers.shownConversations().filter { $0.value == conversation.id }
+        guard terminals.count == 1, let controllerID = terminals.keys.first,
+            let (token, endpoint) = endpoints.first(where: {
+                $0.value.controller?.id == controllerID && isCurrent($0.value)
+            }), !endpoint.suspended,
+            linkPeers.hookProcesses(conversation.id)?.contains(conversation.process.processID)
+                ?? true
+        else { return nil }
+        var source = endpoint
+        let holder = source.clientID == client ? nil : source.clientID
+        if source.clientID != client, routeHeld(source) {
+            // Another program, or another helper that has this conversation now.
+            guard source.provider == "claude",
+                holder.flatMap({ adoptions[$0] })?.conversationID != conversation.id
+            else { return nil }
+        }
+        closeLinkQuestion(&source, controllerID: controllerID, word: "closed")
+        source.inboxHeir = nil
+        source.displaced.remove(client)
+        if source.provider != "claude" {
+            source.threadID = nil
+            source.inbox = []
+        }
+        // The messages that wait stay: they are for the agent on the screen.
+        source.provider = "claude"
+        source.clientID = client
+        source.connectedSince = now()
+        source.lastSeen = now()
+        let previous = holder.map { adoptions[$0]?.previousClientID ?? $0 }
+        if let holder { adoptions[holder] = nil }
+        adoptions[client] = Adoption(
+            sentToken: request.token, token: token, conversationID: conversation.id, helper: peer,
+            previousClientID: previous)
+        adoptionChecks[client] = nil
+        endpoints[token] = source
+        linkLog("link_adoption \(controllerID.uuidString) started")
+        return token
+    }
+
+    /// Ends each adoption whose terminal no longer shows the conversation, or
+    /// when a second terminal shows it too. The place is then free for the
+    /// session that started in the terminal.
+    private func endAdoptions(shown: [UUID: String]) {
+        for (client, adoption) in adoptions {
+            let endpoint = endpoints[adoption.token]
+            let holds = endpoint.map { isCurrent($0) && $0.clientID == client } ?? false
+            let terminals = shown.filter { $0.value == adoption.conversationID }
+            if holds, terminals.count == 1, terminals.keys.first == endpoint?.controller?.id {
+                continue
+            }
+            adoptions[client] = nil
+            guard holds, var source = endpoint, let controller = source.controller else { continue }
+            source.clientID = nil
+            source.connectedSince = nil
+            source.inboxHeir = adoption.previousClientID
+            endpoints[adoption.token] = source
+            updateActivity()
+            revision &+= 1
+            linkLog("link_adoption \(controller.id.uuidString) ended")
+            noteLinkChanges(.agentExited)
+        }
+    }
+
     // MARK: The question about the Ensemble link
 
     /// A second Claude Code session asks for a place that is in use. Opens one
@@ -1248,13 +1511,16 @@ final class CanvasLiveBridge {
         return .init(error: CanvasLinkQuestion.waitingText)
     }
 
-    /// Closes a question whose session no longer asks, or whose place is free.
+    /// Closes a question whose session no longer asks, or whose place is free. An
+    /// answer also has no use when the terminal shows another conversation.
     private func watchLinkQuestion(token: String, key: UUID) {
         _ = schedule(Self.routeFreshness) { [weak self] in
             guard let self, var source = endpoints[token], let controller = source.controller,
                 let question = source.linkQuestion, question.request.key == key
             else { return }
-            let asks = now().timeIntervalSince(question.lastAsked) < Self.routeFreshness
+            let asks =
+                now().timeIntervalSince(question.lastAsked) < Self.routeFreshness
+                && linkPeers.shownConversations()[controller.id] == nil
             guard !asks || !routeHeld(source) else {
                 watchLinkQuestion(token: token, key: key)
                 return
@@ -1401,10 +1667,10 @@ final class CanvasLiveBridge {
     /// True while the peer terminal runs and an agent is expected in it, but no
     /// client has connected there yet. A quit agent, a suspended route and a
     /// plain shell are not starting: their senders get an error.
-    private func peerIsStarting(_ route: LiveRoute, token: String?) -> Bool {
+    private func peerIsStarting(_ card: CanvasCardID, token: String?) -> Bool {
         let endpoint = token.flatMap { endpoints[$0] }
         if endpoint?.suspended == true || endpoint?.everConnected == true { return false }
-        return expectsAgent(route.targetCard) || endpoint?.provider != nil
+        return expectsAgent(card) || endpoint?.provider != nil
     }
 
     private func withinStartupGrace(_ token: String) -> Bool {
@@ -1821,8 +2087,14 @@ final class CanvasLiveBridge {
         return nil
     }
 
-    private func peers(for controllerID: UUID) -> [CanvasBridgePeer] {
+    /// `listsUnlinked` adds the agents that a `send_message` can link.
+    private func peers(for controllerID: UUID, listsUnlinked: Bool = false) -> [CanvasBridgePeer] {
         guard let source = location(of: controllerID) else { return [] }
+        let unlinked =
+            listsUnlinked && source.board.agentControlMode != .off
+            ? unlinkedAgents(from: controllerID).filter {
+                !linksRemovedByUser.contains([source.card.id, $0.card.id])
+            }.prefix(20) : []
         let states = linkStates(in: source.board)
         var seen = Set<CanvasCardID>()
         var peers: [CanvasBridgePeer] = source.board.connections.compactMap { edge in
@@ -1863,7 +2135,16 @@ final class CanvasLiveBridge {
                 linkReason: states[edge.id]?.reasonCode,
                 next: edge.isMessageLink
                     ? CanvasAgentActions.nextCall(
-                        for: card, on: source.board, session: source.session) : nil)
+                        for: card, on: source.board, session: source.session)
+                    : unlinked.contains { $0.card.id == card.id } ? Self.sendMakesLinkText : nil)
+        }
+        peers += unlinked.filter { !seen.contains($0.card.id) }.map { agent in
+            CanvasBridgePeer(
+                id: agent.card.id.rawValue.uuidString,
+                title: String(String.UnicodeScalarView(agent.card.title.unicodeScalars.prefix(40))),
+                kind: agent.card.content.kindName, connected: false, provider: agent.provider,
+                mention: CanvasBridgePeer.mention(for: agent.card.title), linkState: "not_linked",
+                next: Self.sendMakesLinkText)
         }
         // Bound both the launcher response and the MCP result's second JSON encoding.
         if let encoded = try? JSONEncoder().encode(CanvasBridgeResponse(peers: peers)),

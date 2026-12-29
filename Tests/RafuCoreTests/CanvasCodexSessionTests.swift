@@ -1021,15 +1021,18 @@ struct CanvasCodexSessionTests {
         // A started thread is remembered; its events are then tolerated.
         effect = Proxy.linkEffect(
             .answer(id: "1", refused: false, thread: other), facts(pending: ["1"]))
-        #expect(effect.addOtherThread == other)
+        #expect(effect.addOtherThreads == [other])
         #expect(effect.navigated == true)
         #expect(!effect.recover)
         #expect(
             Proxy.linkEffect(.foreignEvent([other]), facts(.live, others: [other]))
                 == Proxy.LinkEffect())
-        effect = Proxy.linkEffect(.foreignEvent([UUID().uuidString]), facts(.live, others: [other]))
+        // Codex can still name the thread of an unknown event as a subagent.
+        let stranger = UUID().uuidString
+        effect = Proxy.linkEffect(.foreignEvent([stranger]), facts(.live, others: [other]))
         #expect(effect.suspend == .foreignEvent)
-        #expect(effect.navigated == true)
+        #expect(effect.navigated == nil)
+        #expect(effect.unnamedThreads == [Proxy.UnnamedThread(id: stranger)])
         // A streamed answer is unread: the start may have succeeded.
         effect = Proxy.linkEffect(.streamedAnswer(id: "1"), facts(pending: ["1"]))
         #expect(effect.navigated == true)
@@ -1061,7 +1064,7 @@ struct CanvasCodexSessionTests {
                 Proxy.LinkFacts(
                     link: .live, navigated: false, otherThreads: others, pendingStarts: [],
                     active: true, threadID: bound))
-            if let thread = effect.addOtherThread { others.append(thread) }
+            others += effect.addOtherThreads
             return effect
         }
         func activity(of thread: String, in parent: String, kind: String) -> [String: Any] {
@@ -1099,6 +1102,147 @@ struct CanvasCodexSessionTests {
             "id": 7, "method": "turn/start", "params": ["threadId": child],
         ]
         #expect(effect(turn, outgoing: true).suspend == .foreignRequest)
+    }
+
+    // MARK: The second form of subagents (Codex 0.180.0)
+
+    /// The frames through a real relay, with made-up ids. `child(1)` is a thread.
+    private static let subagentFrames = """
+        def child(number):
+            return '00000000-0000-4000-9000-%012d' % number
+        def spawn(children, parent=thread, place=None, status='completed', method='item/completed'):
+            item = {'type': 'collabAgentToolCall', 'id': 'call_1', 'tool': 'spawnAgent', 'status': status,
+                    'senderThreadId': parent, 'receiverThreadIds': children, 'agentsStates': {}}
+            return {'method': method, 'params': {'threadId': place or parent, 'item': item}}
+        def status(number):
+            return {'method': 'thread/status/changed', 'params': {'threadId': child(number)}}
+        def started(number, parent):
+            return {'method': 'thread/started', 'params': {'thread': {'id': child(number), 'parentThreadId': parent}}}
+        connection = connect()
+        resume(connection, 1)
+
+        """
+
+    @Test(
+        "A subagent that Codex names first never takes the link down",
+        arguments: [
+            // The item first, then a subagent of the subagent.
+            "[spawn([child(1), 'not an id']), status(1), spawn([child(2)], child(1)), status(2)]",
+            "[spawn([child(1)], method='item/started'), status(1)]",
+            // Only the parent of the thread names it.
+            "[started(1, thread), status(1), started(2, child(1)), status(2)]",
+            // A start that Codex refused names nobody.
+            "[spawn([], status='failed'), spawn([], status='failed', method='item/started')]",
+        ])
+    func namedSubagentKeepsTheLink(frames: String) throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        #expect(
+            try harness.client(
+                Self.subagentFrames + """
+                    emit(connection, 2, \(frames))
+                    assert suspensions() == [], suspensions()
+                    connection.close()
+                    """) == 0)
+    }
+
+    @Test(
+        "The link comes back when Codex names each unknown thread later",
+        arguments: [
+            "[status(1), spawn([child(1)])]",
+            "[status(1), status(1), started(1, thread)]",
+            // Two at one time: the link waits for both names.
+            "[status(1), status(2), spawn([child(1), child(2)])]",
+            "[status(1), status(2), spawn([child(2)]), spawn([child(1)])]",
+            // A subagent of a subagent, in each order.
+            "[status(1), spawn([child(1)]), status(2), spawn([child(2)], child(1))]",
+            "[status(2), spawn([child(2)], child(1)), spawn([child(1)])]",
+            "[started(2, child(1)), status(1), spawn([child(1)])]",
+        ])
+    func laterNameRestoresTheLink(frames: String) throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        #expect(
+            try harness.client(
+                Self.subagentFrames + """
+                    frames = \(frames)
+                    emit(connection, 2, frames[:-1])
+                    before = resumes()
+                    emit(connection, 3, frames[-1:])
+                    assert resumes() == before + 1
+                    count = len(suspensions())
+                    # The events of a named thread are normal now.
+                    emit(connection, 4, [status(1)])
+                    assert len(suspensions()) == count
+                    connection.close()
+                    """) == 0)
+        #expect(harness.probe.causes.withLock { $0.first } == .foreignEvent)
+    }
+
+    @Test(
+        "The link stays down when the terminal may show another conversation",
+        arguments: [
+            // Not all threads have a name.
+            "emit(connection, 2, [status(1), status(2), spawn([child(1)])])",
+            // An unknown parent, and a frame that names two parents.
+            "emit(connection, 2, [status(1), spawn([child(1)], child(9))])",
+            "emit(connection, 2, [status(1), spawn([child(1)], thread, child(9))])",
+            "emit(connection, 2, [status(1), spawn([child(1)], child(9), thread)])",
+            // The user opened the subagent, or another conversation.
+            """
+            emit(connection, 2, [status(1)])
+            send(connection, {'id': 3, 'method': 'turn/start', 'params': {'threadId': child(1)}})
+            receive(connection)
+            emit(connection, 4, [spawn([child(1)])])
+            """,
+            """
+            send(connection, {'id': 3, 'method': 'thread/unsubscribe', 'params': {'threadId': thread}})
+            receive(connection)
+            emit(connection, 4, [status(1), spawn([child(1)])])
+            """,
+            // More threads than the relay remembers.
+            """
+            emit(connection, 2, [status(number) for number in range(1, 66)])
+            emit(connection, 3, [spawn([child(number) for number in range(1, 34)]), spawn([child(number) for number in range(34, 66)])])
+            """,
+            // A new connection shows nothing until its first proof frame.
+            """
+            emit(connection, 2, [status(1)])
+            connection = connect()
+            emit(connection, 3, [spawn([child(1)])])
+            """,
+        ])
+    func linkStaysDown(steps: String) throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        #expect(
+            try harness.client(
+                Self.subagentFrames + steps + """
+
+                    assert suspensions() != []
+                    assert resumes() == 0
+                    # A turn or a resume of the conversation is still the proof.
+                    resume(connection, 9)
+                    assert resumes() == 1
+                    connection.close()
+                    """) == 0)
+    }
+
+    @Test func aRequestForANamedSubagentStillSuspends() throws {
+        let harness = try RelayHarness()
+        defer { harness.tearDown() }
+        #expect(
+            try harness.client(
+                Self.subagentFrames + """
+                    emit(connection, 2, [status(1), spawn([child(1)])])
+                    assert resumes() == 1
+                    send(connection, {'id': 3, 'method': 'turn/start', 'params': {'threadId': child(1)}})
+                    receive(connection)
+                    assert suspensions()[-1] == 'sessionChanged:foreign_request', suspensions()
+                    emit(connection, 4, [spawn([child(1)])])
+                    assert resumes() == 1
+                    connection.close()
+                    """) == 0)
     }
 
     @Test func startupMetadataReadDoesNotSelectAnotherConversation() {

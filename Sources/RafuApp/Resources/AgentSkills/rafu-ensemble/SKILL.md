@@ -64,7 +64,8 @@ send the user to a button for something that a tool does.
   `open_agent` and `panel` say what the user sees. With `query` it returns only
   the nodes that have the words, also in the text of a note.
 - `note_read` — a note's Markdown. Page long notes with `offset`/`length`.
-- `list_connections` — peers linked to you, with `@mentions` and link state.
+- `list_connections` — peers linked to you, with `@mentions` and link state,
+  and the running agents that you can link (`not_linked`).
   `next` on a peer names the call that starts its stopped agent again.
 
 ## Resume stopped agents
@@ -160,7 +161,9 @@ call: `agents_resume {}`.
    If `link` was asked and the link could not be made, the result says so and
    keeps the node: use `edge_create` and `link_set_state` yourself.
 5. Send work: `send_message {"destination": "<node id or @mention>", "text": "..."}`
-   (the new peer's `mention` is in the `terminal_create` result). The result
+   (the new peer's `mention` is in the `terminal_create` result). An agent of
+   this Ensemble with no link is fine: Rafu makes the live link first, as Agent
+   control permits. If the user removed that link, ask the user. The result
    has `delivered: true` when Rafu queued it; the peer may not have read it
    yet. `delivered: false` means Rafu holds it (the result says why: the peer
    is not connected yet, its agent cannot take messages yet, or it refused
@@ -225,9 +228,9 @@ that node, or a `command` argument array into a shell. Its result has `state`
 too: `stopped` means the line is queued, not typed.
 
 **Recovery.** If `terminal_send` says the node has no connected agent for text
-but you know an agent runs there (you typed `claude` into a shell node), create
-a message link to it (`edge_create` kind `message`), set it live, and use
-`send_message`. Do not conclude that you cannot talk to it.
+but you know an agent runs there (you typed `claude` into a shell node), call
+`send_message` with its node ID: Rafu makes the link. Do not conclude that you
+cannot talk to it.
 
 **An agent program is not found.** When a terminal shows "Rafu could not find
 the codex program on the PATH" (or another agent name), the program is not

@@ -464,11 +464,12 @@ struct CanvasAgentResumeTests {
         let start = "11111111-1111-4111-8111-111111111111"
         let shown = "a1b2c3d4-2222-4222-8222-222222222222"
         let root = try #require(fixture.session.rootURL)
+        let message = #"{"type":"user","message":{"content":"Made up"}}"#
         let project = root.appending(path: "projects/-made-up")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let opening =
             #"{"type":"system","subtype":"local_command","isSidechain":false,"sessionId":"\#(start)","commandRun":{"command":"resume","args":""},"content":"<local-command-stdout>Opening \"Made up\", running in the background (a1b2c3d4)</local-command-stdout>"}"#
-        for (id, line) in [(start, opening), (shown, #"{"type":"mode"}"#)] {
+        for (id, line) in [(start, opening), (shown, message)] {
             try Data((line + "\n").utf8).write(to: project.appending(path: "\(id).jsonl"))
         }
         var parts = CanvasAgentResumes.Parts()
@@ -487,12 +488,19 @@ struct CanvasAgentResumeTests {
             old.pointer(board: place.board, card: card, program: .claudeCode)?.sessionID == shown)
         #expect(await store.rows.map(\.sessionID) == [shown])
 
-        // A live terminal records what it shows, and its own session after that.
+        // A live terminal records what it shows. The start session has no message,
+        // so also when the live link is gone it gives the conversation behind it.
         let live = CanvasAgentResumes(store: store, parts: parts)
         var signal = ChatTerminalSignal(controllerID: UUID())
         signal.shellProcessID = 42
         signal.program = .claudeCode
-        for (background, saved) in [(nil, start), (shown, shown), (nil, start)] {
+        for (background, saved, line) in [
+            (nil, shown, nil), (shown, shown, nil), (nil, start, message),
+        ] {
+            if let line {
+                try Data((opening + "\n" + line + "\n").utf8).write(
+                    to: project.appending(path: "\(start).jsonl"))
+            }
             signal.setClaudeSession(own: start, shown: background, stateOf: start)
             await live.record(signal, at: place, account: "default")
             #expect(await store.rows.map(\.sessionID) == [saved])
@@ -540,6 +548,7 @@ struct CanvasEmptySessionResumeTests {
     private let index = IndexStore()
     private let live = Live()
     private let grok: URL
+    private let parts: CanvasAgentResumes.Parts
     private let resumes: CanvasAgentResumes
 
     init() async throws {
@@ -552,6 +561,7 @@ struct CanvasEmptySessionResumeTests {
         parts.folder = { _ in "/work" }
         parts.locations = AgentHistoryLocations(
             claudeProjectsDirectory: root, codexHomeDirectory: root, grokDirectory: grok)
+        self.parts = parts
         resumes = CanvasAgentResumes(store: store, index: index, parts: parts)
     }
 
@@ -575,21 +585,24 @@ struct CanvasEmptySessionResumeTests {
         try Data(text.utf8).write(to: folder.appending(path: "meta.json"))
     }
 
-    private func row(_ id: String, _ file: URL, seen: TimeInterval, supersededBy: String? = nil)
-        async
-    {
+    private func row(
+        _ id: String, _ file: URL, seen: TimeInterval, supersededBy: String? = nil,
+        program: ChatProgram = .grokBuild
+    ) async {
         await index.save(
             ChatIndexSession(
-                boardID: board.rawValue, cardID: card.rawValue, program: .grokBuild,
+                boardID: board.rawValue, cardID: card.rawValue, program: program,
                 sessionID: id, filePath: file.path(percentEncoded: false), readOffset: 0,
                 fileSize: 0, modifiedAt: Date(timeIntervalSince1970: seen),
                 firstSeenAt: Date(timeIntervalSince1970: seen),
                 lastSeenAt: Date(timeIntervalSince1970: seen), supersededBy: supersededBy))
     }
 
-    private func pointer(_ id: String, card: CanvasCardID? = nil) -> ChatResumePointer {
+    private func pointer(
+        _ id: String, card: CanvasCardID? = nil, program: ChatProgram = .grokBuild
+    ) -> ChatResumePointer {
         ChatResumePointer(
-            boardID: board.rawValue, cardID: (card ?? self.card).rawValue, program: .grokBuild,
+            boardID: board.rawValue, cardID: (card ?? self.card).rawValue, program: program,
             sessionID: id, folder: "/work", account: ChatResumePointer.defaultAccount,
             savedAt: Date(timeIntervalSince1970: 9_000))
     }
@@ -687,6 +700,37 @@ struct CanvasEmptySessionResumeTests {
         await row(empty, try transcript(empty, ""), seen: 2, supersededBy: Self.new)
         await row(Self.new, try transcript(Self.new, "one"), seen: 3)
         #expect(await prepared()?.sessionID == Self.new)
+    }
+
+    @Test("A Claude Code session with only its own bookkeeping counts as empty")
+    func claudeBookkeeping() async throws {
+        let claude = parts.locations.claudeProjectsDirectory.appending(path: "-made-up")
+        try FileManager.default.createDirectory(at: claude, withIntermediateDirectories: true)
+        let lines = [
+            Self.old: #"{"type":"user","cwd":"/work","message":{"content":"Made up"}}"#,
+            Self.new: #"{"type":"mode","cwd":"/work"}"#,
+        ]
+        for (id, line) in lines {
+            let file = claude.appending(path: "\(id).jsonl")
+            try Data((line + "\n").utf8).write(to: file)
+            await row(id, file, seen: id == Self.old ? 1 : 2, program: .claudeCode)
+        }
+        var signal = ChatTerminalSignal(controllerID: UUID())
+        signal.shellProcessID = 42
+        signal.program = .claudeCode
+        live.id = Self.new
+        await resumes.record(signal, at: fixture.place, account: ChatResumePointer.defaultAccount)
+        #expect(await store.rows.isEmpty)
+
+        // A row of an older Rafu, and a card with no row.
+        await store.save(pointer(Self.new, program: .claudeCode))
+        for resumes in [resumes, CanvasAgentResumes(index: index, parts: parts)] {
+            await resumes.prepare(board: board, card: card, program: .claudeCode)
+            #expect(
+                resumes.pointer(board: board, card: card, program: .claudeCode)?.sessionID
+                    == Self.old)
+        }
+        #expect(await store.rows.map(\.sessionID) == [Self.old])
     }
 
     @Test("A forgotten card stays forgotten")

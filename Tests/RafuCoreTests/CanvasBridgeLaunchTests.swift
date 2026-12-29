@@ -8,6 +8,15 @@ struct CanvasBridgeLaunchTests {
         #expect(
             !CanvasBridgeLaunch.shouldAttach(provider: "claude", arguments: ["--print", "hello"]))
         #expect(!CanvasBridgeLaunch.shouldAttach(provider: "claude", arguments: ["mcp", "list"]))
+        for command in ["agents", "kill", "logs", "respawn", "rm", "stop"] {
+            #expect(
+                !CanvasBridgeLaunch.shouldAttach(
+                    provider: "claude", arguments: [command, "a1b2c3d4"]))
+        }
+        #expect(
+            CanvasBridgeLaunch.shouldAttach(provider: "claude", arguments: ["attach", "a1b2c3d4"]))
+        // A prompt that begins with the word is one argument.
+        #expect(CanvasBridgeLaunch.shouldAttach(provider: "claude", arguments: ["stop the test"]))
         #expect(!CanvasBridgeLaunch.shouldAttach(provider: "codex", arguments: ["exec", "hello"]))
         #expect(!CanvasBridgeLaunch.shouldAttach(provider: "codex", arguments: ["--version"]))
         #expect(CanvasBridgeLaunch.shouldAttach(provider: "claude", arguments: ["--resume"]))

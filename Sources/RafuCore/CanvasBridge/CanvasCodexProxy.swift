@@ -46,9 +46,12 @@ final class CanvasCodexProxy: Sendable {
         /// or the answer to a thread start selected one. Only a proof frame
         /// (`turn/start` or `thread/resume` for the bound thread) clears it.
         var navigated = false
-        /// Threads the terminal started in this run, oldest first. The
-        /// server's events for them do not change the link.
+        /// Threads the terminal started in this run, and subagents of the bound
+        /// thread, oldest first. The server's events for them do not change the
+        /// link.
         var otherThreads: [String] = []
+        /// Threads whose events suspended the link before Codex named them.
+        var unnamedThreads: [UnnamedThread] = []
         var listener: (any DispatchSourceRead)?
         var active: Connection?
         /// The cause of the current loss, and of the first loss in this run.
@@ -109,6 +112,9 @@ final class CanvasCodexProxy: Sendable {
     static let maximumPendingStarts = 4
     /// The most started thread ids the proxy remembers. The oldest goes first.
     static let maximumOtherThreads = 64
+    /// The most threads that can wait for a name. One more makes the state
+    /// unknown (`navigated`).
+    static let maximumUnnamedThreads = 64
     /// The bound-thread requests that prove the terminal shows the bound thread.
     static let proofMethods: Set<String> = ["turn/start", "thread/resume"]
 
@@ -458,6 +464,11 @@ final class CanvasCodexProxy: Sendable {
             // Newest wins. The replaced connection ends without a loss.
             state.active?.retire()
             state.active = connection
+            if !state.unnamedThreads.isEmpty {
+                // On a new connection only a proof frame tells what it shows.
+                state.unnamedThreads = []
+                state.navigated = true
+            }
             if state.link == .lostInTransport { state.acceptedSinceLoss = true }
             return true
         }
@@ -833,8 +844,8 @@ final class CanvasCodexProxy: Sendable {
         case navigation(CanvasRelayCause)
         /// A server frame names these threads, and none is the bound one.
         case foreignEvent([String])
-        /// The conversation `parent` names its subagent `thread`.
-        case subagent(thread: String, parent: String)
+        /// The conversation `parent` names its subagents.
+        case subagents([String], parent: String)
         /// A server answer. `refused`: it has an `error`. `thread`: the
         /// `result.thread.id` of a thread-start answer.
         case answer(id: String, refused: Bool, thread: String?)
@@ -844,11 +855,21 @@ final class CanvasCodexProxy: Sendable {
         case boundRequest(proof: Bool)
     }
 
+    /// A thread that sent an event before Codex named it as a subagent of the
+    /// bound conversation.
+    struct UnnamedThread: Equatable, Sendable {
+        let id: String
+        /// The conversation that named it, which is itself not known yet.
+        var parent: String?
+    }
+
     /// The relay state a decision reads.
     struct LinkFacts: Equatable, Sendable {
         var link: LinkPhase
         var navigated: Bool
         var otherThreads: [String]
+        /// Not empty: events of these threads suspended the link.
+        var unnamedThreads: [UnnamedThread] = []
         /// The pending thread starts of the frame's connection.
         var pendingStarts: [String]
         /// The frame came on the active connection.
@@ -862,7 +883,9 @@ final class CanvasCodexProxy: Sendable {
         var suspend: CanvasRelayCause?
         var addStart: String?
         var removeStart: String?
-        var addOtherThread: String?
+        var addOtherThreads: [String] = []
+        /// The new list, if it changes.
+        var unnamedThreads: [UnnamedThread]?
         /// The new `navigated` value, if it changes.
         var navigated: Bool?
         /// Ask the app to resume: the terminal shows the bound thread.
@@ -876,18 +899,41 @@ final class CanvasCodexProxy: Sendable {
     /// shape that cannot select a visible thread.
     static func isSideThreadStart(_ params: [String: Any]) -> Bool { false }
 
-    /// Codex names a subagent in an item of its parent before the subagent
-    /// sends an event of its own, and it sends no `thread/started` for it
-    /// (recorded with Codex 0.180.0 on 2026-12-26). The terminal keeps showing
-    /// the parent.
+    /// Codex names a subagent in an item of its parent. The terminal keeps
+    /// showing the parent. Codex 0.180.0 has two forms: `subAgentActivity`,
+    /// which came before the first event of the subagent and with no
+    /// `thread/started` (recorded on 2026-12-26), and `collabAgentToolCall`,
+    /// whose order is not known. A `thread/started` with a parent names one too.
+    /// Nil: the frame names none, and counts like each other frame.
     private static func subagentEvent(_ method: String?, _ params: [String: Any]) -> LinkEvent? {
+        func isThread(_ id: String) -> Bool { UUID(uuidString: id) != nil }
+        if method == "thread/started" {
+            guard let thread = params["thread"] as? [String: Any],
+                let id = thread["id"] as? String, isThread(id),
+                let parent = thread["parentThreadId"] as? String, isThread(parent)
+            else { return nil }
+            return .subagents([id], parent: parent)
+        }
         guard method == "item/started" || method == "item/completed",
-            let parent = params["threadId"] as? String,
-            let item = params["item"] as? [String: Any],
-            item["type"] as? String == "subAgentActivity",
-            let thread = item["agentThreadId"] as? String, UUID(uuidString: thread) != nil
+            let item = params["item"] as? [String: Any]
         else { return nil }
-        return .subagent(thread: thread, parent: parent)
+        let place = params["threadId"] as? String
+        switch item["type"] as? String {
+        case "subAgentActivity":
+            guard let place, let id = item["agentThreadId"] as? String, isThread(id) else {
+                return nil
+            }
+            return .subagents([id], parent: place)
+        case "collabAgentToolCall":
+            let sender = item["senderThreadId"] as? String
+            // A start that Codex refused has an empty list.
+            let ids = (item["receiverThreadIds"] as? [Any] ?? []).prefix(maximumOtherThreads)
+                .compactMap { $0 as? String }.filter(isThread)
+            guard let parent = sender ?? place, place == nil || place == parent, !ids.isEmpty
+            else { return nil }
+            return .subagents(ids, parent: parent)
+        default: return nil
+        }
     }
 
     /// Classifies a complete JSON-RPC message. Pure.
@@ -949,29 +995,32 @@ final class CanvasCodexProxy: Sendable {
         case .navigation(let cause):
             effect.suspend = cause
             effect.navigated = true
+            effect.unnamedThreads = []
         case .foreignEvent(let threads):
             // Events for a thread the terminal started are expected.
             guard threads.isEmpty || !threads.allSatisfy({ facts.otherThreads.contains($0) }) else {
                 break
             }
-            effect.suspend = .foreignEvent
-            effect.navigated = true
-        case .subagent(let thread, let parent):
+            suspend(&effect, for: threads.map { UnnamedThread(id: $0) }, facts)
+        case .subagents(let threads, let parent):
             // A subagent of a subagent is expected too. An unknown parent is not.
             guard parent == facts.threadID || facts.otherThreads.contains(parent) else {
-                return linkEffect(.foreignEvent([parent]), facts)
+                let children = threads.map { UnnamedThread(id: $0, parent: parent) }
+                suspend(&effect, for: [UnnamedThread(id: parent)] + children, facts)
+                break
             }
-            if thread != facts.threadID { effect.addOtherThread = thread }
+            name(threads, &effect, facts)
         case .answer(let identifier, let refused, let thread):
             guard facts.pendingStarts.contains(identifier) else { break }
             effect.removeStart = identifier
             if refused {
                 let others = facts.pendingStarts.filter { $0 != identifier }
                 effect.recover =
-                    others.isEmpty && !facts.navigated && facts.active && facts.link == .away
+                    others.isEmpty && !facts.navigated && facts.unnamedThreads.isEmpty
+                    && facts.active && facts.link == .away
             } else {
                 effect.navigated = true
-                if let thread, thread != facts.threadID { effect.addOtherThread = thread }
+                if let thread, thread != facts.threadID { effect.addOtherThreads = [thread] }
             }
         case .streamedAnswer(let identifier):
             guard facts.pendingStarts.contains(identifier) else { break }
@@ -988,6 +1037,55 @@ final class CanvasCodexProxy: Sendable {
             }
         }
         return effect
+    }
+
+    /// An event of a thread that nobody named suspends the link. Codex can name
+    /// it a moment later, so the relay remembers it. When the terminal can also
+    /// have navigated, or the list is full, only a proof frame helps.
+    private static func suspend(
+        _ effect: inout LinkEffect, for threads: [UnnamedThread], _ facts: LinkFacts
+    ) {
+        effect.suspend = .foreignEvent
+        guard !facts.navigated else { return }
+        var unnamed = facts.unnamedThreads
+        for thread in threads
+        where thread.id != facts.threadID && !facts.otherThreads.contains(thread.id) {
+            if let index = unnamed.firstIndex(where: { $0.id == thread.id }) {
+                if let parent = thread.parent { unnamed[index].parent = parent }
+            } else {
+                unnamed.append(thread)
+            }
+        }
+        let isKnown =
+            facts.active && facts.link != .lostInTransport && !unnamed.isEmpty
+            && unnamed.count <= maximumUnnamedThreads
+        effect.unnamedThreads = isKnown ? unnamed : []
+        if !isKnown { effect.navigated = true }
+    }
+
+    /// Remembers subagents of the bound conversation, and the subagents that
+    /// they named before. The link comes back when no unnamed thread is left and
+    /// nothing else took it down.
+    private static func name(
+        _ threads: [String], _ effect: inout LinkEffect, _ facts: LinkFacts
+    ) {
+        var known = threads.filter { $0 != facts.threadID }
+        var unnamed = facts.unnamedThreads
+        var index = 0
+        while index < known.count {
+            let parent = known[index]
+            for thread in unnamed where thread.parent == parent && !known.contains(thread.id) {
+                known.append(thread.id)
+            }
+            unnamed.removeAll { $0.id == parent }
+            index += 1
+        }
+        effect.addOtherThreads = known
+        guard unnamed != facts.unnamedThreads else { return }
+        effect.unnamedThreads = unnamed
+        effect.recover =
+            unnamed.isEmpty && !facts.navigated && facts.pendingStarts.isEmpty && facts.active
+            && facts.link == .away
     }
 
     /// Suspends the link. The caller holds the `state` lock, so the other
@@ -1029,6 +1127,7 @@ final class CanvasCodexProxy: Sendable {
         try state.withLock { state in
             let facts = LinkFacts(
                 link: state.link, navigated: state.navigated, otherThreads: state.otherThreads,
+                unnamedThreads: state.unnamedThreads,
                 pendingStarts: connection.pendingStarts, active: state.active === connection,
                 threadID: threadID)
             let effect = Self.linkEffect(event, facts)
@@ -1040,19 +1139,20 @@ final class CanvasCodexProxy: Sendable {
                 state.navigated = true
             }
             if let identifier = effect.removeStart { connection.removeStart(identifier) }
-            if let thread = effect.addOtherThread, !state.otherThreads.contains(thread) {
+            for thread in effect.addOtherThreads where !state.otherThreads.contains(thread) {
                 state.otherThreads.append(thread)
-                if state.otherThreads.count > Self.maximumOtherThreads {
-                    state.otherThreads.removeFirst(
-                        state.otherThreads.count - Self.maximumOtherThreads)
-                }
             }
+            if state.otherThreads.count > Self.maximumOtherThreads {
+                state.otherThreads.removeFirst(state.otherThreads.count - Self.maximumOtherThreads)
+            }
+            if let unnamed = effect.unnamedThreads { state.unnamedThreads = unnamed }
             if let navigated = effect.navigated { state.navigated = navigated }
             if effect.recover, let resume, !state.stopped, state.link == .away {
                 // A refusal keeps the link down. The next proof frame tries again.
                 guard (try? resume()) != nil else { return }
                 state.link = .live
                 state.navigated = false
+                state.unnamedThreads = []
                 state.restores += 1
             }
             if effect.restoreTransport, let resume, !state.stopped,

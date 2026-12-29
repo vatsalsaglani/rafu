@@ -505,6 +505,8 @@ public nonisolated enum CanvasBridgeLaunch {
                 : [
                     "auth", "mcp", "plugin", "plugins", "doctor", "install", "update", "upgrade",
                     "setup-token", "help",
+                    // They manage background conversations and start none here.
+                    "agents", "kill", "logs", "respawn", "rm", "stop",
                 ]
             return !subcommands.contains(
                 firstPositionalArgument(arguments, provider: provider) ?? "")

@@ -203,6 +203,11 @@ nonisolated struct DarwinTerminalProcessInspector: TerminalProcessInspecting {
     }
 
     func describe(processID: Int32) -> TerminalProcessDescription? {
+        describe(
+            processID: processID, argumentLimit: TerminalForegroundClassifier.maximumArguments)
+    }
+
+    func describe(processID: Int32, argumentLimit: Int) -> TerminalProcessDescription? {
         guard processID > 1 else { return nil }
         var nameBuffer = [CChar](repeating: 0, count: 256)
         let nameLength = proc_name(processID, &nameBuffer, UInt32(nameBuffer.count))
@@ -211,18 +216,29 @@ nonisolated struct DarwinTerminalProcessInspector: TerminalProcessInspecting {
             decoding: nameBuffer.prefix(Int(nameLength)).map(UInt8.init(bitPattern:)), as: UTF8.self
         )
 
-        // PROC_PIDPATHINFO_MAXSIZE is 4 * MAXPATHLEN.
-        var pathBuffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        let pathLength = proc_pidpath(processID, &pathBuffer, UInt32(pathBuffer.count))
-        let path =
-            pathLength > 0
-            ? String(
-                decoding: pathBuffer.prefix(Int(pathLength)).map(UInt8.init(bitPattern:)),
-                as: UTF8.self)
-            : nil
-
         return TerminalProcessDescription(
-            name: name, executablePath: path, arguments: Self.arguments(of: processID))
+            name: name, executablePath: Self.executablePath(of: processID),
+            arguments: TerminalProcessArguments.parse(
+                Self.argumentBlock(of: processID), limit: argumentLimit))
+    }
+
+    /// Where the program of a process is now, and the path that started it. The
+    /// first one changes, or is gone, when an update moves or deletes the file.
+    func programPaths(processID: Int32) -> [String] {
+        guard processID > 1 else { return [] }
+        return [
+            Self.executablePath(of: processID),
+            TerminalProcessArguments.launchPath(Self.argumentBlock(of: processID)),
+        ].compactMap(\.self)
+    }
+
+    private static func executablePath(of processID: Int32) -> String? {
+        // PROC_PIDPATHINFO_MAXSIZE is 4 * MAXPATHLEN.
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let length = proc_pidpath(processID, &buffer, UInt32(buffer.count))
+        guard length > 0 else { return nil }
+        return String(
+            decoding: buffer.prefix(Int(length)).map(UInt8.init(bitPattern:)), as: UTF8.self)
     }
 
     /// `PROC_PIDVNODEPATHINFO` returns the process's current and root
@@ -245,7 +261,7 @@ nonisolated struct DarwinTerminalProcessInspector: TerminalProcessInspecting {
 
     /// `KERN_PROCARGS2` is `argc` (Int32), the exec path, NUL padding,
     /// then `argc` NUL-terminated argv strings, then the environment.
-    private static func arguments(of processID: Int32) -> [String] {
+    private static func argumentBlock(of processID: Int32) -> ArraySlice<UInt8> {
         var argumentMaximum: Int32 = 0
         var argumentMaximumSize = MemoryLayout<Int32>.size
         var argmaxMIB: [Int32] = [CTL_KERN, KERN_ARGMAX]
@@ -257,12 +273,18 @@ nonisolated struct DarwinTerminalProcessInspector: TerminalProcessInspecting {
         var buffer = [UInt8](repeating: 0, count: size)
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, processID]
         guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return [] }
-        return TerminalProcessArguments.parse(buffer.prefix(size))
+        return buffer.prefix(size)
     }
 }
 
 /// Bounded `KERN_PROCARGS2` parsing, separate so it has tests.
 nonisolated enum TerminalProcessArguments {
+    /// The path that the kernel recorded when the program started.
+    static func launchPath(_ bytes: ArraySlice<UInt8>) -> String? {
+        let path = bytes.dropFirst(4).prefix { $0 != 0 }
+        return path.isEmpty ? nil : String(decoding: path, as: UTF8.self)
+    }
+
     static func parse<Bytes: Collection>(
         _ bytes: Bytes, limit: Int = TerminalForegroundClassifier.maximumArguments
     ) -> [String] where Bytes.Element == UInt8, Bytes.Index == Int {

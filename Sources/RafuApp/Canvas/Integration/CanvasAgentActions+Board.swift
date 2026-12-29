@@ -53,6 +53,16 @@ extension CanvasAgentActions {
             if changed.count > names.count { names.append("\(changed.count - names.count) more") }
             call.nameLines = nameLines(names, prefix: "Links: ")
             return changed.isEmpty
+        case .edgeCreate where call.linksAndSends:
+            // The message goes from the caller, so the link does too.
+            guard call.from == caller.card.id.rawValue.uuidString, call.kind == "message" else {
+                throw CanvasAgentToolError.invalidArgument("from")
+            }
+            let to = try findCard(call.to, in: board)
+            call.nameLines = nameLines(
+                [caller.agentName, caller.bridge.agentName(of: to, in: caller.session)],
+                prefix: "Agents: ")
+            return false
         case .ensembleEdit:
             guard call.action == CanvasAgentEnsembleAction.undo.rawValue else { return false }
             let last = try ownLastChange(caller)

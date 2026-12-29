@@ -82,6 +82,27 @@ private func canvasRPC(_ method: String, params: [String: Any] = [:], id: Int? =
     #expect(handle.utf8.count <= 41)
 }
 
+/// Rafu asks the user before it links two agents for a message.
+@Test func canvasSendThatWaitsForTheUserNamesTheRequest() throws {
+    let capture = CanvasExchangeCapture()
+    var pending = CanvasAgentToolResult(status: .pendingApproval, message: "Waiting")
+    pending.requestID = "request-1"
+    capture.responses.withLock { $0["send"] = CanvasBridgeResponse(toolResult: pending) }
+    let server = capture.server()
+    #expect(server.register())
+    let answer = try canvasToolText(
+        try #require(
+            server.handle(
+                canvasRPC(
+                    "tools/call",
+                    params: [
+                        "name": "send_message",
+                        "arguments": ["destination": "@docs", "text": "hello"],
+                    ]))))
+    #expect(!answer.failed)
+    #expect(answer.text.contains("pending_approval") && answer.text.contains("request-1"))
+}
+
 @Test func canvasMentionInstructionsPreserveNativeFileMentions() throws {
     let server = CanvasExchangeCapture().server()
     let data = try #require(server.handle(canvasRPC("initialize")))

@@ -9,7 +9,7 @@ import Testing
 struct LauncherIPCServerTests {
     @Test("A same-user socketpair request receives a framed response")
     func sameUserRequest() async throws {
-        let server = LauncherIPCServer(handler: { envelope in
+        let server = LauncherIPCServer(handler: { envelope, _ in
             #expect(envelope.kind == .handshake)
             return .accepted(
                 workspaceMatched: false,
@@ -37,11 +37,39 @@ struct LauncherIPCServerTests {
         )
     }
 
+    @Test("The handler gets the process at the other end, read before the request")
+    func peerProcess() async throws {
+        let own = try #require(CanvasLinkPeer.Processes.record(of: getpid())?.identity)
+        let given = ProcessIdentity(processID: 42, startedAt: 7)
+        // Both ends of this pair belong to the test process.
+        let providers: [(LauncherIPCServer.PeerProcessProvider?, ProcessIdentity?)] = [
+            (nil, own), ({ _ in given }, given), ({ _ in nil }, nil),
+        ]
+        for (provider, expected) in providers {
+            let answer = LauncherIPCResponse.accepted(
+                workspaceMatched: false, windowFocused: false, waitSupported: false)
+            let handler: LauncherIPCServer.RequestHandler = { _, peer in
+                #expect(peer == expected)
+                return answer
+            }
+            let server =
+                provider.map { LauncherIPCServer(peerProcess: $0, handler: handler) }
+                ?? LauncherIPCServer(handler: handler)
+            let pair = try SocketPair()
+            try writeAll(
+                try LauncherIPCCodec.encode(LauncherIPCEnvelope(kind: .handshake)),
+                to: pair.client)
+            await server.serveConnectionForTesting(pair.releaseServer())
+            #expect(try readResponse(from: pair.client) == answer)
+        }
+        #expect(ProcessIdentity.peer(ofSocket: -1) == nil)
+    }
+
     @Test("Peer UID is checked before malformed body bytes are read")
     func foreignUIDRejectedBeforeBodyRead() async throws {
         let server = LauncherIPCServer(
             peerUID: { _ in getuid() &+ 1 },
-            handler: { _ in
+            handler: { _, _ in
                 Issue.record("Foreign peer must never reach the request handler")
                 return .accepted(
                     workspaceMatched: false,
@@ -114,7 +142,7 @@ struct LauncherIPCServerTests {
 
     @Test("Two socketpair clients are handled independently")
     func concurrentClients() async throws {
-        let server = LauncherIPCServer(handler: { envelope in
+        let server = LauncherIPCServer(handler: { envelope, _ in
             .accepted(
                 workspaceMatched: envelope.requestID == "first",
                 windowFocused: envelope.requestID == "second",
@@ -257,7 +285,7 @@ struct LauncherIPCServerTests {
         defer { try? FileManager.default.removeItem(at: temporaryRoot) }
         let accepted = LauncherIPCResponse.accepted(
             workspaceMatched: false, windowFocused: false, waitSupported: false)
-        let server = LauncherIPCServer(socketURL: socketURL, handler: { _ in accepted })
+        let server = LauncherIPCServer(socketURL: socketURL, handler: { _, _ in accepted })
 
         for round in 0..<2 {
             try await server.startListening()
