@@ -5,6 +5,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.39-beta] - 2026-12-29
+
 ### Added
 
 - Settings has a new window: a sidebar with 11 pages, a search for each setting, and pictures that show what a choice does before you select it. Marks show what leaves this Mac, what costs money and what gives an agent more access.
