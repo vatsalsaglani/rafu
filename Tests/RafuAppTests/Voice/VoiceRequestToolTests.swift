@@ -470,7 +470,8 @@ struct VoiceRequestToolTests {
 
     @Test("The runner is wired as the requests area runner")
     func wiring() {
-        #expect(VoiceToolExecutor.appRoutes.map(\.area.id) == ["meetings", "requests", "app"])
+        #expect(
+            VoiceToolExecutor.appRoutes.map(\.area.id) == ["meetings", "requests", "app", "chat"])
         let route = VoiceToolExecutor.appRoutes[1]
         #expect(route.area.declares("agent_request_answer"))
     }

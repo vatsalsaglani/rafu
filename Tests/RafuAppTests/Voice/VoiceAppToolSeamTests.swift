@@ -86,7 +86,8 @@ struct VoiceAppToolSeamTests {
             let outcome = await run("no_such_app_tool", [:], host)
             #expect(outcome.summary == "unknown_tool")
         }
-        #expect(VoiceToolExecutor.appRoutes.map(\.area.id) == ["meetings", "requests", "app"])
+        #expect(
+            VoiceToolExecutor.appRoutes.map(\.area.id) == ["meetings", "requests", "app", "chat"])
     }
 
     @Test("A declared name runs its route once with the parsed arguments")

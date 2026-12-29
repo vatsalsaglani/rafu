@@ -117,6 +117,7 @@ enum VoiceToolExecutor {
         VoiceAppToolRoute(area: VoiceMeetingTools.area, run: runMeetingTool),
         VoiceAppToolRoute(area: VoiceRequestTools.area, run: runRequestTool),
         VoiceAppToolRoute(area: VoiceAppTools.area, run: runAppTool),
+        VoiceAppToolRoute(area: VoiceChatTools.area, run: runChatTool),
     ]
 
     /// The first route whose area declares the name runs; `nil` when no area
@@ -413,6 +414,9 @@ enum VoiceToolExecutor {
         case .confirm, .run, .runWithNotice:
             break
         }
+        // A message for an agent goes through the message field, where the user
+        // reads it first. Before the Confirm card and the limit: nothing runs.
+        if let refused = messageFieldRefusal(call, on: board, session: session) { return refused }
         do { try CanvasAgentActions.nameFrame(&call, on: board) } catch {
             return failure(
                 "invalid_arguments", (error as? CanvasAgentToolError)?.message ?? "Unknown frame.")

@@ -30,7 +30,7 @@ struct ChatTagPictures {
         "pasted-20261229-213418-6e82d212.png",
     ]
 
-    private func pictures(in folder: ChatAttachmentTestFolder) throws -> [URL] {
+    func pictures(in folder: ChatAttachmentTestFolder) throws -> [URL] {
         try zip(Self.drawings, Self.names).map { drawing, name in
             let svg =
                 "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"900\" height=\"540\" viewBox=\"0 0 300 180\">\(drawing)</svg>"

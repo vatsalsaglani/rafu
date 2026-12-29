@@ -54,7 +54,7 @@ final class MountedFieldBoard {
     init(
         _ look: CanvasCardAppearance, _ agents: [Agent], extra: [CanvasCard] = [],
         theme: String = "indigo", size: CGSize = CGSize(width: 1200, height: 760),
-        standsIn: Bool = false, motion: RafuMotionLevel = .full,
+        standsIn: Bool = false, motion: RafuMotionLevel = .full, voice: VoiceSession? = nil,
         environment: (AnyView) -> AnyView = { $0 }
     ) {
         HostedMac.simulateIfAsked()
@@ -79,6 +79,7 @@ final class MountedFieldBoard {
                 }
             })
         services = .fixture(directory: directory, conversations: conversations, sender: sender)
+        services.voice = voice
         let resolved = RafuThemeCatalog.resolved(identifier: theme, systemScheme: .dark)
         window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: -20_000, y: 0), size: size),

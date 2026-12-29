@@ -8,7 +8,7 @@ nonisolated enum SettingsRowsVoice {
             page: .voice,
             section: "Talk to Rafu",
             details:
-                "Rafu checks in after 45 seconds of silence, pauses at 60, and closes the session after 90. When Rafu cannot take the keys in other apps, they work while Rafu is in front.",
+                "Rafu checks in after 45 seconds of silence, pauses at 60, and closes the session after 90. When Rafu cannot take the keys in other apps, they work while Rafu is in front. While a voice session is open, your speech goes to OpenAI. Rafu writes a spoken message for an agent in the message field. Text that you type there does not go to OpenAI.",
             keywords: "shortcut hotkey keys"),
         SettingsRowInfo(
             id: .speakUpdates,
@@ -109,7 +109,7 @@ nonisolated enum SettingsRowsVoice {
             isAdvanced: true,
             applies: "Next voice session",
             details:
-                "The files are in the Voice folder in the logs of Rafu. They can hold text from your notes and terminals, and what Rafu says about a meeting. Rafu never writes meeting tool data, the key or audio. Rafu keeps the newest 20 files.",
+                "The files are in the Voice folder in the logs of Rafu. They can hold text from your notes and terminals, what you say to Rafu, and what Rafu says about a meeting. Rafu never writes meeting tool data, the key or audio. Rafu keeps the newest 20 files.",
             standard: "Off",
             keywords: "log"),
     ]

@@ -36,7 +36,7 @@ public nonisolated struct VoiceToolArea: Equatable, Sendable {
 /// session.
 public nonisolated enum VoiceAppToolAreas {
     public static let all: [VoiceToolArea] = [
-        VoiceMeetingTools.area, VoiceRequestTools.area, VoiceAppTools.area,
+        VoiceMeetingTools.area, VoiceRequestTools.area, VoiceAppTools.area, VoiceChatTools.area,
     ]
 
     /// The area tools, in area order.

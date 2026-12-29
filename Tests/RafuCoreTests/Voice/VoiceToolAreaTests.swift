@@ -25,7 +25,7 @@ struct VoiceToolAreaTests {
     @Test("The real areas have no problem")
     func realAreasAreSound() {
         #expect(Self.problems(VoiceAppToolAreas.all).isEmpty)
-        #expect(VoiceAppToolAreas.all.map(\.id) == ["meetings", "requests", "app"])
+        #expect(VoiceAppToolAreas.all.map(\.id) == ["meetings", "requests", "app", "chat"])
     }
 
     @Test("A sound synthetic area has no problem")

@@ -30,8 +30,20 @@ final class ChatScreenModel {
             // The words are the reference: without them, it is gone.
             if let frameWords, !draft.contains(frameWords) { dropFrame() }
             draftChanged(from: oldValue)
+            voiceDraftChanged()
         }
     }
+    /// Goes up with each change of `draft`.
+    @ObservationIgnored private(set) var draftRevision = 0
+    /// What the voice wrote (`ChatScreenModel+Voice.swift`).
+    var voice = ChatVoiceDraft()
+    /// The turn of the voice now.
+    @ObservationIgnored var voiceTurn: @MainActor () -> Int = { 0 }
+    /// The last key of the user in the field.
+    @ObservationIgnored private(set) var userTypedAt: Date?
+    @ObservationIgnored private var isVoiceWriting = false
+    @ObservationIgnored var voiceHoldEnd: ((ChatVoiceDraft.HoldEnd) -> Void)?
+    @ObservationIgnored var voiceHoldTimer: Task<Void, Never>?
     /// The files of the message in the composer, in the order of the user. Each
     /// one has its tag in `draft`.
     var attachments: [ChatAttachmentRef] { files.attachments }
@@ -208,13 +220,28 @@ final class ChatScreenModel {
     }
 
     func route(in agents: [ChatAgentEntry]) -> ChatRoute {
-        ChatRouting.route(
-            names: names, agents: agents, open: openAgent(in: agents), chosen: chosenCardID)
+        let choices = agents.filter { voice.choices.contains($0.id) }
+        if choices.count > 1 { return .ambiguous(choices) }
+        let named = agents.first { $0.id == voice.target }
+        let route = ChatRouting.route(
+            names: names, agents: agents, open: named ?? openAgent(in: agents),
+            chosen: chosenCardID)
+        if let named, route == .openAgent(named) { return .direct(named) }
+        return route
     }
 
     /// The answer to an ambiguous name. It is for this message only.
     func choose(_ card: CanvasCardID) {
+        guard voice.choices.isEmpty else { return address(card) }
         chosenCardID = card
+    }
+
+    /// The message goes to this agent, also when another one is open. Nil: to
+    /// the open one.
+    func address(_ card: CanvasCardID?) {
+        voice.choices = []
+        voice.target = card
+        if voice.written?.revision == draftRevision { voice.written?.card = card ?? openCardID }
     }
 
     func suggestions(in agents: [ChatAgentEntry]) -> [ChatAgentEntry] {
@@ -333,6 +360,48 @@ final class ChatScreenModel {
         places[id] =
             field?.selection ?? NSRange(location: (draft as NSString).length, length: 0)
         return id
+    }
+
+    /// Writes a text of Rafu at `range`.
+    func writeByVoice(_ text: String, at range: NSRange) {
+        isVoiceWriting = true
+        defer { isVoiceWriting = false }
+        let id = UUID()
+        places[id] = range
+        insert(text, at: id, endsWithSpace: false)
+    }
+
+    func whenFieldTextIsComplete(_ edit: @escaping @MainActor () -> Void) {
+        whenTextIsComplete(edit)
+    }
+
+    /// An input method composes text in the field.
+    var isComposing: Bool { field?.isComposing ?? false }
+
+    /// A window shows the field, so the user can read the draft.
+    var isFieldVisible: Bool { field?.isVisible ?? false }
+
+    /// The user changed the text in the field.
+    func noteTyped(now: Date = Date()) {
+        guard !isVoiceWriting else { return }
+        userTypedAt = now
+    }
+
+    private func voiceDraftChanged() {
+        draftRevision += 1
+        guard !isVoiceWriting else { return }
+        endVoiceHold(.changed)
+        var changed = voice
+        if changed.written != nil { changed.isEdited = true }
+        changed.written = nil
+        changed.before = nil
+        changed.taken = nil
+        if draft.isEmpty {
+            changed.isEdited = false
+            changed.target = nil
+            changed.choices = []
+        }
+        if changed != voice { voice = changed }
     }
 
     private func whenTextIsComplete(_ edit: @escaping @MainActor () -> Void) {
@@ -551,24 +620,27 @@ final class ChatScreenModel {
 
     /// Does nothing when the message is empty, the name is ambiguous, or Rafu
     /// still looks at a file.
+    @discardableResult
     func send(
         agents: [ChatAgentEntry], board: CanvasBoardState, session: WorkspaceSession,
         sender: (any ChatMessageSending)?
-    ) {
+    ) -> ChatSendResult? {
+        endVoiceHold(.sentByHand)
         // The user reads first that the message is not about the frame now.
-        if checkFrame(on: board) { return }
+        if checkFrame(on: board) { return nil }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isDraftEmpty || !attachments.isEmpty, addingCount == 0,
             let target = route(in: agents).target
-        else { return }
+        else { return nil }
         guard let sender else {
-            refusal = "Rafu cannot send messages at this time."
-            return
+            let reason = "Rafu cannot send messages at this time."
+            refusal = reason
+            return .refused(reason)
         }
-        switch sender.send(
+        let result = sender.send(
             text, attachments: attachments, frame: frameReference, to: target.cardID, on: board,
             session: session)
-        {
+        switch result {
         case .sent(let message), .held(let message):
             conversations[target.id]?.addPending(message)
             sentMessage = (draft, files)
@@ -578,9 +650,12 @@ final class ChatScreenModel {
             chosenCardID = nil
             sentElsewhere = target.id == openAgent(in: agents)?.id ? nil : target.id
             startedCardID = message.state == .held(.stopped) ? target.id : nil
+            userTypedAt = nil
+            showNextWaiting()
         case .refused(let reason):
             refusal = reason
             refusedCardID = target.id
         }
+        return result
     }
 }

@@ -49,6 +49,21 @@ struct VoiceDebugTranscriptTests {
         #expect(!VoiceDebugTranscript.readsMeeting("note_write"))
     }
 
+    @Test("The message that Rafu writes in the field is never written")
+    func draftOmitted() async throws {
+        let folder = TranscriptFolder()
+        let transcript = VoiceDebugTranscript(directory: folder.url)
+        transcript.record(
+            .call(
+                callID: "call_d", name: "chat_draft_write",
+                arguments: #"{"text":"Fix the parser test"}"#))
+        transcript.finish()
+        await transcript.drained()
+        let text = try String(contentsOf: transcript.fileURL, encoding: .utf8)
+        #expect(!text.contains("parser"))
+        #expect(text.contains(VoiceDebugTranscript.omittedDraft))
+    }
+
     @Test("An oversized field is cut with a marker")
     func fieldTruncation() async throws {
         let folder = TranscriptFolder()
