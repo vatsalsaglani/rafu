@@ -118,6 +118,15 @@ struct GeneralSettingsPageTests {
 
 @Suite("Settings: the Providers & keys page")
 struct ProvidersSettingsPageTests {
+    /// AI completion sends text while the user types. The picture says that a
+    /// key is used only for an action of the user, thus its text must change
+    /// before that feature is available.
+    @Test("The sentence about the key is true: no feature uses it while you type")
+    @MainActor
+    func keyOnlyForActions() {
+        #expect(!WorkspaceSession.isAICompletionFeatureAvailable)
+    }
+
     private typealias Words = ProvidersSettingsPresentation
 
     private static let openAI = AIProviderConfiguration(name: "Work OpenAI", kind: .openAI)
