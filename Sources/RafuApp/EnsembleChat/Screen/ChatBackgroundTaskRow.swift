@@ -56,6 +56,7 @@ private struct ChatBackgroundTaskTitle: View {
             Image(systemName: task.kind.symbol)
                 .font(.rafu(10))
                 .foregroundStyle(style.subagentDot)
+                .rafuFrame(width: 16)
             Text(task.name)
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
@@ -73,6 +74,7 @@ private struct ChatBackgroundTaskTitle: View {
     }
 }
 
+/// One block: the command, the lines and a note about them.
 private struct ChatBackgroundTaskDetail: View {
     let task: ChatBackgroundTask
     @Environment(\.rafuTheme) private var theme
@@ -80,8 +82,13 @@ private struct ChatBackgroundTaskDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: RafuMetrics.space2) {
             if let command = task.command {
-                block { ChatStepText(text: command) }
-                    .accessibilityLabel("Command: \(command)")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(verbatim: "$").font(.rafu(11.5, design: .monospaced))
+                        .foregroundStyle(theme.palette.textMuted)
+                        .accessibilityHidden(true)
+                    ChatStepText(text: command)
+                        .accessibilityLabel("Command: \(command)")
+                }
             }
             switch task.kind {
             case .monitor:
@@ -93,22 +100,22 @@ private struct ChatBackgroundTaskDetail: View {
                 Text(note).font(.rafu(11.5)).foregroundStyle(theme.palette.textMuted)
             }
         }
+        .padding(RafuMetrics.space2)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: RafuMetrics.radiusField, style: .continuous)
+                .fill(theme.palette.elevatedBackground))
     }
 
     private func lines(_ lines: [String], label: String) -> some View {
-        block { ChatStepText(text: lines.joined(separator: "\n")) }
+        ChatStepText(text: lines.joined(separator: "\n"))
+            .padding(.leading, RafuMetrics.space2)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(theme.palette.borderSubtle).frame(width: 1)
+            }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(label) of \(task.name)")
             .accessibilityValue(lines.joined(separator: ". "))
-    }
-
-    private func block(@ViewBuilder _ content: () -> some View) -> some View {
-        content()
-            .padding(RafuMetrics.space2)
-            .background(
-                RoundedRectangle(cornerRadius: RafuMetrics.radiusField, style: .continuous)
-                    .fill(theme.palette.elevatedBackground))
     }
 }
 
@@ -186,7 +193,8 @@ nonisolated enum ChatBackgroundTaskText {
         guard !output.lines.isEmpty else { return "No output yet." }
         let count = output.lines.count
         let scope = output.hasEarlier ? "The last" : "All"
-        return "\(scope) \(count) \(count == 1 ? "line" : "lines") of the output. In memory only."
+        return
+            "\(scope) \(count) \(count == 1 ? "line" : "lines") of the output. Kept in memory only."
     }
 
     static func note(_ task: ChatBackgroundTask) -> String? {
