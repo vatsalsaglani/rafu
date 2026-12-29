@@ -213,12 +213,4 @@ struct SettingsPanePresentationTests {
         #expect(ConductorAgentDisplay.versionText(found) == "2.1.302")
         #expect(ConductorAgentDisplay.versionText(noVersion) == "Unknown")
     }
-
-    // MARK: S8 Ensemble
-
-    @Test("Agent skill copy uses plain words")
-    func ensembleSkillCopy() {
-        #expect(EnsembleSkillCopy.summary.contains("Claude Code and Codex"))
-        #expect(!EnsembleSkillCopy.footer.contains("Verb"))
-    }
 }

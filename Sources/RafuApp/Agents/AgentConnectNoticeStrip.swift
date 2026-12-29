@@ -24,9 +24,6 @@ private struct AgentConnectNoticeStripContent: View {
     let terminalID: UUID
     let notice: AgentConnectNotice
 
-    @Environment(\.rafuTheme) private var theme
-    @Environment(\.colorSchemeContrast) private var contrast
-
     private var store: AgentConnectNoticeStore { .shared }
     private var integration: AgentIntegrationStatusStore { .shared }
 
@@ -40,19 +37,7 @@ private struct AgentConnectNoticeStripContent: View {
     var body: some View {
         let connected = isConnected
         let text = connected ? notice.connectedText : notice.text
-        HStack(alignment: .center, spacing: RafuMetrics.space2) {
-            AgentIconView(cli: notice.cli, size: 14)
-                .accessibilityHidden(true)
-            Image(systemName: connected ? "checkmark.circle" : "circle.dashed")
-                .foregroundStyle(theme.palette.textSecondary)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(.rafu(.callout))
-                .foregroundStyle(theme.palette.textPrimary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help(text)
+        AgentConnectNoticeBar(cli: notice.cli, text: text, isConnected: connected) {
             if connected {
                 Button("OK") { store.dismiss(terminalID: terminalID) }
                     .controlSize(.small)
@@ -85,6 +70,42 @@ private struct AgentConnectNoticeStripContent: View {
                 .accessibilityLabel("More setup notice actions")
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(notice.accessibilityLabel)
+        .onAppear {
+            store.markSeen(terminalID: terminalID)
+            AccessibilityNotification.Announcement(notice.text).post()
+        }
+    }
+}
+
+/// The look of the strip: the agent, a symbol, the words and the buttons.
+/// Settings ▸ Agents draws its picture with it.
+struct AgentConnectNoticeBar<Buttons: View>: View {
+    let cli: ConductorCLIID
+    let text: String
+    var isConnected = false
+    @ViewBuilder let buttons: Buttons
+
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        HStack(alignment: .center, spacing: RafuMetrics.space2) {
+            AgentIconView(cli: cli, size: 14)
+                .accessibilityHidden(true)
+            Image(systemName: isConnected ? "checkmark.circle" : "circle.dashed")
+                .foregroundStyle(theme.palette.textSecondary)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.rafu(.callout))
+                .foregroundStyle(theme.palette.textPrimary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(text)
+            buttons
+        }
         .padding(.horizontal, RafuMetrics.space2)
         .padding(.vertical, RafuMetrics.space1)
         .background(theme.palette.elevatedBackground)
@@ -95,12 +116,6 @@ private struct AgentConnectNoticeStripContent: View {
                 )
                 .frame(height: RafuMetrics.hairline)
                 .accessibilityHidden(true)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(notice.accessibilityLabel)
-        .onAppear {
-            store.markSeen(terminalID: terminalID)
-            AccessibilityNotification.Announcement(notice.text).post()
         }
     }
 }

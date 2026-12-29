@@ -98,17 +98,18 @@ func ensembleSettingsInstallsForAntigravity() async throws {
     #expect(model.errorMessage == nil)
 }
 
-@Test("Agent skill copy names the three verified folders")
-func ensembleSkillCopyNamesVerifiedFolders() {
-    #expect(EnsembleSkillCopy.footer.contains("~/.claude/skills/rafu-ensemble"))
-    #expect(EnsembleSkillCopy.footer.contains("~/.codex/skills/rafu-ensemble"))
-    #expect(EnsembleSkillCopy.footer.contains("~/.gemini/config/skills/rafu-ensemble"))
-    #expect(EnsembleSkillCopy.footer.contains("~/.gemini/config/skills/rafu-meetings"))
-    #expect(EnsembleSkillCopy.antigravityHelp.contains("~/.gemini/config/skills"))
-    #expect(!EnsembleSkillCopy.footer.contains("Canvas"))
-    #expect(!EnsembleSkillCopy.footer.contains("Conductor"))
-    #expect(EnsembleSkillCopy.footer.contains("~/.claude/skills/json-render-swift-use"))
-    #expect(!EnsembleSkillCopy.summary.contains("Conductor"))
+@Test("The details of the skills name the three verified folders and the four skills")
+func agentSkillDetailsNameVerifiedFolders() throws {
+    let details = try #require(SettingsRowID.agentSkills.info.details)
+    for folder in ["~/.claude/skills", "~/.codex/skills", "~/.gemini/config/skills"] {
+        #expect(details.contains(folder))
+    }
+    for skill in ConductorBundledSkillCatalog.skills {
+        #expect(details.contains(skill.identifier))
+        #expect(AgentsSettingsPresentation.skillList.contains(skill.identifier))
+    }
+    #expect(details.contains("Connect"))
+    #expect(details.contains("Needs update"))
 }
 
 @MainActor

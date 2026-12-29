@@ -17,7 +17,7 @@ nonisolated enum SettingsRowsAgents {
             page: .agents,
             section: "Setup",
             details:
-                "To check, Rafu reads the configuration and skill files of that agent when it starts, until its notice was shown. The notice changes nothing. Connect opens the review in the Agents pane.",
+                "When an agent starts in a Rafu terminal and is not connected, Rafu shows one strip in that terminal, one time for each agent. To check, Rafu reads the configuration and skill files of that agent when it starts, until its notice was shown. The notice changes nothing. Connect opens the review in the Agents pane.",
             standard: "On",
             keywords: "connect hooks"),
         SettingsRowInfo(
@@ -88,7 +88,7 @@ nonisolated enum SettingsRowsAgents {
             section: "Skills",
             isAdvanced: true,
             details:
-                "One install writes four skills: rafu-ensemble, rafu-view, json-render-swift-use (the view spec language, Apache-2.0) and rafu-meetings. They teach an agent to use an Ensemble. Claude Code reads them in ~/.claude/skills, Codex in ~/.codex/skills, Antigravity in ~/.gemini/config/skills. Rafu does not guess the folder of another vendor. Install again after a Rafu update.",
+                "One install writes four skills: rafu-ensemble, rafu-view, json-render-swift-use (the view spec language, Apache-2.0) and rafu-meetings. They teach an agent to use an Ensemble: read the board, start and link another agent, delegate work, share notes, draw and export diagrams, open and check apps, and show native views. Claude Code reads them in ~/.claude/skills, Codex in ~/.codex/skills, Antigravity in ~/.gemini/config/skills. For these three, Connect in the Setup of the agent in the Agents pane installs the skills, and shows Needs update after a Rafu update. For another agent, choose its skills folder: Rafu does not guess it. Rafu asks before it replaces a file. Install again after a Rafu update.",
             keywords: "skill install folder"),
     ]
 }

@@ -19,7 +19,7 @@ import Testing
 struct SettingsPictures {
     private nonisolated static let environment = ProcessInfo.processInfo.environment
     private nonisolated static let folder = environment["RAFU_SETTINGS_PICTURES"]
-    private nonisolated static let isOn =
+    nonisolated static let isOn =
         folder != nil && environment["CFFIXED_USER_HOME"]?.isEmpty == false
     private nonisolated static let only = environment["RAFU_SETTINGS_SHOTS"] ?? ""
     private static let height: CGFloat = 678
@@ -100,7 +100,7 @@ struct SettingsPictures {
         try await drawView(name, width: width) { RafuSettingsView(window: model) }
     }
 
-    private static func drawView(
+    static func drawView(
         _ name: String, width: CGFloat, height: CGFloat = height,
         @ViewBuilder _ content: () -> some View
     ) async throws {
