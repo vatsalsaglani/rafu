@@ -94,13 +94,12 @@ private struct ScriptedSession {
 
 private func makeReadySession(
     rootURI: String, capabilitiesJSON: String = fullCapabilitiesJSON,
-    requestTimeout: Duration = .seconds(2)
+    requestTimeout: Duration = TestPolling.deadline
 ) async throws -> ScriptedSession {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: rootURI,
-        initializationOptions: nil, requestTimeout: requestTimeout)
+    let session = LanguageServerSession.scripted(
+        connection: connection, rootURI: rootURI, requestTimeout: requestTimeout)
     let reader = ServerFrameReader(stream: await server.receive())
     try await performHandshake(
         session: session, server: server, reader: reader, capabilitiesJSON: capabilitiesJSON)

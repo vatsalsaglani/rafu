@@ -239,6 +239,7 @@ struct CanvasNoteToolsTests {
     @Test("The bar shows over selected text only, and the option turns it off")
     func bar() {
         let buffer = editing("some text\n\n```\ncode\n```")
+        buffer.tools.pressedMouseButtons = { 0 }
         #expect(buffer.tools.bar == nil)
         buffer.textView.setSelectedRange(NSRange(location: 0, length: 4))
         #expect(buffer.tools.bar != nil)

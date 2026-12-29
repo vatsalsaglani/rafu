@@ -136,14 +136,19 @@ struct NotchMascotYarnViewTests {
         ]
         let moving = MascotStage(Self.working, level: .full)
         let atRest = try still[0].picture()
-        var moved = false
-        let limit = ContinuousClock.now + .seconds(20)
-        while !moved, ContinuousClock.now < limit {
-            try await Task.sleep(for: .milliseconds(20))
-            moved = try moving.picture() != atRest
+        for stage in still.dropFirst() { _ = try stage.picture() }
+        #expect(try moving.picture() == atRest)
+        // The task of the view runs in this window: it asks its clock for a frame.
+        try await moving.waitForFrame()
+        moving.clock.advance(by: .seconds(1))
+        try await moving.waitForFrame()
+        try await until("the moving mascot") {
+            (try? moving.picture()).map { $0 != atRest } == true
         }
-        #expect(moved, "the task of the view runs in this window")
-        for stage in still { #expect(try stage.picture() == atRest) }
+        for stage in still {
+            #expect(try stage.picture() == atRest)
+            #expect(stage.clock.sleeps == 0, "no task asks for a frame")
+        }
     }
 
     @Test("The idle routine ends asleep, after one play of every act")
@@ -257,19 +262,20 @@ struct NotchMascotYarnViewTests {
             strip: strip)
         let first = try (rest.picture(), working.picture(), calm.picture())
         #expect(first.0.opaquePixels > 60 && first.0.opaquePixels < 700)
-        var moved = false
-        let limit = ContinuousClock.now + .seconds(20)
-        // The hop has an end, so a slow Mac can miss it between two pictures. The
-        // claim shows that it began; `stripEnds` has its frames.
-        while !(moved && claims > 0), ContinuousClock.now < limit {
-            try await Task.sleep(for: .milliseconds(20))
-            if try working.picture() != first.1 { moved = true }
-            _ = try done.picture()
-            #expect(try rest.picture() == first.0)
+        _ = try done.picture()
+        // The hop of `done` and the work of `working` ask their clocks for a
+        // frame; `stripEnds` has the frames of the hop.
+        try await working.waitForFrame()
+        try await done.waitForFrame()
+        working.clock.advance(by: .seconds(1))
+        try await working.waitForFrame()
+        try await until("the working mascot") {
+            (try? working.picture()).map { $0 != first.1 } == true
         }
-        #expect(moved)
         #expect(claims == 1 && !ledger.claim(reply))
+        #expect(try rest.picture() == first.0)
         #expect(try calm.picture() == first.2)
+        #expect(rest.clock.sleeps == 0 && calm.clock.sleeps == 0)
     }
 
     // MARK: From one act into the next
@@ -557,6 +563,7 @@ private final class SkipClock: Clock {
     }
 
     let model: MascotStageModel
+    let clock = HandClock()
     private let window: NSWindow
     private let hosting: NSHostingView<Page>
 
@@ -571,7 +578,7 @@ private final class SkipClock: Clock {
         let hosting = NSHostingView(
             rootView: Page(
                 model: model, state: state, level: level, gateOpen: gateOpen,
-                contrast: contrast, showsVector: showsVector, strip: strip))
+                contrast: contrast, showsVector: showsVector, strip: strip, clock: clock))
         hosting.frame = frame
         let window = NSWindow(
             contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -580,6 +587,15 @@ private final class SkipClock: Clock {
         self.model = model
         self.window = window
         self.hosting = hosting
+    }
+
+    /// Waits until the task of the view waits for its next frame. The view's
+    /// updates run when the window lays out.
+    func waitForFrame() async throws {
+        try await until("a frame of the mascot") {
+            hosting.layoutSubtreeIfNeeded()
+            return clock.isAwaited
+        }
     }
 
     func picture() throws -> Picture {
@@ -609,6 +625,7 @@ private final class SkipClock: Clock {
         let contrast: ColorSchemeContrast
         let showsVector: Bool
         let strip: RafuMascotStrip?
+        let clock: HandClock
 
         var body: some View {
             Group {
@@ -617,7 +634,8 @@ private final class SkipClock: Clock {
                         state: state, engaged: strip == nil, size: strip == nil ? 88 : 20,
                         claimBounce: { _ in false })
                 } else {
-                    RafuMascotYarnView(state: state, size: strip == nil ? 88 : 20, strip: strip)
+                    RafuMascotYarnView(
+                        state: state, size: strip == nil ? 88 : 20, strip: strip, clock: clock)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

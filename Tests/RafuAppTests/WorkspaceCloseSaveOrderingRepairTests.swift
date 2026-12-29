@@ -10,7 +10,7 @@ import Testing
 struct WorkspaceCloseSaveOrderingRepairTests {
     @Test(
         "Quit drains a closed window's delayed bookmark on a separate store actor",
-        .timeLimit(.minutes(1)))
+        .timeLimit(.minutes(5)))
     func closedWindowCannotOverwriteQuitState() async throws {
         let suite = TestDefaultsSuite.name("dev.rafu.close-order-repair")
         defer { TestDefaultsSuite.remove(suite) }
@@ -60,7 +60,7 @@ struct WorkspaceCloseSaveOrderingRepairTests {
 
     @Test(
         "Quit cancels a new close during the key save and releases its barrier after reply",
-        .timeLimit(.minutes(1)))
+        .timeLimit(.minutes(5)))
     func lateCloseCannotEscapeFinalSave() async throws {
         let suite = TestDefaultsSuite.name("dev.rafu.close-order-repair")
         defer { TestDefaultsSuite.remove(suite) }

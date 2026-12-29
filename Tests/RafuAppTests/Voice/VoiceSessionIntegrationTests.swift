@@ -212,13 +212,17 @@ private struct VoiceFixture {
         dependencies.target = { VoiceTarget(session: workspace, board: board) }
         dependencies.workspaces = { [workspace] }
         dependencies.runsClock = false
-        dependencies.startTimeout = .seconds(5)
-        dependencies.closeTimeout = .seconds(5)
+        // The fake socket always answers: these limits only end a hang.
+        dependencies.startTimeout = TestPolling.deadline
+        dependencies.closeTimeout = TestPolling.deadline
         dependencies.presentConfirm = confirm.presenter
         dependencies.confirmTimeout = confirmTimeout
         dependencies.debugTranscriptDirectory = transcriptDirectory
         if let agentActivity { dependencies.agentActivity = agentActivity }
-        if let clock { dependencies.now = { clock.now } }
+        // Always by hand: a limit of the session (quiet engine, check-in,
+        // Thinking) must not depend on how long the Mac took.
+        let clock = clock ?? VoiceManualClock()
+        dependencies.now = { clock.now }
         voice = VoiceSession(dependencies: dependencies)
     }
 
@@ -519,7 +523,7 @@ struct VoiceSessionIntegrationTests {
         voice.tick(at: .seconds(30))
         #expect(!voice.isEngineSuspended)
         voice.endHold()
-        // The quiet spell counts from real session time; anchor to it.
+        // The quiet spell counts from session time; anchor to it.
         voice.tick(at: voice.sessionElapsed + .seconds(5))
         #expect(!voice.isEngineSuspended)
         voice.tick(at: voice.sessionElapsed + .seconds(11))

@@ -117,9 +117,7 @@ private func performHandshake(
 func initializeHandshakeReachesReady() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil)
+    let session = LanguageServerSession.scripted(connection: connection)
     let reader = ServerFrameReader(stream: await server.receive())
 
     try await performHandshake(
@@ -134,9 +132,7 @@ func initializeHandshakeReachesReady() async throws {
 func initializeAdvertisesWorkDoneProgressCapability() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil)
+    let session = LanguageServerSession.scripted(connection: connection)
     let reader = ServerFrameReader(stream: await server.receive())
 
     async let call: Void = session.initialize()
@@ -163,8 +159,8 @@ func initializeAdvertisesWorkDoneProgressCapability() async throws {
 func initializeRoundTripsInitializationOptions() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
+    let session = LanguageServerSession.scripted(
+        connection: connection,
         initializationOptions: .object(["backgroundIndexing": .bool(true)]))
     let reader = ServerFrameReader(stream: await server.receive())
 
@@ -213,9 +209,7 @@ func handshakeTimeoutTearsDownAndThrows() async throws {
 func capabilityGatingDeclinesUnavailableFeature() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil)
+    let session = LanguageServerSession.scripted(connection: connection)
     let reader = ServerFrameReader(stream: await server.receive())
 
     let capabilitiesJSON = """
@@ -259,9 +253,7 @@ func capabilityGatingDeclinesUnavailableFeature() async throws {
 func didOpenAndIncrementalDidChangeWireShape() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil)
+    let session = LanguageServerSession.scripted(connection: connection)
     let reader = ServerFrameReader(stream: await server.receive())
     try await performHandshake(
         session: session, server: server, reader: reader, capabilitiesJSON: fullCapabilitiesJSON)
@@ -301,9 +293,7 @@ func didOpenAndIncrementalDidChangeWireShape() async throws {
 func fullSyncFallbackSendsWholeText() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil)
+    let session = LanguageServerSession.scripted(connection: connection)
     let reader = ServerFrameReader(stream: await server.receive())
 
     let capabilitiesJSON = """
@@ -338,9 +328,7 @@ func fullSyncFallbackSendsWholeText() async throws {
 func resyncAlwaysSendsFullText() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil)
+    let session = LanguageServerSession.scripted(connection: connection)
     let reader = ServerFrameReader(stream: await server.receive())
     try await performHandshake(
         session: session, server: server, reader: reader, capabilitiesJSON: fullCapabilitiesJSON)
@@ -366,9 +354,7 @@ func resyncAlwaysSendsFullText() async throws {
 func definitionRoundTripMatchesConvertedPosition() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil)
+    let session = LanguageServerSession.scripted(connection: connection)
     let reader = ServerFrameReader(stream: await server.receive())
     try await performHandshake(
         session: session, server: server, reader: reader, capabilitiesJSON: fullCapabilitiesJSON)
@@ -404,10 +390,8 @@ func definitionRoundTripMatchesConvertedPosition() async throws {
 func perRequestTimeoutDeclines() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil, requestTimeout: .milliseconds(30)
-    )
+    let session = LanguageServerSession.scripted(
+        connection: connection, requestTimeout: .milliseconds(30))
     let reader = ServerFrameReader(stream: await server.receive())
     try await performHandshake(
         session: session, server: server, reader: reader, capabilitiesJSON: fullCapabilitiesJSON)
@@ -429,9 +413,7 @@ func perRequestTimeoutDeclines() async throws {
 func progressNotificationFlipsWarmingUp() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil)
+    let session = LanguageServerSession.scripted(connection: connection)
     let reader = ServerFrameReader(stream: await server.receive())
     try await performHandshake(
         session: session, server: server, reader: reader, capabilitiesJSON: fullCapabilitiesJSON)
@@ -459,9 +441,7 @@ func progressNotificationFlipsWarmingUp() async throws {
 func gracefulShutdownSendsShutdownAndExit() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil)
+    let session = LanguageServerSession.scripted(connection: connection)
     let reader = ServerFrameReader(stream: await server.receive())
     try await performHandshake(
         session: session, server: server, reader: reader, capabilitiesJSON: fullCapabilitiesJSON)
@@ -485,9 +465,7 @@ func gracefulShutdownSendsShutdownAndExit() async throws {
 func serverDeathCausesDeclineAndDeadState() async throws {
     let (client, server) = InMemoryLanguageServerTransport.makePair()
     let connection = JSONRPCConnection(transport: client)
-    let session = LanguageServerSession(
-        connection: connection, serverName: "fake-server", rootURI: "file:///workspace",
-        initializationOptions: nil)
+    let session = LanguageServerSession.scripted(connection: connection)
     let reader = ServerFrameReader(stream: await server.receive())
     try await performHandshake(
         session: session, server: server, reader: reader, capabilitiesJSON: fullCapabilitiesJSON)

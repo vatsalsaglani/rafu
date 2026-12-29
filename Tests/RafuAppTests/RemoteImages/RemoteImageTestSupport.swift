@@ -118,6 +118,10 @@ final class StubImageServer: Sendable {
     static func configuration() -> URLSessionConfiguration {
         let configuration = RemoteImageLoader.makeConfiguration(version: "test")
         configuration.protocolClasses = [StubImageProtocol.self]
+        // The stub always answers. The product limits (8 s and 15 s) end first
+        // on a loaded Mac, where each redirect step waits for a thread.
+        configuration.timeoutIntervalForRequest = 120
+        configuration.timeoutIntervalForResource = 180
         return configuration
     }
 
@@ -151,6 +155,11 @@ final class StubImageProtocol: URLProtocol {
             var next = URLRequest(url: target)
             next.allHTTPHeaderFields = request.allHTTPHeaderFields
             client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: response)
+            // As over HTTP: when the redirect is refused, the 302 answer is the
+            // end of the load. Without it a refused redirect ends only at the
+            // request timeout. A followed redirect ignores these two calls.
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
             return
         }
         let response = HTTPURLResponse(

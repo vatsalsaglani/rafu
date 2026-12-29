@@ -18,6 +18,9 @@ final class CanvasNoteTools: NSObject {
     // Set by the card.
     var theme: RafuTheme?
     var showsFormatBar = true { didSet { if !showsFormatBar { closeBar() } } }
+    /// The mouse buttons that are down. A test gives its own, so that the mouse
+    /// of the person at the Mac does not change its result.
+    var pressedMouseButtons: () -> Int = { NSEvent.pressedMouseButtons }
     var targets: () -> [CanvasNoteMentionTarget] = { [] }
     /// Opens the panel that chooses a picture for the place of the caret.
     var choosePicture: () -> Void = {}
@@ -101,7 +104,7 @@ final class CanvasNoteTools: NSObject {
     func selectionChanged() {
         guard buffer.model.isEditing else { return }
         if menu?.kind != .block { refreshMenu() }
-        if NSEvent.pressedMouseButtons == 0 { refreshBar() } else { closeBar() }
+        if pressedMouseButtons() == 0 { refreshBar() } else { closeBar() }
     }
 
     @objc private func scrolled() {

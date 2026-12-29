@@ -140,6 +140,7 @@ struct CanvasNoteMenuStaysTests {
         defer { mounted.close() }
         let note = try await mounted.edit()
         let tools = note.tools
+        tools.pressedMouseButtons = { 0 }
         let board = mounted.board
         func change() async throws {
             // An agent writes the other note, moves it, and adds a card.
@@ -161,7 +162,10 @@ struct CanvasNoteMenuStaysTests {
         tools.closeAll()
 
         note.textView.setSelectedRange(NSRange(location: 0, length: 3))
-        #expect(tools.bar != nil)
+        #expect(
+            tools.bar != nil,
+            "keys \(mounted.window.firstResponder === note.textView), edits \(note.model.isEditing)"
+        )
         try await change()
         #expect(tools.bar != nil)
         note.perform(.bold)

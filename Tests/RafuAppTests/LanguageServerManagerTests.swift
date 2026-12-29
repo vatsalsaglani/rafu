@@ -165,9 +165,9 @@ private actor TestLanguageServerSpawner: LanguageServerSpawning {
 
         let (client, server) = InMemoryLanguageServerTransport.makePair()
         let connection = JSONRPCConnection(transport: client)
-        let session = LanguageServerSession(
+        let session = LanguageServerSession.scripted(
             connection: connection, serverName: resolved.serverName, rootURI: rootURI,
-            initializationOptions: nil)
+            requestTimeout: .seconds(2))
         let handle = TestServerHandle()
         Task { await runScriptedServer(server: server, handle: handle) }
         try await session.initialize()

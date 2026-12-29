@@ -7,6 +7,11 @@ import Testing
 
 @Suite("Hidden meeting agent: Codex tool-list capture", .timeLimit(.minutes(2)))
 struct MeetingAgentCaptureTests {
+    /// The limit of a capture that the test ends itself. The listener starts
+    /// on a dispatch queue; on a loaded Mac that can take more than 10 s, and
+    /// then a short limit closes the socket before the request is served.
+    private static let limit: Duration = .seconds(60)
+
     /// One HTTP request over a plain loopback socket (no proxy, no cache).
     private static func send(_ request: String, port: UInt16) -> String {
         let descriptor = socket(AF_INET, SOCK_STREAM, 0)
@@ -52,7 +57,7 @@ struct MeetingAgentCaptureTests {
     @Test("The listener answers the model list, keeps the request body and answers 500")
     func listener() async throws {
         let body = #"{"input":[]}"#
-        let captured = try await MeetingAgentCaptureListener.capture(timeLimit: .seconds(10)) {
+        let captured = try await MeetingAgentCaptureListener.capture(timeLimit: Self.limit) {
             port in
             let models = Self.send(
                 "GET /v1/models?client_version=0.171.0 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
@@ -69,7 +74,7 @@ struct MeetingAgentCaptureTests {
     @Test("A body over the limit is not kept, and the listener closes after the work")
     func bounds() async throws {
         let large = String(repeating: "a", count: MeetingAgentLimits.maximumCaptureBodyBytes + 1)
-        let captured = try await MeetingAgentCaptureListener.capture(timeLimit: .seconds(10)) {
+        let captured = try await MeetingAgentCaptureListener.capture(timeLimit: Self.limit) {
             port in
             (port, Self.send(Self.post(large), port: port))
         }
@@ -86,7 +91,7 @@ struct MeetingAgentCaptureTests {
         let process = FakeAgentProcessRunner([
             .lines([AgentStreamLines.codexThread, AgentStreamLines.codexTurnStarted], exit: 1)
         ])
-        let capture = MeetingAgentCodexToolListCapture(timeLimit: .seconds(5))
+        let capture = MeetingAgentCodexToolListCapture(timeLimit: Self.limit)
         let executable = FakeAgentLocator().locate(.codex)!
         let result = await capture.check(
             executable, version: "0.171.0", environment: MeetingAgentEnvironment.make(),

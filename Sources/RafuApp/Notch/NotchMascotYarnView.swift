@@ -772,6 +772,8 @@ struct RafuMascotYarnView: View {
     let state: RafuMascotState
     var size: CGFloat = 88
     var strip: RafuMascotStrip?
+    /// The time of the motion. A test gives a clock that it moves by hand.
+    var clock: any Clock<Duration> = ContinuousClock()
     @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
     @Environment(\.colorSchemeContrast) private var contrast
@@ -784,7 +786,7 @@ struct RafuMascotYarnView: View {
             RafuMascotYarnStage(
                 state: state, size: size, assets: assets,
                 images: RafuMascotYarnPaint.shared.images(assets, RafuMascotColors(theme: theme)),
-                animates: motionAllowed && !reduceMotion, strip: strip)
+                animates: motionAllowed && !reduceMotion, strip: strip, clock: clock)
         } else {
             RafuMascotView(
                 state: state, engaged: strip?.engaged ?? true, size: size,
@@ -804,6 +806,7 @@ private struct RafuMascotYarnStage: View {
     let images: [RafuMascotLayer: Image]
     let animates: Bool
     let strip: RafuMascotStrip?
+    let clock: any Clock<Duration>
     @State private var pose = RafuMascotPose()
     /// The last act is a nap, also after its end. `body` does not read it.
     @State private var naps = false
@@ -883,13 +886,32 @@ private struct RafuMascotYarnStage: View {
                 rest()
                 return
             }
-            await RafuMascotRoutine.play(
-                act, from: pose, moves: assets.moves, clock: ContinuousClock(),
-                write: { pose = $0 })
+            await clock.playMascot(act, from: pose, moves: assets.moves, write: { pose = $0 })
             return
         }
-        await RafuMascotRoutine.play(
-            state.mood, from: pose, moves: assets.moves, clock: ContinuousClock(),
+        await clock.playMascot(
+            state.mood, from: pose, moves: assets.moves,
             begin: { naps = $0.move == .nap }, write: { pose = $0 })
+    }
+}
+
+/// The stage holds its clock as `any Clock<Duration>`, which Swift does not open
+/// for the generic `RafuMascotRoutine.play`. A method of the clock does.
+extension Clock where Duration == Swift.Duration {
+    @MainActor
+    fileprivate func playMascot(
+        _ acts: (Int) -> RafuMascotRoutine.Act?, from start: RafuMascotPose,
+        moves: RafuMascotMoveTable, write: (RafuMascotPose) -> Void
+    ) async {
+        await RafuMascotRoutine.play(acts, from: start, moves: moves, clock: self, write: write)
+    }
+
+    @MainActor
+    fileprivate func playMascot(
+        _ mood: RafuMascotMood, from start: RafuMascotPose, moves: RafuMascotMoveTable,
+        begin: (RafuMascotRoutine.Act) -> Void, write: (RafuMascotPose) -> Void
+    ) async {
+        await RafuMascotRoutine.play(
+            mood, from: start, moves: moves, clock: self, begin: begin, write: write)
     }
 }

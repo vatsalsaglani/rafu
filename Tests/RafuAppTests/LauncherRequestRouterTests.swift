@@ -225,11 +225,9 @@ struct LauncherIPCServerTests {
 
         // Occupies the only connection slot by never finishing its handshake.
         let blockedClient = try connectSocket(at: socketURL)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while await server.liveConnectionCountForTesting < 1, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(5))
+        try await until("the live connection") {
+            await server.liveConnectionCountForTesting == 1
         }
-        #expect(await server.liveConnectionCountForTesting == 1)
 
         // A second connection arrives while the server is at capacity; the
         // accept loop must close it immediately (observed here as an
@@ -266,14 +264,10 @@ struct LauncherIPCServerTests {
             let envelope = LauncherIPCEnvelope(kind: .handshake, requestID: "restart-\(round)")
             let response: LauncherIPCResponse
             do {
-                // The bridge client's read deadline, for the same reason as
-                // `CanvasBridgeIPCTests.bridgeClient`.
-                response = try await Task.detached(name: "Launcher restart round trip") {
-                    try LauncherIPCClient(
-                        socketURL: socketURL,
-                        timeoutSeconds: LauncherIPCClient.canvasBridgeTimeoutSeconds
-                    ).exchange(envelope)
-                }.value
+                let client = try connectSocket(at: socketURL)
+                defer { Darwin.close(client) }
+                try writeAll(try LauncherIPCCodec.encode(envelope), to: client)
+                response = try await readResponseOnOwnThread(from: client)
             } catch {
                 await server.stopListening()
                 throw error
@@ -628,6 +622,25 @@ private func readResponse(from fileDescriptor: Int32) throws -> LauncherIPCRespo
         }
         if let body = try decoder.consume(Data(storage.prefix(count))).first {
             return try LauncherIPCCodec.decode(LauncherIPCResponse.self, from: body)
+        }
+    }
+}
+
+/// Reads on a thread of its own, so that the wait holds no thread of the
+/// cooperative pool that the server needs. The server answers only after a hop
+/// to the main actor, which can take more than 20 s on a loaded Mac, so the
+/// limit here only ends a hang. `LauncherIPCClient` cannot wait longer than
+/// 30 s.
+private func readResponseOnOwnThread(from fileDescriptor: Int32) async throws
+    -> LauncherIPCResponse
+{
+    var limit = timeval(tv_sec: Int(TestPolling.deadline.components.seconds), tv_usec: 0)
+    _ = setsockopt(
+        fileDescriptor, SOL_SOCKET, SO_RCVTIMEO, &limit,
+        socklen_t(MemoryLayout.size(ofValue: limit)))
+    return try await withCheckedThrowingContinuation { continuation in
+        Thread.detachNewThread {
+            continuation.resume(with: Result { try readResponse(from: fileDescriptor) })
         }
     }
 }

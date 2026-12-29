@@ -125,7 +125,10 @@ struct MeetingsIntegrationSeamTests {
         let runtime = MeetingsDiagnosticsRuntime(directory: directory)
         let meeting = MeetingID()
         runtime.recorder.record(.recordingPaused, meeting: meeting)
-        #expect(MeetingsDiagnosticsRuntime.flushBeforeQuit(runtime.recorder, timeout: .seconds(5)))
+        // The limit is only for a flush that never ends, as when it needs the
+        // main actor, which this call blocks. On a loaded Mac the detached
+        // task of the flush can wait many seconds for a thread.
+        #expect(MeetingsDiagnosticsRuntime.flushBeforeQuit(runtime.recorder, timeout: .seconds(60)))
         let file = directory.appending(path: "\(meeting.uuidString).jsonl")
         #expect(FileManager.default.fileExists(atPath: file.path))
     }

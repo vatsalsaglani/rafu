@@ -131,7 +131,7 @@ actor RemoteImageLoader {
         try Task.checkCancellation()
         var request = URLRequest(
             url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
-            timeoutInterval: RemoteImageFetchPolicy.requestTimeout)
+            timeoutInterval: configuration.timeoutIntervalForRequest)
         request.httpMethod = "GET"
         request.httpShouldHandleCookies = false
         // No Referer, no Cookie, no Authorization: nothing is added.
