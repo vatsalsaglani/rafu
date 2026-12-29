@@ -220,6 +220,7 @@ struct ChatViewParserTests {
     @Test("A count is limited, so that a total cannot overflow")
     func largestCount() {
         #expect(Self.reason(["tests", "1,000,000,000 passed"]) == nil)
+        #expect(Self.reason(["tests", "1,5 passed"]) == .badTestCounts)
         #expect(Self.reason(["tests", "1,000,000,001 passed"]) == .badTestCounts)
         #expect(Self.reason(["tests", "99999999999999999999 passed"]) == .badTestCounts)
         #expect(Self.reason(["files", "+ a | +1000000000 -1000000000"]) == nil)
@@ -387,6 +388,7 @@ struct ChatViewParserTests {
         "A number has at most a unit of 8 characters",
         arguments: [
             ("107 s", 107.0, "s"), ("12", 12, nil), ("1,204.5ms", 1204.5, "ms"), ("40 %", 40, "%"),
+            ("1,20,000", 120000, nil), ("-0,000", 0, nil),
             ("3 requests", 3, "requests"), ("-0", 0, nil), ("1.", 1, "."),
         ] as [(String, Double, String?)])
     func numbers(text: String, value: Double, unit: String?) throws {
@@ -402,7 +404,10 @@ struct ChatViewParserTests {
 
     @Test(
         "A text that is not a number stays text",
-        arguments: ["fast", "s 1", "+1", ".5", "1  s", "12 345", "3 new tests", "-", "١"])
+        arguments: [
+            "fast", "s 1", "+1", ".5", "1  s", "12 345", "3 new tests", "-", "١",
+            "1,5 s", "1,50", "1,", "1,,000", "1234,567", "1,5,000",
+        ])
     func notNumbers(text: String) {
         #expect(Self.reason(["chart", "a | \(text)", "b | 2"]) == .badNumber)
     }

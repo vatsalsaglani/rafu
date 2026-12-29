@@ -248,8 +248,7 @@ enum ChatViewParser {
             let number = words[0]
             let unit = String(Substring(words[1]))
             if ["passed", "failed", "skipped"].contains(unit) {
-                guard counts[unit] == nil, number.first.map(isDigit) == true,
-                    number.allSatisfy({ isDigit($0) || $0 == UInt8(ascii: ",") }),
+                guard counts[unit] == nil, hasDigitGroups(number),
                     let value = count(number.filter(isDigit))
                 else { throw badCounts }
                 counts[unit] = value
@@ -473,6 +472,16 @@ enum ChatViewParser {
         (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte | 0x20)
     }
 
+    /// Digits, or digits in groups: `1,204` and `1,20,000`. The last group has 3
+    /// digits, so a decimal comma (`1,5`) is no number and never reads as 15.
+    private static func hasDigitGroups(_ text: some Collection<UInt8>) -> Bool {
+        let groups = text.split(separator: UInt8(ascii: ","), omittingEmptySubsequences: false)
+        guard groups.allSatisfy({ !$0.isEmpty && $0.allSatisfy(isDigit) }) else { return false }
+        guard groups.count > 1 else { return true }
+        return groups[0].count <= 3 && groups.last?.count == 3
+            && groups.dropFirst().allSatisfy { (2...3).contains($0.count) }
+    }
+
     private static func count(_ digits: some Collection<UInt8>) -> Int? {
         guard let value = Int(String(decoding: digits, as: UTF8.self)),
             value <= ChatViewLimits.largestCount
@@ -502,11 +511,13 @@ enum ChatViewParser {
     /// after at most one space. The unit is empty when there is none.
     private static func number(_ text: String) -> (value: Double, unit: String)? {
         let bytes = Array(text.utf8)
-        var index = bytes.first == UInt8(ascii: "-") ? 1 : 0
+        let start = bytes.first == UInt8(ascii: "-") ? 1 : 0
+        var index = start
         guard index < bytes.count, isDigit(bytes[index]) else { return nil }
         while index < bytes.count, isDigit(bytes[index]) || bytes[index] == UInt8(ascii: ",") {
             index += 1
         }
+        guard hasDigitGroups(bytes[start..<index]) else { return nil }
         if index + 1 < bytes.count, bytes[index] == UInt8(ascii: "."), isDigit(bytes[index + 1]) {
             index += 2
             while index < bytes.count, isDigit(bytes[index]) { index += 1 }
