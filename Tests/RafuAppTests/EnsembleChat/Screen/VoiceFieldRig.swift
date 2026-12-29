@@ -48,10 +48,26 @@ final class VoiceFieldRig {
     /// The user speaks, and the backend starts a turn.
     func turn() async throws {
         let turn = voice.composeTurn
-        transport.push(
-            #"{"type":"session.delegation.created","delegation":{"id":"del_\#(turn)","target":"responses"}}"#
-        )
+        for _ in 0..<VoiceAudioFormat.localSpeechFrames {
+            audio.push(Self.loud(VoiceAudioFormat.inputFrameBytes))
+        }
+        try await until("speech") { voice.hasSpokenSinceTurn }
+        startTurn("del_\(turn)")
         try await until("turn") { voice.composeTurn == turn + 1 }
+    }
+
+    /// The backend starts a turn and the user said nothing, as after an update
+    /// that Rafu speaks.
+    func turnWithNoSpeech() async throws {
+        let count = voice.timeline.events.count
+        startTurn("del_update")
+        try await until("turn") { voice.timeline.events.count > count }
+    }
+
+    private func startTurn(_ id: String) {
+        transport.push(
+            #"{"type":"session.delegation.created","delegation":{"id":"\#(id)","target":"responses"}}"#
+        )
     }
 
     func hear(_ text: String) async throws { try await caption("input", text) }

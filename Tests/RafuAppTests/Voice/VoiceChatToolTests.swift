@@ -163,6 +163,21 @@ struct VoiceChatToolTests {
         await fixture.voice.close()
     }
 
+    @Test("A turn that began with no speech of the user sends nothing")
+    func updateTurn() async throws {
+        let fixture = try await ChatVoiceFixture()
+        try await fixture.open()
+        try await fixture.turn()
+        await fixture.run("chat_draft_write", Self.write)
+        // Rafu speaks an update of an agent, and the service starts a turn.
+        try await fixture.rig.turnWithNoSpeech()
+        #expect(await fixture.run("chat_draft_send").summary == "not_heard")
+        #expect(fixture.sender.sent.isEmpty)
+        try await fixture.turn()
+        #expect(await fixture.run("chat_draft_send").summary == "sent")
+        await fixture.voice.close()
+    }
+
     @Test("A hand edit, a hidden field, a held agent and a refusal each say so")
     func sendAnswers() async throws {
         let fixture = try await ChatVoiceFixture()

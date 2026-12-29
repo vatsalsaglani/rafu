@@ -131,24 +131,28 @@ final class VoiceSession {
     @ObservationIgnored let confirmGate = VoiceConfirmGate()
     /// "Allow for This Session" grants: tool and Ensemble. Cleared on close.
     @ObservationIgnored private var sessionGrants: Set<String> = []
-    /// Backend turns (`session.delegation.created`) in this session. A spoken
-    /// `voice_confirm` counts only in a later turn than the card's, so the
-    /// backend can never confirm its own call (ADR 0035, decision 9).
-    @ObservationIgnored private var delegationCount = 0
     /// The Ensemble whose message field the user clicked to talk. Nil: the one
     /// of the key window.
     private(set) weak var composeBoard: CanvasBoardState?
     @ObservationIgnored private(set) weak var composeWorkspace: WorkspaceSession?
-    /// Like `delegationCount`, but it never goes back: a message can stay in the
-    /// field over more than one session.
+    /// Counts the turns that began with speech of the user. An update that Rafu
+    /// speaks can also start a turn at the service, and that one does not count:
+    /// a send by voice needs a new turn. A spoken `voice_confirm` too, so the
+    /// backend can never confirm its own call (ADR 0035, decision 9). It never
+    /// goes back, because a message can stay in the field over more than one
+    /// session.
     @ObservationIgnored private(set) var composeTurn = 0
+    /// The user spoke after the last turn began.
+    @ObservationIgnored private(set) var hasSpokenSinceTurn = false
+    /// The end of the last heard word, in the time of the sound.
+    @ObservationIgnored private var lastWordEndMS: Int?
     @ObservationIgnored weak var heldDraft: ChatScreenModel?
     /// The delegation the current tool rows belong to, so the timeline groups
     /// each step under its own delegation (not by time).
     @ObservationIgnored private var currentDelegationID: String?
     /// The delegation last counted in `completedTasks`, so one counts once.
     @ObservationIgnored private var countedDelegationID: String?
-    @ObservationIgnored private var cardDelegationIndex = 0
+    @ObservationIgnored private var cardTurn = 0
     @ObservationIgnored private let dependencies: Dependencies
     @ObservationIgnored private var client: VoiceLiveClient?
     /// Kept for `terminateNow`, which cannot wait for the client actor.
@@ -604,10 +608,11 @@ final class VoiceSession {
         playback = nil
         sessionID = nil
         sessionGrants.removeAll()
-        delegationCount = 0
+        hasSpokenSinceTurn = false
+        lastWordEndMS = nil
         currentDelegationID = nil
         countedDelegationID = nil
-        cardDelegationIndex = 0
+        cardTurn = 0
         isEngineSuspended = false
         lastEngineUse = .zero
         startErrorCode = nil
@@ -834,6 +839,8 @@ final class VoiceSession {
         if levelFrames % 3 == 0 { inputLevel = VoiceAudioLevel.meterLevel(rms: rms) }
         speechFrames = rms >= VoiceAudioFormat.localSpeechRMS ? speechFrames + 1 : 0
         guard speechFrames >= VoiceAudioFormat.localSpeechFrames else { return rms }
+        // With no echo cancellation, this can be the voice of Rafu.
+        if lastAudibleAt == nil || capture?.supportsBargeIn == true { hasSpokenSinceTurn = true }
         clock.noteSpeech(at: elapsed())
         if blobState == .checkIn { apply(.speechDetected) }
         // Barge-in: the user talks over Rafu; cut the reply locally at once.
@@ -856,6 +863,7 @@ final class VoiceSession {
             handleOutputAudio(pcm)
         case .inputTranscriptDelta(let text, let startMS, let endMS):
             noteServerTurnEvent()
+            noteWords(startMS: startMS, endMS: endMS)
             if transcript != nil {
                 noteInputTranscript(text, startMS: startMS, endMS: endMS)
             }
@@ -879,8 +887,8 @@ final class VoiceSession {
             youRow = nil
             hint = nil
             noteServerTurnEvent(delegation: true)
-            delegationCount += 1
-            composeTurn += 1
+            if hasSpokenSinceTurn { composeTurn += 1 }
+            hasSpokenSinceTurn = false
             currentDelegationID = id
             turnProgress = VoiceTurnProgress()
             // A reply is coming: have the engine ready before its audio.
@@ -1248,6 +1256,15 @@ final class VoiceSession {
     private static let userTurnGapMS = 1_500
     private static let replyGapMS = 1_200
 
+    /// For a voice that is too soft for the local check. The words come 1 to 3 s
+    /// late, so words that continue the last ones can belong to the turn before.
+    private func noteWords(startMS: Int?, endMS: Int?) {
+        if let startMS, let last = lastWordEndMS, startMS - last > Self.userTurnGapMS {
+            hasSpokenSinceTurn = true
+        }
+        if let endMS { lastWordEndMS = endMS }
+    }
+
     private func noteInputTranscript(_ text: String, startMS: Int?, endMS: Int?) {
         if let startMS, let last = lastInputEndMS, startMS - last > Self.userTurnGapMS {
             flushUserTurn()
@@ -1434,7 +1451,7 @@ final class VoiceSession {
             lane: .tool, startMS: milliseconds(elapsed()), persona: personaName,
             title: "Confirm \(request.toolName)")
         apply(.needsConfirm)
-        cardDelegationIndex = delegationCount
+        cardTurn = composeTurn
         pendingConfirm = request
         let answer = await confirmGate.ask(
             request, timeout: dependencies.confirmTimeout, present: dependencies.presentConfirm)
@@ -1449,11 +1466,11 @@ final class VoiceSession {
 
     /// A spoken answer. A cancel counts at once (cancelling is always safe);
     /// a confirmation counts only from a backend turn that started after the
-    /// card appeared, that is, after the user spoke. A click on the card goes
+    /// card appeared and after the user spoke. A click on the card goes
     /// straight to the gate and is not affected.
     func resolveConfirm(_ answer: VoiceConfirmAnswer) -> VoiceConfirmResolution {
         guard confirmGate.isPending else { return .nothingPending }
-        if answer != .cancel, delegationCount <= cardDelegationIndex { return .notHeard }
+        if answer != .cancel, composeTurn <= cardTurn { return .notHeard }
         return confirmGate.resolve(answer) ? .resolved : .nothingPending
     }
 

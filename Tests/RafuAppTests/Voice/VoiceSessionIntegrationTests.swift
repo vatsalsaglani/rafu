@@ -731,12 +731,27 @@ struct VoiceToolExecutorTests {
         let busy = await fixture.run(
             "edge_remove", #"{"edge_id":"\#(UUID().uuidString)"}"#)
         #expect(busy.output.contains("confirm_busy"))
+        // Rafu speaks an update: a new backend turn, but no word of the user.
+        fixture.transport.push(
+            #"{"type":"session.delegation.created","delegation":{"id":"del_update","target":"responses"}}"#
+        )
+        try await until("update") {
+            fixture.voice.timeline.rows(lane: .delegation).count == 1
+        }
+        #expect(await fixture.run("voice_confirm").output.contains("not_heard"))
+        #expect(fixture.voice.confirmGate.isPending)
         // The user speaks: GPT-Live starts a new backend turn.
+        var speech = Data()
+        for _ in 0..<(VoiceAudioFormat.inputFrameBytes / 2) {
+            speech.append(contentsOf: [0x00, 0x10])
+        }
+        for _ in 0..<VoiceAudioFormat.localSpeechFrames { fixture.audio.push(speech) }
+        try await until("speech") { fixture.voice.hasSpokenSinceTurn }
         fixture.transport.push(
             #"{"type":"session.delegation.created","delegation":{"id":"del_yes","target":"responses"}}"#
         )
         try await until("turn") {
-            fixture.voice.timeline.rows(lane: .delegation).count == 1
+            fixture.voice.timeline.rows(lane: .delegation).count == 2
         }
         let spoken = await fixture.run("voice_confirm", #"{"always":true}"#)
         #expect(!spoken.isError)
