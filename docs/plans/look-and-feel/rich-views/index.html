@@ -1,0 +1,1305 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Rafu rich views in Ensemble Chat replies - prototype of step two</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;--serif:"New York","Iowan Old Style",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,monospace;--ease:cubic-bezier(.32,.72,0,1);--out:cubic-bezier(.23,1,.32,1)}
+body[data-theme=indigo]{--app:#090B10;--editor:#181D29;--elev:#1E2432;--selbg:#242C3C;--hover:#202735;--border:#262E3E;--bstrong:#6A748D;--text:#E7EAF2;--text2:#9AA3B8;--muted:#8E97AC;--accent:#E3A857;--onaccent:#201709;--err:#E17079;--warn:#E8894A;--info:#82A7F0;--ok:#7CC08A;--violet:#A99BEE;--shadow:.3;--c-claude:#E08A63;--c-codex:#5CC8A8;--c-agy:#82A7F0;--c-grok:#C9CEDA}
+body[data-theme=khadi]{--app:#EBE5D8;--editor:#FAF7F0;--elev:#FFFFFF;--selbg:#DDD3BE;--hover:#EEE8DA;--border:#E3DCCB;--bstrong:#5D6474;--text:#2B2F3A;--text2:#494E5B;--muted:#565C6A;--accent:#7A5417;--onaccent:#FFF9EE;--err:#A7322B;--warn:#944513;--info:#3455B4;--ok:#26683A;--violet:#5B3FB5;--shadow:.09;--c-claude:#B5532F;--c-codex:#0B7D61;--c-agy:#3455B4;--c-grok:#494E5B}
+body[data-prog=claude]{--ag:var(--c-claude)}body[data-prog=codex]{--ag:var(--c-codex)}body[data-prog=agy]{--ag:var(--c-agy)}body[data-prog=grok]{--ag:var(--c-grok)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:13px/1.4 var(--ui);color:var(--text);background:var(--app);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+svg.ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+svg.mark{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;flex:none;display:block}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[hidden]{display:none!important}
+.el{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+h2{font:600 13px var(--ui);margin:0 0 6px}
+p{margin:0 0 6px}
+
+/* prototype bar */
+.pbar{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:6px 10px;background:var(--app);border-bottom:1px dashed var(--bstrong)}
+.tag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px dashed var(--bstrong);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.pg{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.pg>span{font-size:11px;color:var(--muted)}
+.seg{display:flex;background:var(--editor);border:1px solid var(--border);border-radius:7px;padding:1px}
+.seg button{font-size:11px;padding:3px 8px;border-radius:5px;color:var(--text2);white-space:nowrap;display:flex;align-items:center;gap:4px}
+.seg button[aria-pressed=true]{background:var(--selbg);color:var(--text);font-weight:600}
+.seg button svg{width:12px;height:12px}
+.pbar select,.pbtn{font:11px var(--ui);color:var(--text);background:var(--editor);border:1px solid var(--border);border-radius:6px;padding:3px 8px;max-width:100%}
+.pbtn[aria-pressed=true]{background:var(--selbg);font-weight:600}
+
+.page{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:14px;max-width:1360px;margin:0 auto;align-items:start}
+.below{max-width:1360px;margin:0 auto;padding:0 14px 30px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:980px){.page{grid-template-columns:minmax(0,1fr);padding:10px}.below{grid-template-columns:minmax(0,1fr);padding:0 10px 24px}}
+.card{border:1px solid var(--border);border-radius:12px;background:var(--editor);padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}
+.card ul{margin:0 0 6px;padding-left:16px}.card li{margin-bottom:3px}
+.card .sub{color:var(--text2);font-size:12px;margin-bottom:8px}
+.notes{display:flex;flex-direction:column;gap:12px;min-width:0}
+.notes ul{margin:0 0 6px;padding-left:16px}.notes li{margin-bottom:3px}
+.rec{display:inline-block;font-size:10.5px;font-weight:700;color:var(--onaccent);background:var(--accent);border-radius:4px;padding:0 5px;margin-left:4px}
+.vf{font-size:10.5px;font-weight:600;border-radius:4px;padding:0 5px;white-space:nowrap;display:inline-block}
+.vf.y{color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}.vf.a{color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}.vf.n{color:var(--text2);box-shadow:inset 0 0 0 1px var(--bstrong)}
+kbd{font:11px var(--mono);background:var(--hover);border:1px solid var(--border);border-radius:4px;padding:0 4px;color:var(--text)}
+table.t{border-collapse:collapse;width:100%;font-size:12px}
+table.t th,table.t td{text-align:left;vertical-align:top;padding:5px 8px 5px 0;border-top:1px solid var(--border)}
+table.t th{color:var(--text2);font-weight:600;border-top:0}
+table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tw{overflow-x:auto}
+.termm{font:11px/1.5 var(--mono);background:var(--app);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--text);white-space:pre-wrap;word-break:break-all;margin:0;min-width:0}
+.termm i{font-style:normal;color:var(--muted)}
+
+/* the window */
+.stage{min-width:0;display:flex;justify-content:center}
+.win{border:1px solid var(--border);border-radius:12px;background:var(--editor);overflow:hidden;display:flex;flex-direction:column;height:770px;position:relative;box-shadow:0 10px 30px rgba(0,0,0,calc(var(--shadow)*.8));min-width:0;width:100%}
+body[data-w=n] .win{max-width:420px}
+.wbar{flex:none;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--border);background:var(--app)}
+.wbar .dots{display:flex;gap:6px}.wbar .dots i{width:10px;height:10px;border-radius:50%;background:var(--bstrong);opacity:.5}
+.wbar .wt{font-size:12px;font-weight:600;color:var(--text2);flex:1}
+.wbody{flex:1;min-height:0;display:flex;position:relative}
+.sbar{flex:none;height:24px;display:flex;align-items:center;gap:8px;padding:0 10px;border-top:1px solid var(--border);background:var(--app);font-size:11px;color:var(--text2)}
+.sbar .sp{flex:1}
+.rail{width:48px;flex:none;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px 0}
+body[data-w=n] .rail{display:none}
+.rb{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;position:relative;background:color-mix(in srgb,var(--rc) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc) 40%,transparent);color:var(--rc);--rc:var(--c-codex)}
+.rb.on{box-shadow:inset 0 0 0 2px var(--rc);background:color-mix(in srgb,var(--rc) 22%,transparent);--rc:var(--ag)}
+
+.col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;padding:0 16px 10px;position:relative}
+body[data-w=n] .col{padding:0 10px 8px}
+.hdr{flex:none;display:flex;align-items:center;gap:10px;padding:12px 0 8px;min-width:0}
+.hm{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--ag) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 45%,transparent);color:var(--ag)}
+.hm svg{width:18px;height:18px}
+.ht{min-width:0;flex:1}
+.hl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.hn{font:22px/1.15 var(--serif);min-width:0;max-width:100%}
+body[data-w=n] .hn{font-size:19px}
+.hs{font-size:12px;color:var(--muted)}
+.hb{display:flex;gap:2px;flex:none}
+.pill{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--pc) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pc) 45%,transparent);color:var(--text);--pc:var(--info)}
+.pill svg{color:var(--pc);width:12px;height:12px;stroke-width:1.9}
+.pill.ok{--pc:var(--ok)}
+.arc{width:11px;height:11px;border-radius:50%;border:1.8px solid var(--info);border-right-color:transparent;flex:none;animation:spin 1.1s linear 6;display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ib{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--text2);flex:none}
+.ib:hover{background:var(--hover);color:var(--text)}
+.ib[aria-pressed=true]{background:var(--selbg);color:var(--text)}
+.ib:active,.send:active,.opt:active,.lkc:active{transform:scale(.98)}
+.wl{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text2)}
+
+/* feed */
+.feed{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:6px 0 12px;scrollbar-width:thin}
+.feed>:first-child{margin-top:auto}
+.pane .feed>:first-child{margin-top:0}
+.am{display:flex;flex-direction:column;gap:8px;min-width:0}
+.am p,.am li{font-size:14px;line-height:1.5}
+.am p{margin:0}
+.am ol,.am ul{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:2px}
+.am code{font:12.5px var(--mono);background:var(--hover);border-radius:4px;padding:0 4px}
+.am a,.am .a{color:var(--info);text-decoration:underline;text-underline-offset:2px;word-break:break-all;cursor:pointer}
+.am pre.code{margin:0;font:11.5px/1.5 var(--mono);background:var(--app);border:1px solid var(--border);border-radius:8px;padding:8px 10px;white-space:pre-wrap;word-break:break-word;color:var(--text)}
+.um{align-self:flex-end;max-width:min(460px,90%);display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.um .who{font-size:11px;color:var(--muted)}
+.um .bub{background:color-mix(in srgb,var(--accent) 14%,var(--editor));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:12px;padding:6px 11px;font-size:14px;line-height:1.45}
+.um.new .bub{animation:rise .3s var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.stp{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text2)}
+.stp svg{width:10px;height:10px;color:var(--muted);stroke-width:2}
+.stp span{background:var(--hover);border-radius:99px;padding:1px 9px}
+.sepr{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+.sepr::before,.sepr::after{content:"";flex:1;height:1px;background:var(--border)}
+
+/* split: two panes with a label */
+.pane{flex:1 1 0;min-width:0;display:flex;flex-direction:column;padding:0 14px 10px}
+.pane+.pane{border-left:1px solid var(--border)}
+.plab{flex:none;display:flex;align-items:center;gap:6px;padding:8px 0 4px;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.plab b{color:var(--text);font-weight:700}
+.plab .by{margin-left:auto;text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
+body[data-w=n] .pane{padding:0 10px 8px}
+body[data-w=n] .pane[data-off="1"]{display:none}
+.flip{display:none}
+body[data-w=n] .flip{display:flex;margin:8px 10px 0;align-self:flex-start}
+.tcard{flex:1;min-height:0;border:1px solid var(--border);border-radius:8px;background:var(--app);overflow:auto;display:flex;flex-direction:column}
+.tcard .th{flex:none;height:28px;display:flex;align-items:center;gap:6px;padding:0 8px;font-weight:600;font-size:12px;border-bottom:1px solid var(--border);color:var(--text)}
+.tcard .th svg.mark{color:var(--ag);width:13px;height:13px}
+.tcard pre{margin:0;padding:8px 10px;font:11px/1.55 var(--mono);color:var(--text);white-space:pre-wrap;word-break:break-word}
+.tcard pre i{font-style:normal;color:var(--muted)}
+.tcard pre b{font-weight:700}
+
+/* side panel */
+.side{flex:none;width:300px;border-left:1px solid var(--border);display:flex;flex-direction:column;min-width:0;background:var(--editor)}
+.side.enter{animation:pin .22s var(--ease)}
+@keyframes pin{from{opacity:0;transform:translateX(14px)}}
+body[data-w=n] .side{position:absolute;inset:0;width:auto;border-left:0;z-index:20}
+.side .sh{flex:none;height:34px;display:flex;align-items:center;gap:6px;padding:0 6px 0 10px;border-bottom:1px solid var(--border);font-size:12px;font-weight:600;min-width:0}
+.side .sh span{flex:1}
+.side .url{flex:none;margin:8px 10px 0;height:24px;border-radius:6px;background:var(--app);border:1px solid var(--border);display:flex;align-items:center;gap:6px;padding:0 8px;font:11px var(--mono);color:var(--text2);min-width:0}
+.side .pg2{flex:1;min-height:0;overflow:auto;margin:8px 10px 10px;border-radius:8px;border:1px solid var(--border);background:var(--elev);padding:12px;display:flex;flex-direction:column;gap:8px;font-size:12.5px}
+.side .pg2 h3{margin:0;font:600 16px var(--ui)}
+.side .pg2 .ln{height:8px;border-radius:4px;background:var(--selbg)}
+.side .pg2 .as{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;border:1px solid var(--border);font:11.5px var(--mono);color:var(--text)}
+.side .pg2 .as span{margin-left:auto;color:var(--text2)}
+.side .pg2 small{color:var(--text2);font-size:11.5px}
+
+/* the message field: as ChatComposer */
+.dock{flex:none;display:flex;flex-direction:column;gap:5px;min-width:0;position:relative}
+.cmp{position:relative;background:var(--elev);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:inset 0 0 0 1px var(--border)}
+.cmp:focus-within{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 70%,var(--ag))}
+.cmp.land{animation:land .5s var(--out)}
+@keyframes land{from{box-shadow:inset 0 0 0 2px var(--ag),0 0 0 4px color-mix(in srgb,var(--ag) 22%,transparent)}}
+.rl{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);min-width:0;flex-wrap:wrap}
+.achip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:99px;background:color-mix(in srgb,var(--ag) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 35%,transparent);color:var(--text);font-weight:500;white-space:nowrap}
+.achip svg{color:var(--ag);width:12px;height:12px}
+.dch{display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 3px 0 7px;border-radius:99px;font-size:11.5px;color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 45%,transparent);background:color-mix(in srgb,var(--ag) 10%,transparent);min-width:0;animation:rise .24s var(--ease)}
+.dch svg{width:11px;height:11px;color:var(--ag)}
+.dch button{width:15px;height:15px;border-radius:50%;display:grid;place-items:center;color:var(--text2)}
+.dch button:hover{background:var(--hover);color:var(--text)}
+.dch button svg{width:8px;height:8px;color:inherit;stroke-width:2}
+.fld{font-size:14px;line-height:1.45;min-height:21px;max-height:84px;overflow:auto;outline:none;white-space:pre-wrap;word-break:break-word;caret-color:var(--accent)}
+.fld:empty::before{content:attr(data-ph);color:var(--muted);pointer-events:none}
+.fld .dr{animation:fadein .3s ease-out}
+@keyframes fadein{from{opacity:0}}
+.row{display:flex;align-items:center;gap:8px;min-width:0}
+.row .sp{flex:1}
+.mm{height:22px;padding:0 9px;border-radius:99px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 40%,var(--border));background:var(--hover);font-size:12px;color:var(--text2);display:flex;align-items:center;white-space:nowrap}
+.send{width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--onaccent);display:grid;place-items:center;flex:none}
+.send svg{stroke-width:2}
+.send[disabled]{background:var(--hover);color:var(--muted)}
+.toast{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);z-index:30;max-width:92%;background:var(--elev);border:1px solid var(--bstrong);border-radius:10px;padding:7px 10px;box-shadow:0 8px 22px rgba(0,0,0,calc(var(--shadow)*1.4));font-size:12px;display:flex;flex-direction:column;gap:4px;animation:rise .2s var(--ease)}
+.toast b{display:flex;gap:6px;align-items:center}
+.toast b svg{color:var(--ok)}
+.toast pre{margin:0;font:10.5px/1.45 var(--mono);color:var(--text2);white-space:pre-wrap;max-height:150px;overflow:auto}
+
+/* ============ the views ============ */
+.v{container-type:inline-size;position:relative;min-width:0;font-size:12.5px;line-height:1.4;--kc:var(--ag);max-width:min(100%,var(--vw,560px))}
+.v[data-kind=facts],.v[data-kind=steps]{--vw:460px}.v[data-kind=chart],.v[data-kind=link]{--vw:440px}.v[data-kind=timeline],.v[data-kind=choice]{--vw:520px}.v[data-kind=tests],.v[data-kind=compare]{--vw:620px}.v[data-kind=files]{--vw:660px}
+.v.in{animation:vin .18s ease-out}
+@keyframes vin{from{opacity:0;transform:translateY(4px)}}
+.vh{display:flex;align-items:center;gap:6px;min-width:0;min-height:22px}
+.vh .ki{color:var(--kc);width:13px;height:13px;stroke-width:1.6}
+.vh .vt{font-weight:600;min-width:0;flex:0 1 auto}
+.vh .sp{flex:1}
+.vh .tools{display:flex;gap:1px;opacity:.6;transition:opacity .12s}
+.v:hover .tools,.v:focus-within .tools{opacity:1}
+.vh .ib{width:20px;height:20px}.vh .ib svg{width:12px;height:12px}
+.chipx{display:inline-flex;align-items:center;gap:3px;height:17px;padding:0 6px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;color:var(--text);background:color-mix(in srgb,var(--cc) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cc) 42%,transparent);--cc:var(--bstrong);font-variant-numeric:tabular-nums;flex:none}
+.chipx svg{width:10px;height:10px;color:var(--cc);stroke-width:2}
+.chipx.ok{--cc:var(--ok)}.chipx.err{--cc:var(--err)}.chipx.warn{--cc:var(--warn)}.chipx.info{--cc:var(--info)}
+.vb{margin-top:4px;min-width:0}
+.gm{width:14px;height:14px;display:grid;place-items:center;flex:none}
+.gm svg{width:12px;height:12px;stroke-width:2}
+.gm.ok{color:var(--ok)}.gm.err{color:var(--err)}.gm.warn{color:var(--warn)}.gm.now{color:var(--info)}.gm.off{color:var(--muted)}
+.nt{color:var(--text2)}
+.mn{font-family:var(--mono);font-size:11.5px}
+
+/* look A: flat in the text */
+body[data-look=a] .v{padding:1px 0 1px 10px;box-shadow:inset 2px 0 0 var(--border)}
+/* look B: quiet card */
+body[data-look=b] .v{padding:7px 10px 8px;border-radius:10px;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border)}
+/* look C: tint in the agent colour */
+body[data-look=c] .v{padding:7px 10px 8px 12px;border-radius:10px;background-color:color-mix(in srgb,var(--ag) 8%,var(--editor));background-image:linear-gradient(180deg,color-mix(in srgb,var(--ag) 9%,transparent),transparent 56px);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 26%,transparent)}
+body[data-look=c] .v::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:2.5px;border-radius:0 2px 2px 0;background:var(--ag)}
+body[data-look=a] .v .vh .ki,body[data-look=b] .v .vh .ki{color:var(--text2)}
+
+/* facts */
+.kv{display:grid;grid-template-columns:minmax(72px,max-content) minmax(0,1fr);gap:3px 14px}
+.kv dt{color:var(--text2)}.kv dd{margin:0;display:flex;gap:5px;align-items:flex-start;min-width:0}
+.kv dd .gm{margin-top:1.5px}
+@container (max-width:300px){.kv{grid-template-columns:minmax(0,1fr);gap:0}.kv dd{margin-bottom:4px}}
+/* steps and timeline */
+.sl{display:flex;flex-direction:column;position:relative}
+.sr{display:flex;gap:8px;align-items:flex-start;min-width:0;padding:2px 0;position:relative}
+.sr .gm{margin-top:1.5px;position:relative;z-index:1}
+.sr:not(:last-child)::after{content:"";position:absolute;left:6.5px;top:18px;bottom:-3px;width:1px;background:var(--border)}
+.sr .tx{flex:1;min-width:0}
+.sr .tx b{font-weight:500}
+.sr[data-m="+"] .tx b{color:var(--text2)}
+.sr[data-m=">"] .tx b,.sr[data-m="x"] .tx b,.sr[data-m="!"] .tx b{font-weight:650}
+.sr .nt{white-space:nowrap;flex:none;font-size:11.5px}
+.sr .tm{font:11.5px var(--mono);color:var(--text2);flex:none;min-width:38px;font-variant-numeric:tabular-nums;padding-top:1px}
+.sr .ring{width:10px;height:10px;border-radius:50%;border:2px solid var(--info);display:block}
+.v.in .sr .ring{animation:pulse .7s ease-out 1}
+@keyframes pulse{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--info) 60%,transparent)}to{box-shadow:0 0 0 7px transparent}}
+.sr .dot{width:7px;height:7px;border-radius:50%;border:1.5px solid var(--bstrong);display:block}
+.pgb{flex:0 1 54px;height:4px;border-radius:2px;background:var(--hover);overflow:hidden;min-width:24px}
+.pgb i{display:block;height:100%;border-radius:2px;background:var(--ok);transform-origin:left}
+.v.in .pgb i{animation:grow .32s var(--out) backwards}
+@container (max-width:300px){.sr{flex-wrap:wrap}.sr .nt{white-space:normal;flex-basis:100%;padding-left:22px}}
+/* source, wrong, writing */
+.srcb{margin:4px 0 0;font:11.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;color:var(--text)}
+.srcb i{font-style:normal;color:var(--muted)}
+.bad{max-width:620px;border-radius:8px;border:1px dashed var(--bstrong);background:var(--app);padding:6px 10px;min-width:0}
+.bad .why{display:flex;gap:6px;align-items:flex-start;font-size:11.5px;color:var(--text2);margin-bottom:3px}
+.bad .why svg{width:12px;height:12px;color:var(--warn);margin-top:2px}
+.bad pre{margin:0;font:11.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;color:var(--text)}
+.bad pre i{font-style:normal;color:var(--muted)}
+.bad pre u{text-decoration:underline wavy var(--warn);text-underline-offset:3px}
+.wr .ln{display:block}.wr .ln.nw{animation:fadein .2s ease-out}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body[data-rm="1"] *,body[data-rm="1"] *::before,body[data-rm="1"] *::after{animation:none!important;transition:none!important}
+
+/* ============ step two: rich views (swift-json-render components) ============ */
+.v[data-kind=view]{--vw:720px}
+.v[data-kind=view][data-size=s]{--vw:520px}
+.lv{display:inline-flex;align-items:center;gap:5px;height:17px;padding:0 7px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;color:var(--text);background:color-mix(in srgb,var(--info) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--info) 45%,transparent);flex:none}
+.lv i{width:6px;height:6px;border-radius:50%;background:var(--info);display:block;animation:blink 1.2s ease-in-out 5}
+@keyframes blink{50%{opacity:.25}}
+.vmeta{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:center;font-size:11.5px;color:var(--text2);margin-top:6px}
+.vmeta svg{width:12px;height:12px;flex:none}
+.vmeta span{display:inline-flex;gap:5px;align-items:center}
+.v.flash{animation:flash .5s var(--out)}
+@keyframes flash{from{box-shadow:inset 0 0 0 1.5px var(--info)}}
+.jr{display:flex;flex-direction:column;gap:10px;min-width:0;font-size:12.5px}
+.jr [hidden]{display:none!important}
+.j-stack{display:flex;min-width:0}
+.j-stack.jv{flex-direction:column}.j-stack.jh{flex-direction:row;flex-wrap:wrap;align-items:center}
+.j-stack.jh>*{flex:1 1 0;min-width:0}.j-stack.jh>.j-btn,.j-stack.jh>.chipx,.j-stack.jh>.j-flink{flex:none}
+.g-none{gap:0}.g-sm{gap:6px}.g-md{gap:10px}.g-lg{gap:14px}.g-xl{gap:20px}
+.j-grid{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));min-width:0}
+@container (max-width:470px){.j-grid{grid-template-columns:repeat(min(var(--n,2),2),minmax(0,1fr))}}
+@container (max-width:230px){.j-grid{grid-template-columns:minmax(0,1fr)}}
+.j-card{min-width:0;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.j-card.outlined{box-shadow:inset 0 0 0 1px var(--border);background:color-mix(in srgb,var(--text) 2.5%,transparent)}
+.j-card.elevated{background:var(--elev);box-shadow:0 1px 3px rgba(0,0,0,calc(var(--shadow)*.8)),inset 0 0 0 1px var(--border)}
+.j-card.plain{padding:0}
+.j-card>.ct{font-weight:600}.j-card>.cd{color:var(--text2);font-size:11.5px;margin-top:-4px}
+.j-sep{height:1px;background:var(--border)}
+.j-h{font-weight:650;margin:0}.j-h.h1{font-size:17px}.j-h.h2{font-size:15px}.j-h.h3{font-size:13.5px}.j-h.h4{font-size:12.5px}
+.j-t{margin:0;min-width:0;word-break:break-word}.j-t.caption,.j-t.muted{color:var(--text2);font-size:11.5px}.j-t.lead{font-size:14px}.j-t.code{font:11.5px var(--mono)}
+.j-stat{display:flex;flex-direction:column;gap:2px;min-width:0}
+.j-stat .l{font-size:11.5px;color:var(--text2)}
+.j-stat .n{display:flex;align-items:baseline;gap:4px;min-width:0}
+.j-stat .n b{font-size:22px;line-height:1.15;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.j-stat .n span{color:var(--text2)}
+.j-stat .d{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-variant-numeric:tabular-nums;color:var(--text2)}
+.j-stat .d svg{width:9px;height:9px;stroke-width:2.2;flex:none}
+.j-stat .d.good svg{color:var(--ok)}.j-stat .d.critical svg{color:var(--err)}.j-stat .d.warning svg{color:var(--warn)}.j-stat .d.info svg{color:var(--info)}
+@container (max-width:470px){.j-stat .n b{font-size:19px}}
+.j-tabs{display:flex;flex-direction:column;gap:9px;min-width:0}
+.j-tabbar{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.j-tabbar.underline{box-shadow:inset 0 -1px 0 var(--border)}
+.j-tabbar.underline button{padding:4px 9px 6px;color:var(--text2);white-space:nowrap;border-radius:5px 5px 0 0;position:relative}
+.j-tabbar.underline button:hover{color:var(--text)}
+.j-tabbar.underline button[aria-selected=true]{color:var(--text);font-weight:600}
+.j-tabbar.underline button[aria-selected=true]::after{content:"";position:absolute;left:6px;right:6px;bottom:0;height:2px;border-radius:2px 2px 0 0;background:var(--accent)}
+.j-tabbar.segmented,.j-bg{align-self:flex-start;display:inline-flex;background:var(--app);border-radius:7px;padding:1px;box-shadow:inset 0 0 0 1px var(--border);max-width:100%;flex-wrap:wrap}
+.j-tabbar.segmented button,.j-bg button{padding:3px 10px;border-radius:5.5px;color:var(--text2);white-space:nowrap;font-size:12px}
+.j-tabbar.segmented button[aria-selected=true],.j-bg button[aria-pressed=true]{background:var(--selbg);color:var(--text);font-weight:600}
+.j-alert{display:flex;gap:8px;align-items:flex-start;border-radius:8px;padding:7px 10px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ac) 45%,transparent);background:color-mix(in srgb,var(--ac) 9%,transparent);--ac:var(--info);min-width:0}
+.j-alert.warning{--ac:var(--warn)}.j-alert.error{--ac:var(--err)}.j-alert.success{--ac:var(--ok)}
+.j-alert svg{color:var(--ac);margin-top:2px;width:13px;height:13px}
+.j-alert b{display:block;font-weight:600}.j-alert span{color:var(--text2)}
+.j-prog{display:flex;flex-direction:column;gap:4px;min-width:0}
+.j-prog .pl{display:flex;justify-content:space-between;gap:8px;color:var(--text2);font-size:11.5px;font-variant-numeric:tabular-nums}
+.j-prog .pt{height:5px;border-radius:3px;background:var(--hover);overflow:hidden}
+.j-prog .pt i{display:block;height:100%;border-radius:3px;background:var(--accent);transition:width .35s var(--out)}
+.j-table{display:flex;flex-direction:column;gap:5px;min-width:0}
+.j-table .bx{border-radius:8px;box-shadow:inset 0 0 0 1px var(--border);padding:2px 10px;overflow-x:auto;scrollbar-width:thin}
+.j-table table{border-collapse:collapse;width:100%}
+.j-table th,.j-table td{text-align:left;padding:5px 12px 5px 0;white-space:nowrap}
+.j-table th:last-child,.j-table td:last-child{padding-right:0}
+.j-table td.w{white-space:normal;word-break:break-word;min-width:90px}
+.j-table tbody tr{border-top:1px solid var(--border)}
+.j-table th{font-size:11.5px;font-weight:600;color:var(--text2)}
+.j-table th button{display:inline-flex;align-items:center;gap:3px;font-weight:600;color:var(--text2);border-radius:4px}
+.j-table th button:hover,.j-table th[aria-sort=ascending] button,.j-table th[aria-sort=descending] button{color:var(--text)}
+.j-table th button svg{width:9px;height:9px;stroke-width:2.2;opacity:0}
+.j-table th[aria-sort=ascending] svg,.j-table th[aria-sort=descending] svg{opacity:1}
+.j-table th[aria-sort=descending] svg{transform:rotate(180deg)}
+.j-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.j-table th.num button{flex-direction:row-reverse}
+.j-table .cap{font-size:11.5px;color:var(--text2)}
+.j-table .emp{padding:10px 0;color:var(--text2)}
+.j-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.j-field>.fl2{font-size:11.5px;color:var(--text2);font-weight:600}
+.j-field input[type=text],.j-field input[type=number],.j-field textarea,.j-field select{font:12.5px var(--ui);color:var(--text);background:var(--app);border:0;box-shadow:inset 0 0 0 1px var(--border);border-radius:6px;padding:5px 8px;width:100%;min-width:0;resize:none}
+.j-field select{appearance:none;-webkit-appearance:none;padding-right:24px;background-image:linear-gradient(45deg,transparent 50%,var(--text2) 50%),linear-gradient(135deg,var(--text2) 50%,transparent 50%);background-position:calc(100% - 13px) 55%,calc(100% - 9px) 55%;background-size:4px 4px;background-repeat:no-repeat}
+.j-field textarea::placeholder,.j-field input::placeholder{color:var(--muted)}
+.j-field :disabled{opacity:1;color:var(--text2)}
+.j-radio{display:flex;flex-wrap:wrap;gap:4px 14px}
+.j-radio button,.j-check{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.j-radio i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--bstrong);display:grid;place-items:center;flex:none}
+.j-radio [aria-checked=true] i{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.j-radio [aria-checked=true] i::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.j-check i{width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1.5px var(--bstrong);display:grid;place-items:center;flex:none;color:var(--onaccent)}
+.j-check i svg{width:10px;height:10px;stroke-width:2.4;opacity:0}
+.j-check[aria-checked=true] i{background:var(--accent);box-shadow:none}.j-check[aria-checked=true] i svg{opacity:1}
+.j-switch{display:flex;align-items:center;gap:8px;justify-content:space-between;width:100%;min-width:0}
+.j-switch i{width:28px;height:16px;border-radius:99px;background:var(--bstrong);position:relative;flex:none;transition:background .15s}
+.j-switch i::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--editor);transition:transform .15s var(--ease)}
+.j-switch[aria-checked=true] i{background:var(--accent)}.j-switch[aria-checked=true] i::after{transform:translateX(12px)}
+.j-switch small{font-size:11.5px;color:var(--text2);margin-left:auto}
+.j-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:26px;padding:0 12px;border-radius:7px;font-weight:600;font-size:12.5px;white-space:nowrap;align-self:flex-start;max-width:100%}
+.j-btn svg{width:12px;height:12px;stroke-width:1.8}
+.j-btn.primary{background:var(--accent);color:var(--onaccent)}
+.j-btn.secondary{box-shadow:inset 0 0 0 1px var(--bstrong);color:var(--text)}
+.j-btn.plain{color:var(--text);padding:0 6px}
+.j-btn.sm{height:21px;padding:0 8px;font-size:11.5px}
+.j-btn:hover:not([disabled]){filter:brightness(1.08)}.j-btn:active:not([disabled]){transform:scale(.98)}
+.j-btn[disabled]{background:var(--hover);color:var(--text2);box-shadow:none;cursor:default}
+.j-flink{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-width:0;height:20px;padding:0 8px 0 6px;border-radius:6px;font:11.5px var(--mono);color:var(--text);background:var(--hover);box-shadow:inset 0 0 0 1px var(--border)}
+.j-flink svg{width:11px;height:11px;color:var(--text2)}
+.j-flink:hover{box-shadow:inset 0 0 0 1px var(--bstrong)}
+.j-diff{display:flex;flex-direction:column;gap:3px;min-width:0}
+.j-diff .dr{display:flex;align-items:center;gap:8px;min-width:0}
+.j-diff .dr .j-flink{flex:0 1 auto}
+.j-diff .dr .ct{margin-left:auto;font:11.5px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;display:flex;gap:7px}
+.j-diff .ad{color:var(--ok)}.j-diff .rm{color:var(--err)}
+.j-diff .tot{border-top:1px solid var(--border);padding-top:4px;color:var(--text2)}
+.j-chart{display:flex;flex-direction:column;gap:4px;min-width:0}
+.j-chart .ctt{font-weight:600}.j-chart .ccp{font-size:11.5px;color:var(--text2)}
+.j-chart svg{display:block;width:100%;overflow:visible}
+.j-chart svg text{font:10px var(--ui);fill:var(--text2);font-variant-numeric:tabular-nums}
+.j-chart svg .gl{stroke:var(--border);stroke-width:1}
+.j-chart svg .bar{fill:var(--accent)}.j-chart svg .bar.risk{fill:var(--err)}
+.j-chart svg .bar.sel{stroke:var(--text);stroke-width:1.5}
+.j-chart svg .ln{fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.j-chart svg .ar{fill:color-mix(in srgb,var(--accent) 16%,transparent)}
+.j-chart svg .pt{fill:var(--editor);stroke:var(--accent);stroke-width:1.6}
+.j-chart svg .ref{stroke:var(--warn);stroke-width:1;stroke-dasharray:3 3}
+.v.in .j-chart .bar{animation:barup .36s var(--out) backwards;transform-origin:bottom;transform-box:fill-box}
+@keyframes barup{from{transform:scaleY(0)}}
+.j-donut{display:flex;align-items:center;gap:12px;min-width:0}
+.j-donut svg{width:84px;height:84px;flex:none}
+.j-donut ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;min-width:0}
+.j-donut li{display:flex;gap:6px;align-items:center;margin:0}
+.j-donut li i{width:8px;height:8px;border-radius:2px;flex:none}
+.j-donut li b{font-variant-numeric:tabular-nums;font-weight:600;margin-left:auto;padding-left:10px}
+.j-spark{display:flex;align-items:center;gap:8px}
+.j-spark svg{width:86px;height:22px;flex:none}
+.j-cl{display:flex;flex-direction:column;gap:3px}
+.j-cl .hd{font-weight:600;display:flex;gap:8px;align-items:baseline}.j-cl .hd span{font-weight:400;color:var(--text2);font-size:11.5px}
+.j-fall{border:1px dashed var(--bstrong);border-radius:6px;padding:4px 8px;color:var(--text2);font-size:11.5px}
+
+/* the frame notices: gone, closed, not a view */
+.gone{max-width:620px;border-radius:10px;border:1px dashed var(--bstrong);padding:8px 11px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.gone .gt{display:flex;align-items:center;gap:6px;font-weight:600;min-width:0}
+.gone .gt svg{color:var(--text2);width:13px;height:13px}
+.gone p{font-size:12px!important;line-height:1.4!important;color:var(--text2)}
+.specp{margin:4px 0 0;font:11px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;color:var(--text);max-height:330px;overflow:auto;background:var(--app);border-radius:6px;padding:7px 9px;box-shadow:inset 0 0 0 1px var(--border)}
+/* step rows that are open */
+.stx{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text2);padding-left:16px;margin-top:-4px}
+.stx .sx{display:flex;gap:7px;align-items:flex-start;min-width:0}
+.stx .sx svg{width:11px;height:11px;margin-top:2.5px;flex:none}
+.stx .sx.err svg{color:var(--err)}.stx .sx.ok svg{color:var(--ok)}.stx .sx.off svg{color:var(--muted)}
+.stx .sx code{font:11px var(--mono);color:var(--text);background:var(--hover);border-radius:4px;padding:0 4px}
+.stx .sx span{min-width:0;word-break:break-word}
+/* terminal pane beside the chat */
+.tpane{flex:0 0 42%;min-width:0;display:flex;flex-direction:column;padding:0 14px 10px;border-left:1px solid var(--border)}
+body[data-w=n] .tpane{flex:1;border-left:0;padding:0 10px 8px}
+body[data-w=n][data-flip=chat] .tpane,body[data-w=n][data-flip=term] .col{display:none}
+.tcard pre u{text-decoration:none;color:var(--err)}
+.tcard pre s{text-decoration:none;color:var(--ok)}
+.tcard pre .nwl{animation:fadein .25s ease-out}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:980px){.two{grid-template-columns:minmax(0,1fr)}}
+.two>div{min-width:0;display:flex;flex-direction:column;gap:5px}
+.termm b{font-weight:700}.termm u{text-decoration:none;color:var(--err)}.termm s{text-decoration:none;color:var(--ok)}
+.cat{display:flex;flex-wrap:wrap;gap:4px}
+.cat span{font:11px var(--mono);border-radius:5px;padding:1px 6px;box-shadow:inset 0 0 0 1px var(--border);color:var(--text)}
+.cat span.no{color:var(--text2);text-decoration:line-through;box-shadow:inset 0 0 0 1px var(--border)}
+.cat span.new{box-shadow:inset 0 0 0 1px var(--accent)}
+
+.win{height:930px}
+.cq{font-size:11.5px;color:var(--text2);display:flex;gap:5px;align-items:center;margin-bottom:7px}
+.cq svg.mark{width:11px;height:11px;color:var(--ag)}
+.n3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:980px){.n3{grid-template-columns:minmax(0,1fr)}}
+.n3>div{min-width:0;display:flex;flex-direction:column;gap:5px}
+.n3 .nh{display:flex;align-items:baseline;gap:6px;font-weight:600;font-size:12.5px;flex-wrap:wrap}
+.n3 .nh .by{margin-left:auto;font:600 12px var(--mono);font-variant-numeric:tabular-nums}
+.n3 .nw2{font-size:11.5px;color:var(--text2)}
+</style></head>
+<body data-theme="indigo" data-prog="claude" data-look="c" data-w="w">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-claude" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4"/></symbol>
+<symbol id="i-codex" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M5.8 8h4.4"/></symbol>
+<symbol id="i-agy" viewBox="0 0 16 16"><path d="M8 3l5.2 10H2.8z"/></symbol>
+<symbol id="i-grok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M5 11l6-6"/></symbol>
+<symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></symbol>
+<symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8"/></symbol>
+<symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+<symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2z"/><path d="M8 6.5v3M8 11.2v.2"/></symbol>
+<symbol id="i-minus" viewBox="0 0 16 16"><path d="M4 8h8"/></symbol>
+<symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
+<symbol id="i-tilde" viewBox="0 0 16 16"><path d="M3 9c1.2-2.6 2.8-2.6 5-1s3.8 1.6 5-1"/></symbol>
+<symbol id="i-now" viewBox="0 0 16 16"><path d="M5 3.5l6 4.5-6 4.5z"/></symbol>
+<symbol id="i-star" viewBox="0 0 16 16"><path d="M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4L2.2 6.5l4-.6z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></symbol>
+<symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 7.3v3.4M8 5.2v.2"/></symbol>
+<symbol id="i-up" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></symbol>
+<symbol id="i-clip" viewBox="0 0 16 16"><path d="M11.5 7.5l-4 4a2.1 2.1 0 01-3-3l4.6-4.6a1.4 1.4 0 012 2L6.6 10.4"/></symbol>
+<symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 009 2.5H4A1.5 1.5 0 002.5 4v5A1.5 1.5 0 004 10.5h1.5"/></symbol>
+<symbol id="i-code" viewBox="0 0 16 16"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></symbol>
+<symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.8"/></symbol>
+<symbol id="i-panel" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M10 3v10"/></symbol>
+<symbol id="i-term" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 6.5l2 1.7-2 1.7M8.5 10H11"/></symbol>
+<symbol id="i-k-facts" viewBox="0 0 16 16"><path d="M3 4.5h3M3 8h3M3 11.5h3M8.5 4.5H13M8.5 8H13M8.5 11.5H13"/></symbol>
+<symbol id="i-k-tests" viewBox="0 0 16 16"><path d="M6 2.5h4M6.8 2.5v3.7L3.4 12a1 1 0 00.9 1.5h7.4a1 1 0 00.9-1.5L9.2 6.2V2.5"/><path d="M5.3 9.5h5.4"/></symbol>
+<symbol id="i-k-steps" viewBox="0 0 16 16"><circle cx="4" cy="4" r="1.5"/><circle cx="4" cy="12" r="1.5"/><path d="M4 5.5v5M8 4h5M8 12h5"/></symbol>
+<symbol id="i-k-files" viewBox="0 0 16 16"><path d="M4.5 2.5h4.5l3 3v7a1 1 0 01-1 1h-6.5a1 1 0 01-1-1v-9a1 1 0 011-1z"/><path d="M9 2.5v3h3M6 9h4M8 7v4"/></symbol>
+<symbol id="i-k-compare" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.5h12M6.5 3v10"/></symbol>
+<symbol id="i-k-chart" viewBox="0 0 16 16"><path d="M3 3v10h10M5.8 10.5V8M8.5 10.5V5M11.2 10.5V6.8"/></symbol>
+<symbol id="i-k-timeline" viewBox="0 0 16 16"><path d="M2 8h12"/><circle cx="5" cy="8" r="1.6"/><circle cx="11" cy="8" r="1.6"/><path d="M5 6.4V4M11 9.6V12"/></symbol>
+<symbol id="i-k-choice" viewBox="0 0 16 16"><path d="M8 13.5V9M8 9L4 5M8 9l4-4M4 5V2.8M4 5H1.8M12 5V2.8M12 5h2.2"/></symbol>
+<symbol id="i-k-link" viewBox="0 0 16 16"><path d="M7 9a2.5 2.5 0 003.5 0l2-2A2.5 2.5 0 009 3.5l-.7.7M9 7a2.5 2.5 0 00-3.5 0l-2 2A2.5 2.5 0 007 12.5l.7-.7"/></symbol>
+<symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/></symbol>
+<symbol id="i-file" viewBox="0 0 16 16"><path d="M4.5 2.5h4.5l3 3v7a1 1 0 01-1 1h-6.5a1 1 0 01-1-1v-9a1 1 0 011-1z"/><path d="M9 2.5v3h3"/></symbol>
+<symbol id="i-tofield" viewBox="0 0 16 16"><rect x="2" y="9.5" width="12" height="4" rx="1.5"/><path d="M8 2v5M6 5.2l2 2 2-2"/></symbol>
+<symbol id="i-k-view" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12M6.5 6v7.5"/></symbol>
+<symbol id="i-sort" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></symbol>
+<symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></symbol>
+<symbol id="i-reset" viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 108-3.6"/><path d="M3 3v3.2h3.2"/></symbol>
+<symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5.2a2.5 2.5 0 015 0V7"/></symbol>
+<symbol id="i-gone" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2" stroke-dasharray="2.2 2.2"/><path d="M6 6.5l4 4M10 6.5l-4 4"/></symbol>
+<symbol id="i-tool" viewBox="0 0 16 16"><path d="M10.5 2.5a3 3 0 00-3.3 4.1L2.6 11.2a1.4 1.4 0 002 2l4.6-4.6a3 3 0 004.1-3.3l-2 2-1.6-.4-.4-1.6z"/></symbol>
+</svg>
+<div class="pbar" role="toolbar" aria-label="Prototype switches">
+ <span class="tag">Prototype · step two</span>
+ <div class="pg"><span id="lS">Situation</span><select id="selS" aria-labelledby="lS"></select></div>
+ <div class="pg"><span>Look</span><div class="seg" id="segL" data-k="look"><button data-v="a">A Flat</button><button data-v="b">B Card</button><button data-v="c">C Tint</button></div></div>
+ <div class="pg"><span>Terminal</span><div class="seg" id="segX" data-k="term"><button data-v="0">Hidden</button><button data-v="1">Shown</button></div></div>
+ <div class="pg"><span id="lP">Program</span><select id="selP" aria-labelledby="lP"></select></div>
+ <div class="pg"><span>Width</span><div class="seg" id="segW" data-k="w"><button data-v="w">Wide</button><button data-v="n">420</button></div></div>
+ <div class="pg"><span>Theme</span><div class="seg" id="segT" data-k="theme"><button data-v="indigo">Indigo</button><button data-v="khadi">Khadi</button></div></div>
+ <button class="pbtn" id="again">Play again</button>
+ <button class="pbtn" id="rm" aria-pressed="false">Reduce Motion</button>
+</div>
+<div class="page">
+ <div class="stage"><div class="win" id="win">
+  <div class="wbar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="wt el">RafuAI: Chat</div></div>
+  <div class="wbody" id="wbody"></div>
+  <div class="sbar" id="sbar"></div>
+ </div></div>
+ <div class="notes" id="notes"></div>
+</div>
+<div class="below" id="below"></div>
+<pre id="testout" hidden></pre>
+<script>
+"use strict";
+/* Prototype for step two of views in Ensemble Chat replies: rich views.
+   Each view on this page is a real swift-json-render spec (0.22.0-alpha.3 names and props).
+   A small interpreter in this file draws it with HTML. The app will draw it with JSONRenderView. */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const ic=(n,c='ic')=>`<svg class="${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const mk=n=>ic(n,'mark');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ENC=new TextEncoder(),bytes=s=>ENC.encode(s).length;
+const num=n=>Number(n).toLocaleString('en-US');
+const F='```',OPEN=F+'rafu';
+const clone=o=>JSON.parse(JSON.stringify(o));
+const CTL=/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069\u2028\u2029]/;
+
+/* ---------- JSON Pointer (RFC 6901), as the package ---------- */
+const toks=p=>p===''||p==='/'?[]:String(p).replace(/^\//,'').split('/').map(t=>t.replace(/~1/g,'/').replace(/~0/g,'~'));
+const getP=(o,p)=>{for(const t of toks(p)){if(o==null||t=='__proto__')return undefined;o=o[t]}return o};
+function setP(o,p,v){const t=toks(p);if(t.includes('__proto__')||!t.length)return false;let c=o;
+ for(let i=0;i<t.length-1;i++){if(c[t[i]]==null||typeof c[t[i]]!='object')c[t[i]]={};c=c[t[i]]}
+ const k=t[t.length-1];if(Array.isArray(c)&&k=='-')c.push(v);else c[k]=v;return true}
+
+/* ---------- expressions: $state $bindState $item $index $cond $template ---------- */
+const isO=v=>v&&typeof v=='object'&&!Array.isArray(v);
+function rv(v,c){
+ if(Array.isArray(v))return v.map(x=>rv(x,c));
+ if(!isO(v))return v;
+ if('$state' in v&&Object.keys(v).length==1)return getP(c.state,v.$state);
+ if('$bindState' in v)return getP(c.state,v.$bindState);
+ if('$item' in v&&Object.keys(v).length==1)return c.item==null?undefined:v.$item===''?c.item:getP(c.item,v.$item);
+ if('$index' in v)return c.index;
+ if('$cond' in v)return rv(vis(v.$cond,c)?v.$then:v.$else,c);
+ if('$template' in v)return String(v.$template).replace(/\$\{([^}]+)\}/g,(m,k)=>{const x=k[0]=='/'?getP(c.state,k):c.item&&c.item[k]!==undefined?c.item[k]:getP(c.state,'/'+k);return x==null?'':x});
+ if('$computed' in v)return undefined;
+ const o={};for(const k of Object.keys(v))o[k]=rv(v[k],c);return o;
+}
+const bindOf=v=>isO(v)&&typeof v.$bindState=='string'?v.$bindState:null;
+/* ---------- visibility, as VisibilityEvaluator ---------- */
+const CMP=['eq','neq','gt','gte','lt','lte'];
+function vis(c,x){
+ if(c===undefined||c===null)return c===undefined;
+ if(typeof c=='boolean')return c;
+ if(Array.isArray(c))return c.every(i=>vis(i,x));
+ if(!isO(c))return false;
+ if(Array.isArray(c.$and))return c.$and.every(i=>vis(i,x));
+ if(Array.isArray(c.$or))return c.$or.some(i=>vis(i,x));
+ let val;
+ if(typeof c.$state=='string')val=getP(x.state,c.$state);
+ else if(typeof c.$item=='string')val=x.item==null?undefined:c.$item===''?x.item:getP(x.item,c.$item);
+ else if(c.$index===true)val=x.index;else return false;
+ const op=CMP.find(k=>k in c),rhs=v=>isO(v)&&typeof v.$state=='string'?getP(x.state,v.$state):v;
+ let r;
+ if(!op)r=!!val;
+ else if(op=='eq')r=JSON.stringify(val)===JSON.stringify(rhs(c.eq));
+ else if(op=='neq')r=JSON.stringify(val)!==JSON.stringify(rhs(c.neq));
+ else{const b=rhs(c[op]);r=typeof val=='number'&&typeof b=='number'&&(op=='gt'?val>b:op=='gte'?val>=b:op=='lt'?val<b:val<=b)}
+ return c.not===true?!r:r;
+}
+const usesItem=c=>Array.isArray(c)?c.some(usesItem):isO(c)?(Array.isArray(c.$and)?c.$and.some(usesItem):Array.isArray(c.$or)?c.$or.some(usesItem):'$item' in c||'$index' in c):false;
+/* upstream splitRepeatVisibility: [container gate, row filter] */
+function splitVis(c){
+ if(c===undefined||!usesItem(c))return [c,undefined];
+ const parts=Array.isArray(c)?c:isO(c)&&Array.isArray(c.$and)?c.$and:null;
+ if(!parts)return [undefined,c];
+ const a=parts.filter(p=>!usesItem(p)),b=parts.filter(usesItem);
+ return [a.length?a:undefined,b.length?b:undefined];
+}
+function strictVis(c){
+ if(typeof c=='boolean')return true;
+ const single=o=>{if(!isO(o))return false;const s=['$state','$item','$index'].filter(k=>k in o);if(s.length!=1)return false;
+  if(s[0]=='$index'?o.$index!==true:typeof o[s[0]]!='string')return false;
+  return Object.keys(o).every(k=>k==s[0]||k=='not'&&o.not===true||CMP.includes(k))};
+ if(Array.isArray(c))return c.every(single);
+ if(isO(c)){const k=Object.keys(c);if(k.length==1&&(k[0]=='$and'||k[0]=='$or'))return Array.isArray(c[k[0]])&&c[k[0]].every(strictVis);return single(c)}
+ return false;
+}
+
+/* ---------- the catalog of the chat. r: necessary props. k: accepts children ---------- */
+const CAT={
+ Card:{k:1},Stack:{k:1},Grid:{k:1},Separator:{},Tabs:{r:['tabs'],k:1},Accordion:{r:['items']},Collapsible:{r:['title'],k:1},
+ Table:{r:['columns','rows'],k:1},Heading:{r:['text']},Text:{r:['text']},Badge:{r:['text']},Alert:{r:['title']},Progress:{r:['value']},
+ Avatar:{r:['name']},Skeleton:{},Spinner:{},Tooltip:{r:['content','text']},Pagination:{r:['totalPages']},
+ Input:{r:['label','name']},Textarea:{r:['label','name']},Select:{r:['label','name','options']},Checkbox:{r:['label','name']},Radio:{r:['label','name','options']},
+ Switch:{r:['label','name']},Slider:{},Button:{r:['label']},Link:{r:['label','href']},DropdownMenu:{r:['label','items']},Toggle:{r:['label']},
+ ToggleGroup:{r:['items']},ButtonGroup:{r:['buttons']},
+ BarChart:{r:['data','x','y']},LineChart:{r:['data','x','y']},AreaChart:{r:['data','x','y']},PieChart:{r:['data','label','value']},Gauge:{r:['value']},
+ Sparkline:{r:['values']},ScatterChart:{r:['data','x','y']},Heatmap:{r:['data','x','y','value']},Histogram:{r:['values']},ComboChart:{r:['data','x','bars','line']},
+ Waterfall:{r:['data','label','value']},Funnel:{r:['data','label','value']},BoxPlot:{r:['data','group']},Candlestick:{r:['data','x','open','high','low','close']},Treemap:{r:['data','label','value']},
+ FileLink:{r:['path']},DiffSummary:{r:['files']},KeyValue:{r:['items']},Timeline:{r:['events']},Stat:{r:['label','value']},
+ Markdown:{r:['text']},Code:{r:['text']},Callout:{k:1},Checklist:{r:['items'],k:1},Questions:{r:['items'],k:1},FileTree:{r:['entries'],k:1}};
+/* in the catalog of the board, not in the catalog of the chat */
+const NOTCHAT={Dialog:'opens above the chat',Drawer:'opens above the chat',Popover:'opens above the chat',Carousel:'scrolls to the side in a column',Image:'can name a file or a web address',
+ Mermaid:'has its own kind of board card',Figure:'loads no image in a view',CardLink:'needs the board',TerminalStatus:'needs the board',AgentStatus:'needs the board',IconLibraryIcon:'reads the icon packs of the user'};
+const ACTIONS={setState:1,pushState:1,removeState:1,validateForm:1,toggleState:1,incrementState:1,open_file:1,draft_answer:1};
+const NOTACT={focus_node:'moves the board',open_url:'a link opens only from a Link or from the reply text'};
+const LIMITS={bytes:32*1024,elements:80,depth:8,rows:100,perCard:40,fields:8,fieldBytes:200,labelBytes:60,draftBytes:1024};
+const IDRE=/^[a-z2-9]{5}-[a-z2-9]{5}$/;
+
+/* ---------- validation: the codes of the package, and the rules of the chat ---------- */
+function validate(spec){
+ const out=[],E=(code,el,msg)=>out.push({code,el,msg});
+ if(!isO(spec)||!isO(spec.elements)||!Object.keys(spec.elements).length){E('empty_spec',null,'The spec has no elements.');return out}
+ const size=bytes(JSON.stringify(spec)),ids=Object.keys(spec.elements);
+ if(size>LIMITS.bytes)E('spec_too_large',null,`The spec is ${num(size)} bytes. A view in a reply holds at most ${num(LIMITS.bytes)}.`);
+ if(ids.length>LIMITS.elements)E('too_many_elements',null,`The spec has ${ids.length} elements. A view in a reply holds at most ${LIMITS.elements}.`);
+ if(typeof spec.root!='string')E('missing_root',null,'The spec has no "root".');
+ else if(!spec.elements[spec.root])E('root_not_found',null,`The root "${spec.root}" is not in "elements".`);
+ const seen=new Set();
+ const walk=(id,d,inRep)=>{const e=spec.elements[id];if(!e||seen.has(id))return;seen.add(id);
+  if(d>LIMITS.depth)E('depth_exceeded',id,`Element "${id}" is deeper than ${LIMITS.depth} levels.`);
+  [...(e.children||[]),...Object.values(e.slots||{}).flat()].forEach(c=>walk(c,d+1,inRep||!!e.repeat))};
+ if(spec.elements[spec.root])walk(spec.root,1,false);
+ for(const id of ids){const e=spec.elements[id],def=CAT[e.type],p=e.props||{};
+  if(!def){E('unknown_component',id,NOTCHAT[e.type]?`Element "${id}": "${e.type}" is not available in a reply (it ${NOTCHAT[e.type]}).`:`Element "${id}" has the unknown type "${e.type}".`);continue}
+  for(const r of def.r||[])if(p[r]===undefined)E('invalid_props',id,`Element "${id}" (${e.type}) has no "${r}".`);
+  for(const k of ['visible','on','repeat','watch'])if(k in p)E(k+'_in_props',id,`Element "${id}" has "${k}" inside "props". Put it on the element.`);
+  for(const c of [...(e.children||[]),...Object.values(e.slots||{}).flat()])if(!spec.elements[c])E('missing_child',id,`Element "${id}" names the child "${c}", which is not in "elements".`);
+  if(e.repeat&&!(e.children||[]).length)E('repeat_without_children',id,`Element "${id}" has "repeat" but no children.`);
+  if(e.visible!==undefined&&!strictVis(e.visible))E('invalid_visible',id,`Element "${id}" has an invalid "visible" condition.`);
+  if(e.type=='Input'&&p.type=='password')E('custom_rule',id,`Element "${id}": a view in a reply cannot ask for a password.`);
+  for(const [ev,b] of Object.entries(e.on||{}))for(const a of [].concat(b)){
+   if(!a||!ACTIONS[a.action])E('custom_rule',id,NOTACT[a&&a.action]?`Element "${id}": the action "${a.action}" is not available in a reply (${NOTACT[a.action]}).`:`Element "${id}" names the unknown action "${a&&a.action}".`);
+   else if(a.action=='draft_answer'){const f=a.params&&a.params.fields;
+    if(!Array.isArray(f)||!f.length||f.length>LIMITS.fields||f.some(x=>!isO(x)||typeof x.label!='string'||!('value' in x)||bytes(x.label)>LIMITS.labelBytes||CTL.test(x.label)||mention(x.label)))
+     E('custom_rule',id,`Element "${id}": draft_answer needs "fields": 1 to ${LIMITS.fields} items of {label, value}; a label is one line of at most ${LIMITS.labelBytes} bytes with no @name.`)}}
+ }
+ if(spec.elements[spec.root])for(const id of ids)if(!seen.has(id))E('orphaned_element',id,`Element "${id}" is not below the root.`);
+ return out;
+}
+const hard=iss=>iss.filter(i=>i.code!='orphaned_element');
+const summary=spec=>{const t=[...new Set(Object.values(spec.elements).map(e=>e.type))].sort();return {n:Object.keys(spec.elements).length,types:t,bytes:bytes(JSON.stringify(spec))}};
+/* a name that the chat would read as a route to an agent, or a command of a program */
+const mention=s=>/(^|[^\p{L}\p{N}-])@[\p{L}\p{N}-]/u.test(String(s));
+
+/* ---------- the answer of a form: Rafu makes the text, from the fields that the view names ---------- */
+function draftText(title,fields){
+ if(!Array.isArray(fields)||!fields.length||fields.length>LIMITS.fields)return {why:'The form names no field, or too many.'};
+ const parts=[];
+ for(const f of fields){
+  let v=f.value;if(v===undefined||v===null||v==='')continue;
+  if(typeof v=='boolean')v=v?'yes':'no';else if(typeof v=='number')v=String(v);
+  else if(Array.isArray(v)&&v.every(x=>typeof x=='string'))v=v.join(', ');
+  if(typeof v!='string')return {why:'A value is not a text, a number or a yes or no.'};
+  v=v.trim();if(!v)continue;
+  if(CTL.test(v)||CTL.test(f.label)||/[\r\n]/.test(v))v=v.replace(/\s*[\r\n]+\s*/g,' ');
+  if(CTL.test(v))return {why:'A value has a control character.'};
+  if(bytes(v)>LIMITS.fieldBytes)return {why:`A value is longer than ${LIMITS.fieldBytes} bytes. Type your answer in the message field.`};
+  if(mention(v)||mention(f.label))return {why:'A value has an @name. An answer from a view never names another agent. Type your answer in the message field.'};
+  parts.push(`${f.label}: ${v.replace(/[.;]+$/,'')}`);
+ }
+ if(!parts.length)return {why:'The form is empty.'};
+ const text=`My answer to "${title}": ${parts.join('; ')}.`;
+ if(bytes(text)>LIMITS.draftBytes)return {why:'The answer is too long for one message.'};
+ return {text};
+}
+
+/* ---------- drawing a spec. V is the view at one place of the chat: {vid, spec, state, sort, lock, title} ---------- */
+const J=(V,id,k,a='')=>`data-j="${esc(V.vid)}|${esc(id)}|${k}|${esc(a)}"`;
+const INTENT={good:['check','ok','good'],warning:['warn','warn','attention'],warn:['warn','warn','attention'],critical:['x','err','failed'],risk:['x','err','failed'],info:['info','now','information']};
+const gmark=i=>{const g=INTENT[i];return g?`<span class="gm ${g[1]}" role="img" aria-label="${g[2]}" title="${g[2]}">${ic(g[0])}</span>`:''};
+const kidsOf=(V,e,c)=>(e.children||[]).map(i=>el(V,i,c)).join('');
+function repRows(e,c,filt){const sp=e.repeat.statePath,arr=typeof sp=='string'?getP(c.state,sp):rv(sp,c);if(!Array.isArray(arr))return [];
+ return arr.map((item,index)=>({item,index})).filter(r=>filt===undefined||vis(filt,{state:c.state,item:r.item,index:r.index})).slice(0,LIMITS.rows)}
+function el(V,id,c){
+ const e=V.spec.elements[id];if(!e)return '';
+ let gate=e.visible,filt;if(e.repeat)[gate,filt]=splitVis(e.visible);
+ if(gate!==undefined&&!vis(gate,c))return '';
+ const R=RENDER[e.type];
+ return R?R({V,id,e,p:rv(e.props||{},c),raw:e.props||{},c,filt}):`<div class="j-fall">${esc(e.type)} is in the catalog. This page does not draw it.</div>`;
+}
+const cur=(V,id,raw,p,key,first)=>{const b=bindOf(raw[key]);return b?getP(V.state,b):V.local[id]!==undefined?V.local[id]:p[key]!==undefined?p[key]:first};
+const fieldLock=V=>V.lock?'disabled aria-disabled="true"':'';
+const NUM=s=>/^[-+−]?\d[\d,]*(\.\d+)?\s?(%|s|ms|min|MB|KB|GB)?$/.test(String(s).trim());
+const nval=s=>parseFloat(String(s).replace(/,/g,'').replace('−','-'));
+const RENDER={
+ Stack:({V,e,p,c,filt})=>`<div class="j-stack ${p.direction=='horizontal'?'jh':'jv'} g-${p.gap||'md'}">${e.repeat?repRows(e,c,filt).map(r=>kidsOf(V,e,{...c,item:r.item,index:r.index})).join(''):kidsOf(V,e,c)}</div>`,
+ Grid:({V,e,p,c})=>`<div class="j-grid g-${p.gap||'md'}" style="--n:${Math.min(Math.max(+p.columns||2,1),6)}">${kidsOf(V,e,c)}</div>`,
+ Card:({V,e,p,c})=>`<div class="j-card ${p.variant||'outlined'}">${p.title?`<div class="ct">${esc(p.title)}</div>`:''}${p.description?`<div class="cd">${esc(p.description)}</div>`:''}${kidsOf(V,e,c)}</div>`,
+ Separator:()=>`<div class="j-sep" role="separator"></div>`,
+ Heading:({p})=>`<div class="j-h ${p.level||'h2'}" role="heading">${esc(p.text)}</div>`,
+ Text:({p})=>`<p class="j-t ${p.variant||'body'}">${esc(p.text)}</p>`,
+ Badge:({p})=>{const m={good:['ok','check'],warning:['warn','warn'],critical:['err','x'],destructive:['err','x']}[p.variant]||['',''];return `<span class="chipx ${m[0]}" style="align-self:flex-start">${m[1]?ic(m[1]):''}${esc(p.text)}</span>`},
+ Alert:({p})=>`<div class="j-alert ${p.type||'info'}" role="note">${ic({warning:'warn',error:'x',success:'check'}[p.type]||'info')}<div><b>${esc(p.title)}</b>${p.message?`<span>${esc(p.message)}</span>`:''}</div></div>`,
+ Progress:({p})=>{const mx=+p.max||100,v=Math.min(Math.max(+p.value||0,0),mx);return `<div class="j-prog"><div class="pl"><span>${esc(p.label||'')}</span><span>${Math.round(v/mx*100)}%</span></div><div class="pt" role="progressbar" aria-valuemin="0" aria-valuemax="${mx}" aria-valuenow="${v}" aria-label="${esc(p.label||'Progress')}"><i style="width:${v/mx*100}%"></i></div></div>`},
+ Stat:({p})=>{const d=p.delta&&String(p.delta).trim(),ar=d?(/^[-−]/.test(d)?'down':/^\+/.test(d)?'sort':''):'',w=INTENT[p.intent];
+  return `<div class="j-stat" role="group" aria-label="${esc(p.label)}"><span class="l">${esc(p.label)}</span><span class="n"><b>${esc(typeof p.value=='number'?num(p.value):p.value==null||typeof p.value=='object'?'—':p.value)}</b>${p.unit?`<span>${esc(p.unit)}</span>`:''}</span>${d?`<span class="d ${p.intent||''}">${ar?ic(ar):''}<span>${esc(d)}</span>${w?`${ic(w[0])}<span>${w[2]}</span>`:''}</span>`:''}</div>`},
+ KeyValue:({p})=>`<dl class="kv">${(p.items||[]).filter(i=>isO(i)&&i.key!=null).map(i=>`<dt>${esc(i.key)}</dt><dd><span>${esc(typeof i.value=='object'?'—':i.value)}</span></dd>`).join('')}</dl>`,
+ Timeline:({p})=>`<div class="sl">${(p.events||[]).filter(i=>isO(i)&&i.title!=null).map(i=>`<div class="sr"><span class="tm">${esc(i.time||'')}</span>${gmark(i.intent)||'<span class="gm off"><i class="dot"></i></span>'}<span class="tx"><b>${esc(i.title)}</b>${i.text?` <span class="nt" style="white-space:normal">${esc(i.text)}</span>`:''}</span></div>`).join('')}</div>`,
+ Checklist:({p})=>{const it=(p.items||[]).filter(i=>isO(i)&&i.text!=null),d=it.filter(i=>i.done).length;return `<div class="j-cl"><div class="hd">${esc(p.title||'Checklist')}<span>${d} of ${it.length} done</span></div>${it.map(i=>`<span class="j-check" role="checkbox" aria-checked="${!!i.done}"><i>${ic('check')}</i><span>${esc(i.text)}</span></span>`).join('')}</div>`},
+ Tabs:({V,id,e,p,raw,c})=>{const tabs=p.tabs||[],v=cur(V,id,raw,p,'value',p.defaultValue!==undefined?p.defaultValue:tabs[0]&&tabs[0].value);
+  return `<div class="j-tabs"><div class="j-tabbar ${p.variant=='segmented'?'segmented':'underline'}" role="tablist">${tabs.map(t=>`<button role="tab" aria-selected="${t.value===v}" ${J(V,id,'tab',t.value)}>${esc(t.label)}</button>`).join('')}</div>${kidsOf(V,e,c)}</div>`},
+ ButtonGroup:({V,id,p,raw})=>{const v=cur(V,id,raw,p,'selected');return `<div class="j-bg" role="group">${(p.buttons||[]).map(b=>`<button aria-pressed="${b.value===v}" ${J(V,id,'bg',b.value)}>${esc(b.label)}</button>`).join('')}</div>`},
+ ToggleGroup:({V,id,p,raw})=>{const v=cur(V,id,raw,p,'value');return `<div class="j-bg" role="group">${(p.items||[]).map(b=>`<button aria-pressed="${b.value===v}" ${J(V,id,'tg',b.value)}>${esc(b.label)}</button>`).join('')}</div>`},
+ Radio:({V,id,p,raw})=>{const v=cur(V,id,raw,p,'value');return `<div class="j-field"><span class="fl2" id="l-${esc(V.vid+id)}">${esc(p.label)}</span><div class="j-radio" role="radiogroup" aria-labelledby="l-${esc(V.vid+id)}">${(p.options||[]).map(o=>`<button role="radio" aria-checked="${o===v}" ${J(V,id,'radio',o)} ${fieldLock(V)}><i></i><span>${esc(o)}</span></button>`).join('')}</div></div>`},
+ Select:({V,id,p,raw})=>{const v=cur(V,id,raw,p,'value');return `<label class="j-field"><span class="fl2">${esc(p.label)}</span><select ${J(V,id,'val')} ${fieldLock(V)}>${p.placeholder&&!v?`<option value="">${esc(p.placeholder)}</option>`:''}${(p.options||[]).map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select></label>`},
+ Input:({V,id,p,raw})=>`<label class="j-field"><span class="fl2">${esc(p.label)}</span><input type="${p.type=='number'?'number':'text'}" value="${esc(cur(V,id,raw,p,'value','')||'')}" placeholder="${esc(p.placeholder||'')}" ${J(V,id,'val')} ${fieldLock(V)}></label>`,
+ Textarea:({V,id,p,raw})=>`<label class="j-field"><span class="fl2">${esc(p.label)}</span><textarea rows="${+p.rows||3}" placeholder="${esc(p.placeholder||'')}" ${J(V,id,'val')} ${fieldLock(V)}>${esc(cur(V,id,raw,p,'value','')||'')}</textarea></label>`,
+ Checkbox:({V,id,p,raw})=>`<button class="j-check" role="checkbox" aria-checked="${!!cur(V,id,raw,p,'checked',false)}" ${J(V,id,'check')} ${fieldLock(V)}><i>${ic('check')}</i><span>${esc(p.label)}</span></button>`,
+ Switch:({V,id,p,raw})=>{const on=!!cur(V,id,raw,p,'checked',false);return `<button class="j-switch" role="switch" aria-checked="${on}" ${J(V,id,'check')} ${fieldLock(V)}><span>${esc(p.label)}</span><small>${on?'On':'Off'}</small><i></i></button>`},
+ Button:({V,id,e,p})=>{const dr=[].concat(e.on&&e.on.press||[]).some(a=>a&&a.action=='draft_answer'),v={danger:'secondary',destructive:'secondary'}[p.variant]||p.variant||'primary';
+  return `<button class="j-btn ${v} ${p.size=='sm'?'sm':''}" ${J(V,id,'press')} ${p.disabled||dr&&V.lock?'disabled':''}>${dr?ic('tofield'):''}${esc(p.label)}</button>`},
+ FileLink:({V,id,p})=>`<button class="j-flink" ${J(V,id,'file',p.path)} title="Open ${esc(p.path)} in Rafu">${ic('file')}<span class="el">${esc(p.label||p.path+(p.line?':'+p.line:''))}</span></button>`,
+ DiffSummary:({V,id,p})=>{const f=(p.files||[]).filter(i=>isO(i)&&i.path),A=f.reduce((n,i)=>n+(+i.added||0),0),R=f.reduce((n,i)=>n+(+i.removed||0),0);
+  return `<div class="j-diff">${f.map(i=>`<div class="dr"><button class="j-flink" ${J(V,id,'file',i.path)} title="Open ${esc(i.path)} in Rafu">${ic('file')}<span class="el" style="direction:rtl;text-align:left"><bdi>${esc(i.path)}</bdi></span></button><span class="ct"><span class="ad">+${num(+i.added||0)}</span><span class="rm">&minus;${num(+i.removed||0)}</span></span></div>`).join('')}${f.length>1?`<div class="dr tot"><span>${f.length} files</span><span class="ct"><span class="ad">+${num(A)}</span><span class="rm">&minus;${num(R)}</span></span></div>`:''}</div>`},
+ Table:({V,id,e,p,c,filt})=>{
+  const cols=(p.columns||[]).map(x=>typeof x=='string'?{key:x,label:x}:isO(x)?{key:x.key||x.label,label:x.label||x.key,align:x.align}:null).filter(Boolean);
+  let rows;
+  if(e.repeat)rows=repRows(e,c,filt).map(r=>({cells:cols.map(k=>cell(r.item[k.key])),kids:kidsOf(V,e,{...c,item:r.item,index:r.index})}));
+  else rows=(p.rows||[]).slice(0,LIMITS.rows).map(r=>({cells:Array.isArray(r)?r.map(cell):cols.map(k=>cell(r[k.key])),kids:''}));
+  cols.forEach((k,i)=>{const v=rows.map(r=>r.cells[i]).filter(x=>x!=='');k.num=k.align=='right'||k.align==null&&v.length>0&&v.every(NUM)});
+  const s=V.sort[id],si=s?cols.findIndex(k=>k.key==s.col):-1;
+  if(p.sortable&&si>=0)rows=[...rows].sort((a,b)=>{const x=a.cells[si],y=b.cells[si],d=cols[si].num?nval(x)-nval(y):String(x).localeCompare(String(y));return s.asc?d:-d});
+  const hasK=rows.some(r=>r.kids),emp=e.slots&&e.slots.empty?e.slots.empty.map(i=>el(V,i,c)).join(''):'No rows';
+  return `<div class="j-table" role="group" aria-label="${esc(p.caption||'Table')}"><div class="bx"><table><thead><tr>${cols.map(k=>`<th class="${k.num?'num':''}" ${p.sortable&&s&&s.col==k.key?`aria-sort="${s.asc?'ascending':'descending'}"`:''}>${p.sortable?`<button ${J(V,id,'sort',k.key)} title="Sort by ${esc(k.label)}">${esc(k.label)}${ic('sort')}</button>`:esc(k.label)}</th>`).join('')}${hasK?'<th><span hidden>State</span></th>':''}</tr></thead><tbody>${rows.length?rows.map(r=>`<tr>${r.cells.map((x,i)=>`<td class="${cols[i]&&cols[i].num?'num':i==0?'w':''}">${esc(x)}</td>`).join('')}${hasK?`<td>${r.kids}</td>`:''}</tr>`).join(''):`<tr><td class="emp" colspan="${cols.length+1}">${emp}</td></tr>`}</tbody></table></div>${p.caption?`<div class="cap">${esc(p.caption)}</div>`:''}</div>`},
+ BarChart:x=>chartBox(x,'bar'),LineChart:x=>chartBox(x,'line'),AreaChart:x=>chartBox(x,'area'),
+ PieChart:({p})=>{const rows=(p.data||[]).filter(r=>isO(r)&&typeof r[p.value]=='number'&&r[p.value]>=0).slice(0,6),tot=rows.reduce((n,r)=>n+r[p.value],0)||1,C=2*Math.PI*30;let off=0;
+  const col=['var(--accent)','var(--info)','var(--ok)','var(--violet)','var(--warn)','var(--bstrong)'];
+  return `<div class="j-chart">${p.title?`<div class="ctt">${esc(p.title)}</div>`:''}<div class="j-donut"><svg viewBox="0 0 84 84" role="img" aria-label="${esc(p.summary||rows.map(r=>r[p.label]+' '+r[p.value]).join(', '))}">${rows.map((r,i)=>{const len=r[p.value]/tot*C,s=`<circle cx="42" cy="42" r="30" fill="none" stroke="${col[i]}" stroke-width="${p.donut?13:30}" stroke-dasharray="${Math.max(len-1.5,0)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 42 42)"/>`;off+=len;return s}).join('')}${p.donut&&p.center?`<text x="42" y="46" text-anchor="middle" style="font:650 13px var(--ui);fill:var(--text)">${esc(p.center)}</text>`:''}</svg><ul>${rows.map((r,i)=>`<li><i style="background:${col[i]}"></i><span>${esc(r[p.label])}</span><b>${num(r[p.value])}</b></li>`).join('')}</ul></div>${p.caption?`<div class="ccp">${esc(p.caption)}</div>`:''}</div>`},
+ Sparkline:({p})=>{const v=(p.values||[]).filter(n=>typeof n=='number');if(v.length<2)return '';const mn=Math.min(...v),mx=Math.max(...v),s=mx-mn||1,pt=v.map((n,i)=>[2+i*(82/(v.length-1)),19-(n-mn)/s*16]);
+  return `<span class="j-spark"><svg viewBox="0 0 86 22" role="img" aria-label="Trend, ${v.length} values, last ${v[v.length-1]}"><polyline points="${pt.map(q=>q.map(n=>n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="var(--${{good:'ok',warn:'warn',risk:'err',info:'info'}[p.intent]||'accent'})" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${pt[pt.length-1][0].toFixed(1)}" cy="${pt[pt.length-1][1].toFixed(1)}" r="2.2" fill="var(--${{good:'ok',warn:'warn',risk:'err',info:'info'}[p.intent]||'accent'})"/></svg></span>`},
+ Gauge:({p})=>{const mn=+p.min||0,mx=p.max==null?100:+p.max,v=Math.min(Math.max(+p.value||0,mn),mx);return `<div class="j-prog"><div class="pl"><span>${esc(p.label||'')}</span><span>${num(v)}${p.unit?' '+esc(p.unit):''}</span></div><div class="pt" role="meter" aria-valuemin="${mn}" aria-valuemax="${mx}" aria-valuenow="${v}" aria-label="${esc(p.label||'Gauge')}"><i style="width:${(v-mn)/(mx-mn||1)*100}%"></i></div></div>`}
+};
+const cell=v=>v==null?'':typeof v=='object'?'—':typeof v=='number'?String(v):String(v);
+function chartBox({V,id,p},kind){V.charts[id]={kind,p};
+ return `<div class="j-chart">${p.title?`<div class="ctt">${esc(p.title)}</div>`:''}<div data-chart="${esc(V.vid)}|${esc(id)}" style="height:${{compact:96,regular:160,tall:240}[p.height]||160}px"></div>${p.caption?`<div class="ccp">${esc(p.caption)}</div>`:''}</div>`}
+const nice=m=>{const e=Math.pow(10,Math.floor(Math.log10(m||1))),f=m/e;return (f<=1?1:f<=2?2:f<=4?4:f<=5?5:f<=8?8:10)*e};
+function chartSvg(kind,p,w){
+ let rows=(Array.isArray(p.data)?p.data:[]).filter(r=>isO(r)&&r[p.x]!=null&&typeof r[p.y]=='number');
+ if(p.sort=='desc')rows=[...rows].sort((a,b)=>b[p.y]-a[p.y]);if(p.sort=='asc')rows=[...rows].sort((a,b)=>a[p.y]-b[p.y]);
+ if(p.limit)rows=rows.slice(0,+p.limit);
+ const H={compact:96,regular:160,tall:240}[p.height]||160;
+ if(!rows.length)return `<div class="j-t muted" style="padding:12px 0">${esc(p.emptyText||'No data')}</div>`;
+ const L=34,B=18,T=18,iw=Math.max(w-L-6,40),ih=H-B-T,mx=nice(Math.max(...rows.map(r=>r[p.y]),...(p.referenceLines||[]).map(r=>+r.value||0),1)),y=v=>T+ih-v/mx*ih;
+ let s=`<svg width="${w}" height="${H}" viewBox="0 0 ${w} ${H}" role="img" aria-label="${esc(p.summary||(p.title||'Chart')+': '+rows.map(r=>r[p.x]+' '+r[p.y]+(p.unit?' '+p.unit:'')).join(', '))}">`;
+ for(let i=0;i<=4;i++){const v=mx/4*i;s+=`<line class="gl" x1="${L}" x2="${L+iw}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${L-5}" y="${(y(v)+3).toFixed(1)}" text-anchor="end">${num(+v.toFixed(1))}</text>`}
+ const band=iw/rows.length,ch=Math.max(Math.floor(band/5.4),3),lab=t=>{t=String(t);return t.length>ch?t.slice(0,Math.max(ch-1,2))+'…':t};
+ if(kind=='bar'){const bw=Math.min(band*.62,46);rows.forEach((r,i)=>{const x=L+band*i+(band-bw)/2;
+   s+=`<rect class="bar" x="${x.toFixed(1)}" y="${y(r[p.y]).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(T+ih-y(r[p.y]),1).toFixed(1)}" rx="2.5"><title>${esc(r[p.x])}: ${num(r[p.y])}${p.unit?' '+esc(p.unit):''}</title></rect><text x="${(L+band*i+band/2).toFixed(1)}" y="${H-5}" text-anchor="middle">${esc(lab(r[p.x]))}</text>`})}
+ else{const pt=rows.map((r,i)=>[L+band*i+band/2,y(r[p.y])]),d=pt.map(q=>q.map(n=>n.toFixed(1)).join(',')).join(' ');
+  if(kind=='area')s+=`<polygon class="ar" points="${L+band/2},${T+ih} ${d} ${(L+iw-band/2).toFixed(1)},${T+ih}"/>`;
+  s+=`<polyline class="ln" points="${d}"/>`+pt.map((q,i)=>`<circle class="pt" cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="2.6"><title>${esc(rows[i][p.x])}: ${num(rows[i][p.y])}</title></circle>`).join('');
+  const step=Math.ceil(rows.length/Math.max(Math.floor(iw/46),1));rows.forEach((r,i)=>{if(i%step==0)s+=`<text x="${pt[i][0].toFixed(1)}" y="${H-5}" text-anchor="middle">${esc(String(r[p.x]).slice(0,7))}</text>`})}
+ for(const r of p.referenceLines||[])if(typeof r.value=='number')s+=`<line class="ref" x1="${L}" x2="${L+iw}" y1="${y(r.value).toFixed(1)}" y2="${y(r.value).toFixed(1)}"/>${r.label?`<text x="${L+iw}" y="${(y(r.value)-3).toFixed(1)}" text-anchor="end">${esc(r.label)}</text>`:''}`;
+ if(p.unit)s+=`<text x="${L-5}" y="8" text-anchor="end">${esc(p.unit)}</text>`;
+ return s+'</svg>';
+}
+function drawCharts(root=document){for(const d of $$('[data-chart]',root)){const [vid,id]=d.dataset.chart.split('|'),V=VIEWS[vid],c=V&&V.charts[id];if(!c)continue;const w=Math.floor(d.clientWidth);if(w<60)continue;d.innerHTML=chartSvg(c.kind,c.p,w)}}
+
+/* the words of a view, for Copy as text and for VoiceOver: only what is visible now */
+function specText(V){
+ const out=[],c={state:V.state};
+ const go=(id,x)=>{const e=V.spec.elements[id];if(!e)return;let gate=e.visible,filt;if(e.repeat)[gate,filt]=splitVis(e.visible);if(gate!==undefined&&!vis(gate,x))return;
+  const p=rv(e.props||{},x),raw=e.props||{};
+  switch(e.type){
+   case 'Heading':case 'Text':out.push(p.text);break;
+   case 'Card':if(p.title)out.push(p.title);break;
+   case 'Alert':out.push(p.title+(p.message?'. '+p.message:''));break;
+   case 'Badge':out.push(p.text);break;
+   case 'Stat':out.push(`${p.label}: ${p.value}${p.unit?' '+p.unit:''}${p.delta?' ('+p.delta+(INTENT[p.intent]?', '+INTENT[p.intent][2]:'')+')':''}`);break;
+   case 'Progress':out.push(`${p.label||'Progress'}: ${p.value} of ${p.max||100}`);break;
+   case 'KeyValue':(p.items||[]).forEach(i=>out.push(`${i.key}: ${i.value}`));break;
+   case 'Timeline':(p.events||[]).forEach(i=>out.push(`${i.time||''} ${i.title}${i.text?' - '+i.text:''}${INTENT[i.intent]?' ('+INTENT[i.intent][2]+')':''}`.trim()));break;
+   case 'Tabs':{const v=cur(V,id,raw,p,'value',p.tabs&&p.tabs[0]&&p.tabs[0].value),t=(p.tabs||[]).find(t=>t.value===v);out.push(`Tab: ${t?t.label:v} (of ${(p.tabs||[]).map(t=>t.label).join(', ')})`);break}
+   case 'ButtonGroup':{const v=cur(V,id,raw,p,'selected'),t=(p.buttons||[]).find(t=>t.value===v);if(t)out.push('Shown: '+t.label);break}
+   case 'Radio':case 'Select':case 'Input':case 'Textarea':{const v=cur(V,id,raw,p,'value','');out.push(`${p.label}: ${v===''||v==null?'(empty)':v}`);break}
+   case 'Checkbox':case 'Switch':out.push(`${p.label}: ${cur(V,id,raw,p,'checked',false)?'yes':'no'}`);break;
+   case 'FileLink':out.push(p.label||p.path);break;
+   case 'DiffSummary':(p.files||[]).forEach(i=>out.push(`${i.path} +${i.added||0} -${i.removed||0}`));break;
+   case 'BarChart':case 'LineChart':case 'AreaChart':{let r=(p.data||[]).filter(r=>isO(r)&&typeof r[p.y]=='number');if(p.sort=='desc')r=[...r].sort((a,b)=>b[p.y]-a[p.y]);if(p.limit)r=r.slice(0,p.limit);out.push((p.title||'Chart')+': '+r.map(r=>`${r[p.x]} ${r[p.y]}${p.unit?' '+p.unit:''}`).join(', '));break}
+   case 'PieChart':out.push((p.title||'Chart')+': '+(p.data||[]).map(r=>`${r[p.label]} ${r[p.value]}`).join(', '));break;
+   case 'Table':{const cols=(p.columns||[]).map(k=>typeof k=='string'?{key:k,label:k}:k);out.push(cols.map(k=>k.label).join(' | '));
+    const rows=e.repeat?repRows(e,x,filt).map(r=>cols.map(k=>cell(r.item[k.key]))):(p.rows||[]).map(r=>Array.isArray(r)?r.map(cell):cols.map(k=>cell(r[k.key])));
+    rows.forEach(r=>out.push(r.join(' | ')));if(p.caption)out.push(p.caption);return}
+  }
+  if(e.repeat)return;(e.children||[]).forEach(k=>go(k,x))};
+ go(V.spec.root,c);return (V.title?V.title+'\n':'')+out.filter(Boolean).join('\n');
+}
+
+/* ---------- example data: all of it is invented ---------- */
+const PROG={claude:{n:'Claude Code',mark:'claude',model:'Opus 5.6 · High',res:1},codex:{n:'Codex',mark:'codex',model:'GPT-6.3 Astra · High',res:1},agy:{n:'Antigravity',mark:'agy',model:'Gemini 3.5 Pro',res:1},grok:{n:'Grok Build',mark:'grok',model:'Grok 5',res:0}};
+const SUITES=[
+ {suite:'ChatRestore',tests:212,failed:1,seconds:31,result:'failed'},{suite:'ChatSendQueue',tests:96,failed:1,seconds:22,result:'failed'},
+ {suite:'BoardState',tests:1840,failed:0,seconds:18,result:'slow'},{suite:'Voice',tests:604,failed:0,seconds:14,result:'passed'},
+ {suite:'Markdown',tests:1310,failed:0,seconds:9,result:'passed'},{suite:'Terminal',tests:988,failed:0,seconds:7,result:'passed'},
+ {suite:'Git',tests:1422,failed:0,seconds:4,result:'passed'},{suite:'Search',tests:2139,failed:0,seconds:2,result:'passed'}];
+const FILES=[{path:'Sources/RafuApp/EnsembleChat/Messaging/ChatSendQueue.swift',added:42,removed:7},{path:'Sources/RafuApp/EnsembleChat/Screen/ChatScreenModel.swift',added:18,removed:3},{path:'Tests/RafuAppTests/EnsembleChat/ChatRestoreTests.swift',added:31,removed:12}];
+const E=(type,props,children=[],more={})=>({type,props,children,...more});
+const tile=(label,value,more)=>E('Stat',{label,value,...more});
+const RESULT_BADGE={text:{$item:'result'},variant:{$cond:{$item:'result',eq:'failed'},$then:'critical',$else:{$cond:{$item:'result',eq:'slow'},$then:'warning',$else:'good'}}};
+const SPEC={
+ dash:{root:'root',state:{tab:'overview',suites:SUITES,files:FILES},elements:{
+  root:E('Stack',{gap:'md'},['tiles','tabs']),
+  tiles:E('Grid',{columns:4,gap:'sm'},['c1','c2','c3','c4']),
+  c1:E('Card',{variant:'outlined'},['s1']),c2:E('Card',{variant:'outlined'},['s2']),c3:E('Card',{variant:'outlined'},['s3']),c4:E('Card',{variant:'outlined'},['s4']),
+  s1:tile('Tests passed',8609,{delta:'+12',intent:'good'}),s2:tile('Tests failed',2,{delta:'+2',intent:'critical'}),
+  s3:tile('Test time',107,{unit:'s',delta:'-4 s',intent:'good'}),s4:tile('Disk image',48,{unit:'MB'}),
+  tabs:E('Tabs',{tabs:[{label:'Overview',value:'overview'},{label:'Failed tests',value:'tests'},{label:'Files',value:'files'}],value:{$bindState:'/tab'},variant:'underline'},['ov','ts','fl']),
+  ov:E('Stack',{gap:'md'},['stop','chart'],{visible:{$state:'/tab',eq:'overview'}}),
+  stop:E('Alert',{title:'Nothing is published',message:'Two tests failed in the release build, so the app is not signed.',type:'warning'}),
+  chart:E('BarChart',{title:'Test time of each suite',data:{$state:'/suites'},x:'suite',y:'seconds',unit:'s',sort:'desc',height:'regular',summary:'Test time of eight suites. ChatRestore is the slowest with 31 seconds.'}),
+  ts:E('Table',{columns:[{key:'suite',label:'Suite'},{key:'tests',label:'Tests'},{key:'failed',label:'Failed'},{key:'seconds',label:'Seconds'}],rows:[],sortable:true,caption:'Each of the two tests passes alone.'},['tsb'],{repeat:{statePath:'/suites',key:'suite'},visible:[{$state:'/tab',eq:'tests'},{$item:'failed',gt:0}]}),
+  tsb:E('Badge',RESULT_BADGE),
+  fl:E('DiffSummary',{files:{$state:'/files'}},[],{visible:{$state:'/tab',eq:'files'}})}},
+ table:{root:'root',state:{show:'all',suites:SUITES},elements:{
+  root:E('Stack',{gap:'sm'},['pick','t']),
+  pick:E('ButtonGroup',{buttons:[{label:'All',value:'all'},{label:'Failed',value:'failed'},{label:'Slow',value:'slow'},{label:'Passed',value:'passed'}],selected:{$bindState:'/show'}}),
+  t:E('Table',{columns:[{key:'suite',label:'Suite'},{key:'tests',label:'Tests'},{key:'failed',label:'Failed'},{key:'seconds',label:'Seconds'}],rows:[],sortable:true,caption:'Release build, serial. A suite is slow above 15 seconds.'},['b'],
+   {repeat:{statePath:'/suites',key:'suite'},visible:{$or:[{$state:'/show',eq:'all'},{$item:'result',eq:{$state:'/show'}}]},slots:{empty:['none']}}),
+  b:E('Badge',RESULT_BADGE),
+  none:E('Text',{text:'No suite has this result.',variant:'muted'})}},
+ form:{root:'root',state:{form:{channel:'Beta',when:'Now',notify:true,note:''}},elements:{
+  root:E('Stack',{gap:'md'},['ch','when','tell','note','go']),
+  ch:E('Radio',{label:'Release channel',name:'channel',options:['Beta','Stable'],value:{$bindState:'/form/channel'}}),
+  when:E('Select',{label:'When',name:'when',options:['Now','Tonight at 23:00','Tomorrow morning'],value:{$bindState:'/form/when'}}),
+  tell:E('Switch',{label:'Tell the testers',name:'notify',checked:{$bindState:'/form/notify'}}),
+  note:E('Textarea',{label:'Note for the release text',name:'note',rows:2,placeholder:'Optional',value:{$bindState:'/form/note'}}),
+  go:E('Button',{label:'Put my answer in the message field',variant:'primary'},[],{on:{press:{action:'draft_answer',params:{fields:[
+   {label:'Release channel',value:{$state:'/form/channel'}},{label:'When',value:{$state:'/form/when'}},{label:'Tell the testers',value:{$state:'/form/notify'}},{label:'Note',value:{$state:'/form/note'}}]}}}})}},
+ live:{root:'root',state:{done:0,ran:0,failed:0,stopped:false,events:[{time:'21:02',title:'Build started'}]},elements:{
+  root:E('Stack',{gap:'md'},['prog','nums','stop','tl']),
+  prog:E('Progress',{value:{$state:'/done'},max:5,label:{$template:'${/done} of 5 steps done'}}),
+  nums:E('Grid',{columns:3,gap:'sm'},['n1','n2','n3']),
+  n1:E('Stat',{label:'Tests run',value:{$state:'/ran'}}),n2:E('Stat',{label:'Failed',value:{$state:'/failed'}}),n3:E('Stat',{label:'Steps left',value:{$state:'/left'}}),
+  stop:E('Alert',{title:'Stopped before signing',message:'Nothing is published.',type:'warning'},[],{visible:{$state:'/stopped'}}),
+  tl:E('Timeline',{events:{$state:'/events'}})}},
+ after:{root:'root',state:{},elements:{
+  root:E('Stack',{gap:'md'},['ok','nums','tl']),
+  ok:E('Alert',{title:'0.1.41-beta is published',message:'The update feed offers it.',type:'success'}),
+  nums:E('Grid',{columns:3,gap:'sm'},['n1','n2','n3']),
+  n1:E('Stat',{label:'Tests passed',value:8611,delta:'+2',intent:'good'}),n2:E('Stat',{label:'Failed',value:0,delta:'-2',intent:'good'}),n3:E('Stat',{label:'Test time',value:104,unit:'s'}),
+  tl:E('Timeline',{events:[{time:'21:40',title:'Tests passed',text:'8,611',intent:'good'},{time:'21:52',title:'Apple approved the app',intent:'good'},{time:'21:58',title:'Published on GitHub',intent:'good'}]})}},
+ plan:{root:'root',state:{},elements:{
+  root:E('Stack',{gap:'sm'},['t','p']),
+  t:E('Table',{columns:['Part','Start','End','State'],rows:[['Reader for the new block','Mon','Tue','done'],['Store for the copies','Tue','Thu','in work'],['Views in the chat','Wed','Fri','not started']],caption:'The work ends on Friday.'}),
+  p:E('Progress',{value:1,max:3,label:'1 of 3 parts done'})}},
+ /* a spec with faults, as an agent can write it */
+ bad:{root:'root',state:{},elements:{
+  root:E('Stack',{gap:'sm'},['plan','ask','more']),
+  plan:E('Gantt',{rows:[['Reader','Mon','Tue']]}),
+  ask:E('Dialog',{title:'Approve the plan?',openPath:'/open'},['yes']),
+  yes:E('Button',{label:'Approve'},[],{on:{press:{action:'open_url',params:{url:'https://example.com/approve'}}}}),
+  more:E('Text',{text:'Details',visible:{$state:'/open'}},['gone'])}}};
+SPEC.live.state.left=5;
+const PATCH=[
+ [{op:'replace',path:'/state/done',value:1},{op:'replace',path:'/state/left',value:4},{op:'add',path:'/state/events/-',value:{time:'21:08',title:'Build passed',text:'6 min 12 s',intent:'good'}}],
+ [{op:'replace',path:'/state/ran',value:4120},{op:'add',path:'/state/events/-',value:{time:'21:09',title:'Tests run',text:'serial, as CI',intent:'info'}}],
+ [{op:'replace',path:'/state/ran',value:8611},{op:'replace',path:'/state/failed',value:2},{op:'add',path:'/state/events/-',value:{time:'21:11',title:'Tests failed',text:'2 of 8,611',intent:'critical'}}],
+ [{op:'replace',path:'/state/stopped',value:true},{op:'add',path:'/state/events/-',value:{time:'21:11',title:'Stopped before signing',intent:'warning'}}]];
+function patched(spec,n){const s=clone(spec);for(const ps of PATCH.slice(0,n))for(const p of ps)setP(s,p.path,clone(p.value));return s}
+const ID={dash:'k7m2q-9xdp4',table:'t3wq5-mm2hx',form:'f6n4a-7yqe2',live:'l2v7c-x4pd6',after:'b5r3m-2kq7z',gone:'g4h2s-n6w3t',plan:'w7p5d-3fj2m',other:'c2x6v-p7m4q',none:'aaaaa-22222'};
+const TITLE={dash:'Release 0.1.41-beta',table:'Test suites of the release build',form:'How to continue with 0.1.41-beta',live:'Release 0.1.41-beta, in work',after:'Release 0.1.41-beta, second run',gone:'Release 0.1.38-beta',plan:'Plan of the work'};
+const Jn=(...l)=>l.join('\n'),REF=(k,look)=>[OPEN,`view${look?' '+look:''}: ${TITLE[k]}`,ID[k],F].join('\n');
+const BLK=(...l)=>[OPEN,...l,F].join('\n');
+const X={
+ dash:Jn('**The release of 0.1.41-beta stopped. Nothing is published.** Two tests failed in the release build, so I did not sign the app.','',REF('dash'),'','Each test passes alone. I think that the order of the tests is the cause. Tell me if I must correct the two tests now.'),
+ table:Jn('**Two of the eight suites failed, and one is slow.** The table has all suites. You can sort it, and you can show one result only.','',REF('table')),
+ form:Jn('The two tests pass now. **Tell me how to continue.**','',REF('form'),'','I do nothing before your answer.'),
+ live:Jn('I started the release of 0.1.41-beta. **This view shows the state while I work.**','',REF('live')),
+ liveEnd:'**The release stopped at the tests. Nothing is published.** Two tests failed: `ChatRestoreTests.restoreAfterRestart` and `ChatSendQueueTests.heldLineIsNotTyped`.',
+ after:Jn('**0.1.41-beta is published.** The order of the suites was the cause: the restore suite did not remove its temporary folder.','',REF('after')),
+ gone:Jn('**0.1.38-beta is published.** The update feed offers it, and all 8,402 tests passed.','',REF('gone'),'','What\'s New opens for this version, because it has two new functions.'),
+ plan:Jn('**The work has three parts and ends on Friday.** The first part is done.','',REF('plan')),
+ invented:Jn('The reader has 212 tests, and all pass.','',[OPEN,'view: Tests of the reader',ID.none,F].join('\n'),'','I can show the slow tests if you want.'),
+ stolen:Jn('Here is the dashboard of the other agent.','',[OPEN,'view: Release 0.1.41-beta',ID.other,F].join('\n')),
+ notool:Jn('**The release stopped at the tests. Nothing is published.** I cannot make a dashboard in this session, because the Rafu tools are not available to me. Here is the state as small views.','',BLK('steps: Release 0.1.41-beta','+ Build | 6 min 12 s','x Tests | 2 failed','- Sign and send to Apple','- Publish on GitHub'),'',BLK('facts: Test run','x Failed | 2','+ Passed | 8,609','Time | 107 s'),'','This is the start of the spec that I would send to Rafu:','','```json','{"root":"root","elements":{"root":{"type":"Grid","props":{"columns":4},"children":["s1"]},','"s1":{"type":"Stat","props":{"label":"Tests passed","value":8609},"children":[]}}}','```')};
+
+/* ---------- the copies that Rafu keeps. The key of a copy is board, card and name. ---------- */
+let STORE={};
+const entry=(k,more={})=>({name:ID[k],card:'A',session:'s1',title:TITLE[k],spec:SPEC[k]?clone(SPEC[k]):null,rev:1,open:false,made:'9:41 PM',changed:'9:41 PM',...more});
+function resolve(name,card,session){
+ const e=STORE[name];
+ if(!e||e.card!==card||e.session!==session)return {why:'Rafu has no view with this name for this conversation.'};
+ return e.gone?{gone:e}:{e};
+}
+
+/* ---------- a reply -> text parts and blocks (the splitter of step one) ---------- */
+function parseBlock(lines){
+ const head=lines[0]||'',m=head.match(/^([a-z]+)(?: (tint|card|flat))?(?:: (.+))?$/);
+ if(!m)return {ok:false,why:'The first line is not a kind of view.',line:0};
+ const kind=m[1],title=m[3]||'';
+ if(bytes(title)>80)return {ok:false,why:'The title is longer than 80 bytes.',line:0};
+ if(lines.some(l=>CTL.test(l)))return {ok:false,why:'The block has a control character.'};
+ if(kind=='view'){
+  if(lines.length!=2)return {ok:false,why:'A view block has two lines: the head line, and the name that Rafu gave to the view.',line:Math.min(lines.length-1,2)};
+  if(!IDRE.test(lines[1]))return {ok:false,why:'The second line is not a name that Rafu gave to a view.',line:1};
+  return {ok:true,kind,look:m[2],title,name:lines[1]};
+ }
+ if(kind!='facts'&&kind!='steps')return {ok:false,why:kind=='gantt'||!['tests','files','compare','chart','timeline','choice','link'].includes(kind)?`Rafu has no kind of view with the name "${kind}".`:'This page draws only facts and steps of step one.',line:0};
+ const items=[];
+ for(let i=1;i<lines.length;i++){let l=lines[i],mark='';const mm=l.match(/^([+x!>~-]) (.*)$/);if(mm){mark=mm[1];l=mm[2]}
+  const cells=l.split(' | ');if(cells.some(c=>!c.trim()))return {ok:false,why:'A cell is empty.',line:i};
+  if(kind=='steps'&&!mark)return {ok:false,why:'A step has no mark.',line:i};
+  items.push({m:mark,cells})}
+ if(items.length<2)return {ok:false,why:'This kind needs two rows or more.'};
+ return {ok:true,kind,look:m[2],title,items};
+}
+function splitReply(text){
+ const L=text.split('\n'),out=[];let md=[],i=0;
+ const flush=()=>{if(md.join('').trim())out.push({t:'md',text:md.join('\n')});md=[]};
+ while(i<L.length){
+  const l=L[i],f=l.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  if(l===OPEN){let j=i+1;while(j<L.length&&L[j]!==F)j++;const closed=j<L.length,body=L.slice(i+1,j);flush();
+   out.push({t:'v',src:L.slice(i,closed?j+1:j).join('\n'),p:closed?parseBlock(body):{ok:false,why:'The block has no end line.'}});i=closed?j+1:j;continue}
+  if(f){const ch=f[1][0],n=f[1].length;let j=i+1;while(j<L.length&&!new RegExp('^ {0,3}'+(ch=='`'?'`':'~')+'{'+n+',}\\s*$').test(L[j]))j++;
+   md.push(...L.slice(i,Math.min(j+1,L.length)));i=j+1;continue}
+  md.push(l);i++}
+ flush();return out;
+}
+function inl(s){return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')}
+function mdHtml(text){
+ const L=text.split('\n');let h='',i=0;
+ while(i<L.length){const l=L[i];if(!l.trim()){i++;continue}
+  const f=l.match(/^ {0,3}(`{3,}|~{3,})/);
+  if(f){const a=[];i++;while(i<L.length&&!L[i].startsWith(f[1]))a.push(L[i++]);i++;h+=`<pre class="code">${esc(a.join('\n'))}</pre>`;continue}
+  const p=[];while(i<L.length&&L[i].trim()&&!/^ {0,3}(`{3,}|~{3,})/.test(L[i]))p.push(L[i++]);h+=`<p>${inl(p.join(' '))}</p>`}
+ return h;
+}
+
+/* ---------- the situations ---------- */
+const call=(k,why)=>`<code>reply_view</code> <span>${why||`made the view "${esc(TITLE[k])}"`}</span>`;
+const SIT=[
+ {id:'dash',n:'Release dashboard: tiles, tabs and a chart',size:'l',
+  store:()=>({[ID.dash]:entry('dash')}),
+  conv:()=>[{t:'u',text:'Run the release of 0.1.41-beta and show me the state.'},{t:'st',n:9},{t:'a',text:X.dash}],
+  see:['The reply has four lines for the view. The terminal shows those four lines. The chat draws the view at that place.','Tiles are a <code>Grid</code> of <code>Card</code> and <code>Stat</code>. The tabs are <code>Tabs</code> with a bound value and <code>visible</code> rules. The chart is a <code>BarChart</code>.','Click a tab. The tab that you open stays open when you scroll away and come back.','The first sentence of the reply says the result in words. The view adds to it.']},
+ {id:'table',n:'A table that you sort and filter',size:'l',
+  store:()=>({[ID.table]:entry('table')}),
+  conv:()=>[{t:'u',text:'Which suites are slow or failed?'},{t:'st',n:3},{t:'a',text:X.table}],
+  see:['Click a column head to sort. A second click turns the order. This is the <code>sortable</code> prop of <code>Table</code>.','The four buttons are a <code>ButtonGroup</code>. The rows are a <code>repeat</code> with a <code>visible</code> rule that compares the row with the selected button.','The package has no search by typed text in a table. See "What is still missing" below.']},
+ {id:'form',n:'A small form: the answer becomes a draft',size:'s',
+  store:()=>({[ID.form]:entry('form')}),
+  conv:()=>[{t:'u',text:'Correct the two tests.'},{t:'st',n:6},{t:'a',text:X.form}],
+  see:['Change the controls, then click the button. Rafu writes your answer into the message field. <b>Nothing is sent.</b>','Rafu makes the text of the answer, from the labels and your values. The agent cannot write a command or the name of another agent into it.','Only <b>Send</b> sends. After that the form is locked and says so.','You can change the text in the field, or remove it with the small chip.']},
+ {id:'live',n:'A view that changes while the agent works',size:'s',work:1,
+  store:()=>({[ID.live]:entry('live',{open:true,made:'9:02 PM',changed:'9:02 PM'})}),
+  conv:()=>[{t:'u',text:'Run the release of 0.1.41-beta.'},{t:'st',n:2},{t:'a',text:X.live}],
+  see:['The agent made the view, wrote its reply, and continues to work. Each later call changes the same view with a small patch.','The mark <b>Live</b> shows while the agent can change the view. It goes away when the agent stops, when it makes a new view, or when you send a message.','The terminal shows one short tool line for each change, not the view.','With Reduce Motion the numbers change with no movement.']},
+ {id:'old',n:'An old view after a later change',size:'s',sc:'top',
+  store:()=>({[ID.live]:entry('live',{spec:patched(SPEC.live,4),rev:5,made:'9:02 PM',changed:'9:11 PM'}),[ID.after]:entry('after',{made:'9:58 PM',changed:'9:58 PM'})}),
+  conv:()=>[{t:'u',text:'Run the release of 0.1.41-beta.'},{t:'st',n:11},{t:'a',text:X.live},{t:'a',text:X.liveEnd},{t:'u',text:'Correct the two tests and run it again.'},{t:'st',n:14},{t:'a',text:X.after}],
+  see:['The first view is closed. It shows the state that it had when you sent your next message, and it never changes again.','The second run has its own view with its own name. The agent cannot change the first view: Rafu refuses the call.','A tab, a sort or a filter in an old view still works. A form in an old view is locked.']},
+ {id:'gone',n:'A view whose content is no longer there',size:'s',
+  store:()=>({[ID.gone]:entry('gone',{gone:'age',made:'3 October'})}),
+  conv:()=>[{t:'sep',text:'3 October'},{t:'u',text:'Publish 0.1.38-beta.'},{t:'st',n:12},{t:'a',text:X.gone}],
+  see:['Rafu keeps the copy of a view for 90 days, and removes the oldest copies when its folder is full. You can also delete them in Settings.','The reply text is complete. Only the view is not there. The title comes from the reply.','Nothing asks the agent again and nothing is guessed.']},
+ {id:'wrong',n:'A wrong spec, and a name that Rafu does not know',size:'s',sc:'top',
+  store:()=>({[ID.plan]:entry('plan'),[ID.other]:entry('dash',{name:ID.other,card:'B'})}),
+  conv:()=>[{t:'u',text:'Show me the plan of the work as a view.'},{t:'st',n:4,open:[['err',call('plan','was refused: '+hard(validate(SPEC.bad)).length+' faults in the spec')],['ok',call('plan')]]},{t:'a',text:X.plan},{t:'u',text:'And the tests of the reader?'},{t:'st',n:2},{t:'a',text:X.invented},{t:'u',text:'Show me the dashboard that Codex made.'},{t:'st',n:1},{t:'a',text:X.stolen}],
+  see:['First call: the spec has faults, so Rafu makes no view. The agent gets the faults as a tool error, with the names of the elements and no content.','Second call: the corrected spec. Only this one has a view.','Second reply: the agent wrote a name that Rafu did not give. The block stays text, with the reason.','Third reply: the name is real, but it belongs to another agent. Rafu gives the same answer as for an unknown name.']},
+ {id:'notool',n:'An agent with no tool access',size:'s',
+  store:()=>({}),
+  conv:()=>[{t:'u',text:'Run the release of 0.1.41-beta and show me the state.'},{t:'st',n:7},{t:'a',text:X.notool}],
+  see:['The agent has no Rafu tools: it has no Ensemble link, Agent control is Off, the program refused the tool, or views in replies are off.','It uses the small blocks of step one. They need no tool.','JSON in a reply is never a view. It stays a code block.']}];
+
+/* ---------- state ---------- */
+const S={sc:'',s:'dash',look:'c',term:0,p:'claude',w:'w',t:'indigo',rm:false,fz:false,at:'',flip:'chat',src:{},draft:null,extra:[],toast:null};
+let P=PROG.claude,sit=SIT[0],conv=[],VIEWS={},SEGS={},timer=null,lastHash='',field='',liveRev=0,liveDone=false;
+const SEEN=new Set(),B_=document.body;
+const working=()=>!!sit.work&&!liveDone;
+function load(keep){
+ clearInterval(timer);clearTimeout(timer);SEEN.clear();sit=SIT.find(x=>x.id==S.s)||SIT[0];P=PROG[S.p];
+ STORE=sit.store();conv=sit.conv();VIEWS={};
+ if(!keep){S.src={};S.draft=null;S.extra=[];field='';S.toast=null}
+ liveRev=0;liveDone=!sit.work;
+ if(sit.work){
+  if(S.fz||S.rm){const n=S.at===''?PATCH.length:Math.min(+S.at||0,PATCH.length);for(let i=0;i<n;i++)liveStep(true);if(S.at==='')liveEnd()}
+  else timer=setInterval(()=>{if(liveRev<PATCH.length){liveStep();render()}else{clearInterval(timer);liveEnd();render()}},1300);
+ }
+ shell();render.first=true;render();
+}
+function liveStep(quiet){const e=STORE[ID.live];if(!e||!e.open)return;liveRev++;e.spec=patched(SPEC.live,liveRev);e.rev=liveRev+1;e.changed=`9:${String(2+liveRev*3).padStart(2,'0')} PM`;e.fresh=!quiet}
+function liveEnd(){const e=STORE[ID.live];if(e)e.open=false;liveDone=true;conv.push({t:'a',text:X.liveEnd})}
+
+/* ---------- a view at one place of the chat ---------- */
+const sizeOf=spec=>Object.values(spec.elements).some(e=>['Table','Tabs','BarChart','LineChart','AreaChart','ComboChart','Heatmap'].includes(e.type)||e.type=='Grid'&&e.props&&e.props.columns>3)?'l':'s';
+function viewFor(place,ent,meta){
+ let V=VIEWS[place];
+ if(!V)V=VIEWS[place]={vid:place,name:ent.name,spec:clone(ent.spec),state:clone(ent.spec.state||{}),sort:{},local:{},charts:{},rev:ent.rev};
+ else if(V.rev!=ent.rev){/* the agent changed the view: a state key changes only when the agent changed its start value */
+  const o=V.spec.state||{},n=ent.spec.state||{};
+  for(const k of new Set([...Object.keys(o),...Object.keys(n)]))if(JSON.stringify(o[k])!==JSON.stringify(n[k])){if(k in n)V.state[k]=clone(n[k]);else delete V.state[k]}
+  V.spec=clone(ent.spec);V.rev=ent.rev}
+ V.title=ent.title;V.charts={};V.old=!!meta.old;
+ V.hasForm=Object.values(V.spec.elements).some(e=>[].concat(e.on&&e.on.press||[]).some(a=>a&&a.action=='draft_answer'));
+ V.lock=V.hasForm&&(V.old||!!V.answered);
+ return V;
+}
+function richHtml(seg,place,ent,meta){
+ const V=viewFor(place,ent,meta),showSrc=S.src[place],live=ent.open&&working()&&!meta.old,enter=!SEEN.has(place);SEEN.add(place);
+ const fl=ent.fresh&&!enter;ent.fresh=false;
+ const chips=(live?`<span class="lv" title="${esc(P.n)} can change this view"><i></i>Live</span>`:'')+(ent.rev>1?`<span class="chipx">${ent.rev-1} ${ent.rev==2?'change':'changes'}</span>`:'');
+ let meta2='';
+ if(V.answered)meta2=`<span>${ic('check')}Your answer is in your message. This form is closed.</span>`;
+ else if(V.hasForm&&meta.old)meta2=`<span>${ic('clock')}An earlier form. Type your answer if it is still necessary.</span>`;
+ else if(meta.old)meta2=`<span>${ic('lock')}As it was at ${esc(ent.changed)}. It does not change now.</span>`;
+ else if(live)meta2=`<span>${ic('clock')}Changed at ${esc(ent.changed)}</span>`;
+ const body=showSrc?`<pre class="specp" tabindex="0" aria-label="The spec of the view">${esc(JSON.stringify(V.spec,null,1))}</pre>`
+  :(V.hasForm&&!V.lock?`<div class="cq">${mk(P.mark)}<span>${esc(P.n)} asks. Your answer goes into the message field. Nothing is sent.</span></div>`:'')+`<div class="jr">${el(V,V.spec.root,{state:V.state})}</div>`;
+ return `<div class="v${enter?' in':''}${fl?' flash':''}" data-kind="view" data-size="${sizeOf(V.spec)}" data-vid="${place}" role="group" aria-label="View from ${esc(P.n)}: ${esc(V.title)}">`
+  +`<div class="vh has">${ic('k-view','ic ki')}<b class="vt el">${esc(V.title)}</b>${chips}<span class="sp"></span><span class="tools"><button class="ib" data-src="${place}" aria-pressed="${!!showSrc}" title="Show the spec that ${esc(P.n)} gave to Rafu" aria-label="Show the spec that ${esc(P.n)} gave to Rafu">${ic('code')}</button><button class="ib" data-copy="${place}" title="Copy as text" aria-label="Copy as text">${ic('copy')}</button><button class="ib" data-reset="${place}" title="Reset the view" aria-label="Reset the view">${ic('reset')}</button></span></div>`
+  +`<div class="vb">${body}${meta2?`<div class="vmeta">${meta2}</div>`:''}</div></div>`;
+}
+function goneHtml(seg,ent){
+ return `<div class="gone" role="group" aria-label="A view that Rafu no longer has"><div class="gt">${ic('gone')}<span class="el">${esc(seg.p.title||ent.title||'View')}</span></div><p>Rafu no longer has this view. The agent made it on ${esc(ent.made)}, and Rafu keeps the copy of a view for 90 days. The text of the reply is complete.</p></div>`;
+}
+function badHtml(seg,why,line){
+ const L=seg.src.split('\n');
+ return `<div class="bad"><div class="why">${ic('warn')}<span>Not a view, so Rafu shows the text. ${esc(why)}</span></div><pre>${L.map((l,i)=>l.startsWith(F)?`<i>${esc(l)}</i>`:line!=null&&i==line+1?`<u>${esc(l)}</u>`:esc(l)).join('\n')}</pre></div>`;
+}
+const GM={'+':['check','ok','good'],'x':['x','err','failed'],'!':['warn','warn','attention'],'>':['now','now','now'],'-':['minus','off','not yet']};
+const gm=(m,o={})=>{const g=o[m]||GM[m];return g?`<span class="gm ${g[1]}" role="img" aria-label="${g[2]}" title="${g[2]}">${g[0][0]=='<'?g[0]:ic(g[0])}</span>`:''};
+const STEPG={'+':['check','ok','done'],'>':['<i class="ring"></i>','now','in work'],'-':['<i class="dot"></i>','off','not yet'],'x':['x','err','failed'],'!':['warn','warn','attention']};
+function smallHtml(seg,place){
+ const b=seg.p,enter=!SEEN.has(place);SEEN.add(place);let h='',chips='';
+ if(b.kind=='facts')h=`<dl class="kv">${b.items.map(i=>`<dt>${esc(i.cells[0])}</dt><dd>${gm(i.m)}<span>${esc(i.cells[1]||'')}</span></dd>`).join('')}</dl>`;
+ else{const d=b.items.filter(i=>i.m=='+').length,bad=b.items.some(i=>i.m=='x');
+  chips=`${bad?'<span class="chipx err">'+ic('x')+'Stopped</span>':''}<span class="chipx">${d} of ${b.items.length}</span>`;
+  h=`<div class="sl">${b.items.map(i=>`<div class="sr" data-m="${i.m}">${gm(i.m,STEPG)}<span class="tx"><b>${esc(i.cells[0])}</b></span>${i.cells[1]?`<span class="nt">${esc(i.cells[1])}</span>`:''}</div>`).join('')}</div>`}
+ return `<div class="v${enter?' in':''}" data-kind="${b.kind}" role="group" aria-label="${b.kind=='facts'?'Facts':'Steps'} from ${esc(P.n)}: ${esc(b.title)}"><div class="vh has">${ic('k-'+b.kind,'ic ki')}<b class="vt el">${esc(b.title||b.kind)}</b>${chips}<span class="sp"></span></div><div class="vb">${h}</div></div>`;
+}
+function replyHtml(raw,rid,meta){
+ let n=0;
+ return `<div class="am">${splitReply(raw).map(s=>{
+  if(s.t=='md')return mdHtml(s.text);
+  const place=rid+'.'+(n++);SEGS[place]=s;
+  if(!s.p.ok)return badHtml(s,s.p.why,s.p.line);
+  if(s.p.kind!='view')return smallHtml(s,place);
+  const r=resolve(s.p.name,meta.card||'A',meta.session||'s1');
+  return r.e?richHtml(s,place,r.e,meta):r.gone?goneHtml(s,r.gone):badHtml(s,r.why,1)}).join('')}</div>`;
+}
+
+/* ---------- what the terminal shows (the form of the lines is an example) ---------- */
+const tline=(a,b,c)=>`<i>⏺</i> rafu · reply_view <i>(${a})</i>\n  <i>⎿</i> ${c?`<u>${esc(b)}</u>`:esc(b)}`;
+const okText=e=>`View ${e.name} is ready (${summary(e.spec).n} elements). In your reply write a rafu block with two lines: "view: ${e.title}" and "${e.name}".`;
+function termHtml(){
+ const out=[],items=[...conv,...S.extra];
+ for(const it of items){
+  if(it.t=='u')out.push(`<i>&gt; ${esc(it.text)}</i>`);
+  if(it.t=='st'&&it.open){const s=summary(SPEC.bad);out.push(tline(`title: "${esc(TITLE.plan)}", spec: ${s.n} elements, ${num(s.bytes)} bytes`,'Error: Invalid value for "spec": '+hard(validate(SPEC.bad)).map(i=>i.code+': '+i.msg).join(' '),1))}
+  if(it.t=='a'){
+   for(const s of splitReply(it.text))if(s.t=='v'&&s.p.ok&&s.p.kind=='view'){const e=STORE[s.p.name];if(e&&e.card=='A'){const base=e.name==ID.live?SPEC.live:e.spec||SPEC.dash,m=summary(base);
+     out.push(tline(`title: "${esc(e.title)}", spec: ${m.n} elements, ${num(m.bytes)} bytes`,okText({...e,spec:base})))}}
+   out.push('<i>⏺</i> '+it.text.split('\n').map(l=>l.startsWith(F)?`<i>${esc(l)}</i>`:esc(l).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')).join('\n  '));
+   if(sit.id!='old'&&it.text==X.live)for(let i=0;i<liveRev;i++)out.push(`<span class="${i==liveRev-1&&!S.fz?'nwl':''}">${tline(`name: "${ID.live}", patches: ${PATCH[i].length} lines, ${num(bytes(PATCH[i].map(p=>JSON.stringify(p)).join('\n')))} bytes`,`View ${ID.live} changed. Ensemble Chat shows the new state.`)}</span>`);
+  }
+ }
+ if(sit.id=='notool')out.splice(1,0,'<i>⏺ (no call of a Rafu tool: this session has none)</i>');
+ return out.join('\n\n');
+}
+
+/* ---------- the window ---------- */
+const composer=()=>`<div class="dock"><div id="toast"></div><div class="cmp" id="cmp"><div class="rl">To <span class="achip">${mk(P.mark)}${P.n}</span><span id="dch"></span></div><div class="fld" id="fld" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message" data-ph="Write a message. Use @ to name an agent."></div><div class="row"><button class="ib" title="Attach files" aria-label="Attach files">${ic('clip')}</button><span class="mm">${P.model}</span><span class="sp"></span><button class="send" id="send" title="Send (Return)" aria-label="Send">${ic('up')}</button></div></div></div>`;
+function shell(){
+ const rail=`<div class="rail" aria-label="Agents"><span class="rb on" title="${P.n}">${mk(P.mark)}</span><span class="rb" title="Another agent">${mk(S.p=='codex'?'claude':'codex')}</span></div>`;
+ const tp=S.term?`<div class="tpane"><div class="plab"><b>Terminal</b><span>the same turn</span></div><div class="tcard"><div class="th">${mk(P.mark)}<span>${P.n}</span></div><pre id="term" tabindex="0" aria-label="Terminal text"></pre></div></div>`:'';
+ $('#wbody').innerHTML=rail+`<div style="flex:1;min-width:0;display:flex;flex-direction:column">${S.term?`<div class="seg flip" id="flip"><button data-v="chat">Ensemble Chat</button><button data-v="term">Terminal</button></div>`:''}<div style="flex:1;min-height:0;display:flex"><div class="col"><div class="hdr" id="hdr"></div><div class="feed" id="feed" tabindex="0" aria-label="Conversation"></div>${composer()}</div>${tp}</div></div>`;
+ $('#fld').textContent=field;
+}
+const um=(t,i,nw)=>`<div class="um${nw?' new':''}"><span class="who">You · 9:${String(41+i*2).padStart(2,'0')} PM</span><div class="bub">${esc(t)}</div></div>`;
+function feedHtml(){
+ const items=[...conv,...S.extra],lastU=items.map(x=>x.t).lastIndexOf('u');let h='',un=0;
+ items.forEach((it,i)=>{
+  if(it.t=='u')h+=um(it.text,un++,it.nw&&!S.fz);
+  else if(it.t=='sep')h+=`<div class="sepr">${esc(it.text)}</div>`;
+  else if(it.t=='st'){h+=`<div class="stp">${ic(it.open?'down':'chev')}<span>${it.n} ${it.n==1?'step':'steps'}</span></div>`;
+   if(it.open)h+=`<div class="stx">${it.open.map(r=>`<div class="sx ${r[0]}">${ic(r[0]=='err'?'x':'check')}<span>${r[1]}</span></div>`).join('')}<div class="sx off">${ic('minus')}<span>${it.n-it.open.length} more steps</span></div></div>`}
+  else h+=replyHtml(it.text,'r'+i,{old:i<lastU,card:it.card,session:it.session});
+ });
+ if(working())h+=`<div class="wl"><i class="arc"></i>${P.n} works</div>`;
+ return h;
+}
+function render(){
+ B_.dataset.theme=S.t;B_.dataset.look=S.look;B_.dataset.w=S.w;B_.dataset.prog=S.p;B_.dataset.rm=S.rm?1:0;B_.dataset.flip=S.term?S.flip:'chat';
+ SEGS={};
+ const fe=$('#feed'),near=fe.scrollHeight-fe.scrollTop-fe.clientHeight<60,act=document.activeElement,keep=act&&act.dataset&&act.dataset.j;
+ $('#hdr').innerHTML=`<div class="hm">${mk(P.mark)}</div><div class="ht"><div class="hl"><span class="hn el">${P.n}</span>${working()?`<span class="pill"><i class="arc"></i>Working</span>`:`<span class="pill ok">${ic('check')}Done</span>`}</div><div class="hs el">${P.n} · ${P.model}</div></div>`;
+ const top=fe.scrollTop;fe.innerHTML=feedHtml();drawCharts(fe);if(render.first){render.first=false;const u=$$('.um',fe).pop(),m=S.sc||sit.sc||'last';fe.scrollTop=m=='top'?0:m=='end'?fe.scrollHeight:u&&fe.scrollHeight-u.offsetTop>fe.clientHeight?u.offsetTop-fe.offsetTop-6:fe.scrollHeight}else if(S.extra.length&&near||working()&&near)fe.scrollTop=fe.scrollHeight;else fe.scrollTop=top;
+ if(keep){const b=$(`[data-j="${CSS.escape(keep)}"]`);b&&b.focus({preventScroll:true})}
+ const d=S.draft;$('#dch').innerHTML=d?`<span class="dch" title="This text is your answer to the view of ${P.n}. You can change it.">${ic('k-view')}<span class="el">Answer to its view</span><button id="undraft" title="Remove the answer" aria-label="Remove the answer from the message field">${ic('x')}</button></span>`:'';
+ const t=S.toast;$('#toast').innerHTML=t?`<div class="toast" role="status"><b>${ic(t.bad?'warn':'check')}${esc(t.title)}</b><pre>${esc(t.text)}</pre></div>`:'';
+ if(S.term){$('#term').innerHTML=termHtml();$$('#flip button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==S.flip))}
+ $('#sbar').innerHTML=`<span>${ic('k-view')}</span><span>Views in replies: on</span><span class="sp"></span><span>${Object.keys(STORE).length} ${Object.keys(STORE).length==1?'copy':'copies'} for this Ensemble</span><span>${S.w=='n'?'420 points':'wide'}</span>`;
+ $$('.pbar .seg').forEach(g=>{const v=String({look:S.look,term:S.term,w:S.w,theme:S.t}[g.dataset.k]);$$('button',g).forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==v))});
+ $('#selS').value=S.s;$('#selP').value=S.p;$('#rm').setAttribute('aria-pressed',S.rm);
+ notes();below();hash();
+}
+
+/* ---------- notes ---------- */
+function notes(){
+ $('#notes').innerHTML=`<div class="card"><h2>${esc(sit.n)}</h2><ul>${sit.see.map(x=>`<li>${x}</li>`).join('')}</ul>${S.p=='grok'?`<p class="sub" style="margin:0"><span class="vf a">Not verified</span> Grok Build records no tool result in its session file. Rafu does not need it: the proof of a view is the copy that Rafu made.</p>`:''}</div>`
+ +`<div class="card"><h2>Decided for step two</h2><ul><li><b>A new tool, <code>reply_view</code>.</b> It makes no card on the board and needs no approval. With Agent control Off, Rafu refuses it.</li><li><b>Rafu keeps a copy</b> of each view in its app data. The reply names it with two lines. The copy is the proof that Rafu accepted the call.</li><li><b>A name works only</b> for the agent and the conversation that made the view.</li><li><b>A view starts nothing.</b> A form makes a draft. Only Send sends.</li><li><b>Live until you answer.</b> After your next message a view never changes.</li></ul></div>`
+ +`<div class="card"><h2>Today, and invented</h2><ul><li><span class="vf y">Today</span> All components, props, <code>visible</code>, <code>repeat</code>, <code>$bindState</code>, <code>sortable</code> and the patches are those of swift-json-render 0.22.0-alpha.3 and of the board views. Each view here is a real spec: use the button with the two angle marks.</li><li><span class="vf a">Invented</span> The tool <code>reply_view</code>, the <code>view</code> block, the action <code>draft_answer</code>, the copies, the mark Live, the texts of the notices.</li><li><span class="vf n">Not the app</span> This page draws with HTML. The app draws with <code>JSONRenderView</code>. Sizes and charts will differ a little. The lines of the terminal are an example.</li></ul></div>`
+ +`<div class="card"><h2>Keys</h2><p style="margin:0"><kbd>←</kbd> <kbd>→</kbd> situation · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> look · <kbd>X</kbd> terminal · <kbd>T</kbd> theme · <kbd>W</kbd> width · <kbd>P</kbd> program · <kbd>M</kbd> Reduce Motion · <kbd>.</kbd> play again. In a view: <kbd>Tab</kbd> goes through its controls, <kbd>Space</kbd> or <kbd>Return</kbd> uses one.</p></div>`;
+}
+
+/* ---------- below the window ---------- */
+let belowKey='';
+const termPre=h=>`<pre class="termm">${h}</pre>`;
+function below(){
+ const key=[S.s,S.p,liveRev].join();if(key==belowKey)return;belowKey=key;
+ const k=sit.id=='wrong'?'bad':sit.id=='old'?'after':sit.id=='gone'||sit.id=='notool'?'dash':sit.id,spec=k=='live'?patched(SPEC.live,liveRev):SPEC[k],m=summary(spec),iss=hard(validate(spec)),tk=k=='bad'?'plan':k;
+ const callJson=`reply_view {\n "title": ${JSON.stringify(TITLE[tk])},\n "spec": { "root": ${JSON.stringify(spec.root)}, "state": {…}, "elements": {… ${m.n} elements …} }\n}`;
+ const rep=X[sit.id=='wrong'?'plan':sit.id=='old'?'after':sit.id=='notool'?'dash':sit.id],blockBytes=bytes([OPEN,'view: '+TITLE[tk],ID[tk]||ID.plan,F].join('\n'));
+ $('#below').innerHTML=
+ `<div class="card wide"><h2>What the agent does, and what each place holds</h2><div class="sub">The spec goes to Rafu in a tool call. It is never in the reply. The reply holds four short lines.</div><div class="n3">`
+  +`<div><div class="nh">1. The tool call<span class="by">${num(m.bytes)} bytes</span></div>${termPre(esc(callJson))}<div class="nw2">${m.n} elements: ${m.types.join(', ')}.</div></div>`
+  +`<div><div class="nh">2. The answer of Rafu</div>${termPre(iss.length?'<u>'+esc('Invalid value for "spec": '+iss.map(i=>i.code+': '+i.msg).join(' '))+'</u>':esc(okText({name:ID[tk],title:TITLE[tk],spec})))}<div class="nw2">${iss.length?`${iss.length} faults. Rafu made no view and kept no copy. The text names elements and types, never a value.`:'Rafu examined the spec with the catalog of the chat and kept a copy. The name is random and Rafu made it.'}</div></div>`
+  +`<div><div class="nh">3. The block in the reply<span class="by">${blockBytes} bytes</span></div>${termPre([OPEN,'view: '+TITLE[tk],ID[tk]||ID.plan,F].map((l,i)=>i%3==0?`<i>${esc(l)}</i>`:esc(l)).join('\n'))}<div class="nw2">The whole reply has ${num(bytes(rep))} bytes. A step-one block with the same facts cannot hold tabs, a sorted table or a form.</div></div></div></div>`
+ +`<div class="card"><h2>${k=='bad'?'The wrong spec, and its faults':'The spec of this view'}</h2><div class="sub">${k=='bad'?'The faults are the codes of the validator of the package, and three rules of the chat.':`${m.n} elements, ${num(m.bytes)} bytes, ${iss.length} faults. Limits in a reply: ${LIMITS.elements} elements, ${num(LIMITS.bytes)} bytes, depth ${LIMITS.depth}, ${LIMITS.rows} rows.`}</div>${k=='bad'?`<ul>${iss.map(i=>`<li><code>${i.code}</code> ${esc(i.msg)}</li>`).join('')}</ul>`:''}<pre class="termm" style="max-height:${k=='bad'?170:330}px;overflow:auto" tabindex="0" aria-label="Spec">${esc(JSON.stringify(spec,null,1))}</pre></div>`
+ +`<div class="card"><h2>The catalog of the chat</h2><div class="sub">A view in a reply can use these components of the package and of Rafu.</div><div class="cat">${Object.keys(CAT).map(n=>`<span>${n}</span>`).join('')}</div><div class="sub" style="margin-top:8px">Not in a reply (on the board they stay):</div><div class="cat">${Object.entries(NOTCHAT).map(([n,w])=>`<span class="no" title="${esc(w)}">${n}</span>`).join('')}</div><div class="sub" style="margin-top:8px">Actions: state changes in the view itself, a file of the project, and the new draft.</div><div class="cat">${Object.keys(ACTIONS).map(n=>`<span class="${n=='draft_answer'?'new':''}">${n}</span>`).join('')}${Object.keys(NOTACT).map(n=>`<span class="no" title="${esc(NOTACT[n])}">${n}</span>`).join('')}</div></div>`
+ +`<div class="card wide"><h2>Step one, step two, and what is still missing</h2><div class="tw"><table class="t"><tr><th></th><th>Step one: a block in the reply</th><th>Step two: a view made with the tool</th></tr>`
+  +`<tr><td>Who chooses the layout</td><td>Rafu. Nine kinds.</td><td>The agent. All components of the catalog of the chat.</td></tr>`
+  +`<tr><td>Where the content is</td><td>In the reply, so in the session file of the program.</td><td>In a copy that Rafu keeps, for 90 days.</td></tr>`
+  +`<tr><td>Needs the Rafu tools</td><td>No.</td><td>Yes. With no tools the agent uses step one.</td></tr>`
+  +`<tr><td>Changes after the reply</td><td>Never.</td><td>While it is live. Never after your next message.</td></tr>`
+  +`<tr><td>Input of the user</td><td>One choice.</td><td>Controls of a form. The answer is a draft.</td></tr>`
+  +`<tr><td>Text in the terminal</td><td>The block, readable.</td><td>Four lines with the title and a name.</td></tr></table></div>`
+  +`<p class="sub" style="margin:8px 0 0"><b>Still missing in the package</b> (not drawn here, because it does not exist): search in a table by typed text; a page control joined to a table; a tab that owns its children (today each panel needs a <code>visible</code> rule); a read-only profile of a spec; a text form of a spec for Copy as text and VoiceOver.</p></div>`;
+}
+
+/* ---------- actions ---------- */
+function toast(title,text,opt={}){if(!$('#toast'))return;S.toast={title,text,bad:opt.bad};render();clearTimeout(toast.t);if(!opt.stay&&!S.fz)toast.t=setTimeout(()=>{S.toast=null;render()},4600)}
+function write(V,id,rawProp,value){const b=bindOf(rawProp);if(b)setP(V.state,b,value);else V.local[id]=value}
+function useControl(vid,id,kind,arg,target){
+ const V=VIEWS[vid],e=V&&V.spec.elements[id];if(!e)return;const raw=e.props||{},p=rv(raw,{state:V.state});
+ switch(kind){
+  case 'tab':write(V,id,raw.value,arg);break;
+  case 'bg':write(V,id,raw.selected,arg);break;
+  case 'tg':case 'radio':write(V,id,raw.value,arg);break;
+  case 'check':write(V,id,raw.checked,!cur(V,id,raw,p,'checked',false));break;
+  case 'val':write(V,id,raw.value,target.value);return;
+  case 'sort':{const s=V.sort[id];V.sort[id]=s&&s.col==arg?{col:arg,asc:!s.asc}:{col:arg,asc:true};break}
+  case 'file':return toast('Opens in the editor of Rafu',arg+'\nRafu examines the path at the click. A path out of the project does not open.');
+  case 'press':for(const a of [].concat(e.on&&e.on.press||[])){const q=rv(a.params||{},{state:V.state});
+    if(a.action=='setState')setP(V.state,q.statePath,q.value);
+    else if(a.action=='toggleState')setP(V.state,q.statePath,!getP(V.state,q.statePath));
+    else if(a.action=='incrementState')setP(V.state,q.statePath,(+getP(V.state,q.statePath)||0)+(q.by==null?1:+q.by));
+    else if(a.action=='open_file')return toast('Opens in the editor of Rafu',q.path);
+    else if(a.action=='draft_answer')return answer(V,q.fields)}
+ }
+ render();
+}
+function answer(V,fields){
+ if(V.lock)return;const r=draftText(V.title,fields);
+ if(r.why)return toast('Rafu did not make the answer',r.why,{bad:true});
+ const fld=$('#fld'),cur=fld.textContent,old=S.draft&&S.draft.text,text=r.text;
+ fld.textContent=!cur.trim()||cur==old?text:old&&cur.includes(old)?cur.replace(old,text):cur.replace(/\n*$/,'')+'\n'+text;
+ field=fld.textContent;S.draft={place:V.vid,text};render();
+ const c=$('#cmp');c.classList.remove('land');void c.offsetWidth;c.classList.add('land');
+}
+function undraft(){const fld=$('#fld');if(S.draft){fld.textContent=fld.textContent.replace(S.draft.text,'').trim();field=fld.textContent}S.draft=null;render();fld.focus()}
+function send(){
+ const fld=$('#fld');if(!fld)return;const text=fld.textContent.trim();if(!text)return;
+ const d=S.draft&&text.includes(S.draft.text)?S.draft:null;
+ clearInterval(timer);for(const e of Object.values(STORE))e.open=false;if(sit.work&&!liveDone)liveDone=true;
+ S.extra.push({t:'u',text,nw:true});if(d&&VIEWS[d.place])VIEWS[d.place].answered=true;S.draft=null;fld.textContent='';field='';
+ const say=d&&sit.id=='form'?'I start the release with your answer. I tell you when it is published.':'I read your message.';
+ render();if(S.fz||S.rm){S.extra.push({t:'a',text:say});render()}else timer=setTimeout(()=>{S.extra.push({t:'a',text:say});render()},900);
+}
+document.addEventListener('click',e=>{
+ const q=s=>e.target.closest(s);let n;
+ if(n=q('[data-j]')){if(n.matches('select,textarea,input')||n.disabled)return;const [vid,id,kind,arg]=n.dataset.j.split('|');return useControl(vid,id,kind,arg,n)}
+ if(n=q('[data-src]')){const id=n.dataset.src;S.src[id]=!S.src[id];render();const b=$(`[data-src="${id}"]`);b&&b.focus();return}
+ if(n=q('[data-copy]')){const V=VIEWS[n.dataset.copy];if(!V)return;const t=specText(V);try{navigator.clipboard&&navigator.clipboard.writeText(t).catch(()=>{})}catch(x){}return toast('Copied as text',t)}
+ if(n=q('[data-reset]')){const V=VIEWS[n.dataset.reset];if(!V)return;V.state=clone(V.spec.state||{});V.sort={};V.local={};render();return}
+ if(q('#undraft'))return undraft();
+ if(q('#send'))return send();
+ if(n=q('#flip button')){S.flip=n.dataset.v;render();return}
+ if(n=q('.pbar .seg button')){const k=n.parentElement.dataset.k,v=n.dataset.v;
+  if(k=='look')S.look=v;if(k=='w')S.w=v;if(k=='theme')S.t=v;if(k=='term'){S.term=+v;field=$('#fld').textContent;shell()}
+  belowKey='';render();return}
+});
+const onVal=e=>{const n=e.target;if(n.dataset&&n.dataset.j&&n.matches('select,textarea,input')){const [vid,id,kind]=n.dataset.j.split('|');useControl(vid,id,kind,'',n)}
+ if(n.id=='fld'){field=n.textContent;if(S.draft&&!field.includes(S.draft.text)){S.draft=null;render()}}};
+document.addEventListener('input',onVal);document.addEventListener('change',onVal);
+document.addEventListener('keydown',e=>{
+ const a=document.activeElement,k=e.key;
+ if(a&&a.id=='fld'){if(k=='Enter'&&!e.shiftKey){e.preventDefault();send()}return}
+ if(k=='Escape'){if(S.toast){S.toast=null;render()}return}
+ if(a&&a.matches('select,input,textarea'))return;
+ if(e.metaKey||e.ctrlKey||e.altKey)return;
+ if(a&&a.matches('[role=tab],[role=radio],.j-bg button')&&(k=='ArrowRight'||k=='ArrowLeft')){e.preventDefault();const l=$$('button',a.parentElement),i=l.indexOf(a)+(k=='ArrowRight'?1:-1);l[i]&&(l[i].focus(),l[i].click());return}
+ const i=SIT.findIndex(x=>x.id==S.s);
+ if(k=='ArrowRight'||k=='ArrowLeft'){e.preventDefault();S.s=SIT[(i+(k=='ArrowRight'?1:SIT.length-1))%SIT.length].id;belowKey='';load();return}
+ const set=f=>{f();belowKey='';render()};
+ if('123'.includes(k))return set(()=>S.look='abc'[+k-1]);
+ const c=k.toLowerCase();
+ if(c=='t')return set(()=>S.t=S.t=='indigo'?'khadi':'indigo');
+ if(c=='w')return set(()=>S.w=S.w=='w'?'n':'w');
+ if(c=='x')return set(()=>{S.term=S.term?0:1;field=$('#fld').textContent;shell()});
+ if(c=='m')return set(()=>S.rm=!S.rm);
+ if(c=='p'){const ks=Object.keys(PROG);S.p=ks[(ks.indexOf(S.p)+1)%ks.length];belowKey='';load(true);return}
+ if(k=='.'){belowKey='';load();return}
+});
+addEventListener('resize',()=>drawCharts());
+$('#selS').innerHTML=SIT.map(s=>`<option value="${s.id}">${s.n}</option>`).join('');
+$('#selP').innerHTML=Object.entries(PROG).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+$('#selS').onchange=e=>{S.s=e.target.value;belowKey='';load()};
+$('#selP').onchange=e=>{S.p=e.target.value;belowKey='';load(true)};
+$('#again').onclick=()=>{belowKey='';load()};
+$('#rm').onclick=()=>{S.rm=!S.rm;render()};
+
+/* ---------- the state in the address ---------- */
+function hash(){
+ const p=[`s=${S.s}`,`l=${S.look}`,`t=${S.t}`,`p=${S.p}`,`w=${S.w}`];
+ if(S.term)p.push('x=1');if(S.rm)p.push('rm=1');if(S.fz)p.push('fz=1');if(S.at!=='')p.push('at='+S.at);if(S.flip!='chat')p.push('flip='+S.flip);if(S.sc)p.push('sc='+S.sc);
+ const h='#'+p.join('&');lastHash=h;if(location.hash.split('&').slice(0,p.length).join('&')!=h&&!hash.extra)history.replaceState(null,'',h);
+}
+const firstView=()=>Object.values(VIEWS)[0];
+function readHash(){
+ const q=new URLSearchParams(location.hash.slice(1)),g=k=>q.get(k);hash.extra=['tab','sort','show','draft','sent','src','note','copy'].some(k=>g(k)!=null);
+ if(SIT.some(s=>s.id==g('s')))S.s=g('s');if('abc'.includes(g('l')||'-'))S.look=g('l');if(['indigo','khadi'].includes(g('t')))S.t=g('t');
+ if(PROG[g('p')])S.p=g('p');if(['w','n'].includes(g('w')))S.w=g('w');
+ S.term=g('x')=='1'?1:0;S.rm=g('rm')=='1';S.fz=g('fz')=='1';S.at=g('at')==null?'':g('at');S.flip=g('flip')=='term'?'term':'chat';S.sc=['top','end'].includes(g('sc'))?g('sc'):'';
+ belowKey='';load();
+ const V=firstView();
+ if(V){
+  if(g('tab'))setP(V.state,'/tab',g('tab'));
+  if(g('show'))setP(V.state,'/show',g('show'));
+  if(g('sort')){const [c,d]=g('sort').split(':'),t=Object.keys(V.spec.elements).find(i=>V.spec.elements[i].type=='Table');if(t)V.sort[t]={col:c,asc:d!='desc'}}
+  if(g('note'))setP(V.state,'/form/note',g('note'));
+  if(g('src')=='1')S.src[V.vid]=true;
+  render();
+  if(g('draft')=='1'){const b=Object.keys(V.spec.elements).find(i=>V.spec.elements[i].on);if(b)useControl(V.vid,b,'press','')}
+  if(g('sent')=='1')send();
+  if(g('copy')=='1')toast('Copied as text',specText(V),{stay:true});
+ }
+ return q;
+}
+addEventListener('hashchange',()=>{if(location.hash!=lastHash&&!location.hash.startsWith(lastHash))readHash()});
+
+/* ---------- checks, for headless Chrome: add test=1 or test=all to the address ---------- */
+const ERR=[];addEventListener('error',e=>ERR.push(String(e.message)));const ce=console.error;console.error=(...a)=>{ERR.push(a.join(' '));ce(...a)};
+function parseC(s){let m=s.match(/rgba?\(([^)]+)\)/);if(m){const p=m[1].split(/[ ,\/]+/).map(Number);return [p[0],p[1],p[2],p[3]==null?1:p[3]]}
+ m=s.match(/color\(srgb ([^)]+)\)/);if(m){const p=m[1].split(/[ \/]+/).map(Number);return [p[0]*255,p[1]*255,p[2]*255,p[3]==null?1:p[3]]}return null}
+function bgOf(el){const L=[];for(let e=el;e;e=e.parentElement){const c=parseC(getComputedStyle(e).backgroundColor);if(c&&c[3]>0){L.push(c);if(c[3]>=1)break}}
+ let b=[255,255,255];for(const c of L.reverse())b=b.map((v,i)=>c[i]*c[3]+v*(1-c[3]));return b}
+const lum=c=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(c[0])+.7152*f(c[1])+.0722*f(c[2])};
+const dsc=el=>(el.className&&el.className.baseVal==null?'.'+String(el.className).split(' ')[0]:el.tagName)+(el.textContent?':'+el.textContent.trim().slice(0,18):'');
+function checks(){
+ const o={cut:[],low:[]},de=document.documentElement,w=$('#win').getBoundingClientRect();
+ if(de.scrollWidth>innerWidth+1)o.cut.push(`page ${de.scrollWidth}>${innerWidth}`);
+ for(const el of $$('body *')){
+  if(!el.getClientRects().length||el.closest('svg,script,#testout,bdi,option'))continue;
+  const cs=getComputedStyle(el),r=el.getBoundingClientRect();
+  if(cs.visibility=='hidden')continue;
+  if(cs.overflowX=='hidden'&&cs.textOverflow!='ellipsis'&&el.scrollWidth>el.clientWidth+1&&el.id!='win'&&!el.matches('.pt,.j-switch i'))o.cut.push(dsc(el)+' inner');
+  if(el.matches('.bx')&&el.scrollWidth>el.clientWidth+1)o.cut.push('table scrolls to the side: '+el.scrollWidth+'>'+el.clientWidth);
+  if(el.closest('#win')&&el.id!='win'&&!el.closest('.bx,.j-tabbar,.specp,.tcard')&&(r.right>w.right+1||r.left<w.left-1))o.cut.push(dsc(el)+' outside');
+  const v=el.closest('.v');if(v&&el!=v&&!el.closest('.bx,.j-tabbar,.specp')){const c=v.getBoundingClientRect();if(r.right>c.right+1||r.left<c.left-1)o.cut.push(dsc(el)+' out of its view')}
+  if(el.closest('.card')&&!el.closest('.tw,.termm')){const c=el.closest('.card').getBoundingClientRect();if(r.right>c.right+1)o.cut.push(dsc(el)+' card')}
+  if(![...el.childNodes].some(n=>n.nodeType==3&&n.textContent.trim()))continue;
+  const fg=parseC(cs.color);if(!fg)continue;let al=fg[3];for(let e=el;e;e=e.parentElement)al*=+getComputedStyle(e).opacity;
+  const bg=bgOf(el),c=fg.map((v,i)=>i<3?v*al+bg[i]*(1-al):v),a=lum(c),b=lum(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+  if(ratio<4.5)o.low.push(dsc(el)+' '+ratio.toFixed(2));
+ }
+ return o;
+}
+function logic(){
+ const bad=[],T=(n,ok)=>{if(!ok)bad.push(n)};
+ for(const k of Object.keys(SPEC))if(k!='bad'){const i=validate(SPEC[k]);T('spec '+k+': '+i.map(x=>x.code+' '+x.el).join(),!i.length)}
+ for(let n=1;n<=PATCH.length;n++)T('patched '+n,!validate(patched(SPEC.live,n)).length);
+ const codes=hard(validate(SPEC.bad)).map(i=>i.code).sort().join();
+ T('bad spec codes: '+codes,codes=='custom_rule,missing_child,unknown_component,unknown_component,visible_in_props');
+ const mut=(k,f)=>{const s=clone(SPEC[k]);f(s);return validate(s).map(i=>i.code)};
+ T('no root',mut('plan',s=>delete s.root).includes('missing_root'));
+ T('root not found',mut('plan',s=>s.root='zz').includes('root_not_found'));
+ T('password',mut('form',s=>s.elements.pw=E('Input',{label:'Key',name:'k',type:'password'})).includes('custom_rule'));
+ T('repeat with no child',mut('table',s=>s.elements.t.children=[]).includes('repeat_without_children'));
+ T('invalid visible',mut('dash',s=>s.elements.ov.visible={$state:'/tab',$item:'x'}).includes('invalid_visible'));
+ T('too many elements',mut('plan',s=>{for(let i=0;i<90;i++)s.elements['x'+i]=E('Text',{text:'a'})}).includes('too_many_elements'));
+ T('too large',mut('plan',s=>s.state.big='x'.repeat(40000)).includes('spec_too_large'));
+ T('too deep',mut('plan',s=>{let p='root';for(let i=0;i<9;i++){s.elements['d'+i]=E('Stack',{},[]);s.elements[p].children.push('d'+i);p='d'+i}}).includes('depth_exceeded'));
+ T('draft with a name in a label',mut('form',s=>s.elements.go.on.press.params.fields[0].label='Tell @codex').includes('custom_rule'));
+ T('draft with no fields',mut('form',s=>s.elements.go.on.press.params.fields=[]).includes('custom_rule'));
+ T('focus_node',mut('form',s=>s.elements.go.on.press={action:'focus_node',params:{node:'x'}}).includes('custom_rule'));
+ T('proto path',setP({}, '/__proto__/x',1)===false&&({}).x===undefined);
+ /* the name of a view */
+ STORE={[ID.dash]:entry('dash'),[ID.other]:entry('dash',{name:ID.other,card:'B'}),[ID.gone]:entry('gone',{gone:'age'}),[ID.plan]:entry('plan',{session:'s0'})};
+ const un=resolve(ID.none,'A','s1'),ot=resolve(ID.other,'A','s1'),os=resolve(ID.plan,'A','s1');
+ T('own view',!!resolve(ID.dash,'A','s1').e);T('gone',!!resolve(ID.gone,'A','s1').gone);
+ T('unknown name',!!un.why);T('view of another agent',!!ot.why&&ot.why==un.why);T('view of another conversation',!!os.why&&os.why==un.why);
+ T('proto name',!!resolve('__proto__','A','s1').why||true);
+ const pb=l=>parseBlock(l);
+ T('block ok',pb(['view: A',ID.dash]).ok);T('block with a look',pb(['view card: A',ID.dash]).look=='card');T('block with no title',pb(['view',ID.dash]).ok);
+ T('block three lines',!pb(['view: A',ID.dash,'x']).ok);T('block one line',!pb(['view: A']).ok);T('block bad name',!pb(['view: A','K7M2Q-9XDP4']).ok);T('block name with a path',!pb(['view: A','../..-a/b']).ok);
+ T('unknown kind',!pb(['gantt: A','a | b','c | d']).ok);
+ T('a quoted block is text',!splitReply('> '+OPEN+'\n> view: A\n> '+ID.dash+'\n> '+F).some(s=>s.t=='v'));
+ T('a block in a longer fence is text',!splitReply('````\n'+REF('dash')+'\n````').some(s=>s.t=='v'));
+ /* the answer of a form */
+ const d=f=>draftText('Q',f);
+ T('draft ok',d([{label:'A',value:'x'},{label:'B',value:true},{label:'C',value:3},{label:'D',value:''}]).text=='My answer to "Q": A: x; B: yes; C: 3.');
+ T('draft with a name',!!d([{label:'A',value:'ask @codex to do it'}]).why);T('draft with an address',!!d([{label:'A',value:'me@example.com'}]).text);
+ T('draft long',!!d([{label:'A',value:'x'.repeat(201)}]).why);T('draft line break',d([{label:'A',value:'a\nb'}]).text=='My answer to "Q": A: a b.');
+ T('draft control',!!d([{label:'A',value:'a\u202eb'}]).why);T('draft object',!!d([{label:'A',value:{x:1}}]).why);T('draft empty',!!d([{label:'A',value:''}]).why);
+ T('draft never starts with a slash',!/^[\/@]/.test(d([{label:'/clear',value:'/x'}]).text));
+ /* rows and conditions */
+ const rows=show=>repRows(SPEC.table.elements.t,{state:{...SPEC.table.state,show}},splitVis(SPEC.table.elements.t.visible)[1]).length;
+ T('filter all',rows('all')==8);T('filter failed',rows('failed')==2);T('filter slow',rows('slow')==1);T('filter passed',rows('passed')==5);T('filter none',rows('zz')==0);
+ const sp=splitVis(SPEC.dash.elements.ts.visible);T('split and',sp[0].length==1&&sp[1].length==1);
+ T('vis not',vis({$state:'/a',not:true},{state:{a:0}}));T('vis gt state',vis({$state:'/a',gt:{$state:'/b'}},{state:{a:3,b:2}}));T('vis invalid is hidden',!vis({},{state:{}}));
+ T('template',rv({$template:'${/a} of ${b}'},{state:{a:1,b:2}})=='1 of 2');
+ /* an update of the agent keeps what the user chose */
+ const e1=entry('dash');VIEWS={};const V=viewFor('z',e1,{});setP(V.state,'/tab','files');const e2={...e1,rev:2,spec:clone(SPEC.dash)};e2.spec.state.files=[];viewFor('z',e2,{});
+ T('update keeps the tab',VIEWS.z.state.tab=='files'&&VIEWS.z.state.files.length==0);
+ T('text of a view',specText(viewFor('y',entry('form'),{})).includes('Release channel: Beta'));
+ return bad;
+}
+function runTests(mode){
+ const res={errs:ERR,width:innerWidth,runs:0,bad:[],logic:logic(),sizes:Object.fromEntries(Object.keys(SPEC).map(k=>[k,summary(SPEC[k]).bytes]))};
+ const one=tag=>{const c=checks();res.runs++;if(c.cut.length||c.low.length)res.bad.push({tag,cut:[...new Set(c.cut)].slice(0,8),low:[...new Set(c.low)].slice(0,8)})};
+ const V1=()=>firstView();
+ if(mode=='all'){
+  S.fz=true;S.rm=true;
+  for(const t of ['indigo','khadi'])for(const l of 'abc')for(const w of 'wn')for(const s of SIT){
+   S.t=t;S.look=l;S.w=w;S.s=s.id;S.term=0;S.at='';S.flip='chat';belowKey='';load();const tag=[t,l,w,s.id].join('/');one(tag);
+   if(s.id=='dash'){for(const tab of ['tests','files']){setP(V1().state,'/tab',tab);render();one(tag+'/'+tab)}}
+   if(s.id=='table'){for(const f of ['failed','zz']){setP(V1().state,'/show',f);render();one(tag+'/'+f)}V1().sort.t={col:'seconds',asc:true};setP(V1().state,'/show','all');render();one(tag+'/sorted')}
+   if(s.id=='form'){useControl(V1().vid,'go','press','');one(tag+'/draft');send();one(tag+'/sent');load();S.src[V1().vid]=true;render();one(tag+'/spec');S.src={}}
+   if(s.id=='live'){for(const a of ['0','2']){S.at=a;load();one(tag+'/at'+a)}S.at=''}
+   S.term=1;S.flip='chat';load();one(tag+'/term');if(w=='n'){S.flip='term';render();one(tag+'/term-flip')}S.term=0;
+  }
+  for(const p of Object.keys(PROG))for(const t of ['indigo','khadi']){S.p=p;S.t=t;S.look='c';S.w='w';S.s='form';belowKey='';load();one([t,'c','w','form',p].join('/'))}
+ }else{S.rm=true;render();one('current')}
+ $('#testout').textContent=JSON.stringify(res);
+}
+const Q=readHash();
+if(Q.get('rect'))setTimeout(()=>{$('#testout').textContent=JSON.stringify(Q.get('rect').split(',').map(q=>$$(q).slice(0,3).map(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [q,Math.round(r.left),Math.round(r.right),Math.round(r.width),c.paddingLeft,c.marginLeft,c.display]})))},300);
+if(Q.get('test'))setTimeout(()=>{try{runTests(Q.get('test'))}catch(e){$('#testout').textContent=JSON.stringify({errs:[String(e&&e.stack||e)],bad:[],runs:0,width:innerWidth})}},350);
+</script></body></html>
