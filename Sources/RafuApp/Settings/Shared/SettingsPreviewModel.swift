@@ -27,12 +27,15 @@ final class SettingsPreviewModel {
     /// After a click the pointer is still on the control. A preview there would
     /// show the way back, thus it waits until the pointer leaves.
     @ObservationIgnored private var waitingRow: SettingsRowID?
+    /// The row whose control has the pointer, also while it waits.
+    @ObservationIgnored private var pointerRow: SettingsRowID?
 
     var isPreview: Bool { hovered != nil }
 
     func hover(_ row: SettingsRowID, value: SettingsPreviewValue, isInside: Bool) {
         let hover = Hover(row: row, value: value)
         if isInside {
+            pointerRow = row
             guard waitingRow != row else { return }
             hovered = hover
             shownRow = row
@@ -43,6 +46,7 @@ final class SettingsPreviewModel {
 
     /// The pointer left the control of `row`.
     func leave(_ row: SettingsRowID) {
+        if pointerRow == row { pointerRow = nil }
         if waitingRow == row { waitingRow = nil }
         if hovered?.row == row { hovered = nil }
     }
@@ -50,7 +54,8 @@ final class SettingsPreviewModel {
     /// The user changed `row`.
     func changed(_ row: SettingsRowID) {
         hovered = nil
-        waitingRow = row
+        // A change with the keyboard has no pointer to wait for.
+        waitingRow = pointerRow == row ? row : nil
         shownRow = row
         changeSerial += 1
     }

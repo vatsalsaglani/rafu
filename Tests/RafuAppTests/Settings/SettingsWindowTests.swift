@@ -187,6 +187,20 @@ struct SettingsWindowTests {
         #expect(model.isPreview)
     }
 
+    @Test("A change with the keyboard does not stop the next preview of the pointer")
+    func previewAfterKeyboardChange() {
+        let model = SettingsPreviewModel()
+        model.changed(.mascot)
+        #expect(!model.isPreview && model.shownRow == .mascot)
+        model.hover(.mascot, value: .flag(false), isInside: true)
+        #expect(model.isPreview)
+
+        // The pointer rests on another row.
+        model.changed(.companion)
+        model.hover(.companion, value: .flag(false), isInside: true)
+        #expect(model.isPreview && model.shownRow == .companion)
+    }
+
     @Test("From one word to the next, the exit of the first does not end the second")
     func previewBetweenWords() {
         let model = SettingsPreviewModel()
