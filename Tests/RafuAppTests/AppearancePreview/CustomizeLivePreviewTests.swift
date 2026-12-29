@@ -511,6 +511,8 @@ struct CustomizeLivePreviewTests {
                     { (input: inout PreviewInput) in option.2(&input.look.values) }
                 )
             }
+        // The preview is a view of its own and asks macOS. Rafu draws no glass then.
+        let isOpaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         var base: (input: PreviewInput, picture: [UInt32])?
         for (name, plain, change) in all {
             var input = plain
@@ -525,9 +527,18 @@ struct CustomizeLivePreviewTests {
             // An off-screen picture has no blur, only the lighter edge.
             let limit = ["glass": 8, "bent": 8, "frost": 3][name] ?? 16
             let seen = try await share(input, before, over: limit) { $0 > 0.0003 }
-            #expect(seen > 0.0003, "\(name) \(seen)")
-            let left = try await share(plain, before, over: 80) { $0 <= 0.003 }
-            #expect(left <= 0.003, "\(name) leaves something: \(left)")
+            if isOpaque, ["glass", "frost"].contains(name) {
+                #expect(seen == 0, "\(name) shows with Reduce Transparency: \(seen)")
+            } else {
+                #expect(seen > 0.0003, "\(name) \(seen)")
+            }
+            // After another text size, some letters of the window stay
+            // a part of a pixel beside their first place. How many pixels this
+            // is depends on the screen of the Mac. The change itself is 0.027
+            // or more.
+            let rest = ["code", "chat text", "small chat text"].contains(name) ? 0.006 : 0.003
+            let left = try await share(plain, before, over: 80) { $0 <= rest }
+            #expect(left <= rest, "\(name) leaves something: \(left)")
         }
     }
 

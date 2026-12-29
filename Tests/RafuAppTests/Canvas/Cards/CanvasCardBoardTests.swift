@@ -51,6 +51,7 @@ final class MountedCardBoard {
         }
         board.selection = []
         let resolved = RafuThemeCatalog.resolved(identifier: theme, systemScheme: .dark)
+        HostedMac.simulateIfAsked()
         window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: 40, y: 40), size: size),
             styleMask: [.borderless], backing: .buffered, defer: false)
@@ -59,6 +60,7 @@ final class MountedCardBoard {
         window.contentView = NSHostingView(
             rootView: WorkspaceCanvasView(board: board, session: session)
                 .environment(\.canvasCardAppearance, appearance)
+                .allowsGlassInTests()
                 .rafuTheme(resolved)
                 .rafuTypeScope()
                 .rafuMotionScope()

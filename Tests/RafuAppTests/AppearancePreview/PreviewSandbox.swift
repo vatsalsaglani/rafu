@@ -112,6 +112,7 @@ final class PreviewRig {
     }
 
     init(_ input: PreviewInput? = nil, other: AnyView? = nil) {
+        HostedMac.simulateIfAsked()
         hosting = NSHostingView(rootView: Page(input: input, other: other))
         hosting.frame = CGRect(x: 0, y: 0, width: 780, height: 640)
         window = NSWindow(

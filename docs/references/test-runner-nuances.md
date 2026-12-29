@@ -105,3 +105,23 @@ swift test --filter "RafuDialogPolicyTests|CanvasCodexApprovalTests"
 Evidence: 10 of 10 runs of the changed suites passed with 24 load processes on 15 cores, and 3 full parallel runs and
 1 full serial run passed. The causes for the format bar of a note and for the title of a new card are likely, not
 proven; both tests now report more state when they fail.
+
+## A hosted CI Mac has other display settings (2026-12-29)
+
+The first full run of these tests on the GitHub image `xcode-27` failed in 9 tests that passed on the developer Mac.
+The failures of 7 of them appear at the same places when a test process gets these answers from macOS: Reduce
+Transparency on, Reduce Motion on, scroll bars that always show. So the hosted Mac very likely has these settings.
+
+- Rafu draws no glass and no frost with Reduce Transparency. A test of a glass style sets `allowsGlassInTests()` on its
+  root view. The live preview of the Customize page is a view of its own and asks macOS; its test expects no glass then.
+- A scroll bar that always shows takes 17 pt of the width when the scroll view tiles, which can be after the first
+  layout of the text. A rig calls `tile()` once.
+- A test that waits for "another picture" can pass only because something else moves. With Reduce Motion nothing moves:
+  the spotlight without a focused card changed nothing, and the test had passed on the animation of the agent mark.
+- After another text size, letters can stay a part of a pixel beside their first place. The number of such pixels
+  differs between Macs, so the limit of a picture check needs room.
+- An install with a file that is not there can fail before the test reads its progress. Use `GatedFixtureDownloader`.
+
+Run it before a push that changes a drawing test:
+`RAFU_TEST_HOSTED_MAC=1 ./script/test.sh --filter "<suites>"` (`Tests/RafuAppTests/HostedMac.swift`; it changes only the
+test process, and only tests with a rig that calls `HostedMac.simulateIfAsked()`).

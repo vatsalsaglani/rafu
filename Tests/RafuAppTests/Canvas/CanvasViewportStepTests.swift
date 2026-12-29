@@ -337,7 +337,8 @@ struct CanvasViewportStepCardTests {
     /// Each change comes right after a pan that ran no card, and the picture of
     /// the board must be another one.
     private func shows(
-        _ name: String, in mounted: MountedFieldBoard, _ change: () async throws -> Void
+        _ name: String, in mounted: MountedFieldBoard, again: () -> Void = {},
+        _ change: () async throws -> Void
     ) async throws {
         #expect(await panRunsNothing(mounted, by: 1), "\(name): the pan")
         let before = mounted.bitmap(scale: 1).tiffRepresentation
@@ -347,6 +348,7 @@ struct CanvasViewportStepCardTests {
         // its card ran. On a loaded Mac the turns of `rest` were too few.
         let limit = ContinuousClock.now + .seconds(30)
         while mounted.bitmap(scale: 1).tiffRepresentation == before, ContinuousClock.now < limit {
+            again()
             mounted.window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(50))
         }
@@ -373,7 +375,12 @@ struct CanvasViewportStepCardTests {
         try await shows("size", in: mounted) { try edit(mounted, id) { $0.rect.height = 150 } }
         try await shows("selection", in: mounted) { board.select([id]) }
         try await shows("focus", in: mounted) { board.focus(id) }
-        try await shows("rename field", in: mounted) { board.renamingCardID = board.cards[1].id }
+        // The field closes when it loses the keys, which a window of another
+        // suite can take at any time.
+        let rename = {
+            if board.renamingCardID == nil { board.renamingCardID = board.cards[1].id }
+        }
+        try await shows("rename field", in: mounted, again: rename) { rename() }
         try await shows("undo", in: mounted) { board.performUndo() }
     }
 
@@ -381,7 +388,11 @@ struct CanvasViewportStepCardTests {
     func environmentInputs() async throws {
         let mounted = await mount(standsIn: true)
         defer { mounted.close() }
-        try await shows("look", in: mounted) { mounted.appearance.value.focus = .spotlight }
+        // The spotlight shows nothing before a card has the focus.
+        try await shows("look", in: mounted) {
+            mounted.appearance.value.cards = .stateEdge
+            mounted.appearance.value.focus = .spotlight
+        }
         try await shows("focus with a dim", in: mounted) {
             mounted.board.focus(mounted.board.cards[0].id)
         }

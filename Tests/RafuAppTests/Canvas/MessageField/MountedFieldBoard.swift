@@ -57,6 +57,7 @@ final class MountedFieldBoard {
         standsIn: Bool = false, motion: RafuMotionLevel = .full,
         environment: (AnyView) -> AnyView = { $0 }
     ) {
+        HostedMac.simulateIfAsked()
         var document = CanvasDocument(title: "Orb redesign")
         document.cards =
             agents.map {
@@ -101,6 +102,7 @@ final class MountedFieldBoard {
                 AnyView(Root(look: appearance, board: board, session: session, services: services))
             )
             .environment(standsIn ? standIns : nil)
+            .allowsGlassInTests()
             .rafuTheme(resolved)
             .rafuTypeScope()
             .environment(\.rafuMotionLevel, motion)

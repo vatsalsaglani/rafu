@@ -47,6 +47,7 @@ struct CanvasNoteLiveDrawingTests {
             _ source: String, live isLive: Bool = true, height: CGFloat = 760,
             width: CGFloat = 560
         ) {
+            HostedMac.simulateIfAsked()
             note = CanvasNoteBuffer(snapshot: source)
             window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: width, height: height),
@@ -55,6 +56,9 @@ struct CanvasNoteLiveDrawingTests {
             note.scrollView.frame = NSRect(x: 0, y: 0, width: width, height: height)
             note.textView.frame = NSRect(x: 0, y: 0, width: width, height: height)
             window.contentView = note.scrollView
+            // A scroll bar that always shows takes its width from the text now,
+            // not at a later layout of the window.
+            note.scrollView.tile()
             let style = CanvasNoteEditStyle(
                 palette: RafuThemeCatalog.indigo.palette, baseSize: 14)
             note.pictures.use(root: nil, pool: CanvasImagePool(), sample: Self.picture)

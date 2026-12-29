@@ -112,10 +112,14 @@ struct LanguageServersCatalogModelTests {
     @Test("Cancelling an install immediately resets the row's progress")
     func cancelResetsProgress() async throws {
         try await withTemporaryDirectory { directory in
+            // Without the gate the install can fail (there is no file) before
+            // the test reads its progress.
+            let gate = DownloadGate()
             let model = await LanguageServersCatalogModel(
                 userEntryStore: UserEntryStore(baseDirectory: directory),
                 layout: InstallLayout(baseDirectory: directory),
-                downloader: FixtureAssetDownloader(fixtureURL: directory.appending(path: "unused"))
+                downloader: GatedFixtureDownloader(
+                    fixtureURL: directory.appending(path: "unused"), gate: gate)
             )
             await model.load()
 
@@ -129,6 +133,7 @@ struct LanguageServersCatalogModelTests {
             let progressAfterCancel = await model.rows.first { $0.id == "marksman" }?
                 .progressActive
             #expect(progressAfterCancel == false)
+            await gate.release()
         }
     }
 
