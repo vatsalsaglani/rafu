@@ -60,6 +60,8 @@ final class ChatConversationModel: ChatConversationViewing {
     /// Bridge messages have no line, so they are read by time.
     @ObservationIgnored private var lastReadAt: Date
     @ObservationIgnored private var confirmation: Task<Void, Never>?
+    /// Waits for the time limit of a monitor.
+    @ObservationIgnored private var monitorEnd: (date: Date, task: Task<Void, Never>)?
     /// Since when the agent is idle. Nil when it works, or when Rafu cannot tell.
     @ObservationIgnored private var idleSince: Date?
     /// The lines at the start of a large file that its source left out.
@@ -236,7 +238,7 @@ final class ChatConversationModel: ChatConversationViewing {
         guard isLive != self.isLive else { return }
         self.isLive = isLive
         guard !isLive, !runningWork.isEmpty else { return }
-        log.cutOffSubagents()
+        log.cutOffWork()
         rebuild()
     }
 
@@ -245,8 +247,32 @@ final class ChatConversationModel: ChatConversationViewing {
         guard date != programStart else { return }
         programStart = date
         guard let date, !runningWork.isEmpty else { return }
-        log.cutOffSubagents(startedBefore: date)
+        log.cutOffWork(startedBefore: date)
         rebuild()
+    }
+
+    // MARK: Monitors
+
+    /// Ends the monitors whose time limit is over.
+    func endMonitors() {
+        log.endMonitors(at: now())
+        rebuild()
+    }
+
+    private func scheduleMonitorEnd() {
+        let next = log.nextMonitorEnd
+        guard next != monitorEnd?.date else { return }
+        monitorEnd?.task.cancel()
+        monitorEnd = next.map { date in
+            let wait = date.timeIntervalSince(now())
+            let task = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(max(wait, 0) + 0.5))
+                guard !Task.isCancelled else { return }
+                self?.monitorEnd = nil
+                self?.endMonitors()
+            }
+            return (date, task)
+        }
     }
 
     // MARK: Updates
@@ -297,6 +323,8 @@ final class ChatConversationModel: ChatConversationViewing {
     func stop() {
         confirmation?.cancel()
         confirmation = nil
+        monitorEnd?.task.cancel()
+        monitorEnd = nil
     }
 
     private func append(_ new: [ChatEvent], isOld: Bool) {
@@ -318,10 +346,11 @@ final class ChatConversationModel: ChatConversationViewing {
         let new = new.filter { if case .settings = $0.kind { false } else { true } }
         log.append(new, arrival: isOld ? nil : now(), isUnread: isUnread)
         if !isLive {
-            log.cutOffSubagents()
+            log.cutOffWork()
         } else if let programStart {
-            log.cutOffSubagents(startedBefore: programStart)
+            log.cutOffWork(startedBefore: programStart)
         }
+        log.endMonitors(at: now())
         // A line with no time that is read again could confirm a later message.
         confirmPending(
             with: new.filter { $0.timestamp != nil || Int64(clamping: $0.id.line) > seen })
@@ -339,7 +368,7 @@ final class ChatConversationModel: ChatConversationViewing {
             return
         }
         isFirstVisit = false
-        log.cutOffSubagents()
+        log.cutOffWork()
         // No time: the new file can have lines from before Rafu saw the change.
         log.append(
             [
@@ -364,19 +393,18 @@ final class ChatConversationModel: ChatConversationViewing {
         }
         let unread = log.unreadCount + unreadBridge
         if unread != unreadCount { unreadCount = unread }
-        var work = AgentBackgroundWork()
         var ended: Set<String> = []
         let workEvents = ChatRunningWork.events(in: events)
         if workEvents != self.workEvents { self.workEvents = workEvents }
         for case .subagent(let subagent) in workEvents.map(\.kind) {
-            if subagent.state == .working {
-                work.subagents += 1
-            } else if let id = subagent.agentID, !subagent.isCutOff {
+            if subagent.state != .working, !subagent.isCutOff, let id = subagent.agentID {
                 ended.insert(id)
             }
         }
+        let work = ChatRunningWork.count(in: workEvents)
         if work != runningWork { runningWork = work }
         endedSubagents = ended
+        scheduleMonitorEnd()
         onSubagentsChange?()
         onReadStateChange?()
     }

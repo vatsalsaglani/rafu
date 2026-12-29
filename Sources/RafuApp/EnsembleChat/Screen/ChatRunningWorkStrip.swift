@@ -148,7 +148,9 @@ private struct ChatRunningWorkRows: View {
             ForEach(items) { item in
                 ChatRunningWorkRow(
                     item: item,
-                    lastStep: model.conversations[agent.id]?.subagentActivity(item.key)?.lastStep,
+                    lastStep: item.key.flatMap {
+                        model.conversations[agent.id]?.subagentActivity($0)?.lastStep
+                    },
                     isMarked: isFocused && item.id == markedItem?.id
                 ) { show(item) }
                 .transition(.opacity)
@@ -235,9 +237,7 @@ private struct ChatRunningWorkRow: View {
         }
         .buttonStyle(ChatRunningWorkButtonStyle(isMarked: isMarked))
         .help("Show it in the conversation")
-        .accessibilityLabel(
-            ChatSubagentText.spoken(item.subagent, seconds: seconds, lastStep: lastStep)
-        )
+        .accessibilityLabel(item.spoken(seconds: seconds, lastStep: lastStep))
         .accessibilityAddTraits(isMarked ? .isSelected : [])
     }
 }
@@ -253,7 +253,7 @@ private struct ChatRunningWorkLabel: View {
         let detail = item.detail(lastStep: lastStep)
         HStack(spacing: 7) {
             ChatRunningWorkMark(state: item.state, beat: detail)
-            Image(systemName: "person.2")
+            Image(systemName: item.symbol)
                 .font(.rafu(10))
                 .foregroundStyle(style.subagentDot)
                 .rafuFrame(width: 14)
@@ -426,7 +426,7 @@ private struct ChatRunningWorkLine: View {
 }
 
 extension ChatSubagent.State {
-    fileprivate func mark(in style: ChatStyle) -> Color {
+    func mark(in style: ChatStyle) -> Color {
         switch self {
         case .working: style.statusMark(.working)
         case .done: style.statusMark(.done)

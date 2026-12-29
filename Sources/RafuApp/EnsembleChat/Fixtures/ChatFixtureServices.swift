@@ -30,14 +30,7 @@
         var activities: [ChatSubagentKey: ChatSubagentActivity] = [:]
 
         var runningWork: AgentBackgroundWork {
-            let subagents = events.count {
-                if case .subagent(let subagent) = $0.kind {
-                    subagent.state == .working
-                } else {
-                    false
-                }
-            }
-            return AgentBackgroundWork(subagents: subagents)
+            ChatRunningWork.count(in: events)
         }
 
         var workEvents: [ChatEvent] { ChatRunningWork.events(in: events) }

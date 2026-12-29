@@ -153,6 +153,10 @@
                 ChatSubagent(
                     callID: "e", agentID: "e1", name: "Write the test", type: "implementor",
                     state: .working)),
+            .backgroundTask(
+                ChatBackgroundTask(
+                    callID: "f", taskID: "f1", kind: .command, name: "Run the tests",
+                    command: "swift test", state: .done, exitCode: 0, durationMs: 42_000)),
         ]
 
         nonisolated static let subagentActivity = ChatSubagentActivity(

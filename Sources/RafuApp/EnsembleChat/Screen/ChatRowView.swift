@@ -44,6 +44,8 @@ struct ChatRowView: View {
                     .top, density.chatGap(row.isInGroup ? RafuMetrics.space1 : RafuMetrics.space4))
         case .subagent(let subagent):
             ChatSubagentRow(row: row, subagent: subagent, agent: agent, model: model)
+        case .backgroundTask(let task):
+            ChatBackgroundTaskRow(row: row, task: task, model: model)
         case .subagentGroup:
             ChatSubagentGroupHeader(row: row, model: model)
         case .tasks(let tasks, let doneCount):

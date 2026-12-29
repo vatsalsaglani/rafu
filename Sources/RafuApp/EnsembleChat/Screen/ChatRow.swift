@@ -23,6 +23,8 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
         case activity(stepCount: Int, isClosed: Bool)
         case step(ChatStep, result: ChatStepResultDisplay)
         case subagent(ChatSubagent)
+        /// A command or a monitor in the background.
+        case backgroundTask(ChatBackgroundTask)
         /// The header of subagents that follow each other.
         case subagentGroup(ChatSubagentCounts, isClosed: Bool)
         case tasks([ChatTask], doneCount: Int)
@@ -302,6 +304,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         switch kind {
         case .step(let step): step.callID
         case .subagent(let subagent): subagent.callID
+        case .backgroundTask(let task): task.callID
         default: nil
         }
     }
@@ -309,8 +312,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     /// Shows a thing only when the program is known to record it.
     private func isShown(_ event: ChatEvent, lastTaskList: ChatEvent.ID?) -> Bool {
         switch event.kind {
-        case .userMessage, .agentReply, .step, .subagent, .peerMessage, .boardChange,
-            .sessionBoundary, .notice:
+        case .userMessage, .agentReply, .step, .subagent, .backgroundTask, .peerMessage,
+            .boardChange, .sessionBoundary, .notice:
             true
         // An empty block tells the user nothing.
         case .thinking(let text):
@@ -421,6 +424,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         case .thinking(let text): .thinking(text: text ?? "")
         case .step(let step): .step(shown(step), result: result(of: step))
         case .subagent(let subagent): .subagent(subagent)
+        case .backgroundTask(let task): .backgroundTask(shown(task))
         case .taskList(let tasks):
             .tasks(tasks, doneCount: tasks.count { $0.state == .completed })
         case .peerMessage(let message): .peer(message)
@@ -457,6 +461,13 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
             callID: step.callID, toolName: ChatToolName.shown(step.toolName),
             summary: step.summary.replacing(home + "/", with: "~/"), detail: step.detail,
             result: step.result, isError: step.isError, subagentLabel: step.subagentLabel)
+    }
+
+    private func shown(_ task: ChatBackgroundTask) -> ChatBackgroundTask {
+        var shown = task
+        shown.name = task.name.replacing(home + "/", with: "~/")
+        shown.command = task.command?.replacing(home + "/", with: "~/")
+        return shown
     }
 
     private func result(of step: ChatStep) -> ChatStepResultDisplay {

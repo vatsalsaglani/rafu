@@ -9,11 +9,25 @@ nonisolated struct ChatRunningWork: Equatable, Sendable {
         let id: ChatEvent.ID
         /// Nil when the program records no time.
         let start: Date?
-        let subagent: ChatSubagent
+        let content: Content
 
         var row: ChatRow.ID { .event(id) }
-        var state: ChatSubagent.State { subagent.state }
-        var key: ChatSubagentKey { .init(sessionID: id.sessionID, callID: subagent.callID) }
+        var state: ChatSubagent.State {
+            switch content {
+            case .subagent(let subagent): subagent.state
+            case .task(let task): task.state
+            }
+        }
+        /// Nil for a command or a monitor.
+        var key: ChatSubagentKey? {
+            guard case .subagent(let subagent) = content else { return nil }
+            return ChatSubagentKey(sessionID: id.sessionID, callID: subagent.callID)
+        }
+    }
+
+    enum Content: Equatable, Sendable {
+        case subagent(ChatSubagent)
+        case task(ChatBackgroundTask)
     }
 
     /// The strip shows no more rows than this.
@@ -83,8 +97,8 @@ nonisolated struct ChatRunningWork: Equatable, Sendable {
 
     var spoken: String { "Running work: " + words(separator: ", ") }
 
-    /// "1 subagent"
-    var kinds: String { AgentBackgroundWork(subagents: items.count).words ?? "" }
+    /// "1 subagent, 1 command"
+    var kinds: String { Self.count(items).words ?? "" }
 
     /// The start of the item that works the longest.
     var oldestStart: Date? { items.filter { $0.state == .working }.compactMap(\.start).min() }
@@ -97,6 +111,26 @@ nonisolated struct ChatRunningWork: Equatable, Sendable {
             "The turn of \(name) is over. \(work.words ?? "") still \(work.total == 1 ? "runs" : "run")."
     }
 
+    private static func count(_ items: some Sequence<Item>) -> AgentBackgroundWork {
+        var work = AgentBackgroundWork()
+        for item in items {
+            switch item.content {
+            case .subagent: work.subagents += 1
+            case .task(let task):
+                switch task.kind {
+                case .command: work.commands += 1
+                case .monitor: work.monitors += 1
+                }
+            }
+        }
+        return work
+    }
+
+    /// How much of `events` runs now.
+    static func count(in events: [ChatEvent]) -> AgentBackgroundWork {
+        count(events.lazy.compactMap(Item.init).filter { $0.state == .working })
+    }
+
     /// The events of `events` that are such work.
     static func events(in events: [ChatEvent]) -> [ChatEvent] {
         events.filter { Item($0) != nil }
@@ -105,23 +139,58 @@ nonisolated struct ChatRunningWork: Equatable, Sendable {
 
 nonisolated extension ChatRunningWork.Item {
     init?(_ event: ChatEvent) {
-        guard case .subagent(let subagent) = event.kind else { return nil }
-        self.init(id: event.id, start: event.timestamp, subagent: subagent)
+        switch event.kind {
+        case .subagent(let subagent):
+            self.init(id: event.id, start: event.timestamp, content: .subagent(subagent))
+        case .backgroundTask(let task):
+            self.init(
+                id: event.id, start: task.isStartKnown ? event.timestamp : nil,
+                content: .task(task))
+        default: return nil
+        }
+    }
+
+    var symbol: String {
+        switch content {
+        case .subagent: "person.2"
+        case .task(let task): task.kind.symbol
+        }
     }
 
     /// The type of a subagent, because the name is its task.
-    var title: String { subagent.type ?? subagent.name }
+    var title: String {
+        switch content {
+        case .subagent(let subagent): subagent.type ?? subagent.name
+        case .task(let task): task.name
+        }
+    }
 
-    /// What it does now, else its task.
+    /// What a subagent does now, else its task. For a command, the command: its
+    /// output shows only in its open row.
     func detail(lastStep: ChatStep?) -> String {
-        guard state == .working, let lastStep else { return subagent.name }
-        return [lastStep.toolName, lastStep.summary].joined(separator: " ")
+        switch content {
+        case .subagent(let subagent):
+            guard state == .working, let lastStep else { return subagent.name }
+            return [lastStep.toolName, lastStep.summary].joined(separator: " ")
+        case .task(let task):
+            guard let command = task.command, command != task.name else { return "" }
+            return command.split(whereSeparator: \.isNewline).joined(separator: " ")
+        }
+    }
+
+    func spoken(seconds: Double?, lastStep: ChatStep?) -> String {
+        switch content {
+        case .subagent(let subagent):
+            ChatSubagentText.spoken(subagent, seconds: seconds, lastStep: lastStep)
+        case .task(let task): ChatBackgroundTaskText.spoken(task, seconds: seconds)
+        }
     }
 
     /// The text at the end of the row: a time while it works, then the state.
     func figure(seconds: Double?, locale: Locale = .autoupdatingCurrent) -> String {
-        guard state == .working, let seconds else { return state.word }
-        return ChatSubagentText.time(seconds, locale: locale)
+        if state == .working, let seconds { return ChatSubagentText.time(seconds, locale: locale) }
+        guard case .task(let task) = content else { return state.word }
+        return ChatBackgroundTaskText.short(task)
     }
 }
 

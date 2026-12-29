@@ -32,6 +32,9 @@ public struct ChatEvent: Identifiable, Equatable, Sendable {
         case step(ChatStep)
         /// A report about a subagent of the same program.
         case subagent(ChatSubagent)
+        /// A report about a command or a monitor that runs in the background. It
+        /// takes the place of the step that started it.
+        case backgroundTask(ChatBackgroundTask)
         case taskList([ChatTask])
         case peerMessage(ChatPeerMessage)
         /// A diagram that the agent asked for. It comes from Rafu, not from a file.
@@ -77,6 +80,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .thinking(let text), .compaction(let text): text?.utf8.count ?? 0
         case .step(let step): step.textByteCount
         case .subagent(let subagent): subagent.textByteCount
+        case .backgroundTask(let task): task.textByteCount
         case .taskList(let tasks): tasks.reduce(0) { $0 + $1.title.utf8.count }
         case .peerMessage(let message): message.textByteCount
         case .boardChange(let change): change.textByteCount
@@ -92,6 +96,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .thinking: "thinking, \(textByteCount) bytes"
         case .step: "step, \(textByteCount) bytes"
         case .subagent: "subagent, \(textByteCount) bytes"
+        case .backgroundTask: "backgroundTask, \(textByteCount) bytes"
         case .taskList(let tasks): "taskList, \(tasks.count) tasks"
         case .peerMessage: "peerMessage, \(textByteCount) bytes"
         case .boardChange: "boardChange, \(textByteCount) bytes"

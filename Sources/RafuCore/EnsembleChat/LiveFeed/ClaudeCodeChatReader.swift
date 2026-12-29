@@ -57,6 +57,19 @@ enum ChatPasteWrapper {
 ///   A later message of the subagent has only `body`.
 /// - The lines of the subagent are in a file of its own, with `isSidechain`.
 ///
+/// Background commands and monitors (checked on 2026-12-29 with 2.1.328 to
+/// 2.1.358):
+/// - A `Bash` call that runs in the background has `backgroundTaskId` (9 letters
+///   and digits) in `toolUseResult`, and since 2.1.35x `backgroundOutputPath`. A
+///   call that goes to the background later has them too.
+/// - A `Monitor` call has `{"taskId","timeoutMs","persistent"}` there.
+/// - The end is a `ClaudeTaskNotification`. The end of a monitor at its time
+///   limit is mostly not recorded.
+/// - `TaskStop` has `{"task_id","task_type","command","message"}` as its result.
+///   For a command, no notification follows.
+/// - After a compaction, an attachment `task_status` names each command that
+///   still runs.
+///
 /// A `derived-from` line is skipped on purpose. It was seen only after a
 /// compaction, so it does not prove a `/clear`.
 struct ClaudeCodeChatReader: ChatLineReader {
@@ -64,11 +77,20 @@ struct ClaudeCodeChatReader: ChatLineReader {
     private let isSubagent: Bool
     private var calls = ChatOpenCalls()
     private var subagents = ChatSubagentCalls()
+    private var tasks = ChatBackgroundTaskCalls()
+    /// The calls that can become a background task.
+    private var commands: [String: Command] = [:]
     private var lastUsage: ChatUsage?
     private var lastSettings: ChatAgentSettings?
     /// A boundary line that waits for its summary line, so that one compaction
     /// gives one event.
     private var openBoundary: (line: UInt64, timestamp: Date?)?
+
+    private struct Command {
+        let kind: ChatBackgroundTask.Kind
+        let name: String?
+        let command: String?
+    }
 
     init(isSubagent: Bool = false) { self.isSubagent = isSubagent }
 
@@ -92,9 +114,11 @@ struct ClaudeCodeChatReader: ChatLineReader {
             closeBoundary(into: &events)
             readUser(entry, content: message?["content"], at: timestamp, into: &events)
         case "attachment":
-            guard let attachment = AgentHistoryJSON.dictionary(entry["attachment"]),
-                AgentHistoryJSON.string(attachment["type"]) == "queued_command"
-            else { return }
+            guard let attachment = AgentHistoryJSON.dictionary(entry["attachment"]) else { return }
+            if AgentHistoryJSON.string(attachment["type"]) == "task_status" {
+                return readStatus(attachment, at: timestamp, into: &events)
+            }
+            guard AgentHistoryJSON.string(attachment["type"]) == "queued_command" else { return }
             let mode = AgentHistoryJSON.string(attachment["commandMode"])
             if mode == "task-notification" {
                 closeBoundary(into: &events)
@@ -167,6 +191,17 @@ struct ClaudeCodeChatReader: ChatLineReader {
                     readLaunch(entry, block: block, at: timestamp, into: &events)
                     continue
                 }
+                let command = callID.flatMap { commands.removeValue(forKey: $0) }
+                let result = AgentHistoryJSON.dictionary(entry["toolUseResult"])
+                if let callID, let command, let result,
+                    let task = Self.task(callID, command, result)
+                {
+                    _ = calls.close(callID: callID, output: "", isError: false)
+                    tasks.open(task, at: timestamp)
+                    events.append(.backgroundTask(task), at: timestamp)
+                    continue
+                }
+                if let result { readStop(result, at: timestamp, into: &events) }
                 let step = calls.close(
                     callID: callID,
                     output: ClaudeCodeHistoryParser.toolResultText(block["content"]),
@@ -185,6 +220,81 @@ struct ClaudeCodeChatReader: ChatLineReader {
             .userMessage(
                 text: ChatReaderText.message(texts.joined(separator: "\n\n")), attachments: []),
             at: timestamp)
+    }
+
+    // MARK: Background commands and monitors
+
+    /// The steps of a subagent show without them.
+    private static func command(_ block: [String: Any]) -> Command? {
+        let input = AgentHistoryJSON.dictionary(block["input"])
+        let kind: ChatBackgroundTask.Kind
+        switch AgentHistoryJSON.string(block["name"]) {
+        case "Bash": kind = .command
+        case "Monitor": kind = .monitor
+        default: return nil
+        }
+        return Command(
+            kind: kind, name: ChatReaderText.label(input?["description"]),
+            command: ChatBackgroundTaskCalls.command(input?["command"]))
+    }
+
+    private static func task(_ callID: String, _ command: Command, _ result: [String: Any])
+        -> ChatBackgroundTask?
+    {
+        let isMonitor = command.kind == .monitor
+        guard
+            let taskID = AgentHistoryJSON.string(
+                result[isMonitor ? "taskId" : "backgroundTaskId"]),
+            ChatTaskOutputFile.isPlainID(taskID)
+        else { return nil }
+        var limit: Int?
+        if isMonitor {
+            guard let timeout = AgentHistoryJSON.int(result["timeoutMs"]) else { return nil }
+            if !AgentHistoryJSON.bool(result["persistent"]), timeout > 0 { limit = timeout }
+        }
+        return ChatBackgroundTask(
+            callID: callID, taskID: taskID, kind: command.kind,
+            name: command.name ?? ChatReaderText.label(command.command) ?? "Command",
+            command: command.command, timeLimitMs: limit,
+            output: isMonitor
+                ? nil
+                : ChatTaskOutputFile.claude(
+                    recorded: AgentHistoryJSON.string(result["backgroundOutputPath"]),
+                    taskID: taskID))
+    }
+
+    private mutating func readStop(
+        _ result: [String: Any], at timestamp: Date?, into events: inout ChatLineEvents
+    ) {
+        guard AgentHistoryJSON.string(result["task_type"]) != nil,
+            let taskID = AgentHistoryJSON.string(result["task_id"]),
+            let report = tasks.end(taskID, .stopped, at: timestamp)
+        else { return }
+        events.append(.backgroundTask(report), at: timestamp)
+    }
+
+    /// A command that still runs after a compaction. It is news only when its
+    /// start is in a part of the file that Rafu did not read.
+    private mutating func readStatus(
+        _ attachment: [String: Any], at timestamp: Date?, into events: inout ChatLineEvents
+    ) {
+        guard !isSubagent, AgentHistoryJSON.string(attachment["taskType"]) == "local_bash",
+            AgentHistoryJSON.string(attachment["status"]) == "running",
+            let taskID = AgentHistoryJSON.string(attachment["taskId"]),
+            ChatTaskOutputFile.isPlainID(taskID), !tasks.contains(taskID)
+        else { return }
+        let shell = AgentHistoryJSON.dictionary(attachment["shell"])
+        let command = ChatBackgroundTaskCalls.command(shell?["command"])
+        let task = ChatBackgroundTask(
+            callID: AgentHistoryJSON.nonEmptyString(shell?["toolUseId"]) ?? taskID, taskID: taskID,
+            kind: .command,
+            name: ChatReaderText.label(attachment["description"]) ?? ChatReaderText.label(command)
+                ?? "Command",
+            command: command, isStartKnown: false,
+            output: ChatTaskOutputFile.claude(
+                recorded: AgentHistoryJSON.string(attachment["outputFilePath"]), taskID: taskID))
+        tasks.open(task, at: timestamp)
+        events.append(.backgroundTask(task), at: timestamp)
     }
 
     // MARK: Subagents
@@ -246,9 +356,23 @@ struct ClaudeCodeChatReader: ChatLineReader {
     private mutating func readNotification(
         _ content: Any?, at timestamp: Date?, into events: inout ChatLineEvents
     ) {
-        guard let text = AgentHistoryJSON.string(content), let end = ClaudeTaskNotification(text)
-        else { return }
-        // Another background task is not known here.
+        guard let text = AgentHistoryJSON.string(content) else { return }
+        if let event = ClaudeTaskNotification.event(text) {
+            let report = tasks.update(event.taskID) { task in
+                task.eventCount += 1
+                let cut = ChatReaderText.cut(event.text, bytes: ChatBackgroundTaskCalls.eventBytes)
+                task.events.append(cut.isTruncated ? cut.text + "…" : cut.text)
+                let excess = task.events.count - ChatBackgroundTask.eventLimit
+                if excess > 0 { task.events.removeFirst(excess) }
+            }
+            if let report { events.append(.backgroundTask(report), at: timestamp) }
+            return
+        }
+        guard let end = ClaudeTaskNotification(text) else { return }
+        if let report = tasks.end(end.taskID, end.state, exitCode: end.exitCode, at: timestamp) {
+            events.append(.backgroundTask(report), at: timestamp)
+            return
+        }
         let callID = subagents.callID(agentID: end.taskID) ?? end.toolUseID
         let report = subagents.update(callID) {
             it, _ in
@@ -342,6 +466,10 @@ struct ClaudeCodeChatReader: ChatLineReader {
                     toolName: AgentHistoryJSON.nonEmptyString(block["name"]) ?? "tool",
                     summary: AgentHistoryEntryText.toolInputPreview(input), input: input)
                 calls.open(step)
+                if !isSubagent, let callID = step.callID, let command = Self.command(block) {
+                    if commands.count >= ChatOpenCalls.limit { commands.removeAll() }
+                    commands[callID] = command
+                }
                 events.append(.step(step), at: timestamp)
             default:
                 continue

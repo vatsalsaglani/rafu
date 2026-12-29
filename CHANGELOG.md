@@ -7,11 +7,12 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Added
 
-- Ensemble Chat shows the subagents that an agent runs now directly above the message field: a row for each one, with its last step and its time. A press shows the subagent in the conversation. A finished one leaves after 3 seconds, and a failed one stays until you look at it. Settings ▸ Customize ▸ More ▸ "Running work in a chat" changes the rows to one thin line, or turns them off.
+- Ensemble Chat shows what an agent runs now directly above the message field: a row for each subagent, background command and monitor, with its last step or its command, and its time. A press shows it in the conversation. A finished one leaves after 3 seconds, and a failed one stays until you look at it. Settings ▸ Customize ▸ More ▸ "Running work in a chat" changes the rows to one thin line, or turns them off.
+- In Ensemble Chat, a command that Claude Code or Antigravity runs in the background has a row of its own: working, ended with its exit code, failed or stopped. Open the row to see the command and the last lines of its output. Rafu reads the output only while the row is open, and keeps it in memory only. A monitor of Claude Code has a row with its last events.
 
 ### Changed
 
-- An agent whose turn is over while a subagent still works now says "In background" with the number, and not "Done". The chat, the card on the board, the notch, the Live Activity and the status bar show it.
+- An agent whose turn is over while a subagent, a background command or a monitor still works now says "In background" with the number, and not "Done". The chat, the card on the board, the notch, the Live Activity and the status bar show it.
 - A link in an agent's reply has a colour and an underline. A click opens a web address in Rafu: in the side panel of Ensemble Chat, or as a card on the board. Command-click or Shift-click opens it in your browser.
 
 ### Fixed

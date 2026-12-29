@@ -35,8 +35,8 @@ struct ChatRunningWorkTests {
     func order() {
         let work = Self.work(["a", "b", "c", "d"].map { Self.event($0) })
         #expect(work.items.map(\.title) == Array(repeating: "advisor", count: 4))
-        #expect(work.items.map(\.subagent.callID) == ["a", "b", "c", "d"])
-        #expect(work.shown.map(\.subagent.callID) == ["a", "b", "c"])
+        #expect(work.items.map(\.key?.callID) == ["a", "b", "c", "d"])
+        #expect(work.shown.map(\.key?.callID) == ["a", "b", "c"])
         #expect(work.hiddenCount == 1)
         #expect(work.nextLeave == nil)
         #expect(Self.work([]).isEmpty)
@@ -109,6 +109,78 @@ struct ChatRunningWorkTests {
         #expect("\(failed)".contains("Task") == false)
     }
 
+    @Test("The words of a command and a monitor, with no output line")
+    func taskWords() throws {
+        func item(_ task: ChatBackgroundTask) throws -> ChatRunningWork.Item {
+            try #require(
+                ChatRunningWork.Item(
+                    ChatEvent(
+                        id: .init(sessionID: "s", line: 1), order: 1, timestamp: Self.start,
+                        kind: .backgroundTask(task))))
+        }
+        var task = ChatBackgroundTask(
+            callID: "c", taskID: "t", kind: .command, name: "Run the tests",
+            command: "make a\nmake b")
+        let working = try item(task)
+        #expect(working.title == "Run the tests" && working.symbol == "terminal")
+        #expect(working.detail(lastStep: nil) == "make a make b")
+        #expect(working.figure(seconds: 42, locale: Self.locale) == "42s")
+        #expect(working.key == nil)
+        #expect(ChatBackgroundTaskText.state(task) == "working")
+        (task.state, task.exitCode) = (.done, 0)
+        #expect(ChatBackgroundTaskText.state(task) == "ended well · exit code 0")
+        #expect(try item(task).figure(seconds: nil) == "ended well")
+        #expect(
+            ChatBackgroundTaskText.spoken(task, seconds: 42, locale: Self.locale)
+                == "Command, Run the tests, ended well, exit code 0, 42 seconds")
+        task.exitCode = 1
+        #expect(ChatBackgroundTaskText.state(task) == "ended · exit code 1")
+        // Antigravity does not record it.
+        task.exitCode = nil
+        #expect(ChatBackgroundTaskText.state(task) == "ended")
+        (task.state, task.exitCode) = (.failed, 2)
+        #expect(ChatBackgroundTaskText.state(task) == "failed · exit code 2")
+
+        task = ChatBackgroundTask(
+            callID: "m", taskID: "t", kind: .monitor, name: "tail", command: "tail",
+            timeLimitMs: 600_000, events: ["secret"], eventCount: 1)
+        // The command is the name, so it shows one time.
+        #expect(try item(task).detail(lastStep: nil) == "")
+        #expect(try item(task).symbol == "eye")
+        #expect(ChatBackgroundTaskText.note(task)?.hasPrefix("1 event. Time limit ") == true)
+        #expect(try item(task.atLimit()).figure(seconds: nil) == "ended at its time limit")
+        #expect(
+            ChatBackgroundTaskText.note(task.cutOff())
+                == "The session ended before its end was recorded.")
+        // Its start is not known, so it has no time.
+        task.isStartKnown = false
+        #expect(try item(task).start == nil)
+    }
+
+    @Test("Each kind counts")
+    func kinds() {
+        func task(_ id: String, _ kind: ChatBackgroundTask.Kind) -> ChatEvent {
+            ChatEvent(
+                id: .init(sessionID: "t", line: UInt64(id) ?? 0), order: 0, timestamp: nil,
+                kind: .backgroundTask(
+                    ChatBackgroundTask(callID: id, taskID: id, kind: kind, name: id)))
+        }
+        let events = [Self.event("a"), task("1", .command), task("2", .monitor)]
+        #expect(Self.work(events).kinds == "1 subagent, 1 command, 1 monitor")
+        #expect(
+            ChatRunningWork.count(in: events + [Self.event("b", .done)])
+                == AgentBackgroundWork(subagents: 1, commands: 1, monitors: 1))
+    }
+
+    @Test("At most three output files have a watch")
+    func follows() {
+        let follows = ChatTaskOutputFollows()
+        #expect((0..<3).allSatisfy { _ in follows.begin() })
+        #expect(!follows.begin())
+        follows.end()
+        #expect(follows.begin())
+    }
+
     @Test("The line below a turn that is over")
     func turnIsOver() {
         #expect(
@@ -175,7 +247,7 @@ struct ChatRunningWorkTests {
         var status = AgentCardStatus.working
         var isListHidden = false
         var failed: String?
-        var steps: [String: ChatStep] = [:]
+        var openTask: String?
     }
 
     private static func subagent(
@@ -198,6 +270,24 @@ struct ChatRunningWorkTests {
         "a2": ChatStep(callID: "2", toolName: "Edit", summary: "ChatConversationModel.swift"),
         "a3": ChatStep(callID: "3", toolName: "Read", summary: "chat-subagent-records.md"),
     ]
+
+    private static let tests = ChatEvent.Kind.backgroundTask(
+        ChatBackgroundTask(
+            callID: "c1", taskID: "c1", kind: .command, name: "Run the tests",
+            command: "./script/test.sh --no-parallel"))
+    private static let monitor = ChatEvent.Kind.backgroundTask(
+        ChatBackgroundTask(
+            callID: "m1", taskID: "m1", kind: .monitor, name: "Watch the CI run",
+            command: "gh run watch 4121", timeLimitMs: 600_000, events: ["Build and test: ok"],
+            eventCount: 1))
+    /// The lines of the prototype.
+    private static let outputText = """
+        ◇ Test run started.
+        ✔ Suite "Chat rows" passed after 0.412 seconds.
+        ✔ Suite "Chat feed" passed after 1.208 seconds.
+        ✔ Suite "Agent status" passed after 0.031 seconds.
+
+        """
 
     private static func intro(_ text: String) -> [ChatEvent.Kind] {
         [
@@ -234,8 +324,23 @@ struct ChatRunningWorkTests {
         Scene(
             name: "idle",
             events: intro(
-                "The advisor continues in the background. I tell you when it ends.") + [advisor],
-            status: .background(1)),
+                "The advisor and the tests continue in the background. I tell you when they end.")
+                + [advisor, tests], status: .background(2)),
+        Scene(
+            name: "mixed",
+            events: intro("The advisor plans. I also run the tests and watch the CI run.")
+                + [advisor, tests, monitor]),
+        Scene(
+            name: "open",
+            events: intro("The advisor and the tests continue in the background.")
+                + [advisor, tests], status: .background(2), openTask: "c1"),
+        Scene(
+            name: "open-monitor",
+            events: intro("I watch the CI run.") + [monitor], openTask: "m1"),
+        Scene(
+            name: "failed-command",
+            events: intro("The advisor plans. The tests run in the background.")
+                + [advisor, tests], status: .background(1), failed: "c1"),
         Scene(
             name: "line",
             events: intro(
@@ -259,16 +364,27 @@ struct ChatRunningWorkTests {
         #expect(images["three-indigo"] != images["one-line-indigo"])
         #expect(images["three-indigo"] != images["line-indigo"])
         #expect(images["failed-khadi"] != images["idle-khadi"])
+        #expect(images["mixed-khadi"] != images["idle-khadi"])
     }
 
     private func image(_ scene: Scene, theme: RafuTheme, name: String) async throws -> Data {
         let agent = ChatFixtures.agent(
             "Claude Code", cli: .claudeCode, program: .claudeCode, status: scene.status)
-        let ages = ["a1": 307.0, "a2": 95, "a3": 41]
+        let ages = ["a1": 307.0, "a2": 95, "a3": 41, "c1": 42, "m1": 128]
         let now = Date()
+        let file = FileManager.default.temporaryDirectory
+            .appending(path: "rafu-running-work-\(UUID().uuidString).output")
+        try Data(Self.outputText.utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
         let events = scene.events.enumerated().map { index, kind in
+            var kind = kind
             var age = 400.0
             if case .subagent(let subagent) = kind { age = ages[subagent.callID] ?? 0 }
+            if case .backgroundTask(var task) = kind {
+                age = ages[task.callID] ?? 0
+                if task.kind == .command { task.output = file }
+                kind = .backgroundTask(task)
+            }
             return ChatEvent(
                 id: .init(sessionID: "fixture", line: UInt64(index)), order: UInt64(index),
                 timestamp: now - age - 0.5, kind: kind)
@@ -284,14 +400,23 @@ struct ChatRunningWorkTests {
         if let failed = scene.failed {
             model.updateRunningWork(events, of: agent.id, now: now)
             conversation.events = events.map { event in
-                guard case .subagent(var subagent) = event.kind, subagent.callID == failed else {
-                    return event
+                let kind: ChatEvent.Kind
+                switch event.kind {
+                case .subagent(var subagent) where subagent.callID == failed:
+                    (subagent.state, subagent.durationMs) = (.failed, 63_000)
+                    kind = .subagent(subagent)
+                case .backgroundTask(var task) where task.callID == failed:
+                    (task.state, task.durationMs, task.exitCode) = (.failed, 63_000, 1)
+                    kind = .backgroundTask(task)
+                default: return event
                 }
-                subagent.state = .failed
-                subagent.durationMs = 63_000
                 return ChatEvent(
-                    id: event.id, order: event.order, timestamp: event.timestamp,
-                    kind: .subagent(subagent))
+                    id: event.id, order: event.order, timestamp: event.timestamp, kind: kind)
+            }
+        }
+        for event in events {
+            if case .backgroundTask(let task) = event.kind, task.callID == scene.openTask {
+                model.toggleRow(.event(event.id))
             }
         }
         var values = AppearanceValues()
@@ -323,6 +448,8 @@ struct ChatRunningWorkTests {
             return model.conversations[agent.id] != nil
         }
         for _ in 0..<20 { await Task.yield() }
+        // The lines of the file come in a later turn.
+        if scene.openTask != nil { try await Task.sleep(for: .milliseconds(300)) }
         view.layoutSubtreeIfNeeded()
         let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)
