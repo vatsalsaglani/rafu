@@ -81,7 +81,7 @@ private struct ChatAgentTopButton: View {
         let unreadCount = isOpen ? 0 : conversation?.unreadCount ?? 0
         let summary = ChatAgentText.summary(
             agent, unreadCount: unreadCount,
-            workingSubagents: conversation?.workingSubagentCount ?? 0)
+            work: conversation?.runningWork ?? AgentBackgroundWork())
         Button(agent.name) { model.open(agent.id) }
             .buttonStyle(
                 ChatAgentTopButtonStyle(

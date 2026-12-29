@@ -31,9 +31,11 @@ nonisolated enum AgentTrackedPhase {
     /// The notch phase for a Rafu terminal with a matched session, or `nil`
     /// to keep the output-based phase. Hook state wins for work and
     /// attention; the terminal's own bell still owns "reply ready", because
-    /// opening the terminal is what clears it.
+    /// opening the terminal is what clears it. A finished turn is not a ready
+    /// reply and not "Waiting" while `backgroundCount` things still run.
     static func terminalPhase(
-        session: TrackedAgentSession?, status: TerminalSessionStatus, now: Date
+        session: TrackedAgentSession?, status: TerminalSessionStatus, backgroundCount: Int = 0,
+        now: Date
     ) -> NotchAgentPhase? {
         guard let session else { return nil }
         switch status {
@@ -41,6 +43,7 @@ nonisolated enum AgentTrackedPhase {
         case .running, .bell: break
         }
         func finishedPhase() -> NotchAgentPhase? {
+            if backgroundCount > 0 { return .background(backgroundCount) }
             if status == .bell { return session.replyEventID == nil ? nil : .replyReady }
             return .idle
         }
@@ -81,11 +84,13 @@ nonisolated enum AgentTrackedPhase {
     /// for `TrackedAgentSession.replyFreshInterval`, as nothing in Rafu can
     /// clear it.
     static func externalPhase(session: TrackedAgentSession, now: Date) -> NotchAgentPhase {
-        switch session.state {
-        case .working: session.isStale(at: now) ? .idle : .working
+        let count = session.subagents.count
+        let quiet = count > 0 ? NotchAgentPhase.background(count) : .idle
+        return switch session.state {
+        case .working: session.isStale(at: now) ? quiet : .working
         case .waitingForPermission, .needsInput:
-            session.isAttentionStale(at: now) ? .idle : .needsYou
-        case .finished: session.hasFreshReply(at: now) ? .replyReady : .idle
+            session.isAttentionStale(at: now) ? quiet : .needsYou
+        case .finished: count == 0 && session.hasFreshReply(at: now) ? .replyReady : quiet
         case .ended: .stopped
         }
     }
@@ -98,6 +103,7 @@ nonisolated enum AgentTrackedPhase {
         guard let phase, let session else { return nil }
         switch phase {
         case .working: return AgentCardStatus.working.word
+        case .background(let count): return AgentCardStatus.background(count).word
         case .needsYou:
             return session.state == .waitingForPermission
                 ? AgentCardStatus.needsYou(.approval).word : AgentCardStatus.needsYou(.input).word
@@ -113,7 +119,8 @@ extension AgentActivityStore {
     /// output-based one.
     func notchPhase(for controller: WorkspaceTerminalController) -> NotchAgentPhase? {
         AgentTrackedPhase.terminalPhase(
-            session: trackedSession(for: controller), status: controller.status, now: now)
+            session: trackedSession(for: controller), status: controller.status,
+            backgroundCount: backgroundWork(for: controller).total, now: now)
     }
 
     /// Whether the agent in `controller` waits for approval or an answer. A
@@ -128,7 +135,8 @@ extension AgentActivityStore {
         guard let controller, let session = trackedSession(for: controller) else { return nil }
         return AgentTrackedPhase.stateWord(
             phase: AgentTrackedPhase.terminalPhase(
-                session: session, status: controller.status, now: now),
+                session: session, status: controller.status,
+                backgroundCount: backgroundWork(for: controller).total, now: now),
             session: session)
     }
 

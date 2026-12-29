@@ -96,7 +96,7 @@ nonisolated struct CanvasCardPalette: Equatable, Sendable {
 
     private func stateTone(_ status: AgentCardStatus) -> ChatTone {
         switch status {
-        case .working: base.working
+        case .working, .background: base.working
         case .needsYou: base.attention
         case .failed: base.failed
         case .doneUnread, .done: base.done

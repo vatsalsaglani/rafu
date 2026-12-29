@@ -8,6 +8,8 @@ nonisolated struct WorkbenchSidebarAppearance: Equatable, Sendable {
     var isPinned = true
     var mark = AppearanceSidebarMark.solid
     var chatAgents = AppearanceChatAgents.ownRail
+    /// Not in the sidebar, but the chat reads it from the same place.
+    var runningWork = AppearanceRunningWork.rows
 
     init() {}
 
@@ -16,6 +18,7 @@ nonisolated struct WorkbenchSidebarAppearance: Equatable, Sendable {
         isPinned = values.sidebarPinned
         mark = values.sidebarMark
         chatAgents = values.sidebarChatAgents
+        runningWork = values.chatRunningWork
     }
 }
 

@@ -229,7 +229,9 @@ struct CanvasCardCommands {
         let isAcknowledged = controller.map(store.isReplyAcknowledged(for:)) ?? true
         return AgentCardStatus.resolve(
             session: tracked, terminalStatus: terminalStatus, paneStatus: pane.status,
-            ranAgent: ranAgent, isReplyAcknowledged: isAcknowledged, now: store.now)
+            ranAgent: ranAgent, isReplyAcknowledged: isAcknowledged,
+            backgroundCount: controller.map { store.backgroundWork(for: $0).total } ?? 0,
+            now: store.now)
     }
 
     func load() {

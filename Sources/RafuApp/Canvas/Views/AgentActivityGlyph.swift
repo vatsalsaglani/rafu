@@ -7,7 +7,7 @@ import SwiftUI
 nonisolated enum AgentCardStatusTint {
     static func color(for status: AgentCardStatus, palette: RafuThemePalette) -> Color {
         switch status {
-        case .working, .done: palette.textSecondary
+        case .working, .background, .done: palette.textSecondary
         case .needsYou: palette.warning
         case .failed: palette.error
         case .doneUnread: palette.success
@@ -121,7 +121,7 @@ struct AgentStatusPill: View {
         let isBold = status.readsTitleBold || (tint != nil && status.needsUser)
         HStack(spacing: 4 * unit) {
             AgentActivityGlyph(status: status, size: (tint == nil ? 9 : 10) * unit, tint: tint)
-            Text(status.word)
+            Text(status.label)
                 .fontWeight(isBold ? .semibold : .regular)
             if let elapsed {
                 Text(elapsed).foregroundStyle(theme.palette.textMuted)

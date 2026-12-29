@@ -33,6 +33,11 @@ struct ChatFeedParts {
     var lastGrokFacts: @Sendable (String) async -> GrokSessionFacts? = { _ in nil }
     /// The file of a subagent. Nil when it is not there.
     var subagentSource: ChatSubagentSteps.Source = { await ChatSubagentFile.source(for: $0) }
+    /// When a process started.
+    var processStart: @Sendable (Int32) -> Date? = { ProcessDescendants.startDate(of: $0) }
+    /// Gets what still runs in a terminal, for the state of its agent. Nil when
+    /// the conversation no longer reads that terminal.
+    var reportWork: @MainActor (AgentChatWork?, UUID) -> Void = { _, _ in }
     var now: @MainActor () -> Date = { Date() }
     var retryDelay: @Sendable (Int) -> Duration = { .seconds(min(2 << min($0, 4), 30)) }
     var saveInterval: Duration = .seconds(1)
@@ -115,11 +120,15 @@ final class ChatFeedCoordinator {
     /// Nil when the card has no terminal. The conversation then stays as it is.
     func update(_ signal: ChatTerminalSignal?) {
         guard !isStopped, signal != self.signal else { return }
+        if let old = self.signal?.controllerID, old != signal?.controllerID {
+            parts.reportWork(nil, old)
+        }
         self.signal = signal
         model.setLive(signal?.shellProcessID != nil && signal?.program != nil)
         // Claude Code writes a line at once when it is idle. When it works, or
         // when no hook tells its state, the line can be in its queue.
         model.setIdle(signal?.program == .claudeCode && signal?.hookState == .finished)
+        reportWork()
         attempt = 0
         retry?.cancel()
         guard signal?.shellProcessID != nil, signal?.program != nil else {
@@ -133,6 +142,7 @@ final class ChatFeedCoordinator {
 
     func stop() {
         isStopped = true
+        if let id = signal?.controllerID { parts.reportWork(nil, id) }
         search?.cancel()
         history?.cancel()
         retry?.cancel()
@@ -144,8 +154,15 @@ final class ChatFeedCoordinator {
 
     // MARK: Subagents
 
+    private func reportWork() {
+        guard let id = signal?.controllerID else { return }
+        parts.reportWork(
+            AgentChatWork(work: model.runningWork, endedSubagents: model.endedSubagents), id)
+    }
+
     private func updateSubagents() {
         guard !isStopped else { return }
+        reportWork()
         var wanted: [ChatSubagentKey: ChatSubagentRequest] = [:]
         for item in model.wantedSubagents(limit: Self.workingSubagentLimit) {
             guard let parent = parent(of: item.key),
@@ -248,11 +265,18 @@ final class ChatFeedCoordinator {
     private func goLive(_ found: ChatSessionRef, processID: Int32?) async {
         isHistory = false
         session = found
+        noteProgramStart(processID)
         agentProcessID = processID
         changedRows.insert(found.sessionID)
         startFacts(found)
         await startFeed(found)
         scheduleSave()
+    }
+
+    /// A background conversation runs in another process than the one that shows
+    /// it.
+    private func noteProgramStart(_ processID: Int32?) {
+        model.setProgramStart(isShownInPlace ? nil : processID.flatMap(parts.processStart))
     }
 
     private func isShown(_ found: ChatSessionRef) -> Bool {
@@ -300,6 +324,7 @@ final class ChatFeedCoordinator {
             model.apply(.sessionChanged(new, change))
         }
         agentProcessID = processID
+        noteProgramStart(processID)
         rows[new.sessionID] = ChatIndexSession(
             boardID: board.rawValue, cardID: card.rawValue, program: new.program,
             sessionID: new.sessionID, filePath: new.fileURL.path(percentEncoded: false),

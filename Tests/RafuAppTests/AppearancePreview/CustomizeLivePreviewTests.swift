@@ -478,6 +478,8 @@ struct CustomizeLivePreviewTests {
             ("code in a terminal", board, { $0.codeFontSize = 18 }),
             ("terminal text", board, { $0.terminalFontSize = 18 }),
             ("agents", chat, { $0.sidebarChatAgents = .topRow }),
+            ("running work as a line", chat, { $0.chatRunningWork = .line }),
+            ("no running work", chat, { $0.chatRunningWork = .off }),
             ("cards", board, { $0.boardCards = .stateEdge }),
             ("glow", board, { $0.boardFocus = .glow }),
             ("spotlight", board, { $0.boardFocus = .spotlight }),

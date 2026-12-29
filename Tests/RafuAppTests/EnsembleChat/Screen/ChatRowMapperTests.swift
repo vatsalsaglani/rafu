@@ -178,6 +178,18 @@ struct ChatRowMapperTests {
         #expect(shown[1].subagentKey == nil)
     }
 
+    @Test("A background command takes the row of its step, with a short home folder")
+    func backgroundTask() {
+        let task = ChatBackgroundTask(
+            callID: "a", taskID: "t", kind: .command, name: "Read /Users/me/a",
+            command: "cat /Users/me/a")
+        var shown = task
+        (shown.name, shown.command) = ("Read ~/a", "cat ~/a")
+        let contents = rows([step("a"), .agentReply(text: "Next"), .backgroundTask(task)])
+            .map(\.content)
+        #expect(contents == [.backgroundTask(shown), .reply(text: "Next", isMarkdown: true)])
+    }
+
     @Test("The title of a group has each state in words")
     func subagentTitles() {
         let table: [([ChatSubagent.State], String)] = [
@@ -386,6 +398,7 @@ struct ChatRowMapperTests {
                 case .thinking: "thinking"
                 case .step: "step"
                 case .subagent: "subagent"
+                case .backgroundTask: "background"
                 case .taskList: "tasks"
                 case .peerMessage: "peer"
                 case .boardChange: "diagram"
@@ -397,7 +410,7 @@ struct ChatRowMapperTests {
                 case .notice: "notice"
                 }
             })
-        #expect(names.count == 12)
+        #expect(names.count == 13)
     }
 
     @Test("A row does not print the text of a message")

@@ -44,9 +44,9 @@ private struct ChatAgentRailButton: View {
 
     var body: some View {
         let unreadCount = isOpen ? 0 : conversation?.unreadCount ?? 0
-        let subagentCount = conversation?.workingSubagentCount ?? 0
+        let work = conversation?.runningWork ?? AgentBackgroundWork()
         let summary = ChatAgentText.summary(
-            agent, unreadCount: unreadCount, workingSubagents: subagentCount)
+            agent, unreadCount: unreadCount, work: work)
         Button {
             model.open(agent.id)
         } label: {
@@ -55,7 +55,7 @@ private struct ChatAgentRailButton: View {
         .buttonStyle(
             ChatAgentRailButtonStyle(
                 cli: agent.cli, isOpen: isOpen, status: agent.status, unreadCount: unreadCount,
-                number: number, subagentCount: subagentCount)
+                number: number, workCount: ChatRailWork.count(agent.status, work))
         )
         .contextMenu {
             ChatAgentRailMenu(
@@ -93,7 +93,7 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
     let status: AgentCardStatus?
     let unreadCount: Int
     let number: Int?
-    let subagentCount: Int
+    let workCount: Int
 
     func makeBody(configuration: Configuration) -> some View {
         StyleBody(configuration: configuration, style: self)
@@ -115,8 +115,11 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
                 .overlay(Circle().strokeBorder(ring, lineWidth: style.isOpen ? 2 : 1))
                 .overlay { ChatRailStateRing(status: style.status) }
                 .overlay(alignment: .bottomTrailing) {
-                    // The ring shows "Working". Each other state has its glyph.
-                    if let status = style.status, status != .working {
+                    // The ring shows "Working" and "In background". Each other state
+                    // has its glyph.
+                    if ChatRailWork.isInCorner(style.status) {
+                        if style.workCount > 0 { workCount.offset(x: 9, y: 4) }
+                    } else if let status = style.status {
                         AgentActivityGlyph(status: status, size: 9, tint: chat.statusMark(status))
                             .rafuFrame(width: 14, height: 14)
                             .background(Circle().fill(theme.palette.editorBackground))
@@ -140,13 +143,17 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    if style.subagentCount > 0 { ChatRailSubagentCount(count: style.subagentCount) }
+                    if style.workCount > 0, !ChatRailWork.isInCorner(style.status) {
+                        workCount.offset(x: -9, y: -4)
+                    }
                 }
                 .contentShape(Circle())
                 .onHover { isHovering = $0 }
                 .chatFade(on: style.status)
                 .chatMotion(.easeOut(duration: 0.16), on: style.unreadCount > 0)
         }
+
+        private var workCount: some View { ChatWorkCount(count: style.workCount, isBadge: true) }
 
         private var tint: Color { chat.tint(style.cli) }
 
@@ -165,8 +172,25 @@ private struct ChatAgentRailButtonStyle: ButtonStyle {
     }
 }
 
-/// The state around the mark: an arc that turns while the agent works, a whole
-/// ring while it needs the user. The shape tells the two apart.
+/// The number of what runs beside the turn, on an icon in the rail.
+nonisolated enum ChatRailWork {
+    /// The state knows also the work of a conversation that no chat reads.
+    static func count(_ status: AgentCardStatus?, _ work: AgentBackgroundWork) -> Int {
+        if case .background(let count) = status { count } else { work.total }
+    }
+
+    /// These states have no glyph in the corner, so the number is there.
+    static func isInCorner(_ status: AgentCardStatus?) -> Bool {
+        switch status {
+        case .working, .background, nil: true
+        default: false
+        }
+    }
+}
+
+/// The state around the mark: an arc that turns while the agent works, a dotted
+/// ring that stands still while only its background work goes on, and a whole
+/// ring while it needs the user. The shape tells them apart.
 private struct ChatRailStateRing: View {
     let status: AgentCardStatus?
     @Environment(\.chatStyle) private var style
@@ -177,6 +201,13 @@ private struct ChatRailStateRing: View {
             case .working:
                 AgentActivityGlyph(
                     status: .working, size: 40, tint: style.statusMark(.working), lineWidth: 1.8)
+            case .background:
+                Circle()
+                    .stroke(
+                        style.statusMark(status),
+                        style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [0.1, 4.9])
+                    )
+                    .rafuFrame(width: 40, height: 40)
             case .needsYou:
                 Circle()
                     .strokeBorder(style.statusMark(status), lineWidth: 1.8)
@@ -186,30 +217,6 @@ private struct ChatRailStateRing: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-/// How many subagents of the agent work. The square and the mark tell it apart
-/// from the round numbers.
-private struct ChatRailSubagentCount: View {
-    let count: Int
-    @Environment(\.rafuTheme) private var theme
-    @Environment(\.chatStyle) private var style
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
-        HStack(spacing: 1) {
-            Image(systemName: "person.2.fill").font(.rafu(6))
-            Text(count > 99 ? "99+" : "\(count)")
-                .font(.rafu(9, weight: .bold).monospacedDigit())
-        }
-        .foregroundStyle(theme.palette.textPrimary)
-        .padding(.horizontal, 3)
-        .rafuFrame(minHeight: 13)
-        .background(shape.fill(theme.palette.editorBackground))
-        .overlay(shape.strokeBorder(style.subagentDot))
-        .fixedSize()
-        .offset(x: -9, y: -4)
     }
 }
 

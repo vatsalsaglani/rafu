@@ -932,6 +932,8 @@ struct CanvasCardShell: View {
     private func agentElapsedLabel(for status: AgentCardStatus, scale: Double) -> String? {
         guard card.rect.width * scale >= Self.minimumAgentElapsedWidth else { return nil }
         if let standIn { return standIn.elapsed }
+        // The time of the last event says nothing about the work that goes on.
+        if case .background = status { return nil }
         guard let date = commands.agentCardStatusDate else { return nil }
         return AgentCardElapsed.label(since: date, now: AgentActivityStore.shared.now)
     }

@@ -9,7 +9,7 @@ struct ChatAgentHeader: View {
     var speed: CodexSpeed?
     let usage: String?
     let usageHelp: String?
-    let workingSubagents: Int
+    let work: AgentBackgroundWork
     let panel: ChatPanelSelection
     let board: CanvasBoardState
     let session: WorkspaceSession
@@ -80,10 +80,20 @@ struct ChatAgentHeader: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    private var isInBackground: Bool {
+        if case .background = agent.status { true } else { false }
+    }
+
     @ViewBuilder
     private var tags: some View {
-        ChatAgentState(agent: agent)
-        if workingSubagents > 0 { ChatSubagentCountTag(count: workingSubagents) }
+        ChatAgentState(agent: agent, work: work)
+        // The state "In background" has the number itself.
+        if !work.isEmpty, !isInBackground {
+            ChatWorkCount(count: work.total)
+                .help(ChatAgentText.running(work) ?? "")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(ChatAgentText.running(work) ?? "")
+        }
     }
 
     @ViewBuilder
@@ -104,21 +114,45 @@ struct ChatAgentHeader: View {
     }
 }
 
-private struct ChatSubagentCountTag: View {
+/// How much work of an agent goes on beside its turn: the layers mark and the
+/// number. The mark tells it apart from the number of new messages.
+struct ChatWorkCount: View {
     let count: Int
+    /// On an icon in the rail, with a solid fill.
+    var isBadge = false
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.chatStyle) private var style
 
     var body: some View {
-        let words = ChatAgentText.workingSubagents(count)
-        ChatTag(text: "\(count)", symbol: "person.2")
-            .help(words)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(words)
+        let shape = Capsule(style: .circular)
+        HStack(spacing: isBadge ? 2 : 4) {
+            Image(systemName: "square.3.layers.3d")
+                .font(.rafu(isBadge ? 7.5 : 10, weight: .semibold))
+            Text(count > 99 ? "99+" : "\(count)")
+                .font(
+                    .rafu(isBadge ? 9 : 11.5, weight: isBadge ? .bold : .medium).monospacedDigit())
+        }
+        .foregroundStyle(isBadge ? theme.palette.textPrimary : style.subagentText)
+        .padding(.horizontal, isBadge ? 4 : 7)
+        .rafuFrame(height: isBadge ? 15 : 19)
+        .background(
+            shape.fill(
+                isBadge
+                    ? theme.palette.editorBackground
+                    : style.fill(style.subagentDot, ChatStyle.markFill))
+        )
+        .overlay(
+            shape.strokeBorder(
+                isBadge ? style.statusMark(.working) : style.subagentDot.opacity(0.4))
+        )
+        .fixedSize()
     }
 }
 
 /// The state as a glyph and a word.
 private struct ChatAgentState: View {
     let agent: ChatAgentEntry
+    let work: AgentBackgroundWork
     @Environment(\.chatStyle) private var style
 
     var body: some View {
@@ -142,6 +176,12 @@ private struct ChatAgentState: View {
                     mark.opacity(style.isFlat ? 1 : 0.4), lineWidth: style.lineWidth)
             )
             .fixedSize()
+            .help(ChatAgentText.running(work) ?? word)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                [agent.status?.word ?? word, ChatAgentText.running(work)].compactMap(\.self)
+                    .joined(separator: ", ")
+            )
             .chatFade(on: word)
         }
     }

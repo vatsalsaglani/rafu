@@ -60,8 +60,9 @@ public struct TrackedAgentSession: Equatable, Identifiable, Sendable {
     /// active one drops first.
     public static let maximumSubagents = 16
     /// A sub-agent without events for this long is dropped (one that
-    /// crashed without `SubagentStop`).
-    public static let subagentStaleInterval: TimeInterval = 10 * 60
+    /// crashed without `SubagentStop`). A subagent that writes a long text sends
+    /// no event for many minutes.
+    public static let subagentStaleInterval: TimeInterval = 30 * 60
     /// A spawn waits this long for its `SubagentStart`.
     static let pendingSpawnLifetime: TimeInterval = 2 * 60
     static let maximumPendingSpawns = 16
@@ -432,7 +433,9 @@ public struct AgentSessionLedger: Equatable, Sendable {
         }
         switch event.hookEventName {
         case "SessionStart":
-            row.state = .finished
+            // Claude Code also sends it in the middle of a turn, when it makes
+            // the context smaller.
+            if row.state != .working || row.subagents.isEmpty { row.state = .finished }
             row.replyEventID = nil
         case "UserPromptSubmit":
             row.state = .working

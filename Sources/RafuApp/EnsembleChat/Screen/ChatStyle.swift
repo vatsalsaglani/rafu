@@ -29,6 +29,8 @@ nonisolated struct ChatStyle: Equatable, Sendable {
     let rafuDot: Color
     let errorDot: Color
     let subagentDot: Color
+    /// A number on a light fill of `subagentDot`.
+    let subagentText: Color
     /// The words of a card about a diagram: built, and not built.
     let goodText: Color
     let badText: Color
@@ -39,7 +41,7 @@ nonisolated struct ChatStyle: Equatable, Sendable {
         init(_ status: AgentCardStatus?) {
             self =
                 switch status {
-                case .working: .working
+                case .working, .background: .working
                 case .needsYou: .needsYou
                 case .failed: .failed
                 case .doneUnread, .done: .done
@@ -117,8 +119,9 @@ nonisolated struct ChatStyle: Equatable, Sendable {
         toolDot = otherTint
         rafuDot = mark(ui.remoteIndicator ?? info).color
         errorDot = mark(error).color
-        subagentDot =
-            mark(ui.violet ?? RafuTheme.defaultVioletHex(isDark: theme.isDark)).color
+        let violet = mark(ui.violet ?? RafuTheme.defaultVioletHex(isDark: theme.isDark))
+        subagentDot = violet.color
+        subagentText = Self.stateWord(violet, on: background, otherwise: text).color
     }
 
     /// The colour under the text of the user's own bubble.

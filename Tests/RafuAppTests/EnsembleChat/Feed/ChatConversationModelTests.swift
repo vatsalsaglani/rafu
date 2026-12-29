@@ -183,6 +183,77 @@ struct ChatConversationModelTests {
 
     // MARK: Limits
 
+    // MARK: Background tasks
+
+    private static func task(
+        _ id: String, _ kind: ChatBackgroundTask.Kind = .command,
+        state: ChatBackgroundTask.State = .working, limit: Int? = nil
+    ) -> ChatEvent.Kind {
+        .backgroundTask(
+            ChatBackgroundTask(
+                callID: id, taskID: "task" + id, kind: kind, name: id, state: state,
+                timeLimitMs: limit))
+    }
+
+    private static func states(_ model: ChatConversationModel) -> [ChatBackgroundTask.State] {
+        model.events.compactMap { event in
+            if case .backgroundTask(let task) = event.kind { task.state } else { nil }
+        }
+    }
+
+    @Test("A background command takes the place of its step, and counts until it ends")
+    func backgroundCommand() {
+        let model = model()
+        model.setLive(true)
+        model.apply(.sessionChanged(Self.session("a"), .started))
+        let step = ChatStep(callID: "c", toolName: "Bash", summary: "make")
+        model.apply(.appended([Self.event(.step(step), 1, at: 10), Self.reply("Go", 2, at: 11)]))
+        model.apply(.appended([Self.event(Self.task("c"), 3, at: 12)]))
+        #expect(model.events.count == 2)
+        #expect(model.events.first?.id.line == 1)
+        #expect(model.events.first?.timestamp == Date(timeIntervalSince1970: 10))
+        #expect(model.runningWork == AgentBackgroundWork(commands: 1))
+        #expect(model.workEvents.count == 1)
+        model.apply(.appended([Self.event(Self.task("c", state: .failed), 4, at: 20)]))
+        #expect(model.events.count == 2 && model.runningWork.isEmpty)
+        #expect(Self.states(model) == [.failed])
+    }
+
+    @Test("Nothing runs any more when the program is gone or is a new one")
+    func backgroundCutOff() {
+        let model = model()
+        model.setLive(true)
+        model.apply(.sessionChanged(Self.session("a"), .started))
+        model.apply(
+            .appended([
+                Self.event(Self.task("old"), 1, at: 10), Self.event(Self.task("new"), 2, at: 30),
+            ]))
+        model.setProgramStart(Date(timeIntervalSince1970: 20))
+        #expect(Self.states(model) == [.stopped, .working])
+        model.setLive(false)
+        #expect(Self.states(model) == [.stopped, .stopped])
+    }
+
+    @Test("A monitor ends at its time limit, and one with no limit does not")
+    func monitorLimit() {
+        let model = model()
+        model.setLive(true)
+        model.apply(.sessionChanged(Self.session("a"), .started))
+        model.apply(
+            .appended([
+                Self.event(Self.task("m", .monitor, limit: 60_000), 1, at: 1_000),
+                Self.event(Self.task("n", .monitor), 2, at: 1_000),
+            ]))
+        #expect(model.runningWork == AgentBackgroundWork(monitors: 2))
+        clock.time += 59
+        model.endMonitors()
+        #expect(model.runningWork.monitors == 2)
+        clock.time += 1
+        model.endMonitors()
+        #expect(Self.states(model) == [.done, .working])
+        model.stop()
+    }
+
     @Test("The oldest items go at the item limit and at the byte limit")
     func limits() {
         let model = model(items: 3)

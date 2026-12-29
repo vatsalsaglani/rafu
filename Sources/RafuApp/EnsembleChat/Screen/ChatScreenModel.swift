@@ -2,6 +2,12 @@ import Foundation
 import Observation
 import RafuCore
 
+/// A row to bring into view. Each request is a new one, also for the same row.
+nonisolated struct ChatRowReveal: Equatable, Sendable {
+    let row: ChatRow.ID
+    let id = UUID()
+}
+
 /// The state of one chat screen: the open agent, the composer, and which rows
 /// are open. The text of the conversation stays with its provider.
 @Observable
@@ -63,6 +69,17 @@ final class ChatScreenModel {
     /// The groups of steps that the user opened (true) or closed (false).
     private(set) var groupChoices: [ChatRow.ID: Bool] = [:]
 
+    /// The item of the strip that the user wants to see in the conversation.
+    private(set) var reveal: ChatRowReveal?
+
+    /// What the strip at the message field shows, for each agent.
+    private(set) var runningWork: [CanvasCardID: ChatRunningWork] = [:]
+    /// The strip shows only its head line.
+    var isWorkListHidden = false
+    /// Goes up when the strip must take the keyboard.
+    private(set) var workFocusRequest = 0
+    @ObservationIgnored private var answeredWorkFocusRequest = 0
+
     private(set) var conversations: [CanvasCardID: any ChatConversationViewing] = [:]
 
     /// The names in `draft`. Kept, so that no view reads the text for them.
@@ -110,6 +127,50 @@ final class ChatScreenModel {
 
     func setGroup(_ id: ChatRow.ID, isOpen: Bool) {
         groupChoices[id] = isOpen
+        reveal = nil
+    }
+
+    // MARK: Running work
+
+    func updateRunningWork(_ events: [ChatEvent], of card: CanvasCardID, now: Date) {
+        var work = runningWork[card] ?? ChatRunningWork()
+        work.update(events, now: now)
+        setRunningWork(work, of: card)
+    }
+
+    /// An open row is one that the user looks at.
+    func noteOpenRows(of card: CanvasCardID, now: Date) {
+        guard var work = runningWork[card] else { return }
+        work.look(at: openRows, now: now)
+        setRunningWork(work, of: card)
+    }
+
+    private func setRunningWork(_ work: ChatRunningWork, of card: CanvasCardID) {
+        if work != runningWork[card] { runningWork[card] = work }
+    }
+
+    /// Opens the row of `item` and brings it into view.
+    func show(_ item: ChatRunningWork.Item, on card: CanvasCardID, now: Date) {
+        openRows.insert(item.row)
+        reveal = ChatRowReveal(row: item.row)
+        noteOpenRows(of: card, now: now)
+    }
+
+    /// Up in the empty message field: the keyboard goes to the strip of `card`.
+    ///
+    /// - Returns: False when nothing shows there.
+    func enterRunningWork(of card: CanvasCardID) -> Bool {
+        guard draft.isEmpty, runningWork[card]?.isEmpty == false else { return false }
+        isWorkListHidden = false
+        workFocusRequest += 1
+        return true
+    }
+
+    /// - Returns: True one time for each request.
+    func answerWorkFocusRequest() -> Bool {
+        guard workFocusRequest != answeredWorkFocusRequest else { return false }
+        answeredWorkFocusRequest = workFocusRequest
+        return true
     }
 
     // MARK: Composer

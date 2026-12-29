@@ -19,6 +19,9 @@ enum ChatLiveFeedInstall {
                 grokFacts: { GrokSessionFacts.updates(sessionID: $0, locations: locations) },
                 lastGrokFacts: {
                     await GrokSessionFacts.current(sessionID: $0, locations: locations)
+                },
+                reportWork: {
+                    AgentActivityStore.shared.setChatWork($0, controllerID: $1)
                 }))
 
         // Without this read the hooks of Claude Code stay "not checked", and the

@@ -5,10 +5,12 @@ import Testing
 @testable import RafuApp
 
 private func hookEvent(
-    _ name: String, session: String = "s", at seconds: TimeInterval, tool: String? = nil
+    _ name: String, session: String = "s", at seconds: TimeInterval, tool: String? = nil,
+    subagent: String? = nil
 ) -> AgentHookEvent {
     AgentHookEvent(
-        provider: .claude, sessionID: session, hookEventName: name, cwd: "/repo/app",
+        provider: .claude, sessionID: session, subagentID: subagent, hookEventName: name,
+        cwd: "/repo/app",
         toolName: tool, time: Date(timeIntervalSince1970: seconds))
 }
 
@@ -193,6 +195,17 @@ struct AgentActivityStoreTests {
         #expect(reloaded.connectedProviders == [.codex])
     }
 
+    @Test("The work of a conversation stays until no chat reads its terminal")
+    func chatWork() {
+        let (store, suite) = makeStore()
+        defer { TestDefaultsSuite.remove(suite) }
+        let id = UUID()
+        store.setChatWork(.init(work: .init(subagents: 1)), controllerID: id)
+        #expect(store.chatWork[id]?.work.total == 1)
+        store.setChatWork(nil, controllerID: id)
+        #expect(store.chatWork.isEmpty)
+    }
+
     @Test("Draining the real spool folds files written by the helper format")
     func drainSpool() async throws {
         let (store, suite) = makeStore()
@@ -318,6 +331,29 @@ struct AgentTrackedPhaseTests {
             AgentTrackedPhase.terminalPhase(session: waiting, status: .running, now: later)
                 == .needsYou)
         #expect(AgentTrackedPhase.externalPhase(session: waiting, now: later) == .needsYou)
+    }
+
+    @Test("A finished turn is neither ready nor waiting while its work goes on")
+    func backgroundPhase() throws {
+        let replied = try session([
+            hookEvent("SubagentStart", at: 80, subagent: "a1"), hookEvent("Stop", at: 90),
+        ])
+        for status in [TerminalSessionStatus.running, .bell] {
+            #expect(
+                AgentTrackedPhase.terminalPhase(
+                    session: replied, status: status, backgroundCount: 2, now: now)
+                    == .background(2))
+        }
+        #expect(AgentTrackedPhase.externalPhase(session: replied, now: now) == .background(1))
+        let phase = NotchAgentPhase.background(2)
+        #expect(phase.label == "2 in background" && phase.isLive && !phase.needsAttention)
+        #expect(
+            AgentTrackedPhase.stateWord(phase: phase, session: replied) == "In background")
+        let row = NotchAgentRow(id: UUID(), title: "a", cli: .codex, phase: phase)
+        #expect(
+            NotchAgentSummary.summarize([row]).spokenSummary
+                == "1 agent, 1 with work in the background")
+        #expect(RafuMascotState.resolve(agents: [row]).mood == .working)
     }
 
     @Test("Outside Rafu: a reply is ready only while fresh")

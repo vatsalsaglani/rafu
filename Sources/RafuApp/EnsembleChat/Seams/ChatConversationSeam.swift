@@ -21,8 +21,10 @@ protocol ChatConversationViewing: AnyObject {
     /// for the others: their figures are `.usage` events.
     var sessionUsage: ChatUsage? { get }
 
-    /// The subagents that work now.
-    var workingSubagentCount: Int { get }
+    /// The subagents, commands and monitors of the agent that run now.
+    var runningWork: AgentBackgroundWork { get }
+    /// The events of `events` about such work, also the work that ended.
+    var workEvents: [ChatEvent] { get }
 
     /// The steps of a subagent. Nil when its file is not read, or not there.
     func subagentActivity(_ key: ChatSubagentKey) -> ChatSubagentActivity?

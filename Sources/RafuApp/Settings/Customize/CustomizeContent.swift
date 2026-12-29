@@ -10,7 +10,8 @@ nonisolated enum CustomizeRow: Hashable, Sendable {
     static let more: [CustomizeRow] =
         [
             .option(.effortControl), .option(.effortFunControl), .option(.sidebarPinned),
-            .option(.sidebarMark), .option(.sidebarChatAgents), .option(.boardEmptyState),
+            .option(.sidebarMark), .option(.sidebarChatAgents), .option(.chatRunningWork),
+            .option(.boardEmptyState),
             .option(.notesLiveMarkdown), .option(.notesFormatBar), .option(.notesCovers),
             .option(.terminalFontSize), .frost, .fileIcons,
         ]

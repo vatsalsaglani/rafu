@@ -120,6 +120,14 @@ private struct ChatDock: View {
     let board: CanvasBoardState
     let session: WorkspaceSession
     let sender: (any ChatMessageSending)?
+    @Environment(\.rafuSidebar) private var sidebar
+
+    /// Nil when nothing shows at the message field.
+    private var work: ChatRunningWork? {
+        guard sidebar.runningWork != .off, let work = model.runningWork[agent.id], !work.isEmpty
+        else { return nil }
+        return work
+    }
 
     /// The agent asks something in its terminal. The card shows only when Rafu
     /// has no request with the text of the question.
@@ -139,11 +147,30 @@ private struct ChatDock: View {
                     controllerID: controllerID, board: board, session: session, panel: panel,
                     agents: agents, question: question)
             }
-            ChatComposer(
-                agents: agents, model: model, board: board, session: session, sender: sender
-            )
+            VStack(alignment: .leading, spacing: 5) {
+                if let work {
+                    ChatRunningWorkStrip(
+                        work: work, agent: agent, model: model,
+                        isOneLine: sidebar.runningWork == .line
+                    )
+                    .transition(.opacity.combined(with: .offset(y: 10)))
+                }
+                VStack(alignment: .leading, spacing: RafuMetrics.space2) {
+                    ChatComposer(
+                        agents: agents, model: model, board: board, session: session,
+                        sender: sender
+                    )
+                    .environment(
+                        \.chatFieldExit,
+                        ChatFieldExit { work != nil && model.enterRunningWork(of: agent.id) })
+                }
+            }
+            .chatMotion(ChatRunningWorkMotion.rise, on: work == nil)
             .previewPart(.composer)
         }
+        .chatRunningWork(
+            events: model.conversations[agent.id]?.workEvents, card: agent.id, model: model
+        )
         .chatColumnWidth()
         .padding(.top, RafuMetrics.space1)
         .padding(.bottom, RafuMetrics.space3)

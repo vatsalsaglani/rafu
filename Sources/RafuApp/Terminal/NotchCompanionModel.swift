@@ -550,7 +550,8 @@ final class NotchCompanionModel: NSObject {
             trackedPhase: AgentRequestStore.shared.current(for: controller.id) != nil
                 ? .needsYou
                 : AgentTrackedPhase.terminalPhase(
-                    session: session, status: controller.status, now: store.now),
+                    session: session, status: controller.status,
+                    backgroundCount: store.backgroundWork(for: controller).total, now: store.now),
             subagents: AgentTrackedPhase.subagentEntries(session),
             fullAccess: fullAccess,
             notificationMessage: session?.notificationMessage,

@@ -10,6 +10,7 @@ nonisolated enum AppearanceOption: String, CaseIterable, Sendable {
     case sidebarPinned = "sidebar.pinned"
     case sidebarMark = "sidebar.mark"
     case sidebarChatAgents = "sidebar.chatAgents"
+    case chatRunningWork = "chat.runningWork"
     case boardCards = "board.cards"
     case boardFocus = "board.focus"
     case boardUnfocusedTerminals = "board.unfocusedTerminals"
@@ -36,8 +37,8 @@ nonisolated enum AppearanceOption: String, CaseIterable, Sendable {
             .effortControl, .funMode, .effortFunControl:
             true
         case .interfaceTextSize, .codeFontSize, .terminalFontSize, .readingTextSize, .density,
-            .sidebarPinned, .sidebarChatAgents, .boardReplies, .notesLiveMarkdown, .notesFormatBar,
-            .notesCovers:
+            .sidebarPinned, .sidebarChatAgents, .chatRunningWork, .boardReplies,
+            .notesLiveMarkdown, .notesFormatBar, .notesCovers:
             false
         }
     }
@@ -139,6 +140,20 @@ nonisolated enum AppearanceChatAgents: String, AppearanceChoice {
         switch self {
         case .ownRail: "Own rail"
         case .topRow: "Top row"
+        }
+    }
+}
+
+/// How the subagents, commands and monitors of an agent show at the message
+/// field of the chat.
+nonisolated enum AppearanceRunningWork: String, AppearanceChoice {
+    case rows, line, off
+
+    var title: String {
+        switch self {
+        case .rows: "Rows"
+        case .line: "Line"
+        case .off: "Off"
         }
     }
 }
@@ -255,6 +270,7 @@ nonisolated struct AppearanceValues: Equatable, Sendable {
     var sidebarPinned = true
     var sidebarMark = AppearanceSidebarMark.solid
     var sidebarChatAgents = AppearanceChatAgents.ownRail
+    var chatRunningWork = AppearanceRunningWork.rows
     var boardCards = AppearanceBoardCards.quiet
     var boardFocus = AppearanceBoardFocus.plain
     var boardUnfocusedTerminals = AppearanceUnfocusedTerminals.flat
@@ -380,6 +396,7 @@ nonisolated extension AppearanceOption {
         case .sidebarPinned: .flag(\.sidebarPinned)
         case .sidebarMark: .choice(\.sidebarMark)
         case .sidebarChatAgents: .choice(\.sidebarChatAgents)
+        case .chatRunningWork: .choice(\.chatRunningWork)
         case .boardCards: .choice(\.boardCards)
         case .boardFocus: .choice(\.boardFocus)
         case .boardUnfocusedTerminals: .choice(\.boardUnfocusedTerminals)

@@ -16,7 +16,7 @@ struct CanvasCardStatePill: View {
         HStack(spacing: 4) {
             AgentActivityGlyph(status: status, size: 9, tint: palette.state(status))
             if look.showsStateWord {
-                Text(status.word)
+                Text(status.label)
                     .font(
                         .rafu(11, weight: isAlert || status == .doneUnread ? .semibold : .regular)
                     )
@@ -35,7 +35,7 @@ struct CanvasCardStatePill: View {
         .rafuFrame(height: 18)
         .background(Capsule().fill(background))
         .fixedSize()
-        .help([status.word, elapsed].compactMap(\.self).joined(separator: ", "))
+        .help([status.label, elapsed].compactMap(\.self).joined(separator: ", "))
         // The value of the card says the state.
         .accessibilityHidden(true)
     }

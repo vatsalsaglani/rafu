@@ -349,7 +349,7 @@
         }
     }
 
-    /// Working, Waiting or Done: a glyph and the word, never colour only.
+    /// Working, In background, Waiting or Done: a glyph and the word, never colour only.
     struct RunPhaseChip: View {
         let phase: RafuActivityState.RunsPart.Phase
 
@@ -358,7 +358,8 @@
                 switch phase {
                 case .done: ("checkmark.circle.fill", .green)
                 case .waiting: ("hourglass", .orange)
-                case .working: ("circle.dotted", .white)
+                case .working: ("arrow.triangle.2.circlepath", .white)
+                case .background: ("circle.dotted", .white)
                 }
             HStack(spacing: 3) {
                 Image(systemName: systemImage)

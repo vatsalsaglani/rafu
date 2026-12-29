@@ -22,6 +22,13 @@ nonisolated struct ChatConversationLog {
         /// item stays with the item before it.
         let date: Date?
         var isUnread: Bool
+
+        var monitorEnd: Date? {
+            guard case .backgroundTask(let task) = event.kind, task.state == .working,
+                let limit = task.timeLimitMs
+            else { return nil }
+            return event.timestamp?.addingTimeInterval(Double(limit) / 1_000)
+        }
     }
 
     private struct Call: Hashable {
@@ -51,7 +58,7 @@ nonisolated struct ChatConversationLog {
     private var items: [Item] = []
     private var nextOrder = 2 * gap
     /// The place of each call that can still get its result, and of each
-    /// subagent, which can get several reports.
+    /// subagent and background task, which can get several reports.
     private var openCalls: [Call: UInt64] = [:]
     private var droppedBySession: [String: Int] = [:]
 
@@ -85,6 +92,14 @@ nonisolated struct ChatConversationLog {
                 let key = Call(sessionID: event.id.sessionID, callID: subagent.callID)
                 if replaceSubagent(key, { subagent.merged(over: $0) }) { continue }
                 call = key
+            } else if case .backgroundTask(let task) = event.kind {
+                let key = Call(sessionID: event.id.sessionID, callID: task.callID)
+                // It takes the place of its step, and then of its last report.
+                if let index = openCalls[key].flatMap(index(ofOrder:)) {
+                    replace(index, .backgroundTask(task))
+                    continue
+                }
+                call = key
             }
             if let call { openCalls[call] = nextOrder }
             items.append(
@@ -113,15 +128,14 @@ nonisolated struct ChatConversationLog {
         guard let index = openCalls[call].flatMap(index(ofOrder:)),
             case .subagent(let old) = items[index].event.kind
         else { return false }
-        replace(index, change(old))
+        replace(index, .subagent(change(old)))
         return true
     }
 
-    private mutating func replace(_ index: Int, _ subagent: ChatSubagent) {
+    private mutating func replace(_ index: Int, _ kind: ChatEvent.Kind) {
         let first = items[index].event
         items[index].event = ChatEvent(
-            id: first.id, order: first.order, timestamp: first.timestamp,
-            kind: .subagent(subagent))
+            id: first.id, order: first.order, timestamp: first.timestamp, kind: kind)
     }
 
     /// The file of the subagent says that it is done, and the session file never
@@ -136,12 +150,37 @@ nonisolated struct ChatConversationLog {
     }
 
     /// Nothing runs any more, so nobody reports the end of these.
-    mutating func cutOffSubagents() {
+    /// - Parameter date: Only the ones that started before it: the program that
+    ///   ran them is not the one that runs now.
+    mutating func cutOffWork(startedBefore date: Date? = nil) {
         for index in items.indices {
-            guard case .subagent(let subagent) = items[index].event.kind,
-                subagent.state == .working
+            let ended: ChatEvent.Kind
+            switch items[index].event.kind {
+            case .subagent(let subagent) where subagent.state == .working:
+                ended = .subagent(subagent.cutOff())
+            case .backgroundTask(let task) where task.state == .working:
+                ended = .backgroundTask(task.cutOff())
+            default: continue
+            }
+            if let date {
+                guard let start = items[index].event.timestamp, start < date else { continue }
+            }
+            replace(index, ended)
+        }
+    }
+
+    // MARK: Monitors
+
+    /// When the next monitor is at its time limit. Nil when none has one.
+    var nextMonitorEnd: Date? { items.lazy.compactMap(\.monitorEnd).min() }
+
+    /// Ends the monitors that ran as long as they may: no program records that.
+    mutating func endMonitors(at now: Date) {
+        for index in items.indices {
+            guard let end = items[index].monitorEnd, end <= now,
+                case .backgroundTask(let task) = items[index].event.kind
             else { continue }
-            replace(index, subagent.cutOff())
+            replace(index, .backgroundTask(task.atLimit()))
         }
     }
 

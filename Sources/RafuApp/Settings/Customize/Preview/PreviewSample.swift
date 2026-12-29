@@ -312,7 +312,8 @@ private struct PreviewAgents {
             cards.orb.id: PreviewConversation(
                 events: events,
                 settings: ChatAgentSettings(
-                    program: .claudeCode, model: "sonnet", effort: "medium")),
+                    program: .claudeCode, model: "sonnet", effort: "medium"),
+                workEvents: PreviewText.runningWork),
             cards.review.id: PreviewConversation(events: [], unreadCount: 2),
         ])
     }
@@ -330,9 +331,14 @@ private final class PreviewConversation: ChatConversationViewing {
     let events: [ChatEvent]
     let settings: ChatAgentSettings?
     let unreadCount: Int
+    let workEvents: [ChatEvent]
 
-    init(events: [ChatEvent], settings: ChatAgentSettings? = nil, unreadCount: Int = 0) {
+    init(
+        events: [ChatEvent], settings: ChatAgentSettings? = nil, unreadCount: Int = 0,
+        workEvents: [ChatEvent] = []
+    ) {
         self.events = events
+        self.workEvents = workEvents
         self.settings = settings
         self.unreadCount = unreadCount
     }
@@ -342,7 +348,7 @@ private final class PreviewConversation: ChatConversationViewing {
     var droppedCount: Int { 0 }
     var capabilities: ChatCapabilities? { nil }
     var sessionUsage: ChatUsage? { nil }
-    var workingSubagentCount: Int { 0 }
+    var runningWork: AgentBackgroundWork { AgentBackgroundWork() }
     func subagentActivity(_ key: ChatSubagentKey) -> ChatSubagentActivity? { nil }
     func followSubagents(open: Set<ChatSubagentKey>?, viewer: UUID) {}
     func markRead() {}
@@ -405,6 +411,17 @@ nonisolated enum PreviewText {
                     "The minimum window is 774 pt wide. A pinned sidebar leaves the editor less than its minimum, thus the small window uses the peek mode.",
                 state: .delivered, form: .bridgeLog)),
     ]
+
+    /// Only for the strip at the message field. With no time, so that the
+    /// picture stays still.
+    static let runningWork: [ChatEvent] = [
+        ChatSubagent(callID: "1", name: "Plan the pill", type: "advisor", state: .working),
+        ChatSubagent(callID: "2", name: "Build the pill", type: "implementor", state: .working),
+    ].enumerated().map { index, subagent in
+        ChatEvent(
+            id: ChatEvent.ID(sessionID: "preview-work", line: UInt64(index)),
+            order: UInt64(index), timestamp: nil, kind: .subagent(subagent))
+    }
 
     typealias Part = PreviewTerminalText.Part
     static let orb: [[Part]] = [

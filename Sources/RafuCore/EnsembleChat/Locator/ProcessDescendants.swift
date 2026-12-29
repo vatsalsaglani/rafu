@@ -40,3 +40,17 @@ public enum ProcessDescendants {
         return identifiers.prefix(Int(filled) / stride).filter { $0 > 1 }.sorted()
     }
 }
+
+extension ProcessDescendants {
+    /// When a process started. Nil when it is gone. One call that does not block.
+    public static func startDate(of processID: Int32) -> Date? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(processID, PROC_PIDTBSDINFO, 0, &info, size) == size,
+            info.pbi_start_tvsec > 0
+        else { return nil }
+        return Date(
+            timeIntervalSince1970: Double(info.pbi_start_tvsec)
+                + Double(info.pbi_start_tvusec) / 1_000_000)
+    }
+}

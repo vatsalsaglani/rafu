@@ -44,6 +44,10 @@ nonisolated struct RafuMascotState: Equatable, Sendable {
         if agents.contains(where: { $0.phase == .working }) {
             return RafuMascotState(mood: .working, label: "Agents are running", replyID: nil)
         }
+        if agents.contains(where: { $0.phase.backgroundCount > 0 }) {
+            return RafuMascotState(
+                mood: .working, label: "Agents have work in the background", replyID: nil)
+        }
         let live = agents.contains { $0.phase.isLive }
         return RafuMascotState(
             mood: .idle, label: live ? "Agents are waiting" : "No agents running", replyID: nil)

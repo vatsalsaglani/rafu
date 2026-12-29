@@ -8,13 +8,17 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 ### Added
 
 - Zoom for diagrams and frames in the side panel of Ensemble Chat: pinch, Command-scroll, the − and + buttons, or Command-+ and Command-−. Drag or scroll to move a diagram, and use Command-0 or the zoom level to see everything. The text stays sharp when you zoom in.
+- Ensemble Chat shows what an agent runs now directly above the message field: a row for each subagent, background command and monitor, with its last step or its command, and its time. A press shows it in the conversation. A finished one leaves after 3 seconds, and a failed one stays until you look at it. Settings ▸ Appearance ▸ More ▸ "Running work in a chat" changes the rows to one thin line, or turns them off.
+- In Ensemble Chat, a command that Claude Code or Antigravity runs in the background has a row of its own: working, ended with its exit code, failed or stopped. Open the row to see the command and the last lines of its output. Rafu reads the output only while the row is open, and keeps it in memory only. A monitor of Claude Code has a row with its last events.
 
 ### Changed
 
+- An agent whose turn is over while a subagent, a background command or a monitor still works now says "In background" with the number, and not "Done". The chat, the card on the board, the notch, the Live Activity and the status bar show it.
 - A link in an agent's reply has a colour and an underline. A click opens a web address in Rafu: in the side panel of Ensemble Chat, or as a card on the board. Command-click or Shift-click opens it in your browser.
 
 ### Fixed
 
+- Ensemble Chat shows the subagents of Codex also when Codex 0.180.0 records them in its second form: with their name, their task, their steps and their result.
 - In Ensemble Chat, the button that puts a message back in the message field now also removes that message from the conversation.
 
 ## [0.1.40-beta] - 2026-12-29

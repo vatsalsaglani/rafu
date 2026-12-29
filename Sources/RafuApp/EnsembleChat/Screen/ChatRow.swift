@@ -23,6 +23,8 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
         case activity(stepCount: Int, isClosed: Bool)
         case step(ChatStep, result: ChatStepResultDisplay)
         case subagent(ChatSubagent)
+        /// A command or a monitor in the background.
+        case backgroundTask(ChatBackgroundTask)
         /// The header of subagents that follow each other.
         case subagentGroup(ChatSubagentCounts, isClosed: Bool)
         case tasks([ChatTask], doneCount: Int)
@@ -149,6 +151,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     /// The groups that the user opened (true) or closed (false). Any other group
     /// closes when a reply follows it.
     var groupChoices: [ChatRow.ID: Bool] = [:]
+    /// The group with this row is open, also when the user closed it before.
+    var revealed: ChatRow.ID?
     /// The figures of a program that has no `.usage` events.
     var sessionUsage: ChatUsage?
     /// Shows as `~` in the summary of a step.
@@ -219,7 +223,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         var isClosed = false
         if states.count > 1 {
             let id = ChatRow.ID.activity(first.id)
-            isClosed = groupChoices[id] == false
+            isClosed =
+                groupChoices[id] == false && !group.contains { .event($0.id) == revealed }
             rows.append(
                 ChatRow(
                     id: id, date: first.timestamp,
@@ -299,6 +304,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         switch kind {
         case .step(let step): step.callID
         case .subagent(let subagent): subagent.callID
+        case .backgroundTask(let task): task.callID
         default: nil
         }
     }
@@ -306,8 +312,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     /// Shows a thing only when the program is known to record it.
     private func isShown(_ event: ChatEvent, lastTaskList: ChatEvent.ID?) -> Bool {
         switch event.kind {
-        case .userMessage, .agentReply, .step, .subagent, .peerMessage, .boardChange,
-            .sessionBoundary, .notice:
+        case .userMessage, .agentReply, .step, .subagent, .backgroundTask, .peerMessage,
+            .boardChange, .sessionBoundary, .notice:
             true
         // An empty block tells the user nothing.
         case .thinking(let text):
@@ -418,6 +424,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         case .thinking(let text): .thinking(text: text ?? "")
         case .step(let step): .step(shown(step), result: result(of: step))
         case .subagent(let subagent): .subagent(subagent)
+        case .backgroundTask(let task): .backgroundTask(shown(task))
         case .taskList(let tasks):
             .tasks(tasks, doneCount: tasks.count { $0.state == .completed })
         case .peerMessage(let message): .peer(message)
@@ -454,6 +461,13 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
             callID: step.callID, toolName: ChatToolName.shown(step.toolName),
             summary: step.summary.replacing(home + "/", with: "~/"), detail: step.detail,
             result: step.result, isError: step.isError, subagentLabel: step.subagentLabel)
+    }
+
+    private func shown(_ task: ChatBackgroundTask) -> ChatBackgroundTask {
+        var shown = task
+        shown.name = task.name.replacing(home + "/", with: "~/")
+        shown.command = task.command?.replacing(home + "/", with: "~/")
+        return shown
     }
 
     private func result(of step: ChatStep) -> ChatStepResultDisplay {

@@ -205,15 +205,15 @@ struct AgentSubagentLedgerTests {
         #expect(subagents(ledger).first?.type == "Explore")
     }
 
-    @Test("Sub-agents silent for 10 minutes expire; active ones stay")
+    @Test("Sub-agents silent for 30 minutes expire; active ones stay")
     func expiry() {
         var ledger = AgentSessionLedger()
         ledger.apply(event("SubagentStart", at: 0, subagent: "old"))
-        ledger.apply(event("SubagentStart", at: 500, subagent: "new"))
-        let early = ledger.expire(now: Date(timeIntervalSince1970: 590))
+        ledger.apply(event("SubagentStart", at: 1_700, subagent: "new"))
+        let early = ledger.expire(now: Date(timeIntervalSince1970: 1_790))
         #expect(!early)
         #expect(subagents(ledger).count == 2)
-        let late = ledger.expire(now: Date(timeIntervalSince1970: 601))
+        let late = ledger.expire(now: Date(timeIntervalSince1970: 1_801))
         #expect(late)
         #expect(subagents(ledger).map(\.id) == ["new"])
     }
@@ -253,5 +253,54 @@ struct AgentSubagentLedgerTests {
         #expect(stopped)
         #expect(subagents(ledger).isEmpty)
         #expect(ledger.sessions.first?.updatedAt == Date(timeIntervalSince1970: 10))
+    }
+
+    @Test("A background sub-agent stays after the parent's Stop through a long silence")
+    func silentSubagentStays() {
+        var ledger = AgentSessionLedger()
+        ledger.apply(event("SubagentStart", at: 912, subagent: "advisor"))
+        ledger.apply(event("PostToolUse", at: 982, tool: "Read", subagent: "advisor"))
+        ledger.apply(event("UserPromptSubmit", at: 1_069))
+        ledger.apply(event("Stop", at: 1_105))
+        // Claude Code sends this after each turn, with an id that never started.
+        ledger.apply(event("SubagentStop", at: 1_107, subagent: "other"))
+        ledger.expire(now: Date(timeIntervalSince1970: 1_501))
+        #expect(ledger.sessions.first?.state == .finished)
+        #expect(subagents(ledger).map(\.id) == ["advisor"])
+        ledger.expire(now: Date(timeIntervalSince1970: 982 + 29 * 60))
+        #expect(subagents(ledger).count == 1)
+        ledger.expire(now: Date(timeIntervalSince1970: 982 + 31 * 60))
+        #expect(subagents(ledger).isEmpty)
+    }
+
+    @Test("A SessionStart in the middle of a turn does not finish it")
+    func sessionStartInATurn() {
+        var ledger = AgentSessionLedger()
+        ledger.apply(event("UserPromptSubmit", at: 1))
+        ledger.apply(event("SubagentStart", at: 2, subagent: "a1"))
+        ledger.apply(event("SessionStart", at: 3))
+        #expect(ledger.sessions.first?.state == .working)
+        ledger.apply(event("SubagentStop", at: 4, subagent: "a1"))
+        ledger.apply(event("SessionStart", at: 5))
+        #expect(ledger.sessions.first?.state == .finished)
+    }
+
+    @Test("The larger count wins, and a sub-agent that ended in the file does not count")
+    func joinedWork() {
+        let hooks = ["a", "b"].map {
+            TrackedSubagent(id: $0, startedAt: Date(timeIntervalSince1970: 1))
+        }
+        func joined(_ file: AgentBackgroundWork?, _ ended: Set<String> = []) -> AgentBackgroundWork
+        {
+            .joined(file: file, ended: ended, hooks: hooks)
+        }
+        #expect(joined(nil).subagents == 2)
+        #expect(joined(.init(subagents: 3, commands: 1)) == .init(subagents: 3, commands: 1))
+        #expect(joined(.init(), ["a"]).total == 1)
+        #expect(joined(.init(), ["a", "b"]).isEmpty)
+        #expect(
+            AgentBackgroundWork(subagents: 1, commands: 2, monitors: 1).words
+                == "1 subagent, 2 commands, 1 monitor")
+        #expect(AgentBackgroundWork().words == nil)
     }
 }

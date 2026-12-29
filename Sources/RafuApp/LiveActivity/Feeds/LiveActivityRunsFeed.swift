@@ -2,7 +2,7 @@ import Foundation
 import RafuWidgetShared
 
 /// The agent activity state: at most four agents in Rafu terminals, each
-/// with its terminal title, a fixed state word (Working, Waiting, Done) and
+/// with its terminal title, a fixed state word (Working, In background, Waiting, Done) and
 /// the time since that state started. No folder, no file name, no agent
 /// message. Agents outside Rafu terminals are not shown.
 ///
@@ -11,7 +11,8 @@ import RafuWidgetShared
 /// saw each phase change. An agent that is already in a phase when the feed
 /// starts uses its last hook event (`updatedAt`), or the start of the feed.
 ///
-/// "Finished": an agent goes from working to reply ready. The feed sets
+/// "Finished": an agent goes from working, or from work in the background, to
+/// reply ready. The feed sets
 /// `finished` for 60 seconds and asks for the "<agent> finished" alert.
 @MainActor
 final class LiveActivityRunsFeed: RafuActivityFeeding {
@@ -93,11 +94,12 @@ final class LiveActivityRunsFeed: RafuActivityFeeding {
         }
     }
 
-    /// The fixed word of a phase: working; waiting (needs you, or idle);
+    /// The fixed word of a phase: working; in the background; waiting (needs you, or idle);
     /// done (reply ready).
     static func phase(_ phase: NotchAgentPhase) -> RafuActivityState.RunsPart.Phase? {
         switch phase {
         case .working: .working
+        case .background: .background
         case .needsYou, .idle: .waiting
         case .replyReady: .done
         case .stopped: nil
@@ -114,11 +116,14 @@ final class LiveActivityRunsFeed: RafuActivityFeeding {
                 ).text,
                 phase: phase, since: item.since)
         }
-        // Working first, then waiting, then done; the input order inside.
-        let rank: [RafuActivityState.RunsPart.Phase: Int] = [.working: 0, .waiting: 1, .done: 2]
+        // Working first, then in the background, waiting and done; the input
+        // order inside.
+        let rank: [RafuActivityState.RunsPart.Phase: Int] = [
+            .working: 0, .background: 1, .waiting: 2, .done: 3,
+        ]
         let rows = ordered.enumerated().sorted { lhs, rhs in
-            let left = rank[lhs.element.phase] ?? 3
-            let right = rank[rhs.element.phase] ?? 3
+            let left = rank[lhs.element.phase] ?? 4
+            let right = rank[rhs.element.phase] ?? 4
             return left != right ? left < right : lhs.offset < rhs.offset
         }.map(\.element)
         let finishedID = finished.flatMap { now < $0.until ? $0.agentID : nil }
@@ -137,7 +142,12 @@ final class LiveActivityRunsFeed: RafuActivityFeeding {
             guard previous.reading.phase != reading.phase else {
                 return Tracked(reading: reading, since: previous.since)
             }
-            if previous.reading.phase == .working, reading.phase == .replyReady {
+            // The number of what still runs is not a new state.
+            if previous.reading.phase.backgroundCount > 0, reading.phase.backgroundCount > 0 {
+                return Tracked(reading: reading, since: previous.since)
+            }
+            let wasBusy = [.working, .background].contains(Self.phase(previous.reading.phase))
+            if wasBusy, reading.phase == .replyReady {
                 finished = (
                     reading.agentID, now.addingTimeInterval(RafuActivityPolicy.flagDuration)
                 )

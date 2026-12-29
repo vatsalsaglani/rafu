@@ -28,15 +28,23 @@ nonisolated struct CanvasTurnClock: Equatable {
             return false
         }
         defer { start = nil }
-        guard previous == .working, status == .done || status == .doneUnread, let start
+        guard previous.map(Self.works) == true, status == .done || status == .doneUnread, let start
         else { return false }
         return now.timeIntervalSince(start) >= Self.longTurnSeconds
     }
 
-    /// A question to the person does not end the turn.
+    /// A question to the person does not end the turn. Work in the background
+    /// does not either: the card is not done yet.
     static func isInTurn(_ status: AgentCardStatus?) -> Bool {
         switch status {
-        case .working, .needsYou: true
+        case .working, .background, .needsYou: true
+        default: false
+        }
+    }
+
+    private static func works(_ status: AgentCardStatus) -> Bool {
+        switch status {
+        case .working, .background: true
         default: false
         }
     }

@@ -24,6 +24,19 @@ import Foundation
 /// - The file of a subagent starts with a copy of the parent's history. Its own
 ///   part starts at `thread_settings_applied` with its own `thread_id`.
 ///
+/// A second form of subagents (checked on 2026-12-29 with 0.180.0), with no
+/// `agent_path` and no `collaboration` call:
+/// - `item_completed` with the item `CollabAgentToolCall`: `tool` `spawn_agent`,
+///   `status` `completed`, `receiver_thread_ids` with the new thread, its
+///   `agent_nickname` in `receiver_agents`, and `prompt` and `model` in plain
+///   text. A refused start has `status` `failed` and no thread. The first form
+///   writes the same item with the tool `wait`, no thread and no state.
+/// - The end is a `user` message that Codex adds before the next step of the
+///   agent: `<subagent_notification>` around `{"agent_path":<thread>,
+///   "status":{"completed":<result>}}`. No other status was seen.
+/// - The own file of such a subagent has no copy, `agent_path` is null in its
+///   `session_meta`, and it ends with `task_complete`.
+///
 /// Text comes from `response_item` lines only. `event_msg` lines can repeat it.
 struct CodexChatReader: ChatLineReader {
     /// The file is the file of a subagent, and its own part did not start yet.
@@ -32,16 +45,26 @@ struct CodexChatReader: ChatLineReader {
     private var subagents = ChatSubagentCalls()
     /// The call of the newest subagent with a path.
     private var subagentPaths: [String: String] = [:]
+    /// The own file of a subagent of the second form.
+    private var isOwnThreadFile = false
     /// The calls whose output is not a step.
     private var quietCalls: Set<String> = []
     private var lastUsage: ChatUsage?
     private var lastSettings: ChatAgentSettings?
     private var speed: CodexSpeed?
 
-    init(isSubagent: Bool = false) { isInCopy = isSubagent }
+    private let isSubagent: Bool
+
+    init(isSubagent: Bool = false) {
+        self.isSubagent = isSubagent
+        isInCopy = isSubagent
+    }
 
     mutating func read(_ entry: [String: Any], into events: inout ChatLineEvents) {
         guard let payload = AgentHistoryJSON.dictionary(entry["payload"]) else { return }
+        if isSubagent, Self.isOwnThread(entry, payload, threadID: events.sessionID) {
+            isOwnThreadFile = true
+        }
         if isInCopy {
             guard Self.startsOwnPart(payload, threadID: events.sessionID) else { return }
             isInCopy = false
@@ -67,6 +90,9 @@ struct CodexChatReader: ChatLineReader {
                 guard var settings = lastSettings else { return }
                 settings.speed = speed
                 return show(settings, at: timestamp, into: &events)
+            }
+            if isOwnThreadFile, AgentHistoryJSON.string(payload["type"]) == "task_complete" {
+                return events.append(.subagent(.ownEnd()), at: timestamp)
             }
             if AgentHistoryJSON.string(payload["type"]) == "item_completed" {
                 return readActivity(payload["item"], at: timestamp, into: &events)
@@ -96,6 +122,9 @@ struct CodexChatReader: ChatLineReader {
         case "message":
             switch AgentHistoryJSON.string(payload["role"]) {
             case "user":
+                if let end = Self.threadEnd(payload) {
+                    return readEnd(end, at: timestamp, into: &events)
+                }
                 guard let text = userText(payload) else { return }
                 if let message = ChatPeerFrame.message(in: text, form: .prefixedUserLine) {
                     events.append(.peerMessage(message), at: timestamp)
@@ -196,7 +225,11 @@ struct CodexChatReader: ChatLineReader {
     private mutating func readActivity(
         _ item: Any?, at timestamp: Date?, into events: inout ChatLineEvents
     ) {
-        guard let item = AgentHistoryJSON.dictionary(item),
+        guard let item = AgentHistoryJSON.dictionary(item) else { return }
+        if AgentHistoryJSON.string(item["type"]) == "CollabAgentToolCall" {
+            return readThreadStart(item, at: timestamp, into: &events)
+        }
+        guard
             AgentHistoryJSON.string(item["type"]) == "SubAgentActivity",
             let threadID = AgentHistoryJSON.nonEmptyString(item["agent_thread_id"])
         else { return }
@@ -207,6 +240,8 @@ struct CodexChatReader: ChatLineReader {
                 let name = ChatReaderText.label(path.split(separator: "/").last.map(String.init))
             else { return }
             keepQuiet(callID)
+            // Both forms can name the same subagent. It shows one time.
+            guard subagents.callID(agentID: threadID) == nil else { return }
             let subagent = ChatSubagent(
                 callID: callID, agentID: threadID, name: name,
                 model: ChatReaderText.label(item["model"]), state: .working, isBackground: true)
@@ -223,6 +258,74 @@ struct CodexChatReader: ChatLineReader {
         default:
             return
         }
+    }
+
+    private static func isOwnThread(
+        _ entry: [String: Any], _ payload: [String: Any], threadID: String
+    ) -> Bool {
+        guard AgentHistoryJSON.string(entry["type"]) == "session_meta",
+            AgentHistoryJSON.string(payload["id"]) == threadID,
+            let source = AgentHistoryJSON.dictionary(payload["source"]),
+            let subagent = AgentHistoryJSON.dictionary(source["subagent"]),
+            let spawn = AgentHistoryJSON.dictionary(subagent["thread_spawn"])
+        else { return false }
+        return AgentHistoryJSON.nonEmptyString(spawn["agent_path"]) == nil
+    }
+
+    private mutating func readThreadStart(
+        _ item: [String: Any], at timestamp: Date?, into events: inout ChatLineEvents
+    ) {
+        guard AgentHistoryJSON.string(item["tool"]) == "spawn_agent",
+            AgentHistoryJSON.string(item["status"]) == "completed",
+            let callID = AgentHistoryJSON.nonEmptyString(item["id"]),
+            let threadID = AgentHistoryJSON.nonEmptyString(
+                AgentHistoryJSON.array(item["receiver_thread_ids"])?.first)
+        else { return }
+        keepQuiet(callID)
+        guard subagents.callID(agentID: threadID) == nil else { return }
+        let nickname = (AgentHistoryJSON.array(item["receiver_agents"]) ?? []).lazy
+            .compactMap(AgentHistoryJSON.dictionary)
+            .first { AgentHistoryJSON.string($0["thread_id"]) == threadID }
+            .flatMap { ChatReaderText.label($0["agent_nickname"]) }
+        let subagent = ChatSubagent(
+            callID: callID, agentID: threadID,
+            name: ChatReaderText.label(item["prompt"]) ?? nickname ?? "Subagent", type: nickname,
+            model: ChatReaderText.label(item["model"]), state: .working, isBackground: true)
+        subagents.open(subagent, at: timestamp)
+        events.append(.subagent(subagent), at: timestamp)
+    }
+
+    /// The end of a subagent of the second form, in the session of its agent.
+    private static func threadEnd(_ payload: [String: Any]) -> (threadID: String, result: String)? {
+        let opening = "<subagent_notification>"
+        let closing = "</subagent_notification>"
+        guard let content = AgentHistoryJSON.array(payload["content"]), content.count == 1,
+            let text = AgentHistoryJSON.string(
+                AgentHistoryJSON.dictionary(content[0])?["text"]),
+            text.hasPrefix(opening)
+        else { return nil }
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard body.hasSuffix(closing),
+            let object = AgentHistoryJSON.object(
+                jsonText: body.dropFirst(opening.count).dropLast(closing.count)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)),
+            let threadID = AgentHistoryJSON.nonEmptyString(object["agent_path"]),
+            let status = AgentHistoryJSON.dictionary(object["status"]),
+            let result = AgentHistoryJSON.string(status["completed"])
+        else { return nil }
+        return (threadID, result)
+    }
+
+    private mutating func readEnd(
+        _ end: (threadID: String, result: String), at timestamp: Date?,
+        into events: inout ChatLineEvents
+    ) {
+        let report = subagents.update(subagents.callID(agentID: end.threadID)) { it, call in
+            it.state = .done
+            it.durationMs = call.durationMs(to: timestamp)
+            it.result = ChatReaderText.result(end.result)
+        }
+        if let report { events.append(.subagent(report), at: timestamp) }
     }
 
     private mutating func readReport(
