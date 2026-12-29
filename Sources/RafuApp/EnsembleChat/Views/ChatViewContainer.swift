@@ -1,0 +1,304 @@
+import RafuCore
+import SwiftUI
+
+/// The frame round a view in a reply: the title line, the look, the colour of
+/// the agent, the source button and the copy button.
+///
+/// It knows nothing about the nine kinds, so it can hold other content, for
+/// example a larger view that the agent makes with a tool. The content reads
+/// the colours and the size from `\.chatView`.
+struct ChatViewContainer<Summary: View, Content: View>: View {
+    /// What the container says about its content.
+    struct Heading {
+        var title: String
+        var icon: ChatViewIcon
+        /// The kind in words, for VoiceOver: "Changed files".
+        var kind: String
+        /// False: the title line shows only together with the source.
+        var isShown = true
+        /// Flat puts a line at the left. A single link needs none.
+        var hasFlatLine = true
+    }
+
+    private let heading: Heading
+    private let look: ChatViewLook
+    private let agentName: String
+    private let program: ConductorCLIID?
+    private let source: String?
+    private let copy: (() -> Void)?
+    private let maxWidth: CGFloat
+    private let isNew: Bool
+    private let summary: Summary
+    private let content: Content
+
+    @State private var isSourceShown: Bool
+    @State private var isHovered = false
+    @FocusState private var hasFocusedTool: Bool
+    @State private var hasArrived = false
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTextSizes) private var sizes
+    @Environment(\.chatStyle) private var style
+    @Environment(\.rafuMotionLevel) private var motionLevel
+    @Environment(\.rafuReduceMotion) private var reduceMotion
+    @Environment(\.rafuMotionAllowed) private var motionAllowed
+
+    /// - Parameters:
+    ///   - source: the text that the agent wrote. Nil hides the source button.
+    ///   - copy: nil hides the copy button.
+    ///   - maxWidth: at the standard reading size.
+    ///   - isNew: true for a view that came while the user looks: it comes in
+    ///     one time.
+    ///   - showsSource: starts with the source in the place of the content.
+    ///   - summary: short facts beside the title.
+    init(
+        heading: Heading, look: ChatViewLook, agentName: String, program: ConductorCLIID?,
+        source: String? = nil, copy: (() -> Void)? = nil, maxWidth: CGFloat = .infinity,
+        isNew: Bool = false, showsSource: Bool = false, @ViewBuilder summary: () -> Summary,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.heading = heading
+        self.look = look
+        self.agentName = agentName
+        self.program = program
+        self.source = source
+        self.copy = copy
+        self.maxWidth = maxWidth
+        self.isNew = isNew
+        self.summary = summary()
+        self.content = content()
+        _isSourceShown = State(initialValue: showsSource && source != nil)
+    }
+
+    var body: some View {
+        let scale = ChatViewMetrics.scale(sizes)
+        let ink = ChatViewInkCache.ink(
+            .init(theme: theme, look: look, program: program, isFlat: style.isFlat))
+        let level = motionLevel.limited(reduceMotion: reduceMotion)
+        // `motionAllowed` is the gate for loops at Full; it is false while no
+        // person can see the window.
+        let isWaiting = isNew && !hasArrived && level != .off && (motionAllowed || level == .calm)
+        let hasHeading = heading.isShown || isSourceShown
+        VStack(alignment: .leading, spacing: 4 * scale) {
+            if hasHeading { head(ink: ink, scale: scale) }
+            if isSourceShown, let source {
+                ChatViewSourceText(source: source)
+            } else {
+                content
+            }
+        }
+        .environment(\.chatView, context(ink, scale: scale, isGrown: !isWaiting || level == .calm))
+        .modifier(ChatViewLookSurface(look: look, ink: ink, scale: scale, hasLine: hasLine))
+        .overlay(alignment: .topTrailing) {
+            if !hasHeading {
+                tools
+                    .background(ink.hover.color, in: .rect(cornerRadius: 7))
+                    .padding(4)
+                    // At 0 the keyboard and VoiceOver would not find the buttons.
+                    .opacity(isHovered || hasFocusedTool ? 1 : 0.01)
+            }
+        }
+        .frame(maxWidth: maxWidth * scale, alignment: .leading)
+        .contentShape(.rect)
+        .onHover { isHovered = $0 }
+        .opacity(isWaiting ? 0 : 1)
+        .offset(y: isWaiting && level == .full ? 4 : 0)
+        .onAppear {
+            guard isNew, !hasArrived else { return }
+            withAnimation(level.once(ChatViewMotion.enter)) { hasArrived = true }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(
+            heading.title == heading.kind
+                ? "\(heading.kind) from \(agentName)"
+                : "\(heading.kind) from \(agentName): \(heading.title)")
+    }
+
+    private var hasLine: Bool { heading.hasFlatLine || isSourceShown }
+
+    private func context(_ ink: ChatViewInk, scale: CGFloat, isGrown: Bool) -> ChatViewContext {
+        var context = ChatViewContext()
+        context.ink = ink
+        context.scale = scale
+        context.readingSize = sizes.reading
+        context.isGrown = isGrown
+        context.agentName = agentName
+        context.program = program
+        return context
+    }
+
+    private func head(ink: ChatViewInk, scale: CGFloat) -> some View {
+        HStack(spacing: 6 * scale) {
+            ChatViewIconImage(icon: heading.icon, size: 13 * scale)
+                .foregroundStyle((look == .tint ? ink.agent : ink.secondary).color)
+                .accessibilityHidden(true)
+            if isSourceShown {
+                title(ink).lineLimit(2)
+            } else {
+                // In a narrow place the short facts go below the title.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6 * scale) {
+                        title(ink).lineLimit(1)
+                        summary
+                    }
+                    VStack(alignment: .leading, spacing: 3 * scale) {
+                        title(ink).lineLimit(2)
+                        HStack(spacing: 6 * scale) { summary }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            tools.opacity(isHovered || hasFocusedTool ? 1 : 0.7)
+        }
+        .frame(minHeight: 22 * scale)
+    }
+
+    private func title(_ ink: ChatViewInk) -> some View {
+        Text(heading.title)
+            .font(.chatView(weight: .semibold))
+            .foregroundStyle(ink.text.color)
+            .help(heading.title)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var tools: some View {
+        HStack(spacing: 1) {
+            if source != nil {
+                let title =
+                    isSourceShown ? "Show the view" : "Show the text that \(agentName) wrote"
+                ChatViewToolButton(
+                    title: title, icon: .source,
+                    isActive: isSourceShown
+                ) { isSourceShown.toggle() }
+                .focused($hasFocusedTool)
+            }
+            if let copy { ChatViewCopyButton(copy: copy).focused($hasFocusedTool) }
+        }
+    }
+}
+
+/// The fill, the line and the padding of a look.
+private struct ChatViewLookSurface: ViewModifier {
+    let look: ChatViewLook
+    let ink: ChatViewInk
+    let scale: CGFloat
+    /// Only Flat can have no line.
+    let hasLine: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(insets)
+            .background {
+                switch look {
+                case .flat:
+                    if hasLine {
+                        ink.line.color.frame(width: 2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                case .card:
+                    shape.fill(ink.surface.color)
+                case .tint:
+                    shape.fill(ink.surface.color)
+                    if !ink.isFlat { light.clipShape(shape) }
+                }
+            }
+            .overlay {
+                if look != .flat {
+                    shape.strokeBorder(ink.border.color, lineWidth: ink.borderWidth)
+                        .allowsHitTesting(false)
+                }
+                if look == .tint {
+                    UnevenRoundedRectangle(bottomTrailingRadius: 2, topTrailingRadius: 2)
+                        .fill(ink.agent.color)
+                        .frame(width: 2.5)
+                        .padding(.vertical, 9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    private var light: some View {
+        LinearGradient(
+            colors: [ink.surfaceTop.color, ink.surface.color], startPoint: .top, endPoint: .bottom
+        )
+        .frame(maxHeight: 56 * scale)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var insets: EdgeInsets {
+        switch look {
+        case .flat: EdgeInsets(top: 1, leading: hasLine ? 10 : 0, bottom: 1, trailing: 0)
+        case .card: EdgeInsets(top: 7, leading: 10, bottom: 8, trailing: 10)
+        case .tint: EdgeInsets(top: 7, leading: 12, bottom: 8, trailing: 10)
+        }
+    }
+}
+
+private struct ChatViewToolButton: View {
+    let title: String
+    let icon: ChatViewIcon
+    var isActive = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { ChatViewIconImage(icon: icon, size: 12, lineWidth: 1.4) }
+            .buttonStyle(RafuIconButtonStyle(isActive: isActive, size: 20, iconSize: 10))
+            .help(title)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+}
+
+/// Shows a check for a moment after the copy.
+private struct ChatViewCopyButton: View {
+    let copy: () -> Void
+    @State private var copies = 0
+    @State private var isDone = false
+
+    var body: some View {
+        ChatViewToolButton(
+            title: isDone ? "Copied as text" : "Copy as text",
+            icon: isDone ? .system("checkmark") : .copy
+        ) {
+            copy()
+            copies += 1
+        }
+        .task(id: copies) {
+            guard copies > 0 else { return }
+            isDone = true
+            AccessibilityNotification.Announcement("Copied as text").post()
+            try? await Task.sleep(for: .seconds(RafuMotion.successHold))
+            if !Task.isCancelled { isDone = false }
+        }
+    }
+}
+
+/// The text that the agent wrote, with quiet fence lines.
+private struct ChatViewSourceText: View {
+    let source: String
+    @Environment(\.chatView) private var view
+
+    var body: some View {
+        Text(styled)
+            .chatViewCode(spacing: 0.3)
+            .foregroundStyle(view.ink.text.color)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var styled: AttributedString {
+        var text = AttributedString()
+        for (index, line) in source.split(separator: "\n", omittingEmptySubsequences: false)
+            .enumerated()
+        {
+            if index > 0 { text += AttributedString("\n") }
+            var part = AttributedString(String(line))
+            if line.hasPrefix("```") { part.foregroundColor = view.ink.secondary.color }
+            text += part
+        }
+        return text
+    }
+}
