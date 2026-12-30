@@ -629,6 +629,7 @@ struct RafuChip: View {
     var monospacedDigit: Bool = false
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuDocumentFill) private var documentFill
 
     init(text: String, foreground: Color? = nil, monospacedDigit: Bool = false) {
         self.label = Text(text)
@@ -653,7 +654,7 @@ struct RafuChip: View {
             .lineLimit(1)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(Capsule().fill(theme.palette.chipBackground))
+            .background(Capsule().fill(documentFill ?? theme.palette.chipBackground))
     }
 
     private struct MonospacedDigitIfNeeded: ViewModifier {
@@ -676,6 +677,7 @@ struct RafuCardHeaderRow<Leading: View, Trailing: View>: View {
     @ViewBuilder let trailing: Trailing
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuDocumentFill) private var documentFill
 
     init(
         @ViewBuilder leading: () -> Leading,
@@ -693,8 +695,9 @@ struct RafuCardHeaderRow<Leading: View, Trailing: View>: View {
         }
         .padding(.horizontal, RafuMetrics.space3)
         .rafuFrame(height: RafuMetrics.sectionHeaderHeight)
-        // A header over a text surface: a little more opaque than it.
-        .rafuDeckFill(theme.palette.cardBackground, .pinned)
+        // A header over a text surface: a little more opaque than it. A block with
+        // its own fill has no second one here.
+        .rafuDeckFill(documentFill == nil ? theme.palette.cardBackground : .clear, .pinned)
         .overlay(alignment: .bottom) {
             Divider().overlay(theme.palette.borderSubtle)
         }

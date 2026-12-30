@@ -110,6 +110,12 @@ final class ChatViewRig {
 
     var size: CGSize { hosting.fittingSize }
 
+    /// For content that came after the first layout.
+    func fitHeight() {
+        window.setContentSize(CGSize(width: hosting.frame.width, height: size.height))
+        hosting.layoutSubtreeIfNeeded()
+    }
+
     func png() throws -> Data {
         let bitmap = try #require(PreviewRig.draw(hosting))
         return try #require(bitmap.representation(using: .png, properties: [:]))

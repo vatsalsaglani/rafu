@@ -21,6 +21,11 @@ nonisolated struct ChatViewInk: Equatable, Sendable {
     let option: ChatTone
     let optionMarked: ChatTone
     let rowRecommended: ChatTone
+    /// A field or a box of segments: a quiet part of the surface. The part that
+    /// is on, and the line round both.
+    let control: ChatTone
+    let controlOn: ChatTone
+    let controlLine: ChatTone
 
     let text: ChatTone
     let secondary: ChatTone
@@ -39,7 +44,7 @@ nonisolated struct ChatViewInk: Equatable, Sendable {
 
     /// All that a text can have behind it.
     var textSurfaces: [ChatTone] {
-        [surface, surfaceTop, hover, option, optionMarked, rowRecommended]
+        [surface, surfaceTop, hover, option, optionMarked, rowRecommended, control]
     }
 
     init(_ key: Key) {
@@ -63,7 +68,10 @@ nonisolated struct ChatViewInk: Equatable, Sendable {
         let option = surface.mixed(with: text, part(0.03))
         let optionMarked = surface.mixed(with: tint, part(0.13))
         let rowRecommended = surface.mixed(with: accent, part(0.09))
-        let surfaces = [surface, surfaceTop, hover, option, optionMarked, rowRecommended]
+        let control = surface.mixed(with: text, part(0.05))
+        let surfaces = [
+            surface, surfaceTop, hover, option, optionMarked, rowRecommended, control,
+        ]
 
         func readable(_ tone: ChatTone) -> ChatTone {
             for step in 0..<50 {
@@ -83,6 +91,9 @@ nonisolated struct ChatViewInk: Equatable, Sendable {
         self.option = option
         self.optionMarked = optionMarked
         self.rowRecommended = rowRecommended
+        self.control = control
+        controlOn = surface.mixed(with: text, 0.18)
+        controlLine = isFlat ? ChatTone(hex: key.strongBorder) : surface.mixed(with: text, 0.14)
         track = hover
         strongLine = ChatTone(hex: key.strongBorder)
         borderWidth = isFlat ? 1.5 : 1
@@ -105,6 +116,9 @@ nonisolated struct ChatViewInk: Equatable, Sendable {
             ? background
             : (black.contrast(with: tint) >= white.contrast(with: tint) ? black : white)
     }
+
+    /// The fill of a card on the surface.
+    var cardFill: Color { isFlat ? .clear : text.color.opacity(0.025) }
 
     /// A light fill of a colour with words in the text colour on it.
     func chipFill(_ tone: ChatTone) -> ChatTone { surface.mixed(with: tone, isFlat ? 0 : 0.15) }

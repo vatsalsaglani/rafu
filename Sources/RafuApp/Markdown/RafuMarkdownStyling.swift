@@ -85,6 +85,7 @@ struct RafuMarkdownCodeBlockCard: View {
     let configuration: CodeBlockConfiguration
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuDocumentFill) private var fill
 
     private var language: String {
         configuration.language.flatMap { $0.isEmpty ? nil : $0 } ?? "text"
@@ -116,7 +117,7 @@ struct RafuMarkdownCodeBlockCard: View {
                     .padding(RafuMetrics.space3)
             }
         }
-        .background(theme.palette.cardBackground)
+        .background(fill ?? theme.palette.cardBackground)
         .overlay(
             RoundedRectangle(cornerRadius: RafuMetrics.radiusPanel, style: .continuous)
                 .strokeBorder(theme.palette.borderSubtle)

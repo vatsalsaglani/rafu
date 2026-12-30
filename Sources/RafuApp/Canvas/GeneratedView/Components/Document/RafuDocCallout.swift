@@ -31,6 +31,7 @@ struct RafuDocCalloutView: View {
     let children: JRChildren
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuDocumentFill) private var fill
 
     private var toneColor: Color {
         switch tone {
@@ -70,7 +71,7 @@ struct RafuDocCalloutView: View {
         }
         .padding(RafuMetrics.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.palette.cardBackground)
+        .background(fill ?? theme.palette.cardBackground)
         .overlay(alignment: .leading) {
             Rectangle().fill(toneColor).frame(width: 3)
         }

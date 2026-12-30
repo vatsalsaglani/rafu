@@ -19,6 +19,8 @@ struct ChatRichContext {
     var isNarrow = false
     /// The element that the style draws now.
     var element = ""
+    /// The Input that the style draws now: the package gives a style no value.
+    var input: JRRenderContext?
 }
 
 extension EnvironmentValues {
@@ -35,6 +37,9 @@ nonisolated enum ChatRichComponents {
         "Slider", "Questions",
     ]
 
+    /// The blocks of a document.
+    private static let documents = ["Callout", "Checklist", "Questions", "FileTree"]
+
     static func replace(in catalog: inout Catalog) throws(CatalogError) {
         // The style of a button or a table must know its element.
         for name in ["Button", "Table"] {
@@ -49,8 +54,24 @@ nonisolated enum ChatRichComponents {
         for name in controls {
             guard let standard = catalog.viewFactory(for: name) else { continue }
             try catalog.override(name) { context in
-                AnyView(ChatRichLock(content: standard.make(context)))
+                AnyView(
+                    ChatRichLock(content: standard.make(context))
+                        .transformEnvironment(\.chatRich) {
+                            if name == "Input" { $0.input = context }
+                        })
             }
+        }
+        for name in documents {
+            guard let standard = catalog.viewFactory(for: name) else { continue }
+            try catalog.override(name) { context in
+                AnyView(ChatRichDocument(content: standard.make(context)))
+            }
+        }
+        try catalog.override("Code") {
+            let shown = RafuDocCode.truncated($0.prop("text")?.stringValue ?? "").text
+            return AnyView(
+                ChatRichMarkdown(
+                    text: RafuDocCode.fenced(shown, language: $0.prop("language")?.stringValue)))
         }
         try catalog.override("Stat") { AnyView(ChatRichStat(context: $0)) }
         try catalog.override("Timeline") { AnyView(ChatRichTimeline(context: $0)) }
@@ -78,6 +99,19 @@ private struct ChatRichLock: View {
     @Environment(\.chatRich) private var rich
 
     var body: some View { content.disabled(rich.isLocked) }
+}
+
+/// A block of a document with the size of the text and the surface of the view.
+private struct ChatRichDocument: View {
+    let content: AnyView
+    @Environment(\.chatView) private var view
+
+    var body: some View {
+        content
+            // Its texts are for a page: 13.5 points in the place of 12.5.
+            .environment(\.rafuTypeScale, view.scale * 12.5 / 13.5)
+            .environment(\.rafuDocumentFill, view.ink.cardFill)
+    }
 }
 
 /// A sign of the meaning of a figure or of an event. The word stands beside it or
@@ -146,16 +180,10 @@ private struct ChatRichStat: View {
         let intent = GeneratedViewIntent(context.prop("intent")?.stringValue)
         VStack(alignment: .leading, spacing: 2 * s) {
             Text(label).chatViewText(11.5).foregroundStyle(ink.secondary.color)
-            HStack(alignment: .firstTextBaseline, spacing: 4 * s) {
-                Text(value)
-                    .font(.chatView(rich.isNarrow ? 19 : 22, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(ink.text.color)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                if !unit.isEmpty {
-                    Text(unit).chatViewText().foregroundStyle(ink.secondary.color).fixedSize()
-                }
-            }
+            // One text, so that a unit does not change the height of the line.
+            Text(figure(value, unit: unit)).lineLimit(1).minimumScaleFactor(0.6)
+                // Only a small width makes it smaller, not a part of a point in height.
+                .fixedSize(horizontal: false, vertical: true)
             if !delta.isEmpty {
                 HStack(spacing: 3 * s) {
                     if let arrow = RafuStat.arrow(delta) {
@@ -173,6 +201,7 @@ private struct ChatRichStat: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .layoutValue(key: ChatRichRowPart.self, value: .top)
         .accessibilityElement(children: .ignore)
         // One text: VoiceOver leaves out the value of an element that is no control.
         .accessibilityLabel(
@@ -180,6 +209,20 @@ private struct ChatRichStat: View {
                 "\(label): \(value)" + (unit.isEmpty ? "" : " \(unit)"),
                 delta.isEmpty ? nil : "change \(delta)", delta.isEmpty ? nil : intent.chatWord,
             ].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private func figure(_ value: String, unit: String) -> AttributedString {
+        func part(_ text: String, _ font: RafuFont, _ color: ChatTone) -> AttributedString {
+            var part = AttributedString(text)
+            part.font = font.resolved(scale: 1, reading: view.readingSize)
+            part.foregroundColor = color.color
+            return part
+        }
+        let number = part(
+            value, .chatView(rich.isNarrow ? 19 : 22, weight: .semibold).monospacedDigit(),
+            view.ink.text)
+        return unit.isEmpty
+            ? number : number + part("\u{a0}" + unit, .chatView(), view.ink.secondary)
     }
 
     /// 8,609 and not 8609, as in the other views of a reply.
@@ -273,9 +316,17 @@ private struct ChatRichTimeline: View {
 struct ChatRichFileChip: View {
     let path: String
     let text: String
+    /// A row of a list: no fill until the pointer is there, and its sign starts at
+    /// the left edge of the list.
+    var isRow = false
     @Environment(\.chatView) private var view
 
     var body: some View {
+        chip.padding(.leading, isRow ? -6 * view.scale : 0)
+    }
+
+    @ViewBuilder
+    private var chip: some View {
         if let openFile = view.openFile {
             Button {
                 openFile(path)
@@ -283,14 +334,16 @@ struct ChatRichFileChip: View {
                 label
             }
             .buttonStyle(
-                ChatViewRowButtonStyle(fill: view.ink.hover, border: view.ink.line, radius: 6)
+                ChatViewRowButtonStyle(
+                    fill: isRow ? nil : view.ink.hover, border: isRow ? nil : view.ink.line,
+                    radius: 6)
             )
             .help("Open \(path) in Rafu")
             .accessibilityLabel("Open \(text)")
         } else {
             label
                 .background(
-                    view.ink.hover.color, in: .rect(cornerRadius: 6 * view.scale)
+                    isRow ? .clear : view.ink.hover.color, in: .rect(cornerRadius: 6 * view.scale)
                 )
                 .help(path)
         }
@@ -339,7 +392,7 @@ private struct ChatRichDiff: View {
             ForEach(rows.indices, id: \.self) { index in
                 let row = rows[index]
                 HStack(spacing: 8 * s) {
-                    ChatRichFileChip(path: row.path, text: row.path)
+                    ChatRichFileChip(path: row.path, text: row.path, isRow: true)
                     Spacer(minLength: 0)
                     ChatViewLineCounts(added: row.added, removed: row.removed, showsZero: true)
                         .fixedSize()
@@ -369,12 +422,15 @@ private struct ChatRichDiff: View {
 /// disk. Its links go through the rule of the view.
 private struct ChatRichMarkdown: View {
     let text: String
+    @Environment(\.chatView) private var view
 
     var body: some View {
         Markdown(text)
             .markdownImageProvider(MeetingNoImageProvider())
             .markdownInlineImageProvider(MeetingNoInlineImageProvider())
-            .rafuMarkdownStyling(followsReadingSize: true)
+            // As the Text beside it.
+            .rafuMarkdownStyling(baseSize: 12.5 * view.scale, hasBlockStyles: true)
+            .environment(\.rafuDocumentFill, view.ink.cardFill)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
