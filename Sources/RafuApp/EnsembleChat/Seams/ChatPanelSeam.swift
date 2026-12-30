@@ -1,4 +1,5 @@
 import Observation
+import RafuCore
 import SwiftUI
 
 /// What the panel at the right of the chat shows.
@@ -8,6 +9,40 @@ nonisolated enum ChatPanelItem: Hashable, Sendable {
     case terminal(CanvasCardID)
     case links
     case frame(CanvasCardID)
+    /// The files of one reply, in `ChatPanelSelection.shared`. No card.
+    case shared
+}
+
+/// The files of one reply that the panel shows, and which one of them. Not saved.
+nonisolated struct ChatSharedSelection: Equatable, Sendable {
+    let shared: ChatSharedFiles
+    var index: Int
+    /// The agent that shared them.
+    let card: CanvasCardID
+    let row: ChatRow.ID
+    let sessionID: String
+    /// False after the row left the conversation.
+    var isInConversation = true
+
+    var file: ChatSharedFile? {
+        shared.files.indices.contains(index) ? shared.files[index] : nil
+    }
+
+    /// Stops at the ends.
+    ///
+    /// - Returns: False when there is no file on that side.
+    mutating func step(_ step: Int) -> Bool {
+        guard shared.files.indices.contains(index + step) else { return false }
+        index += step
+        return true
+    }
+}
+
+/// The keyboard goes back to a tile in the chat. Each request is a new one.
+nonisolated struct ChatSharedFocus: Equatable, Sendable {
+    let row: ChatRow.ID
+    let index: Int
+    let id = UUID()
 }
 
 /// The state of one chat panel. Each chat view owns its own.
@@ -29,6 +64,13 @@ final class ChatPanelSelection {
             }
         }
     }
+    /// The tab "Shared files". Nil when it is closed.
+    private(set) var shared: ChatSharedSelection?
+    /// Goes up when the open shared file must take the keyboard.
+    private(set) var sharedKeysRequest = 0
+    private(set) var sharedFocus: ChatSharedFocus?
+    let sharedGrants = ChatSharedGrants()
+    @ObservationIgnored var sharedFolders = ChatSharedFolderList.shared
     /// The board that remembers the closed tabs. Nil remembers nothing.
     @ObservationIgnored private var board: CanvasID?
     /// In points.
@@ -49,6 +91,40 @@ final class ChatPanelSelection {
         self.board = board
     }
 
+    /// Opens the tab "Shared files" on a file of a reply.
+    func openShared(_ selection: ChatSharedSelection) {
+        guard selection.file != nil else { return }
+        shared = selection
+        item = .shared
+        sharedKeysRequest += 1
+    }
+
+    func showShared(_ index: Int) {
+        guard shared?.shared.files.indices.contains(index) == true else { return }
+        shared?.index = index
+    }
+
+    func stepShared(_ step: Int) {
+        guard var next = shared, next.step(step) else { return }
+        shared = next
+    }
+
+    /// The rows of the conversation of `card` changed.
+    func checkShared(of card: CanvasCardID, in rows: [ChatRow]) {
+        guard let shared, shared.card == card else { return }
+        let isThere = rows.contains { $0.id == shared.row }
+        if isThere != shared.isInConversation { self.shared?.isInConversation = isThere }
+    }
+
+    func focusSharedKeys() { sharedKeysRequest += 1 }
+
+    /// Escape in the panel: the keyboard goes to the tile in the chat.
+    func focusSharedTile() {
+        guard let shared else { return }
+        isFullSize = false
+        sharedFocus = ChatSharedFocus(row: shared.row, index: shared.index)
+    }
+
     /// The cards that the panel opens on by itself.
     func cardsWithTab(_ cards: [CanvasCard]) -> [CanvasCard] {
         cards.filter { !closed.contains($0.id) }
@@ -58,10 +134,11 @@ final class ChatPanelSelection {
     /// message links always stay.
     func closeTabs(_ tabs: Set<ChatPanelItem>, in items: [ChatPanelItem]) {
         let ids = tabs.compactMap(\.cardID)
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty || tabs.contains(.shared) else { return }
         if let item, tabs.contains(item) {
             self.item = ChatPanelTabs.afterClosing(tabs, open: item, in: items)
         }
+        if tabs.contains(.shared) { shared = nil }
         closed.formUnion(ids)
     }
 }

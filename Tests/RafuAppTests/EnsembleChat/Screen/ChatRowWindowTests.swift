@@ -87,18 +87,19 @@ struct ChatRowWindowTests {
 /// The real view in a window that never shows.
 @Suite("Ensemble Chat column", .serialized) @MainActor
 struct ChatColumnScrollTests {
-    @MainActor private final class Fixture {
+    @MainActor final class Fixture {
         let model = ChatConversationModel()
         let window: NSWindow
         let view: NSView
 
-        init(count: Int) {
+        convenience init(count: Int) { self.init(events: (0..<count).map(Self.event)) }
+
+        init(events: [ChatEvent]) {
             let session = ChatSessionRef(
                 program: .claudeCode, sessionID: "s", fileURL: URL(filePath: "/none"))
             model.setLive(true)
             model.apply(.sessionChanged(session, .started))
-            model.apply(
-                .appended((0..<count).map(Self.event)), isOld: false, isAtEnd: true)
+            model.apply(.appended(events), isOld: false, isAtEnd: true)
             let agent = ChatFixtures.agent(
                 "Claude", cli: .claudeCode, program: .claudeCode, status: .done)
             view = NSHostingView(

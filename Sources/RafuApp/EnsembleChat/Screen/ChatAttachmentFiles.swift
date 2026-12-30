@@ -14,12 +14,14 @@ final class ChatAttachmentFiles {
 
     private struct Composer { weak var model: ChatScreenModel? }
 
+    let root: URL
     private let store: RafuAttachmentStore
     private let queue: ChatSendQueue
     private var composers: [Composer] = []
     private var hasSwept = false
 
     init(root: URL, queue: ChatSendQueue) {
+        self.root = root
         store = RafuAttachmentStore(root: root, policy: Self.policy)
         self.queue = queue
     }

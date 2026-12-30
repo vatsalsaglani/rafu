@@ -9,7 +9,7 @@ public enum ChatSharedFileLimits {
 
 /// One file that an agent gave to the user, as its program recorded it. The
 /// file can be different now, or gone.
-public struct ChatSharedFile: Equatable, Sendable {
+public struct ChatSharedFile: Hashable, Sendable {
     public let path: String
     public let kind: ChatAttachmentRef.Kind
     public let byteCount: Int64?
@@ -55,7 +55,7 @@ extension ChatSharedFile: ChatRedactedDescription {
 }
 
 /// The files that an agent gave to the user in one call.
-public struct ChatSharedFiles: Equatable, Sendable {
+public struct ChatSharedFiles: Hashable, Sendable {
     /// The call that this takes the place of.
     public let callID: String?
     /// Text of the agent. Show it as plain text.
