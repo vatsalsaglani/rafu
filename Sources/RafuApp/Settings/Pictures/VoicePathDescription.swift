@@ -43,7 +43,7 @@ nonisolated struct VoicePathDescription: Hashable, Sendable {
 
     static let key = "The key stays in the Keychain. Rafu uses it only to sign in to OpenAI."
     static let open =
-        "Only while a voice session is open. Rafu removes secrets from replies and terminal lines."
+        "Only while a voice session is open. Rafu removes secrets from replies and terminal lines. A check for new models sends only the key."
     static let noKey = "Voice does not start without an OpenAI key. Nothing leaves this Mac now."
 
     var fact: String { hasKey ? Self.open : Self.noKey }

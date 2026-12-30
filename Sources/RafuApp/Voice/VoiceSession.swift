@@ -106,6 +106,9 @@ final class VoiceSession {
     private(set) var agentLine: VoiceAgentLine?
     private(set) var timeline = VoiceTimeline()
     private(set) var lastError: String?
+    /// The last refused start, for the warning in Settings ▸ Voice. The next
+    /// session that starts clears it; "Dismiss" does not.
+    private(set) var lastRefusal: VoiceRefusal?
     /// A short tip after a turn Rafu did not hear or answer. Cleared by the
     /// next press, a reply, a delegation, or close.
     private(set) var hint: String?
@@ -183,6 +186,9 @@ final class VoiceSession {
     @ObservationIgnored private var startErrorCode: String?
     @ObservationIgnored private var streamEndedBeforeStart = false
     @ObservationIgnored private var sessionID: String?
+    /// Read one time for each session: GPT-Live cannot change its model after
+    /// the start.
+    @ObservationIgnored private var sessionLiveModel = VoiceLiveModel.default
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isClosing = false
     /// Bumped by every open and close, so a stale async step drops its result.
@@ -359,11 +365,9 @@ final class VoiceSession {
     }
 
     /// What the user reads when the server ends the session. The user's own
-    /// close and the answer to it say nothing. The reason is cut to 40 plain
-    /// characters: it is server text.
+    /// close and the answer to it say nothing.
     nonisolated static func remoteCloseMessage(_ reason: String?) -> String? {
-        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- .")
-        let plain = String((reason ?? "").filter { allowed.contains($0) }.prefix(40))
+        let plain = VoicePlainText.cut(reason ?? "")
         guard plain != "user", plain != "close_requested" else { return nil }
         return plain.isEmpty
             ? "The voice service closed the session."
@@ -426,6 +430,7 @@ final class VoiceSession {
         clock.setLatched(machine.mic == .latched, at: .zero)
         lastError = nil
         remoteCloseReason = nil
+        sessionLiveModel = dependencies.preferences.liveModel
         timeline.clear()
         startTranscript()
         openTask = Task { await self.runOpen(ticket) }
@@ -469,8 +474,9 @@ final class VoiceSession {
         }
         let target = voiceTarget()
         activeBoardID = target?.board?.id
+        let model = sessionLiveModel
         let config = VoiceSessionPlan.start(
-            persona: persona, backend: dependencies.preferences.backend,
+            persona: persona, model: model, backend: dependencies.preferences.backend,
             tools: VoiceToolSchema.tools(for: .rafu))
         do {
             try await client.start()
@@ -481,13 +487,20 @@ final class VoiceSession {
         }
         guard ticket == generation else { return await abandon(client, playback) }
         guard await waitForStart() else {
-            let error: VoiceError =
-                startErrorCode.map { .refused(code: $0) }
-                ?? (streamEndedBeforeStart ? .disconnected : .startTimedOut)
-            return await fail(error, ticket: ticket)
+            // No second try: Rafu never sends another model or voice by itself.
+            if let startErrorCode, ticket == generation {
+                let code = VoicePlainText.cut(startErrorCode)
+                let refusal = VoiceRefusal(
+                    model: model, voice: config.voice, code: code.isEmpty ? "error" : code)
+                lastRefusal = refusal
+                return await fail(.refused(code: refusal.code, model: model), ticket: ticket)
+            }
+            return await fail(
+                streamEndedBeforeStart ? .disconnected : .startTimedOut, ticket: ticket)
         }
         guard ticket == generation else { return await abandon(client, playback) }
         isStarted = true
+        lastRefusal = nil
         openTask = nil
         // Frames the open stream yielded so far were said before the start.
         if let turn = currentTurn {
@@ -855,9 +868,9 @@ final class VoiceSession {
 
     private func handle(_ event: VoiceLiveServerEvent) {
         switch event {
-        case .sessionStarted(let id, _):
+        case .sessionStarted(let id, _, let model):
             sessionID = id.isEmpty ? UUID().uuidString : id
-            transcript?.record(.sessionStarted(id: id))
+            transcript?.record(.sessionStarted(id: id, model: model))
             resumeStart(true)
         case .outputAudioDelta(let pcm):
             handleOutputAudio(pcm)
@@ -1223,7 +1236,8 @@ final class VoiceSession {
         let preferences = dependencies.preferences
         transcript.record(
             .sessionOpened(
-                persona: persona.name, backend: preferences.backend.rawValue,
+                persona: persona.name, liveModel: sessionLiveModel.rawValue,
+                backend: preferences.backend.rawValue,
                 voice: preferences.voice.rawValue))
     }
 
@@ -1561,6 +1575,7 @@ extension VoiceSession: VoiceToolHost {
         let board = voiceTarget()?.board
         var status: [String: VoiceJSON] = [
             "persona": .string(personaName),
+            "live_model": .string(sessionLiveModel.rawValue),
             "backend": .string(preferences.backend.rawValue),
             "voice": .string(preferences.voice.rawValue),
             "month_minutes": .number((costStore.monthlySeconds / 60 * 10).rounded() / 10),

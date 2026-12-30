@@ -8,11 +8,14 @@ struct SettingsNameMenu: View {
     let title: String
     let items: [AppearanceChoiceItem]
     let selection: String
+    /// The name to show when `selection` is not an item. No item then has the
+    /// check mark, so each item can be selected.
+    var otherTitle = ""
     var hint = ""
     let select: (String) -> Void
 
     var body: some View {
-        let current = items.first { $0.raw == selection }?.title ?? ""
+        let current = items.first { $0.raw == selection }?.title ?? otherTitle
         Menu {
             Picker(title, selection: Binding(get: { selection }, set: { select($0) })) {
                 ForEach(items, id: \.raw) { Text($0.title).tag($0.raw) }

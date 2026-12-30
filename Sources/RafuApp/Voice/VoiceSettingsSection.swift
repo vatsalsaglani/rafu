@@ -14,6 +14,12 @@ struct VoiceSettingsSystem {
     var isGlobalHotkey: () -> Bool
     var hasConnectedAgent: () -> Bool
     var usage: () -> (meter: VoiceCostMeter, month: String)
+    /// The live models that the menu offers.
+    var models: VoiceModelList
+    /// The last start that OpenAI refused, until a session starts.
+    var lastRefusal: () -> VoiceRefusal? = { nil }
+    /// True only in Rafu Lightning.
+    var offersUntriedVoices = false
 
     static let live = VoiceSettingsSystem(
         hasKey: { await VoiceKeyResolver.hasOpenAIKey() },
@@ -31,7 +37,29 @@ struct VoiceSettingsSystem {
         usage: {
             let costs = VoiceSession.shared.costStore
             return (costs.meter, costs.month)
-        })
+        },
+        models: .shared, lastRefusal: { VoiceSession.shared.lastRefusal },
+        offersUntriedVoices: RafuAppIdentity.current.isLightning)
+}
+
+/// Asks OpenAI for its models. The only place that starts the request.
+private struct VoiceModelCheckButton: View {
+    let models: VoiceModelList
+
+    var body: some View {
+        RafuIconButton(
+            "Check for new models", icon: "arrow.clockwise", tooltip: "Check for new models",
+            size: 24, iconSize: 11
+        ) { models.check() }
+        .disabled(models.isChecking)
+        .opacity(models.isChecking ? 0 : 1)
+        .overlay {
+            if models.isChecking {
+                ProgressView().controlSize(.small).accessibilityLabel("Rafu checks the list")
+            }
+        }
+        .onDisappear { models.cancel() }
+    }
 }
 
 /// The sections of Settings ▸ Voice. Every value here is a plain preference;
@@ -69,7 +97,10 @@ struct VoiceSettingsSection: View {
             VoiceCostSettingsSection(usage: system.usage())
                 .environment(costPreview)
             // No picture shows these rows, thus no "Preview" mark.
-            VoiceAndMicrophoneSettingsSection(microphone: microphone) {
+            VoiceAndMicrophoneSettingsSection(
+                microphone: microphone, models: system.models, lastRefusal: system.lastRefusal(),
+                offersUntriedVoices: system.offersUntriedVoices
+            ) {
                 Task {
                     await system.requestMicrophone()
                     microphone = system.microphone()
@@ -209,24 +240,63 @@ private struct VoiceLimitStepper: View {
 
 private struct VoiceAndMicrophoneSettingsSection: View {
     let microphone: SystemMicrophoneAccess
+    let models: VoiceModelList
+    let lastRefusal: VoiceRefusal?
+    let offersUntriedVoices: Bool
     let requestMicrophone: () -> Void
 
+    /// Written only by a selection. No list and no refusal changes it.
+    @AppStorage(VoicePreferences.liveModelKey) private var savedLiveModel = VoiceLiveModel.default
+        .rawValue
     @AppStorage(VoicePreferences.voiceKey) private var voice = VoiceVoice.default.rawValue
     @AppStorage(VoicePreferences.backendKey) private var backend = VoiceBackendModel.default
         .rawValue
     @AppStorage(VoicePreferences.personalizationKey) private var personalization = false
     @AppStorage(VoicePreferences.debugTranscriptKey) private var keepsDebugTranscript = false
     @State private var isResetPresented = false
+    @Environment(\.rafuTheme) private var theme
 
     private let profileStore = VoiceStyleProfileStore()
 
     var body: some View {
-        SettingsSection(SettingsRowID.voice.info.section) {
+        let liveModel = VoicePreferences.liveModel(saved: savedLiveModel)
+        let selectedVoice = VoicePreferences.voice(
+            saved: voice, offersUntried: offersUntriedVoices)
+        SettingsSection(SettingsRowID.liveModel.info.section) {
+            SettingsRow(
+                .liveModel,
+                text: VoiceSettingsPresentation.liveModel(
+                    liveModel, isNew: models.isFromOpenAI && models.models.contains(liveModel)),
+                control: {
+                    SettingsNameMenu(
+                        title: SettingsRowID.liveModel.title,
+                        items: models.models.map {
+                            .init(raw: $0.rawValue, title: $0.title)
+                        },
+                        selection: savedLiveModel, otherTitle: liveModel.title,
+                        hint: "Applies to the next voice session."
+                    ) { savedLiveModel = $0 }
+                },
+                actions: { VoiceModelCheckButton(models: models) },
+                below: {
+                    Text(VoiceSettingsPresentation.liveModelList(models))
+                        .font(.rafu(11.5))
+                        .foregroundStyle(theme.palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(
+                        VoiceSettingsPresentation.liveModelWarnings(
+                            saved: savedLiveModel, voice: selectedVoice, refusal: lastRefusal,
+                            listed: models.isFromOpenAI ? models.models : nil),
+                        id: \.self
+                    ) { SettingsWarningLine(text: $0) }
+                })
             SettingsRow(.voice) {
                 SettingsNameMenu(
                     title: SettingsRowID.voice.title,
-                    items: VoiceVoice.allCases.map { .init(raw: $0.rawValue, title: $0.title) },
-                    selection: voice, hint: "Applies to the next voice session."
+                    items: VoicePreferences.voices(offersUntried: offersUntriedVoices).map {
+                        .init(raw: $0.rawValue, title: VoiceSettingsPresentation.voice($0))
+                    },
+                    selection: selectedVoice.rawValue, hint: "Applies to the next voice session."
                 ) { voice = $0 }
             }
             SettingsRow(
@@ -390,6 +460,70 @@ nonisolated enum VoiceSettingsPresentation {
         case .notAsked: "Rafu also asks the first time you talk."
         case .denied: "Turn it on in System Settings."
         }
+    }
+
+    /// Only the models that Rafu knows have a description. `isNew`: the model is
+    /// in the list of OpenAI.
+    static func liveModel(_ model: VoiceLiveModel, isNew: Bool = false) -> String {
+        switch model {
+        case .live12: "Better with instructions, noise and more than one speaker."
+        case .live11: "More accurate words. One steady voice and accent."
+        case .live1: "The first model. OpenAI stops it on June 1, 2027."
+        default:
+            "\(model.rawValue). \(isNew ? "New from OpenAI. " : "")Rafu has not tried it."
+        }
+    }
+
+    /// Where the list in the menu comes from.
+    @MainActor
+    static func liveModelList(_ list: VoiceModelList) -> String {
+        if list.isChecking { return "Rafu asks OpenAI for its list…" }
+        let day = list.record?.date.formatted(date: .abbreviated, time: .omitted) ?? ""
+        if let failure = list.failure {
+            return "Rafu could not check the list: \(failure.reason). "
+                + (list.isFromOpenAI
+                    ? "It shows the list from \(day)." : "It shows the models that it knows.")
+        }
+        guard list.record != nil else {
+            return
+                "These are the models that Rafu knows. The refresh button asks OpenAI for its list."
+        }
+        guard list.isFromOpenAI else {
+            return "OpenAI's list has no live models. Rafu shows the ones it knows."
+        }
+        return "OpenAI's list from \(day)." + (list.isOld ? " Check for new models." : "")
+    }
+
+    static func voice(_ voice: VoiceVoice) -> String {
+        voice.isTried ? voice.title : "\(voice.title) (not tried)"
+    }
+
+    /// The warnings below the row. A refusal shows only while the refused model
+    /// and voice are still the selected ones. `listed` is the list of OpenAI,
+    /// `nil` when there is none.
+    static func liveModelWarnings(
+        saved: String, voice: VoiceVoice, refusal: VoiceRefusal?, listed: [VoiceLiveModel]?
+    ) -> [String] {
+        let model = VoicePreferences.liveModel(saved: saved)
+        var warnings: [String] = []
+        if let name = VoicePreferences.unknownLiveModelName(saved: saved) {
+            warnings.append(liveModelUnknown(name))
+        }
+        if let listed, !listed.contains(model) { warnings.append(liveModelRemoved) }
+        if let refusal, refusal.voice == voice, refusal.model == model {
+            warnings.append(liveModelRefused(refusal))
+        }
+        return warnings
+    }
+
+    static let liveModelRemoved = "OpenAI no longer lists this model. Select another one."
+
+    static func liveModelRefused(_ refusal: VoiceRefusal) -> String {
+        "OpenAI refused the last voice session with \(refusal.model.title) and the voice \(refusal.voice.title) (\(refusal.code)). Select another model or voice. Rafu did not change the model."
+    }
+
+    static func liveModelUnknown(_ name: String) -> String {
+        "This version of Rafu does not know the saved model “\(name)”. Rafu uses \(VoiceLiveModel.default.title) until you select a model."
     }
 
     static let backendModel = "It reads the Ensemble and calls the tools of Rafu."

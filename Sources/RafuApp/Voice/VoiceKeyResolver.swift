@@ -1,4 +1,24 @@
 import Foundation
+import RafuCore
+
+/// Text from the server or from a stored value, cut to 40 plain characters
+/// before the user reads it.
+nonisolated enum VoicePlainText {
+    private static let allowed = Set(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- .")
+
+    static func cut(_ text: String) -> String {
+        String(text.filter { allowed.contains($0) }.prefix(40))
+    }
+}
+
+/// The last start that GPT-Live refused. The code does not say if the model or
+/// the voice is the cause, so Rafu names the two and changes neither.
+nonisolated struct VoiceRefusal: Equatable, Sendable {
+    let model: VoiceLiveModel
+    let voice: VoiceVoice
+    let code: String
+}
 
 /// Voice errors the user reads. Sentences carry no payload, key or transcript.
 nonisolated enum VoiceError: Error, Equatable, LocalizedError {
@@ -8,7 +28,7 @@ nonisolated enum VoiceError: Error, Equatable, LocalizedError {
     case startTimedOut
     case disconnected
     case audioUnavailable
-    case refused(code: String)
+    case refused(code: String, model: VoiceLiveModel)
 
     var errorDescription: String? { blobReason }
 
@@ -21,7 +41,7 @@ nonisolated enum VoiceError: Error, Equatable, LocalizedError {
         case .startTimedOut: "GPT-Live did not answer"
         case .disconnected: "Voice disconnected"
         case .audioUnavailable: "Audio is unavailable"
-        case .refused(let code): "GPT-Live refused the session (\(code))"
+        case .refused(let code, let model): "\(model.title) refused the session (\(code))"
         }
     }
 }

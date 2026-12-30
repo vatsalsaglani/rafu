@@ -173,11 +173,15 @@ private struct VoiceFixture {
     init(
         key: String? = "test-key", microphone: Bool = true, capDollars: Int? = nil,
         transport: ScriptedLiveTransport = ScriptedLiveTransport(),
+        laterTransport: ScriptedLiveTransport? = nil, liveModel: String? = nil,
         confirmTimeout: Duration = .seconds(30), transcriptDirectory: URL? = nil,
         agentActivity: VoiceAgentActivitySource? = nil, clock: VoiceManualClock? = nil
     ) async throws {
         let scratch = scratch
         suite = TestDefaultsSuite.name("dev.rafu.voice-tests")
+        if let liveModel {
+            UserDefaults(suiteName: suite)?.set(liveModel, forKey: VoicePreferences.liveModelKey)
+        }
         if let capDollars {
             UserDefaults(suiteName: suite)?.set(capDollars, forKey: VoicePreferences.monthlyCapKey)
         }
@@ -200,7 +204,10 @@ private struct VoiceFixture {
         self.transport = transport
         let audio = audio
         var dependencies = VoiceSession.Dependencies(
-            makeTransport: { _ in transport },
+            makeTransport: { _ in
+                // The second session gets the later socket, when there is one.
+                transport.isCancelled ? laterTransport ?? transport : transport
+            },
             openAIKey: {
                 guard let key else { throw VoiceError.noOpenAIKey }
                 return key
@@ -262,7 +269,7 @@ struct VoiceSessionIntegrationTests {
         let start = try json(try #require(fixture.transport.sent.first))
         #expect(start["type"] as? String == "session.start")
         let session = try #require(start["session"] as? [String: Any])
-        #expect(session["model"] as? String == "gpt-live-1")
+        #expect(session["model"] as? String == VoiceLiveModel.default.rawValue)
         #expect(
             ((session["audio"] as? [String: Any])?["output"] as? [String: Any])?["voice"] as? String
                 == "marin")
@@ -460,12 +467,101 @@ struct VoiceSessionIntegrationTests {
             #"{"type":"error","error":{"code":"forbidden","message":"Voice session access denied."}}"#
         )
         try await until("error") {
-            fixture.voice.blobState == .error(VoiceError.refused(code: "forbidden").blobReason)
+            fixture.voice.blobState
+                == .error(VoiceError.refused(code: "forbidden", model: .default).blobReason)
         }
         // The error shows at once; the teardown finishes after it.
         try await until("teardown") { !fixture.audio.playing }
         #expect(transport.isCancelled)
         #expect(transport.sent(type: "session.close").isEmpty)
+    }
+
+    @Test("The saved live model is the one that Rafu sends, and nothing writes the setting")
+    func savedLiveModel() async throws {
+        for (saved, sent, unknown) in [
+            (nil, VoiceLiveModel.default.rawValue, nil), ("gpt-live-1.2", "gpt-live-1.2", nil),
+            ("gpt-live-1.1", "gpt-live-1.1", nil), ("gpt-live-1", "gpt-live-1", nil),
+            ("gpt-live-9", "gpt-live-9", nil),
+            ("gpt-live-transcribe", VoiceLiveModel.default.rawValue, "gpt-live-transcribe"),
+        ] as [(String?, String, String?)] {
+            let fixture = try await VoiceFixture(liveModel: saved)
+            defer { TestDefaultsSuite.remove(fixture.suite) }
+            try await fixture.openLatched()
+            #expect(try sentModels(fixture.transport) == [sent])
+            let preferences = VoicePreferences(suiteName: fixture.suite)
+            #expect(preferences.liveModel.rawValue == sent)
+            #expect(preferences.unknownLiveModelName == unknown)
+            await fixture.voice.close()
+            #expect(
+                UserDefaults(suiteName: fixture.suite)?.string(
+                    forKey: VoicePreferences.liveModelKey) == saved)
+        }
+    }
+
+    @Test("A refused model: one start, no change of a setting, and a good start clears it")
+    func refusedLiveModel() async throws {
+        let transport = ScriptedLiveTransport(answersStart: false)
+        let later = ScriptedLiveTransport()
+        let fixture = try await VoiceFixture(
+            transport: transport, laterTransport: later, liveModel: "gpt-live-1.2")
+        defer { TestDefaultsSuite.remove(fixture.suite) }
+        let voice = fixture.voice
+        let defaults = try #require(UserDefaults(suiteName: fixture.suite))
+        voice.toggleLatched()
+        try await until("start sent") { !transport.sent(type: "session.start").isEmpty }
+        transport.push(
+            #"{"type":"error","error":{"code":"forbidden","message":"Voice session access denied."}}"#
+        )
+        try await until("teardown") { voice.lastError != nil && !fixture.audio.playing }
+        #expect(voice.lastError == "GPT-Live 1.2 refused the session (forbidden)")
+        #expect(
+            voice.lastRefusal == VoiceRefusal(model: .live12, voice: .marin, code: "forbidden"))
+        #expect(try sentModels(transport) == ["gpt-live-1.2"])
+        #expect(later.sent.isEmpty)
+        #expect(defaults.string(forKey: VoicePreferences.liveModelKey) == "gpt-live-1.2")
+        #expect(defaults.object(forKey: VoicePreferences.voiceKey) == nil)
+
+        // The user selects another model, and that session starts.
+        defaults.set("gpt-live-1", forKey: VoicePreferences.liveModelKey)
+        try await fixture.openLatched()
+        #expect(try sentModels(later) == ["gpt-live-1"])
+        #expect(voice.lastRefusal == nil)
+        await voice.close()
+    }
+
+    @Test("The code of a refusal is cut to plain characters")
+    func refusalCode() async throws {
+        let transport = ScriptedLiveTransport(answersStart: false)
+        let fixture = try await VoiceFixture(transport: transport)
+        defer { TestDefaultsSuite.remove(fixture.suite) }
+        fixture.voice.toggleLatched()
+        try await until("start sent") { !transport.sent(type: "session.start").isEmpty }
+        let code = "bad<b>" + String(repeating: "x", count: 90)
+        transport.push(#"{"type":"error","error":{"code":"\#(code)"}}"#)
+        try await until("refused") { fixture.voice.lastRefusal != nil }
+        #expect(
+            fixture.voice.lastRefusal?.code == "badb" + String(repeating: "x", count: 36))
+        try await until("teardown") { !fixture.audio.playing }
+    }
+
+    @Test("A session keeps its live model when the setting changes")
+    func liveModelStays() async throws {
+        let fixture = try await VoiceFixture(liveModel: "gpt-live-1.1")
+        defer { TestDefaultsSuite.remove(fixture.suite) }
+        try await fixture.openLatched()
+        UserDefaults(suiteName: fixture.suite)?.set(
+            "gpt-live-1.2", forKey: VoicePreferences.liveModelKey)
+        let status = try json(await fixture.run("voice_status").output)
+        #expect(status["live_model"] as? String == "gpt-live-1.1")
+        await fixture.voice.close()
+    }
+
+    /// The model of each `session.start`.
+    private func sentModels(_ transport: ScriptedLiveTransport) throws -> [String] {
+        try transport.sent(type: "session.start").map { line in
+            let session = try #require(try json(line)["session"] as? [String: Any])
+            return try #require(session["model"] as? String)
+        }
     }
 
     @Test("Speech said while connecting goes out after session.started, then mute")

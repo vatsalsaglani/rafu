@@ -98,11 +98,11 @@ public nonisolated struct VoicePersona: Equatable, Sendable {
 /// Builds the wire configuration for a persona.
 public nonisolated enum VoiceSessionPlan {
     public static func start(
-        persona: VoicePersona, backend: VoiceBackendModel, tools: [VoiceFunctionTool],
-        context: String? = nil
+        persona: VoicePersona, model: VoiceLiveModel, backend: VoiceBackendModel,
+        tools: [VoiceFunctionTool], context: String? = nil
     ) -> VoiceSessionConfig {
         VoiceSessionConfig(
-            instructions: persona.liveInstructions, voice: persona.voice,
+            model: model, instructions: persona.liveInstructions, voice: persona.voice,
             delegation: update(persona: persona, backend: backend, tools: tools, context: context))
     }
 

@@ -121,11 +121,53 @@ struct VoiceToolSchemaTests {
         #expect(VoiceJSON.object(["b": 1, "a": "x"]).jsonString() == #"{"a":"x","b":1}"#)
     }
 
+    @Test("The three live models, newest first, and the default")
+    func liveModels() throws {
+        #expect(
+            VoiceLiveModel.known.map(\.rawValue) == [
+                "gpt-live-1.2", "gpt-live-1.1", "gpt-live-1",
+            ])
+        #expect(
+            VoiceLiveModel.known.map(\.title) == [
+                "GPT-Live 1.2", "GPT-Live 1.1", "GPT-Live 1",
+            ])
+        // Change it only after a real session of the newer model.
+        #expect(VoiceLiveModel.default == .live1)
+        for model in VoiceLiveModel.known {
+            let start = VoiceSessionPlan.start(
+                persona: .rafu, model: model, backend: .terra, tools: [])
+            let session = try #require(
+                try JSONSerialization.jsonObject(with: JSONEncoder().encode(start))
+                    as? [String: Any])
+            #expect(session["model"] as? String == model.rawValue)
+            // The server refuses unknown fields.
+            #expect(Set(session.keys) == ["audio", "delegation", "instructions", "model"])
+            let delegation = session["delegation"] as? [String: Any]
+            let responses = try #require(delegation?["responses"] as? [String: Any])
+            #expect(
+                Set(responses.keys) == [
+                    "instructions", "model", "parallel_tool_calls", "tool_choice", "tools",
+                ])
+        }
+    }
+
+    @Test("25 voices were tried with a real session, and ten were not")
+    func voices() {
+        #expect(VoiceVoice.triedVoices.count == 25)
+        #expect(VoiceVoice.allCases.count == 35)
+        #expect(
+            VoiceVoice.allCases.filter { !$0.isTried }.map(\.rawValue) == [
+                "tanyang", "bailin", "senda", "lino", "yaz", "orkun", "sandeul", "aabha", "yomna",
+                "nader",
+            ])
+    }
+
     @Test("The Rafu persona builds a start and an update with the chosen backend")
     func persona() {
         let tools = VoiceToolSchema.tools(for: .rafu)
         let start = VoiceSessionPlan.start(
-            persona: VoicePersona.rafu.with(voice: .cedar), backend: .luna, tools: tools)
+            persona: VoicePersona.rafu.with(voice: .cedar), model: .live1, backend: .luna,
+            tools: tools)
         #expect(start.model == "gpt-live-1")
         #expect(start.voice == .cedar)
         #expect(start.delegation.model == "gpt-6-luna")
@@ -135,7 +177,6 @@ struct VoiceToolSchemaTests {
         #expect(update.instructions.hasSuffix("Style: brief."))
         #expect(VoiceBackendModel.default == .terra)
         #expect(VoiceVoice.default == .marin)
-        #expect(VoiceVoice.allCases.count == 25)
         let rules = VoicePersona.rafu.backendInstructions()
         #expect(rules.contains("You have no node on the board. Never pass link."))
         #expect(rules.contains("Never use yourself as from or to in edge_create."))

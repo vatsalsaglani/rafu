@@ -1,12 +1,5 @@
 import Foundation
 
-/// The live voice model. Phase 0 measured only this one.
-public nonisolated enum VoiceLiveModel {
-    public static let identifier = "gpt-live-1"
-    /// `wss://api.openai.com/v1/live/sessions`, no query (Phase 0).
-    public static let endpoint = "wss://api.openai.com/v1/live/sessions"
-}
-
 /// The backend that Responses delegation runs (Phase 0: all five were
 /// accepted at `session.start`; Terra and Luna were exercised end to end).
 public nonisolated enum VoiceBackendModel: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -31,14 +24,27 @@ public nonisolated enum VoiceBackendModel: String, CaseIterable, Codable, Identi
     }
 }
 
-/// The 25 voices GPT-Live accepted in Phase 0. An unknown name fails with a
-/// misleading "access denied", so Rafu sends only these.
+/// The voices of GPT-Live. A name that the server does not accept fails with a
+/// misleading "access denied", so the release offers only the 25 voices that
+/// Phase 0 tried (`triedVoices`).
 public nonisolated enum VoiceVoice: String, CaseIterable, Codable, Identifiable, Sendable {
     case marin, cedar, alloy, verse, quartz, ripple, vesper, willow, stone, gleam
     case meridian, bossa, tempo, beacon, delta, cinder, nuri, juni, flitz, brise
     case sillage, nira, harema, shida, noeul
+    // Documented by OpenAI with GPT-Live 1.2.
+    case tanyang, bailin, senda, lino, yaz, orkun, sandeul, aabha, yomna, nader
 
     public static let `default` = VoiceVoice.marin
+
+    /// No real session of Rafu tried these. After the check with a real
+    /// session, delete each accepted voice from this list.
+    private static let untriedVoices: Set<VoiceVoice> = [
+        .tanyang, .bailin, .senda, .lino, .yaz, .orkun, .sandeul, .aabha, .yomna, .nader,
+    ]
+
+    public static let triedVoices = allCases.filter(\.isTried)
+
+    public var isTried: Bool { !Self.untriedVoices.contains(self) }
 
     public var id: String { rawValue }
 
@@ -99,10 +105,10 @@ public nonisolated struct VoiceSessionConfig: Encodable, Equatable, Sendable {
     public var delegation: VoiceDelegationConfig
 
     public init(
-        model: String = VoiceLiveModel.identifier, instructions: String, voice: VoiceVoice,
+        model: VoiceLiveModel, instructions: String, voice: VoiceVoice,
         delegation: VoiceDelegationConfig
     ) {
-        self.model = model
+        self.model = model.rawValue
         self.instructions = instructions
         self.voice = voice
         self.delegation = delegation

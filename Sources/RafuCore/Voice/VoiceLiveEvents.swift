@@ -101,7 +101,9 @@ public nonisolated enum VoiceLiveClientEvent: Equatable, Sendable {
 /// done) and a completed response are dropped, so reasoning blobs and config echoes never reach the
 /// app (they decode to `.other`).
 public nonisolated enum VoiceLiveServerEvent: Decodable, Equatable, Sendable {
-    case sessionStarted(id: String, expiresAt: Int?)
+    /// `model` is the live model that the server echoes, for the debug
+    /// transcript. A missing or malformed echo is nil and never stops a start.
+    case sessionStarted(id: String, expiresAt: Int?, model: String?)
     case outputAudioDelta(Data)
     /// A transcript fragment with the optional `start_ms` / `end_ms` the
     /// server sends; absent or malformed values decode to nil.
@@ -133,9 +135,16 @@ public nonisolated enum VoiceLiveServerEvent: Decodable, Equatable, Sendable {
     private struct Session: Decodable {
         let id: String?
         let expiresAt: FlexibleNumber?
+        let model: String?
         private enum CodingKeys: String, CodingKey {
-            case id
+            case id, model
             case expiresAt = "expires_at"
+        }
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decodeIfPresent(String.self, forKey: .id)
+            expiresAt = try container.decodeIfPresent(FlexibleNumber.self, forKey: .expiresAt)
+            model = try? container.decodeIfPresent(String.self, forKey: .model)
         }
     }
     private struct Delegation: Decodable {
@@ -208,7 +217,8 @@ public nonisolated enum VoiceLiveServerEvent: Decodable, Equatable, Sendable {
         case "session.started":
             let session = try container.decodeIfPresent(Session.self, forKey: .session)
             self = .sessionStarted(
-                id: session?.id ?? "", expiresAt: session?.expiresAt.map { Int($0.value) })
+                id: session?.id ?? "", expiresAt: session?.expiresAt.map { Int($0.value) },
+                model: session?.model)
         case "session.output_audio.delta":
             let text = try container.decode(String.self, forKey: .delta)
             self = .outputAudioDelta(Data(base64Encoded: text) ?? Data())

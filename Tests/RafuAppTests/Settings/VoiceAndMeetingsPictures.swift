@@ -24,6 +24,30 @@ struct VoiceAndMeetingsPictures {
         try await drawVoice("voice-hover-limit") { _, cost, _ in
             cost.hover(.monthlyLimit, value: .number(1), isInside: true)
         }
+        try await drawVoice("voice-live12") { _, _, stored in
+            stored.set("gpt-live-1.2", forKey: VoicePreferences.liveModelKey)
+        }
+        try await drawVoice(
+            "voice-refused", refusal: VoiceRefusal(model: .live12, voice: .marin, code: "forbidden")
+        ) { _, _, stored in
+            stored.set("gpt-live-1.2", forKey: VoicePreferences.liveModelKey)
+        }
+        try await drawVoice("voice-unknown-model") { _, _, stored in
+            stored.set("live-model-x", forKey: VoicePreferences.liveModelKey)
+        }
+        let new = [VoiceLiveModel(rawValue: "gpt-live-1.3")!] + VoiceLiveModel.known
+        try await drawVoice("voice-list-new", answer: .success(new)) { _, _, stored in
+            stored.set("gpt-live-1.3", forKey: VoicePreferences.liveModelKey)
+        }
+        try await drawVoice("voice-list-removed", answer: .success([.live12])) { _, _, stored in
+            stored.set("gpt-live-1.1", forKey: VoicePreferences.liveModelKey)
+        }
+        try await drawVoice("voice-list-empty", answer: .success([]))
+        try await drawVoice("voice-list-loading", isChecking: true)
+        try await drawVoice("voice-list-failed", answer: .failure(.noNetwork))
+        try await drawVoice("voice-untried", isLightning: true) { _, _, stored in
+            stored.set("yaz", forKey: VoicePreferences.voiceKey)
+        }
         try await drawVoice("voice-all", microphone: .denied, showsAdvanced: true) { _, _, stored in
             stored.set("on", forKey: MeetingPreferenceKeys.voiceAccess)
             stored.set(true, forKey: VoicePreferences.keepsCompanionKey)
@@ -66,16 +90,24 @@ struct VoiceAndMeetingsPictures {
     private func drawVoice(
         _ name: String, hasKey: Bool = true, hasAgent: Bool = true, conflict: Bool = false,
         microphone: SystemMicrophoneAccess = .notAsked, showsAdvanced: Bool = false,
+        refusal: VoiceRefusal? = nil, isLightning: Bool = false,
+        answer: Result<[VoiceLiveModel], VoiceModelListFailure>? = nil, isChecking: Bool = false,
         prepare: @MainActor (SettingsPreviewModel, SettingsPreviewModel, UserDefaults) -> Void = {
             _, _, _ in
         }
     ) async throws {
         var meter = VoiceCostMeter()
         meter.recordUsage(sessionID: "example", seconds: 37 * 60, month: "2026-12")
+        let suite = TestDefaultsSuite.name("voice-picture-list")
+        defer { TestDefaultsSuite.remove(suite) }
+        let models = VoiceModelList(
+            suiteName: suite, client: PictureModelClient(answer: answer), key: { "" })
+        if answer != nil { await models.check()?.value }
         let system = VoiceSettingsSystem(
             hasKey: { hasKey }, microphone: { microphone }, requestMicrophone: {},
             hasChordConflict: { conflict }, isGlobalHotkey: { true },
-            hasConnectedAgent: { hasAgent }, usage: { (meter, "2026-12") })
+            hasConnectedAgent: { hasAgent }, usage: { (meter, "2026-12") },
+            models: models, lastRefusal: { refusal }, offersUntriedVoices: isLightning)
         for (suffix, width) in Self.widths {
             let suite = TestDefaultsSuite.name("voice-picture")
             defer { TestDefaultsSuite.remove(suite) }
@@ -86,13 +118,24 @@ struct VoiceAndMeetingsPictures {
             let window = SettingsWindowModel(pane: .voice)
             if showsAdvanced { window.toggleAdvanced(SettingsRowID.backendModel.info.sectionID) }
             try await SettingsPictures.drawView(name + suffix, width: width, height: 960) {
+                // A window that closes cancels its check, so each has its own.
+                let shown = isChecking ? Self.checking(system) : system
                 SettingsWindowFrame(window: window) { _ in
-                    VoiceSettingsPage(system: system, pathPreview: path, costPreview: cost)
+                    VoiceSettingsPage(system: shown, pathPreview: path, costPreview: cost)
                 }
                 .navigationTitle("Voice")
                 .defaultAppStorage(defaults)
             }
         }
+    }
+
+    private static func checking(_ system: VoiceSettingsSystem) -> VoiceSettingsSystem {
+        var system = system
+        system.models = VoiceModelList(
+            suiteName: TestDefaultsSuite.name("voice-picture-checking"),
+            client: PictureModelClient(answer: nil), key: { "" })
+        system.models.check()
+        return system
     }
 
     private func drawMeetings(
@@ -155,6 +198,16 @@ struct VoiceAndMeetingsPictures {
                 .defaultAppStorage(defaults)
             }
         }
+    }
+}
+
+/// With no answer, it waits until the check is cancelled.
+private nonisolated struct PictureModelClient: VoiceModelListFetching {
+    let answer: Result<[VoiceLiveModel], VoiceModelListFailure>?
+    func liveModels(apiKey: String) async throws -> [VoiceLiveModel] {
+        if let answer { return try answer.get() }
+        try await Task.sleep(for: .seconds(3_600))
+        return []
     }
 }
 

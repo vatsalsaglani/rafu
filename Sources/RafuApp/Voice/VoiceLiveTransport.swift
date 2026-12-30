@@ -11,6 +11,13 @@ nonisolated protocol VoiceLiveTransport: Sendable {
     func cancel()
 }
 
+/// The key goes to OpenAI in this one header and nowhere else.
+nonisolated enum VoiceKeyHeader {
+    static func add(_ apiKey: String, to request: inout URLRequest) {
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+    }
+}
+
 /// `URLSessionWebSocketTask` with an ephemeral session and the key in the
 /// `Authorization` header only. This is the one file in `Voice/` that touches
 /// the header. Nothing here logs a frame.
@@ -21,7 +28,7 @@ nonisolated final class URLSessionWebSocketTransport: VoiceLiveTransport {
 
     init(apiKey: String, endpoint: URL = URL(string: VoiceLiveModel.endpoint)!) {
         var request = URLRequest(url: endpoint)
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        VoiceKeyHeader.add(apiKey, to: &request)
         let session = URLSession(configuration: .ephemeral)
         let task = session.webSocketTask(with: request)
         // A GPT-Live session start echoes the full configuration; the default

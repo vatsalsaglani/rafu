@@ -114,7 +114,7 @@ struct VoiceDebugTranscriptTests {
         FileManager.default.createFile(
             atPath: folder.url.appending(path: "notes.txt").path, contents: Data())
         let transcript = VoiceDebugTranscript(directory: folder.url)
-        transcript.record(.sessionStarted(id: "sess_1"))
+        transcript.record(.sessionStarted(id: "sess_1", model: nil))
         transcript.finish()
         await transcript.drained()
         let left = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
@@ -127,6 +127,28 @@ struct VoiceDebugTranscriptTests {
         #expect(left.contains("notes.txt"))
         #expect(try Self.mode(folder.url) == 0o700)
         #expect(try Self.mode(transcript.fileURL) == 0o600)
+    }
+
+    @Test("The start lines name the live model, and nothing more")
+    func liveModel() async throws {
+        let folder = TranscriptFolder()
+        let transcript = VoiceDebugTranscript(directory: folder.url)
+        transcript.record(
+            .sessionOpened(
+                persona: "Rafu", liveModel: "gpt-live-1.2", backend: "gpt-6.1-terra",
+                voice: "marin"))
+        transcript.record(.sessionStarted(id: "sess_1", model: "gpt-live-1.2"))
+        transcript.record(.sessionStarted(id: "sess_2", model: nil))
+        transcript.finish()
+        await transcript.drained()
+        let lines = try Self.lines(transcript.fileURL)
+        #expect(lines.count == 3)
+        #expect(
+            Set(lines[0].keys) == ["t", "type", "persona", "live_model", "backend", "voice"])
+        #expect(lines[0]["live_model"] as? String == "gpt-live-1.2")
+        #expect(Set(lines[1].keys) == ["t", "type", "session_id", "model"])
+        #expect(lines[1]["model"] as? String == "gpt-live-1.2")
+        #expect(Set(lines[2].keys) == ["t", "type", "session_id"])
     }
 
     @Test("Audio diagnostics are numbers and type names only")
