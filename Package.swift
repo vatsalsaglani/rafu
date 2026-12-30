@@ -97,7 +97,7 @@ let package = Package(
         // Its macro target pulls swift-syntax (a longer cold build).
         .package(
             url: "https://github.com/vatsalsaglani/swift-json-render.git",
-            exact: "0.22.0-alpha.3"
+            exact: "0.22.0-alpha.5"
         ),
         // Meetings on-device speech, linked by RafuMeetingsWorker only.
         // FluidAudio 0.18.4 (commit e0c6103bc87a88d25276cad491c86e757f58c865),

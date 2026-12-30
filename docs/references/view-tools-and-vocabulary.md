@@ -83,6 +83,9 @@ skill that an agent could not find, so it read Rafu's Swift sources).
   vendored `SKILL.md` is the Apache-2.0 §4(b) change notice; the install writes
   `LICENSE` and `NOTICE` beside it (they are in the manifest). A package bump does
   not update the copy: re-copy and re-run `AgentSkillBundleTests`.
+  Since 2026-12-30 the package is at 0.22.0-alpha.5 and the copy still at alpha.3:
+  the spec language is the same. alpha.4 corrected facts in the upstream skill; a
+  three-way merge into the copy has 14 conflicts and is open.
 - **Item shapes.** `rafu-view/references/components.md` gives exact props and item
   shapes, plus one validated example, for each of the 17 Rafu components. The
   vocabulary text points to it ("ITEM SHAPES (Array<unknown> props): rafu-view

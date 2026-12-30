@@ -1,5 +1,5 @@
 {
-  "originHash" : "8d1e82d02b86bb5adf5e293184c28b93b7fd40250cb15217dc4c26a4f394aa7c",
+  "originHash" : "4eaa2fafe37dedf2a137c313465c1e682c46f3cd1c752931bf20c3468c5f0368",
   "pins" : [
     {
       "identity" : "argmax-oss-swift",
@@ -96,8 +96,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/vatsalsaglani/swift-json-render.git",
       "state" : {
-        "revision" : "a319217c950cc55de0b31f884e8c32877e2b09ee",
-        "version" : "0.22.0-alpha.3"
+        "revision" : "d5f0082fc4f30c601115f482804ad06b54b2e18b",
+        "version" : "0.22.0-alpha.5"
       }
     },
     {
