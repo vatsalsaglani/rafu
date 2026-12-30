@@ -14,6 +14,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Agents can answer with a view in Ensemble Chat: charts, tables, tiles, tabs, steps, a test result, a comparison, a timeline, a form or a choice. It works with Claude Code, Codex, Antigravity and Grok Build. An answer that you give in a view goes in the message field, and only you send it. Settings ▸ Appearance ▸ Views in replies sets the look or turns views off. If Settings ▸ Agents shows "Needs update" for the Rafu skills, update them, so that your agents know how to make a view.
 - Settings ▸ Ensemble ▸ Saved views shows and deletes the private copies of these views. Rafu keeps them on this Mac only, for at most 90 days after the last change.
 - Settings ▸ Voice ▸ "Live model" selects the GPT-Live model for the next voice session: GPT-Live 1.2, 1.1 or 1. Rafu gets the list from OpenAI at most once a day when a voice session starts, or when you press the refresh button, so a new model can show without an update of Rafu. The request sends only your key. Rafu never changes the model by itself, and it tells you when OpenAI refuses your model or no longer lists it.
+- Hear a voice before you use it: select a voice in Settings ▸ Voice ▸ "Voice" and it speaks one sentence. The speaker button beside the menu plays it again. The recordings are AI-generated and are part of Rafu, so they need no key, no network and cost nothing. With VoiceOver on, only the button plays.
+- Ten more voices for the Rafu Voice: Tanyang, Bailin, Senda, Lino, Yaz, Orkun, Sandeul, Aabha, Yomna and Nader.
 
 ### Changed
 
@@ -21,11 +23,13 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - A link in an agent's reply has a colour and an underline. A click opens a web address in Rafu: in the side panel of Ensemble Chat, or as a card on the board. Command-click or Shift-click opens it in your browser.
 - A file or picture that you add to a chat message is a tag in your text, such as `[Image 1]`, with a small numbered picture below. You can name it in your sentence, and the agent gets the same number. A removed number is not used again in that message.
 - The Rafu Voice works in the message field. Click the microphone, or hold Control-Option-Space, and say what an agent must do: Rafu writes the message and it waits. Say "send it" to send it; you have 1.5 seconds to stop it with Escape. Rafu does not send by voice a message that you changed, or an answer that you chose. While a window shows a message field, the voice orb is in the field.
+- GPT-Live 1.2 is now the live model of the Rafu Voice when you did not select one. A model that you selected stays.
 - A spoken send or "yes" counts only after you speak again. An update that Rafu speaks does not count.
 - Rafu does not load a picture whose address is in a chat reply or in Agent History. You see where the picture is, and a click opens a web picture. Before, the picture loaded by itself, and its address could carry text to a server.
 
 ### Fixed
 
+- The Rafu Voice now asks aloud "Shall I keep listening?" and says when an agent finishes or needs you. Before, OpenAI refused these messages, and Rafu said nothing. Rafu cannot say them while the microphone is off.
 - Ensemble Chat shows the subagents of Codex also when Codex 0.180.0 records them in its second form: with their name, their task, their steps and their result.
 - In Ensemble Chat, the button that puts a message back in the message field now also removes that message from the conversation.
 - Resume on a Claude Code card no longer opens an empty chat. When you only used a session to open another conversation with `/resume`, Resume opens that conversation. A session with no message is never remembered.

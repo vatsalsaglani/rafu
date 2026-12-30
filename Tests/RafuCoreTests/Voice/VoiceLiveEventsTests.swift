@@ -58,11 +58,6 @@ struct VoiceLiveEventsTests {
             #expect(decoded.count == 2)
         }
 
-        let commentary = try object(
-            VoiceLiveClientEvent.commentaryAppend(delegationID: nil, "Still there?").json())
-        #expect(commentary["delegation_id"] == nil)
-        #expect(commentary["content"] as? String == "Still there?")
-
         let update = try object(
             VoiceLiveClientEvent.sessionUpdate(
                 VoiceDelegationConfig(model: "gpt-6-luna", instructions: "x", tools: [])
@@ -71,6 +66,24 @@ struct VoiceLiveEventsTests {
             (update["session"] as? [String: Any])?["delegation"] as? [String: Any])
         #expect(delegation["type"] as? String == "responses")
         #expect((delegation["responses"] as? [String: Any])?["model"] as? String == "gpt-6-luna")
+    }
+
+    /// Measured on 2026-12-30: without the key the server answers
+    /// `missing_required_parameter`, and Rafu says nothing.
+    @Test("Commentary and instructions always have delegation_id, also when it is null")
+    func delegationIDIsRequired() throws {
+        #expect(
+            try VoiceLiveClientEvent.commentaryAppend(delegationID: nil, "Still there?")
+                .json(eventID: "evt_x")
+                == #"{"content":"Still there?","delegation_id":null,"event_id":"evt_x","type":"session.commentary.append"}"#
+        )
+        #expect(
+            try VoiceLiveClientEvent.instructionsAppend("Be brief.").json(eventID: "evt_x")
+                == #"{"content":"Be brief.","delegation_id":null,"event_id":"evt_x","type":"session.instructions.append"}"#
+        )
+        #expect(
+            try VoiceLiveClientEvent.commentaryAppend(delegationID: "del_1", "Hi")
+                .json(eventID: "evt_x").contains(#""delegation_id":"del_1""#))
     }
 
     @Test("Fresh event ids differ")

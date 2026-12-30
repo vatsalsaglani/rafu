@@ -212,8 +212,8 @@ final class VoiceSession {
     @ObservationIgnored private var replyRow: String?
     @ObservationIgnored private var replyCharacters = 0
     /// A `session.commentary.append` (check-in or agent update) not yet
-    /// acknowledged. An error then is swallowed: commentary is unverified
-    /// under Responses delegation.
+    /// acknowledged. An error then does not show: the glyph and the card say
+    /// the same. The debug transcript has it.
     @ObservationIgnored private var checkInPending = false
     /// Watches agent hooks while a session is open; nil while idle.
     @ObservationIgnored private var agentUpdates: VoiceAgentUpdates?
@@ -857,12 +857,14 @@ final class VoiceSession {
         if levelFrames % 3 == 0 { inputLevel = VoiceAudioLevel.meterLevel(rms: rms) }
         speechFrames = rms >= VoiceAudioFormat.localSpeechRMS ? speechFrames + 1 : 0
         guard speechFrames >= VoiceAudioFormat.localSpeechFrames else { return rms }
-        // With no echo cancellation, this can be the voice of Rafu.
-        if lastAudibleAt == nil || capture?.supportsBargeIn == true { hasSpokenSinceTurn = true }
+        // With no echo cancellation, this can be the voice of Rafu. It is no
+        // answer: the spoken check-in would keep the session open by itself.
+        guard lastAudibleAt == nil || capture?.supportsBargeIn == true else { return rms }
+        hasSpokenSinceTurn = true
         clock.noteSpeech(at: elapsed())
         if blobState == .checkIn { apply(.speechDetected) }
         // Barge-in: the user talks over Rafu; cut the reply locally at once.
-        if lastAudibleAt != nil, capture?.supportsBargeIn == true {
+        if lastAudibleAt != nil {
             playback?.flush()
             endReply()
         }
@@ -958,8 +960,7 @@ final class VoiceSession {
                 startErrorCode = code ?? "error"
                 resumeStart(false)
             } else if checkInPending {
-                // The spoken check-in is untested under Responses delegation;
-                // the glyph alone stays (gpt-live-protocol.md).
+                // Rafu does not say it; the glyph alone stays.
                 checkInPending = false
             } else {
                 lastError = "GPT-Live error \(code ?? "unknown")"

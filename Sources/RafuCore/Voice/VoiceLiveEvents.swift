@@ -10,10 +10,12 @@ public nonisolated enum VoiceLiveClientEvent: Equatable, Sendable {
     case inputAudioUnmute
     /// Replaces the whole `delegation` object; a partial patch is refused.
     case sessionUpdate(VoiceDelegationConfig)
-    /// `session.instructions.append`. Unverified field name (`content`).
+    /// `session.instructions.append`. The server needs the key `delegation_id`
+    /// also here; Rafu sends null.
     case instructionsAppend(String)
-    /// `session.commentary.append`. Without a delegation id it is untested
-    /// under Responses delegation; the key is omitted when nil.
+    /// `session.commentary.append`. The key `delegation_id` is required and can
+    /// be null: without the key the server answers `missing_required_parameter`
+    /// (2026-12-30). With Responses delegation it refuses an ID, so give nil.
     case commentaryAppend(delegationID: String?, String)
     case responseItemCreateFunctionOutput(callID: String, output: String)
     /// Mandatory after a `function_call_output` (Phase 0).
@@ -80,9 +82,11 @@ public nonisolated enum VoiceLiveClientEvent: Equatable, Sendable {
             case .sessionUpdate(let delegation):
                 try container.encode(Delegation(delegation: delegation), forKey: .session)
             case .instructionsAppend(let text):
+                try container.encodeNil(forKey: .delegationID)
                 try container.encode(text, forKey: .content)
             case .commentaryAppend(let delegationID, let text):
-                try container.encodeIfPresent(delegationID, forKey: .delegationID)
+                // Not `encodeIfPresent`: a missing key is an error of the server.
+                try container.encode(delegationID, forKey: .delegationID)
                 try container.encode(text, forKey: .content)
             case .responseItemCreateFunctionOutput(let callID, let output):
                 var item = container.nestedContainer(keyedBy: ItemKeys.self, forKey: .item)

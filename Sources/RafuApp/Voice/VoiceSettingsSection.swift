@@ -18,8 +18,8 @@ struct VoiceSettingsSystem {
     var models: VoiceModelList
     /// The last start that OpenAI refused, until a session starts.
     var lastRefusal: () -> VoiceRefusal? = { nil }
-    /// True only in Rafu Lightning.
-    var offersUntriedVoices = false
+    /// How each voice sounds.
+    var samples: VoiceSamplePlayer
 
     static let live = VoiceSettingsSystem(
         hasKey: { await VoiceKeyResolver.hasOpenAIKey() },
@@ -38,8 +38,7 @@ struct VoiceSettingsSystem {
             let costs = VoiceSession.shared.costStore
             return (costs.meter, costs.month)
         },
-        models: .shared, lastRefusal: { VoiceSession.shared.lastRefusal },
-        offersUntriedVoices: RafuAppIdentity.current.isLightning)
+        models: .shared, lastRefusal: { VoiceSession.shared.lastRefusal }, samples: .shared)
 }
 
 /// Asks OpenAI for its models now. A voice session also does it, once a day.
@@ -59,6 +58,30 @@ private struct VoiceModelCheckButton: View {
             }
         }
         .onDisappear { models.cancel() }
+    }
+}
+
+/// Plays the recording of the selected voice, or stops it.
+private struct VoiceSampleButton: View {
+    let samples: VoiceSamplePlayer
+    let voice: VoiceVoice
+    @Environment(\.rafuReduceMotion) private var reduceMotion
+    @Environment(\.settingsPageIsShown) private var isShown
+
+    var body: some View {
+        let isPlaying = samples.playing == voice
+        let block = samples.block
+        let name = isPlaying ? "Stop the voice" : "Hear the voice"
+        RafuIconButton(
+            name, icon: isPlaying ? "stop.fill" : "speaker.wave.2",
+            tooltip: block.map(VoiceSettingsPresentation.sampleBlock) ?? name, size: 24,
+            iconSize: 11
+        ) { samples.toggle(voice) }
+        // Only while the recording plays: at most 5 seconds.
+        .symbolEffect(.pulse, options: .repeating, isActive: isPlaying && !reduceMotion)
+        .disabled(block != nil)
+        .onChange(of: isShown) { if !isShown { samples.stop() } }
+        .onDisappear { samples.stop() }
     }
 }
 
@@ -99,7 +122,7 @@ struct VoiceSettingsSection: View {
             // No picture shows these rows, thus no "Preview" mark.
             VoiceAndMicrophoneSettingsSection(
                 microphone: microphone, models: system.models, lastRefusal: system.lastRefusal(),
-                offersUntriedVoices: system.offersUntriedVoices
+                samples: system.samples
             ) {
                 Task {
                     await system.requestMicrophone()
@@ -242,7 +265,7 @@ private struct VoiceAndMicrophoneSettingsSection: View {
     let microphone: SystemMicrophoneAccess
     let models: VoiceModelList
     let lastRefusal: VoiceRefusal?
-    let offersUntriedVoices: Bool
+    let samples: VoiceSamplePlayer
     let requestMicrophone: () -> Void
 
     /// Written only by a selection. No list and no refusal changes it.
@@ -260,8 +283,8 @@ private struct VoiceAndMicrophoneSettingsSection: View {
 
     var body: some View {
         let liveModel = VoicePreferences.liveModel(saved: savedLiveModel)
-        let selectedVoice = VoicePreferences.voice(
-            saved: voice, offersUntried: offersUntriedVoices)
+        let selectedVoice = VoicePreferences.voice(saved: voice)
+        let hasSample = samples.hasSample(selectedVoice)
         SettingsSection(SettingsRowID.liveModel.info.section) {
             SettingsRow(
                 .liveModel,
@@ -290,15 +313,22 @@ private struct VoiceAndMicrophoneSettingsSection: View {
                         id: \.self
                     ) { SettingsWarningLine(text: $0) }
                 })
-            SettingsRow(.voice) {
-                SettingsNameMenu(
-                    title: SettingsRowID.voice.title,
-                    items: VoicePreferences.voices(offersUntried: offersUntriedVoices).map {
-                        .init(raw: $0.rawValue, title: VoiceSettingsPresentation.voice($0))
-                    },
-                    selection: selectedVoice.rawValue, hint: "Applies to the next voice session."
-                ) { voice = $0 }
-            }
+            SettingsRow(
+                .voice, text: hasSample ? VoiceSettingsPresentation.voiceSample : nil,
+                control: {
+                    SettingsNameMenu(
+                        title: SettingsRowID.voice.title,
+                        items: VoiceVoice.allCases.map { .init(raw: $0.rawValue, title: $0.title) },
+                        selection: selectedVoice.rawValue,
+                        hint: "Applies to the next voice session."
+                    ) {
+                        voice = $0
+                        samples.selected(VoicePreferences.voice(saved: $0))
+                    }
+                },
+                actions: {
+                    if hasSample { VoiceSampleButton(samples: samples, voice: selectedVoice) }
+                })
             SettingsRow(
                 .voiceMicrophone, text: VoiceSettingsPresentation.microphone(microphone),
                 control: {
@@ -494,8 +524,14 @@ nonisolated enum VoiceSettingsPresentation {
         return "OpenAI's list from \(day)." + (list.isOld ? " Check for new models." : "")
     }
 
-    static func voice(_ voice: VoiceVoice) -> String {
-        voice.isTried ? voice.title : "\(voice.title) (not tried)"
+    static let voiceSample = "It speaks when you select it. The recording is AI-generated."
+
+    /// The tooltip of the button that cannot play now.
+    static func sampleBlock(_ block: VoiceSampleBlock) -> String {
+        switch block {
+        case .voiceSession: "Not while a voice session is open"
+        case .meeting: "Not while a meeting records"
+        }
     }
 
     /// The warnings below the row. A refusal shows only while the refused model

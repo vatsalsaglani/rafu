@@ -30,10 +30,9 @@ public nonisolated struct VoiceLiveModel: RawRepresentable, Codable, Hashable, I
     /// The models that Rafu has words and a price for, newest first.
     public static let known = [live12, live11, live1]
 
-    /// The only model tried with a real session. Change this line to `live12`
-    /// after the check with a real session in voice-control.md. A new list from
-    /// OpenAI never changes it.
-    public static let `default` = live1
+    /// For a user who selected nothing. All three known models worked with a
+    /// real session on 2026-12-30. A new list from OpenAI never changes it.
+    public static let `default` = live12
 
     /// `wss://api.openai.com/v1/live/sessions`, no query (Phase 0).
     public static let endpoint = "wss://api.openai.com/v1/live/sessions"

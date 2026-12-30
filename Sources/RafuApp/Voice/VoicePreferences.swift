@@ -18,16 +18,8 @@ nonisolated struct VoicePreferences: Sendable {
     /// `nil` means `.standard`. `UserDefaults` is not `Sendable`, so the
     /// suite name is stored and the defaults opened per read.
     let suiteName: String?
-    /// Only Rafu Lightning offers and sends a voice that no real session tried.
-    let offersUntriedVoices: Bool
 
-    init(
-        suiteName: String? = nil,
-        offersUntriedVoices: Bool = RafuAppIdentity.current.isLightning
-    ) {
-        self.suiteName = suiteName
-        self.offersUntriedVoices = offersUntriedVoices
-    }
+    init(suiteName: String? = nil) { self.suiteName = suiteName }
 
     private var defaults: UserDefaults {
         suiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard
@@ -60,20 +52,10 @@ nonisolated struct VoicePreferences: Sendable {
             ?? .default
     }
 
-    var voice: VoiceVoice {
-        Self.voice(
-            saved: defaults.string(forKey: Self.voiceKey), offersUntried: offersUntriedVoices)
-    }
+    var voice: VoiceVoice { Self.voice(saved: defaults.string(forKey: Self.voiceKey)) }
 
-    static func voices(offersUntried: Bool) -> [VoiceVoice] {
-        offersUntried ? VoiceVoice.allCases : VoiceVoice.triedVoices
-    }
-
-    static func voice(saved: String?, offersUntried: Bool) -> VoiceVoice {
-        guard let voice = saved.flatMap(VoiceVoice.init(rawValue:)),
-            voice.isTried || offersUntried
-        else { return .default }
-        return voice
+    static func voice(saved: String?) -> VoiceVoice {
+        saved.flatMap(VoiceVoice.init(rawValue:)) ?? .default
     }
 
     /// Default on: the tail is shared only in Allow mode anyway.

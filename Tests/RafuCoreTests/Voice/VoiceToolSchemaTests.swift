@@ -131,8 +131,7 @@ struct VoiceToolSchemaTests {
             VoiceLiveModel.known.map(\.title) == [
                 "GPT-Live 1.2", "GPT-Live 1.1", "GPT-Live 1",
             ])
-        // Change it only after a real session of the newer model.
-        #expect(VoiceLiveModel.default == .live1)
+        #expect(VoiceLiveModel.default == .live12)
         for model in VoiceLiveModel.known {
             let start = VoiceSessionPlan.start(
                 persona: .rafu, model: model, backend: .terra, tools: [])
@@ -151,14 +150,13 @@ struct VoiceToolSchemaTests {
         }
     }
 
-    @Test("25 voices were tried with a real session, and ten were not")
+    @Test("35 voices, with the ten that came with GPT-Live 1.2")
     func voices() {
-        #expect(VoiceVoice.triedVoices.count == 25)
         #expect(VoiceVoice.allCases.count == 35)
         #expect(
-            VoiceVoice.allCases.filter { !$0.isTried }.map(\.rawValue) == [
-                "tanyang", "bailin", "senda", "lino", "yaz", "orkun", "sandeul", "aabha", "yomna",
-                "nader",
+            VoiceVoice.allCases.suffix(10).map(\.title) == [
+                "Tanyang", "Bailin", "Senda", "Lino", "Yaz", "Orkun", "Sandeul", "Aabha", "Yomna",
+                "Nader",
             ])
     }
 
@@ -172,6 +170,12 @@ struct VoiceToolSchemaTests {
         #expect(start.voice == .cedar)
         #expect(start.delegation.model == "gpt-6-luna")
         #expect(start.delegation.tools.count == tools.count)
+        // The check-in and the agent updates are commentary. A real session said
+        // it each time with this sentence, and not always with a shorter one.
+        #expect(
+            start.instructions.hasSuffix(
+                "Commentary that arrives with no request from the user is a spoken notice from Rafu: say it aloud at once, word for word, also when the user is silent."
+            ))
         let update = VoiceSessionPlan.update(
             persona: .rafu, backend: .terra, tools: tools, context: "Style: brief.")
         #expect(update.instructions.hasSuffix("Style: brief."))

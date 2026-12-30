@@ -436,6 +436,41 @@ struct VoiceSessionIntegrationTests {
         #expect(fixture.transport.isCancelled)
     }
 
+    @Test("Without echo cancellation, the spoken check-in is no answer to itself")
+    func checkInEcho() async throws {
+        let fixture = try await VoiceFixture(clock: VoiceManualClock())
+        defer { TestDefaultsSuite.remove(fixture.suite) }
+        let voice = fixture.voice
+        fixture.audio.supportsBargeIn = false
+        try await fixture.openLatched()
+        voice.tick(at: .seconds(45))
+        #expect(voice.blobState == .checkIn)
+        try await until("check-in") {
+            !fixture.transport.sent(type: "session.commentary.append").isEmpty
+        }
+        // The server refuses the event without this key.
+        let line = try #require(
+            fixture.transport.sent(type: "session.commentary.append").first)
+        #expect(line.contains(#""delegation_id":null"#))
+        // The server says it, and the microphone hears it from the speakers.
+        var loud = Data()
+        for _ in 0..<2_400 { loud.append(contentsOf: [0x00, 0x20]) }
+        fixture.transport.push(
+            #"{"type":"session.output_audio.delta","delta":"\#(loud.base64EncodedString())"}"#)
+        try await until("audible") { voice.outputLevel > 0 }
+        let sent = fixture.transport.sent(type: "session.input_audio.append").count
+        let frame = Data(loud.prefix(VoiceAudioFormat.inputFrameBytes))
+        let frames = VoiceAudioFormat.localSpeechFrames + 2
+        for _ in 0..<frames { fixture.audio.push(frame) }
+        try await until("frames") {
+            fixture.transport.sent(type: "session.input_audio.append").count == sent + frames
+        }
+        #expect(voice.blobState == .checkIn)
+        voice.tick(at: .seconds(60))
+        #expect(voice.blobState == .paused)
+        await voice.close()
+    }
+
     @Test("No OpenAI key: the blob says so and nothing connects")
     func noKey() async throws {
         let fixture = try await VoiceFixture(key: nil)

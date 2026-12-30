@@ -1070,6 +1070,11 @@ for grade in indigo khadi; do
     test -f "$APP_RESOURCES/Onboarding/$grade/$shot.jpg"
   done
 done
+# The recording of each voice in Settings > Voice (`VoiceSampleAssets`). With no
+# recording in the checkout, the pattern stays as it is and the check fails.
+for sample in "$ROOT_DIR"/Resources/Voices/*.m4a; do
+  test -s "$APP_RESOURCES/Voices/$(basename "$sample")"
+done
 "$CLI_BINARY" --version >/dev/null
 
 # `open` passes this shell's environment to the app. When this script runs
