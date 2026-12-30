@@ -104,6 +104,9 @@ struct ChatViewPlainTextTests {
                 "Decision record: docs/decisions/0079.md",
             ]),
         .init(
+            kind: .show, block: ["show: Toolbar", "~ shots/a.png | Before", "~ /tmp/b.png"],
+            text: ["Shown: Toolbar, 2 files"]),
+        .init(
             kind: .view, block: ["view: Release state", "k7m2q-9xdp4"],
             text: ["View: Release state"]),
     ]

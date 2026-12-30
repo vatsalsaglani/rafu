@@ -60,7 +60,7 @@ nonisolated enum ChatViewMetrics {
         case .chart, .link: 440
         case .timeline, .choice, .view: 520
         case .tests, .compare: 620
-        case .files: 660
+        case .files, .show: 660
         }
     }
 }

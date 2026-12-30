@@ -111,4 +111,10 @@ b | Stable | all users
 link: Read more
 The plan | docs/plan.md
 ```
+
+```rafu
+show: The toolbar
+~ shots/toolbar-before.png | Before
+~ shots/toolbar-after.png | After
+```
 <!-- /rafu:reply-views -->

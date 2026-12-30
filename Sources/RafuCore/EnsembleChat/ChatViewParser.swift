@@ -21,6 +21,8 @@ struct ChatViewKindRules: Sendable {
     let cells: ClosedRange<Int>
     /// The first row is a head: counts or column names.
     var hasHeadRow = false
+    /// The most bytes of the first cell.
+    var firstCellBytes = ChatViewLimits.cellBytes
 }
 
 extension ChatViewKind {
@@ -49,6 +51,10 @@ extension ChatViewKind {
             .init(marks: [.now], rows: 2...6, cells: 2...3)
         case .link:
             .init(marks: [], rows: 1...4, cells: 2...3)
+        case .show:
+            .init(
+                marks: [.changed], rows: 1...12, cells: 1...2,
+                firstCellBytes: ChatViewLimits.pathBytes)
         case .view:
             .init(marks: [], rows: 1...1, cells: 1...1)
         }
@@ -104,6 +110,7 @@ enum ChatViewParser {
             case .timeline: timeline(rows)
             case .choice: try choice(rows)
             case .link: try link(rows)
+            case .show: try shown(rows)
             case .view: try view(rows)
             }
         return ChatViewBlock(look: head.look, title: head.title, content: content)
@@ -193,7 +200,9 @@ enum ChatViewParser {
             }
             let cells = cells(of: text)
             if cells.contains(where: \.isEmpty) { throw .init(.emptyCell, line: index) }
-            if cells.contains(where: { $0.utf8.count > ChatViewLimits.cellBytes }) {
+            if cells.enumerated().contains(where: { index, cell in
+                cell.utf8.count > (index == 0 ? rules.firstCellBytes : ChatViewLimits.cellBytes)
+            }) {
                 throw .init(.cellTooLarge, line: index)
             }
             rows.append(Row(mark: mark, cells: cells, line: index))
@@ -247,23 +256,16 @@ enum ChatViewParser {
         for cell in head.cells {
             let words = cell.utf8.split(
                 separator: UInt8(ascii: " "), omittingEmptySubsequences: false)
-            guard words.count == 2 else { throw badCounts }
-            let number = words[0]
-            let unit = String(Substring(words[1]))
-            if ["passed", "failed", "skipped"].contains(unit) {
+            let unit = String(Substring(words[words.count - 1]))
+            if words.count == 2, ["passed", "failed", "skipped"].contains(unit) {
+                let number = words[0]
                 guard counts[unit] == nil, hasDigitGroups(number),
                     let value = count(number.filter(isDigit))
                 else { throw badCounts }
                 counts[unit] = value
-            } else if unit == "s" || unit == "min" {
-                let parts = number.split(
-                    separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
-                guard time == nil, parts.count <= 2,
-                    parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(isDigit) })
-                else { throw badCounts }
-                time = cell
             } else {
-                throw badCounts
+                guard time == nil, ChatViewTime.isTime(cell) else { throw badCounts }
+                time = cell
             }
         }
         if counts["passed"] == nil, counts["failed"] == nil {
@@ -419,6 +421,26 @@ enum ChatViewParser {
                     destination: destination))
         }
         return .link(links)
+    }
+
+    /// Web addresses are not files. Each other path has its place examined by the
+    /// chat, immediately before a read.
+    private static func shown(_ rows: [Row]) throws(ChatViewBlockFailure)
+        -> ChatViewBlock.Content
+    {
+        for row in rows where !ChatReplyPictures.isLocal(row.cells[0]) {
+            throw .init(.badShownPath, line: row.line)
+        }
+        let pair = rows.filter { $0.mark != nil }
+        if let first = pair.first {
+            guard pair.count == 2,
+                pair.allSatisfy({ ChatAttachmentRef.kind(ofPath: $0.cells[0]) == .image })
+            else { throw .init(.badPair, line: pair.dropFirst(2).first?.line ?? first.line) }
+        }
+        return .show(
+            rows.map {
+                .init(path: $0.cells[0], caption: $0.cell(1), isInPair: $0.mark != nil)
+            })
     }
 
     /// The reader does not know if Rafu made this name. The store decides.

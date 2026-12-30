@@ -58,6 +58,60 @@ struct ChatSharedFilePlaceTests {
         #expect(places().place(of: path) == place)
     }
 
+    private static let session = "0a1b2c3d-1111-4222-8333-0123456789ab"
+    private static let brain = "/Users/ann/.gemini/antigravity-cli/brain"
+
+    @Test(
+        "The folder of the conversation, and paths that only look like it",
+        arguments: [
+            ("\(brain)/\(session)/page.png", ChatSharedFilePlace.conversation),
+            ("\(brain)/\(session)/shots/page.png", .conversation),
+            // Another conversation, and another way to write the ID.
+            ("\(brain)/0a1b2c3d-1111-4222-8333-0123456789ac/page.png", .hidden),
+            ("\(brain)/0A1B2C3D-1111-4222-8333-0123456789AB/page.png", .hidden),
+            ("\(brain)/\(session)x/page.png", .hidden),
+            ("\(brain)/page.png", .hidden),
+            ("/Users/ann/.gemini/\(session)/page.png", .hidden),
+            ("/Users/ann/.gemini/Antigravity-CLI/brain/\(session)/page.png", .hidden),
+            ("/Users/bob/.gemini/antigravity-cli/brain/\(session)/page.png", .other),
+            // Only pictures.
+            ("\(brain)/\(session)/notes.md", .hidden),
+            ("\(brain)/\(session)/page.svg", .hidden),
+            ("\(brain)/\(session)/page", .hidden),
+            ("\(brain)/\(session)/page.png/", .conversation),
+            ("\(brain)/\(session)", .hidden),
+            // A path that goes out again.
+            ("\(brain)/\(session)/../other/page.png", .other),
+            ("\(brain)/x/../\(session)/page.png", .other),
+            ("\(brain)/\(session)//page.png", .other),
+        ])
+    func conversation(_ path: String, _ place: ChatSharedFilePlace) {
+        let places = ChatSharedFilePlaces(
+            projects: ["/Users/ann/Code/app"], attachments: nil, temporaries: [], home: home,
+            conversation: Self.session)
+        #expect(places.place(of: path) == place)
+        // The path alone never opens a folder.
+        #expect(self.places().place(of: path).rule == .nameOnly)
+    }
+
+    @Test("The root is the folder of the conversation, and an ID must have the form of one")
+    func conversationRoot() {
+        func places(_ id: String?, isRemote: Bool = false) -> ChatSharedFilePlaces {
+            ChatSharedFilePlaces(
+                projects: [], attachments: nil, temporaries: [], home: home, conversation: id,
+                isRemote: isRemote)
+        }
+        let path = "\(Self.brain)/\(Self.session)/shots/page.png"
+        let location = places(Self.session).location(of: path)
+        #expect(location.root == "\(Self.brain)/\(Self.session)")
+        #expect(location.relativePath == "shots/page.png" && location.place.rule == .atOnce)
+        for id in ["", ".", "..", "x", "../..", Self.session + "/..", Self.session + "\n"] {
+            #expect(places(id).place(of: path) == .hidden)
+            #expect(places(id).place(of: "\(Self.brain)/x/page.png") == .hidden)
+        }
+        #expect(places(Self.session, isRemote: true).place(of: path) == .remote)
+    }
+
     @Test("The rule of each place")
     func rules() {
         #expect(places().place(of: "/tmp/a.png").rule == .atOnce)

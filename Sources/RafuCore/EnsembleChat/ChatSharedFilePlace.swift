@@ -9,6 +9,9 @@ public enum ChatSharedFilePlace: Hashable, Sendable {
     case attachments
     /// Only for a file of the user. The reader of the file examines that.
     case temporary
+    /// The folder that a program keeps for the conversation of the reply. Only for
+    /// pictures.
+    case conversation
     /// In a folder that the user allowed.
     case allowed
     case home
@@ -28,7 +31,7 @@ public enum ChatSharedFilePlace: Hashable, Sendable {
 
     public var rule: Rule {
         switch self {
-        case .project, .attachments, .temporary, .allowed: .atOnce
+        case .project, .attachments, .temporary, .conversation, .allowed: .atOnce
         case .home, .disk: .afterClick
         case .hidden, .library, .other, .remote: .nameOnly
         }
@@ -48,12 +51,16 @@ public struct ChatSharedFilePlaces: Hashable, Sendable {
     private let attachments: String?
     private let temporaries: [String]
     private let allowed: [String]
+    private let conversation: String?
     public let home: String
     private let isRemote: Bool
 
+    /// - Parameter conversation: The session ID of the conversation that names the
+    ///   files, when its program is Antigravity: it saves its pictures in
+    ///   `~/.gemini/antigravity-cli/brain/<session ID>/` (seen on 2026-12-30).
     public init(
         projects: [String], attachments: String?, temporaries: [String], allowed: [String] = [],
-        home: String, isRemote: Bool = false
+        home: String, conversation: String? = nil, isRemote: Bool = false
     ) {
         let home = Self.canonical(home)
         self.home = home
@@ -65,6 +72,11 @@ public struct ChatSharedFilePlaces: Hashable, Sendable {
         self.temporaries = (["/private/tmp"] + temporaries).map(Self.canonical)
         self.allowed = allowed.map(Self.canonical).filter {
             ChatSharedFolders.canAllow($0, home: home)
+        }
+        // Any other ID could name a folder above this one.
+        self.conversation = conversation.flatMap { id in
+            id.wholeMatch(of: /[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/) == nil
+                ? nil : home + "/.gemini/antigravity-cli/brain/" + id
         }
         self.isRemote = isRemote
     }
@@ -84,6 +96,12 @@ public struct ChatSharedFilePlaces: Hashable, Sendable {
         if let found = projects.lazy.compactMap({ at(.project, $0) }).first { return found }
         if let found = attachments.flatMap({ at(.attachments, $0) }) { return found }
         if let found = temporaries.lazy.compactMap({ at(.temporary, $0) }).first { return found }
+
+        if ChatAttachmentRef.kind(ofPath: path) == .image,
+            let found = conversation.flatMap({ at(.conversation, $0) })
+        {
+            return found
+        }
 
         let isAllowed = allowed.contains { Self.relative(path, below: $0) != nil }
         if let found = at(isAllowed ? .allowed : .home, home) {

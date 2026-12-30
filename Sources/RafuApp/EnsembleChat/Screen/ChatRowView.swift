@@ -1,3 +1,4 @@
+import AppKit
 import MarkdownUI
 import RafuCore
 import SwiftUI
@@ -35,12 +36,21 @@ struct ChatRowView: View {
             .padding(.top, density.chatGap(RafuMetrics.space5))
         case .reply(let text, let isMarkdown):
             Group {
-                if row.parts.isEmpty || options.replyViews == .off {
+                if row.parts.isEmpty || options.replyViews == .off && row.files == nil {
                     ChatReplyRow(text: text, isMarkdown: isMarkdown, name: agent.name)
                 } else {
                     views
                 }
             }
+            .environment(
+                \.openURL,
+                OpenURLAction { url in
+                    MainActor.assumeIsolated {
+                        if !openPicture(url) { openURL(url) }
+                        return .handled
+                    }
+                }
+            )
             .padding(.top, density.chatGap(RafuMetrics.space4))
         case .thinking(let text):
             ChatThinkingRow(text: text, isOpen: isOpen, toggle: toggle)
@@ -60,11 +70,8 @@ struct ChatRowView: View {
         case .backgroundTask(let task):
             ChatBackgroundTaskRow(row: row, task: task, model: model)
         case .sharedFiles(let shared):
-            ChatSharedFilesRow(
-                shared: shared, row: row.id, agent: agent, panel: panel, session: session,
-                actions: actions
-            )
-            .padding(.top, density.chatGap(RafuMetrics.space4))
+            ChatSharedFilesRow(source: files(shared), droppedCount: shared.droppedCount)
+                .padding(.top, density.chatGap(RafuMetrics.space4))
         case .subagentGroup:
             ChatSubagentGroupHeader(row: row, model: model)
         case .tasks(let tasks, let doneCount):
@@ -103,7 +110,22 @@ struct ChatRowView: View {
                     try model.putAnswer(answer, to: question, in: row.id, of: agent.id)
                 }
             },
-            rich: rich)
+            rich: rich, files: row.files.map { files($0.shared) },
+            blocks: row.files?.blocks ?? [:], shownAbove: row.shownAbove)
+    }
+
+    private func files(_ shared: ChatSharedFiles) -> ChatSharedSource {
+        ChatSharedSource(
+            shared: shared, row: row.id, agent: agent, panel: panel, session: session,
+            actions: actions)
+    }
+
+    /// With Command or Shift, macOS opens a picture as it opens each other file.
+    private func openPicture(_ url: URL) -> Bool {
+        files(row.files?.shared ?? ChatSharedFiles(callID: nil, caption: nil, files: []))
+            .openPicture(
+                url, root: session.rootURL?.path(percentEncoded: false),
+                isOutside: !NSEvent.modifierFlags.isDisjoint(with: [.command, .shift]))
     }
 
     /// The place comes from the card of this chat and the session from the file of
@@ -472,6 +494,8 @@ struct ChatReplyRow: View {
 struct ChatReplyText: View {
     let text: String
     var isOnBoard = false
+    /// The files of the reply. Nil shows only the names of its pictures.
+    var files: ChatSharedSource?
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTypeScale) private var scale
     @Environment(\.rafuTextSizes) private var sizes
@@ -493,7 +517,7 @@ struct ChatReplyText: View {
             ForegroundColor(theme.palette.info)
             UnderlineStyle(.single)
         }
-        .markdownImageProvider(AgentPictureLinkProvider(isPressable: !isOnBoard))
+        .markdownImageProvider(ChatReplyImageProvider(files: files, isPressable: !isOnBoard))
         .markdownInlineImageProvider(MeetingNoInlineImageProvider())
     }
 }

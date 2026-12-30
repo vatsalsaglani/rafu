@@ -40,6 +40,8 @@ public enum ChatViewBlockError: Error, Equatable, Sendable {
     case badAnswerID
     case repeatedAnswerID
     case badLinkTarget
+    case badShownPath
+    case badPair
     case badViewName
 
     /// The reason in words.
@@ -106,6 +108,9 @@ public enum ChatViewBlockError: Error, Equatable, Sendable {
         case .badAnswerID: "The first cell is a short id of 1 to 3 small letters or digits."
         case .repeatedAnswerID: "Two answers have the same id."
         case .badLinkTarget: "The second cell is an https address, or a path in the project."
+        case .badShownPath: "The first cell is the path of a file on this Mac."
+        case .badPair:
+            "The mark \"~\" is for exactly two pictures: before and after."
         case .badViewName: "The second line is not a name that Rafu gave to a view."
         }
     }
@@ -148,6 +153,8 @@ public enum ChatViewBlockError: Error, Equatable, Sendable {
         case .badAnswerID: "badAnswerID"
         case .repeatedAnswerID: "repeatedAnswerID"
         case .badLinkTarget: "badLinkTarget"
+        case .badShownPath: "badShownPath"
+        case .badPair: "badPair"
         case .badViewName: "badViewName"
         }
     }

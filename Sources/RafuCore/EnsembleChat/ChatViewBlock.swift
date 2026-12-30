@@ -4,7 +4,7 @@ import Foundation
 /// The raw value is the word on the first line of the block. A word that is not
 /// here stays text.
 public enum ChatViewKind: String, CaseIterable, Sendable {
-    case facts, tests, steps, files, compare, chart, timeline, choice, link, view
+    case facts, tests, steps, files, compare, chart, timeline, choice, link, show, view
 
     /// The name in words, for VoiceOver and for the reason of a wrong block.
     public var name: String {
@@ -18,6 +18,7 @@ public enum ChatViewKind: String, CaseIterable, Sendable {
         case .timeline: "Timeline"
         case .choice: "Choice"
         case .link: "Link"
+        case .show: "Pictures and files"
         case .view: "View"
         }
     }
@@ -65,6 +66,8 @@ public enum ChatViewLimits {
     /// The most rows of any kind. Each kind has its own range too.
     public static let rowsPerBlock = 24
     public static let cellBytes = 200
+    /// A path of a `show` row: a temporary folder can have a long one.
+    public static let pathBytes = ChatAttachmentLimits.pathBytes
     public static let titleBytes = 80
     /// The largest count of tests or lines, so that a total cannot overflow.
     public static let largestCount = 1_000_000_000
@@ -90,6 +93,7 @@ public struct ChatViewBlock: Equatable, Sendable {
         case .timeline: .timeline
         case .choice: .choice
         case .link: .link
+        case .show: .show
         case .view: .view
         }
     }
@@ -105,6 +109,8 @@ public struct ChatViewBlock: Equatable, Sendable {
         case timeline([Event])
         case choice([Answer])
         case link([Link])
+        /// Files to show in the reply. No path was examined.
+        case show([Shown])
         /// A rich view that the agent made with the tool `reply_view`. Only
         /// `ChatViewStore` knows if it exists for this conversation.
         case view(name: ChatViewName)
@@ -124,7 +130,7 @@ public struct ChatViewBlock: Equatable, Sendable {
         public let passed: Int?
         public let failed: Int?
         public let skipped: Int?
-        /// The duration as written, for example `41 s` or `2.5 min`.
+        /// The duration as written, for example `41 s`, `66.4 ms` or `2m 13s`.
         public let time: String?
         /// The tests that the block names.
         public let failures: [TestFailure]
@@ -211,6 +217,15 @@ public struct ChatViewBlock: Equatable, Sendable {
         public let destination: Destination
     }
 
+    public struct Shown: Equatable, Sendable {
+        /// Absolute, from the home folder (`~/`), a `file:` address, or relative to
+        /// the project.
+        public let path: String
+        public let caption: String?
+        /// One of the two pictures to compare. Two rows have it, or none.
+        public let isInPair: Bool
+    }
+
     public enum Destination: Equatable, Sendable {
         case web, file
     }
@@ -258,6 +273,9 @@ extension ChatViewBlock.Event: ChatRedactedDescription {
 }
 extension ChatViewBlock.Answer: ChatRedactedDescription {
     public var redactedSummary: String { "ChatViewBlock.Answer" }
+}
+extension ChatViewBlock.Shown: ChatRedactedDescription {
+    public var redactedSummary: String { "ChatViewBlock.Shown" }
 }
 extension ChatViewBlock.Link: ChatRedactedDescription {
     public var redactedSummary: String { "ChatViewBlock.Link" }

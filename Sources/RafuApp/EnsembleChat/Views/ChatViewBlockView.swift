@@ -71,8 +71,9 @@ struct ChatViewBlockView: View {
     }
 
     var body: some View {
-        if block.kind == .view {
-            // `ChatRichViewRow` draws a rich view. This is for a place that has none.
+        if block.kind == .view || block.kind == .show {
+            // `ChatRichViewRow` and `ChatSharedFilesRow` draw these. This is for a place
+            // that has none.
             Text(block.plainText)
                 .font(.chatView(ChatViewMetrics.replyText))
                 .foregroundStyle(theme.palette.textPrimary)
@@ -149,6 +150,7 @@ nonisolated extension ChatViewKind {
         case .timeline: .timeline
         case .choice: .choice
         case .link: .link
+        case .show: .files
         case .view: .view
         }
     }
@@ -188,7 +190,7 @@ private struct ChatViewSummary: View {
                 removed: files.reduce(0) { $0 + ($1.removed ?? 0) }, showsZero: true
             )
             .fixedSize()
-        case .facts, .compare, .chart, .timeline, .choice, .link, .view:
+        case .facts, .compare, .chart, .timeline, .choice, .link, .show, .view:
             EmptyView()
         }
     }

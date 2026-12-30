@@ -55,6 +55,7 @@ enum ChatViewSamples {
             "link",
             "Rafu 0.1.40-beta | https://github.com/example/rafu/releases/tag/v0.1.40-beta | Disk image, 48 MB",
         ],
+        .show: ["show: Toolbar", "~ shots/before.png | Before", "~ shots/after.png | After"],
         .view: ["view: Release state", "k7m2q-9xdp4"],
     ]
 

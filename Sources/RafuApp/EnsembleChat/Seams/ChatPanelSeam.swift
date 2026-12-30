@@ -21,6 +21,8 @@ nonisolated struct ChatSharedSelection: Equatable, Sendable {
     let card: CanvasCardID
     let row: ChatRow.ID
     let sessionID: String
+    /// See `ChatSharedSource.conversation`.
+    var conversation: String?
     /// False after the row left the conversation.
     var isInConversation = true
 
@@ -92,10 +94,16 @@ final class ChatPanelSelection {
         self.board = board
     }
 
-    /// Opens the tab "Shared files" on a file of a reply.
+    /// Opens the tab "Shared files" on a file of a reply. A picture of a pair that
+    /// the agent marked opens beside the other one.
     func openShared(_ selection: ChatSharedSelection) {
         guard selection.file != nil else { return }
-        if selection.row != shared?.row { sharedStage.compare(false) }
+        let index = selection.index
+        if selection.shared.pairs.contains(where: { $0.first == index || $0.second == index }) {
+            sharedStage.compare(true)
+        } else if selection.row != shared?.row || !selection.shared.pairs.isEmpty {
+            sharedStage.compare(false)
+        }
         shared = selection
         item = .shared
         sharedKeysRequest += 1

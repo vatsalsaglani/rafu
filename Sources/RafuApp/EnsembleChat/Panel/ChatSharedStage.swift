@@ -193,6 +193,7 @@ struct ChatSharedStage: View {
         return Image(decorative: item.image, scale: 1)
             .resizable()
             .interpolation(.high)
+            .aspectRatio(contentMode: .fit)
             .frame(width: rect.width, height: rect.height)
             .offset(x: rect.minX, y: rect.minY)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

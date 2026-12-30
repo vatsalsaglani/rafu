@@ -116,6 +116,11 @@ Version | 0.1.41
 - `timeline`: 2–16 rows, time | title | note, a mark is optional: `x 09:14 | Tests failed | 2 of 8611`.
 - `choice`: the title is the question; 2–6 answers, id | label | note: `> a | Beta | testers only`. The answer of the user goes into the message field.
 - `link`: 1–4 rows, title | an https address or a path of the project | note: `The plan | docs/plan.md`.
+- `show`: 1–12 rows, path | caption: `/tmp/shot.png | The start page`. `~` on exactly two rows makes a pair, before and after.
+
+### Pictures in a reply
+
+Rafu Chat shows a local picture in your reply. One picture: a normal Markdown picture with its absolute path, `![The start page](/tmp/shot.png)`. Several pictures with captions, or a pair to compare: a `show` block. If you have a tool that sends files to the user (Claude Code: `SendUserFile`), use the tool and do not write the block too. Save pictures in the project or in a temporary folder: they show at once. Rafu shows only the name of a file in a hidden folder, and it never loads a picture from the web.
 
 [references/examples.md](references/examples.md) has one full block of each kind.
 <!-- /rafu:reply-views -->

@@ -179,7 +179,7 @@ struct ChatSharedTile: View {
             case .success, nil: nil
             }
         return [
-            "Picture \(number) of \(count)", request.file.name, state,
+            "Picture \(number) of \(count)", request.file.name, request.file.caption, state,
             hiddenCount > 0 ? "and \(hiddenCount) more" : nil,
         ].compactMap(\.self).joined(separator: ", ")
     }

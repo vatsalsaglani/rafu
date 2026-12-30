@@ -44,9 +44,13 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
     /// The frame that a sent message is about, for a message that goes back in
     /// the composer.
     var frame: CanvasCardID?
-    /// The text and the blocks of a reply that has a `rafu` block. Empty for each
-    /// other row: `content` has all of it.
+    /// The text and the blocks of a reply that has a `rafu` block or a local picture.
+    /// Empty for each other row: `content` has all of it.
     var parts: [ChatReplyPart] = []
+    /// The files that the reply shows.
+    var files: ChatReplyFiles?
+    /// The `show` blocks in `parts` whose files a tool gave to the user before.
+    var shownAbove: Set<Int> = []
 }
 
 extension ChatRow: ChatRedactedDescription {
@@ -192,6 +196,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         var group: [ChatEvent] = []
         /// The subagents that follow each other, with the thinking between them.
         var subagents: [ChatEvent] = []
+        /// The files that the agent gave with a tool since the last message.
+        var given: Set<String> = []
 
         for (index, event) in events.enumerated() {
             if case .subagent = event.kind {
@@ -212,6 +218,13 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
                 var row = row(for: event, typed: typed[event.id])
                 if case .agentReply = event.kind, let reply = replies[event.id] {
                     row.parts = reply.drawnParts
+                    row.files = reply.files
+                    row.shownAbove = reply.files?.blocks(shownIn: given) ?? []
+                }
+                switch event.kind {
+                case .userMessage: given = []
+                case .sharedFiles(let shared): given.formUnion(shared.files.map(\.path))
+                default: break
                 }
                 rows.append(row)
             }

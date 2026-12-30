@@ -1,4 +1,5 @@
 import AppKit
+import Foundation
 import RafuCore
 import Testing
 
@@ -85,5 +86,105 @@ struct ChatSharedScrollTests {
         }
         #expect(
             ChatAttachmentThumbnails.shared.tileBytes <= ChatAttachmentThumbnails.tileByteLimit)
+    }
+
+    /// As `lateLoad`, for pictures in the text of a reply: Rafu reads their sizes
+    /// before the row shows, and a picture with no size has the standard shape.
+    @Test("Pictures in replies: no height changes when they come, after Show, or when text comes")
+    func inReplies() async throws {
+        let folder = try ChatSharedTestFolder()
+        defer { folder.remove() }
+        let sizes = [(400, 250), (225, 350), (600, 125), (125, 450)]
+        let data = sizes.map {
+            ChatAttachmentTestFolder.picture(
+                width: $0.0, height: $0.1,
+                color: NSColor(srgbRed: 1, green: 0, blue: 1, alpha: 1))
+        }
+        func reply(_ row: Int, line: Int) throws -> ChatEvent {
+            let pictures = try (0...(row % 4)).map { index in
+                let url = try folder.write(
+                    "Code/app/r\(row)-\(index).png", data[(row + index) % sizes.count])
+                return "![Picture \(index) of row \(row)](\(url.absoluteString))"
+            }
+            // A heading for each one, a group, and a list. The last form has a file that
+            // comes later, and one that Chat shows only after a press.
+            let text =
+                switch row % 3 {
+                case 0: pictures.map { "### Heading\n\n\($0)\n\n- File: [x](file:///x.png)" }
+                case 1: pictures
+                default:
+                    pictures.map { "- Item\n  \($0)" } + [
+                        "![Late](\(folder.project.absoluteString)late.png)",
+                        "![Outside](/Users/Shared/rafu-test-none/x.png)",
+                    ]
+                }
+            return ChatEvent(
+                id: .init(sessionID: "s", line: UInt64(line)), order: UInt64(line),
+                timestamp: Date(timeIntervalSince1970: 1_700_000_000 + Double(line) * 60),
+                kind: .agentReply(
+                    text: "Text.\n\n" + text.joined(separator: "\n\n") + "\n\nEnd."))
+        }
+        var events: [ChatEvent] = []
+        for row in 0..<9 {
+            events.append(Fixture.event(row * 2))
+            events.append(try reply(row, line: row * 2 + 1))
+        }
+        let conversation = ChatFixtureConversation(events: events)
+        let fixture = Fixture(events: [], conversation: conversation)
+        defer { fixture.close() }
+        #expect(try await fixture.wait { fixture.height > 1_500 && fixture.fromEnd < 700 })
+        let height = fixture.height
+        try folder.write("Code/app/late.png", data[3])
+        let scroll = try #require(fixture.scroll)
+        var places = Array(stride(from: height - 600, through: 0, by: -1_800))
+        places += places.reversed()
+        for place in places {
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: place))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            var part = 0.0
+            for _ in 0..<30 where part < 0.01 {
+                try await Task.sleep(for: .milliseconds(40))
+                fixture.view.layoutSubtreeIfNeeded()
+                part = try magenta(in: fixture.view)
+            }
+            #expect(part > 0.01, "No picture at \(Int(place))")
+            #expect(fixture.height == height)
+            #expect(abs(scroll.contentView.bounds.minY - place) < 1)
+        }
+        // "Show" for each file, while the user reads in the middle.
+        let middle = height / 2
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: middle))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        fixture.panel.sharedGrants.add("/Users/Shared/rafu-test-none/x.png", in: "s")
+        for _ in 0..<10 {
+            try await Task.sleep(for: .milliseconds(30))
+            fixture.view.layoutSubtreeIfNeeded()
+        }
+        #expect(fixture.height == height)
+        #expect(abs(scroll.contentView.bounds.minY - middle) < 1)
+        // Chat brings a row in the middle into view. Then the last reply gets one more
+        // paragraph and one more picture: the rows above stay, and so does the place.
+        fixture.screen.show(
+            .init(
+                id: events[9].id, start: nil,
+                content: .subagent(ChatSubagent(callID: "x", name: "x", state: .working))),
+            on: CanvasCardID(), now: Date())
+        #expect(try await fixture.wait { abs(scroll.contentView.bounds.minY - middle) > 1 })
+        for _ in 0..<20 {
+            try await Task.sleep(for: .milliseconds(30))
+            fixture.view.layoutSubtreeIfNeeded()
+        }
+        let place = scroll.contentView.bounds.minY
+        #expect(place < height - 1_000)
+        guard case .agentReply(let last) = events[17].kind else { return }
+        let more = try folder.write("Code/app/more.png", data[2])
+        events[17] = ChatEvent(
+            id: events[17].id, order: events[17].order, timestamp: events[17].timestamp,
+            kind: .agentReply(text: last + "\n\nMore.\n\n![More](\(more.absoluteString))"))
+        conversation.events = events
+        #expect(try await fixture.wait { fixture.height > height + 100 })
+        #expect(fixture.height < height + 400)
+        #expect(abs(scroll.contentView.bounds.minY - place) < 1)
+        #expect(try magenta(in: fixture.view) > 0.01)
     }
 }

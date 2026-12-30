@@ -89,12 +89,15 @@ struct ChatRowWindowTests {
 struct ChatColumnScrollTests {
     @MainActor final class Fixture {
         let model = ChatConversationModel()
+        let panel = ChatPanelSelection()
+        let screen = ChatScreenModel()
         let window: NSWindow
         let view: NSView
 
         convenience init(count: Int) { self.init(events: (0..<count).map(Self.event)) }
 
-        init(events: [ChatEvent]) {
+        /// - Parameter conversation: Takes the place of a conversation with `events`.
+        init(events: [ChatEvent], conversation: (any ChatConversationViewing)? = nil) {
             let session = ChatSessionRef(
                 program: .claudeCode, sessionID: "s", fileURL: URL(filePath: "/none"))
             model.setLive(true)
@@ -104,8 +107,8 @@ struct ChatColumnScrollTests {
                 "Claude", cli: .claudeCode, program: .claudeCode, status: .done)
             view = NSHostingView(
                 rootView: ChatConversationView(
-                    agent: agent, agents: [agent], conversation: model, model: ChatScreenModel(),
-                    panel: ChatPanelSelection(),
+                    agent: agent, agents: [agent], conversation: conversation ?? model,
+                    model: screen, panel: panel,
                     board: CanvasBoardState(document: CanvasDocument(title: "T")),
                     session: WorkspaceSession()
                 )

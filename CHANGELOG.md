@@ -16,8 +16,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Settings ▸ Voice ▸ "Live model" selects the GPT-Live model for the next voice session: GPT-Live 1.2, 1.1 or 1. Rafu gets the list from OpenAI at most once a day when a voice session starts, or when you press the refresh button, so a new model can show without an update of Rafu. The request sends only your key. Rafu never changes the model by itself, and it tells you when OpenAI refuses your model or no longer lists it.
 - Hear a voice before you use it: select a voice in Settings ▸ Voice ▸ "Voice" and it speaks one sentence. The speaker button beside the menu plays it again. The recordings are AI-generated and are part of Rafu, so they need no key, no network and cost nothing. With VoiceOver on, only the button plays.
 - Ten more voices for the Rafu Voice: Tanyang, Bailin, Senda, Lino, Yaz, Orkun, Sandeul, Aabha, Yomna and Nader.
-- Pictures in Ensemble Chat: when Claude Code shares pictures or other files, the chat shows them in the reply. Several pictures come in rows that keep their shape, and a very wide picture has the full width. A click opens the picture beside the chat, with zoom, the next and the previous file, "Ask the open agent about this picture", Show in Finder and Copy Picture. Two pictures of the same size also have a slider to compare them.
-- Chat shows a shared picture from your project or from a temporary folder at once. For another folder it asks you on the picture: "Show Picture", or "Always Show from" the folder. Settings ▸ Ensemble ▸ Pictures in Chat shows these folders and removes them. An agent cannot add one.
+- Pictures in Ensemble Chat: when Claude Code, Codex, Antigravity or Grok Build puts a picture from your Mac in its reply, the chat shows the picture there. When Claude Code shares pictures or other files with its own tool, the chat shows them too. Several pictures come in rows that keep their shape, and a very wide picture has the full width. A click opens the picture beside the chat, with zoom, the next and the previous file, "Ask the open agent about this picture", Show in Finder and Copy Picture. Two pictures of the same size also have a slider to compare them. A click on a link to a picture on your Mac opens it there too. If Settings ▸ Agents shows "Needs update" for the Rafu skills, update them, so that your agents know how to show several pictures or a pair.
+- Chat shows a picture from your project, from a temporary folder, or from the folder that Antigravity keeps for the conversation at once. For another folder it asks you on the picture: "Show Picture", or "Always Show from" the folder. Settings ▸ Ensemble ▸ Pictures in Chat shows these folders and removes them. An agent cannot add one.
 
 ### Changed
 
@@ -27,7 +27,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - The Rafu Voice works in the message field. Click the microphone, or hold Control-Option-Space, and say what an agent must do: Rafu writes the message and it waits. Say "send it" to send it; you have 1.5 seconds to stop it with Escape. Rafu does not send by voice a message that you changed, or an answer that you chose. While a window shows a message field, the voice orb is in the field.
 - GPT-Live 1.2 is now the live model of the Rafu Voice when you did not select one. A model that you selected stays.
 - A spoken send or "yes" counts only after you speak again. An update that Rafu speaks does not count.
-- Rafu does not load a picture whose address is in a chat reply or in Agent History. You see where the picture is, and a click opens a web picture. Before, the picture loaded by itself, and its address could carry text to a server.
+- Rafu does not load a picture from the web that is in a chat reply or in Agent History. You see where the picture is, and a click opens it. Before, the picture loaded by itself, and its address could carry text to a server.
 
 ### Fixed
 

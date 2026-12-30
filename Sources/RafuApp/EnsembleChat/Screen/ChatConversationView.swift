@@ -129,7 +129,17 @@ struct ChatConversationView: View {
         .onChange(of: mapper, initial: true) { _, mapper in
             // The blocks are read away from the main actor. A reply with no block
             // waits for nothing.
-            reader.read(mapper.events, program: mapper.program, cache: replyCache) { replies in
+            let folders = panel.sharedFolders.folders
+            reader.read(
+                mapper.events, program: mapper.program, cache: replyCache,
+                place: { sessionID in
+                    ChatReplyPlace(
+                        root: session.rootURL?.path(percentEncoded: false),
+                        places: session.sharedFilePlaces(
+                            allowed: folders,
+                            conversation: ChatSharedSource.conversation(sessionID, of: agent)))
+                }
+            ) { replies in
                 let new = mapper.content(replies: replies)
                 arrivals = ChatArrivals.ids(from: content?.rows, to: new.rows, now: Date())
                 content = new
