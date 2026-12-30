@@ -169,6 +169,10 @@ final class AgentActivityStore {
             requests: agentRequests,
             terminals: grokTerminals ?? Self.liveGrokTerminals,
             isProcessAlive: isProcessAlive)
+        let candidates = terminals ?? Self.liveTerminalCandidates
+        claudeAnswers.terminalsShowing = { [weak self] id in
+            self?.terminals(showing: id, in: candidates()) ?? []
+        }
     }
 
     /// `false` only when the process is surely gone (`ESRCH`). A process of
@@ -523,6 +527,14 @@ final class AgentActivityStore {
 
     private func shownSessionID(inPlaceOf own: TrackedAgentSession) -> String? {
         own.provider == .claude ? shownSession(own.sessionID) : nil
+    }
+
+    /// The terminals that show the conversation `id` in place of their own.
+    private func terminals(showing id: String, in candidates: [AgentTerminalCandidate]) -> [UUID] {
+        candidates.filter { candidate in
+            AgentTerminalMatcher.session(for: candidate, in: sessions)
+                .flatMap(shownSessionID(inPlaceOf:)) == id
+        }.map(\.id)
     }
 
     /// The row of the shown conversation, else `own`: without a row the hooks

@@ -133,7 +133,9 @@ nonisolated enum ClaudeAnswerWrite: Equatable, Sendable {
 ///   while the person enabled the setting, the answer entry is connected and
 ///   the spool is drained.
 /// - For each drained answerable event, finds the Rafu terminal of the
-///   session (`AgentTerminalMatcher`, process chain first). A match opens a
+///   session: the one that shows this conversation in place of its own
+///   (`/resume` of a conversation that runs in the background), else by
+///   `AgentTerminalMatcher`, process chain first. A match opens a
 ///   request in `AgentRequestStore`; no match, or a store refusal, writes
 ///   `dismiss` so the helper exits and Claude keeps its own dialog.
 /// - Writes the person's answer when the store has one, then closes the
@@ -161,6 +163,9 @@ final class ClaudePermissionAnswerCoordinator {
     private var lock: AgentAnswerWatchLock?
     private(set) var book = ClaudeAnswerRequestBook()
     private var isObserving = false
+    /// The terminals that show the conversation with this id, which runs in the
+    /// background and thus outside their process trees.
+    var terminalsShowing: @MainActor (_ sessionID: String) -> [UUID] = { _ in [] }
 
     /// `write` and `recordShape` are test seams; the default writes off the
     /// main actor and logs each distinct shape once per launch.
@@ -272,7 +277,10 @@ final class ClaudePermissionAnswerCoordinator {
         } else {
             return
         }
-        guard let request, let controllerID = Self.terminal(for: event, in: terminals()) else {
+        guard let request,
+            let controllerID = Self.terminal(
+                for: event, in: terminals(), showing: terminalsShowing(event.sessionID))
+        else {
             if waits { write(.dismiss(event.id)) }
             return
         }
@@ -284,12 +292,18 @@ final class ClaudePermissionAnswerCoordinator {
         }
     }
 
-    /// The one live Rafu terminal that runs `event`'s session, or nil. Uses
-    /// the shared matcher: the helper's process chain first, the folder only
-    /// for an event without a chain. More than one match is no match.
+    /// The one live Rafu terminal that shows or runs `event`'s session, or nil.
+    /// `showing` has the terminals that show it from the background: an exact
+    /// match by session id. Else the shared matcher: the helper's process chain
+    /// first, the folder only for an event without a chain. More than one match
+    /// is no match.
     static func terminal(
-        for event: AgentHookEvent, in candidates: [AgentTerminalCandidate]
+        for event: AgentHookEvent, in candidates: [AgentTerminalCandidate], showing: [UUID] = []
     ) -> UUID? {
+        guard showing.isEmpty else {
+            return showing.count == 1 && candidates.contains { $0.id == showing[0] }
+                ? showing[0] : nil
+        }
         let probe = TrackedAgentSession(
             provider: event.provider, sessionID: event.sessionID, state: .waitingForPermission,
             cwd: event.cwd, ancestorProcessIDs: event.ancestorProcessIDs, startedAt: event.time)

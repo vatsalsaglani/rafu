@@ -184,6 +184,56 @@ struct ClaudePermissionAnswerCoordinatorTests {
         #expect(harness.writes == [.dismiss(event.id)])
     }
 
+    @Test("A conversation from the background opens in the terminal that shows it")
+    func opensInShowingTerminal() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "rafu-shown-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let suite = TestDefaultsSuite.name("dev.rafu.shown-answers")
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            TestDefaultsSuite.remove(suite)
+        }
+        let requests = AgentRequestStore()
+        let terminal = AgentTerminalCandidate(
+            id: UUID(), processID: terminalPID, cwd: "/repo", provider: .claude)
+        var shown: String? = "background"
+        let store = AgentActivityStore(
+            paths: AgentTrackingPaths(root: root),
+            defaults: try #require(UserDefaults(suiteName: suite)),
+            agentRequests: requests, terminals: { [terminal] },
+            shownSession: { $0 == "s1" ? shown : nil })
+        defer { store.claudeAnswers.stop() }
+        store.claudeAnswers.setWatching(true)
+        // The first conversation runs in the terminal. The one on the screen runs
+        // in the service of Claude Code: its chain has no process of the terminal.
+        func event(_ name: String, _ session: String, _ chain: [Int32]) -> AgentHookEvent {
+            AgentHookEvent(
+                provider: .claude, sessionID: session, hookEventName: name, cwd: "/repo",
+                ancestorProcessIDs: chain, time: Date())
+        }
+        func asks(_ session: String) -> AgentHookEvent {
+            AgentHookEvent(
+                provider: .claude, sessionID: session, hookEventName: "PermissionRequest",
+                cwd: "/repo", toolName: "Bash", ancestorProcessIDs: [9_001, 7_777, 1],
+                time: Date(),
+                requestSummary: AgentPermissionRequestSummary(
+                    toolName: "Bash", toolInput: ["command": "swift build"]))
+        }
+        store.apply([event("SessionStart", "s1", [9_002, terminalPID, 1])], at: Date())
+        let first = asks("background")
+        store.apply([first], at: Date())
+        #expect(requests.requests(for: terminal.id).map(\.key) == [first.id])
+
+        // Another conversation in the background belongs to no terminal.
+        store.apply([asks("other")], at: Date())
+        #expect(requests.requests(for: terminal.id).map(\.key) == [first.id])
+        // The terminal shows its own conversation again.
+        shown = nil
+        let second = asks("background")
+        store.apply([second], at: Date())
+        #expect(!requests.requests(for: terminal.id).contains { $0.key == second.id })
+    }
+
     @Test("Two terminals that both match is no match")
     func ambiguousMatch() {
         let event = request(chain: [])

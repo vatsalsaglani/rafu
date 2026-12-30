@@ -185,6 +185,19 @@ terminal-only before): see the section "Every prompt reaches Rafu (2026-11-22, C
   helper. The request stays in Up next until the next prompt (`UserPromptSubmit`) or the expiry; an answer from the
   row then goes to a helper that no longer runs and has no effect (the answer file is pruned after 10 min).
 
+## A conversation that runs in the background (2026-12-30)
+
+After `/resume` into a conversation of Claude Code's background service, the hook helper is a child of that service.
+Its process chain holds no process of the terminal, so `AgentTerminalMatcher` finds no owner. Rafu then dismissed the
+request in the same second, and the chat showed "Rafu does not have the question" with no Allow and no Deny (seen by
+the user with Claude Code 2.1.358). The state of the card was correct, because it follows `AgentShownSessions`.
+
+Rule: each part that gives an event of a Claude Code session to a terminal must first ask which terminal shows that
+session (`ClaudePermissionAnswerCoordinator.terminalsShowing`, an exact match by session id), and only then use the
+process chain. The answer goes to the helper of that one request by its event id, so no other session gets it. See
+[`claude-resume-background-conversation.md`](claude-resume-background-conversation.md). Test:
+`ClaudePermissionAnswerCoordinatorTests/opensInShowingTerminal()`. Not tried with a live conversation yet.
+
 ## Reproduce
 
 A stand-in hook script logged its stdin, slept, and printed one decision. The run used a pseudo-terminal (Python
