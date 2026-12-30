@@ -1,6 +1,7 @@
 # ADR 0082: Chat shows a local picture that an agent shares
 
-- **Status:** Accepted (2026-12-30, the coordinator for the user, who asked for it). Step one is being built.
+- **Status:** Accepted (2026-12-30, the coordinator for the user, who asked for it). Step one is built (2026-12-30,
+  `main` at commit `a2ab265b`). Points 3 and 5 were corrected on the same day to say what the code does.
 - **Date:** 2026-12-30
 - **Related:** narrows point 9 of [0080](0080-rich-views-in-chat-replies-made-with-a-tool.md), and keeps
   [0079](0079-views-in-chat-replies.md); prototype `docs/plans/look-and-feel/shared-files/`;
@@ -22,12 +23,13 @@ and a bad file in a decoder.
    folders (only when the file belongs to the user), and in a folder that the user allowed.
 3. **After a click:** each other visible place in the home folder, and network or external disks. The click offers
    "Show" for this conversation and "Always show from this folder". Settings lists the allowed folders and removes
-   them. The home folder itself, `~/Library` and a disk as a whole cannot be allowed. No agent and no tool can allow a
-   folder.
+   them. The home folder itself, `~/Library`, a hidden folder, a disk as a whole, and Desktop, Documents and Downloads
+   as a whole cannot be allowed. No agent and no tool can allow a folder.
 4. **Name only:** a hidden folder outside the workspace, `~/Library`, each other place, a path through a symbolic
    link, and a remote workspace.
 5. The check runs immediately before each read, and Rafu decodes the bytes of the file that it checked. Limits:
-   25 MiB, 40,000,000 pixels, 24 files. SVG and HTML are never drawn in the chat.
+   25 MiB, 40,000,000 pixels, 24 files. Only ten picture kinds decode (PNG, JPEG, HEIC, HEIF, AVIF, AVIS, GIF, WebP,
+   TIFF, BMP); SVG, HTML, PDF and each other kind are never drawn in the chat, also with the name of a picture.
 6. Small pictures stay in memory with a limit by bytes. No path, name or caption goes into a log or a database.
    Only the allowed folders are saved.
 7. A click opens one tab, "Shared files", in the side panel. It makes no card on the board.

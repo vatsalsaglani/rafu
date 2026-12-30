@@ -106,6 +106,25 @@ Evidence: 10 of 10 runs of the changed suites passed with 24 load processes on 1
 1 full serial run passed. The causes for the format bar of a note and for the title of a new card are likely, not
 proven; both tests now report more state when they fail.
 
+## On battery the Mac sleeps in the middle of a test run (2026-12-30)
+
+On this Mac `pmset -g` reports `sleep 1`: on battery the Mac goes to idle sleep after about one minute, **also while
+`swift test` runs**. A test run does not hold the Mac awake.
+
+What it looked like on 2026-12-30, a parallel run on `main`: 50 of 7,131 `RafuAppTests` failed. Most of them were
+tests that talk to a helper process (language servers, live chat, agent messages), many failed after the same 17.4 s,
+and the errors were `.transportEnded` and `CancellationError`. The reported test time was 162 s, but the run took
+about 19 minutes on the clock. The same groups passed alone in 3 s. With `caffeinate -i` around the command the
+failures did not come back.
+
+- **The sign to look for: the clock time is much longer than the reported test time.** A sleep stops the processes but
+  not the clock, so every deadline in flight expires at once when the Mac wakes.
+- **The check:** `pmset -g log | grep -E "Entering Sleep|Wake from"` for the time of the run.
+- **The remedy:** `caffeinate -i ./script/test.sh`. It changes no setting of the Mac, and it does **not** prevent
+  sleep from a closed lid.
+- Sleep as the cause is **very likely**, not proven: the lane did not run the suite a second time on battery without
+  `caffeinate` to confirm it.
+
 ## A hosted CI Mac has other display settings (2026-12-29)
 
 The first full run of these tests on the GitHub image `xcode-27` failed in 9 tests that passed on the developer Mac.

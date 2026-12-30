@@ -2,7 +2,8 @@
 
 - Applies to: tests that drive a SwiftUI gesture or button in an off-screen window
   (`Tests/RafuAppTests/` board, effort-control and note suites).
-- Last verified: 2026-12-26, macOS 27.3, on `main` at `b891a74a` (Round 2 of the look-and-feel plan).
+- Last verified: rules 1 to 3 on 2026-12-26, macOS 27.3, on `main` at `b891a74a` (Round 2 of the
+  look-and-feel plan); rules 4 to 6 on 2026-12-30, macOS 27.3, on `main` at `a2ab265b`.
 
 ## Rule or observed behaviour
 
@@ -15,6 +16,12 @@
    give each button its own `@FocusState`.
 3. **Count the view draws for each board, not for the process.** The suites run at the same time, so a
    global draw counter mixes boards. A per-board count is the only stable number.
+4. **A SwiftUI drag works only when the window is on the window list** (2026-12-30). The window may sit
+   far off the screen, but a window that is not in the list gets no drag at all.
+5. **A view in a new panel cannot take the keyboard before it is in the window** (2026-12-30). Ask for
+   the keyboard in `viewDidMoveToWindow`, not earlier.
+6. **When a parent view and a child view both have a simultaneous drag, both start** (2026-12-30). Use
+   one drag and decide at its start what it is for.
 
 ## Why it matters
 
@@ -38,6 +45,11 @@ records the same "no synthetic click" finding for AppKit, and
 ```
 
 Round 2 on `main`: the parallel and the serial mode both pass, each with 1,777 and 6,130 tests.
+
+On `main` at `a2ab265b` (2026-12-30), with rules 4 to 6 in place: the serial mode passes 1,994 and 7,131
+tests; the parallel mode, with the Mac awake, passes 1,994 and 7,130 of 7,131, and the one failure is a
+board note-menu test that was not changed
+([`time-sensitive-tests.md`](time-sensitive-tests.md)).
 
 ## Related code, ADRs, and phases
 

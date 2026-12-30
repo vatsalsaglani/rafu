@@ -494,6 +494,24 @@ tabs are kept for each board as card IDs in `ensembleChat.closedTabs`. Picture:
 
 Facts: [`chat-reply-views-and-message-field.md`](../../references/chat-reply-views-and-message-field.md).
 
+## Shared pictures and files, step one (2026-12-30)
+
+Built and on `main` at commit `a2ab265b`: the chat shows the pictures that Claude Code shares with `SendUserFile`, as
+rows that keep their shape, with cards for files that are not pictures, a "Shared files" tab in the side panel with
+zoom and a slider for a comparable pair, the Show / Always Show buttons, and Settings ▸ Ensemble ▸ Pictures in Chat to
+see and remove the allowed folders. Facts and limits:
+[`chat-shared-files.md`](../../references/chat-shared-files.md); decision record about Chat showing a local picture
+that an agent shares ([ADR 0082](../../decisions/0082-chat-shows-local-pictures-that-an-agent-shares.md)), whose
+points 3 and 5 were corrected to the built rules.
+
+Open for a next step: the same for Codex, Antigravity and Grok Build through one block kind in the reply; Quick Look;
+previews of PDF, CSV, Markdown, source and video; adding a shared file to the board. Not checked yet: the real app
+with a real conversation, VoiceOver, a trackpad pinch, a second window, an SSH workspace.
+
+Test gate on `main`: serial 1,994 and 7,131 tests pass. Parallel, with the Mac awake, 1,994 pass and 7,130 of 7,131
+pass; the one failure is a board note-menu test that is not understood and was not changed
+([`time-sensitive-tests.md`](../../references/time-sensitive-tests.md)).
+
 ## Resume into a background conversation (2026-12-29, user report)
 
 The chat now follows the conversation that the terminal shows after `/resume` in Claude Code, and reads only the last 32 MB of a large session file at first; hand checks are open ([note](../../references/claude-resume-background-conversation.md), decision record about the session that a terminal shows, [ADR 0078](../../decisions/0078-one-value-for-the-session-that-a-terminal-shows.md)).

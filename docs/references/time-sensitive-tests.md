@@ -129,6 +129,23 @@ Lane reports, last checked on macOS 27.3:
 - **Measure main-actor work around an `await`**, so that the wait is not counted as main-actor time.
 - **Headless Chrome has a minimum window width of 500** (prototype checks).
 
+## A board note-menu test that failed one time, with no known cause (2026-12-30)
+
+- **`CanvasNoteMenuStaysTests` "A menu stays over its own edit and the save of it"** (board, the "`@`" menu) failed
+  **once in about 60 full runs** on 2026-12-30, in a parallel run, with the Mac awake. Alone it passed 5 of 5, and the
+  serial run passed. No notes code changed that day.
+  **The cause is not known.** One possible cause: the menu closes on purpose when `boardPlace` (the viewport or the
+  card rect) changes, and on a busy Mac the mounted board can still be settling. Nothing was changed.
+  By the triage table this is not a bug to grind on, and the run is recorded neither as a failing nor as a passing
+  run. If it comes back across rounds with no code change, it is a time-sensitive test.
+- **"A pan of one second makes at most four saves"** has a limit of 60 s and took **57.6 s** in a loaded parallel run.
+  It can reach its limit on a busy Mac. Nothing was changed. (Same family as the board viewport save-count timeouts
+  above.)
+
+Gate on `main` at commit `a2ab265b`: serial passed 1,994 and 7,131 tests. Parallel, with the Mac awake, passed 1,994
+and 7,130 of 7,131; the one failure is the note-menu test above. For the battery-sleep failures of the same day, see
+[`test-runner-nuances.md`](test-runner-nuances.md).
+
 ## Why it matters
 
 CI runs serial, but a parallel run under load is the only mode that exposes a
