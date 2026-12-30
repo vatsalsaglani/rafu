@@ -30,7 +30,16 @@ struct WhatsNewPolicyTests {
                 opens(.changed(from: from, to: "0.1.41-beta"), shown: "0.1.39-beta")
                     == ["0.1.41-beta"])
         }
-        #expect(opens(.changed(from: "0.1.40-beta", to: "0.1.41-beta")) == ["0.1.41-beta"])
+        // 0.1.40 showed no window to a user who came from 0.1.38, and stored nothing.
+        for from in ["0.1.39-beta", "0.1.40-beta"] {
+            #expect(
+                opens(.changed(from: from, to: "0.1.41-beta")) == ["0.1.41-beta", "0.1.39-beta"])
+        }
+        // A user who installed a later version does not get the old pages.
+        #expect(
+            opens(
+                .changed(from: "0.1.41-beta", to: "0.1.42-beta"),
+                content: Self.all + ["0.1.42-beta"]) == ["0.1.42-beta"])
         // One version with pages in the range is sufficient.
         #expect(opens(.changed(from: "0.1.38-beta", to: "0.1.40-beta")) == ["0.1.39-beta"])
         // A stored value that is not a version does not count.

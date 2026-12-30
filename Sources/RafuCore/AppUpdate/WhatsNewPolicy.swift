@@ -27,7 +27,8 @@ public enum WhatsNewPolicy {
         case .changed(let from, _): previous = from
         }
         guard
-            let floor = [lastShownVersion, previous].lazy.compactMap(\.self).first(where: isVersion)
+            let floor = [lastShownVersion, previous.map(floorOfUpdate)].lazy.compactMap(\.self)
+                .first(where: isVersion)
         else { return nil }
         let versions = range(after: floor, to: change.current, in: contentVersions)
         return versions.isEmpty ? nil : (floor, versions)
@@ -61,6 +62,17 @@ public enum WhatsNewPolicy {
             newest <= app
         else { return false }
         return lastShownVersion.flatMap(SemanticVersion.init).map { $0 < app } ?? true
+    }
+
+    /// 0.1.40-beta had no pages and showed no window, also to a user who came
+    /// from 0.1.38-beta. With no stored tour, an update from 0.1.39-beta or
+    /// 0.1.40-beta gives the pages of 0.1.39-beta too.
+    private static func floorOfUpdate(from previous: String) -> String {
+        guard let version = SemanticVersion(previous),
+            let first = SemanticVersion("0.1.39-beta"), let last = SemanticVersion("0.1.40-beta"),
+            first <= version, version <= last
+        else { return previous }
+        return "0.1.38-beta"
     }
 
     private static func isVersion(_ text: String) -> Bool { SemanticVersion(text) != nil }
