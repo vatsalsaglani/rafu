@@ -103,6 +103,12 @@
 
 ## Work log
 
+**2026-12-30, real sessions with the three live models.** The coordinator found that Rafu omits the required
+`delegation_id` key, so the spoken check-in and the agent updates never worked, and that 1.2 often accepts a
+commentary and stays silent. The correction, the default model 1.2 and recorded voice samples are being built on a
+branch, **not merged**; no test counts for that work are recorded here. Facts:
+[`gpt-live-protocol.md`](../../references/gpt-live-protocol.md).
+
 **2026-11-29 (later), voice app tools built on `main`.** The user answered yes to the seven voice decisions; the amendment to the decision record about voice through the live voice service (ADR 0035) is now built. V1A Meetings control: `meetings_open`, `meetings_status`, `meeting_record`; the voice session closes before recording starts; `VoiceMeetingGuard.isOn` stops the voice key while a meeting records; the Confirm card needs a workspace window. V1B Up next answers: `agent_requests`, `agent_request_answer`; the whole request or a refusal; re-read before choose; Claude Code and Codex only. Confirm card safety fix (`requiresFullCard`: Cancel is the default, buttons "Allow" and "Deny", speech card says "Read the card in Rafu", menu approve off, 460 pt sheet). V1C: `new_window`, `now_playing`, `agent_resume`. V2: voice reads meetings behind `meetings.voiceAccess` (default off, read at each call; the debug transcript never writes meeting tool arguments or output). Two voice schema tests had pinned the empty areas and were fixed on `main`. Details: [`voice-app-tools-built.md`](../../references/voice-app-tools-built.md). Test counts for this range are not in the handoff. Open: hand check 8 of the Meetings capture note (voice key during a recording) decides if the guard can go; no live voice hand test is recorded.
 
 **2026-11-29, a seam for app tools that are not board tools (merge 8a272e60, from 98f67b94).**
@@ -148,16 +154,34 @@ modes green: 470 tests in 33 suites and 3801 tests in 308 suites each.
 - [ ] Parallel and serial suites green; 0 warnings; lint clean (gates).
 - [ ] Release memory/CPU: session ≤ +25 MB, listening ≤ 8 % CPU (Phase 1b).
 
-## Check of the live models (the user, with the real key; open since 2026-12-30)
+## Check of the live models (2026-12-30)
+
+Done by the coordinator with real sessions from a script (not in the app; results in
+[`gpt-live-protocol.md`](../../references/gpt-live-protocol.md)):
+
+- `GET /v1/models` lists the live models.
+- A spoken request gave a correct `note_create` call and a spoken confirmation on 1, 1.1 and 1.2, with no error.
+- All 35 voices are accepted by 1.2 and speak. The ten newer voices are also accepted by 1 and 1.1 at
+  `session.start`.
+- A commentary or instructions append without the `delegation_id` key is refused.
+
+Still needs a person in Rafu Lightning, with the real key and a real microphone:
 
 1. Settings ▸ Voice ▸ Live model: press the refresh button. Note the line below the row and the models in the menu.
-   This shows whether OpenAI's list has live models.
 2. Turn on "Keep a debug transcript". Select GPT-Live 1.2 and Marin. Say "Add a note called Plan", then "Undo", and
    speak over Rafu one time. In the transcript, `live_model` and `model` must be `gpt-live-1.2`, with no
-   `server_error`. Then change `VoiceLiveModel.default` to `live12`, with its test and its info text.
+   `server_error`.
 3. Say one sentence with GPT-Live 1.1.
-4. Try the voice Yaz with 1.2, 1.1 and 1. Move each accepted voice out of `untriedVoices`.
+4. Use the voice Yaz in one session in the app.
 5. If OpenAI refuses a session, keep the `server_error` line.
+6. After the branch merges: the spoken check-in and one spoken agent update with 1.2, also after the audio engine
+   stopped for quiet (the server speaks only while input audio arrives).
+7. After the branch merges: the voice samples in Settings ▸ Voice (select a voice, the speaker button, VoiceOver,
+   Reduce Motion).
+
+Being built, not merged: default live model 1.2, all 35 voices for everybody, recorded voice samples, and the
+`delegation_id` correction (decision record about Rafu Voice through GPT-Live, ADR 0035, amendment of 2026-12-30
+about the default model and the samples).
 
 ## Manual checks (the user; Rafu Lightning only; no synthetic input)
 

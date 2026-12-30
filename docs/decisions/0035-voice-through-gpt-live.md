@@ -391,6 +391,22 @@ On the user's direction. This replaces "`gpt-live-1` only". Not tried with a rea
 6. Ten new voices show only in Rafu Lightning until a real session accepts them.
 7. The cost meter counts each model at $0.05 for each minute. The price of an unknown model can be different.
 
+## Amendment (2026-12-30): default live model 1.2, and recorded voice samples
+
+On the user's direction. **Being built, not merged.** This replaces item 3 and item 6 of the amendment about the live
+model, above.
+
+1. **The default live model becomes GPT-Live 1.2** for a user who selected nothing. A saved selection does not change.
+   All three models stay in the built-in list. Basis: a tool test with real sessions on 1, 1.1 and 1.2 gave a correct
+   call and a spoken confirmation on each, with no error
+   ([`gpt-live-protocol.md`](../references/gpt-live-protocol.md)). The test was a script, not the app.
+2. All 35 voices show for everybody.
+3. **Rafu ships recorded voice samples** (`Resources/Voices/`, one file for each voice, AI-generated, made with 1.2)
+   and **does not open a session for a sample**. Reasons: a sample then has no cost and needs no key, no network and no
+   Keychain question.
+   - Rejected alternative: a short GPT-Live session for each sample.
+   - Consequence: a new voice needs a new recording.
+
 ## Related
 
 - Code: `Sources/RafuCore/Voice/`, `Sources/RafuApp/Voice/`,

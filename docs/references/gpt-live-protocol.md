@@ -10,7 +10,11 @@
   day and toolchain. The "stuck on Thinking" facts 2026-11-09, same
   toolchain, by tests with fakes. The microphone, echo cancellation, spoken check-in,
   spoken confirm and the global hot key at run time are **not** verified yet
-  (manual checks below).
+  (manual checks below). Live models, voices, tool calls, commentary and
+  instructions: measured 2026-12-30 by the coordinator with real sessions
+  from a script, not in the app (toolchain not stated). On that date the
+  spoken check-in and the agent updates did not work in Rafu (see
+  "`delegation_id` and speech without a user turn").
 
 ## Rule or observed behaviour
 
@@ -51,10 +55,11 @@
 | `session.output_transcript.delta` | 0.2–0.3 s after the audio | `delta, start_ms, end_ms` |
 | `session.delegation.created` | ~1 s after speech end | `offset_ms, delegation{id, type, target, response_id}` |
 | `response.event` | after delegation | `delegation_id, event{type, …}`: a full Responses event, often with large reasoning blobs and config echoes |
-| `session.commentary.appended` | 0.8 s after `commentary.append` | `client_event_id, start_ms, end_ms` |
+| `session.commentary.appended` | 0.8 s after `commentary.append`; the command needs the key `delegation_id` (2026-12-30) | `client_event_id, start_ms, end_ms` |
 | `session.updated` | 230–360 ms after `session.update` | `client_event_id, session` |
 | `session.usage.updated` | about every 15 s | `usage.seconds` (float), `context_window.usage_ratio` |
 | `session.closed` | after `session.close` | `reason`, `usage.seconds` (**int**), `session` |
+| `error` | on a refused command | `error{type, code, message, param, client_event_id}`; `missing_required_parameter` with `param` `delegation_id` when an append omits that key |
 
 Close reasons seen: `close_requested` (the answer to Rafu's `session.close`)
 and `expired` (the server ended a session by itself 30 s after start, in a
@@ -63,7 +68,6 @@ the capture fix 56ef2fd). Rafu shows any server-started close other than
 `user` and `close_requested` as "The voice service closed the session
 (<reason>)." in the status item (Voice off, with Dismiss); the reason is cut
 to 40 plain characters.
-| `error` | on a refused command | `error{type, code, message, param, client_event_id}` |
 
 `VoiceLiveServerEvent` keeps only what Rafu uses. Nested `response.event`s
 other than `response.output_item.done` with `item.type == "function_call"` and
@@ -102,11 +106,17 @@ other than `response.output_item.done` with `item.type == "function_call"` and
 
 ### Accepted values
 
-- Voices (all 25 accepted): marin, cedar, alloy, verse, quartz, ripple,
-  vesper, willow, stone, gleam, meridian, bossa, tempo, beacon, delta, cinder,
-  nuri, juni, flitz, brise, sillage, nira, harema, shida, noeul. A fake name
-  fails with a misleading `forbidden` / "Voice session access denied.", so the
-  picker offers only these.
+- Voices, 35 in all. `gpt-live-1.2` accepts all 35 and each one speaks
+  (2026-12-30).
+  - The first 25 (accepted by `gpt-live-1` in Phase 0): marin, cedar, alloy,
+    verse, quartz, ripple, vesper, willow, stone, gleam, meridian, bossa,
+    tempo, beacon, delta, cinder, nuri, juni, flitz, brise, sillage, nira,
+    harema, shida, noeul. These 25 were not measured with 1.1.
+  - The ten newer ones: tanyang, bailin, senda, lino, yaz, orkun, sandeul,
+    aabha, yomna, nader. `gpt-live-1` and `gpt-live-1.1` also accept them at
+    `session.start` (2026-12-30).
+  - A fake name fails with a misleading `forbidden` / "Voice session access
+    denied.", so the picker offers only known names.
 - Backends at `session.start`: `gpt-6.1-terra` and `gpt-6-luna` exercised end
   to end; `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6-astra` accepted at start only.
   `gpt-live-transcribe` and unknown models fail with
@@ -114,20 +124,39 @@ other than `response.output_item.done` with `item.type == "function_call"` and
 - The `decisions` delegation type exists (schema leaked through errors) but
   delivered nothing in 25 s; it bills idle time. Not used.
 
-### Reported by OpenAI, not tried (2026-12-30)
+### The three live models (measured 2026-12-30)
 
-- `gpt-live-1.1` and `gpt-live-1.2` use the same endpoint, start shape and price as `gpt-live-1`. OpenAI stops
-  `gpt-live-1` on June 1, 2027.
-- Voices documented with 1.2: tanyang, bailin, senda, lino, yaz, orkun, sandeul, aabha, yomna, nader. No page says
-  which model accepts which voice.
-- No page says that `GET /v1/models` lists the live models. `VoiceLiveModel` accepts `gpt-live-<version>` with an
-  optional suffix, at most 60 characters. `gpt-live-transcribe` is not accepted.
-- The code for a refused live model is not known. `forbidden` can also mean the voice, so Rafu names the two.
-- If 1.2 gives `responses_validation_failed`, look first at `parallel_tool_calls: false`.
+- `GET /v1/models` lists the live models: 15,282 bytes, 95 models, among them `gpt-live-1`, `gpt-live-1.1`,
+  `gpt-live-1.2` and `gpt-live-transcribe`.
+- A spoken request with Responses delegation (`gpt-6.1-terra`, one function tool, `parallel_tool_calls: false`) gave
+  a correct `note_create` call and a spoken confirmation on all three live models, with no error.
+- `VoiceLiveModel` accepts `gpt-live-<version>` with an optional suffix, at most 60 characters.
+  `gpt-live-transcribe` is not accepted.
 - `session.started` gives the model back. The debug transcript has it as `model`, and the selected one as
   `live_model`. A missing or malformed value never stops a start.
 - Keychain: a check that a key exists shows no question. A read of the key can show one after the signature of the
   app changed.
+
+Reported by OpenAI, not tried:
+
+- 1.1 and 1.2 have the same price as `gpt-live-1`. OpenAI stops `gpt-live-1` on June 1, 2027.
+- The code for a refused live model is not known. `forbidden` can also mean the voice, so Rafu names the two.
+
+### `delegation_id` and speech without a user turn (measured 2026-12-30)
+
+- `session.commentary.append` and `session.instructions.append` **need the key `delegation_id`**, also when its value
+  is `null`. Without it the server answers `error` `missing_required_parameter`, `param` `delegation_id`. OpenAI's
+  reference says: required, nullable; with Responses delegation a non-null ID is refused. With `null` the reply to a
+  commentary is `session.commentary.appended`. A `session.start` with `delegation` type `client` or `responses` gives
+  the same result.
+- Rafu omitted the key, so the spoken check-in "Shall I keep listening?" and the spoken agent updates never worked.
+  The correction (explicit `null`) is being built on a branch and is **not merged**.
+- **The server speaks only while input audio arrives.** Silence is sufficient. With no input audio nothing happens at
+  all.
+- **With `gpt-live-1.2`, an accepted commentary is often not spoken:** about 10 of 14 tries were silent. 1 and 1.1
+  spoke in all 4 tries.
+- With an instruction at the start to speak first, plus the commentary, 1.2 spoke 40 of 40 times, after 1 to 1.5 s.
+  The sentence that the branch adds to the session instructions is not measured.
 
 ### Latency and cost
 
@@ -274,15 +303,17 @@ other than `response.output_item.done` with `item.type == "function_call"` and
   keeps a reference to the transport because the client actor cannot be
   awaited there; `URLSessionWebSocketTask.cancel(with: .normalClosure)` sends
   the close frame.
-- **Spoken check-in is unverified.** `session.commentary.append` without a
-  `delegation_id` was tested only under client delegation. Under Responses
-  delegation Rafu sends it with the key omitted; on an `error` reply only the
-  check-in glyph shows. Record the manual result here.
+- **The spoken check-in never worked (found 2026-12-30).** Rafu sends
+  `session.commentary.append` with the `delegation_id` key omitted, the server
+  refuses it, and only the check-in glyph shows. The correction is being built,
+  not merged (see "`delegation_id` and speech without a user turn"). A check in
+  the app after the merge is still necessary.
 - **Agent updates reuse the commentary event (2026-11-10).** Rafu sends the
   finished-or-waiting sentence of an agent terminal as
-  `session.commentary.append` with no `delegation_id`, like the check-in. Same
-  caveat: unverified under Responses delegation. An `error` reply to it is
-  swallowed (`checkInPending`), so the user hears nothing and sees no error;
+  `session.commentary.append` with no `delegation_id`, like the check-in. So
+  they never worked (found 2026-12-30; correction being built, not merged).
+  The `error` reply is swallowed (`checkInPending`), so the user hears nothing
+  and sees no error;
   the timeline row "Agent update" and the debug transcript entry
   `agent_update` still show what Rafu tried to say. Audio that follows within
   15 s of the send does not reset the silence clock. Record the manual result

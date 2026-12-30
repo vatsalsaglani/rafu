@@ -154,7 +154,9 @@
 
 15. **Steps required before the first signed and notarized release:**
    0. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] - YYYY-MM-DD` before the release branch is pushed
-      (item 12); otherwise the release stops early.
+      (item 12); otherwise the release stops early. The release also needs What's New pages for `x.y.z`, or a reason in
+      `no-pages.json` (`check-whats-new`, run by `release.yml` and `release_local.sh`; see
+      [`whats-new-tour.md`](whats-new-tour.md)).
    1. Receive Apple Developer Program approval and accept agreements in App Store Connect.
    2. Create a `Developer ID Application` certificate, export as `.p12`, and add GitHub secrets:
       `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_KEYCHAIN_PASSWORD`, `APPLE_TEAM_ID`.
