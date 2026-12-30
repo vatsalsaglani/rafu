@@ -23,8 +23,8 @@ nonisolated enum ChatViewCatalog {
         RafuCatalog.component(ChatLinksView.self),
     ]
 
-    /// The kinds that this catalog draws: all but the rich view.
-    static let kinds = ChatViewKind.allCases.filter { $0 != .view }
+    /// The kinds that this catalog draws: all but the rich view and the files.
+    static let kinds = ChatViewKind.allCases.filter { $0 != .view && $0 != .show }
 
     static func componentName(of kind: ChatViewKind) -> String {
         switch kind {
@@ -37,7 +37,8 @@ nonisolated enum ChatViewCatalog {
         case .timeline: ChatTimelineView.definition.name
         case .choice: ChatChoiceView.definition.name
         case .link: ChatLinksView.definition.name
-        // Not in this catalog. `ChatViewBlockView` never asks for it.
+        // Not in this catalog. `ChatViewBlockView` never asks for them.
+        case .show: "ChatSharedFiles"
         case .view: "ChatRichView"
         }
     }

@@ -1,10 +1,12 @@
+import MarkdownUI
 import RafuCore
 import SwiftUI
 
 /// A reply with views: its text and its blocks, in the order of the reply.
 struct ChatReplyPartsView: View {
     let parts: [ChatReplyPart]
-    /// Not `.off`: then the row shows the text of the agent.
+    /// With `.off`, a block shows as the text of the agent. Its pictures in Markdown
+    /// stay pictures.
     let views: AppearanceReplyViews
     let agentName: String
     let program: ConductorCLIID?
@@ -18,6 +20,11 @@ struct ChatReplyPartsView: View {
     /// Draws a rich view: the block, its text, its look and its place in the reply.
     /// Nil shows the words of the block.
     var rich: ((ChatViewBlock, String, ChatViewLook, Int) -> ChatRichViewRow?)?
+    /// The files of the reply. Nil shows the words of a `show` block.
+    var files: ChatSharedSource?
+    var blocks: [Int: ChatReplyFiles.Block] = [:]
+    /// The `show` blocks whose files the chat shows already, above the reply.
+    var shownAbove: Set<Int> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -33,9 +40,18 @@ struct ChatReplyPartsView: View {
     private func part(_ part: ChatReplyPart, at index: Int) -> some View {
         switch part {
         case .text(let text):
-            ChatReplyText(text: text).textSelection(.enabled)
+            ChatReplyText(text: text, files: files).textSelection(.enabled)
+        case .view(_, let source) where views == .off,
+            .notAView(let source, _, _) where views == .off:
+            ChatReplyText(text: source).textSelection(.enabled)
         case .view(let block, let source):
-            if let row = rich?(block, source, views.look(for: block.look), index) {
+            if shownAbove.contains(index) {
+                ChatShownAboveLine(title: block.title)
+            } else if let files, let shown = blocks[index] {
+                ChatSharedFilesRow(
+                    source: files, range: shown.range, title: block.title,
+                    droppedCount: shown.droppedCount)
+            } else if let row = rich?(block, source, views.look(for: block.look), index) {
                 row
             } else {
                 ChatViewBlockView(
@@ -47,6 +63,37 @@ struct ChatReplyPartsView: View {
             ChatWrongBlockView(
                 source: source, reason: isWriting && reason == .noEndLine ? nil : reason.message,
                 line: line)
+        }
+    }
+}
+
+/// The agent gave the same files with a tool, a few rows above.
+private struct ChatShownAboveLine: View {
+    let title: String?
+    @Environment(\.rafuTheme) private var theme
+
+    var body: some View {
+        Label(title.map { "\($0): shown above" } ?? "Shown above", systemImage: "arrow.up")
+            .font(.rafu(12))
+            .foregroundStyle(theme.palette.textSecondary)
+            .lineLimit(1)
+    }
+}
+
+/// The pictures in the text of a reply: a group of its files, or the name of a
+/// picture that Rafu does not load.
+struct ChatReplyImageProvider: ImageProvider {
+    let files: ChatSharedSource?
+    let isPressable: Bool
+
+    @ViewBuilder func makeImage(url: URL?) -> some View {
+        if let url, let files, let range = ChatReplyPictures.range(of: url),
+            range.upperBound <= files.shared.files.count
+        {
+            ChatSharedFileRows(source: files, range: range)
+                .accessibilityElement(children: .contain)
+        } else {
+            AgentPictureLinkProvider(isPressable: isPressable).makeImage(url: url)
         }
     }
 }

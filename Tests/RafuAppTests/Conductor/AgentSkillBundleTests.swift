@@ -257,6 +257,7 @@ struct AgentSkillBundleTests {
             ("timeline", "09:10 | Build\nx 09:14 | Tests failed | 2 of 8611"),
             ("choice", "> a | Beta | testers only\nb | Stable"),
             ("link", "The plan | docs/plan.md"),
+            ("show", "~ shots/before.png | Before\n~ shots/after.png | After"),
         ] {
             let kinds = try blockKinds(in: "```rafu\n\(kind): T\n\(rows)\n```\n")
             #expect(kinds.map(\.rawValue) == [kind])

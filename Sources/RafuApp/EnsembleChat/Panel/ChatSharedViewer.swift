@@ -27,8 +27,9 @@ struct ChatSharedViewer: View {
     }
 
     private func content(_ shared: ChatSharedSelection, _ file: ChatSharedFile) -> some View {
-        let places = session.sharedFilePlaces(allowed: selection.sharedFolders.folders)
-        let pair = shared.shared.comparablePair.map {
+        let places = session.sharedFilePlaces(
+            allowed: selection.sharedFolders.folders, conversation: shared.conversation)
+        let pair = shared.shared.pair(at: shared.index).map {
             (first: shared.shared.files[$0.first], second: shared.shared.files[$0.second])
         }
         let pairRequests = pair.map {
@@ -49,6 +50,15 @@ struct ChatSharedViewer: View {
                 note(
                     "This file changed after the agent shared it. You see the file as it is now.",
                     symbol: "exclamationmark.triangle")
+            }
+            if let caption = file.caption, !isComparing {
+                // Text of an agent: never as Markdown.
+                Text(verbatim: caption)
+                    .font(.rafu(12))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .lineLimit(2)
+                    .help(caption)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             stage(shown, isComparing: isComparing)
             if shared.shared.files.count > 1, !isComparing {
@@ -216,20 +226,22 @@ struct ChatSharedViewer: View {
         let pictures = requests.compactMap(picture)
         return ZStack {
             if pictures.count == requests.count, let first = pictures.first {
-                let plan = ChatSharedStagePlan(
-                    pixels: first.pixelSize, form: isComparing ? view.form : nil)
+                // A line between two sizes compares nothing.
+                let isSameSize = pictures.allSatisfy { $0.pixelSize == first.pixelSize }
+                let form = isComparing ? (isSameSize ? view.form : .both) : nil
+                let plan = ChatSharedStagePlan(pixels: first.pixelSize, form: form)
                 ChatSharedStage(
                     items: zip(requests, pictures).enumerated().map {
                         .init(
                             id: $0.offset, name: $0.element.0.file.name, image: $0.element.1.image)
-                    }, plan: plan, form: isComparing ? view.form : nil, stage: view,
+                    }, plan: plan, form: form, stage: view,
                     takeKeys: keys.take
                 )
                 // Another file opens in its full view, also with the same size.
                 .id(requests.map(\.file))
                 ChatZoomControls(state: view.surface, unit: plan.unit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                if isComparing { forms }
+                if isComparing, isSameSize { forms }
             } else if let (request, refusal) = refusal(requests) {
                 ChatSharedHold(
                     request: request, refusal: refusal, show: { show(request) },
@@ -375,6 +387,7 @@ nonisolated enum ChatSharedFileText {
         case .project: "In the project"
         case .attachments: "In the attachments of Rafu"
         case .temporary: "In a temporary folder"
+        case .conversation: "In the folder of this conversation"
         case .remote: "On the remote computer"
         case .allowed, .home, .disk, .hidden, .library, .other: "In \(folder(request.file))"
         }

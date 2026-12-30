@@ -1,10 +1,8 @@
 import RafuCore
 import SwiftUI
 
-/// The files that an agent gave to the user, in the conversation: the count, the
-/// pictures in rows that keep their shape, the other files as cards, and the
-/// caption.
-struct ChatSharedFilesRow: View {
+/// The files of one row of the conversation, and what a press on one of them needs.
+struct ChatSharedSource {
     let shared: ChatSharedFiles
     let row: ChatRow.ID
     let agent: ChatAgentEntry
@@ -12,77 +10,178 @@ struct ChatSharedFilesRow: View {
     let session: WorkspaceSession
     let actions: ChatReplyActions
 
-    /// The row is on the screen. It loads nothing before that: the column makes
-    /// each of its rows, also those that nobody sees.
-    @State private var isVisible = false
+    var sessionID: String {
+        if case .event(let id) = row { id.sessionID } else { "" }
+    }
+
+    /// The session ID, when the program of the agent keeps a folder for each
+    /// conversation. It never comes from a path.
+    var conversation: String? { Self.conversation(sessionID, of: agent) }
+
+    static func conversation(_ sessionID: String, of agent: ChatAgentEntry) -> String? {
+        agent.cli == .antigravity ? sessionID : nil
+    }
+
+    func open(_ index: Int) {
+        panel.openShared(
+            .init(
+                shared: shared, index: index, card: agent.id, row: row, sessionID: sessionID,
+                conversation: conversation))
+    }
+
+    /// Opens the picture that a link in the text names beside the chat: the one of
+    /// the reply, or a picture that only the link names. The rule for its place is
+    /// the same.
+    ///
+    /// - Parameter isOutside: The user wants the program of macOS for this file.
+    /// - Returns: False for each other link.
+    func openPicture(
+        _ url: URL, root: String?, home: String = NSHomeDirectory(), isOutside: Bool = false
+    ) -> Bool {
+        if let index = ChatReplyPictures.range(of: url)?.lowerBound {
+            guard shared.files.indices.contains(index) else { return false }
+            open(index)
+            return true
+        }
+        guard !isOutside,
+            let path = ChatReplyPictures.path(
+                ofPicture: url.absoluteString, root: root, home: home)
+        else { return false }
+        if let index = shared.files.firstIndex(where: { $0.path == path }) {
+            open(index)
+            return true
+        }
+        guard let file = ChatSharedFile(path: path, kind: .image) else { return false }
+        ChatSharedSource(
+            shared: ChatSharedFiles(callID: nil, caption: nil, files: [file]), row: row,
+            agent: agent, panel: panel, session: session, actions: actions
+        ).open(0)
+        return true
+    }
+}
+
+/// The files that an agent gave to the user, in the conversation: the count or the
+/// title, the pictures in rows that keep their shape, the other files as cards, and
+/// the caption.
+struct ChatSharedFilesRow: View {
+    let source: ChatSharedSource
+    /// The files of this row. Nil for all of them.
+    var range: Range<Int>?
+    /// Text of the agent.
+    var title: String?
+    /// The files that Rafu does not name.
+    let droppedCount: Int
+
     @State private var isHovering = false
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
 
+    private var files: ArraySlice<ChatSharedFile> {
+        source.shared.files[range ?? source.shared.files.indices]
+    }
+
     var body: some View {
+        let countText = ChatSharedFiles.countText(files)
         VStack(alignment: .leading, spacing: 6) {
-            header
-            ChatSharedGrid(
-                shared: shared,
-                places: session.sharedFilePlaces(
-                    allowed: panel.sharedFolders.folders), isVisible: isVisible,
-                selected: panel.item == .shared && panel.shared?.row == row
-                    ? panel.shared?.index : nil,
-                focusRequest: panel.sharedFocus?.row == row ? panel.sharedFocus : nil,
-                sessionID: sessionID, panel: panel, actions: actions, open: open)
-            if shared.droppedCount > 0 {
+            header(countText)
+            ChatSharedFileRows(source: source, range: files.indices)
+            if droppedCount > 0 {
                 Label(droppedText, systemImage: "exclamationmark.triangle")
                     .font(.rafu(11.5))
                     .foregroundStyle(theme.palette.textSecondary)
             }
-            if let caption = shared.caption {
-                // Text of an agent: never as Markdown.
-                Text(verbatim: caption)
-                    .font(.rafuReading(13))
-                    .foregroundStyle(theme.palette.textSecondary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            if let caption = source.shared.caption { ChatSharedCaption(text: caption) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onHover { isHovering = $0 }
-        .onScrollVisibilityChange(threshold: 0.01) { isVisible = $0 }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(shared.countText) from \(agent.name)")
+        .accessibilityLabel(
+            [title, "\(countText) from \(source.agent.name)"].compactMap(\.self)
+                .joined(separator: ", "))
     }
 
-    private var header: some View {
+    private func header(_ countText: String) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: shared.files.count > 1 ? "rectangle.stack" : "photo")
-                .foregroundStyle(style.tint(agent.cli))
+            Image(systemName: files.count > 1 ? "rectangle.stack" : "photo")
+                .foregroundStyle(style.tint(source.agent.cli))
                 .accessibilityHidden(true)
-            Text(shared.countText)
+            Text(verbatim: title ?? countText)
                 .fontWeight(.semibold)
                 .foregroundStyle(theme.palette.textPrimary)
+                .lineLimit(1)
+            if title != nil {
+                Text(countText)
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .fixedSize()
+            }
             Spacer(minLength: 4)
-            RafuIconButton(
-                "Open beside the chat", icon: "sidebar.right", tooltip: "Open beside the chat",
-                size: 20, iconSize: 11
-            ) { open(0) }
-            .opacity(isHovering || style.isFlat ? 1 : 0.55)
+            if !files.isEmpty {
+                RafuIconButton(
+                    "Open beside the chat", icon: "sidebar.right",
+                    tooltip: "Open beside the chat", size: 20, iconSize: 11
+                ) { source.open(files.startIndex) }
+                .opacity(isHovering || style.isFlat ? 1 : 0.55)
+            }
         }
         .font(.rafu(12))
         .rafuFrame(minHeight: 20)
     }
 
     private var droppedText: String {
-        shared.droppedCount == 1
-            ? "1 file could not be shown." : "\(shared.droppedCount) files could not be shown."
+        droppedCount == 1
+            ? "1 file could not be shown." : "\(droppedCount) files could not be shown."
+    }
+}
+
+/// The tiles and the cards of some files of a reply, with the words of the agent
+/// about them. Its height never changes for one width.
+struct ChatSharedFileRows: View {
+    let source: ChatSharedSource
+    let range: Range<Int>
+
+    /// The rows are on the screen. They load nothing before that: the column makes
+    /// each of its rows, also those that nobody sees.
+    @State private var isVisible = false
+
+    var body: some View {
+        let panel = source.panel
+        let isOpen = panel.item == .shared && panel.shared?.row == source.row
+        let focus = panel.sharedFocus
+        VStack(alignment: .leading, spacing: 6) {
+            ChatSharedGrid(
+                source: source, range: range,
+                places: source.session.sharedFilePlaces(
+                    allowed: panel.sharedFolders.folders, conversation: source.conversation),
+                isVisible: isVisible, selected: isOpen ? panel.shared?.index : nil,
+                focusRequest: focus.flatMap {
+                    $0.row == source.row && range.contains($0.index) ? $0 : nil
+                })
+            if !captions.isEmpty { ChatSharedCaption(text: captions) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onScrollVisibilityChange(threshold: 0.01) { isVisible = $0 }
     }
 
-    private var sessionID: String {
-        if case .event(let id) = row { id.sessionID } else { "" }
+    /// In the order of the tiles. A picture with no caption gives its name, so that
+    /// each caption stays at the place of its picture.
+    private var captions: String {
+        let files = source.shared.files[range]
+        guard files.contains(where: { $0.caption != nil }) else { return "" }
+        return files.map { $0.caption ?? $0.name }.joined(separator: " · ")
     }
+}
 
-    private func open(_ index: Int) {
-        panel.openShared(
-            .init(
-                shared: shared, index: index, card: agent.id, row: row, sessionID: sessionID))
+/// Text of an agent below its pictures: never as Markdown.
+private struct ChatSharedCaption: View {
+    let text: String
+    @Environment(\.rafuTheme) private var theme
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.rafuReading(13))
+            .foregroundStyle(theme.palette.textSecondary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -96,21 +195,22 @@ private struct ChatSharedGrid: View {
         let file: ChatSharedFile
     }
 
-    let shared: ChatSharedFiles
+    let source: ChatSharedSource
+    let range: Range<Int>
     let places: ChatSharedFilePlaces
     let isVisible: Bool
     let selected: Int?
     let focusRequest: ChatSharedFocus?
-    let sessionID: String
-    let panel: ChatPanelSelection
-    let actions: ChatReplyActions
-    let open: (Int) -> Void
 
     @FocusState private var focused: Int?
     @RafuScaled(52) private var cardHeight
 
+    private var panel: ChatPanelSelection { source.panel }
+    private var actions: ChatReplyActions { source.actions }
+    private var sessionID: String { source.sessionID }
+
     var body: some View {
-        let items = shared.files.enumerated().map { Item(id: $0.offset, file: $0.element) }
+        let items = range.map { Item(id: $0, file: source.shared.files[$0]) }
         let pictures = items.filter { $0.file.kind == .image }
         let others = items.filter { $0.file.kind != .image }
         let space = ChatSharedGridSpace(
@@ -160,7 +260,7 @@ private struct ChatSharedGrid: View {
             number: tile.index + 1, count: count,
             size: CGSize(width: tile.width, height: tile.height),
             hiddenCount: hidden, isVisible: isVisible, isSelected: selected == item.id,
-            isFocused: focused == item.id, open: { open(item.id) },
+            isFocused: focused == item.id, open: { source.open(item.id) },
             show: { panel.sharedGrants.add(item.file.path, in: sessionID) },
             always: { folder in
                 if let problem = panel.sharedFolders.allowByClick(folder) { actions.show(problem) }
@@ -182,7 +282,7 @@ private struct ChatSharedGrid: View {
                     ForEach(line) { item in
                         ChatSharedFileCard(
                             file: item.file, places: places, isSelected: selected == item.id,
-                            isFocused: focused == item.id, open: { open(item.id) },
+                            isFocused: focused == item.id, open: { source.open(item.id) },
                             notify: actions.show
                         )
                         .frame(width: max(1, side), height: cardHeight)

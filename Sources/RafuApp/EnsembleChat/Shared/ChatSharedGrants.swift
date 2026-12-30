@@ -82,13 +82,17 @@ nonisolated enum ChatSharedFolderText {
 
 extension WorkspaceSession {
     /// The places of shared files for this window. No file access.
-    func sharedFilePlaces(allowed: [String]) -> ChatSharedFilePlaces {
+    ///
+    /// - Parameter conversation: See `ChatSharedSource.conversation`.
+    func sharedFilePlaces(allowed: [String], conversation: String? = nil)
+        -> ChatSharedFilePlaces
+    {
         var isRemote = false
         if case .ssh = descriptor?.location { isRemote = true }
         return ChatSharedFilePlaces(
             projects: roots.map(\.path),
             attachments: ChatAttachmentFiles.shared.root.path(percentEncoded: false),
             temporaries: [NSTemporaryDirectory()], allowed: allowed, home: NSHomeDirectory(),
-            isRemote: isRemote)
+            conversation: conversation, isRemote: isRemote)
     }
 }

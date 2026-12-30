@@ -113,8 +113,25 @@ nonisolated enum ChatSharedFileAccess {
         let descriptor: Int32
         let byteCount: Int64
         let stamp: ChatAttachmentThumbnails.Stamp
+        /// The bytes are only in iCloud, so a read would wait for the network.
+        let isInCloudOnly: Bool
 
         deinit { close(descriptor) }
+
+        /// The first bytes. It does not stop with the task.
+        func start(_ count: Int) -> Data {
+            var data = Data(count: count)
+            var end = 0
+            while end < count {
+                let read = data.withUnsafeMutableBytes {
+                    pread(descriptor, $0.baseAddress! + end, count - end, off_t(end))
+                }
+                if read < 0, errno == EINTR { continue }
+                guard read > 0 else { break }
+                end += read
+            }
+            return data.prefix(end)
+        }
 
         /// All bytes, up to the limit.
         func data() throws -> Data {
@@ -146,7 +163,10 @@ nonisolated enum ChatSharedFileAccess {
     static func open(_ request: ChatSharedFileRequest) throws(ChatSharedRefusal) -> Opened {
         if let refusal = request.refusal { throw refusal }
         let location = request.places.location(of: request.file.path)
-        let root = Darwin.open(location.root, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        // An agent can write in the folder of its conversation, so that folder must not
+        // be a link. The other roots are folders of the user or of macOS.
+        let noLink = location.place == .conversation ? O_NOFOLLOW_ANY : 0
+        let root = Darwin.open(location.root, O_RDONLY | O_DIRECTORY | O_CLOEXEC | noLink)
         guard root >= 0 else { throw refusal(errno) }
         defer { close(root) }
         // `O_NONBLOCK`: a pipe must not hold the thread.
@@ -166,7 +186,8 @@ nonisolated enum ChatSharedFileAccess {
             descriptor: descriptor, byteCount: info.st_size,
             stamp: .init(
                 byteCount: info.st_size, seconds: info.st_mtimespec.tv_sec,
-                nanoseconds: info.st_mtimespec.tv_nsec))
+                nanoseconds: info.st_mtimespec.tv_nsec),
+            isInCloudOnly: info.st_flags & UInt32(SF_DATALESS) != 0)
     }
 
     private static func refusal(_ code: Int32) -> ChatSharedRefusal {
@@ -203,8 +224,9 @@ nonisolated enum ChatSharedDecoder {
         return Int((Double(viewerPixels) * ratio).squareRoot().rounded(.down))
     }
 
-    /// - Parameter side: The longest side in pixels. Nil for the side panel.
-    static func picture(_ data: Data, side: Int?) throws -> Picture {
+    private static func header(_ data: Data) -> (
+        source: CGImageSource, width: Int, height: Int, isTurned: Bool
+    )? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, options),
             let type = CGImageSourceGetType(source) as String?, types.contains(type),
@@ -213,7 +235,38 @@ nonisolated enum ChatSharedDecoder {
             let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
             let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
             width > 0, height > 0
-        else { throw ChatSharedRefusal.notAPicture }
+        else { return nil }
+        let turn = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        return (source, width, height, turn > 4)
+    }
+
+    /// The bytes that have the size of most pictures.
+    private static let headerBytes = 256 << 10
+
+    /// The size in pixels, for the height of a row before it shows. Nil when Chat may
+    /// not read the file at once, or when a read could wait: the row then has the
+    /// standard shape.
+    static func pixelSize(_ request: ChatSharedFileRequest) -> (width: Int, height: Int)? {
+        guard request.file.kind == .image, request.refusal == nil,
+            // A network disk that does not answer must not hold the conversation.
+            request.place != .allowed || !request.file.path.hasPrefix("/Volumes/"),
+            let file = try? ChatSharedFileAccess.open(request), !file.isInCloudOnly
+        else { return nil }
+        var found = header(file.start(headerBytes))
+        // Some files have the size at their end.
+        if found == nil, file.byteCount > headerBytes,
+            file.byteCount <= ChatSharedFileAccess.maximumBytes
+        {
+            found = header(file.start(Int(file.byteCount)))
+        }
+        return found.map { $0.isTurned ? ($0.height, $0.width) : ($0.width, $0.height) }
+    }
+
+    /// - Parameter side: The longest side in pixels. Nil for the side panel.
+    static func picture(_ data: Data, side: Int?) throws -> Picture {
+        guard let (source, width, height, isTurned) = header(data) else {
+            throw ChatSharedRefusal.notAPicture
+        }
         let (pixels, isOver) = width.multipliedReportingOverflow(by: height)
         guard !isOver, pixels <= MarkdownImagePastePolicy.maximumPixels else {
             throw ChatSharedRefusal.tooManyPixels
@@ -230,7 +283,6 @@ nonisolated enum ChatSharedDecoder {
                         side ?? viewerSide(width: width, height: height),
                 ] as CFDictionary)
         else { throw ChatSharedRefusal.notAPicture }
-        let isTurned = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1 > 4
         return Picture(
             image: image,
             pixelSize: isTurned

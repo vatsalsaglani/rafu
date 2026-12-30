@@ -108,6 +108,8 @@ nonisolated enum ChatViewSpec {
                     ]
                 }
             ]
+        // `ChatSharedFilesRow` draws it.
+        case .show: [:]
         // Its spec comes from `ChatViewStore` and has its own catalog.
         case .view: [:]
         }
