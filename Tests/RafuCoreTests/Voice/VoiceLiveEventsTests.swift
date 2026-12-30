@@ -19,7 +19,7 @@ struct VoiceLiveEventsTests {
     @Test("session.start encodes exactly the Phase 0 shape")
     func sessionStartShape() throws {
         let config = VoiceSessionConfig(
-            instructions: "…", voice: .marin,
+            model: .live1, instructions: "…", voice: .marin,
             delegation: VoiceDelegationConfig(
                 model: "gpt-6.1-terra", instructions: "…", tools: [Self.noteTool]))
         let text = try VoiceLiveClientEvent.sessionStart(config).json(eventID: "evt_x")
@@ -78,13 +78,23 @@ struct VoiceLiveEventsTests {
         #expect(VoiceLiveClientEvent.newEventID() != VoiceLiveClientEvent.newEventID())
     }
 
+    @Test("A missing or malformed model in session.started never stops the start")
+    func echoedModel() throws {
+        for session in [#"{"id":"s"}"#, #"{"id":"s","model":{"id":"gpt-live-1.2"}}"#] {
+            let line = #"{"type":"session.started","session":\#(session)}"#
+            let event = try JSONDecoder().decode(
+                VoiceLiveServerEvent.self, from: Data(line.utf8))
+            #expect(event == .sessionStarted(id: "s", expiresAt: nil, model: nil))
+        }
+    }
+
     @Test("Every Phase 0 server event decodes")
     func decodesServerEvents() {
         let pcm = Data([0, 1, 2, 3])
         let cases: [(String, VoiceLiveServerEvent)] = [
             (
                 #"{"type":"session.started","client_event_id":"evt_x","session":{"id":"sess_1","expires_at":1767225600,"model":"gpt-live-1","status":"active","input":[]}}"#,
-                .sessionStarted(id: "sess_1", expiresAt: 1_767_225_600)
+                .sessionStarted(id: "sess_1", expiresAt: 1_767_225_600, model: "gpt-live-1")
             ),
             (
                 #"{"type":"session.output_audio.delta","delta":"\#(pcm.base64EncodedString())"}"#,

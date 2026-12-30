@@ -13,8 +13,9 @@ import RafuCore
 /// when the stream ends.
 nonisolated struct VoiceDebugTranscript: Sendable {
     enum Entry: Sendable {
-        case sessionOpened(persona: String, backend: String, voice: String)
-        case sessionStarted(id: String)
+        case sessionOpened(persona: String, liveModel: String, backend: String, voice: String)
+        /// `model` is the live model that the server echoes.
+        case sessionStarted(id: String, model: String?)
         case sessionClosed(reason: String)
         case sessionFailed(reason: String)
         case serverError(code: String?, message: String?)
@@ -228,13 +229,14 @@ nonisolated struct VoiceDebugTranscript: Sendable {
     private static func fields(_ entry: Entry) -> [String: Any] {
         var object: [String: Any]
         switch entry {
-        case .sessionOpened(let persona, let backend, let voice):
+        case .sessionOpened(let persona, let liveModel, let backend, let voice):
             object = [
-                "type": "session_opened", "persona": clean(persona), "backend": clean(backend),
-                "voice": clean(voice),
+                "type": "session_opened", "persona": clean(persona),
+                "live_model": clean(liveModel), "backend": clean(backend), "voice": clean(voice),
             ]
-        case .sessionStarted(let id):
+        case .sessionStarted(let id, let model):
             object = ["type": "session_started", "session_id": clean(id)]
+            object["model"] = model.map(clean)
         case .sessionClosed(let reason):
             object = ["type": "session_closed", "reason": clean(reason)]
         case .sessionFailed(let reason):

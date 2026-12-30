@@ -66,6 +66,7 @@ nonisolated enum SettingsRowID: String, CaseIterable, Hashable, Identifiable, Se
     case keepOrb
     case monthlyLimit
     case monthlyCost
+    case liveModel
     case voice
     case voiceMicrophone
     case backendModel

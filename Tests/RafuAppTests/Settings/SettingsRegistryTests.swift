@@ -10,10 +10,10 @@ struct SettingsRegistryTests {
         SettingsSearch.results(for: query).map(\.title)
     }
 
-    @Test("Each of the 84 rows of the design is on exactly one page, in the page's own list")
+    @Test("Each row is on exactly one page, in the page's own list")
     func eachRowHasOnePage() {
         let ids = SettingsRegistry.all.map(\.id)
-        #expect(ids.count == 85)
+        #expect(ids.count == 86)
         #expect(Set(ids) == Set(SettingsRowID.allCases))
         #expect(Set(ids).count == ids.count)
         let pages: [(SettingsPane, [SettingsRowInfo])] = [
@@ -130,6 +130,7 @@ struct SettingsRegistryTests {
         #expect(SettingsRowID.meetingSummary.info.marks() == [.leavesThisMac, .agentPlan])
         #expect(SettingsRowID.meetingSummary.info.marks(leavesNow: false) == [.agentPlan])
         #expect(SettingsRowID.monthlyLimit.info.marks() == [.costsMoney])
+        #expect(SettingsRowID.liveModel.info.marks() == [.applies("Next voice session")])
         #expect(SettingsRowID.voice.info.marks() == [.applies("Next voice session")])
         #expect(SettingsRowID.mascot.info.marks().isEmpty)
     }
@@ -147,6 +148,15 @@ struct SettingsRegistryTests {
         ])
     func names(query: String, row: SettingsRowID) {
         #expect(SettingsSearch.results(for: query).first?.target == .row(row))
+    }
+
+    @Test(
+        "The live model of voice is found by the words of OpenAI", arguments: ["gpt-live", "model"])
+    func liveModel(query: String) {
+        let found = SettingsSearch.results(for: query).map(\.target)
+        #expect(found.contains(.row(.liveModel)))
+        let rows = SettingsRowsVoice.all.map(\.id)
+        #expect(rows.firstIndex(of: .liveModel)! + 1 == rows.firstIndex(of: .voice)!)
     }
 
     @Test("Each built row is found by its own new name and by its old one")

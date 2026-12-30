@@ -40,6 +40,56 @@ struct VoiceSettingsPageTests {
         #expect(Words.limit(0) == 1 && Words.limit(400) == 50 && Words.limit(7) == 7)
     }
 
+    @Test("The live model: one sentence for each, and a warning only when it applies")
+    func liveModel() {
+        #expect(
+            Words.liveModel(.live12)
+                == "Better with instructions, noise and more than one speaker.")
+        #expect(Words.liveModel(.live11) == "More accurate words. One steady voice and accent.")
+        #expect(Words.liveModel(.live1) == "The first model. OpenAI stops it on June 1, 2027.")
+
+        let refusal = VoiceRefusal(model: .live12, voice: .marin, code: "forbidden")
+        func warnings(
+            _ saved: String, _ voice: VoiceVoice = .marin, _ refusal: VoiceRefusal? = nil,
+            listed: [VoiceLiveModel]? = nil
+        ) -> [String] {
+            Words.liveModelWarnings(saved: saved, voice: voice, refusal: refusal, listed: listed)
+        }
+        #expect(warnings("gpt-live-1.2").isEmpty)
+        #expect(
+            warnings("gpt-live-1.2", .marin, refusal) == [
+                "OpenAI refused the last voice session with GPT-Live 1.2 and the voice Marin (forbidden). Select another model or voice. Rafu did not change the model."
+            ])
+        #expect(warnings("gpt-live-1.1", .marin, refusal).isEmpty)
+        #expect(warnings("gpt-live-1.2", .cedar, refusal).isEmpty)
+        #expect(
+            warnings("gpt-live-x") == [
+                "This version of Rafu does not know the saved model “gpt-live-x”. Rafu uses \(VoiceLiveModel.default.title) until you select a model."
+            ])
+        // A model that OpenAI removed stays selected, with a warning.
+        #expect(warnings("gpt-live-1.1", listed: [.live12, .live1]) == [Words.liveModelRemoved])
+        #expect(warnings("gpt-live-1.2", listed: [.live12, .live1]).isEmpty)
+        #expect(warnings("gpt-live-1.3").isEmpty)
+        #expect(
+            Words.liveModelRemoved == "OpenAI no longer lists this model. Select another one.")
+        let long = VoicePreferences.unknownLiveModelName(
+            saved: "a\n" + String(repeating: "b", count: 90))
+        #expect(long == "a" + String(repeating: "b", count: 39))
+    }
+
+    @Test("Only Rafu Lightning offers and uses a voice that no real session tried")
+    func untriedVoices() throws {
+        #expect(VoicePreferences.voices(offersUntried: false) == VoiceVoice.triedVoices)
+        #expect(VoicePreferences.voices(offersUntried: true).count == 35)
+        #expect(Words.voice(.yaz) == "Yaz (not tried)" && Words.voice(.marin) == "Marin")
+        let suite = TestDefaultsSuite.name("dev.rafu.voice-voices")
+        defer { TestDefaultsSuite.remove(suite) }
+        try #require(UserDefaults(suiteName: suite)).set("yaz", forKey: VoicePreferences.voiceKey)
+        #expect(
+            VoicePreferences(suiteName: suite, offersUntriedVoices: false).voice == .default)
+        #expect(VoicePreferences(suiteName: suite, offersUntriedVoices: true).voice == .yaz)
+    }
+
     /// The limits and the warnings of the old texts below the settings.
     @Test("The info button still has each limit")
     func limits() {
@@ -60,6 +110,15 @@ struct VoiceSettingsPageTests {
             .shareTerminalOutput,
             has: ["40 visible lines", "secrets removed", "Ask and Off never share"])
         details(.monthlyLimit, has: ["$0.05", "starts no new session", "never stops a session"])
+        details(
+            .liveModel,
+            has: [
+                "$0.05", "June 1, 2027", "does not change the model", "the models that Rafu knows",
+                "no other data", "never asks by itself",
+            ])
+        details(.monthlyLimit, has: ["models that Rafu knows", "can be different"])
+        #expect(VoicePathDescription.open.contains("check for new models sends only the key"))
+        #expect(SettingsRowID.liveModel.info.standard == VoiceLiveModel.default.title)
         details(
             .personalization,
             has: ["Never audio or transcripts", "on this Mac only", "later version"])
