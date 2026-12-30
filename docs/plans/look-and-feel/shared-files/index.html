@@ -1,0 +1,707 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Rafu: files and pictures that an agent shares in Ensemble Chat - prototype</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;--serif:"New York","Iowan Old Style",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,monospace;--ease:cubic-bezier(.32,.72,0,1);--out:cubic-bezier(.23,1,.32,1)}
+body[data-theme=indigo]{--app:#090B10;--editor:#181D29;--elev:#1E2432;--selbg:#242C3C;--hover:#202735;--border:#262E3E;--bstrong:#6A748D;--text:#E7EAF2;--text2:#9AA3B8;--muted:#8E97AC;--accent:#E3A857;--onaccent:#201709;--err:#E17079;--warn:#E8894A;--info:#82A7F0;--ok:#7CC08A;--violet:#A99BEE;--shadow:.3;--c-claude:#E08A63;--c-codex:#5CC8A8;--c-agy:#82A7F0;--c-grok:#C9CEDA;--glass:rgba(30,36,50,.62);--scrim:rgba(4,6,10,.62)}
+body[data-theme=khadi]{--app:#EBE5D8;--editor:#FAF7F0;--elev:#FFFFFF;--selbg:#DDD3BE;--hover:#EEE8DA;--border:#E3DCCB;--bstrong:#5D6474;--text:#2B2F3A;--text2:#494E5B;--muted:#565C6A;--accent:#7A5417;--onaccent:#FFF9EE;--err:#A7322B;--warn:#944513;--info:#3455B4;--ok:#26683A;--violet:#5B3FB5;--shadow:.09;--c-claude:#B5532F;--c-codex:#0B7D61;--c-agy:#3455B4;--c-grok:#494E5B;--glass:rgba(255,255,255,.66);--scrim:rgba(60,52,36,.42)}
+body[data-prog=claude]{--ag:var(--c-claude)}body[data-prog=codex]{--ag:var(--c-codex)}body[data-prog=agy]{--ag:var(--c-agy)}body[data-prog=grok]{--ag:var(--c-grok)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:13px/1.4 var(--ui);color:var(--text);background:var(--app);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+svg.ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+svg.mark{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;flex:none;display:block}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[hidden]{display:none!important}
+.el{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+h2{font:600 13px var(--ui);margin:0 0 6px}
+p{margin:0 0 6px}
+
+/* prototype bar */
+.pbar{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:6px 10px;background:var(--app);border-bottom:1px dashed var(--bstrong)}
+.tag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px dashed var(--bstrong);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.pg{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.pg>span{font-size:11px;color:var(--muted)}
+.seg{display:flex;background:var(--editor);border:1px solid var(--border);border-radius:7px;padding:1px}
+.seg button{font-size:11px;padding:3px 8px;border-radius:5px;color:var(--text2);white-space:nowrap;display:flex;align-items:center;gap:4px}
+.seg button[aria-pressed=true]{background:var(--selbg);color:var(--text);font-weight:600}
+.seg button svg{width:12px;height:12px}
+.pbar select,.pbtn{font:11px var(--ui);color:var(--text);background:var(--editor);border:1px solid var(--border);border-radius:6px;padding:3px 8px;max-width:100%}
+.pbtn[aria-pressed=true]{background:var(--selbg);font-weight:600}
+
+.page{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;padding:14px;max-width:1420px;margin:0 auto;align-items:start}
+.below{max-width:1420px;margin:0 auto;padding:0 14px 30px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:980px){.page{grid-template-columns:minmax(0,1fr);padding:10px}.below{grid-template-columns:minmax(0,1fr);padding:0 10px 24px}}
+.card{border:1px solid var(--border);border-radius:12px;background:var(--editor);padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}
+.card ul{margin:0 0 6px;padding-left:16px}.card li{margin-bottom:3px}
+.card .sub{color:var(--text2);font-size:12px;margin-bottom:8px}
+.notes{display:flex;flex-direction:column;gap:12px;min-width:0}
+.rec{display:inline-block;font-size:10.5px;font-weight:700;color:var(--onaccent);background:var(--accent);border-radius:4px;padding:0 5px;margin-left:4px}
+.vf{font-size:10.5px;font-weight:600;border-radius:4px;padding:0 5px;white-space:nowrap;display:inline-block}
+.vf.y{color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}.vf.a{color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}.vf.n{color:var(--text2);box-shadow:inset 0 0 0 1px var(--bstrong)}
+kbd{font:11px var(--mono);background:var(--hover);border:1px solid var(--border);border-radius:4px;padding:0 4px;color:var(--text)}
+table.t{border-collapse:collapse;width:100%;font-size:12px}
+table.t th,table.t td{text-align:left;vertical-align:top;padding:5px 8px 5px 0;border-top:1px solid var(--border)}
+table.t th{color:var(--text2);font-weight:600;border-top:0}
+.tw{overflow-x:auto}
+.termm{font:11px/1.5 var(--mono);background:var(--app);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--text);white-space:pre-wrap;word-break:break-all;margin:0 0 6px;min-width:0}
+.termm i{font-style:normal;color:var(--muted)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:980px){.two{grid-template-columns:minmax(0,1fr)}}
+.two>div{min-width:0}
+
+/* the window */
+.stage{min-width:0;display:flex;justify-content:center}
+.win{border:1px solid var(--border);border-radius:12px;background:var(--editor);overflow:hidden;display:flex;flex-direction:column;height:860px;position:relative;box-shadow:0 10px 30px rgba(0,0,0,calc(var(--shadow)*.8));min-width:0;width:100%}
+body[data-w=n] .win{max-width:420px}
+.wbar{flex:none;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--border);background:var(--app)}
+.wbar .dots{display:flex;gap:6px}.wbar .dots i{width:10px;height:10px;border-radius:50%;background:var(--bstrong);opacity:.5}
+.wbar .wt{font-size:12px;font-weight:600;color:var(--text2);flex:1}
+.wbody{flex:1;min-height:0;display:flex;position:relative}
+.sbar{flex:none;height:24px;display:flex;align-items:center;gap:8px;padding:0 10px;border-top:1px solid var(--border);background:var(--app);font-size:11px;color:var(--text2)}
+.sbar .sp{flex:1}
+.rail{width:48px;flex:none;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px 0}
+body[data-w=n] .rail{display:none}
+.rb{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;position:relative;background:color-mix(in srgb,var(--rc) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc) 40%,transparent);color:var(--rc);--rc:var(--c-codex)}
+.rb.on{box-shadow:inset 0 0 0 2px var(--rc);background:color-mix(in srgb,var(--rc) 22%,transparent)}
+.col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;padding:0 16px 10px;position:relative}
+body[data-w=n] .col{padding:0 10px 8px}
+.hdr{flex:none;display:flex;align-items:center;gap:10px;padding:12px 0 8px;min-width:0}
+.hm{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--ag) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 45%,transparent);color:var(--ag)}
+.hm svg{width:18px;height:18px}
+.ht{min-width:0;flex:1}
+.hl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.hn{font:22px/1.15 var(--serif);min-width:0;max-width:100%}
+body[data-w=n] .hn{font-size:19px}
+.hs{font-size:12px;color:var(--muted)}
+.hb{display:flex;gap:2px;flex:none}
+.pill{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--pc) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pc) 45%,transparent);color:var(--text);--pc:var(--info)}
+.pill.ok{--pc:var(--ok)}
+.pill svg{color:var(--pc);width:12px;height:12px;stroke-width:1.9}
+.arc{width:11px;height:11px;border-radius:50%;border:1.8px solid var(--info);border-right-color:transparent;flex:none;animation:spin 1.1s linear 6;display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ib{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--text2);flex:none}
+.ib:hover{background:var(--hover);color:var(--text)}
+.ib[aria-pressed=true]{background:var(--selbg);color:var(--text)}
+.ib[disabled]{opacity:.35;cursor:default}
+.ib:active:not([disabled]),.send:active,.tl:active{transform:scale(.98)}
+
+/* feed */
+.feed{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:6px 0 12px;scrollbar-width:thin}
+.feed>:first-child{margin-top:auto}
+.am{display:flex;flex-direction:column;gap:8px;min-width:0}
+.am p{font-size:14px;line-height:1.5;margin:0}
+.am code{font:12.5px var(--mono);background:var(--hover);border-radius:4px;padding:0 4px}
+.um{align-self:flex-end;max-width:min(460px,90%);display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.um .who{font-size:11px;color:var(--muted)}
+.um .bub{background:color-mix(in srgb,var(--accent) 14%,var(--editor));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:12px;padding:6px 11px;font-size:14px;line-height:1.45}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.stp{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text2)}
+.stp svg{width:10px;height:10px;color:var(--muted);stroke-width:2}
+.stp span{background:var(--hover);border-radius:99px;padding:1px 9px}
+.old{border:1px dashed var(--bstrong);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--text2);display:flex;gap:8px;align-items:center}
+
+/* message field */
+.dock{flex:none;display:flex;flex-direction:column;gap:5px;min-width:0;position:relative}
+.cmp{position:relative;background:var(--elev);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:inset 0 0 0 1px var(--border)}
+.cmp:focus-within{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 70%,var(--ag))}
+.cmp.land{animation:land .5s var(--out)}
+@keyframes land{from{box-shadow:inset 0 0 0 2px var(--ag),0 0 0 4px color-mix(in srgb,var(--ag) 22%,transparent)}}
+.rl{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);min-width:0;flex-wrap:wrap}
+.achip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:99px;background:color-mix(in srgb,var(--ag) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 35%,transparent);color:var(--text);font-weight:500;white-space:nowrap}
+.achip svg{color:var(--ag);width:12px;height:12px}
+.fld{font-size:14px;line-height:1.45;min-height:21px;max-height:84px;overflow:auto;outline:none;white-space:pre-wrap;word-break:break-word;caret-color:var(--accent)}
+.fld:empty::before{content:attr(data-ph);color:var(--muted);pointer-events:none}
+.fld .tok{background:color-mix(in srgb,var(--info) 18%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--info) 45%,transparent);border-radius:5px;padding:0 4px;font-weight:600;font-size:12.5px;animation:rise .24s var(--ease)}
+.ath{display:flex;gap:6px;flex-wrap:wrap}
+.ath .t{width:32px;height:32px;border-radius:6px;overflow:hidden;position:relative;box-shadow:inset 0 0 0 1px var(--border);background:var(--hover);animation:rise .24s var(--ease)}
+.ath .t svg.art{width:100%;height:100%;display:block}
+.ath .t b{position:absolute;right:0;bottom:0;min-width:14px;height:14px;font-size:10px;font-weight:600;display:grid;place-items:center;background:var(--elev);border-radius:5px 0 0 0;padding:0 3px}
+.row{display:flex;align-items:center;gap:8px;min-width:0}
+.row .sp{flex:1}
+.mm{height:22px;padding:0 9px;border-radius:99px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 40%,var(--border));background:var(--hover);font-size:12px;color:var(--text2);display:flex;align-items:center;white-space:nowrap}
+.send{width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--onaccent);display:grid;place-items:center;flex:none}
+.send svg{stroke-width:2}
+.toast{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);z-index:30;max-width:92%;background:var(--elev);border:1px solid var(--bstrong);border-radius:10px;padding:7px 10px;box-shadow:0 8px 22px rgba(0,0,0,calc(var(--shadow)*1.4));font-size:12px;display:flex;gap:7px;align-items:flex-start;animation:rise .2s var(--ease)}
+.toast svg{color:var(--ok);margin-top:2px}.toast.no svg{color:var(--warn)}
+
+/* ============ the shared files view ============ */
+.sf{min-width:0;max-width:min(100%,660px);display:flex;flex-direction:column;gap:6px}
+.sf.in{animation:vin .18s ease-out}
+@keyframes vin{from{opacity:0;transform:translateY(4px)}}
+.sf.flash .sfh{animation:flashc .9s var(--out)}
+@keyframes flashc{from{color:var(--info)}}
+.sfh{display:flex;align-items:center;gap:6px;min-height:20px;font-size:12px;color:var(--text2);min-width:0}
+.sfh>svg{width:13px;height:13px;color:var(--ag)}
+.sfh b{color:var(--text);font-weight:600;white-space:nowrap}
+.sfh .sp{flex:1}
+.sfh .tools{display:flex;gap:1px;opacity:.55;transition:opacity .12s}
+.sf:hover .tools,.sf:focus-within .tools{opacity:1}
+.sfh .ib{width:20px;height:20px}.sfh .ib svg{width:12px;height:12px}
+.sfg{display:flex;flex-direction:column;gap:6px;min-width:0}
+.sfr{display:flex;gap:6px;min-width:0}
+.sfcap{font-size:13px;line-height:1.45;color:var(--text2)}
+.tl{position:relative;flex:none;border-radius:8px;overflow:hidden;background:var(--hover);box-shadow:inset 0 0 0 1px var(--border);display:block;min-width:0;transition:box-shadow .12s,transform .12s}
+.tl svg.art{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tl::after{content:"";position:absolute;inset:0;border-radius:8px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 14%,transparent);pointer-events:none}
+.tl:hover::after{box-shadow:inset 0 0 0 1.5px var(--bstrong)}
+.tl.sel::after{box-shadow:inset 0 0 0 2px var(--accent)}
+.tl.fresh svg.art{animation:fadein .28s ease-out}
+@keyframes fadein{from{opacity:0}}
+.tl .lab{position:absolute;left:6px;bottom:6px;z-index:2;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:99px;background:rgba(10,12,18,.72);color:#fff;white-space:nowrap;max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis}
+.tl .lab.r{left:auto;right:6px}
+.tl .bdg{position:absolute;right:6px;top:6px;z-index:2;height:18px;padding:0 6px;border-radius:99px;background:rgba(10,12,18,.72);color:#fff;font-size:10.5px;font-weight:600;display:flex;align-items:center;gap:4px}
+.tl .bdg svg{width:10px;height:10px;stroke-width:2}
+.tl .bdg.w{background:var(--warn);color:#fff}
+.tl .more{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:rgba(10,12,18,.62);color:#fff;font:600 20px var(--ui);font-variant-numeric:tabular-nums}
+.tl .tall{position:absolute;left:0;right:0;bottom:0;height:34px;z-index:1;background:linear-gradient(transparent,rgba(10,12,18,.7));display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;color:#fff;font-size:10.5px;font-weight:600;gap:4px}
+.tl .tall svg{width:10px;height:10px;stroke-width:2}
+.tl.ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px;text-align:center;background:transparent;box-shadow:none;color:var(--text2);font-size:11.5px;line-height:1.3}
+.tl.ph::after{box-shadow:none;border:1px dashed var(--bstrong)}
+.tl.ph>svg{width:16px;height:16px;color:var(--muted)}
+.tl.ph.warn>svg{color:var(--warn)}
+.tl.ph b{color:var(--text);font-weight:600;max-width:100%}
+.tl.ph .go{font-size:11px;font-weight:600;color:var(--text);padding:1px 8px;border-radius:99px;box-shadow:inset 0 0 0 1px var(--bstrong);margin-top:1px;white-space:nowrap}
+.tl.wait{background:var(--hover)}
+.tl.wait::before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--text) 7%,transparent) 50%,transparent 70%);animation:sheen 1.1s linear 4}
+@keyframes sheen{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+/* option B: squares; option C: strip */
+.sfg.sq{flex-direction:row;flex-wrap:wrap}
+.sfg.strip{flex-direction:row;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+/* file cards */
+.fcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:6px;min-width:0}
+.fc{display:flex;align-items:center;gap:8px;min-width:0;height:52px;padding:0 9px 0 6px;border-radius:8px;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border);position:relative}
+.fc:hover{box-shadow:inset 0 0 0 1px var(--bstrong)}
+.fc.sel{box-shadow:inset 0 0 0 2px var(--accent)}
+.fc .th{width:32px;height:40px;border-radius:4px;flex:none;display:grid;place-items:center;background:var(--hover);color:var(--text2);overflow:hidden;position:relative;box-shadow:inset 0 0 0 1px var(--border)}
+.fc .th svg.art{position:absolute;inset:0;width:100%;height:100%}
+.fc .th svg.ic{width:15px;height:15px}
+.fc .th .pl{position:absolute;inset:0;display:grid;place-items:center;color:#fff;background:rgba(10,12,18,.35)}
+.fc .th .pl svg{width:11px;height:11px;fill:#fff;stroke:none}
+.fc .tx{min-width:0;display:flex;flex-direction:column}
+.fc .tx b{font-weight:600;font-size:12.5px}
+.fc .tx span{font-size:11px;color:var(--text2)}
+.fc.bad{box-shadow:none;border:1px dashed var(--bstrong);background:transparent}
+.fc.bad .th{color:var(--warn);background:transparent;box-shadow:none}
+/* compare in the chat */
+.cmpw{position:relative;border-radius:8px;overflow:hidden;background:var(--hover);flex:none;user-select:none;touch-action:pan-y}
+.cmpw svg.art{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cmpw .top{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--x,50%)) 0 0)}
+.cmpw .hd{position:absolute;top:0;bottom:0;left:var(--x,50%);width:28px;margin-left:-14px;display:grid;place-items:center;cursor:ew-resize;z-index:3}
+.cmpw .hd::before{content:"";position:absolute;top:0;bottom:0;left:13px;width:2px;background:#fff;box-shadow:0 0 0 1px rgba(10,12,18,.4)}
+.cmpw .hd i{position:relative;width:24px;height:24px;border-radius:50%;background:#fff;color:#141821;display:grid;place-items:center;box-shadow:0 1px 5px rgba(0,0,0,.4)}
+.cmpw .hd i svg{width:12px;height:12px;stroke-width:2}
+.cmpw .hd:focus-visible{outline:none}.cmpw .hd:focus-visible i{box-shadow:0 0 0 2px var(--accent)}
+.cmpw::after{content:"";position:absolute;inset:0;border-radius:8px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 14%,transparent);pointer-events:none}
+.cmpw .open{position:absolute;inset:0;z-index:1}
+.swb{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:4;display:flex;background:rgba(10,12,18,.72);border-radius:99px;padding:2px}
+.swb button{font-size:11px;font-weight:600;color:#cfd4e0;padding:2px 10px;border-radius:99px}
+.swb button[aria-pressed=true]{background:#fff;color:#141821}
+.cmpw .lab{position:absolute;left:6px;top:6px;z-index:2;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:99px;background:rgba(10,12,18,.72);color:#fff}
+.cmpw .lab.r{left:auto;right:6px}
+
+/* side panel */
+.side{flex:none;width:420px;border-left:1px solid var(--border);display:flex;flex-direction:column;min-width:0;background:var(--editor);position:relative}
+.side:focus{outline:none}
+.side.enter{animation:pin .22s var(--ease)}
+@keyframes pin{from{opacity:0;transform:translateX(14px)}}
+body[data-w=n] .side{position:absolute;inset:0;width:auto;border-left:0;z-index:20}
+.tabs{flex:none;height:32px;display:flex;align-items:center;gap:2px;padding:0 6px;border-bottom:1px solid var(--border);overflow:hidden}
+.tab{height:24px;display:flex;align-items:center;gap:5px;padding:0 8px;border-radius:6px;font-size:11.5px;color:var(--text2);white-space:nowrap;min-width:0;flex:0 1 auto}
+.tab span{overflow:hidden;text-overflow:ellipsis}
+.tab svg{width:12px;height:12px}
+.tab.on{background:var(--selbg);color:var(--text);font-weight:600}
+.tabs .sp{flex:1}
+.tabs .cnt{font-size:10.5px;color:var(--warn);white-space:nowrap;padding:0 6px;font-variant-numeric:tabular-nums}
+.vhd{flex:none;display:flex;align-items:center;gap:4px;padding:6px 8px 4px 12px;min-width:0}
+.vhd .nm{min-width:0;flex:1;display:flex;flex-direction:column}
+.vhd .nm b{font:600 12.5px var(--mono)}.vhd .nm b.pr{font-family:var(--ui);font-size:13px}
+.vhd .nm span{font-size:11px;color:var(--text2)}
+.vhd .ix{font-size:11px;color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap;padding:0 4px}
+.vhd .ib.pri{color:var(--onaccent);background:var(--accent)}
+.vst{flex:1;min-height:0;margin:4px 10px 8px;border-radius:8px;background:var(--app);box-shadow:inset 0 0 0 1px var(--border);position:relative;overflow:hidden;display:flex}
+.vsc{flex:1;min-width:0;overflow:auto;display:grid;place-items:center;padding:10px;scrollbar-width:thin}
+.vpic{position:relative;flex:none;border-radius:4px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,calc(var(--shadow)*1.2));transition:width .16s var(--out),height .16s var(--out)}
+.vpic svg.art{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vpic.sw svg.art{animation:fadein .16s ease-out}
+.zc{position:absolute;right:8px;bottom:8px;z-index:5;display:flex;background:var(--elev);border-radius:8px;box-shadow:inset 0 0 0 1px var(--border);padding:1px}
+.zc button{width:26px;height:26px;display:grid;place-items:center;border-radius:6px;color:var(--text2)}
+.zc button:hover{background:var(--hover);color:var(--text)}
+.zc button svg{width:11px;height:11px;stroke-width:1.8}
+.zc .lv{width:46px;font:500 11px var(--ui);font-variant-numeric:tabular-nums;color:var(--text2)}
+.cm{position:absolute;left:8px;bottom:8px;z-index:5}
+.film{flex:none;display:flex;gap:5px;padding:0 10px 10px;overflow-x:auto;scrollbar-width:none}
+.film button{flex:none;height:38px;border-radius:5px;overflow:hidden;position:relative;background:var(--hover);opacity:.6;box-shadow:inset 0 0 0 1px var(--border);display:grid;place-items:center;color:var(--text2)}
+.film button svg.art{position:absolute;inset:0;width:100%;height:100%}
+.film button[aria-current=true]{opacity:1;outline:2px solid var(--accent);outline-offset:1px}
+.film button:hover{opacity:1}
+.vnote{display:flex;gap:6px;align-items:flex-start;font-size:11.5px;color:var(--text2);padding:0 12px 6px}
+.vnote svg{width:12px;height:12px;margin-top:2px;color:var(--warn)}
+.menu{position:absolute;right:8px;top:74px;z-index:30;min-width:210px;background:var(--elev);border:1px solid var(--bstrong);border-radius:9px;padding:4px;box-shadow:0 8px 22px rgba(0,0,0,calc(var(--shadow)*1.4));animation:rise .14s var(--ease)}
+.menu button{display:flex;width:100%;align-items:center;gap:8px;padding:4px 8px;border-radius:5px;font-size:12.5px}
+.menu button:hover{background:var(--selbg)}
+.menu button kbd{margin-left:auto}
+.menu button svg{color:var(--text2)}
+/* file faces in the panel */
+.face{align-self:stretch;justify-self:stretch;min-width:0;display:flex;flex-direction:column;gap:8px;font-size:12.5px}
+.face .pgm{background:#fff;color:#1c2030;border-radius:3px;padding:18px 20px;display:flex;flex-direction:column;gap:7px;box-shadow:0 2px 10px rgba(0,0,0,.25);max-width:330px;width:100%;align-self:center}
+.face .pgm h3{margin:0 0 4px;font:600 15px var(--serif)}
+.face .pgm i{display:block;height:6px;border-radius:3px;background:#d9dce4}
+.face pre{margin:0;font:11.5px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word;color:var(--text)}
+.face pre i{font-style:normal;color:var(--muted);user-select:none}
+.face table{border-collapse:collapse;font-size:12px;width:100%}
+.face th,.face td{text-align:left;padding:4px 10px 4px 0;border-bottom:1px solid var(--border);white-space:nowrap}
+.face th{color:var(--text2);font-weight:600}
+.face td.n{text-align:right;font-variant-numeric:tabular-nums}
+.face .mdv h3{font:600 17px var(--serif);margin:0 0 6px}.face .mdv p{font-size:13px;line-height:1.5}
+.face .hold{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--text2);padding:10px}
+.face .hold>svg{width:26px;height:26px;color:var(--muted)}
+.face .hold b{color:var(--text);font-size:13px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 12px;border-radius:7px;font-weight:600;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--bstrong)}
+.btn.pri{background:var(--accent);color:var(--onaccent);box-shadow:none}
+.btn svg{width:12px;height:12px}
+.vid{position:relative;border-radius:6px;overflow:hidden;align-self:center}
+.vid .pb{position:absolute;inset:0;display:grid;place-items:center}
+.vid .pb i{width:44px;height:44px;border-radius:50%;background:rgba(10,12,18,.66);display:grid;place-items:center}
+.vid .pb svg{width:16px;height:16px;fill:#fff;stroke:none}
+.vid .bar{position:absolute;left:8px;right:8px;bottom:8px;height:3px;border-radius:2px;background:rgba(255,255,255,.3)}
+.vid .bar i{display:block;height:100%;width:0;border-radius:2px;background:#fff}
+.vid.play .bar i{animation:prog 4s linear 1 forwards}.vid.play .pb{display:none}
+@keyframes prog{to{width:100%}}
+/* quick look */
+.ql{position:absolute;inset:0;z-index:50;background:var(--scrim);display:grid;place-items:center;padding:20px;animation:fadein .14s ease-out}
+.qlw{background:#1b1e27;color:#e8eaf0;border-radius:10px;overflow:hidden;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.5);display:flex;flex-direction:column}
+.qlw .qh{height:28px;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12px;font-weight:600;background:#262a36}
+.qlw .qh span{flex:1;text-align:center}
+.qlw .qb{position:relative}
+.qlw .qb svg.art{display:block;width:100%;height:100%}
+
+/* the board */
+.brd{flex:1;min-width:0;position:relative;overflow:hidden;background-color:var(--app);background-image:radial-gradient(color-mix(in srgb,var(--bstrong) 45%,transparent) 1px,transparent 1.4px);background-size:22px 22px}
+.bz{position:absolute;right:12px;top:10px;z-index:6}
+.tc{position:absolute;border-radius:10px;background:var(--editor);box-shadow:inset 0 0 0 1px var(--border),0 6px 18px rgba(0,0,0,calc(var(--shadow)*.7));overflow:hidden;display:flex;flex-direction:column}
+.tc .th{height:26px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;font-size:12px;font-weight:600;border-bottom:1px solid var(--border)}
+.tc .th svg.mark{width:12px;height:12px;color:var(--tcg)}
+.tc pre{margin:0;padding:7px 9px;font:10.5px/1.5 var(--mono);color:var(--text2);white-space:pre-wrap;overflow:hidden}
+.tc.far{border-radius:5px;background:linear-gradient(160deg,color-mix(in srgb,var(--tcg) 26%,var(--editor)),var(--editor));align-items:center;justify-content:center;gap:3px}
+.tc.far b{font-size:9px}
+.pb2{display:inline-flex;align-items:center;gap:3px;height:15px;padding:0 5px;border-radius:99px;background:color-mix(in srgb,var(--tcg) 22%,var(--elev));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tcg) 55%,transparent);font-size:9.5px;font-weight:700;color:var(--text)}
+.pb2 svg{width:9px;height:9px;stroke-width:2;color:var(--tcg)}
+.flow{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);width:min(520px,calc(100% - 24px));z-index:7;border-radius:14px;background:var(--glass);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 14%,transparent),0 10px 30px rgba(0,0,0,calc(var(--shadow)*1.1));padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+body[data-rt="1"] .flow{background:var(--elev);backdrop-filter:none;-webkit-backdrop-filter:none}
+.slip{display:flex;gap:8px;align-items:flex-start;min-width:0}
+.slip>svg.mark{width:13px;height:13px;margin-top:3px;color:var(--sg)}
+.slip .bd{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
+.slip .nm{font-size:12px;font-weight:600;display:flex;gap:8px;align-items:baseline}
+.slip .nm span{font-weight:400;color:var(--text2);font-size:11px;margin-left:auto;font-variant-numeric:tabular-nums}
+.slip p{margin:0;font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pl1{display:flex;align-items:center;gap:6px;min-width:0;height:30px;padding:0 8px 0 3px;border-radius:8px;background:color-mix(in srgb,var(--text) 6%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 12%,transparent);font-size:12px;align-self:flex-start;max-width:100%}
+.pl1:hover{box-shadow:inset 0 0 0 1px var(--bstrong)}
+.pl1 .m{height:24px;border-radius:4px;overflow:hidden;position:relative;flex:none;background:var(--hover)}
+.pl1 .m svg.art{position:absolute;inset:0;width:100%;height:100%}
+.pl1 b{font-weight:600;white-space:nowrap}.pl1 span{color:var(--text2);white-space:nowrap}
+.pl1 svg.ic{width:11px;height:11px;color:var(--text2)}
+.bmf{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(520px,calc(100% - 24px));z-index:7}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body[data-rm="1"] *,body[data-rm="1"] *::before,body[data-rm="1"] *::after{animation:none!important;transition:none!important}
+</style></head>
+<body data-theme="indigo" data-prog="claude" data-w="w">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-claude" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4"/></symbol>
+<symbol id="i-codex" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M5.8 8h4.4"/></symbol>
+<symbol id="i-agy" viewBox="0 0 16 16"><path d="M8 3l5.2 10H2.8z"/></symbol>
+<symbol id="i-grok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M5 11l6-6"/></symbol>
+<symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></symbol>
+<symbol id="i-chevl" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></symbol>
+<symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8"/></symbol>
+<symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+<symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2z"/><path d="M8 6.5v3M8 11.2v.2"/></symbol>
+<symbol id="i-clip" viewBox="0 0 16 16"><path d="M11.5 7.2l-4 4a2 2 0 01-2.9-2.9l4.6-4.6a1.4 1.4 0 012 2L6.9 10"/></symbol>
+<symbol id="i-up" viewBox="0 0 16 16"><path d="M8 12.5v-9M4.2 7.2L8 3.4l3.8 3.8"/></symbol>
+<symbol id="i-photo" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="5.6" cy="6.4" r="1"/><path d="M2.5 11.5l3.3-3 2.4 2 2.2-2.3 3.1 3"/></symbol>
+<symbol id="i-stack" viewBox="0 0 16 16"><rect x="2" y="5" width="10" height="8" rx="1.6"/><path d="M4.5 3h8a1.5 1.5 0 011.5 1.5v6"/></symbol>
+<symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/></symbol>
+<symbol id="i-pdf" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3M6 9h4M6 11.2h2.6"/></symbol>
+<symbol id="i-film" viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1.6"/><path d="M7 6.3l3 1.7-3 1.7z"/></symbol>
+<symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3l8 5-8 5z"/></symbol>
+<symbol id="i-table" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M2 6.4h12M2 9.7h12M6.2 3v10"/></symbol>
+<symbol id="i-code" viewBox="0 0 16 16"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></symbol>
+<symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5h4l1.4 1.6H14v6.4H2z"/></symbol>
+<symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/></symbol>
+<symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.7"/></symbol>
+<symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3.5 10.5h-1v-8h8v1"/></symbol>
+<symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
+<symbol id="i-minus" viewBox="0 0 16 16"><path d="M3.5 8h9"/></symbol>
+<symbol id="i-board" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4.5" rx="1"/><rect x="2" y="9" width="5" height="4.5" rx="1"/><rect x="9" y="2.5" width="5" height="4.5" rx="1"/><path d="M11.5 9.3v4M9.5 11.3h4"/></symbol>
+<symbol id="i-ask" viewBox="0 0 16 16"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/><path d="M6.6 6.2a1.5 1.5 0 112 1.4c-.4.2-.6.4-.6.8"/></symbol>
+<symbol id="i-more" viewBox="0 0 16 16"><path d="M3.5 8h.1M8 8h.1M12.5 8h.1" stroke-width="2.2"/></symbol>
+<symbol id="i-link" viewBox="0 0 16 16"><path d="M6.8 9.2a2.5 2.5 0 003.5 0l2-2a2.5 2.5 0 00-3.5-3.5l-.8.8M9.2 6.8a2.5 2.5 0 00-3.5 0l-2 2a2.5 2.5 0 003.5 3.5l.8-.8"/></symbol>
+<symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5.2a2.5 2.5 0 015 0V7"/></symbol>
+<symbol id="i-slider" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M8 1.5v13M5.6 6.8L4.4 8l1.2 1.2M10.4 6.8L11.6 8l-1.2 1.2"/></symbol>
+<symbol id="i-swap" viewBox="0 0 16 16"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13"/></symbol>
+<symbol id="i-cols" viewBox="0 0 16 16"><rect x="2" y="3" width="5.2" height="10" rx="1.2"/><rect x="8.8" y="3" width="5.2" height="10" rx="1.2"/></symbol>
+<symbol id="i-lr" viewBox="0 0 16 16"><path d="M6 5L3 8l3 3M10 5l3 3-3 3"/></symbol>
+<symbol id="i-src" viewBox="0 0 16 16"><path d="M6 2.5c-1.6 0-2 .8-2 2v1.7c0 .9-.6 1.5-1.5 1.8.9.3 1.5.9 1.5 1.8v1.7c0 1.2.4 2 2 2M10 2.5c1.6 0 2 .8 2 2v1.7c0 .9.6 1.5 1.5 1.8-.9.3-1.5.9-1.5 1.8v1.7c0 1.2-.4 2-2 2"/></symbol>
+<symbol id="i-side" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M9.5 3v10"/></symbol>
+<symbol id="i-gone" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M6.2 8l3.6 3.6M9.8 8l-3.6 3.6"/></symbol>
+<symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.5 12.5a3 3 0 01-.4-6 4 4 0 017.7 1 2.6 2.6 0 01-.3 5z"/></symbol>
+<symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3.5v9M4.2 8.8L8 12.6l3.8-3.8"/></symbol>
+<symbol id="i-finder" viewBox="0 0 16 16"><path d="M2 4.5h4l1.4 1.6H14v6.4H2z"/><circle cx="8.6" cy="9.2" r="1.5"/><path d="M9.8 10.4l1.2 1.2"/></symbol>
+<symbol id="i-edit" viewBox="0 0 16 16"><path d="M3 13l.6-2.8 7.2-7.2 2.2 2.2-7.2 7.2z"/></symbol>
+</svg>
+
+<div class="pbar" role="toolbar" aria-label="Prototype controls">
+ <span class="tag">Prototype</span>
+ <div class="pg"><span>Scenario</span><select id="scn" aria-label="Scenario"></select></div>
+ <div class="pg"><span>Theme</span><div class="seg" data-k="theme"><button data-v="indigo">Indigo</button><button data-v="khadi">Khadi</button></div></div>
+ <div class="pg"><span>Chat</span><div class="seg" data-k="w"><button data-v="w">Wide</button><button data-v="n">Narrow</button></div></div>
+ <div class="pg"><span>Side panel</span><div class="seg" data-k="panel"><button data-v="0">Closed</button><button data-v="1">Open</button></div></div>
+ <div class="pg"><span>Grid</span><div class="seg" data-k="grid"><button data-v="a">A Rows</button><button data-v="b">B Squares</button><button data-v="c">C Strip</button></div></div>
+ <div class="pg"><span>Before and after</span><div class="seg" data-k="cmp"><button data-v="slider">A Slider</button><button data-v="switch">B Switch</button><button data-v="side">C Two tiles</button></div></div>
+ <div class="pg"><span>A click opens</span><div class="seg" data-k="open"><button data-v="a">A One tab</button><button data-v="b">B A card for each file</button></div></div>
+ <button class="pbtn" id="rm" aria-pressed="false">Reduce Motion</button>
+ <button class="pbtn" id="rt" aria-pressed="false">Reduce Transparency</button>
+</div>
+
+<div class="page">
+ <div class="stage"><div class="win" id="win">
+  <div class="wbar"><div class="dots"><i></i><i></i><i></i></div><div class="wt" id="wt">rafu - Ensemble</div></div>
+  <div class="wbody" id="wbody"></div>
+  <div class="sbar"><span id="sb1">main</span><span class="sp"></span><span id="sb2"></span></div>
+ </div></div>
+ <aside class="notes">
+  <div class="card"><h2>This scenario</h2><div id="nscn"></div></div>
+  <div class="card"><h2>The three choices</h2>
+   <p><b>Grid.</b> A Rows <span class="rec">Recommended</span> keeps the shape of each picture. A very wide picture gets a row of its own. B Squares cuts each picture to a square: a 2,500 x 550 picture becomes useless. C Strip is one row that scrolls: small, but you do not see how many pictures there are.</p>
+   <p><b>Before and after.</b> A Slider <span class="rec">Recommended</span> shows the two pictures in the same place at full width. Drag the line, or use the arrow keys on it. B Switch changes the whole picture with one press: good for a small difference. C Two tiles is what Chat does when the two pictures have different sizes.</p>
+   <p><b>A click opens.</b> A One tab <span class="rec">Recommended</span>: one tab "Shared files" in the side panel. The board stays as it is. B makes a card on the board for each file that you open: the board fills up (the limit is 100 cards).</p>
+  </div>
+  <div class="card"><h2>Keys</h2>
+   <p><kbd>Return</kbd> on a tile opens it beside the chat. <kbd>&larr;</kbd> <kbd>&rarr;</kbd> show the previous and the next file. <kbd>Space</kbd> is Quick Look. <kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> zoom (in the app: with Command). <kbd>Esc</kbd> closes.</p>
+  </div>
+ </aside>
+</div>
+
+<div class="below">
+ <div class="card wide"><h2>Which files Chat shows at once, and which need a click</h2>
+  <div class="sub">A local picture that an agent names is a new permission. Today, text of an agent loads no picture. This table is the rule that the plan proposes. The path is examined each time, immediately before Rafu reads the file.</div>
+  <div class="tw"><table class="t">
+   <tr><th>Place of the file</th><th>In the chat</th><th>Why</th></tr>
+   <tr><td>A folder of the open project. Also a hidden folder in it, such as <code>.rafu</code>.</td><td><span class="vf y">At once</span></td><td>You opened this folder in Rafu and the agent works there. Of the 241 pictures in the owner's sessions, 176 are in the project.</td></tr>
+   <tr><td>Rafu's own folder for pasted pictures.</td><td><span class="vf y">At once</span></td><td>Rafu made these files.</td></tr>
+   <tr><td>The temporary folders of your account (<code>/tmp</code> and the system temporary folder), only when your account owns the file.</td><td><span class="vf y">At once</span></td><td>Agents put screenshots there. No private data lives there.</td></tr>
+   <tr><td>Other visible folders in your home folder: Desktop, Documents, Downloads, Pictures, a folder beside the project.</td><td><span class="vf a">After a click</span></td><td>macOS can ask for permission to read these folders. That question must come from your click, not from text of an agent. A private picture must not come on a shared screen by itself. "Always show from this folder" puts the folder in a list in Settings.</td></tr>
+   <tr><td>A network volume or an external disk.</td><td><span class="vf a">After a click</span></td><td>A volume that does not answer can hold a read for a long time.</td></tr>
+   <tr><td>A hidden folder outside the project (<code>~/.ssh</code>, <code>~/.aws</code>), <code>~/Library</code>, system folders.</td><td><span class="vf n">Name only</span></td><td>Keys and app data are there. Show in Finder works. There is no button to load it.</td></tr>
+   <tr><td>A path that goes through a link (symlink).</td><td><span class="vf n">Name only</span></td><td>A link can point to a different place than the text says. File links in replies have the same rule today.</td></tr>
+   <tr><td>A project on a remote computer (SSH).</td><td><span class="vf n">Name only</span></td><td>A remote path is not a file on this Mac.</td></tr>
+  </table></div>
+  <div class="two" style="margin-top:10px">
+   <div><h2>Kinds</h2><ul>
+    <li>PNG, JPEG, HEIC, GIF, WebP, TIFF, BMP: a small picture, made off the main thread. A GIF shows its first frame.</li>
+    <li>SVG and HTML are never drawn in the chat: they can hold scripts. They show as a file card.</li>
+    <li>More than 25 MB or more than 40 million pixels: an icon tile. These are the limits for pasted pictures today.</li>
+    <li>Not a normal file (a folder, a device, a pipe): never read.</li>
+   </ul></div>
+   <div><h2>Memory and scroll</h2><ul>
+    <li>Rafu keeps small pictures in memory only, up to a fixed number of bytes. Nothing goes to the disk.</li>
+    <li>A row loads its pictures only while it is on the screen.</li>
+    <li>Each tile has its size before the picture loads, so the chat does not jump. Claude Code records the width and the height. For a block, the tiles have a standard size.</li>
+    <li>Claude Code records the size and a checksum. If the file is different now, the tile says "Changed".</li>
+   </ul></div>
+  </div>
+ </div>
+
+ <div class="card"><h2>What each action does, and if it earns its place</h2>
+  <div class="tw"><table class="t">
+   <tr><th>Action</th><th>Where</th><th>Decision</th></tr>
+   <tr><td>Open beside the chat</td><td>Click, or Return on a tile</td><td><span class="vf y">Yes</span> The main action.</td></tr>
+   <tr><td>Previous and next</td><td>Arrow keys, two icon buttons</td><td><span class="vf y">Yes</span></td></tr>
+   <tr><td>Zoom</td><td>The control of diagrams, pinch, Command-plus and Command-minus</td><td><span class="vf y">Yes</span> The same control, not a second one.</td></tr>
+   <tr><td>Ask about this picture</td><td>The one coloured icon button</td><td><span class="vf y">Yes</span> It puts <code>[Image 1]</code> in the message field with the small numbered picture that exists today. Only Send sends.</td></tr>
+   <tr><td>Quick Look</td><td>Space, and the menu</td><td><span class="vf y">Yes</span> It is also the way to see a PDF, a video, an SVG and an HTML file.</td></tr>
+   <tr><td>Show in Finder, Copy, Copy path</td><td>The menu</td><td><span class="vf y">Yes</span> In the menu, not as buttons.</td></tr>
+   <tr><td>Add to the board</td><td>The menu</td><td><span class="vf a">Later</span> Only for a file of the project, because a board card holds a path in the project.</td></tr>
+   <tr><td>Delete, rename, draw on the picture, share, slide show</td><td></td><td><span class="vf n">No</span> Not the work of Chat.</td></tr>
+  </table></div>
+ </div>
+
+ <div class="card"><h2>Other results: a component or not</h2>
+  <div class="tw"><table class="t">
+   <tr><th>Result</th><th>Decision</th><th>How</th></tr>
+   <tr><td>CSV or TSV</td><td><span class="vf y">Yes</span></td><td>The first rows as a table in the side panel, with the table of rich views. Rafu reads 64 KiB at most.</td></tr>
+   <tr><td>Markdown</td><td><span class="vf y">Yes</span></td><td>In the side panel with the Markdown view of the app. Remote pictures stay blocked.</td></tr>
+   <tr><td>Source file</td><td><span class="vf y">Yes, small</span></td><td>The first lines with numbers, and "Open in the editor".</td></tr>
+   <tr><td>PDF</td><td><span class="vf y">Yes</span></td><td>The first page as a small picture. Pages in the side panel.</td></tr>
+   <tr><td>Video and GIF</td><td><span class="vf y">Yes, small</span></td><td>The first frame. It plays in the side panel after a click, one time.</td></tr>
+   <tr><td>Diff or patch</td><td><span class="vf n">No new view</span></td><td>The "Changed files" view exists. A click opens the diff in the editor.</td></tr>
+   <tr><td>Web page (https)</td><td><span class="vf n">No preview</span></td><td>The "Link" view exists. A preview needs a request to a server, and text of an agent must not cause a request.</td></tr>
+   <tr><td>HTML file</td><td><span class="vf n">No live page</span></td><td>It can run scripts. Quick Look shows it.</td></tr>
+   <tr><td>Folder</td><td><span class="vf a">A card only</span></td><td>The name and Show in Finder. Rafu does not read the folder.</td></tr>
+   <tr><td>Sound, 3D model, archive, notebook</td><td><span class="vf n">No</span></td><td>Quick Look does this.</td></tr>
+  </table></div>
+ </div>
+
+ <div class="card wide"><h2>One way for all four agents</h2>
+  <div class="two">
+   <div>
+    <p class="sub">Claude Code has its own tool to share a file. It records the paths, the caption, and for each picture the width, the height, the size and a checksum. Chat reads that record: the agent does nothing new. No such record was found in the session files of Codex, Antigravity and Grok Build on this Mac. So the common way is a new kind of the <code>rafu</code> block. All four agents can write it.</p>
+    <pre class="termm"><i>```rafu</i>
+show: The toolbar, before and after
+~ shots/toolbar-before.png | Before
+~ shots/toolbar-after.png | After
+<i>```</i></pre>
+    <ul><li>One row for each file: the path, then a caption. 1 to 12 rows.</li><li>The mark <code>~</code> on exactly two pictures means "the same picture, before and after".</li><li>A terminal shows these lines as they are. An older Rafu shows them as code.</li><li>The block gives a path only. It cannot give a web address, a size or a command.</li></ul>
+   </div>
+   <div><div class="tw"><table class="t">
+    <tr><th>Agent</th><th>Record of a shared file</th><th>Step</th></tr>
+    <tr><td>Claude Code</td><td><span class="vf y">Seen</span> Tool call with <code>files</code>, <code>caption</code>, <code>status</code>, <code>display</code>. Result with <code>attachments</code>: path, width, height, size, checksum, kind. 122 calls examined, all PNG.</td><td>One: read the record. Two: the block too.</td></tr>
+    <tr><td>Codex</td><td><span class="vf n">Not found</span> A tool result can hold a picture as data in the file. Nothing says "show this to the user".</td><td>Two: the block.</td></tr>
+    <tr><td>Antigravity</td><td><span class="vf n">Not found</span> in 94 conversations.</td><td>Two: the block.</td></tr>
+    <tr><td>Grok Build</td><td><span class="vf n">Not found</span> It records no tool result.</td><td>Two: the block.</td></tr>
+   </table></div>
+   <p class="sub" style="margin-top:8px">Not chosen: the kind <code>files</code> (it means "changed files" and its marks mean added and removed), the kind <code>link</code> (4 rows at most, and a link is not a picture), and <code>reply_view</code> (a tool call and a JSON spec for a list of paths is too much, and its catalog has no picture on purpose).</p></div>
+  </div>
+ </div>
+
+ <div class="card wide"><h2>The build, in three steps</h2>
+  <div class="two">
+   <div><p><b>Step one, before 0.1.41.</b> Pictures that Claude Code shares: the grid in rows with the count on the last tile, very wide and very tall pictures, the tiles for "gone", "too large", "changed" and "show picture", the tab "Shared files" beside the chat with the arrow keys and zoom, "Ask about this picture", Show in Finder and Copy.</p></div>
+   <div><p><b>Step two.</b> The block <code>show</code> for all four agents, the slider for before and after, Quick Look, "Always show from this folder" in Settings.</p><p><b>Step three.</b> File cards and their faces (PDF, CSV, Markdown, source, video), the line with small pictures in a reply on the board, the mark on a card that is far away, "Add to the board".</p></div>
+  </div>
+ </div>
+</div>
+<script>
+'use strict';
+addEventListener('error',e=>{document.documentElement.dataset.err=(document.documentElement.dataset.err||'')+' | '+(e.message||'error')+'@'+(e.lineno||0)});
+addEventListener('unhandledrejection',e=>{document.documentElement.dataset.err=(document.documentElement.dataset.err||'')+' | promise '+e.reason});
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const ic=n=>`<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const mk=n=>`<svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+/* ---------- drawings that stand for screenshots ---------- */
+const PAL={d:{bg:'#141821',pn:'#1c2230',ln:'#2c3548',tx:'#59647e',hi:'#e3a857'},l:{bg:'#f1ede4',pn:'#fffdf8',ln:'#ddd6c6',tx:'#b3ab9a',hi:'#7a5417'},b:{bg:'#0f1b2d',pn:'#16263d',ln:'#24405f',tx:'#44678f',hi:'#5cc8a8'},r:{bg:'#1d1420',pn:'#2a1c2e',ln:'#44304a',tx:'#7a5a82',hi:'#e17079'}};
+const R=(x,y,w,h,f,r=0,o=1)=>`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(0,w).toFixed(1)}" height="${Math.max(0,h).toFixed(1)}"${r?` rx="${r.toFixed(1)}"`:''} fill="${f}"${o<1?` opacity="${o}"`:''}/>`;
+function uiArt(x,y,w,h,p,v){const u=Math.min(w,h)/34,sb=w*(v?.27:.2);let g=R(x,y,w,h,p.bg)+R(x,y,w,u*3,p.pn)+R(x,y+u*3,sb,h-u*3,p.pn,0,.75);
+ for(let i=0;i<3;i++)g+=`<circle cx="${(x+u*1.6+i*u*1.5).toFixed(1)}" cy="${(y+u*1.5).toFixed(1)}" r="${(u*.45).toFixed(1)}" fill="${p.tx}"/>`;
+ for(let i=0;i<9&&u*5.5+i*u*2.4<h-u*2;i++)g+=R(x+u*1.4,y+u*5.5+i*u*2.4,sb-u*3-(i%3)*u*1.2,u*.9,i===(v?4:1)?p.hi:p.ln,u*.4,i===(v?4:1)?.9:1);
+ g+=R(x+sb+u*2,y+u*5.5,w*.26,u*1.7,p.tx,u*.5)+R(x+w-u*9,y+u*.7,u*7,u*1.6,v?p.hi:p.ln,u*.8);
+ const top=v?h*.5:h-u*2;for(let i=0;i<14&&u*9.5+i*u*2.2<top-y*0;i++)g+=R(x+sb+u*2,y+u*9.5+i*u*2.2,(w-sb-u*4)*(.95-((i*37)%45)/100),u*.9,p.ln,u*.4);
+ if(v)g+=R(x+sb+u*2,y+h*.56,w-sb-u*4,h*.36,p.pn,u)+R(x+sb+u*3.2,y+h*.56+u*1.6,u*8,u*1.4,p.hi,u*.5)+R(x+sb+u*3.2,y+h*.56+u*4.4,(w-sb-u*7)*.8,u*.9,p.ln,u*.4)+R(x+sb+u*3.2,y+h*.56+u*6.6,(w-sb-u*7)*.55,u*.9,p.ln,u*.4);
+ return g}
+function art(it,fit){const w=it.w,h=it.h,p=PAL[it.pal||'d'];let g='';
+ if(it.art==='chart'){const u=Math.min(w,h)/30;g=R(0,0,w,h,p.bg)+R(u*2,u*2,w*.34,u*1.6,p.tx,u*.5);const n=9,bw=(w-u*6)/n;for(let i=0;i<n;i++){const bh=(h-u*10)*(.25+((i*53+17)%70)/100);g+=R(u*3+i*bw,h-u*3-bh,bw*.62,bh,i===6?p.hi:p.ln,u*.3)}g+=R(u*2.4,h-u*3,w-u*4.8,u*.25,p.tx)}
+ else if(it.art==='strip'){const n=it.cnt||5,gp=w*.012,pw=(w-gp*(n+1))/n,ph=h*.78;g=R(0,0,w,h,p.bg);const ks=Object.keys(PAL);for(let i=0;i<n;i++){const x=gp+i*(pw+gp);g+=uiArt(x,h*.05,pw,ph,PAL[ks[(i+(it.v?1:0))%ks.length]],(i+(it.v||0))%2)+R(x+pw*.3,h*.89,pw*.4,h*.04,p.tx,h*.02)}}
+ else if(it.art==='phone'){const u=w/26,cs=['#e3a857','#5cc8a8','#82a7f0','#e17079','#a99bee'];g=R(0,0,w,h,p.bg)+R(0,0,w,u*3.4,p.pn)+R(u*1.5,u*1.1,w*.4,u*1.2,p.tx,u*.4);let y=u*5,i=0;while(y<h-u*4){const bh=u*(7+(i*5)%6);g+=R(u*1.5,y,w-u*3,bh,p.pn,u*.8)+R(u*2.6,y+u*1.2,u*3,u*3,cs[i%cs.length],u*.7)+R(u*6.6,y+u*1.5,(w-u*10)*.8,u*.9,p.tx,u*.4)+R(u*6.6,y+u*3.2,(w-u*10)*.5,u*.8,p.ln,u*.4);y+=bh+u*1.4;i++}}
+ else if(it.art==='term'){const u=Math.min(w,h)/30,cs=[p.tx,p.tx,'#7cc08a',p.tx,p.hi,p.tx,'#e17079',p.tx];g=R(0,0,w,h,'#0b0d12');for(let i=0;i<24&&u*2+i*u*1.9<h-u*2;i++)g+=R(u*2,u*2+i*u*1.9,(w-u*4)*(.3+((i*29)%60)/100),u*.85,cs[i%cs.length],u*.3)}
+ else if(it.art==='scene'){g=`<defs><linearGradient id="sk${it.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27406b"/><stop offset="1" stop-color="#e8a06a"/></linearGradient></defs>`+`<rect width="${w}" height="${h}" fill="url(#sk${it.id})"/><circle cx="${w*.72}" cy="${h*.42}" r="${h*.09}" fill="#ffe2ad"/><path d="M0 ${h*.72} L${w*.25} ${h*.5} L${w*.45} ${h*.68} L${w*.7} ${h*.46} L${w} ${h*.7} V${h} H0z" fill="#1c2438"/><path d="M0 ${h*.86} L${w*.3} ${h*.7} L${w*.6} ${h*.84} L${w} ${h*.74} V${h} H0z" fill="#10141f"/>`}
+ else if(it.art==='page'){const u=w/22;g=R(0,0,w,h,'#ffffff')+R(u*2,u*2.4,w*.5,u*1.3,'#2b2f3a',u*.3);for(let i=0;i<16&&u*5.5+i*u*1.5<h-u*2;i++)g+=R(u*2,u*5.5+i*u*1.5,(w-u*4)*(.95-((i*31)%35)/100),u*.6,'#c9cdd6',u*.3)}
+ else g=uiArt(0,0,w,h,p,it.v);
+ const tall=w/h<.5&&fit!=='meet';
+ return `<svg class="art" viewBox="0 0 ${w} ${h}" preserveAspectRatio="${tall?'xMidYMin':'xMidYMid'} ${fit==='meet'?'meet':'slice'}" aria-hidden="true">${g}</svg>`}
+
+/* ---------- data ---------- */
+let seq=0;
+const P=(n,w,h,o={})=>Object.assign({id:++seq,k:'img',n,w,h,kb:Math.round(w*h/5200),art:'ui',pal:'d',st:'ok',where:'In the project'},o);
+const F=(k,n,size,meta,o={})=>Object.assign({id:++seq,k,n,size,meta,st:'ok',where:'In the project'},o);
+const PROG={claude:{n:'Claude Code',mark:'claude',model:'Opus 5'},codex:{n:'Codex',mark:'codex',model:'gpt-6.3'},agy:{n:'Antigravity',mark:'agy',model:'Gemini 4'},grok:{n:'Grok Build',mark:'grok',model:'grok-code'}};
+const S={
+ one:{label:'1 picture',user:'Show me the empty state of the chat.',steps:3,text:'This is the empty state after the change.',share:{cap:'The empty state of Ensemble Chat, in Indigo.',items:[P('chat-empty-state.png',1440,900)]},after:'The text is in the middle now, and the button has an icon.',
+  notes:['One picture keeps its shape. It is at most 520 points wide and 320 points high.','The caption of the agent is below the picture.','Click the picture: it opens beside the chat.']},
+ pair:{label:'2 pictures: before and after',user:'How does the toolbar look after your change?',steps:5,text:'I made the toolbar smaller. Here are the two states.',share:{cap:'The toolbar, before and after.',pair:true,items:[P('toolbar-before.png',1600,1000,{lab:'Before'}),P('toolbar-after.png',1600,1000,{v:1,lab:'After'})]},after:'The sidebar is wider, and the main button has the accent colour.',
+  notes:['Two pictures of the same size that the agent marks as one pair.','Slider: drag the white line. With the keyboard: Tab to the line, then the arrow keys.','Switch: one press changes the whole picture. With Reduce Motion the change has no fade.','A click on the picture opens the pair beside the chat, with the same control and with zoom.']},
+ three:{label:'3 pictures',user:'Show me the three themes.',steps:4,text:'The three looks of the settings window.',share:{cap:'Indigo, Khadi and the high-contrast look.',items:[P('settings-indigo.png',1440,900),P('settings-khadi.png',1440,900,{pal:'l'}),P('settings-contrast.png',1440,900,{pal:'b',v:1})]},after:'Tell me which one you want as the standard.',
+  notes:['Three pictures fill one row in a wide chat.','In a narrow chat the tiles get smaller. With more pictures, the row breaks.']},
+ four:{label:'4 pictures, different shapes',user:'What did the test run make?',steps:6,text:'The run made four pictures.',share:{cap:'Screenshots of the test run.',items:[P('board-zoomed.png',1600,900,{pal:'b'}),P('usage-chart.png',900,900,{art:'chart'}),P('terminal-output.png',1200,760,{art:'term'}),P('note-editor.png',1280,960,{pal:'l',v:1})]},after:'All four are in the folder .rafu/shots.',
+  notes:['Each picture keeps its shape. Rafu makes the rows as a photo app does.','The height of the view is known before a picture loads.']},
+ many:{label:'12 pictures',user:'Make screenshots of each settings page.',steps:14,text:'I made a screenshot of each of the 12 pages.',share:{cap:'All pages of Settings.',items:Array.from({length:12},(_,i)=>P(`settings-${String(i+1).padStart(2,'0')}.png`,i%5===3?1100:1440,i%5===3?1100:900,{pal:['d','l','b','d','r'][i%5],v:i%2,art:i%7===5?'chart':'ui'}))},after:'Page 7 has a text that is cut off. I can repair it.',
+  notes:['Chat shows about two rows in a wide chat and three rows in a narrow chat.','The last tile has the count of the pictures that do not show.','Click that tile: the side panel opens with the first hidden picture. The strip at the bottom has all 12.']},
+ wide:{label:'Very wide pictures',user:'Compare the three message fields.',steps:7,text:'Here are the comparison pictures.',share:{cap:'Five variants of the message field, and five of the header. 2,500 x 550 pixels each.',items:[P('compare-message-field.png',2500,550,{art:'strip'}),P('compare-header.png',2500,550,{art:'strip',v:1,pal:'l'}),P('detail.png',1200,800,{pal:'b',v:1})]},after:'Variant 3 is the one that I recommend.',
+  notes:['A picture that is 3 times wider than high gets a row of its own, at the full width.','Change Grid to B Squares to see the problem: the squares show only the middle.','In the side panel, zoom in and scroll to the side.']},
+ tall:{label:'Very tall picture',user:'Show me the full page.',steps:4,text:'This is the whole page from top to bottom.',share:{cap:'The start page, 780 x 3,400 pixels, and two details.',items:[P('full-page.png',780,3400,{art:'phone',pal:'l'}),P('detail-top.png',1200,800,{pal:'l'}),P('detail-footer.png',1200,800,{pal:'l',v:1})]},after:'The footer is too far down on a small screen.',
+  notes:['A very tall picture shows its top part, with the mark "Tall picture".','The side panel shows it at the full width, and you scroll down.']},
+ mixed:{label:'Different files',user:'Give me everything from the release check.',steps:11,text:'The release check made these files.',share:{cap:'The report, the numbers and the pictures of the release check.',items:[P('launch-time.png',1300,800,{art:'chart',pal:'b'}),P('window.png',1440,900,{v:1}),F('pdf','release-report.pdf','1.4 MB','PDF, 12 pages'),F('csv','launch-times.csv','18 KB','CSV, 240 rows'),F('md','NOTES.md','6 KB','Markdown'),F('src','LaunchTimer.swift','4 KB','Swift, 132 lines'),F('video','startup.mov','8.2 MB','Video, 14 s'),F('gif','typing.gif','2.1 MB','GIF, 36 frames'),F('html','coverage.html','210 KB','HTML page'),F('dir','logs','','Folder')]},after:'The report says that launch is 12 % faster.',
+  notes:['Pictures are in rows. Other files are cards with the name, the kind and the size.','A PDF and a video get a small picture from the system. A GIF shows its first frame.','Open each file to see its view in the side panel. An HTML page never runs in Chat.']},
+ problems:{label:'Files with a problem',user:'Where are the pictures from yesterday?',steps:2,text:'These are the files that I shared.',share:{cap:'Each tile says what is wrong, in words and with an icon.',items:[P('sketch-old.png',1200,900,{st:'gone'}),P('toolbar.png',1200,900,{st:'changed',v:1}),P('scan-8k.png',1200,900,{st:'large',kb:49152}),P('locked.png',1200,900,{st:'unreadable'}),P('holiday.png',1200,900,{st:'ask',where:'In Documents',pal:'b',art:'scene'}),P('shot-link.png',1200,900,{st:'link'}),P('id_rsa.png',1200,900,{st:'never',where:'In a hidden folder'}),P('server-shot.png',1200,900,{st:'remote',where:'On the remote computer'})]},after:'I can make the missing picture again.',
+  notes:['Gone: the file is not there now. The tile keeps its place.','Changed: the file is not the one that the agent shared. The picture shows, with a mark.','Too large: more than 25 MB. Quick Look can open it.','Show picture: the file is outside the project. Click, and Rafu loads it.','Link, hidden folder and remote computer: Rafu shows the name only.']},
+ working:{label:'The agent still works',user:'Take screenshots while you test.',steps:8,text:'I am testing the three windows now.',working:true,share:{cap:'Screenshots of the test, as they come.',items:[P('test-window-1.png',1440,900,{st:'wait'}),P('test-window-2.png',1440,900,{st:'wait',pal:'l'}),P('test-window-3.png',1440,900,{st:'wait',pal:'b',v:1})]},after:'',
+  notes:['The tiles have their size before the pictures come, so the chat does not jump.','Each picture comes in with a short fade. With Reduce Motion it comes in with no fade.','The sheen on an empty tile stops after four passes.','<button class="pbtn" id="again">Play again</button>']},
+ block:{label:'From a block (Codex)',prog:'codex',user:'Show me the two charts.',steps:5,text:'Here are the two charts.',block:['show: Charts of the benchmark','docs/bench/latency.png | Latency in milliseconds','docs/bench/memory.png | Memory in megabytes'],share:{cap:'',items:[P('latency.png',1200,800,{art:'chart',cap:'Latency in milliseconds',dim:false}),P('memory.png',1200,800,{art:'chart',pal:'l',cap:'Memory in megabytes',dim:false})]},after:'Latency went down by 18 %.',
+  notes:['Codex has no tool to share a file, so it writes a block in its reply.','The block has no sizes. Each tile has a standard shape (4 to 3) and the picture fits inside it.','The button with the two braces shows the block as the terminal shows it.','An older Rafu shows the block as code.']},
+ board:{label:'On the board',user:'',steps:0,text:'',share:{cap:'',items:[]},after:'',
+  notes:['A reply above the board message field shows one line: up to three small pictures, the count, and "in Chat".','A click opens Chat at that reply. It does not take the keyboard from the board.','At 25 % a terminal card shows a small mark with the count of new pictures.','With Reduce Transparency the sheet is solid.']}
+};
+const ORDER=['one','pair','three','four','many','wide','tall','mixed','problems','working','block','board'];
+const q=new URLSearchParams(location.search);
+const st={s:q.get('s')||'four',theme:q.get('theme')||'indigo',w:q.get('w')||'w',panel:q.get('panel')||'0',grid:q.get('grid')||'a',cmp:q.get('cmp')||'slider',open:q.get('open')||'a',rm:q.get('rm')==='1',rt:q.get('rt')==='1',sel:0,zoom:1,menu:false,ql:false,src:false,asked:[],opened:[],sw:0,far:false,toast:null,flash:false,onBoard:{}};
+if(!S[st.s])st.s='four';
+const sc=()=>S[st.s],items=()=>sc().share.items,pics=()=>items().filter(i=>i.k==='img'),isPair=()=>!!sc().share.pair;
+const kindIcon={img:'photo',pdf:'pdf',csv:'table',md:'doc',src:'code',video:'film',gif:'film',html:'globe',dir:'folder'};
+const sizeText=it=>it.k==='img'?(it.kb>=1024?(it.kb/1024).toFixed(0)+' MB':it.kb+' KB'):it.size;
+
+/* ---------- the grid ---------- */
+const ar=it=>it.dim===false?4/3:it.w/it.h;
+function rowsOf(list,W,H,gap,max){const out=[];let seg=[];
+ const flush=()=>{if(!seg.length)return;const as=seg.map(it=>clamp(ar(it),.5,3)),sum=as.reduce((x,y)=>x+y,0),k0=Math.max(1,Math.round(sum*H/W+.15)),k=k0>max&&sum*H*.72/W<=max?max:k0,target=sum/k,rows=Array.from({length:k},()=>[]);let cum=0;
+  seg.forEach((it,i)=>{rows[Math.min(k-1,Math.floor((cum+as[i]/2)/target))].push({it,a:as[i]});cum+=as[i]});
+  rows.filter(r=>r.length).forEach(r=>{const rs=r.reduce((x,c)=>x+c.a,0),h=Math.min((W-gap*(r.length-1))/rs,H*(r.length===1?1.2:1.7));out.push(r.map(c=>({it:c.it,w:Math.floor(c.a*h),h:Math.round(h)})))});seg=[]};
+ for(const it of list){if(ar(it)>=3){flush();out.push([{it,w:W,h:Math.max(44,Math.round(W/ar(it)))}])}else seg.push(it)}
+ flush();return out}
+const PH={gone:['gone','Gone','This file is not there now.',''],large:['doc','Too large','MB: no small picture.','Quick Look'],unreadable:['lock','Not readable','Rafu cannot read this file.',''],ask:['eye','','Outside the project.','Show picture'],link:['link','Through a link','Rafu does not follow a link.',''],never:['lock','Hidden folder','Rafu shows the name only.',''],remote:['cloud','Remote','This file is not on this Mac.','']};
+function tile(c,i,n,extra=''){const it=c.it,sel=st.panel==='1'&&items()[st.sel]===it?' sel':'',sty=`style="width:${c.w}px;height:${c.h}px"`,lab=`aria-label="${it.k==='img'?'Picture':'File'} ${i+1} of ${n}: ${esc(it.n)}`;
+ if(it.st==='wait')return `<div class="tl wait" ${sty} role="img" aria-label="Picture ${i+1} of ${n}: not here yet"></div>`;
+ if(PH[it.st]){const p=PH[it.st],small=c.w<150||c.h<96;return `<button class="tl ph${it.st==='gone'||it.st==='large'||it.st==='unreadable'?' warn':''}${sel}" ${sty} data-i="${it.id}" title="${esc(it.n)}" ${lab}. ${esc(p[1]||p[2])}">${ic(p[0])}<b class="el">${esc(it.n)}</b>${small?'':`<span>${it.st==='large'?sizeText(it).replace(' MB','')+' ':''}${p[2]}</span>`}${p[3]?`<span class="go">${p[3]}</span>`:(small&&p[1]?`<span>${p[1]}</span>`:'')}${extra}</button>`}
+ const tall=it.w/it.h<.5;
+ return `<button class="tl${sel}${it.fresh?' fresh':''}" ${sty} data-i="${it.id}" title="${esc(it.n)}" ${lab}${it.st==='changed'?'. Changed after the agent shared it':''}. Opens beside the chat.">${art(it,it.dim===false?'meet':'slice')}${it.lab?`<span class="lab">${it.lab}</span>`:''}${it.st==='changed'?`<span class="bdg w">${ic('warn')}Changed</span>`:''}${tall?`<span class="tall">${ic('down')}Tall picture</span>`:''}${extra}</button>`}
+function cmpHTML(a,b,w,h,inChat){const mode=st.cmp;
+ if(mode==='switch'){const cur=st.sw?b:a;return `<div class="cmpw" style="width:${w}px;height:${h}px">${art(cur,'slice')}${inChat?`<button class="open" data-i="${a.id}" aria-label="Before and after: ${esc(a.n)} and ${esc(b.n)}. Opens beside the chat."></button>`:''}<div class="swb" role="group" aria-label="Which picture shows"><button data-sw="0" aria-pressed="${!st.sw}">Before</button><button data-sw="1" aria-pressed="${!!st.sw}">After</button></div></div>`}
+ return `<div class="cmpw" data-cmp style="width:${w}px;height:${h}px;--x:${st.cx||50}%">${art(b,'slice')}<div class="top">${art(a,'slice')}</div><span class="lab">Before</span><span class="lab r">After</span>${inChat?`<button class="open" data-i="${a.id}" aria-label="Before and after: ${esc(a.n)} and ${esc(b.n)}. Opens beside the chat."></button>`:''}<div class="hd" tabindex="0" role="slider" aria-label="The line between before and after" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(st.cx||50)}"><i>${ic('lr')}</i></div></div>`}
+function gridHTML(W){const sh=sc().share,narrow=st.w==='n',ps=pics(),fs=items().filter(i=>i.k!=='img'),gap=6;let h='';
+ if(sh.pair&&ps.length===2){const [a,b]=ps,r=a.w/a.h;
+  if(st.cmp==='side'){if(r>=1.6&&narrow||r>=2.4)h=ps.map((it,i)=>`<div class="sfr">${tile({it,w:W,h:Math.round(W/r)},i,2)}</div>`).join('');else{const w=Math.floor((W-gap)/2);h=`<div class="sfr">${ps.map((it,i)=>tile({it,w,h:Math.round(w/r)},i,2)).join('')}</div>`}}
+  else{let w=Math.min(W,560),hh=Math.round(w/r);if(hh>340){hh=340;w=Math.round(hh*r)}h=`<div class="sfr">${cmpHTML(a,b,w,hh,true)}</div>`}
+  return {cls:'',html:h}}
+ if(ps.length===1&&!fs.length){const it=ps[0],r=ar(it);let w=Math.min(W,520,Math.round(320*Math.max(r,.5))),hh=Math.round(w/Math.max(r,.5));return {cls:'',html:`<div class="sfr">${tile({it,w,h:hh},0,1)}</div>`}}
+ let cls='';
+ if(ps.length){
+  if(st.grid==='b'){const s=narrow?84:104,per=Math.max(1,Math.floor((W+gap)/(s+gap))),max=per*2,show=ps.slice(0,max);cls='sq';h+=show.map((it,i)=>tile({it,w:s,h:s},i,ps.length,i===max-1&&ps.length>max?`<span class="more">+${ps.length-max+1}</span>`:'')).join('')}
+  else if(st.grid==='c'){const s=narrow?96:124;cls='strip';h+=ps.map((it,i)=>tile({it,w:Math.round(s*clamp(ar(it),.5,6)),h:s},i,ps.length)).join('')}
+  else{const max=narrow?3:2;let rows=rowsOf(ps,W,narrow?104:150,gap,max);let hidden=0,keep=0,tot=0;let norm=0;const budget=narrow?440:500;for(const r of rows){tot+=r[0].h+gap;if(ar(r[0].it)<3)norm++;if(keep&&(tot>budget||norm>max))break;keep++}if(rows.length>keep){hidden=rows.slice(keep).reduce((n,r)=>n+r.length,0);rows=rows.slice(0,keep)}
+   let i=0;h+=rows.map((r,ri)=>`<div class="sfr">${r.map((c,ci)=>tile(c,i++,ps.length,hidden&&ri===rows.length-1&&ci===r.length-1?`<span class="more">+${hidden+1}</span>`:'')).join('')}</div>`).join('')}}
+ if(fs.length){const wrap=cls?'':'';h=(cls?`<div class="sfg ${cls}" style="gap:6px;display:flex">${h}</div>`:h)+`<div class="fcs">${fs.map(fcard).join('')}</div>`;cls=''}
+ return {cls,html:h}}
+function fthumb(it){if(it.k==='pdf')return art({w:64,h:80,art:'page'},'slice');if(it.k==='video'||it.k==='gif')return art({id:'t'+it.id,w:64,h:80,art:'scene'},'slice')+(it.k==='video'?`<span class="pl"><svg viewBox="0 0 16 16"><use href="#i-play"/></svg></span>`:'');return ic(kindIcon[it.k])}
+function fcard(it){const sel=st.panel==='1'&&items()[st.sel]===it?' sel':'';return `<button class="fc${sel}" data-i="${it.id}" title="${esc(it.n)}" aria-label="File: ${esc(it.n)}, ${esc(it.meta)}${it.size?', '+it.size:''}. Opens beside the chat."><span class="th">${fthumb(it)}</span><span class="tx"><b class="el">${esc(it.n)}</b><span class="el">${esc(it.meta)}${it.size?' · '+it.size:''}</span></span></button>`}
+function countText(){const p=pics().length,f=items().length-p,a=[];if(p)a.push(p+(p===1?' picture':' pictures'));if(f)a.push(f+(f===1?' file':' files'));return a.join(', ')}
+
+/* ---------- chat ---------- */
+function shareHTML(){const s=sc(),sh=s.share,isBlock=!!s.block;
+ if(isBlock&&st.src)return `<div class="sf"><div class="sfh">${ic('src')}<b>The block in the reply</b><span class="sp"></span><span class="tools"><button class="ib" id="srcb" aria-pressed="true" title="Show the pictures" aria-label="Show the pictures">${ic('src')}</button></span></div><pre class="termm">\`\`\`rafu\n${esc(s.block.join('\n'))}\n\`\`\`</pre></div>`;
+ return `<div class="sf${st.flash?' flash':''} in" id="sf" role="group" aria-label="${esc(countText())} from ${PROG[s.prog||'claude'].n}"><div class="sfh">${ic(items().length>1?'stack':'photo')}<b>${countText()}</b>${sh.pair?'<span class="el">before and after</span>':''}<span class="sp"></span><span class="tools">${isBlock?`<button class="ib" id="srcb" aria-pressed="false" title="Show the block" aria-label="Show the block">${ic('src')}</button>`:''}<button class="ib" id="openall" title="Open beside the chat" aria-label="Open beside the chat">${ic('side')}</button></span></div><div class="sfg" id="sfg"></div>${sh.cap?`<div class="sfcap">${esc(sh.cap)}</div>`:''}${isBlock?`<div class="sfcap">${items().map(i=>esc(i.cap)).join(' · ')}</div>`:''}</div>`}
+function feedHTML(){const s=sc(),p=PROG[s.prog||'claude'];
+ return `<div class="um"><span class="who">You</span><div class="bub">${esc(s.user)}</div></div><div class="stp">${ic('chev')}<span>${s.steps} steps</span></div><div class="am"><p>${esc(s.text)}</p>${shareHTML()}${s.after?`<p>${esc(s.after)}</p>`:''}</div>${s.working?`<div class="stp" id="wk"><i class="arc"></i><span>${p.n} works</span></div>`:''}`}
+function composer(){const p=PROG[sc().prog||'claude'];
+ return `<div class="dock"><div id="toast">${st.toast?`<div class="toast${st.toast.no?' no':''}" role="status">${ic(st.toast.no?'warn':'check')}<span>${esc(st.toast.t)}</span></div>`:''}</div><div class="cmp${st.land?' land':''}" id="cmp"><div class="rl">To <span class="achip">${mk(p.mark)}${p.n}</span></div><div class="fld" id="fld" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message" data-ph="Write a message. Use @ to name an agent.">${st.asked.map((it,i)=>`<span class="tok" contenteditable="false">[Image ${i+1}]</span> `).join('')}</div>${st.asked.length?`<div class="ath" aria-label="Attached files">${st.asked.map((it,i)=>`<span class="t" title="${esc(it.n)}">${art(it,'slice')}<b>${i+1}</b></span>`).join('')}</div>`:''}<div class="row"><button class="ib" title="Attach files" aria-label="Attach files">${ic('clip')}</button><span class="mm">${p.model}</span><span class="sp"></span><button class="send" title="Send (Return)" aria-label="Send">${ic('up')}</button></div></div></div>`}
+
+/* ---------- side panel ---------- */
+function faceHTML(it){
+ const hold=(i,t,d,b)=>`<div class="face"><div class="hold">${ic(i)}<b>${t}</b><span>${d}</span>${b||''}</div></div>`;
+ if(it.k==='pdf')return `<div class="face"><div class="pgm"><h3>Release report</h3><i style="width:92%"></i><i style="width:84%"></i><i style="width:88%"></i><i style="width:60%"></i><i style="width:90%;margin-top:8px"></i><i style="width:76%"></i><i style="width:82%"></i><i style="width:40%"></i></div><div style="text-align:center;color:var(--text2);font-size:11.5px">Page 1 of 12</div></div>`;
+ if(it.k==='csv')return `<div class="face"><table><tr><th>build</th><th>cold</th><th>warm</th><th>memory</th></tr>${[['0.1.38',812,301,141],['0.1.39',790,296,139],['0.1.40',744,288,138],['0.1.41',716,271,136],['main',698,266,137]].map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]} ms</td><td class="n">${r[2]} ms</td><td class="n">${r[3]} MB</td></tr>`).join('')}</table><div style="color:var(--text2);font-size:11.5px">The first 5 of 240 rows. A click on a column sorts the rows.</div></div>`;
+ if(it.k==='md')return `<div class="face"><div class="mdv"><h3>Notes of the release check</h3><p>Launch is 12 % faster than in 0.1.40.</p><p>Memory did not change. One test was slow two times.</p></div></div>`;
+ if(it.k==='src')return `<div class="face"><pre>${['import Foundation','','struct LaunchTimer {','    let start: ContinuousClock.Instant','','    func elapsed() -> Duration {','        ContinuousClock.now - start','    }','}'].map((l,i)=>`<i>${String(i+1).padStart(3,' ')}  </i>${esc(l)}`).join('\n')}</pre><div><button class="btn" data-act="editor">${ic('edit')}Open in the editor</button></div></div>`;
+ if(it.k==='video'||it.k==='gif')return `<div class="face" style="justify-content:center"><div class="vid" id="vid" style="width:100%;aspect-ratio:16/10">${art({id:'v'+it.id,w:640,h:400,art:'scene'},'slice')}<button class="pb" id="vplay" aria-label="Play one time"><i><svg viewBox="0 0 16 16"><use href="#i-play"/></svg></i></button><div class="bar"><i></i></div></div><div style="text-align:center;color:var(--text2);font-size:11.5px">${it.k==='gif'?'The first frame. A press plays it one time.':'It plays one time, with no sound, after a press.'}</div></div>`;
+ if(it.k==='html')return hold('globe','Chat does not run this page','An HTML file can hold scripts. Quick Look shows it in a safe place.',`<button class="btn" data-act="ql">${ic('eye')}Quick Look</button>`);
+ if(it.k==='dir')return hold('folder','A folder','Rafu does not read the folder.',`<button class="btn" data-act="finder">${ic('finder')}Show in Finder</button>`);
+ if(it.st==='gone')return hold('gone','This file is gone','It was there when the agent shared it. You can ask the agent to make it again.',`<button class="btn" data-act="ask">${ic('ask')}Ask the agent</button>`);
+ if(it.st==='large')return hold('doc','Too large for Chat',`${sizeText(it)}. Chat shows pictures of 25 MB at most.`,`<button class="btn" data-act="ql">${ic('eye')}Quick Look</button>`);
+ if(it.st==='unreadable')return hold('lock','Rafu cannot read this file','Your account has no permission to read it.',`<button class="btn" data-act="finder">${ic('finder')}Show in Finder</button>`);
+ if(it.st==='ask')return hold('eye','This picture is outside the project','It is in Documents. Rafu loads it only after your click. macOS can ask for permission.',`<button class="btn pri" data-act="show">${ic('eye')}Show picture</button><button class="btn" data-act="always">Always show from this folder</button>`);
+ if(it.st==='link')return hold('link','The path goes through a link','Rafu does not follow a link from text of an agent.',`<button class="btn" data-act="finder">${ic('finder')}Show in Finder</button>`);
+ if(it.st==='never')return hold('lock','A hidden folder outside the project','Rafu shows no file from such a folder.',`<button class="btn" data-act="finder">${ic('finder')}Show in Finder</button>`);
+ if(it.st==='remote')return hold('cloud','On the remote computer','This path is not a file on this Mac.','');
+ return ''}
+function sideHTML(){const list=items(),it=list[st.sel]||list[0];if(!it)return '';const n=list.length,pair=isPair(),isPic=it.k==='img'&&(it.st==='ok'||it.st==='changed');
+ const tabs=st.open==='b'?`<span class="tab">${ic('link')}<span>Links</span></span>${st.opened.map(o=>`<span class="tab${o===it?' on':''}">${ic(kindIcon[o.k])}<span>${esc(o.n)}</span></span>`).join('')}<span class="sp"></span><span class="cnt">Board: ${38+st.opened.length} of 100 cards</span>`:`<span class="tab">${ic('link')}<span>Links</span></span><span class="tab">${ic('doc')}<span>Plan</span></span><span class="tab on">${ic('stack')}<span>Shared files</span></span><span class="sp"></span>`;
+ const meta=it.k==='img'?`${it.dim===false?'':it.w.toLocaleString('en')+' × '+it.h.toLocaleString('en')+' · '}${sizeText(it)} · ${it.where}`:`${it.meta}${it.size?' · '+it.size:''} · ${it.where}`;
+ const onB=st.onBoard[it.id];
+ return `<div class="side${st.enter?' enter':''}" id="side" tabindex="-1" role="region" aria-label="Shared files"><div class="tabs">${tabs}<button class="ib" title="Add" aria-label="Add">${ic('plus')}</button><button class="ib" id="pclose" title="Close the side panel (Esc)" aria-label="Close the side panel">${ic('x')}</button></div>
+ <div class="vhd"><div class="nm"><b class="el${pair?' pr':''}">${pair?'Before and after':esc(it.n)}</b><span class="el">${pair?esc(list[0].n+' · '+list[1].n):meta}</span></div>${n>1&&!pair?`<button class="ib" id="prev" ${st.sel<=0?'disabled':''} title="Previous (←)" aria-label="Previous file">${ic('chevl')}</button><span class="ix" aria-live="polite">${st.sel+1} of ${n}</span><button class="ib" id="next" ${st.sel>=n-1?'disabled':''} title="Next (→)" aria-label="Next file">${ic('chev')}</button>`:''}<button class="ib pri" id="ask" title="Ask about this ${it.k==='img'?'picture':'file'}" aria-label="Ask about this ${it.k==='img'?'picture':'file'}">${ic('ask')}</button><button class="ib" id="more" aria-pressed="${st.menu}" title="More actions" aria-label="More actions">${ic('more')}</button></div>
+ ${it.st==='changed'?`<div class="vnote">${ic('warn')}<span>This file changed after the agent shared it. You see the file as it is now.</span></div>`:''}
+ <div class="vst"><div class="vsc" id="vsc">${pair?'<div id="vcmp"></div>':isPic?`<div class="vpic${st.swp?' sw':''}" id="vpic">${art(it,'meet')}</div>`:faceHTML(it)}</div>
+ ${pair?`<div class="cm seg" data-k="cmp" role="group" aria-label="How to compare"><button data-v="slider" aria-pressed="${st.cmp==='slider'}" title="Slider" aria-label="Slider">${ic('slider')}</button><button data-v="switch" aria-pressed="${st.cmp==='switch'}" title="Switch" aria-label="Switch">${ic('swap')}</button><button data-v="side" aria-pressed="${st.cmp==='side'}" title="Two pictures" aria-label="Two pictures">${ic('cols')}</button></div>`:''}
+ ${pair||isPic?`<div class="zc" role="group" aria-label="Zoom"><button id="zo" title="Zoom Out (⌘−)" aria-label="Zoom Out">${ic('minus')}</button><button class="lv" id="zf" title="Show Everything (⌘0)" aria-label="Show Everything"><span id="zl">100 %</span></button><button id="zi" title="Zoom In (⌘+)" aria-label="Zoom In">${ic('plus')}</button></div>`:''}</div>
+ ${n>1&&!pair?`<div class="film" role="tablist" aria-label="All shared files">${list.map((o,i)=>`<button role="tab" data-f="${i}" aria-current="${i===st.sel}" aria-label="${esc(o.n)}" title="${esc(o.n)}" style="width:${o.k==='img'&&(o.st==='ok'||o.st==='changed')?Math.round(38*clamp(ar(o),.6,2.6)):38}px">${o.k==='img'&&(o.st==='ok'||o.st==='changed')?art(o,'slice'):ic(o.k==='img'?PH[o.st]?PH[o.st][0]:'photo':kindIcon[o.k])}</button>`).join('')}</div>`:''}
+ ${st.menu?`<div class="menu" role="menu">${[['eye','Quick Look','ql','Space'],['finder','Show in Finder','finder',''],['copy',it.k==='img'?'Copy Picture':'Copy File','copy','⌘C'],['copy','Copy Path','path',''],['board',onB?'Show on the Board':'Add to the Board','board','']].map(m=>`<button role="menuitem" data-act="${m[2]}">${ic(m[0])}${m[1]}${m[3]?`<kbd>${m[3]}</kbd>`:''}</button>`).join('')}</div>`:''}
+ ${st.ql?qlHTML(it):''}</div>`}
+function qlHTML(it){const pic=it.k==='img'?it:{id:'q'+it.id,w:640,h:400,art:it.k==='pdf'?'page':'scene'};const r=pic.w/pic.h,w=Math.min(340,Math.round(300*Math.min(r,1.2)));return `<div class="ql" id="ql" role="dialog" aria-label="Quick Look"><div class="qlw" style="width:${w}px"><div class="qh"><button class="ib" id="qlx" aria-label="Close Quick Look" style="color:#e8eaf0">${ic('x')}</button><span class="el">${esc(it.n)}</span></div><div class="qb" style="height:${Math.min(420,Math.round(w/r))}px">${art(pic,'slice')}</div></div></div>`}
+function sizePic(){const sc0=$('#vsc');if(!sc0)return;const W=sc0.clientWidth-20,H=sc0.clientHeight-20,list=items(),it=list[st.sel]||list[0];let fit=1,w=0,h=0;
+ if(isPair()){const [a,b]=pics(),r=a.w/a.h,box=$('#vcmp');
+  if(st.cmp==='side'){const stack=r>=1.3;let tw=stack?W:Math.floor((W-6)/2),th=tw/r;const maxH=stack?(H-6)/2:H;if(th>maxH){th=maxH;tw=th*r}tw=Math.round(tw*st.zoom);th=Math.round(th*st.zoom);fit=tw/st.zoom/a.w;box.style.cssText=`display:flex;gap:6px;flex-direction:${stack?'column':'row'}`;box.innerHTML=[a,b].map((o,i)=>`<div class="tl" style="width:${tw}px;height:${th}px">${art(o,'slice')}<span class="lab">${o.lab}</span></div>`).join('')}
+  else{w=W;h=w/r;if(h>H){h=H;w=h*r}fit=w/a.w;box.style.cssText='';box.innerHTML=cmpHTML(a,b,Math.round(w*st.zoom),Math.round(h*st.zoom),false)}}
+ else{const p=$('#vpic');if(!p)return;const r=it.w/it.h;if(r<.5){w=Math.min(W,it.w);h=w/r}else{w=W;h=w/r;if(h>H){h=H;w=h*r}}fit=w/it.w;p.style.width=Math.round(w*st.zoom)+'px';p.style.height=Math.round(h*st.zoom)+'px';sc0.style.placeItems=r<.5||st.zoom>1?'start center':'center'}
+ const fm=$('.film [aria-current=true]');if(fm){const fp=fm.parentElement;fp.scrollLeft=Math.max(0,fm.offsetLeft-fp.offsetLeft-fp.clientWidth/2+fm.offsetWidth/2)}
+ const l=$('#zl');if(l)l.textContent=Math.round(fit*st.zoom*100)+' %'}
+
+/* ---------- the board ---------- */
+function boardHTML(){const four=S.four.share.items,far=st.far;
+ const cards=far?`<div class="tc far" style="left:22%;top:34%;width:86px;height:54px;--tcg:var(--c-claude)">${mk('claude')}<b>Claude Code</b><span class="pb2" title="4 new pictures" aria-label="4 new pictures">${ic('stack')}4</span></div><div class="tc far" style="left:44%;top:26%;width:86px;height:54px;--tcg:var(--c-codex)">${mk('codex')}<b>Codex</b></div><div class="tc far" style="left:40%;top:48%;width:86px;height:54px;--tcg:var(--c-agy)">${mk('agy')}<b>Antigravity</b></div><div class="tc far" style="left:64%;top:38%;width:70px;height:44px;--tcg:var(--bstrong)"><b>Plan</b></div>`
+  :`<div class="tc" style="left:4%;top:54px;width:min(330px,62%);height:200px;--tcg:var(--c-claude)"><div class="th">${mk('claude')}Claude Code<span style="margin-left:auto" class="pb2" title="4 new pictures" aria-label="4 new pictures">${ic('stack')}4</span></div><pre>&gt; run the UI tests and take screenshots\n\n  Ran 4 tests. All passed.\n  Shared 4 pictures.\n\n&gt; </pre></div><div class="tc" style="left:54%;top:120px;width:42%;height:170px;--tcg:var(--c-codex)"><div class="th">${mk('codex')}Codex</div><pre>&gt; examine the launch time\n\n  Launch is 12 % faster.\n\n&gt; </pre></div>`;
+ return `<div class="brd" id="brd"><div class="bz seg" data-k="far" role="group" aria-label="Zoom of the board"><button data-v="0" aria-pressed="${!far}">100 %</button><button data-v="1" aria-pressed="${far}">25 %</button></div>${cards}
+ <div class="flow" role="log" aria-label="Replies"><div class="slip" style="--sg:var(--c-codex)">${mk('codex')}<div class="bd"><div class="nm">Codex<span>14:02</span></div><p>Launch is 12 % faster than in 0.1.40. Memory did not change.</p></div></div>
+ <div class="slip" style="--sg:var(--c-claude)">${mk('claude')}<div class="bd"><div class="nm">Claude Code<span>14:03</span></div><p>The run made four pictures. All four tests passed.</p><button class="pl1" id="tochat" aria-label="4 pictures. Opens Chat at this reply.">${four.slice(0,3).map(o=>`<span class="m" style="width:${Math.round(24*clamp(o.w/o.h,.7,1.8))}px">${art(o,'slice')}</span>`).join('')}<b>4 pictures</b><span>in Chat</span>${ic('chev')}</button></div></div></div>
+ <div class="bmf"><div class="cmp"><div class="rl">To <span class="achip" style="--ag:var(--c-claude)">${mk('claude')}Claude Code</span></div><div class="fld" data-ph="Write a message to the board."></div></div></div></div>`}
+
+/* ---------- render ---------- */
+function render(keepScroll){const s=sc(),b=document.body;b.dataset.theme=st.theme;b.dataset.w=st.w;b.dataset.prog=s.prog||'claude';b.dataset.rm=st.rm?'1':'0';b.dataset.rt=st.rt?'1':'0';
+ $$('.seg[data-k]').forEach(g=>$$('button',g).forEach(x=>x.setAttribute('aria-pressed',String(st[g.dataset.k])===x.dataset.v||(g.dataset.k==='far'&&(st.far?'1':'0')===x.dataset.v))));
+ $('#rm').setAttribute('aria-pressed',st.rm);$('#rt').setAttribute('aria-pressed',st.rt);$('#scn').value=st.s;
+ $('#nscn').innerHTML='<ul>'+s.notes.map(n=>`<li>${n}</li>`).join('')+'</ul>';
+ const old=$('#feed'),top=old?old.scrollTop:null,p=PROG[s.prog||'claude'];
+ if(st.s==='board'){$('#wt').textContent='rafu - Ensemble (Board)';$('#wbody').innerHTML=boardHTML();$('#sb2').textContent='Board';document.documentElement.dataset.rows='0';return}
+ $('#wt').textContent='rafu - Ensemble (Chat)';$('#sb2').textContent='Chat';
+ const rail=`<div class="rail">${Object.keys(PROG).map(k=>`<span class="rb${k===(s.prog||'claude')?' on':''}" style="--rc:var(--c-${k})" title="${PROG[k].n}">${mk(PROG[k].mark)}</span>`).join('')}</div>`;
+ $('#wbody').innerHTML=rail+`<div class="col"><div class="hdr"><div class="hm">${mk(p.mark)}</div><div class="ht"><div class="hl"><span class="hn el">${p.n}</span>${s.working?`<span class="pill"><i class="arc"></i>Works</span>`:`<span class="pill ok">${ic('check')}Ready</span>`}</div><div class="hs">${p.model} · rafu</div></div><div class="hb"><button class="ib" id="ptog" aria-pressed="${st.panel==='1'}" title="Side panel" aria-label="Side panel">${ic('side')}</button></div></div><div class="feed" id="feed" tabindex="0" aria-label="Conversation">${feedHTML()}</div>${composer()}</div>${st.panel==='1'?sideHTML():''}`;
+ layout();const f=$('#feed');f.scrollTop=keepScroll&&top!=null?top:f.scrollHeight;sizePic();st.enter=false;st.land=false;st.swp=false;st.flash=false;items().forEach(i=>i.fresh=false)}
+function layout(){const g=$('#sfg');if(!g)return;const W=Math.min(660,$('#feed').clientWidth);if(W<=0)return;const r=gridHTML(W);g.className='sfg'+(r.cls?' '+r.cls:'');g.innerHTML=r.html;document.documentElement.dataset.rows=String($$('.tl,.fc,.cmpw',g).length)}
+function toast(t,no){st.toast={t,no};clearTimeout(toast.tm);toast.tm=setTimeout(()=>{st.toast=null;const el=$('#toast');if(el)el.innerHTML=''},2800);render(true)}
+function openItem(id){const list=items(),i=list.findIndex(o=>o.id===id);if(i<0)return;const was=st.panel==='1';st.sel=i;st.panel='1';st.zoom=1;st.menu=false;st.enter=!was;st.swp=was;if(st.open==='b'&&!st.opened.includes(list[i]))st.opened.push(list[i]);render(true);const sd=$('#side');if(sd)sd.focus({preventScroll:true})}
+function step(d){const n=items().length,i=clamp(st.sel+d,0,n-1);if(i===st.sel||isPair())return;openItem(items()[i].id)}
+function closePanel(){if(st.panel!=='1')return;const it=items()[st.sel];st.panel='0';st.menu=false;st.ql=false;render(true);const t=it&&$(`[data-i="${it.id}"]`);if(t)t.focus({preventScroll:true})}
+function zoom(f){st.zoom=f===0?1:clamp(st.zoom*f,1,6);sizePic()}
+function act(a){const it=items()[st.sel];if(!it)return;st.menu=false;
+ if(a==='ql'){st.ql=!st.ql;render(true);return}
+ if(a==='ask'){if(st.asked.includes(it))return toast('This file is in the message already.',true);if(it.st==='gone'){st.land=true;render(true);const f=$('#fld');f.textContent='Please make '+it.n+' again.';return}st.asked.push(it);st.land=true;toast(`[Image ${st.asked.length}] is in the message field. Only Send sends it.`);return}
+ if(a==='board'){if(it.where!=='In the project')return toast('Rafu puts only files of the project on the board.',true);if(st.onBoard[it.id])return toast('The board shows this card.');st.onBoard[it.id]=true;return toast('On the board as a '+(it.k==='img'?'picture':'file')+' card. Undo takes it away.')}
+ if(a==='finder')return toast('Finder shows the file.');if(a==='copy')return toast('Copied.');if(a==='path')return toast('The path is on the clipboard.');if(a==='editor')return toast('The editor opens the file.');
+ if(a==='show'||a==='always'){it.st='ok';it.fresh=true;st.swp=true;return toast(a==='always'?'Rafu shows pictures from Documents from now on. Settings has the list.':'Loaded.')}
+ render(true)}
+function startWork(){const s=S.working;s.share.items.forEach(i=>i.st='wait');s.working=true;clearTimeout(startWork.t);let i=0;const tick=()=>{if(st.s!=='working')return;const it=s.share.items[i++];if(!it){s.working=false;render(true);return}it.st='ok';it.fresh=true;if(st.panel==='1')render(true);else{layout()}startWork.t=setTimeout(tick,650)};startWork.t=setTimeout(tick,900)}
+function go(id,flash){st.s=id;st.sel=0;st.zoom=1;st.menu=false;st.ql=false;st.src=false;st.sw=0;st.cx=50;st.opened=[];st.flash=!!flash;if(id==='board')st.panel='0';else if(st.panel==='1'&&st.open==='b')st.opened=[items()[0]];if(id==='working')startWork();render()}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{const t=e.target.closest('button,[data-i]');if(!t)return;
+ const seg=t.closest('.seg[data-k]');if(seg&&t.dataset.v!=null){const k=seg.dataset.k,v=t.dataset.v;if(k==='far'){st.far=v==='1';render();return}st[k]=v;if(k==='panel'){st.enter=v==='1';st.menu=false;st.ql=false;if(v==='1'&&st.s==='board')go('four');if(v==='1'&&st.open==='b'&&!st.opened.length&&items()[0])st.opened=[items()[st.sel]||items()[0]]}if(k==='open')st.opened=st.panel==='1'&&items()[st.sel]?[items()[st.sel]]:[];if(k==='cmp'){st.zoom=1}render(k!=='w');return}
+ if(t.id==='rm'){st.rm=!st.rm;render(true);return}if(t.id==='rt'){st.rt=!st.rt;render(true);return}
+ if(t.dataset.sw!=null){st.sw=+t.dataset.sw;st.swp=true;render(true);return}
+ if(t.dataset.f!=null){openItem(items()[+t.dataset.f].id);return}
+ if(t.dataset.act){act(t.dataset.act);return}
+ if(t.dataset.i){const it=items().find(o=>String(o.id)===t.dataset.i);if(t.querySelector('.more')){const shown=$$('#sfg .tl').length;openItem(items()[Math.min(shown-1,items().length-1)].id)}else if(it)openItem(it.id);return}
+ switch(t.id){case'ptog':st.panel=st.panel==='1'?'0':'1';st.enter=st.panel==='1';if(st.open==='b'&&st.panel==='1'&&!st.opened.length)st.opened=[items()[st.sel]];render(true);break;case'pclose':closePanel();break;case'prev':step(-1);break;case'next':step(1);break;case'ask':act('ask');break;case'more':st.menu=!st.menu;render(true);break;case'zi':zoom(1.25);break;case'zo':zoom(1/1.25);break;case'zf':zoom(0);break;case'qlx':st.ql=false;render(true);break;case'openall':if(items()[0])openItem(items()[0].id);break;case'srcb':st.src=!st.src;render(true);break;case'again':startWork();render(true);break;case'tochat':go('four',true);break;case'vplay':$('#vid').classList.add('play');break}});
+document.addEventListener('keydown',e=>{const tg=e.target;if(tg.closest&&tg.closest('.fld,select'))return;
+ const hd=tg.closest&&tg.closest('.cmpw .hd');if(hd&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();setX(hd.parentElement,(st.cx||50)+(e.key==='ArrowLeft'?-5:5));return}
+ if(e.key==='Escape'){if(st.ql){st.ql=false;render(true)}else if(st.menu){st.menu=false;render(true)}else closePanel();return}
+ if(st.panel!=='1'||st.s==='board')return;
+ if(e.key==='ArrowRight'){e.preventDefault();step(1)}else if(e.key==='ArrowLeft'){e.preventDefault();step(-1)}
+ else if(e.key===' '&&!(tg.closest&&tg.closest('button'))){e.preventDefault();act('ql')}
+ else if(e.key==='+'||e.key==='=')zoom(1.25);else if(e.key==='-')zoom(1/1.25);else if(e.key==='0')zoom(0)});
+function setX(box,x){st.cx=clamp(x,0,100);box.style.setProperty('--x',st.cx+'%');const h=$('.hd',box);if(h)h.setAttribute('aria-valuenow',Math.round(st.cx))}
+let drag=null;
+document.addEventListener('pointerdown',e=>{const hd=e.target.closest&&e.target.closest('.cmpw .hd');if(!hd)return;drag=hd.parentElement;try{hd.setPointerCapture(e.pointerId)}catch(_){ }e.preventDefault()});
+document.addEventListener('pointermove',e=>{if(!drag)return;const r=drag.getBoundingClientRect();setX(drag,(e.clientX-r.left)/r.width*100)});
+document.addEventListener('pointerup',()=>{drag=null});
+$('#scn').innerHTML=ORDER.map(k=>`<option value="${k}">${S[k].label}</option>`).join('');
+$('#scn').addEventListener('change',e=>go(e.target.value));
+let raf=0;new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{layout();sizePic()})}).observe($('#win'));
+
+/* ---------- start, and the actions of the test run ---------- */
+if(st.s==='working')startWork();
+if(st.panel==='1'&&st.s==='board')st.panel='0';
+if(q.get('sel'))st.sel=clamp(+q.get('sel'),0,Math.max(0,items().length-1));
+if(st.panel==='1'&&st.open==='b'&&items()[st.sel])st.opened=[items()[st.sel]];
+render();
+(q.get('act')||'').split(',').filter(Boolean).forEach(a=>{const [k,v]=a.split(':');
+ if(k==='open'){const it=items()[+v||0];if(it)openItem(it.id)}
+ else if(k==='tile'){const b=$$('#sfg [data-i]')[+v||0];if(b)b.click()}
+ else if(k==='key')document.dispatchEvent(new KeyboardEvent('keydown',{key:v==='space'?' ':v,bubbles:true}));
+ else if(k==='click'){const b=$('#'+v);if(b)b.click()}
+ else if(k==='sw'){const b=$(`[data-sw="${v}"]`);if(b)b.click()}
+ else if(k==='x'){const c=$('.cmpw[data-cmp]');if(c)setX(c,+v)}
+ else if(k==='far'){st.far=v==='1';render()}
+ else if(k==='done'){clearTimeout(startWork.t);S.working.share.items.forEach(i=>i.st='ok');S.working.working=false;render()}
+ else act(k)});
+document.documentElement.dataset.ready='1';
+</script>
+</body></html>

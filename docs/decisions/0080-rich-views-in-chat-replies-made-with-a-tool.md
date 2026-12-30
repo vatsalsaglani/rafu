@@ -32,7 +32,8 @@ the reply.
    `focus_node` or `open_url`. `open_file` and `draft_answer` run only from a press.
 8. The answer of a form becomes a draft that Rafu writes. Only the user sends it. It refuses an `@name` and an
    `@` before a path.
-9. Text of an agent loads no picture.
+9. Text of an agent loads no picture. (2026-12-30: [0082](0082-chat-shows-local-pictures-that-an-agent-shares.md) permits a
+   local picture that an agent shares with an explicit act.)
 10. A view closes when the user sends a message to the agent, the agent makes a newer view, the conversation
     changes, the agent stops or Rafu quits. A closed view cannot change.
 

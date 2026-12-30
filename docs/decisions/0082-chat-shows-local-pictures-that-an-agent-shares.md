@@ -1,0 +1,45 @@
+# ADR 0082: Chat shows a local picture that an agent shares
+
+- **Status:** Accepted (2026-12-30, the coordinator for the user, who asked for it). Step one is being built.
+- **Date:** 2026-12-30
+- **Related:** narrows point 9 of [0080](0080-rich-views-in-chat-replies-made-with-a-tool.md), and keeps
+  [0079](0079-views-in-chat-replies.md); prototype `docs/plans/look-and-feel/shared-files/`;
+  [Ensemble Chat](../plans/phases/ensemble-chat.md).
+
+## Context
+
+Claude Code has a tool, `SendUserFile`, that gives files to the user. Rafu's chat showed only a step, so the user saw
+none of the pictures. The rule "text of an agent loads no picture" exists because the address of a **remote** picture
+can carry text of the conversation to a server. A local file sends nothing. Its risks are different: a macOS
+permission question that the user did not cause, a private picture on a shared screen, a disk that does not answer,
+and a bad file in a decoder.
+
+## Decision
+
+1. Chat shows pictures that an agent shares with an explicit act: the record of `SendUserFile`, and later one block
+   kind that all agents can use. Markdown picture links of an agent still load nothing. No remote picture loads.
+2. **Shown at once:** a file in a folder of the open workspace, in Rafu's folder for pasted files, in the temporary
+   folders (only when the file belongs to the user), and in a folder that the user allowed.
+3. **After a click:** each other visible place in the home folder, and network or external disks. The click offers
+   "Show" for this conversation and "Always show from this folder". Settings lists the allowed folders and removes
+   them. The home folder itself, `~/Library` and a disk as a whole cannot be allowed. No agent and no tool can allow a
+   folder.
+4. **Name only:** a hidden folder outside the workspace, `~/Library`, each other place, a path through a symbolic
+   link, and a remote workspace.
+5. The check runs immediately before each read, and Rafu decodes the bytes of the file that it checked. Limits:
+   25 MiB, 40,000,000 pixels, 24 files. SVG and HTML are never drawn in the chat.
+6. Small pictures stay in memory with a limit by bytes. No path, name or caption goes into a log or a database.
+   Only the allowed folders are saved.
+7. A click opens one tab, "Shared files", in the side panel. It makes no card on the board.
+
+## Rejected
+
+- **A board card for each shared file:** the board has a limit of 100 cards, and one call has up to 9 pictures.
+- **Square tiles:** a picture of 2,500 x 550 shows only its middle.
+- **A picture component for rich views:** a JSON spec is too much for a list of paths.
+- **Each local path at once:** see the risks above.
+
+## Consequences
+
+- Rafu reads files outside the workspace, but only after a click of the user, or in a folder that the user allowed.
+- Codex, Antigravity and Grok Build have no record of a shared file. They get the block in the next step.

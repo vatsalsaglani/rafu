@@ -92,6 +92,7 @@ Accepted ADRs take precedence over older plan suggestions when they explicitly s
 | [0079](0079-views-in-chat-replies.md) | Accepted (2026-12-29; not proven with a real agent) | Views in chat replies: an agent writes a fenced `rafu` block, nine kinds, look word Tint/Card/Flat with a user setting; a wrong block stays text; a choice becomes a draft that only the user sends; an answer refuses an `@name` and an `@` before a path; agent instructions off until live tests pass |
 | [0080](0080-rich-views-in-chat-replies-made-with-a-tool.md) | Accepted (2026-12-30; built; on for all after the tests with the four programs) | Rich views in chat replies made with `reply_view`: a private 90-day copy that is the proof of the call; no approval in Ask or Allow, Off refuses; a chat catalog with no dialogs, pictures or password; form answers become drafts; closing rules; agent text loads no picture |
 | [0081](0081-a-message-to-an-agent-makes-its-link.md) | Accepted (2026-12-29; proven by the user) | `send_message` with no link makes a live message link in one step; Agent control decides; a paused link stays paused and a removed link does not come back |
+| [0082](0082-chat-shows-local-pictures-that-an-agent-shares.md) | Accepted (2026-12-30; step one is being built) | Local pictures that an agent shares show in the chat: which places show at once, which need a click |
 
 Unresolved choices are tracked in [`open-decisions.md`](open-decisions.md).
 
