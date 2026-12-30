@@ -45,3 +45,21 @@ and a bad file in a decoder.
 
 - Rafu reads files outside the workspace, but only after a click of the user, or in a folder that the user allowed.
 - Codex, Antigravity and Grok Build have no record of a shared file. They get the block in the next step.
+
+## Amendment (2026-12-30): pictures in the text of a reply, and the folder of the conversation
+
+The user asked Antigravity for screenshots in the chat. It saved them in its own folder for the conversation and wrote
+normal Markdown pictures with `file://` addresses. Chat showed only their names, because of point 1 (Markdown pictures
+load nothing) and point 4 (a hidden folder shows the name only). The user expects to see them. **Being built.**
+
+1. A Markdown picture with a **local** address in a reply is an explicit act too. Chat shows it in its place in the
+   text, with the same place rule, safe read and limits. This replaces the sentence about Markdown picture links in
+   point 1. A picture with a web address still loads nothing.
+2. New place that shows **at once**: the folder that a program keeps for **this** conversation, for pictures only.
+   Known from a real session: `~/.gemini/antigravity-cli/brain/<conversation id>/` of Antigravity. The ID must be the
+   ID of the conversation that the reply is in. Each other hidden folder keeps the rule "name only". Another program
+   gets such a folder only after a real session shows it.
+3. The block kind `show` for all agents is built in the same step, for several pictures with captions and for a pair.
+
+Reason: a local picture sends nothing, and the risks are the same as for `SendUserFile`, whose record an agent can also
+write itself. So the path rule gives the protection, not the way in which the agent names the file.
