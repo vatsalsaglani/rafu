@@ -60,6 +60,25 @@ struct EnsembleAndAgentsPictures {
         }
     }
 
+    @Test("Draws the folders with shared pictures", .enabled(if: SettingsPictures.isOn))
+    func sharedPictureFolders() async throws {
+        _ = SettingsPictures()
+        let suite = TestDefaultsSuite.name("shared-folders-picture")
+        defer { TestDefaultsSuite.remove(suite) }
+        let list = ChatSharedFolderList(
+            defaults: try #require(UserDefaults(suiteName: suite)), home: "/Users/ann")
+        list.allowByClick("/Users/ann/Pictures/comparisons")
+        list.allowByClick("/Users/ann/Documents/Launch/Screenshots")
+        for (suffix, width) in Self.widths {
+            let window = SettingsWindowModel(pane: .ensemble)
+            window.show(.ensemble, row: .sharedPictureFolders)
+            try await SettingsPictures.drawView("ens-shared-folders" + suffix, width: width) {
+                SettingsWindowFrame(window: window) { _ in EnsembleSettingsPage(folders: list) }
+                    .navigationTitle("Ensemble")
+            }
+        }
+    }
+
     @Test("Draws the Agents page", .enabled(if: SettingsPictures.isOn))
     func agents() async throws {
         _ = SettingsPictures()

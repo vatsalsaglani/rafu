@@ -10,7 +10,10 @@ import WebKit
 /// agent program, no key, no microphone and no page from the internet.
 @MainActor
 enum WhatsNewChatStills {
-    static let names = ["running-work", "voice", "tags", "panel-link", "panel-zoom", "names"]
+    static let names = [
+        "running-work", "voice", "tags", "panel-link", "panel-zoom", "names", "shared-grid",
+        "shared-panel",
+    ]
 
     static func draw(_ name: String, _ theme: RafuTheme) async throws -> NSBitmapImageRep {
         switch name {
@@ -19,6 +22,8 @@ enum WhatsNewChatStills {
         case "tags": try await tags(theme)
         case "panel-link": try await link(theme)
         case "panel-zoom": try await zoom(theme)
+        case "shared-grid": try await shared(theme, open: nil)
+        case "shared-panel": try await shared(theme, open: 1)
         default: try await agentNames(theme)
         }
     }
@@ -27,7 +32,7 @@ enum WhatsNewChatStills {
 
     /// The bar, the chat and the side panel, in a window that never shows.
     @MainActor
-    private final class Stage {
+    final class Stage {
         let fixture: CanvasTerminalStartFixture
         let folder: ChatAttachmentTestFolder
         let model: ChatScreenModel
@@ -41,15 +46,18 @@ enum WhatsNewChatStills {
         var board: CanvasBoardState { fixture.board }
         var view: NSView { window.contentView! }
 
-        /// `events` is the conversation of the first agent, which is open.
+        /// `events` is the conversation of the first agent, which is open. It gets
+        /// the folder of the project.
         init(
             _ theme: RafuTheme, agents: [(agent: ChatAgentEntry, title: String?)],
-            events: [ChatEvent.Kind], work: [(kind: ChatEvent.Kind, seconds: Double)] = []
+            events makeEvents: (URL) throws -> [ChatEvent.Kind],
+            work: [(kind: ChatEvent.Kind, seconds: Double)] = []
         ) async throws {
             self.theme = theme
             fixture = try await CanvasTerminalStartFixture(presented: false)
             try fixture.board.edit { $0.title = "Orb redesign" }
             folder = try ChatAttachmentTestFolder()
+            let events = try makeEvents(fixture.scratch.url)
             self.agents = agents.map(\.agent)
             var conversations: [CanvasCardID: ChatFixtureConversation] = [:]
             for (index, (agent, title)) in agents.enumerated() {
@@ -73,6 +81,13 @@ enum WhatsNewChatStills {
             model = state.screen
             panel = state.panel
             model.open(self.agents[0].id)
+        }
+
+        convenience init(
+            _ theme: RafuTheme, agents: [(agent: ChatAgentEntry, title: String?)],
+            events: [ChatEvent.Kind], work: [(kind: ChatEvent.Kind, seconds: Double)] = []
+        ) async throws {
+            try await self.init(theme, agents: agents, events: { _ in events }, work: work)
         }
 
         private static let session = "work"
@@ -299,6 +314,48 @@ enum WhatsNewChatStills {
             anchor: CGPoint(x: state.visibleSize.width - 8, y: state.visibleSize.height / 2))
         // The part in view is drawn again when the view rests.
         try await stage.rest(80)
+        return try stage.picture()
+    }
+
+    /// Three pictures that an agent shared, and one of them beside the chat.
+    private static func shared(_ theme: RafuTheme, open: Int?) async throws -> NSBitmapImageRep {
+        var files: ChatSharedFiles?
+        var row: ChatRow.ID?
+        let stage = try await Stage(
+            theme,
+            agents: [
+                (agent("Claude Code", .claudeCode, .claudeCode), "Redesign the orb"),
+                (agent("Codex", .codex, .codex), "Review the edge routing"),
+            ],
+            events: { folder in
+                let sample = ChatSharedSample(folder: folder)
+                let shared = ChatSharedFiles(
+                    callID: "share", caption: nil,
+                    files: [
+                        try sample.picture("start.png", 1_440, 900, .window, .blue, variant: 1),
+                        try sample.picture("speed.png", 900, 900, .chart),
+                        try sample.picture("light.png", 1_440, 900, .window, .light),
+                    ])
+                files = shared
+                let kinds: [ChatEvent.Kind] = [
+                    .userMessage(text: "Show me what changed.", attachments: []),
+                    .sharedFiles(shared),
+                ]
+                row = .event(ChatFixtures.events(kinds)[1].id)
+                return kinds
+            })
+        defer { stage.close() }
+        try stage.mount(
+            open == nil ? CGSize(width: 860, height: 430) : CGSize(width: 1_000, height: 500))
+        stage.panel.width = 440
+        try await stage.rest(20)
+        if let open {
+            stage.panel.openShared(
+                .init(
+                    shared: try #require(files), index: open, card: stage.agents[0].id,
+                    row: try #require(row), sessionID: "fixture"))
+        }
+        try await stage.rest(60)
         return try stage.picture()
     }
 

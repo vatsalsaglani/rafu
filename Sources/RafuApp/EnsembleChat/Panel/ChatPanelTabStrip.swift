@@ -110,7 +110,7 @@ struct ChatPanelTabStrip: View {
         .onKeyPress(.leftArrow) { move(forward: false) }
         .onKeyPress(.rightArrow) { move(forward: true) }
         .onKeyPress(keys: [.delete, .deleteForward]) { _ in
-            guard item.cardID != nil else { return .ignored }
+            guard item != .links else { return .ignored }
             close([item])
             return .handled
         }
@@ -149,9 +149,11 @@ struct ChatPanelTabStrip: View {
                     // The links have an icon that no other tab has.
                     showsName: tab.item != .links
                         && (names == .all || names == .unmarked && !tab.label.hasSiteMark),
-                    close: tab.item.cardID == nil ? nil : { close([tab.item]) }
+                    close: tab.item == .links ? nil : { close([tab.item]) },
+                    closeHelp: tab.item == .shared
+                        ? "Close Tab" : "Close Tab. The card stays on the board."
                 ) { choose(tab.item) }
-                .contextMenu { if tab.item.cardID != nil { tabMenu(tab.item) } }
+                .contextMenu { if tab.item != .links { tabMenu(tab.item) } }
                 .id(tab.item)
             }
         }
@@ -160,15 +162,19 @@ struct ChatPanelTabStrip: View {
 
     @ViewBuilder
     private func tabMenu(_ tab: ChatPanelItem) -> some View {
-        let others = Set(items.filter { $0 != tab && $0.cardID != nil })
+        let others = Set(items.filter { $0 != tab && $0 != .links })
         Button("Close Tab", systemImage: "xmark") { close([tab]) }
         Button("Close Other Tabs") {
             choose(tab)
             close(others)
         }
         .disabled(others.isEmpty)
-        Divider()
-        Button("Remove from the Board…", systemImage: "trash", role: .destructive) { remove(tab) }
+        if tab.cardID != nil {
+            Divider()
+            Button("Remove from the Board…", systemImage: "trash", role: .destructive) {
+                remove(tab)
+            }
+        }
     }
 
     private func allTabsMenu(_ labels: [(item: ChatPanelItem, label: ChatPanelTabLabel)])
@@ -258,6 +264,7 @@ private struct ChatPanelTab: View {
     let showsName: Bool
     /// Nil for the message links, which stay.
     let close: (() -> Void)?
+    let closeHelp: String
     let open: () -> Void
     @State private var isHovering = false
 
@@ -325,7 +332,7 @@ private struct ChatPanelTab: View {
         }
         .buttonStyle(.plain)
         .padding(.trailing, 4)
-        .help("Close Tab. The card stays on the board.")
+        .help(closeHelp)
         .accessibilityHidden(true)
     }
 

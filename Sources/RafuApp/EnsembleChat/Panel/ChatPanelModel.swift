@@ -39,6 +39,7 @@ nonisolated enum ChatPanelFace: Equatable, Sendable {
     case generatedView(CanvasGeneratedView)
     case terminal
     case links
+    case shared
     case frame
     /// Shown on the board only: the loose items (shapes, strokes, text, icons).
     case boardOnly
@@ -47,6 +48,7 @@ nonisolated enum ChatPanelFace: Equatable, Sendable {
 
     static func resolve(_ item: ChatPanelItem, card: CanvasCard?) -> ChatPanelFace {
         if item == .links { return .links }
+        if item == .shared { return .shared }
         guard let card else { return .missing }
         switch card.content {
         case .note: return .note
@@ -66,18 +68,19 @@ nonisolated extension ChatPanelItem {
     var cardID: CanvasCardID? {
         switch self {
         case .card(let id), .terminal(let id), .frame(let id): id
-        case .links: nil
+        case .links, .shared: nil
         }
     }
 }
 
-/// The tabs of the panel: the message links, the terminal the user opened
+/// The tabs of the panel: the message links, the shared files, the terminal the user opened
 /// last, then the cards of the board in board order.
 nonisolated enum ChatPanelTabs {
     static func items(
-        cards: [CanvasCard], terminal: CanvasCardID?, closed: Set<CanvasCardID> = []
+        cards: [CanvasCard], terminal: CanvasCardID?, closed: Set<CanvasCardID> = [],
+        hasShared: Bool = false
     ) -> [ChatPanelItem] {
-        var items: [ChatPanelItem] = [.links]
+        var items: [ChatPanelItem] = hasShared ? [.links, .shared] : [.links]
         if let terminal, cards.contains(where: { $0.id == terminal }) {
             items.append(.terminal(terminal))
         }

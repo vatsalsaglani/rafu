@@ -7,13 +7,16 @@ struct EnsembleSettingsPage: View {
     @State private var preview: SettingsPreviewModel
     private let images: RemoteImageTrustModel
     private let views: ChatRichViews
+    private let folders: ChatSharedFolderList
 
     init(
         images: RemoteImageTrustModel = .shared, views: ChatRichViews = .shared,
+        folders: ChatSharedFolderList = .shared,
         preview: SettingsPreviewModel = SettingsPreviewModel()
     ) {
         self.images = images
         self.views = views
+        self.folders = folders
         _preview = State(initialValue: preview)
     }
 
@@ -24,6 +27,7 @@ struct EnsembleSettingsPage: View {
             // The picture does not show the rest, thus it must not say "Preview".
             Group {
                 SavedViewsSettingsSection(views: views)
+                SharedPictureFoldersSettingsSection(list: folders)
                 EnsembleHapticsSettingsSection()
             }
             .environment(nil as SettingsPreviewModel?)
@@ -83,6 +87,10 @@ nonisolated enum EnsembleSettingsPresentation {
 
     static func trustedImageHosts(isEmpty: Bool) -> String {
         isEmpty ? "None yet." : "They load with no question."
+    }
+
+    static func sharedPictureFolders(isEmpty: Bool) -> String {
+        isEmpty ? "None yet. You add one on a picture in Chat." : "Their pictures show at once."
     }
 
     /// Nil while Rafu counts them.

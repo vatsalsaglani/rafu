@@ -29,6 +29,21 @@ final class EnsembleChatViewState {
         panel.isFullSize = false
         screen.ask(aboutFrame: frame)
     }
+
+    /// "Ask about this picture". The user writes and sends the message.
+    @discardableResult
+    func ask(aboutFile ask: ChatSharedAsk) -> Task<Void, Never>? {
+        panel.isFullSize = false
+        screen.focusRequest += 1
+        switch ask {
+        case .about(let paths):
+            return screen.addFiles(
+                paths.map { URL(filePath: $0, directoryHint: .notDirectory) })
+        case .makeAgain(let name):
+            screen.insert("Please make \(name) again.")
+            return nil
+        }
+    }
 }
 
 /// One chat state for each open board. A board belongs to one window, so a

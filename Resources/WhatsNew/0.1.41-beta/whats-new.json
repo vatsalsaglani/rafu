@@ -16,6 +16,16 @@
       ]
     },
     {
+      "id": "shared-files",
+      "symbol": "photo.on.rectangle",
+      "name": "Pictures in Chat",
+      "title": "See what it made",
+      "text": "When Claude Code shares pictures, Chat shows them in the reply. Click one and it opens beside the chat, with zoom. The arrow keys go to the next one, and two pictures of the same size get a slider.",
+      "stills": ["shared-grid", "shared-panel"],
+      "picture": "Ensemble Chat with three pictures that an agent shared, and then with one of them open beside the chat",
+      "buttons": [{ "title": "Open Chat", "action": "openChat", "main": true }]
+    },
+    {
       "id": "running-work",
       "symbol": "hourglass",
       "name": "Running work",

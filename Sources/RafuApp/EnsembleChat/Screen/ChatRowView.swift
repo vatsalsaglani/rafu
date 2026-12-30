@@ -59,6 +59,12 @@ struct ChatRowView: View {
             ChatSubagentRow(row: row, subagent: subagent, agent: agent, model: model)
         case .backgroundTask(let task):
             ChatBackgroundTaskRow(row: row, task: task, model: model)
+        case .sharedFiles(let shared):
+            ChatSharedFilesRow(
+                shared: shared, row: row.id, agent: agent, panel: panel, session: session,
+                actions: actions
+            )
+            .padding(.top, density.chatGap(RafuMetrics.space4))
         case .subagentGroup:
             ChatSubagentGroupHeader(row: row, model: model)
         case .tasks(let tasks, let doneCount):

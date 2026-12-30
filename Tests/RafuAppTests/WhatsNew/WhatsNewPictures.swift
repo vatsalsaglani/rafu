@@ -29,16 +29,19 @@ struct WhatsNewPictures {
     func writeStills() async throws {
         let root = URL(filePath: try #require(Self.stills))
         for theme in Self.themes {
-            func save(_ name: String, _ image: NSBitmapImageRep) throws {
+            func save(_ name: String, _ image: NSBitmapImageRep, quality: Double = 0.62) throws {
                 let data = try #require(
                     Self.shrunk(image).representation(
-                        using: .jpeg, properties: [.compressionFactor: 0.62]))
+                        using: .jpeg, properties: [.compressionFactor: quality]))
                 try data.write(
                     to: root.appending(path: "\(theme.name.lowercased())/\(name).jpg"))
             }
             if root.lastPathComponent == "0.1.41-beta" {
                 for name in WhatsNewChatStills.names {
-                    try save(name, await WhatsNewChatStills.draw(name, theme))
+                    // All pictures of a version have one limit for their bytes.
+                    try save(
+                        name, await WhatsNewChatStills.draw(name, theme),
+                        quality: name.hasPrefix("shared-") ? 0.45 : 0.62)
                 }
                 continue
             }

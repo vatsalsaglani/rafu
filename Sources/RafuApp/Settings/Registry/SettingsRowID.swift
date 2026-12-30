@@ -51,6 +51,7 @@ nonisolated enum SettingsRowID: String, CaseIterable, Hashable, Identifiable, Se
     case webImages
     case trustedImageHosts
     case savedViews
+    case sharedPictureFolders
     case haptics
     // usage
     case ringMode

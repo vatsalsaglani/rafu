@@ -66,6 +66,7 @@ private struct EnsembleChatLayout: View {
                             card, of: board, in: store, state: state)
                     }
                     .environment(\.chatAskAboutFrame) { state.ask(aboutFrame: $0) }
+                    .environment(\.chatAskAboutFile) { state.ask(aboutFile: $0) }
             }
             .frame(
                 minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,

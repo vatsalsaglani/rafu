@@ -12,8 +12,8 @@ nonisolated enum ChatAttachmentPreview: Sendable {
     case missing
 }
 
-/// Small pictures of attached files, in memory only. It never loads a picture
-/// in its full size.
+/// Small pictures of attached files, and larger ones of the files that an agent
+/// shares, in memory only. It never loads a picture in its full size.
 @MainActor
 final class ChatAttachmentThumbnails {
     static let shared = ChatAttachmentThumbnails()
@@ -38,6 +38,108 @@ final class ChatAttachmentThumbnails {
     private var pictures: [String: (picture: CGImage, stamp: Stamp)] = [:]
     /// The paths of `pictures`, the last used one at the end.
     private var order: [String] = []
+
+    // MARK: Pictures that an agent shares
+
+    /// The pixels of a tile on its longest side, small enough for the memory.
+    nonisolated static let tileSides = [360, 720, 1_400]
+    /// The limit for all tiles. A count would not bound a wide picture.
+    nonisolated static let tileByteLimit = 32 << 20
+
+    nonisolated struct Tile: Sendable {
+        let picture: CGImage
+        /// Of the file, in pixels.
+        let pixelSize: CGSize
+        fileprivate let stamp: Stamp
+        fileprivate let side: Int
+        fileprivate var byteCount: Int { picture.bytesPerRow * picture.height }
+
+        /// The file is not the one that the agent shared.
+        func isChanged(from file: ChatSharedFile) -> Bool {
+            file.byteCount.map { $0 != stamp.byteCount } ?? false
+        }
+    }
+
+    private nonisolated enum LoadedTile: Sendable {
+        case unchanged
+        case new(Tile)
+        case refused(ChatSharedRefusal)
+        case cancelled
+    }
+
+    private var tiles: [String: Tile] = [:]
+    /// The paths of `tiles`, the last used one at the end.
+    private var tileOrder: [String] = []
+    private(set) var tileBytes = 0
+
+    /// The class of size for a picture with this longest side in pixels.
+    nonisolated static func tileSide(_ pixels: Double) -> Int {
+        tileSides.first { Double($0) >= pixels } ?? tileSides[tileSides.count - 1]
+    }
+
+    /// The tile that is in memory now. It can be old: call `tile` too.
+    func cachedTile(_ request: ChatSharedFileRequest) -> Tile? {
+        request.refusal == nil ? tiles[request.file.path] : nil
+    }
+
+    /// Nil when the task was cancelled.
+    func tile(_ request: ChatSharedFileRequest, side: Int) async -> Result<
+        Tile, ChatSharedRefusal
+    >? {
+        let path = request.file.path
+        let known = tiles[path].flatMap { $0.side >= side ? $0.stamp : nil }
+        switch await Self.loadTile(request, side: side, known: known) {
+        case .cancelled: return nil
+        case .refused(let refusal):
+            dropTile(path)
+            return .failure(refusal)
+        case .unchanged:
+            // Another tile can have taken its space in the meantime.
+            guard let tile = tiles[path] else { return await self.tile(request, side: side) }
+            tileOrder.removeAll { $0 == path }
+            tileOrder.append(path)
+            return .success(tile)
+        case .new(let tile):
+            dropTile(path)
+            tiles[path] = tile
+            tileOrder.append(path)
+            tileBytes += tile.byteCount
+            while tileBytes > Self.tileByteLimit, let oldest = tileOrder.first {
+                dropTile(oldest)
+            }
+            return .success(tile)
+        }
+    }
+
+    var tileCount: Int { tiles.count }
+
+    private func dropTile(_ path: String) {
+        guard let old = tiles.removeValue(forKey: path) else { return }
+        tileBytes -= old.byteCount
+        tileOrder.removeAll { $0 == path }
+    }
+
+    @concurrent
+    private nonisolated static func loadTile(
+        _ request: ChatSharedFileRequest, side: Int, known: Stamp?
+    ) async -> LoadedTile {
+        do {
+            try Task.checkCancellation()
+            let file = try ChatSharedFileAccess.open(request)
+            if file.stamp == known { return .unchanged }
+            let picture = try ChatSharedDecoder.picture(try file.data(), side: side)
+            return .new(
+                Tile(
+                    picture: picture.image, pixelSize: picture.pixelSize, stamp: file.stamp,
+                    side: side))
+        } catch let refusal as ChatSharedRefusal {
+            return .refused(refusal)
+        } catch {
+            return .cancelled
+        }
+    }
+
+    // MARK: Attached files
 
     /// The picture that is in memory now. It can be old: call `preview` too.
     func cached(_ ref: ChatAttachmentRef) -> ChatAttachmentPreview? {

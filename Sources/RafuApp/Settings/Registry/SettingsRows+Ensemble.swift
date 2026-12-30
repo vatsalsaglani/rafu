@@ -82,6 +82,17 @@ nonisolated enum SettingsRowsEnsemble {
             keywords: "delete remove rich chat tables charts forms storage privacy",
             isNew: true),
         SettingsRowInfo(
+            id: .sharedPictureFolders,
+            title: "Folders with pictures that Chat always shows",
+            oldPlace: "",
+            page: .ensemble,
+            section: "Pictures in Chat",
+            details:
+                "Chat shows a picture that an agent shares from the project, from a temporary folder or from these folders at once. For each other folder it asks you, on the picture: Show Picture, or Always Show from the folder. You add a folder only there; an agent cannot add one. A folder counts with the folders in it. Rafu keeps 20 folders at most. It never follows a link to another folder, and it never shows files from hidden folders or from the Library folder.",
+            standard: "Empty",
+            keywords: "shared files images screenshots allow list trusted folder privacy",
+            isNew: true),
+        SettingsRowInfo(
             id: .haptics,
             title: "Haptic feedback on the Ensemble",
             oldPlace: "General › Ensemble",

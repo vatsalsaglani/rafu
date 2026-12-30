@@ -133,6 +133,7 @@ struct ChatConversationView: View {
                 let new = mapper.content(replies: replies)
                 arrivals = ChatArrivals.ids(from: content?.rows, to: new.rows, now: Date())
                 content = new
+                panel.checkShared(of: agent.id, in: new.rows)
             }
         }
         .task(id: arrivals) {

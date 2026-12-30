@@ -399,6 +399,7 @@ struct ChatRowMapperTests {
                 case .step: "step"
                 case .subagent: "subagent"
                 case .backgroundTask: "background"
+                case .sharedFiles: "sharedFiles"
                 case .taskList: "tasks"
                 case .peerMessage: "peer"
                 case .boardChange: "diagram"

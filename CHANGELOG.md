@@ -17,6 +17,9 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Hear a voice before you use it: select a voice in Settings ▸ Voice ▸ "Voice" and it speaks one sentence. The speaker button beside the menu plays it again. The recordings are AI-generated and are part of Rafu, so they need no key, no network and cost nothing. With VoiceOver on, only the button plays.
 - Ten more voices for the Rafu Voice: Tanyang, Bailin, Senda, Lino, Yaz, Orkun, Sandeul, Aabha, Yomna and Nader.
 
+- Pictures in Ensemble Chat: when Claude Code shares pictures or other files, the chat shows them in the reply. Several pictures come in rows that keep their shape, and a very wide picture has the full width. A click opens the picture beside the chat, with zoom, the next and the previous file, "Ask the open agent about this picture", Show in Finder and Copy Picture. Two pictures of the same size also have a slider to compare them.
+- Chat shows a shared picture from your project or from a temporary folder at once. For another folder it asks you on the picture: "Show Picture", or "Always Show from" the folder. Settings ▸ Ensemble ▸ Pictures in Chat shows these folders and removes them. An agent cannot add one.
+
 ### Changed
 
 - An agent whose turn is over while a subagent, a background command or a monitor still works now says "In background" with the number, and not "Done". The chat, the card on the board, the notch, the Live Activity and the status bar show it.
