@@ -487,9 +487,9 @@ tabs are kept for each board as card IDs in `ensembleChat.closedTabs`. Picture:
 |---|---|---|
 | Files as tags, `[Image 1]` ([ADR 0067](../../decisions/0067-chat-pictures-in-app-data-and-typed-paths.md)) | Built | The new line in Claude Code, Codex, Antigravity, Grok Build |
 | Voice in the message field ([ADR 0035](../../decisions/0035-voice-through-gpt-live.md)) | Built | A real microphone and the voice service |
-| `rafu` blocks, looks, choice drafts ([ADR 0079](../../decisions/0079-views-in-chat-replies.md)) | Built; agent instructions off | The four programs |
-| Rich views with `reply_view` ([ADR 0080](../../decisions/0080-rich-views-in-chat-replies-made-with-a-tool.md)) | Partly built; tool off | The four programs |
-| Closing rules, Settings delete button, board line, instructions for rich views | Built. On in Rafu Lightning, off in the release | The tests with the four programs |
+| `rafu` blocks, looks, choice drafts ([ADR 0079](../../decisions/0079-views-in-chat-replies.md)) | Built; on for all | Passed by the user, 2026-12-30 |
+| Rich views with `reply_view` ([ADR 0080](../../decisions/0080-rich-views-in-chat-replies-made-with-a-tool.md)) | Built; on for all | Passed by the user, 2026-12-30 |
+| Closing rules, Settings delete button, board line, instructions for rich views | Built; on for all | Passed by the user, 2026-12-30 |
 | Link after `/resume` | Built; the user passed the test | Resume after a stop |
 
 Facts: [`chat-reply-views-and-message-field.md`](../../references/chat-reply-views-and-message-field.md).

@@ -1,7 +1,8 @@
 # ADR 0080: Rich views in chat replies made with a tool
 
-- **Status:** Accepted (2026-12-30, the coordinator for the user). Built. **The tool is off in the release**
-  (`CanvasAgentTool.offersReplyView`). Not proven with a real agent.
+- **Status:** Accepted (2026-12-30, the coordinator for the user). Built. **On for all users**
+  (`CanvasAgentTool.offersReplyView`): the user tested views from Claude Code, Codex, Antigravity and Grok Build in
+  Rafu Lightning, and said yes for the next release on the same day.
 - **Date:** 2026-12-30
 - **Related:** [0079](0079-views-in-chat-replies.md), [0036](0036-generated-views-on-the-ensemble-board.md),
   [`../references/chat-reply-views-and-message-field.md`](../references/chat-reply-views-and-message-field.md),
@@ -41,10 +42,11 @@ the reply.
   rules, deletion (with the Ensemble, for one view, and all in Settings, page Ensemble), the line on the board, the
   instructions and the skill text.
 - **One switch** (`CanvasAgentTool.offersReplyView`) controls the tool, the instructions for the `rafu` blocks and
-  the marked part of the skill files. Rafu Lightning has it on for the live tests. The release has it off.
+  the marked part of the skill files. It is on in the release and in Rafu Lightning. Installed skills from an older
+  version show "Needs update" in Settings; until the update, the instructions of the tool server still name the tool.
 - A reply that the user types directly in the terminal closes no view. After a restart, a sent form shows its start
   values, because Rafu does not save the values of a form.
-- Before a release with the switch off: hide the row "Saved views" in Settings.
+- For a release with the switch off: hide the row "Saved views" in Settings, and take the page out of What's New.
 
 ## Alternatives considered
 

@@ -77,7 +77,7 @@ The unit tests of the chat views and the message field, and the lane reports of 
   skills show "Needs update".
 - A test must not compare the counter of board changes, because all tests share it.
 - The skill `rafu-view` is one file for the release and for Rafu Lightning (the folder of the agent program). After an
-  install from Rafu Lightning, an agent in the release can read about `reply_view`, which it does not have there.
+  install from a newer app, an agent in an older one can read about a tool that it does not have there.
 - Swift Charts on macOS 27.3 puts the label of a band on the y axis at the edge of the band, not at its centre, with
   each preset and anchor. `ChartProxy.position(forY:)` gives the centre. A number is centred on its grid line only with
   `AxisMarks(preset: .aligned)` and `AxisValueLabel(anchor: .top)`. The package draws its row names with this.

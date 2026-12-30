@@ -147,15 +147,15 @@ public nonisolated enum CanvasAgentTool: String, CaseIterable, Codable, Sendable
     case meetingRead = "meeting_read"
 
     /// The one switch for views in replies: the tool `reply_view` and the `rafu`
-    /// blocks. Rafu Lightning has it on for the tests with live agents. The release
-    /// has it off until these tests pass.
+    /// blocks. On for all since the user's tests with the four programs
+    /// (2026-12-30).
     ///
     /// While it is off, no list and no permission rule names the tool, a call is
     /// refused, and no agent reads about the tool or the blocks: not in the
     /// instructions of the MCP server, and not in the installed skills
     /// (`ConductorBundledSkillCatalog.replyViewsStart`). Rafu draws a block that
     /// an agent writes also while it is off.
-    public static let offersReplyView = RafuAppIdentity.current.isLightning
+    public static let offersReplyView = true
 
     /// The tools that an agent can see and call.
     public static let offered = allCases.filter { $0 != .replyView || offersReplyView }
