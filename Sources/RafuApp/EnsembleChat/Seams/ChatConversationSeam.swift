@@ -10,6 +10,8 @@ protocol ChatConversationViewing: AnyObject {
     /// The lines that Rafu typed or holds, with the state of each.
     var pending: [ChatPendingMessage] { get }
     var problem: ChatSourceProblem? { get }
+    /// The file is read now, so `events` can miss lines.
+    var isCatchingUp: Bool { get }
     /// How many older events the limit removed.
     var droppedCount: Int { get }
     /// Nil when no session is known yet.
@@ -53,6 +55,10 @@ protocol ChatConversationProviding {
     /// The session that the agent of this card has now. Nil when Rafu does not
     /// know it, also when only an old conversation shows. It starts no feed.
     func liveSessionID(board: CanvasID, card: CanvasCardID) -> String?
+}
+
+extension ChatConversationViewing {
+    var isCatchingUp: Bool { false }
 }
 
 extension ChatConversationProviding {

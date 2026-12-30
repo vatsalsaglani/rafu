@@ -207,6 +207,9 @@ public nonisolated struct CanvasChannelPromptWatch: Sendable {
     /// While a gate is closed the owner reads nothing; it only looks again, at
     /// this slower pace, in case the user switches the board to Allow.
     public static let idleInterval: TimeInterval = 1
+    /// The prompt of the program must show this long, with no dialog, before the
+    /// watch ends early.
+    public static let readyTime: TimeInterval = 1
 
     private let startedAt: TimeInterval
     private var deadline: TimeInterval
@@ -218,16 +221,23 @@ public nonisolated struct CanvasChannelPromptWatch: Sendable {
     /// A dialog the user answers first; while it shows, the window restarts.
     /// Claude Code's folder trust by default; never for the `agy` watch.
     private let keepsWaiting: @Sendable ([String]) -> Bool
+    /// The program is past its start: its empty prompt shows. Never, by default.
+    private let isReady: @Sendable ([String]) -> Bool
+    private var readySince: TimeInterval?
+    /// The watch ended early, because the program shows its empty prompt.
+    public private(set) var endedAtPrompt = false
 
     public init(
         startedAt: TimeInterval,
         matches: @escaping @Sendable ([String]) -> Bool = CanvasChannelPrompt.matches,
-        keepsWaiting: @escaping @Sendable ([String]) -> Bool = CanvasChannelPrompt.isFolderTrust
+        keepsWaiting: @escaping @Sendable ([String]) -> Bool = CanvasChannelPrompt.isFolderTrust,
+        isReady: @escaping @Sendable ([String]) -> Bool = { _ in false }
     ) {
         self.startedAt = startedAt
         deadline = startedAt + Self.window
         self.matches = matches
         self.keepsWaiting = keepsWaiting
+        self.isReady = isReady
     }
 
     public var isFinished: Bool { finished }
@@ -256,7 +266,17 @@ public nonisolated struct CanvasChannelPromptWatch: Sendable {
             deadline = min(startedAt + Self.maxWindow, max(deadline, now + Self.window))
             return .wait
         }
-        guard matches(lines) else { return .wait }
+        guard matches(lines) else {
+            guard isReady(lines) else {
+                readySince = nil
+                return .wait
+            }
+            let since = readySince ?? now
+            readySince = since
+            guard now - since >= Self.readyTime else { return .wait }
+            endedAtPrompt = true
+            return finish(.stop)
+        }
         sentAt = now
         return .sendReturn
     }

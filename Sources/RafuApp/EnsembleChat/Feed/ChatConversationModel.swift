@@ -24,6 +24,10 @@ final class ChatConversationModel: ChatConversationViewing {
     private(set) var events: [ChatEvent] = []
     private(set) var pending: [ChatPendingMessage] = []
     private(set) var problem: ChatSourceProblem?
+    /// The file is read, and `events` are the ones from before: a program that
+    /// replaces its file for each line (Grok Build) must not empty the chat each
+    /// time, and a large file must not show in parts.
+    private(set) var isCatchingUp = false
     private(set) var droppedCount = 0
     var capabilities: ChatCapabilities?
     private(set) var unreadCount = 0
@@ -288,19 +292,34 @@ final class ChatConversationModel: ChatConversationViewing {
 
     // MARK: Updates
 
-    /// - Parameter isOld: The lines were in the file before Rafu opened it.
-    func apply(_ update: ChatSourceUpdate, isOld: Bool = false) {
+    /// - Parameters:
+    ///   - isOld: The lines were in the file before Rafu opened it.
+    ///   - isAtEnd: False when the file has more lines, which come next.
+    func apply(_ update: ChatSourceUpdate, isOld: Bool = false, isAtEnd: Bool = true) {
         switch update {
-        case .appended(let new): append(new, isOld: isOld)
-        case .sessionChanged(let session, let change): begin(session, change)
+        case .appended(let new):
+            setCatchingUp(!isAtEnd)
+            append(new, isOld: isOld)
+        case .sessionChanged(let session, let change):
+            setCatchingUp(false)
+            begin(session, change)
         case .reset:
             if let sessionID {
                 log.remove(sessionID: sessionID)
                 skippedLines[sessionID] = nil
             }
+            // The old events stay until the new file is read.
+            setCatchingUp(true)
+        case .problem(let problem):
+            show(problem)
+            guard isCatchingUp else { return }
+            setCatchingUp(false)
             rebuild()
-        case .problem(let problem): show(problem)
         }
+    }
+
+    private func setCatchingUp(_ value: Bool) {
+        if isCatchingUp != value { isCatchingUp = value }
     }
 
     /// Call it before `apply`, with what the source of this session left out.
@@ -408,6 +427,7 @@ final class ChatConversationModel: ChatConversationViewing {
     }
 
     private func rebuild() {
+        guard !isCatchingUp else { return }
         let content = log.content(with: bridgeEntries, changes: boardChanges)
         events = content.events
         droppedCount =

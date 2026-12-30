@@ -35,6 +35,8 @@ struct CanvasPromptKind {
             -> Bool
     let matches: @Sendable ([String]) -> Bool
     let keepsWaiting: @Sendable ([String]) -> Bool
+    /// The program shows its empty prompt, so the dialog does not come any more.
+    var isReady: @Sendable ([String]) -> Bool = { _ in false }
     let confirmedNotice: String
     let unconfirmedNotice: String
 
@@ -63,6 +65,7 @@ struct CanvasPromptKind {
         },
         matches: AntigravityTrustPrompt.matches,
         keepsWaiting: { _ in false },
+        isReady: AntigravityPromptScreen.showsIdlePrompt,
         confirmedNotice: AntigravityTrustPrompt.confirmedNotice,
         unconfirmedNotice: AntigravityTrustPrompt.unconfirmedNotice)
 }
@@ -76,7 +79,9 @@ struct CanvasPromptKind {
 /// channel flag over the terminal's private token. Nothing here starts from
 /// terminal output. From that moment one task samples the terminal's visible
 /// rows at most four times a second for at most 60 s, sends one Return when
-/// `CanvasChannelPrompt.matches` sees the exact dialog, and ends. No timer runs
+/// `CanvasChannelPrompt.matches` sees the exact dialog, and ends. The `agy` watch
+/// also ends when the empty prompt of `agy` stays for one second: until the end of
+/// the watch, a message of the chat is held. No timer runs
 /// outside that window. It never logs or keeps terminal content: the log says
 /// only whether the watch started, which gate held it back, and why it ended.
 @MainActor
@@ -174,7 +179,8 @@ final class CanvasChannelPromptConfirmer {
         }
         let kind = hooks.kind
         var watch = CanvasChannelPromptWatch(
-            startedAt: now(), matches: kind.matches, keepsWaiting: kind.keepsWaiting)
+            startedAt: now(), matches: kind.matches, keepsWaiting: kind.keepsWaiting,
+            isReady: kind.isReady)
         var sawView = false
         var returnRefused = false
         while !Task.isCancelled {
@@ -202,7 +208,7 @@ final class CanvasChannelPromptConfirmer {
             if watch.isFinished {
                 Self.logEnd(
                     action, kind: kind, eligible: eligible, sentReturn: watch.hasSentReturn,
-                    returnRefused: returnRefused, sawView: sawView)
+                    returnRefused: returnRefused, sawView: sawView, isReady: watch.endedAtPrompt)
                 return
             }
             let interval =
@@ -217,7 +223,7 @@ final class CanvasChannelPromptConfirmer {
     private static func logEnd(
         _ action: CanvasChannelPromptWatch.Action, kind: CanvasPromptKind, eligible: Bool,
         sentReturn: Bool,
-        returnRefused: Bool, sawView: Bool
+        returnRefused: Bool, sawView: Bool, isReady: Bool
     ) {
         let reason: String
         switch action {
@@ -227,6 +233,8 @@ final class CanvasChannelPromptConfirmer {
         case .wait, .sendReturn, .stop:
             if sentReturn {
                 reason = "no view after the Return"
+            } else if isReady {
+                reason = "the program shows its prompt"
             } else if !sawView, !eligible {
                 reason = "window elapsed, gate closed"
             } else if !sawView {

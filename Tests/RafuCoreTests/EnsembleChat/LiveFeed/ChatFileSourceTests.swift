@@ -245,6 +245,28 @@ struct ChatFileSourceTests {
         #expect(Self.replies(await updates.next()) == ["0:b", "1:c"])
     }
 
+    @Test("The source tells when it has read all of the file, also with no events")
+    func atEnd() async throws {
+        let fixture = try Fixture()
+        let first = Self.line("a")
+        try fixture.write(first + "{}\n")
+        // The second read has only the line with no event.
+        let source = fixture.source(limits: .init(readBytes: first.utf8.count))
+        var updates = source.updates().makeAsyncIterator()
+        #expect(Self.replies(await updates.next()) == ["0:a"])
+        #expect(!source.isAtEnd)
+        #expect(await updates.next() == .appended([]))
+        #expect(source.isAtEnd)
+
+        try Data((Self.line("b") + Self.line("c")).utf8).write(to: fixture.file, options: .atomic)
+        #expect(await updates.next() == .reset)
+        #expect(!source.isAtEnd)
+        #expect(Self.replies(await updates.next()) == ["0:b"])
+        #expect(!source.isAtEnd)
+        #expect(Self.replies(await updates.next()) == ["1:c"])
+        #expect(source.isAtEnd)
+    }
+
     @Test("A file that is not there yet is no problem: the feed starts when it comes")
     func lateFile() async throws {
         let fixture = try Fixture()

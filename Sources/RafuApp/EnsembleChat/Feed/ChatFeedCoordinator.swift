@@ -6,10 +6,13 @@ nonisolated protocol ChatSourcePosition {
     var readOffset: Int64 { get }
     /// How many lines at the start of a large file it left out.
     var skippedLines: UInt64 { get }
+    /// False while the file has more than the updates so far gave.
+    var isAtEnd: Bool { get }
 }
 
 nonisolated extension ChatSourcePosition {
     var skippedLines: UInt64 { 0 }
+    var isAtEnd: Bool { true }
 }
 
 extension ChatFileSource: ChatSourcePosition {}
@@ -431,7 +434,9 @@ final class ChatFeedCoordinator {
         let position = source as? any ChatSourcePosition
         let offset = position?.readOffset
         model.noteSkippedLines(position?.skippedLines ?? 0)
-        model.apply(update, isOld: offset.map { $0 <= oldBytes } ?? false)
+        model.apply(
+            update, isOld: offset.map { $0 <= oldBytes } ?? false,
+            isAtEnd: position?.isAtEnd ?? true)
         if let offset {
             offsets[session.sessionID] = offset
             rows[session.sessionID]?.readOffset = offset

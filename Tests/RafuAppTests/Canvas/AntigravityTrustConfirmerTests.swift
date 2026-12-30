@@ -147,6 +147,36 @@ struct AntigravityTrustConfirmerTests {
         #expect(terminal.notices.first?.1 == .warn)
     }
 
+    @Test func theWatchEndsSoonWhenAgyShowsItsPrompt() async {
+        let terminal = Terminal()
+        terminal.mode = .allow
+        let prompt = [
+            "> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)", "",
+            "? for shortcuts                         auto · Gemini Neon · medium", "",
+        ]
+        // The prompt that shows for one moment before the dialog does not count.
+        terminal.onTick = { time in
+            guard terminal.returns == 0 else { return }
+            terminal.rows = time < 2 ? ["$ agy"] : time < 2.5 ? prompt : Self.dialog
+        }
+        terminal.rowsAfterReturn = prompt
+        let confirmer = terminal.confirmer()
+        confirmer.recordLaunch(controllerID: terminal.id, hooks: terminal.hooks)
+        await confirmer.finishedWatching(terminal.id)
+        #expect(terminal.returns == 1)
+
+        // A folder that is trusted already has no dialog.
+        let trusted = Terminal()
+        trusted.mode = .allow
+        trusted.onTick = { time in if time >= 3 { trusted.rows = prompt } }
+        let second = trusted.confirmer()
+        second.recordLaunch(controllerID: trusted.id, hooks: trusted.hooks)
+        await second.finishedWatching(trusted.id)
+        #expect(trusted.returns == 0 && trusted.notices.isEmpty)
+        #expect(trusted.clock >= 4 && trusted.clock <= 5)
+        #expect(!second.isWatching(trusted.id))
+    }
+
     @Test func theAgyWatchNeverAnswersClaudesChannelDialog() async {
         let terminal = Terminal()
         terminal.mode = .allow

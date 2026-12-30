@@ -104,6 +104,8 @@ struct ChatConversationView: View {
                 }
                 if startProblem != nil, !isResumeFailure || content.rows.isEmpty {
                     Spacer(minLength: 0)
+                } else if content.rows.isEmpty, conversation?.isCatchingUp == true {
+                    Spacer(minLength: 0)
                 } else if content.rows.isEmpty {
                     RafuEmptyState(
                         symbol: "bubble.left", message: "No messages with \(agent.name) yet.")

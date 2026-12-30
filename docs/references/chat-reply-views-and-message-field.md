@@ -43,6 +43,13 @@ block, 200 bytes in a cell, 80 bytes in a title. The fence lines are exactly ` `
 - A `remove` patch for a missing path is ignored (lane report).
 - A control with no `$bindState` loses its value when the row scrolls away. `ChatRichSpec` gives each one a place.
 
+### A session file that a program replaces (2026-12-30)
+
+- Grok Build 2.0.25 replaces its session file (a new inode) each time it writes, up to about six times in 0.4 seconds. Claude Code and Codex only add lines. Seen in a screen recording of the user (12 full picture changes between seconds 8.9 and 9.3) and in the creation time of the file, which is the time of its last write.
+- `ChatFileTail` gives `.reset` for each replaced file. A view must never show the state between `.reset` and the end of the new file. `ChatConversationModel` keeps the old events while `isCatchingUp` is true, and shows the new ones when `ChatFileSource.isAtEnd` says that the file is read. After a reset the source always gives an update at the end of the file, also with no events.
+- The same rule joins the parts of a large file (1 MB for each read), so a long conversation shows one time and not in steps.
+- An empty chat says "No messages yet" only when the file is read.
+
 ## Why it matters
 
 An address of a remote picture can carry text of the conversation to a server. The other items each caused a

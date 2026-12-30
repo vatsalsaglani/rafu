@@ -31,6 +31,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - When Rafu cannot link a Claude Code conversation, its tools now say why and what to do.
 - A Codex agent keeps its Ensemble link when it starts subagents. Before, some subagents took the link down for the rest of the turn.
 - An agent can send a message to another agent of the same Ensemble with no link: Rafu makes the message link, sets it live and sends the message. Agent control decides: Off refuses, Ask asks you one time, Allow runs at once. A link that you paused stays paused, and a link that you removed does not come back until you say so.
+- The chat no longer flickers while an agent works. Grok Build writes its whole conversation file again for each step, and Rafu emptied the chat each time.
+- A message to Antigravity goes out as soon as Antigravity shows its prompt. Before, Rafu could hold it for up to one minute after a start.
 
 ## [0.1.40-beta] - 2026-12-29
 

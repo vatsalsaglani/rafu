@@ -46,6 +46,11 @@ public final class ChatFileSource: ChatSource {
     /// when the consumer has just received an update.
     public var skippedLines: UInt64 { position.skippedLines }
 
+    /// False while the file has more than the updates so far gave. Right when the
+    /// consumer has just received an update. After a reset or a part of a large
+    /// file, an update with `isAtEnd` surely comes, also with no events.
+    public var isAtEnd: Bool { position.isAtEnd }
+
     public func updates() -> AsyncStream<ChatSourceUpdate> {
         let feed = ChatFileFeed(
             session: session, startOffset: startOffset, limits: limits, position: position,
@@ -73,9 +78,14 @@ public struct ChatFileSourceFactory: ChatSourceMaking {
 }
 
 final class ChatReadPosition: Sendable {
-    private let state: Mutex<(offset: Int64, skippedLines: UInt64)>
+    private let state: Mutex<(offset: Int64, skippedLines: UInt64, isAtEnd: Bool)>
 
-    init(_ value: Int64) { state = Mutex((value, 0)) }
+    init(_ value: Int64) { state = Mutex((value, 0, true)) }
+
+    var isAtEnd: Bool {
+        get { state.withLock { $0.isAtEnd } }
+        set { state.withLock { $0.isAtEnd = newValue } }
+    }
 
     var value: Int64 {
         get { state.withLock { $0.offset } }
@@ -132,6 +142,7 @@ private actor ChatFileFeed {
                 knowsFormat = false
                 position.value = 0
                 position.skippedLines = 0
+                position.isAtEnd = false
                 return .reset
             case .failed:
                 return .problem(.fileUnreadable)
@@ -139,11 +150,20 @@ private actor ChatFileFeed {
                 let events = lines.flatMap(events(of:))
                 position.value = endOffset
                 position.skippedLines = await tail.skippedLines
-                if !events.isEmpty { return .appended(events) }
+                let wasAtEnd = position.isAtEnd
+                let isAtEnd = await tail.isAtEnd
+                if !events.isEmpty {
+                    position.isAtEnd = isAtEnd
+                    return .appended(events)
+                }
                 if !knowsFormat, unknownLines >= Self.unknownLineLimit {
                     // Say it one time.
                     knowsFormat = true
                     return .problem(.formatNotRecognized)
+                }
+                if isAtEnd, !wasAtEnd {
+                    position.isAtEnd = true
+                    return .appended([])
                 }
             }
         }

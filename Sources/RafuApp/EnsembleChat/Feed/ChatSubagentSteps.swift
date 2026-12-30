@@ -187,7 +187,8 @@ final class ChatSubagentSteps {
         for await update in source.updates() {
             guard !Task.isCancelled else { return }
             builder.add(update)
-            if !onlyAtEnd { await publish(builder) }
+            // The steps stay until the new file is read.
+            if !onlyAtEnd, update != .reset { await publish(builder) }
         }
         if onlyAtEnd, !Task.isCancelled { await publish(builder) }
     }

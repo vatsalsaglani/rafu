@@ -79,6 +79,8 @@ actor ChatFileTail {
     /// How many lines at the start of the file were not given, because the file is
     /// larger than `Limits.firstReadBytes`.
     private(set) var skippedLines: UInt64 = 0
+    /// The last read got all that the file has now.
+    var isAtEnd: Bool { file?.status().map { offset >= $0.size } ?? true }
 
     init(fileURL: URL, startOffset: Int64, limits: Limits = Limits()) {
         path = fileURL.path(percentEncoded: false)

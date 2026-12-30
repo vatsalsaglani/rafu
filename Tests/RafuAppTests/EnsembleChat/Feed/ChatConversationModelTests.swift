@@ -87,12 +87,39 @@ struct ChatConversationModelTests {
         #expect(Self.texts(model) == ["1", "2", "|", "3"])
         #expect(Self.isRising(model))
 
-        // Only the session of the source goes.
+        // Only the session of the source goes, when the new file is read.
         model.apply(.reset)
-        #expect(Self.texts(model) == ["1", "2", "|"])
+        #expect(Self.texts(model) == ["1", "2", "|", "3"])
         model.apply(.appended([Self.reply("3b", 0, in: "b")]))
         #expect(Self.texts(model) == ["1", "2", "|", "3b"])
         #expect(Self.isRising(model))
+    }
+
+    @Test("A file that is replaced again and again never empties the chat")
+    func replacedFile() {
+        let model = model()
+        model.apply(.sessionChanged(Self.session("a"), .started))
+        model.apply(.appended([Self.reply("1", 0), Self.reply("2", 1)]))
+        for count in 3...6 {
+            model.apply(.reset)
+            #expect(model.isCatchingUp && model.events.count == count - 1)
+            // Another change in the meantime does not show a part of the file.
+            model.setBridgeEntries([])
+            model.apply(.appended([Self.reply("1", 0)]), isAtEnd: false)
+            model.endMonitors()
+            #expect(model.events.count == count - 1)
+            model.apply(.appended((1..<count).map { Self.reply("\($0 + 1)", UInt64($0)) }))
+            #expect(!model.isCatchingUp)
+            #expect(Self.texts(model) == (1...count).map(String.init))
+        }
+        // The new file has no line that shows, or it cannot be read.
+        model.apply(.reset)
+        model.apply(.appended([]))
+        #expect(model.events.isEmpty)
+        model.apply(.appended([Self.reply("1", 0)]))
+        model.apply(.reset)
+        model.apply(.problem(.fileUnreadable))
+        #expect(model.events.isEmpty && !model.isCatchingUp)
     }
 
     @Test("The model stays when the item limit removes old items, and a new session has none")
@@ -264,6 +291,7 @@ struct ChatConversationModelTests {
         #expect(model.droppedCount == 3)
         // The file is read again, so the count starts again.
         model.apply(.reset)
+        model.apply(.appended([]))
         #expect(model.droppedCount == 0)
 
         let small = self.model(bytes: 10)
@@ -377,6 +405,7 @@ struct ChatConversationModelTests {
         model.apply(.appended([Self.reply("2", 8)]))
         #expect(model.droppedCount == 7)
         model.apply(.reset)
+        model.apply(.appended([]))
         #expect(model.droppedCount == 0)
     }
 
