@@ -64,15 +64,15 @@ struct ChatSharedTile: View {
             .frame(width: size.width, height: size.height)
             .background(isEmpty(result) ? Color.clear : theme.palette.hover)
             .clipShape(shape)
-            .overlay { border(shape, isEmpty: isEmpty(result)) }
             .contentShape(shape)
         }
         .buttonStyle(ChatSharedPressStyle())
         .overlay {
-            if case .failure(let refusal) = result {
+            // Below the count the words are not readable. VoiceOver has them.
+            if case .failure(let refusal) = result, hiddenCount == 0 {
                 ChatSharedNoPicture(
                     name: request.file.name, refusal: refusal, isSmall: isSmall,
-                    hasButtons: refusal == .needsClick && hiddenCount == 0
+                    hasButtons: refusal == .needsClick
                 ) {
                     ChatSharedShowButtons(
                         choices: choices, isSmall: isSmall, show: show, always: always)
@@ -80,6 +80,7 @@ struct ChatSharedTile: View {
             }
             if hiddenCount > 0 { more }
         }
+        .overlay { border(shape, isEmpty: isEmpty(result)) }
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(keys: [.space, .return]) { _ in
@@ -240,8 +241,9 @@ private struct ChatSharedPictureFill: View {
     }
 
     private var tallMark: some View {
-        Label("Tall picture", systemImage: "arrow.down")
+        Label(size.width < 96 ? "Tall" : "Tall picture", systemImage: "arrow.down")
             .labelStyle(ChatSharedMarkLabelStyle())
+            .lineLimit(1)
             .padding(.bottom, 4)
             .frame(maxWidth: .infinity, alignment: .center)
             .frame(height: 34, alignment: .bottom)

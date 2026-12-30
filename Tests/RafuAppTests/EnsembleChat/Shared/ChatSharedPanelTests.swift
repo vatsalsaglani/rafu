@@ -100,12 +100,12 @@ struct ChatSharedPanelTests {
         let normal = ChatSharedStagePlan(pixels: CGSize(width: 1_600, height: 1_000), form: nil)
         #expect(normal.size == CGSize(width: 1_200, height: 750) && normal.unit == 0.75)
         state.open(picture: normal.size, fitting: normal.fit)
-        #expect(abs(state.viewport.scale - 410.0 / 1_200) < 0.001)
+        #expect(abs(state.viewport.scale - 400.0 / 1_200) < 0.001)
 
         // Before and after in one file: its full width.
         let wide = ChatSharedStagePlan(pixels: CGSize(width: 2_500, height: 550), form: nil)
         state.open(picture: wide.size, fitting: wide.fit)
-        #expect(abs(state.viewport.scale - 410.0 / 1_200) < 0.001)
+        #expect(abs(state.viewport.scale - 400.0 / 1_200) < 0.001)
 
         let tall = ChatSharedStagePlan(pixels: CGSize(width: 780, height: 3_400), form: nil)
         state.open(picture: tall.size, fitting: tall.fit)
@@ -119,11 +119,11 @@ struct ChatSharedPanelTests {
         // A new size of the pane shows all of it again.
         state.open(picture: wide.size, fitting: wide.fit)
         state.resized(to: CGSize(width: 820, height: 600))
-        #expect(abs(state.viewport.scale - 810.0 / 1_200) < 0.001)
+        #expect(abs(state.viewport.scale - 800.0 / 1_200) < 0.001)
         // The user moved it: the next file starts in its full view.
         state.zoom(by: 2)
         state.open(picture: wide.size, fitting: wide.fit)
-        #expect(abs(state.viewport.scale - 810.0 / 1_200) < 0.001)
+        #expect(abs(state.viewport.scale - 800.0 / 1_200) < 0.001)
     }
 
     @Test("Two pictures: one over the other for the line, or both in view")
@@ -188,7 +188,7 @@ struct ChatSharedPanelTests {
         let request = state.screen.focusRequest
         let url = folder.url.appending(path: "chart.png")
         try ChatAttachmentTestFolder.picture().write(to: url)
-        await state.ask(aboutFile: .about(path: url.path(percentEncoded: false)))?.value
+        await state.ask(aboutFile: .about(paths: [url.path(percentEncoded: false)]))?.value
         #expect(state.screen.attachments.count == 1 && !state.panel.isFullSize)
         #expect(state.screen.focusRequest == request + 1)
         state.ask(aboutFile: .makeAgain(name: "chart.png"))

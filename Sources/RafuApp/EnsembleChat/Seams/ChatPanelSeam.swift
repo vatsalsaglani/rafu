@@ -69,6 +69,7 @@ final class ChatPanelSelection {
     /// Goes up when the open shared file must take the keyboard.
     private(set) var sharedKeysRequest = 0
     private(set) var sharedFocus: ChatSharedFocus?
+    let sharedStage = ChatSharedStageState()
     let sharedGrants = ChatSharedGrants()
     @ObservationIgnored var sharedFolders = ChatSharedFolderList.shared
     /// The board that remembers the closed tabs. Nil remembers nothing.
@@ -94,6 +95,7 @@ final class ChatPanelSelection {
     /// Opens the tab "Shared files" on a file of a reply.
     func openShared(_ selection: ChatSharedSelection) {
         guard selection.file != nil else { return }
+        if selection.row != shared?.row { sharedStage.compare(false) }
         shared = selection
         item = .shared
         sharedKeysRequest += 1
@@ -148,8 +150,8 @@ final class ChatPanelSelection {
 
 /// What the message to the open agent is about.
 nonisolated enum ChatSharedAsk: Equatable, Sendable {
-    /// The file goes with the message.
-    case about(path: String)
+    /// The files go with the message.
+    case about(paths: [String])
     /// The file is not there now.
     case makeAgain(name: String)
 }

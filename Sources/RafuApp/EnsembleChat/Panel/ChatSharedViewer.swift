@@ -9,16 +9,14 @@ struct ChatSharedViewer: View {
     let session: WorkspaceSession
 
     @State private var loader = ChatSharedPictureLoader()
-    @State private var surface = ChatFrameSurfaceState()
     @State private var keys = ChatFrameKeyFocus()
     @State private var hasKeys = false
-    @State private var isComparing = false
-    @State private var form = ChatSharedCompareForm.slider
-    @State private var split = 0.5
     @State private var actions = ChatReplyActions()
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
     @Environment(\.chatAskAboutFile) private var ask
+
+    private var view: ChatSharedStageState { selection.sharedStage }
 
     var body: some View {
         if let shared = selection.shared, let file = shared.file {
@@ -37,11 +35,13 @@ struct ChatSharedViewer: View {
             [request($0.first, places, shared), request($0.second, places, shared)]
         }
         let canCompare = pairRequests?.allSatisfy { $0.refusal == nil } ?? false
-        let isComparing = isComparing && canCompare
+        let isComparing = view.isComparing && canCompare
         let current = request(file, places, shared)
         let shown = isComparing ? pairRequests ?? [current] : [current]
         return VStack(spacing: 8) {
-            header(shared, current, pair: pair, canCompare: canCompare, isComparing: isComparing)
+            header(
+                shared, current, shown: shown, pair: pair, canCompare: canCompare,
+                isComparing: isComparing)
             if !shared.isInConversation {
                 note("This reply is not in the conversation now.", symbol: "info.circle")
             }
@@ -64,8 +64,7 @@ struct ChatSharedViewer: View {
         .task(id: LoadKey(requests: shown, count: selection.sharedKeysRequest)) {
             await loader.show(shown.filter { $0.file.kind == .image })
         }
-        .task(id: selection.sharedKeysRequest) { keys.take() }
-        .onChange(of: shared.row) { _, _ in self.isComparing = false }
+        .task(id: selection.sharedKeysRequest) { keys.takeWhenReady() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Shared files")
     }
@@ -94,6 +93,7 @@ struct ChatSharedViewer: View {
 
     private func header(
         _ shared: ChatSharedSelection, _ request: ChatSharedFileRequest,
+        shown: [ChatSharedFileRequest],
         pair: (first: ChatSharedFile, second: ChatSharedFile)?, canCompare: Bool, isComparing: Bool
     ) -> some View {
         let count = shared.shared.files.count
@@ -142,15 +142,20 @@ struct ChatSharedViewer: View {
                         : "Show both pictures first, then compare them",
                     isActive: isComparing, size: 24
                 ) {
-                    self.isComparing.toggle()
-                    split = 0.5
+                    view.compare(!isComparing)
                     keys.take()
                 }
                 .disabled(!canCompare)
             }
-            if let ask, !isComparing {
+            if let ask {
+                let requests = isComparing ? shown : [request]
+                let canAsk = requests.allSatisfy(canAsk)
+                let words =
+                    isComparing
+                    ? "Ask the open agent about these pictures"
+                    : "Ask the open agent about this \(isPicture(request) ? "picture" : "file")"
                 Button {
-                    ask(.about(path: request.file.path))
+                    ask(.about(paths: requests.map(\.file.path)))
                 } label: {
                     Image(systemName: "bubble.left.fill")
                         .font(.rafu(12))
@@ -159,11 +164,10 @@ struct ChatSharedViewer: View {
                         .background(theme.palette.accent, in: .rect(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
-                .disabled(!canAsk(request))
-                .opacity(canAsk(request) ? 1 : 0.4)
-                .help("Ask the open agent about this \(isPicture(request) ? "picture" : "file")")
-                .accessibilityLabel(
-                    "Ask the open agent about this \(isPicture(request) ? "picture" : "file")")
+                .disabled(!canAsk)
+                .opacity(canAsk ? 1 : 0.4)
+                .help(words)
+                .accessibilityLabel(words)
             }
             if !isComparing {
                 Menu {
@@ -213,18 +217,17 @@ struct ChatSharedViewer: View {
         return ZStack {
             if pictures.count == requests.count, let first = pictures.first {
                 let plan = ChatSharedStagePlan(
-                    pixels: first.pixelSize, form: isComparing ? form : nil)
-                // The first picture is over the second one, so it comes last.
+                    pixels: first.pixelSize, form: isComparing ? view.form : nil)
                 ChatSharedStage(
                     items: zip(requests, pictures).enumerated().map {
                         .init(
                             id: $0.offset, name: $0.element.0.file.name, image: $0.element.1.image)
-                    }.reversed(), plan: plan, form: isComparing ? form : nil, state: surface,
-                    split: $split, takeKeys: keys.take
+                    }, plan: plan, form: isComparing ? view.form : nil, stage: view,
+                    takeKeys: keys.take
                 )
                 // Another file opens in its full view, also with the same size.
                 .id(requests.map(\.file))
-                ChatZoomControls(state: surface, unit: plan.unit)
+                ChatZoomControls(state: view.surface, unit: plan.unit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 if isComparing { forms }
             } else if let (request, refusal) = refusal(requests) {
@@ -260,8 +263,8 @@ struct ChatSharedViewer: View {
             ForEach(ChatSharedCompareForm.allCases, id: \.self) { item in
                 RafuIconButton(
                     item.title, icon: .system(item.symbol), tooltip: item.title,
-                    isActive: form == item, size: 26
-                ) { form = item }
+                    isActive: view.form == item, size: 26
+                ) { view.form = item }
             }
         }
         .padding(1)
@@ -327,19 +330,19 @@ struct ChatSharedViewer: View {
 
     private func perform(_ key: ChatFrameKey, isComparing: Bool) {
         switch key {
-        case .fit: surface.fit()
-        case .zoomIn: surface.zoom(by: ChatZoomControls.step)
-        case .zoomOut: surface.zoom(by: 1 / ChatZoomControls.step)
+        case .fit: view.surface.fit()
+        case .zoomIn: view.surface.zoom(by: ChatZoomControls.step)
+        case .zoomOut: view.surface.zoom(by: 1 / ChatZoomControls.step)
         case .escape: selection.focusSharedTile()
         case .move(let dx, let dy):
             // With Shift the step is longer, and the keys move the picture.
             let isShift = abs(dx) + abs(dy) > 8
-            if dx != 0, isComparing, form == .slider, !isShift {
-                split = min(1, max(0, split + (dx > 0 ? 0.05 : -0.05)))
+            if dx != 0, isComparing, view.form == .slider, !isShift {
+                view.split += dx > 0 ? 0.05 : -0.05
             } else if dx != 0, !isComparing, !isShift {
                 step(dx > 0 ? 1 : -1)
             } else {
-                surface.pan(dx: -dx * 5, dy: -dy * 5)
+                view.surface.pan(dx: -dx * 5, dy: -dy * 5)
             }
         case .undo, .redo, .tool, .icons, .delete, .selectAll, .boardOnly: break
         }

@@ -76,6 +76,21 @@ enum ChatFrameKey: Equatable {
 @MainActor
 final class ChatFrameKeyFocus {
     fileprivate weak var view: ChatFrameKeys.Host?
+    private var isWaiting = false
+
+    /// Takes the keyboard now, or when the surface comes in its window: a panel
+    /// that opens has no view yet.
+    func takeWhenReady() {
+        isWaiting = view?.window == nil
+        take()
+    }
+
+    fileprivate func isReady() {
+        guard isWaiting else { return }
+        isWaiting = false
+        // Not in the middle of the update that adds the view.
+        Task { take() }
+    }
 
     func take() {
         guard let view, let window = view.window, window.firstResponder !== view else { return }
@@ -113,6 +128,8 @@ struct ChatFrameKeys: NSViewRepresentable {
 
     private func configure(_ view: Host) {
         focus.view = view
+        view.ready = { [weak focus] in focus?.isReady() }
+        if view.window != nil { focus.isReady() }
         view.canUndo = canUndo
         view.canRedo = canRedo
         view.hasKeys = hasKeys
@@ -127,6 +144,12 @@ struct ChatFrameKeys: NSViewRepresentable {
         var hasKeys: ((Bool) -> Void)?
         var perform: ((ChatFrameKey) -> Void)?
         var copyAction: (() -> Void)?
+        fileprivate var ready: (() -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { ready?() }
+        }
 
         override var acceptsFirstResponder: Bool { true }
         override var canBecomeKeyView: Bool { true }

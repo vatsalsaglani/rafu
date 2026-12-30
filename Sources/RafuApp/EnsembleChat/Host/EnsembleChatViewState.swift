@@ -36,8 +36,9 @@ final class EnsembleChatViewState {
         panel.isFullSize = false
         screen.focusRequest += 1
         switch ask {
-        case .about(let path):
-            return screen.addFiles([URL(filePath: path, directoryHint: .notDirectory)])
+        case .about(let paths):
+            return screen.addFiles(
+                paths.map { URL(filePath: $0, directoryHint: .notDirectory) })
         case .makeAgain(let name):
             screen.insert("Please make \(name) again.")
             return nil

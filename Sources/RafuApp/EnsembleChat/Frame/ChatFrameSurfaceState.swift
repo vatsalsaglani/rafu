@@ -35,12 +35,13 @@ nonisolated enum ChatFrameGeometry {
             x: rect.x - 16, y: rect.y - 16, width: rect.width + 32, height: rect.height + 32)
     }
 
-    static func fitted(_ extent: CanvasRect, in size: CGSize, maximum: Double = 2)
-        -> CanvasViewport
-    {
+    static func fitted(
+        _ extent: CanvasRect, in size: CGSize, maximum: Double = 2,
+        margin: Double = fitMargin
+    ) -> CanvasViewport {
         CanvasZoomMetrics.viewport(
-            fitting: extent.cgRect, in: size, maximumScale: maximum, horizontalMargin: fitMargin,
-            verticalMargin: fitMargin)
+            fitting: extent.cgRect, in: size, maximumScale: maximum, horizontalMargin: margin,
+            verticalMargin: margin)
     }
 
     /// The full width of `extent`, from its top.
@@ -183,7 +184,10 @@ final class ChatFrameSurfaceState {
         switch fitRule {
         case .all: show(ChatFrameGeometry.fitted(extent, in: visibleSize))
         case .picture(let maximum):
-            show(ChatFrameGeometry.fitted(extent, in: visibleSize, maximum: maximum))
+            show(
+                ChatFrameGeometry.fitted(
+                    extent, in: visibleSize, maximum: maximum,
+                    margin: 2 * ChatFrameGeometry.fitMargin))
         case .width(let maximum):
             show(ChatFrameGeometry.fittedWidth(extent, in: visibleSize, maximum: maximum))
         }

@@ -10,49 +10,43 @@ import Testing
 struct ChatSharedScrollTests {
     private typealias Fixture = ChatColumnScrollTests.Fixture
 
-    /// The part of the visible page that has this colour.
-    private func share(
-        of view: NSView, _ matches: (_ red: Int, _ green: Int, _ blue: Int) -> Bool
-    ) throws -> Double {
-        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    /// The part of the visible page that is magenta, the colour of the pictures. A
+    /// quarter of the size: this holds the main thread.
+    private func magenta(in view: NSView) throws -> Double {
+        let (width, height) = (Int(view.bounds.width) / 4, Int(view.bounds.height) / 4)
+        let bitmap = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                bytesPerRow: width * 4, bitsPerPixel: 32))
+        bitmap.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        var hits = 0
-        var all = 0
-        for y in stride(from: 0, to: bitmap.pixelsHigh, by: 8) {
-            for x in stride(from: 0, to: bitmap.pixelsWide, by: 8) {
-                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
-                    continue
-                }
-                all += 1
-                if matches(
-                    Int(color.redComponent * 255), Int(color.greenComponent * 255),
-                    Int(color.blueComponent * 255))
-                {
-                    hits += 1
-                }
-            }
+        let bytes = try #require(bitmap.bitmapData)
+        let hits = (0..<width * height).count { pixel in
+            bytes[pixel * 4] > 180 && bytes[pixel * 4 + 1] < 130 && bytes[pixel * 4 + 2] > 180
         }
-        return Double(hits) / Double(max(all, 1))
+        return Double(hits) / Double(width * height)
     }
 
     @Test("The heights are final before a picture comes, and the page always has its rows")
     func lateLoad() async throws {
         let folder = try ChatSharedTestFolder()
         defer { folder.remove() }
-        let sizes = [(1_600, 1_000), (900, 1_400), (2_400, 500), (500, 1_800)]
+        let sizes = [(400, 250), (225, 350), (600, 125), (125, 450)]
+        let data = sizes.map {
+            ChatAttachmentTestFolder.picture(
+                width: $0.0, height: $0.1,
+                color: NSColor(srgbRed: 1, green: 0, blue: 1, alpha: 1))
+        }
         var events: [ChatEvent] = []
-        var paths: [String] = []
-        for row in 0..<16 {
+        for row in 0..<12 {
             events.append(Fixture.event(row * 2))
             // The first row has one file, the next two files, up to four.
             let files = try (0...(row % 4)).map { index in
                 let (width, height) = sizes[(row + index) % sizes.count]
                 let url = try folder.write(
                     "Code/app/\(row)-\(index).png",
-                    ChatAttachmentTestFolder.picture(
-                        width: width, height: height,
-                        color: NSColor(srgbRed: 1, green: 0, blue: 1, alpha: 1)))
-                paths.append(url.path(percentEncoded: false))
+                    data[(row + index) % sizes.count])
                 // The size of the last file of a row is not in the record.
                 return try ChatSharedRowTests.file(
                     url.path(percentEncoded: false), index == 3 ? nil : width,
@@ -71,13 +65,9 @@ struct ChatSharedScrollTests {
         #expect(try await fixture.wait { fixture.height > 1_500 && fixture.fromEnd < 700 })
         // All rows are there now, and most pictures are not.
         let height = fixture.height
-        let isMagenta = { (red: Int, green: Int, blue: Int) in
-            red > 180 && green < 130 && blue > 180
-        }
-
         // To the top and back, page after page, with new pictures each time.
         let scroll = try #require(fixture.scroll)
-        var places = Array(stride(from: height - 600, through: 0, by: -900))
+        var places = Array(stride(from: height - 600, through: 0, by: -1_100))
         places += places.reversed()
         for place in places {
             scroll.contentView.scroll(to: CGPoint(x: 0, y: place))
@@ -87,7 +77,7 @@ struct ChatSharedScrollTests {
             for _ in 0..<30 where part < 0.02 {
                 try await Task.sleep(for: .milliseconds(40))
                 fixture.view.layoutSubtreeIfNeeded()
-                part = try share(of: fixture.view, isMagenta)
+                part = try magenta(in: fixture.view)
             }
             #expect(part > 0.02, "No picture at \(Int(place))")
             #expect(fixture.height == height)

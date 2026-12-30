@@ -53,7 +53,7 @@ struct ChatSharedFilesRow: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Image(systemName: shared.files.count > 1 ? "square.on.square" : "photo")
+            Image(systemName: shared.files.count > 1 ? "rectangle.stack" : "photo")
                 .foregroundStyle(style.tint(agent.cli))
                 .accessibilityHidden(true)
             Text(shared.countText)

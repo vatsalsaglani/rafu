@@ -221,7 +221,7 @@ private struct ChatPanelContainer: View {
 
     private func label(_ item: ChatPanelItem) -> ChatPanelTabLabel {
         if item == .shared {
-            return ChatPanelTabLabel(title: "Shared Files", symbol: "square.on.square")
+            return ChatPanelTabLabel(title: "Shared Files", symbol: "rectangle.stack")
         }
         guard let id = item.cardID else {
             return ChatPanelTabLabel(title: "Message Links", symbol: "arrow.left.arrow.right")

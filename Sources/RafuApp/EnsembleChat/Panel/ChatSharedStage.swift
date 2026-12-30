@@ -1,3 +1,4 @@
+import Observation
 import RafuCore
 import SwiftUI
 
@@ -18,6 +19,27 @@ nonisolated enum ChatSharedCompareForm: CaseIterable, Sendable {
         case .slider: "Slider"
         case .both: "Two Pictures"
         }
+    }
+}
+
+/// What the user did in the tab "Shared files": it stays while another tab shows.
+@Observable
+@MainActor
+final class ChatSharedStageState {
+    let surface = ChatFrameSurfaceState()
+    private(set) var isComparing = false
+    var form = ChatSharedCompareForm.slider
+    /// The place of the line, from 0 to 1.
+    var split = 0.5 {
+        didSet {
+            let limited = min(1, max(0, split))
+            if limited != split { split = limited }
+        }
+    }
+
+    func compare(_ isOn: Bool) {
+        isComparing = isOn
+        split = 0.5
     }
 }
 
@@ -70,16 +92,26 @@ struct ChatSharedStage: View {
         let image: CGImage
     }
 
+    /// The first picture, then the second one.
     let items: [Item]
     let plan: ChatSharedStagePlan
     let form: ChatSharedCompareForm?
-    let state: ChatFrameSurfaceState
-    /// The place of the line, from 0 to 1.
-    @Binding var split: Double
+    let stage: ChatSharedStageState
     let takeKeys: () -> Void
 
+    private var state: ChatFrameSurfaceState { stage.surface }
+    private var split: Double { stage.split }
+
     @State private var magnifyStart: CanvasViewport?
-    @State private var dragStart: CanvasViewport?
+    @State private var drag: Drag?
+
+    private enum Drag {
+        case line
+        case picture(CanvasViewport)
+    }
+
+    /// The pointer takes the line at this distance.
+    private static let reach = 14.0
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -116,24 +148,36 @@ struct ChatSharedStage: View {
         )
         .simultaneousGesture(
             DragGesture(minimumDistance: 0).onChanged { value in
-                if value.translation == .zero { takeKeys() }
-                guard
-                    dragStart != nil || abs(value.translation.width) > 2
-                        || abs(value.translation.height) > 2
-                else { return }
-                let start = dragStart ?? state.viewport
-                dragStart = start
-                state.pan(
-                    from: start, dx: value.translation.width, dy: value.translation.height)
-            }.onEnded { _ in dragStart = nil },
-            isEnabled: !isOnLine
+                let drag = drag ?? start(at: value.startLocation)
+                self.drag = drag
+                switch drag {
+                case .line:
+                    let rect = rect(0)
+                    stage.split = (value.location.x - rect.minX) / rect.width
+                case .picture(let viewport):
+                    guard
+                        state.viewport != viewport || abs(value.translation.width) > 2
+                            || abs(value.translation.height) > 2
+                    else { return }
+                    state.pan(
+                        from: viewport, dx: value.translation.width, dy: value.translation.height)
+                }
+            }.onEnded { _ in drag = nil }
         )
         .onChange(of: plan, initial: true) { _, plan in
             state.open(picture: plan.size, fitting: plan.fit)
         }
     }
 
-    @GestureState private var isOnLine = false
+    /// One drag moves the line or the picture, never both.
+    private func start(at point: CGPoint) -> Drag {
+        takeKeys()
+        let rect = rect(0)
+        let isOnLine =
+            form == .slider && abs(point.x - (rect.minX + rect.width * split)) <= Self.reach
+            && (rect.minY...rect.maxY).contains(point.y)
+        return isOnLine ? .line : .picture(state.viewport)
+    }
 
     private func rect(_ index: Int) -> CGRect {
         let origin = state.project(
@@ -165,13 +209,14 @@ struct ChatSharedStage: View {
         CGSize(width: max(rect.minX, 0) + 6, height: max(rect.minY, 0) + 6)
     }
 
-    /// The first picture is at the left of the line, over the second one.
+    /// The first picture is at the left of the line, the second one at its right.
     @ViewBuilder private func mask(_ item: Item) -> some View {
         let rect = rect(0)
         switch (form, item.id) {
-        case (.slider, 0): Rectangle().padding(.leading, max(0, rect.minX + rect.width * split))
-        case (.slider, _):
+        case (.slider, 0):
             Rectangle().frame(width: max(0, rect.minX + rect.width * split))
+        case (.slider, _):
+            Rectangle().padding(.leading, max(0, rect.minX + rect.width * split))
         default: Rectangle()
         }
     }
@@ -185,43 +230,33 @@ struct ChatSharedStage: View {
         let bottom = min(rect.maxY, state.visibleSize.height)
         return ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
-                ChatSharedNameMark(name: items[1].name)
-                Spacer(minLength: 0)
                 ChatSharedNameMark(name: items[0].name)
+                Spacer(minLength: 0)
+                ChatSharedNameMark(name: items[1].name)
             }
             .padding(6)
             .frame(width: max(0, min(rect.maxX, state.visibleSize.width) - max(rect.minX, 0)))
             .offset(x: max(rect.minX, 0), y: top)
             .allowsHitTesting(false)
             ChatSharedLine()
-                .frame(width: 28, height: max(0, bottom - top))
+                .frame(width: 2 * Self.reach, height: max(0, bottom - top))
                 .contentShape(.rect)
                 .pointerStyle(.columnResize)
-                .gesture(
-                    DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
-                        .updating($isOnLine) { _, isOn, _ in isOn = true }
-                        .onChanged { value in
-                            takeKeys()
-                            split = min(1, max(0, (value.location.x - rect.minX) / rect.width))
-                        }
-                )
-                .offset(x: x - 14, y: top)
+                .offset(x: x - Self.reach, y: top)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Line between the two pictures")
                 .accessibilityValue("\(Int((split * 100).rounded())) percent")
                 .accessibilityAdjustableAction { direction in
                     switch direction {
-                    case .increment: split = min(1, split + 0.05)
-                    case .decrement: split = max(0, split - 0.05)
+                    case .increment: stage.split += 0.05
+                    case .decrement: stage.split -= 0.05
                     @unknown default: break
                     }
                 }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .coordinateSpace(.named(Self.space))
     }
 
-    private static let space = "ChatSharedStage"
 }
 
 /// White in each theme: it is over a picture.
@@ -234,7 +269,7 @@ private struct ChatSharedLine: View {
                 .shadow(color: .black.opacity(0.4), radius: 2.5, y: 1)
                 .overlay {
                     Image(systemName: "chevron.left.chevron.right")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.rafu(10, weight: .bold))
                         .foregroundStyle(ChatSharedColors.ink)
                 }
         }
