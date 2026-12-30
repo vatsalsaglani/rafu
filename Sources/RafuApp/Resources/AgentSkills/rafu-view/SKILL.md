@@ -93,6 +93,7 @@ k7m2q-9xdp4
 - One view is open at a time. It closes when the user writes to you, when you make a new view, or when you stop.
 - While you work, change it with `reply_view { name, patches }`. Patch `/state/...`; then the user keeps the tab and the filter.
 - A form: bind each input to `/state`, and give one `Button` the action `draft_answer {fields: [{label, value: {"$state": "/form/x"}}]}` (1 to 8 fields). It puts the answer in the message field of the user. Nothing is sent, so do not wait: end your turn.
+- Bars with long names: `BarChart` with `"orientation": "horizontal"`. Put the unit of a `Stat` in `unit`, not in `value`.
 - Not available: `Dialog`, `Drawer`, `Popover`, `Carousel`, `Image`, `Figure`, `Mermaid`, `CardLink`, `TerminalStatus`, `AgentStatus`, `IconLibraryIcon`, password inputs, `focus_node` and `open_url`.
 - An error names the element and the reason. Correct it and call again once. If it fails again, write text. "This view is closed" means: make a new view.
 

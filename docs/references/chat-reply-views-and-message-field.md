@@ -78,3 +78,10 @@ The unit tests of the chat views and the message field, and the lane reports of 
 - A test must not compare the counter of board changes, because all tests share it.
 - The skill `rafu-view` is one file for the release and for Rafu Lightning (the folder of the agent program). After an
   install from Rafu Lightning, an agent in the release can read about `reply_view`, which it does not have there.
+- Swift Charts on macOS 27.3 puts the label of a band on the y axis at the edge of the band, not at its centre, with
+  each preset and anchor. `ChartProxy.position(forY:)` gives the centre. A number is centred on its grid line only with
+  `AxisMarks(preset: .aligned)` and `AxisValueLabel(anchor: .top)`. The package draws its row names with this.
+- The one-line `Input` of the package has the border of the system, which a style cannot remove. `ChatRichInput` draws
+  its own field and gets the value through `\.chatRich`.
+- `\.rafuDocumentFill` gives the document blocks (callout, checklist, code) the fill of the view in place of the opaque
+  card colour. The board does not set it.

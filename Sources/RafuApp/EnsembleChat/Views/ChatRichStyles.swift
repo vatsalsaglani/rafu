@@ -1,3 +1,4 @@
+import JSONRenderCharts
 import JSONRenderCore
 import JSONRenderStandardCatalog
 import JSONRenderSwiftUI
@@ -27,6 +28,12 @@ extension View {
             .jrCheckboxStyle(ChatRichCheckboxStyle())
             .jrInputStyle(ChatRichInputStyle())
             .jrTextareaStyle(ChatRichTextareaStyle())
+            .jrToggleStyle(ChatRichToggleButtonStyle())
+            .jrToggleGroupStyle(ChatRichToggleGroupStyle())
+            .jrDropdownMenuStyle(ChatRichMenuStyle())
+            .jrSliderStyle(ChatRichSliderStyle())
+            .jrCollapsibleStyle(ChatRichCollapsibleStyle())
+            .jrChartStyle(ChatRichChartStyle(), for: ChatRichChartStyle.kinds)
     }
 }
 
@@ -55,7 +62,7 @@ enum ChatRichThemeCache {
         }
         var theme = GeneratedViewThemeCache.theme(for: rafuTheme)
         theme.color.surface = ink.surface.color
-        theme.color.surfaceRaised = palette.appBackground
+        theme.color.surfaceRaised = ink.control.color
         theme.color.text = ink.text.color
         theme.color.textSecondary = ink.secondary.color
         theme.color.textMuted = ink.secondary.color
@@ -72,14 +79,31 @@ enum ChatRichThemeCache {
         theme.type.display = font(22, .semibold)
         theme.type.mono = font(11.5, nil, .monospaced)
         theme.space.s2 = 6
-        theme.radius = RadiusScale(control: 6, field: 6, card: 8)
+        let scale = size.size(1, body: ChatViewMetrics.replyText)
+        theme.radius = RadiusScale(control: 6, field: 6 * scale, card: 8)
         theme.charts.axisFont = font(10).monospacedDigit()
         theme.charts.gridline = ink.line.color
         theme.charts.barCornerRadius = 2.5
-        if !theme.charts.categorical.isEmpty { theme.charts.categorical[0] = palette.accent }
+        theme.charts.categorical =
+            [palette.accent]
+            + theme.charts.categorical.filter {
+                !isNear($0, palette.accent, isDark: rafuTheme.isDark)
+            }
         if themes.count >= 48 { themes.removeAll() }
         themes[key] = theme
         return theme
+    }
+
+    /// The accent of a theme can look the same as a colour of the package. Two
+    /// series beside each other then look as one.
+    private static func isNear(_ first: Color, _ second: Color, isDark: Bool) -> Bool {
+        var parts: [[CGFloat]] = []
+        NSAppearance(named: isDark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            parts = [first, second].compactMap { NSColor($0).usingColorSpace(.sRGB) }
+                .map { [$0.redComponent, $0.greenComponent, $0.blueComponent] }
+        }
+        guard parts.count == 2 else { return false }
+        return zip(parts[0], parts[1]).reduce(0) { $0 + pow($1.0 - $1.1, 2) } < 0.09
     }
 }
 
@@ -118,6 +142,14 @@ private struct ChatRichStackStyle: JRStackStyle {
             }
         }
     }
+}
+
+/// How a part stands in a row with centred parts.
+nonisolated enum ChatRichRowPart: LayoutValueKey {
+    /// `top` for a key figure: its label and its number share the lines of the
+    /// others, also when only one of them has a change below it.
+    case centred, top
+    static let defaultValue = ChatRichRowPart.centred
 }
 
 /// Parts beside each other. A part that can grow, for example a card, gets an
@@ -170,7 +202,8 @@ struct ChatRichRowLayout: Layout {
                 let offset: CGFloat =
                     switch align {
                     case .start, .stretch: 0
-                    case .center: (line.height - height) / 2
+                    case .center:
+                        subview[ChatRichRowPart.self] == .top ? 0 : (line.height - height) / 2
                     case .end: line.height - height
                     }
                 subview.place(
@@ -302,14 +335,13 @@ private struct ChatRichCardStyle: JRCardStyle {
     private struct Card: View {
         let configuration: JRCardStyleConfiguration
         @Environment(\.chatView) private var view
-        @Environment(\.rafuTheme) private var theme
 
         var body: some View {
             let ink = view.ink
             let s = view.scale
             let shape = RoundedRectangle(cornerRadius: 8 * s, style: .continuous)
             let isPlain = configuration.variant == .plain
-            VStack(alignment: .leading, spacing: 6 * s) {
+            VStack(alignment: .leading, spacing: 10 * s) {
                 if configuration.title != nil || configuration.description != nil {
                     VStack(alignment: .leading, spacing: 2 * s) {
                         if let title = configuration.title {
@@ -338,8 +370,8 @@ private struct ChatRichCardStyle: JRCardStyle {
             .background {
                 switch configuration.variant {
                 case .plain: EmptyView()
-                case .outlined: shape.fill(ink.isFlat ? .clear : ink.text.color.opacity(0.025))
-                case .elevated: shape.fill(theme.palette.elevatedBackground)
+                case .outlined: shape.fill(ink.cardFill)
+                case .elevated: shape.fill(ink.control.color)
                 }
             }
             .overlay {
@@ -509,10 +541,10 @@ private struct ChatRichTabsStyle: JRTabsStyle {
 
         var body: some View {
             let s = view.scale
-            VStack(alignment: .leading, spacing: 9 * s) {
+            VStack(alignment: .leading, spacing: 10 * s) {
                 if configuration.variant == .segmented {
                     ChatRichSegments(
-                        items: configuration.tabs, name: "Tabs",
+                        items: configuration.tabs, name: "Tabs", fills: true,
                         isSelected: { configuration.selection.wrappedValue == $0 },
                         select: { configuration.selection.wrappedValue = $0 })
                 } else {
@@ -541,6 +573,8 @@ private struct ChatRichTabsStyle: JRTabsStyle {
                     ) { configuration.selection.wrappedValue = tab.value }
                 }
             }
+            // The first word starts at the left edge of the view.
+            .padding(.horizontal, -ChatRichTab.inset * view.scale)
         }
     }
 }
@@ -552,6 +586,9 @@ private struct ChatRichTab: View {
     @State private var isHovered = false
     @Environment(\.chatView) private var view
     @Environment(\.rafuTheme) private var theme
+
+    /// Beside the word, for the pointer and the focus ring.
+    static let inset: CGFloat = 8
 
     var body: some View {
         let s = view.scale
@@ -566,13 +603,17 @@ private struct ChatRichTab: View {
                         .fixedSize()
                 }
                 .lineLimit(1)
-                .padding(EdgeInsets(top: 4 * s, leading: 9 * s, bottom: 6 * s, trailing: 9 * s))
+                .padding(
+                    EdgeInsets(
+                        top: 4 * s, leading: Self.inset * s, bottom: 6 * s,
+                        trailing: Self.inset * s)
+                )
                 .overlay(alignment: .bottom) {
                     if isSelected {
                         UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2)
                             .fill(theme.palette.accent)
                             .frame(height: 2)
-                            .padding(.horizontal, 6 * s)
+                            .padding(.horizontal, Self.inset * s)
                     }
                 }
                 .contentShape(.rect)
@@ -619,57 +660,136 @@ private struct ChatRichButtonGroupStyle: JRButtonGroupStyle {
     }
 }
 
+private struct ChatRichToggleGroupStyle: JRToggleGroupStyle {
+    func makeBody(configuration: JRToggleGroupStyleConfiguration) -> some View {
+        ChatRichSegments(
+            items: configuration.items, name: "Options",
+            isSelected: { configuration.selection.wrappedValue.contains($0) },
+            select: { value in
+                switch configuration.type {
+                case .single: configuration.selection.wrappedValue = [value]
+                case .multiple:
+                    configuration.selection.wrappedValue.formSymmetricDifference([value])
+                }
+            })
+    }
+}
+
 /// Buttons in one box, of which one is on.
 private struct ChatRichSegments: View {
     let items: [JRTabItem]
     let name: String
+    /// The box ends at the right edge of the view.
+    var fills = false
     let isSelected: (String) -> Bool
     let select: (String) -> Void
     @Environment(\.chatView) private var view
-    @Environment(\.rafuTheme) private var theme
 
     var body: some View {
         let s = view.scale
+        let ink = view.ink
         let shape = RoundedRectangle(cornerRadius: 7 * s, style: .continuous)
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) { buttons }
-            VStack(alignment: .leading, spacing: 0) { buttons }
+        ChatRichSegmentLayout(spacing: 2 * s, fills: fills) {
+            ForEach(items) { item in
+                let isOn = isSelected(item.value)
+                let part = RoundedRectangle(cornerRadius: 5 * s, style: .continuous)
+                Button {
+                    select(item.value)
+                } label: {
+                    // The bold width stays reserved, so the parts do not move at a press.
+                    Text(item.label).font(.chatView(12, weight: .semibold)).hidden()
+                        .overlay {
+                            Text(item.label)
+                                .font(.chatView(12, weight: isOn ? .semibold : nil))
+                                .foregroundStyle((isOn ? ink.text : ink.secondary).color)
+                        }
+                        .lineLimit(1)
+                        .padding(.horizontal, 10 * s)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 22 * s)
+                        .background {
+                            if isOn { part.fill(ink.controlOn.color) }
+                        }
+                        .overlay {
+                            if isOn, ink.isFlat { part.strokeBorder(ink.strongLine.color) }
+                        }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(ChatRichFocusStyle(radius: 5 * s))
+                .accessibilityLabel(item.label)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
         }
-        .padding(1)
-        .background(shape.fill(theme.palette.appBackground))
-        .overlay { shape.strokeBorder(view.ink.line.color).allowsHitTesting(false) }
+        .padding(2 * s)
+        .background(shape.fill(ink.control.color))
+        .overlay {
+            shape.strokeBorder(ink.controlLine.color, lineWidth: ink.borderWidth)
+                .allowsHitTesting(false)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name)
     }
+}
 
-    private var buttons: some View {
-        ForEach(items) { item in
-            let isOn = isSelected(item.value)
-            let s = view.scale
-            Button {
-                select(item.value)
-            } label: {
-                Text(item.label).chatViewText(12, weight: .semibold).hidden()
-                    .overlay {
-                        Text(item.label)
-                            .chatViewText(12, weight: isOn ? .semibold : nil)
-                            .foregroundStyle((isOn ? view.ink.text : view.ink.secondary).color)
-                            .fixedSize()
-                    }
-                    .lineLimit(1)
-                    .padding(.vertical, 3 * s)
-                    .padding(.horizontal, 10 * s)
-                    .background {
-                        if isOn {
-                            RoundedRectangle(cornerRadius: 5.5 * s, style: .continuous)
-                                .fill(theme.palette.selection)
-                        }
-                    }
-                    .contentShape(.rect)
+/// Parts beside each other, on more lines when they do not fit. With `fills`, the
+/// free width of a line goes to its parts in equal shares.
+struct ChatRichSegmentLayout: Layout {
+    let spacing: CGFloat
+    let fills: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let full = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+        let lines = lines(in: full, subviews: subviews)
+        let used = lines.map { width(of: $0) }.max() ?? 0
+        let height = height(subviews)
+        return CGSize(
+            width: used,
+            height: CGFloat(lines.count) * (height + spacing) - spacing)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        let height = height(subviews)
+        var y = bounds.minY
+        var index = 0
+        // The width of the size above can be a small part of a point too narrow.
+        for line in lines(in: bounds.width + 0.5, subviews: subviews) {
+            var x = bounds.minX
+            for width in line {
+                subviews[index].place(
+                    at: CGPoint(x: x, y: y), proposal: .init(width: width, height: height))
+                x += width + spacing
+                index += 1
             }
-            .buttonStyle(ChatRichFocusStyle(radius: 5.5))
-            .accessibilityLabel(item.label)
-            .accessibilityAddTraits(isOn ? .isSelected : [])
+            y += height + spacing
+        }
+    }
+
+    private func height(_ subviews: Subviews) -> CGFloat {
+        subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+    }
+
+    private func width(of line: [CGFloat]) -> CGFloat {
+        line.reduce(0, +) + spacing * CGFloat(max(0, line.count - 1))
+    }
+
+    private func lines(in full: CGFloat?, subviews: Subviews) -> [[CGFloat]] {
+        let full = full ?? .infinity
+        var lines: [[CGFloat]] = [[]]
+        for subview in subviews {
+            let width = min(subview.sizeThatFits(.unspecified).width.rounded(.up), full)
+            if let line = lines.last, !line.isEmpty,
+                self.width(of: line) + spacing + width > full
+            {
+                lines.append([])
+            }
+            lines[lines.count - 1].append(width)
+        }
+        guard fills, full.isFinite else { return lines }
+        return lines.map { line in
+            let share = (full - width(of: line)) / CGFloat(max(1, line.count))
+            return line.map { $0 + share }
         }
     }
 }
@@ -790,26 +910,33 @@ private struct ChatRichRadioStyle: JRRadioStyle {
                 label: configuration.label, message: configuration.message,
                 theme: configuration.theme
             ) {
-                ChatRichRowLayout(spacing: 14 * s, least: 0, align: .center) {
-                    ForEach(configuration.options, id: \.self) { option in
-                        let isOn = configuration.selection.wrappedValue == option
-                        Button {
-                            configuration.selection.wrappedValue = option
-                        } label: {
-                            HStack(spacing: 6 * s) {
-                                circle(isOn: isOn)
-                                Text(option).chatViewText().foregroundStyle(
-                                    (isEnabled ? view.ink.text : view.ink.secondary).color)
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(ChatRichFocusStyle(radius: 4))
-                        .accessibilityLabel(option)
-                        .accessibilityAddTraits(isOn ? .isSelected : [])
-                    }
+                // All on one line, or one on each line: an option alone on a second
+                // line looks like an error.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14 * s) { options }
+                    VStack(alignment: .leading, spacing: 4 * s) { options }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(configuration.label)
+            }
+        }
+
+        private var options: some View {
+            ForEach(configuration.options, id: \.self) { option in
+                let isOn = configuration.selection.wrappedValue == option
+                Button {
+                    configuration.selection.wrappedValue = option
+                } label: {
+                    HStack(alignment: .top, spacing: 6 * view.scale) {
+                        circle(isOn: isOn).padding(.top, 2 * view.scale)
+                        Text(option).chatViewText().foregroundStyle(
+                            (isEnabled ? view.ink.text : view.ink.secondary).color)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(ChatRichFocusStyle(radius: 4))
+                .accessibilityLabel(option)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
 
@@ -863,8 +990,6 @@ private struct ChatRichSelectStyle: JRSelectStyle {
                             .font(.chatView(8.5, weight: .bold))
                             .foregroundStyle(view.ink.secondary.color)
                     }
-                    .padding(.vertical, 5 * s)
-                    .padding(.horizontal, 8 * s)
                     .modifier(ChatRichFieldBox())
                     .contentShape(.rect)
                 }
@@ -878,15 +1003,38 @@ private struct ChatRichSelectStyle: JRSelectStyle {
     }
 }
 
+/// A field with one line: the fill, the line, the corner, the padding and the
+/// height that all fields have. The Textarea of the package draws its own box with
+/// the same values from the theme.
 private struct ChatRichFieldBox: ViewModifier {
+    var isFocused = false
     @Environment(\.chatView) private var view
     @Environment(\.rafuTheme) private var theme
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 6 * view.scale, style: .continuous)
         content
-            .background(shape.fill(theme.palette.appBackground))
-            .overlay { shape.strokeBorder(view.ink.line.color).allowsHitTesting(false) }
+            // 9 is the inner edge of the text in a text editor.
+            .padding(.horizontal, 9)
+            .frame(maxWidth: .infinity, minHeight: 26 * view.scale, alignment: .leading)
+            .background(shape.fill(view.ink.control.color))
+            .overlay { ChatRichFieldLine() }
+            .overlay {
+                if isFocused {
+                    shape.strokeBorder(theme.palette.focusRing, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+private struct ChatRichFieldLine: View {
+    @Environment(\.chatView) private var view
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6 * view.scale, style: .continuous)
+            .strokeBorder(view.ink.controlLine.color, lineWidth: view.ink.borderWidth)
+            .allowsHitTesting(false)
     }
 }
 
@@ -987,12 +1135,92 @@ private struct ChatRichToggle: ToggleStyle {
 
 private struct ChatRichInputStyle: JRInputStyle {
     func makeBody(configuration: JRInputStyleConfiguration) -> some View {
+        ChatRichInput(configuration: configuration)
+    }
+}
+
+/// One line of text. The field of the package has the border of the system, which a
+/// style cannot remove, so this one draws its own. The package still gives the checks
+/// of the field to the form.
+private struct ChatRichInput: View {
+    let configuration: JRInputStyleConfiguration
+    /// The value of a field with no place in the state.
+    @State private var typed: String?
+    @State private var message: JRFieldMessage?
+    @State private var seen: ValidationResult?
+    @FocusState private var isFocused: Bool
+    @Environment(\.chatView) private var view
+    @Environment(\.chatRich) private var rich
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.jrWriteBinding) private var writeBinding
+    @Environment(\.jrRenderModel) private var model
+
+    var body: some View {
+        let ink = view.ink
         ChatRichField(
-            label: configuration.label, message: configuration.message, theme: configuration.theme
+            label: configuration.label, message: message, theme: configuration.theme
         ) {
-            // A text editor takes all the height that it can get.
-            configuration.field.fixedSize(horizontal: false, vertical: true)
+            TextField(
+                configuration.label, text: text,
+                prompt: rich.input?.prop("placeholder")?.stringValue.map {
+                    Text($0).foregroundStyle(ink.secondary.color)
+                }
+            )
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .font(
+                configuration.type == .number ? .chatView().monospacedDigit() : .chatView()
+            )
+            .foregroundStyle((isEnabled ? ink.text : ink.secondary).color)
+            .focused($isFocused)
+            .onSubmit { rich.input?.emit("submit", [:]) }
+            .accessibilityLabel(configuration.label)
+            .modifier(ChatRichFieldBox(isFocused: isFocused))
+            .contentShape(.rect)
+            .onTapGesture { isFocused = true }
         }
+        .onChange(of: isFocused) { _, isFocused in
+            rich.input?.emit(isFocused ? "focus" : "blur", [:])
+            if !isFocused, validateOn != "submit" { check() }
+        }
+        .onChange(of: value) { if validateOn == "change" { check() } }
+        // The form can check the field without it.
+        .onChange(of: model?.stateSnapshot.version) {
+            guard let place, let model else { return }
+            Task { show(await model.formValidator.lastResult(path: place)) }
+        }
+    }
+
+    private var place: JSONPointer? { rich.input?.bindings["value"] }
+    private var validateOn: String? { rich.input?.prop("validateOn")?.stringValue }
+
+    private var value: String {
+        let given = rich.input?.prop("value")
+        return (place == nil ? typed : nil) ?? (given == .null ? nil : given?.jsString) ?? ""
+    }
+
+    private var text: Binding<String> {
+        Binding(
+            get: { value },
+            set: { new in
+                guard let place else {
+                    typed = new
+                    return
+                }
+                writeBinding(place, .string(new))
+            })
+    }
+
+    private func check() {
+        guard let place, let model else { return }
+        let state = model.stateSnapshot.state
+        Task { show(await model.formValidator.validate(path: place, state: state)) }
+    }
+
+    private func show(_ result: ValidationResult?) {
+        guard result != seen else { return }
+        seen = result
+        message = JRFieldMessage(result)
     }
 }
 
@@ -1001,8 +1229,152 @@ private struct ChatRichTextareaStyle: JRTextareaStyle {
         ChatRichField(
             label: configuration.label, message: configuration.message, theme: configuration.theme
         ) {
-            // A text editor takes all the height that it can get.
-            configuration.field.fixedSize(horizontal: false, vertical: true)
+            configuration.field
+                // A text editor takes all the height that it can get.
+                .fixedSize(horizontal: false, vertical: true)
+                .overlay { ChatRichFieldLine() }
         }
+    }
+}
+
+private struct ChatRichSliderStyle: JRSliderStyle {
+    func makeBody(configuration: JRSliderStyleConfiguration) -> some View {
+        Field(configuration: configuration)
+    }
+
+    private struct Field: View {
+        let configuration: JRSliderStyleConfiguration
+        @Environment(\.chatView) private var view
+        @Environment(\.rafuTheme) private var theme
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 4 * view.scale) {
+                HStack(spacing: 8 * view.scale) {
+                    Text(configuration.label ?? "").chatViewText(11.5, weight: .semibold)
+                    Spacer(minLength: 0)
+                    Text(configuration.valueText).chatViewText(11.5).monospacedDigit()
+                }
+                .foregroundStyle(view.ink.secondary.color)
+                .accessibilityHidden(true)
+                Slider(value: configuration.value, in: configuration.range)
+                    .labelsHidden()
+                    .tint(theme.palette.accent)
+                    .accessibilityLabel(configuration.label ?? "Slider")
+                    .accessibilityValue(configuration.valueText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// A button that stays on.
+private struct ChatRichToggleButtonStyle: JRToggleStyle {
+    func makeBody(configuration: JRToggleStyleConfiguration) -> some View {
+        let isOn = configuration.isPressed.wrappedValue
+        Button {
+            configuration.isPressed.wrappedValue.toggle()
+        } label: {
+            ChatRichPressLabel(isOn: isOn) { Text(configuration.label) }
+        }
+        .buttonStyle(ChatRichFocusStyle(radius: 7))
+        .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+        .accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+private struct ChatRichMenuStyle: JRDropdownMenuStyle {
+    func makeBody(configuration: JRDropdownMenuStyleConfiguration) -> some View {
+        Menu {
+            ForEach(configuration.items) { item in
+                Toggle(
+                    item.label,
+                    isOn: Binding(
+                        get: { configuration.selection.wrappedValue == item.value },
+                        set: { _ in configuration.selection.wrappedValue = item.value }))
+            }
+        } label: {
+            ChatRichPressLabel(isOn: false) {
+                Text(configuration.label)
+                Image(systemName: "chevron.down").font(.chatView(8.5, weight: .bold))
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(ChatRichFocusStyle(radius: 7))
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(configuration.label)
+        .accessibilityValue(
+            configuration.items.first { $0.value == configuration.selection.wrappedValue }?.label
+                ?? "")
+    }
+}
+
+/// A button with the fill and the line of a field and the height of a button.
+private struct ChatRichPressLabel<Content: View>: View {
+    let isOn: Bool
+    @ViewBuilder let content: Content
+    @Environment(\.chatView) private var view
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let ink = view.ink
+        let shape = RoundedRectangle(cornerRadius: 7 * view.scale, style: .continuous)
+        HStack(spacing: 6 * view.scale) { content }
+            .font(.chatView(weight: isOn ? .semibold : .medium))
+            .lineLimit(1)
+            .foregroundStyle((isEnabled ? ink.text : ink.secondary).color)
+            .padding(.horizontal, 12 * view.scale)
+            .frame(height: 26 * view.scale)
+            .background(shape.fill((isOn ? ink.controlOn : ink.control).color))
+            .overlay {
+                shape.strokeBorder(
+                    (isOn ? ink.strongLine : ink.controlLine).color, lineWidth: ink.borderWidth
+                )
+                .allowsHitTesting(false)
+            }
+            .contentShape(shape)
+    }
+}
+
+// MARK: Other parts
+
+/// As a row of the Accordion, so that the title starts at the left edge.
+private struct ChatRichCollapsibleStyle: JRCollapsibleStyle {
+    func makeBody(configuration: JRCollapsibleStyleConfiguration) -> some View {
+        let theme = configuration.theme
+        let isOpen = configuration.isOpen.wrappedValue
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                configuration.isOpen.wrappedValue.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(configuration.title)
+                        .font(theme.type.bodyEmphasis).foregroundStyle(theme.color.text)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                        .font(.chatView(10, weight: .semibold))
+                        .foregroundStyle(theme.color.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(ChatRichFocusStyle(radius: 4))
+            .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+            if isOpen { configuration.content }
+        }
+    }
+}
+
+/// The highest number of the axis stands half above the plot and needs a place
+/// below the title.
+private struct ChatRichChartStyle: ChartStyle, Equatable {
+    static let kinds: [ChartKind] = [
+        .bar, .line, .area, .combo, .scatter, .histogram, .waterfall, .boxPlot, .candlestick,
+    ]
+
+    func makeBody(configuration: ChartStyleConfiguration) -> some View {
+        let isHorizontal = configuration.data.options.orientation == .horizontal
+        configuration.marks.padding(.top, isHorizontal ? 0 : 4)
     }
 }

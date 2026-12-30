@@ -142,7 +142,9 @@ private struct ChatRichViewFrame: View {
             source: view.spec.sourceText,
             sourceTitle: "Show the spec that \(row.agentName) gave to Rafu",
             copy: { ChatViewBlockView.copyToClipboard(model.plainText) },
-            reset: { model.reset() }, delete: row.delete, maxWidth: view.spec.isWide ? 720 : 520,
+            reset: { model.reset() }, delete: row.delete,
+            // A wide one ends where the text of the reply ends.
+            maxWidth: view.spec.isWide ? .infinity : 520,
             isNew: row.isNew,
             showsSource: row.showsSpec
         ) {
@@ -232,7 +234,7 @@ private struct ChatRichViewFrame: View {
             .chatViewText(11.5)
             .foregroundStyle(theme.palette.textSecondary)
         }
-        .padding(.bottom, 7 * scale)
+        .padding(.bottom, 10 * scale)
     }
 
     private func note(isLive: Bool, hasForm: Bool) -> (symbol: String, text: String)? {

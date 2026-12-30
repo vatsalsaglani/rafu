@@ -7,6 +7,9 @@ extension EnvironmentValues {
     /// resolves relative image and link references against it. Nil for a
     /// generated view, which has no document.
     @Entry var rafuDocumentBaseURL: URL?
+    /// The fill of a document block. Nil: the card colour of the theme. A view in
+    /// a chat reply has its own surface, so its blocks have the fill of its cards.
+    @Entry var rafuDocumentFill: Color?
 }
 
 /// The quiet bordered container every document block (except a callout)
@@ -18,6 +21,7 @@ struct RafuDocumentFrame<Header: View, Content: View>: View {
     @ViewBuilder let content: Content
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuDocumentFill) private var fill
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -33,7 +37,7 @@ struct RafuDocumentFrame<Header: View, Content: View>: View {
             content
                 .padding(RafuMetrics.space3)
         }
-        .background(theme.palette.cardBackground)
+        .background(fill ?? theme.palette.cardBackground)
         .overlay(
             RoundedRectangle(cornerRadius: RafuMetrics.radiusPanel, style: .continuous)
                 .strokeBorder(theme.palette.borderSubtle)
@@ -49,6 +53,7 @@ struct RafuDocumentHeader: View {
     let badge: Text?
 
     @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuDocumentFill) private var fill
 
     init(systemImage: String, title: String, badge: String?) {
         self.systemImage = systemImage
@@ -77,7 +82,7 @@ struct RafuDocumentHeader: View {
                     .foregroundStyle(theme.palette.textSecondary)
                     .padding(.horizontal, RafuMetrics.space2)
                     .padding(.vertical, 2)
-                    .background(theme.palette.chipBackground, in: Capsule())
+                    .background(fill ?? theme.palette.chipBackground, in: Capsule())
             }
         }
         .accessibilityElement(children: .combine)
