@@ -20,7 +20,7 @@ struct ChatConversationView: View {
     /// show for a moment.
     @State private var content: ChatConversationContent?
     @State private var viewer = UUID()
-    /// The rows that came while the user looks. A row leaves when it shows.
+    /// The rows that came while the user looks, until their fade is over.
     @State private var arrivals: Set<ChatRow.ID> = []
     @State private var reader = ChatReplyReader()
     @State private var actions = ChatReplyActions()
@@ -116,7 +116,7 @@ struct ChatConversationView: View {
                         agent: agent, agents: agents, model: model, panel: panel, board: board,
                         work: conversation?.runningWork ?? AgentBackgroundWork(),
                         session: session, actions: actions, turn: content.turn,
-                        arrivals: $arrivals
+                        arrivals: arrivals
                     )
                     .previewPart(.chatRows)
                     .overlay(alignment: .bottom) { ChatReplyNoticeView(actions: actions) }
@@ -134,6 +134,11 @@ struct ChatConversationView: View {
                 arrivals = ChatArrivals.ids(from: content?.rows, to: new.rows, now: Date())
                 content = new
             }
+        }
+        .task(id: arrivals) {
+            guard !arrivals.isEmpty else { return }
+            try? await Task.sleep(for: ChatMotion.arrivalTime)
+            if !Task.isCancelled { arrivals = [] }
         }
         .onChange(of: conversation?.unreadCount ?? 0, initial: true) { _, count in
             if count > 0 { conversation?.markRead() }
@@ -174,10 +179,13 @@ private struct ChatColumn: View {
     let session: WorkspaceSession
     let actions: ChatReplyActions
     let turn: ChatReplyTurn
-    @Binding var arrivals: Set<ChatRow.ID>
+    let arrivals: Set<ChatRow.ID>
 
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var isAtEnd = true
+    @State private var window = ChatRowWindow()
+    /// Set while earlier rows come in and get their height.
+    @State private var adding: Adding?
     @State private var inView = RafuRowsInView<ChatRow.ID>()
     @Environment(\.rafuTextSizes) private var sizes
 
@@ -188,23 +196,65 @@ private struct ChatColumn: View {
         let isThere: Bool
     }
 
+    /// The part of the scroll position that matters near the top.
+    private struct Top: Equatable {
+        /// Earlier rows come in before the user is at the first one.
+        static let reach: CGFloat = 400
+        let offset: CGFloat
+        let height: CGFloat
+        /// The user reads above the end, or the rows do not fill the page. At the
+        /// end, the scroll view would go back to the end when rows come in.
+        let canAdd: Bool
+    }
+
+    private struct Adding {
+        var offset: CGFloat
+        var height: CGFloat
+        /// Where the view scrolls to, until it is there.
+        var target: CGFloat?
+    }
+
     private var reveal: Reveal? {
         model.reveal.map { request in
-            Reveal(request: request, isThere: rows.contains { $0.id == request.row })
+            Reveal(request: request, isThere: shownRows.contains { $0.id == request.row })
         }
     }
 
+    /// The scroll view keeps the distance to the top when rows come in above, or
+    /// goes to the end after a jump. This brings the text back that was in view.
+    private func keepPlace(_ old: Adding, _ new: Top) {
+        if new.height != old.height {
+            let target = (old.target ?? old.offset) + new.height - old.height
+            adding = Adding(offset: target, height: new.height, target: target)
+            position.scrollTo(y: target)
+        } else {
+            // Of two calls in one frame, only the first one counts.
+            if let target = old.target, abs(target - new.offset) > 0.5 {
+                position.scrollTo(y: target)
+                adding = Adding(offset: target, height: new.height)
+            } else {
+                adding = Adding(offset: new.offset, height: new.height)
+            }
+        }
+    }
+
+    private var shownRows: ArraySlice<ChatRow> { rows[window.start(in: rows)...] }
+
     var body: some View {
+        let shownRows = shownRows
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if droppedCount > 0 { ChatNewestOnlyLine(count: eventCount) }
-                ForEach(rows) { row in
+            // Not a LazyVStack: see `ChatRowWindow`.
+            VStack(alignment: .leading, spacing: 0) {
+                if droppedCount > 0, shownRows.startIndex == 0 {
+                    ChatNewestOnlyLine(count: eventCount)
+                }
+                ForEach(shownRows) { row in
                     ChatRowView(
                         row: row, agent: agent, agents: agents, model: model, panel: panel,
                         board: board, session: session, actions: actions, turn: turn,
                         isNew: arrivals.contains(row.id)
                     )
-                    .chatRise(isNew: arrivals.contains(row.id)) { arrivals.remove(row.id) }
+                    .chatRise(isNew: arrivals.contains(row.id))
                 }
                 switch agent.status {
                 case .working:
@@ -239,6 +289,32 @@ private struct ChatColumn: View {
             geometry.visibleRect.maxY >= geometry.contentSize.height - 40
         } action: { _, isAtEnd in
             self.isAtEnd = isAtEnd
+        }
+        .onScrollGeometryChange(for: Top.self) {
+            [isAdding = adding != nil, isAtEnd] geometry in
+            let offset = geometry.visibleRect.minY
+            return Top(
+                offset: isAdding ? offset : min(offset, Top.reach),
+                height: geometry.contentSize.height,
+                canAdd: !isAtEnd || geometry.contentSize.height < geometry.containerSize.height)
+        } action: { _, new in
+            if let adding {
+                keepPlace(adding, new)
+            } else if new.offset < Top.reach, new.canAdd, window.start(in: rows) > 0 {
+                adding = Adding(offset: new.offset, height: new.height)
+                window.showEarlier(in: rows)
+            }
+        }
+        .task(id: window) {
+            // The height of the rows settles in the first frames.
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { adding = nil }
+        }
+        .onChange(of: rows.map(\.id), initial: true) {
+            window.update(rows: rows, isAtEnd: isAtEnd)
+        }
+        .onChange(of: model.reveal, initial: true) { _, reveal in
+            if let reveal { window.show(reveal.row, in: rows) }
         }
         .onChange(of: reveal) { _, reveal in
             guard let reveal, reveal.isThere else { return }

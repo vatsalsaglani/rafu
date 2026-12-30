@@ -2,6 +2,9 @@ import SwiftUI
 
 /// Whether the chat may move now.
 nonisolated enum ChatMotion {
+    /// How long a new row counts as new. Longer than its fade.
+    static let arrivalTime = Duration.milliseconds(600)
+
     static func isOn(reduceMotion: Bool, motionAllowed: Bool) -> Bool {
         !reduceMotion && motionAllowed
     }
@@ -17,9 +20,10 @@ extension View {
         modifier(ChatValueMotion(value: value, animation: animation))
     }
 
-    /// Brings in a row that came while the user looks. It moves no other row.
-    func chatRise(isNew: Bool, arrived: @escaping () -> Void) -> some View {
-        modifier(ChatRise(isNew: isNew, arrived: arrived))
+    /// Brings in a row that came while the user looks. It moves no other row, and
+    /// shows in full when `isNew` ends, also if its fade did not run.
+    func chatRise(isNew: Bool) -> some View {
+        modifier(ChatRise(isNew: isNew))
     }
 }
 
@@ -37,21 +41,23 @@ private struct ChatValueMotion<Value: Equatable>: ViewModifier {
 }
 
 private struct ChatRise: ViewModifier {
-    let arrived: () -> Void
+    let isNew: Bool
     @State private var isShown: Bool
     @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
 
-    init(isNew: Bool, arrived: @escaping () -> Void) {
-        self.arrived = arrived
+    init(isNew: Bool) {
+        self.isNew = isNew
         _isShown = State(initialValue: !isNew)
     }
 
     func body(content: Content) -> some View {
         let isOn = ChatMotion.isOn(reduceMotion: reduceMotion, motionAllowed: motionAllowed)
+        let isVisible = isShown || !isNew || !isOn
         content
-            .opacity(isShown || !isOn ? 1 : 0)
-            .offset(y: isShown || !isOn ? 0 : 6)
+            // Not from zero: a tall reply can be all that is on the page.
+            .opacity(isVisible ? 1 : 0.3)
+            .offset(y: isVisible ? 0 : 6)
             .onAppear {
                 guard !isShown else { return }
                 if isOn {
@@ -59,7 +65,6 @@ private struct ChatRise: ViewModifier {
                 } else {
                     isShown = true
                 }
-                arrived()
             }
     }
 }

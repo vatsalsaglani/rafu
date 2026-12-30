@@ -85,3 +85,25 @@ The unit tests of the chat views and the message field, and the lane reports of 
   its own field and gets the value through `\.chatRich`.
 - `\.rafuDocumentFill` gives the document blocks (callout, checklist, code) the fill of the view in place of the opaque
   card colour. The board does not set it.
+
+## The column of the chat is not lazy (2026-12-30)
+
+- **Fault:** at the end of a turn, `ChatRowMapper` folds many step rows into one row, and a tall reply comes in the
+  same update. A `LazyVStack` in a `ScrollView` then has a content height that is about a quarter too small
+  (3,042 instead of 4,171 points) and draws **no row at all**. It does not recover by itself, also not when the user
+  scrolls. A new view with the same rows is correct, so a change of the agent brought the text back.
+- **Evidence:** a replay of the last 9 writes of a real Grok Build session through `ChatFileSourceFactory`,
+  `ChatConversationModel` and `ChatConversationView`, in a window that never shows: empty in each run (more than 20),
+  with motion on and off. These did not help: no size-change anchor, no `scrollTo`, no `scrollTargetLayout`, no fade,
+  no initial anchor, no `scrollPosition`, one container for each row, the status line outside. A new `.id` after a
+  removed row, or a lazy list with the last 40 rows in one `VStack`, ended correct but was empty for a moment on the way.
+  Rows made up for a test did not show the fault, so the regression test checks the source for `LazyVStack`.
+- **Rule:** the column is a `VStack`. It lays out each row (debug build: 60 rows 0.2 s, 1,000 rows 3.4 s), so
+  `ChatRowWindow` gives it the newest 40 rows, 40 earlier ones when the user is within 400 points of the top, and a
+  small window again at the end when more than 80 show.
+- When rows come in above, `ScrollView` keeps the distance to the **top**, also with
+  `defaultScrollAnchor(.bottom, for: .sizeChanges)`, and right after a jump from the end it goes back to the **end**.
+  `ChatColumn.keepPlace` scrolls to the last known place plus the growth. The height settles one frame later, and of two
+  `scrollTo(y:)` calls in one frame only the first one counts, so it looks one more time.
+- A row that comes in must be visible with no help from `onAppear` or an animation. `chatRise` starts at 0.3 and ends
+  when `ChatConversationView` clears `arrivals`.
