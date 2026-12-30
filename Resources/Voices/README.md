@@ -11,7 +11,7 @@ when the user selects the voice. Rafu needs no network, no key and no voice sess
 ## A new voice
 
 1. Start a GPT-Live session with the voice, and with an instruction to say only the sentence above.
-   Send silence as the input audio: the server speaks only while input audio arrives.
+   Send silence as the input audio: a session that sent no audio and no mute does not speak.
 2. Save the output (PCM16, mono, 24 kHz). Cut the silence and set the loudness of the other files.
 3. Convert it: `afconvert -f m4af -d aac -c 1 voice.wav <voice>.m4a`. The name is the raw value of
    the voice in `Sources/RafuCore/Voice/VoiceSessionConfig.swift`, in lowercase letters.

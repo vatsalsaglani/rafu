@@ -393,7 +393,7 @@ On the user's direction. This replaces "`gpt-live-1` only". Not tried with a rea
 
 ## Amendment (2026-12-30): default live model 1.2, and recorded voice samples
 
-On the user's direction. **Being built, not merged.** This replaces item 3 and item 6 of the amendment about the live
+On the user's direction. **Built.** This replaces item 3 and item 6 of the amendment about the live
 model, above.
 
 1. **The default live model becomes GPT-Live 1.2** for a user who selected nothing. A saved selection does not change.

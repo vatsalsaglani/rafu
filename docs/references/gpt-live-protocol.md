@@ -150,13 +150,21 @@ Reported by OpenAI, not tried:
   commentary is `session.commentary.appended`. A `session.start` with `delegation` type `client` or `responses` gives
   the same result.
 - Rafu omitted the key, so the spoken check-in "Shall I keep listening?" and the spoken agent updates never worked.
-  The correction (explicit `null`) is being built on a branch and is **not merged**.
-- **The server speaks only while input audio arrives.** Silence is sufficient. With no input audio nothing happens at
-  all.
+  Corrected on 2026-12-30: `VoiceLiveClientEvent` encodes an explicit `null`. Do not use `encodeIfPresent` for it.
+- **The server speaks when input audio arrives, or after `session.input_audio.mute`.** Silence is sufficient as audio.
+  A session that sent no audio and no mute does not speak at all. After a mute, no more audio is necessary: a reply
+  after push-to-talk came in 9 of 9 tries (with no audio, 600 ms and continuous silence after the mute; 0.7 to 1.4 s),
+  and a commentary 2 s after a mute in 6 of 6 tries (models 1 and 1.2). Rafu sends a mute at the start of a session
+  with no speech and at the end of each turn.
 - **With `gpt-live-1.2`, an accepted commentary is often not spoken:** about 10 of 14 tries were silent. 1 and 1.1
   spoke in all 4 tries.
 - With an instruction at the start to speak first, plus the commentary, 1.2 spoke 40 of 40 times, after 1 to 1.5 s.
-  The sentence that the branch adds to the session instructions is not measured.
+- `VoicePersona.rafu` has this sentence for the check-in and the agent updates: "Commentary that arrives with no
+  request from the user is a spoken notice from Rafu: say it aloud at once, word for word, also when the user is
+  silent." With the full instructions of Rafu, 1.2 spoke in 4 of 4 tries (2 of 4 without the sentence), 1 and 1.1 in
+  1 of 1. A shorter sentence was silent in 1 of 3 tries. 1.2 can change a word ("is waiting" for "waits").
+- A check-in that is really spoken can reach the microphone. Without echo cancellation, `VoiceSession.handleFrame`
+  does not count sound as the user while Rafu speaks. Else the check-in would keep a paid session open.
 
 ### Latency and cost
 
@@ -305,13 +313,13 @@ Reported by OpenAI, not tried:
   the close frame.
 - **The spoken check-in never worked (found 2026-12-30).** Rafu sends
   `session.commentary.append` with the `delegation_id` key omitted, the server
-  refuses it, and only the check-in glyph shows. The correction is being built,
-  not merged (see "`delegation_id` and speech without a user turn"). A check in
-  the app after the merge is still necessary.
+  refused it, and only the check-in glyph showed. Corrected on 2026-12-30 (see
+  "`delegation_id` and speech without a user turn"). A check in the app is
+  still necessary.
 - **Agent updates reuse the commentary event (2026-11-10).** Rafu sends the
   finished-or-waiting sentence of an agent terminal as
   `session.commentary.append` with no `delegation_id`, like the check-in. So
-  they never worked (found 2026-12-30; correction being built, not merged).
+  they never worked before 2026-12-30.
   The `error` reply is swallowed (`checkInPending`), so the user hears nothing
   and sees no error;
   the timeline row "Agent update" and the debug transcript entry

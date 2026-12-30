@@ -29,7 +29,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Fixed
 
-- The Rafu Voice now asks aloud "Shall I keep listening?" and says when an agent finishes or needs you. Before, OpenAI refused these messages, and Rafu said nothing. Rafu cannot say them while the microphone is off.
+- The Rafu Voice now asks aloud "Shall I keep listening?" and says when an agent finishes or needs you. Before, OpenAI refused these messages, and Rafu said nothing.
 - Ensemble Chat shows the subagents of Codex also when Codex 0.180.0 records them in its second form: with their name, their task, their steps and their result.
 - In Ensemble Chat, the button that puts a message back in the message field now also removes that message from the conversation.
 - Resume on a Claude Code card no longer opens an empty chat. When you only used a session to open another conversation with `/resume`, Resume opens that conversation. A session with no message is never remembered.
