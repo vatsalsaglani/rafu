@@ -25,6 +25,8 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
         case subagent(ChatSubagent)
         /// A command or a monitor in the background.
         case backgroundTask(ChatBackgroundTask)
+        /// Files that the agent gave to the user.
+        case sharedFiles(ChatSharedFiles)
         /// The header of subagents that follow each other.
         case subagentGroup(ChatSubagentCounts, isClosed: Bool)
         case tasks([ChatTask], doneCount: Int)
@@ -320,6 +322,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         case .step(let step): step.callID
         case .subagent(let subagent): subagent.callID
         case .backgroundTask(let task): task.callID
+        case .sharedFiles(let shared): shared.callID
         default: nil
         }
     }
@@ -327,8 +330,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     /// Shows a thing only when the program is known to record it.
     private func isShown(_ event: ChatEvent, lastTaskList: ChatEvent.ID?) -> Bool {
         switch event.kind {
-        case .userMessage, .agentReply, .step, .subagent, .backgroundTask, .peerMessage,
-            .boardChange, .sessionBoundary, .notice:
+        case .userMessage, .agentReply, .step, .subagent, .backgroundTask, .sharedFiles,
+            .peerMessage, .boardChange, .sessionBoundary, .notice:
             true
         // An empty block tells the user nothing.
         case .thinking(let text):
@@ -440,6 +443,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         case .step(let step): .step(shown(step), result: result(of: step))
         case .subagent(let subagent): .subagent(subagent)
         case .backgroundTask(let task): .backgroundTask(shown(task))
+        case .sharedFiles(let shared): .sharedFiles(shared)
         case .taskList(let tasks):
             .tasks(tasks, doneCount: tasks.count { $0.state == .completed })
         case .peerMessage(let message): .peer(message)

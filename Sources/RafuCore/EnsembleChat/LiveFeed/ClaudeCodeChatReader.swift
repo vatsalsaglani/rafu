@@ -70,6 +70,8 @@ enum ChatPasteWrapper {
 /// - After a compaction, an attachment `task_status` names each command that
 ///   still runs.
 ///
+/// Files for the user: see `ClaudeSharedFiles`.
+///
 /// A `derived-from` line is skipped on purpose. It was seen only after a
 /// compaction, so it does not prove a `/clear`.
 struct ClaudeCodeChatReader: ChatLineReader {
@@ -80,6 +82,8 @@ struct ClaudeCodeChatReader: ChatLineReader {
     private var tasks = ChatBackgroundTaskCalls()
     /// The calls that can become a background task.
     private var commands: [String: Command] = [:]
+    /// The calls that share files with the user.
+    private var shares: [String: ChatSharedFiles] = [:]
     private var lastUsage: ChatUsage?
     private var lastSettings: ChatAgentSettings?
     private var title = ChatSessionTitle()
@@ -206,6 +210,14 @@ struct ClaudeCodeChatReader: ChatLineReader {
                     _ = calls.close(callID: callID, output: "", isError: false)
                     tasks.open(task, at: timestamp)
                     events.append(.backgroundTask(task), at: timestamp)
+                    continue
+                }
+                if let callID, let share = shares.removeValue(forKey: callID),
+                    !AgentHistoryJSON.bool(block["is_error"]),
+                    let shared = ClaudeSharedFiles.result(share, result)
+                {
+                    _ = calls.close(callID: callID, output: "", isError: false)
+                    events.append(.sharedFiles(shared), at: timestamp)
                     continue
                 }
                 if let result { readStop(result, at: timestamp, into: &events) }
@@ -476,6 +488,12 @@ struct ClaudeCodeChatReader: ChatLineReader {
                 if !isSubagent, let callID = step.callID, let command = Self.command(block) {
                     if commands.count >= ChatOpenCalls.limit { commands.removeAll() }
                     commands[callID] = command
+                }
+                // In the file of a subagent it stays a step.
+                if !isSubagent, let share = ClaudeSharedFiles.call(block), let callID = step.callID
+                {
+                    if shares.count >= ChatOpenCalls.limit { shares.removeAll() }
+                    shares[callID] = share
                 }
                 events.append(.step(step), at: timestamp)
             default:

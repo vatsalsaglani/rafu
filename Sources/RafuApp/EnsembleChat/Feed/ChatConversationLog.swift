@@ -100,6 +100,13 @@ nonisolated struct ChatConversationLog {
                     continue
                 }
                 call = key
+            } else if case .sharedFiles(let shared) = event.kind, let callID = shared.callID {
+                // It takes the place of its step, one time.
+                let key = Call(sessionID: event.id.sessionID, callID: callID)
+                if let index = openCalls.removeValue(forKey: key).flatMap(index(ofOrder:)) {
+                    replace(index, event.kind)
+                    continue
+                }
             }
             if let call { openCalls[call] = nextOrder }
             items.append(
