@@ -23,7 +23,8 @@ nonisolated struct WhatsNewTimeline: Equatable, Sendable {
         switch media {
         case .stills(let names) where names.count > 1:
             self.init(steps: names.map { _ in 4.5 })
-        case .stills, .scene(.note), .scene(.effort), .scene(.themes): return nil
+        case .stills, .scene(.note), .scene(.effort), .scene(.themes), .scene(.replyViews):
+            return nil
         case .scene(.messageField): self.init(steps: [3, 3], end: 1)
         case .scene(.glass): self.init(steps: [3.6, 2.4], still: 1, end: 1)
         // Working (one walk), needs you, reply ready.

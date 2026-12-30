@@ -4,6 +4,8 @@ import SwiftUI
 struct CustomizeLivePreview: CustomizePreview {
     let look: CustomizePreviewLook
     @Binding var state: CustomizePreviewState
+    /// Another window uses the preview with its own sample.
+    var makeSample: @MainActor () -> PreviewSample = { PreviewSample() }
     @Environment(\.rafuTheme) private var theme
 
     init(look: CustomizePreviewLook, state: Binding<CustomizePreviewState>) {
@@ -16,6 +18,7 @@ struct CustomizeLivePreview: CustomizePreview {
             input: PreviewInput(
                 theme: theme, look: look, scene: state.scene, zoom: state.zoom,
                 target: state.target, serial: state.serial),
+            makeSample: makeSample,
             pick: { state.pick($0) },
             report: { if state.fit != $0 { state.fit = $0 } })
     }
@@ -23,11 +26,12 @@ struct CustomizeLivePreview: CustomizePreview {
 
 private struct PreviewHost: NSViewRepresentable {
     let input: PreviewInput
+    let makeSample: @MainActor () -> PreviewSample
     let pick: (RafuPreviewPart) -> Void
     let report: (PreviewFit?) -> Void
 
     func makeNSView(context: Context) -> PreviewHostView {
-        PreviewHostView(input: input, pick: pick, report: report)
+        PreviewHostView(input: input, makeSample: makeSample, pick: pick, report: report)
     }
 
     func updateNSView(_ view: PreviewHostView, context: Context) {
@@ -47,6 +51,7 @@ final class PreviewHostView: NSView {
     private var hosting: InertHostingView?
     private var model: PreviewStageModel?
     private var input: PreviewInput
+    private let makeSample: @MainActor () -> PreviewSample
     var pick: (RafuPreviewPart) -> Void
     var report: (PreviewFit?) -> Void
 
@@ -56,10 +61,13 @@ final class PreviewHostView: NSView {
     private var drag: (start: CGPoint, pan: CGSize, isMoving: Bool)?
 
     init(
-        input: PreviewInput, pick: @escaping (RafuPreviewPart) -> Void = { _ in },
+        input: PreviewInput,
+        makeSample: @escaping @MainActor () -> PreviewSample = { PreviewSample() },
+        pick: @escaping (RafuPreviewPart) -> Void = { _ in },
         report: @escaping (PreviewFit?) -> Void = { _ in }
     ) {
         self.input = input
+        self.makeSample = makeSample
         self.pick = pick
         self.report = report
         super.init(frame: .zero)
@@ -125,7 +133,7 @@ final class PreviewHostView: NSView {
 
     func build() {
         guard sample == nil, window != nil, !isHiddenOrHasHiddenAncestor else { return }
-        let sample = PreviewSample()
+        let sample = makeSample()
         sample.show(input.scene, values: input.look.values)
         let model = PreviewStageModel(input: input)
         let hosting = InertHostingView(rootView: PreviewStage(model: model, sample: sample))

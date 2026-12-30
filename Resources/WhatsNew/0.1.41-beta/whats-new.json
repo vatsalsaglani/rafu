@@ -1,0 +1,75 @@
+{
+  "also": "Also in the basket: long chats open faster, web pictures wait for your click, and Rafu can make the link when one agent messages another.",
+  "features": [
+    {
+      "id": "reply-views",
+      "symbol": "chart.bar.xaxis",
+      "name": "Views in replies",
+      "title": "Replies that show, not tell",
+      "text": "An agent can answer with a small view: a table, a chart, steps or a choice. A choice goes to the message field, and only you send it.",
+      "footnote": "Agents need the newest Rafu skills. The Agents pane shows Update if yours are old.",
+      "scene": "replyViews",
+      "picture": "A reply in Ensemble Chat with a view of a test run: a bar chart, and a choice for the next step",
+      "buttons": [
+        { "title": "Open Chat", "action": "openChat", "main": true },
+        { "title": "Pick a look", "action": "appearanceSettings" }
+      ]
+    },
+    {
+      "id": "running-work",
+      "symbol": "hourglass",
+      "name": "Running work",
+      "title": "Who is still at it?",
+      "text": "Subagents, background commands and monitors line up above the message field, each with its last step or its command, and its time. A turn with work still behind it says In background, not Done.",
+      "stills": ["running-work"],
+      "picture": "An agent in Ensemble Chat with the state In background, and a list of a subagent, a command and a monitor above the message field",
+      "buttons": [
+        { "title": "See it in Chat", "action": "openChat", "main": true },
+        { "title": "Rows, a line or off", "action": "appearanceSettings" }
+      ]
+    },
+    {
+      "id": "voice-field",
+      "symbol": "mic",
+      "name": "Voice in the field",
+      "title": "Say it. Then say send it.",
+      "text": "Click the microphone in the message field, or hold Control-Option-Space, and say what an agent must do. Rafu writes the message and waits. Say “send it”, and you have 1.5 seconds to stop it with Escape.",
+      "footnote": "Needs the Rafu Voice. Settings ▸ Voice sets it up.",
+      "stills": ["voice"],
+      "picture": "The message field with a message that Rafu wrote by voice, and the voice orb at its right",
+      "buttons": [
+        { "title": "Open Chat", "action": "openChat", "main": true },
+        { "title": "Set up the voice", "action": "voiceSettings" }
+      ]
+    },
+    {
+      "id": "inline-pictures",
+      "symbol": "photo",
+      "name": "Pictures in the text",
+      "title": "Point at the picture",
+      "text": "A file or picture that you add is now a tag in your sentence, like [Image 1], with a small numbered picture below. Name it, and the agent gets the same number.",
+      "stills": ["tags"],
+      "picture": "A message with the tags Image 1, Image 2 and Image 3 in its text, and three small numbered pictures below it",
+      "buttons": [{ "title": "Try it in Chat", "action": "openChat", "main": true }]
+    },
+    {
+      "id": "side-panel",
+      "symbol": "link",
+      "name": "Links and zoom",
+      "title": "Links stay home",
+      "text": "Click a web link in a reply and the page opens beside the chat. Command-click sends it to your browser. Diagrams and frames in the side panel zoom now: pinch, or click one and press Command-plus or Command-minus.",
+      "stills": ["panel-link", "panel-zoom"],
+      "picture": "Ensemble Chat with a web page in the side panel, and then with a diagram that is zoomed in",
+      "buttons": [{ "title": "Open Chat", "action": "openChat", "main": true }]
+    },
+    {
+      "id": "chat-names",
+      "symbol": "person.text.rectangle",
+      "name": "Chat names",
+      "title": "Agents with real names",
+      "text": "Chat calls an agent by the title of its conversation, not only Claude Code or Codex. A card that you renamed keeps your name.",
+      "stills": ["names"],
+      "picture": "The list of agents in Ensemble Chat, each with the title of its conversation, and one with a name of its own"
+    }
+  ]
+}

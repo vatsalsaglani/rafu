@@ -241,17 +241,28 @@ class WhatsNewContent(unittest.TestCase):
         feature["stills"] = ["chat"]
         feature["buttons"] = [{"title": "Go", "action": "openChat"}]
         feature.update(changes)
-        with open(os.path.join(self.version, "whats-new.json"), "w", encoding="utf-8") as handle:
-            json.dump({"features": [feature]}, handle)
+        self.write_pages([feature])
+        return feature
 
-    def refuses(self):
-        with self.assertRaises(checks.CheckError):
-            checks.check_whats_new(self.folder.name, "0.1.39-beta")
+    def write_pages(self, features, folder=None):
+        with open(os.path.join(folder or self.version, "whats-new.json"), "w", encoding="utf-8") as handle:
+            json.dump({"features": features}, handle)
+
+    def write_no_pages(self, value):
+        with open(os.path.join(self.folder.name, "no-pages.json"), "w", encoding="utf-8") as handle:
+            json.dump(value, handle)
+
+    def refuses(self, words="", version="0.1.39-beta"):
+        with self.assertRaises(checks.CheckError) as context:
+            checks.check_whats_new(self.folder.name, version)
+        self.assertIn(words, str(context.exception))
+
+    def command(self, version):
+        return run("check-whats-new", "--folder", self.folder.name, "--version", version)
 
     def test_a_good_folder(self):
         self.write()
-        self.assertTrue(checks.check_whats_new(self.folder.name, "0.1.39-beta"))
-        self.assertFalse(checks.check_whats_new(self.folder.name, "0.1.40"))
+        self.assertEqual(checks.check_whats_new(self.folder.name, "0.1.39-beta"), [])
 
     def test_broken_folders(self):
         self.refuses()
@@ -269,14 +280,72 @@ class WhatsNewContent(unittest.TestCase):
         os.remove(os.path.join(self.version, "khadi", "chat.jpg"))
         self.refuses()
 
-    def test_no_folder_is_only_a_note(self):
-        result = subprocess.run(
-            [sys.executable, "-I", SCRIPT, "check-whats-new", "--folder",
-             os.path.join(self.folder.name, "none"), "--version", "0.1.39-beta"],
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(result.returncode, 0)
-        self.assertIn("does not open", result.stdout)
+    def test_a_version_with_no_pages_needs_a_reason(self):
+        self.write()
+        missing = self.command("0.1.40-beta")
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("Add the folder", missing.stderr)
+        self.assertIn("no-pages.json", missing.stderr)
+        self.write_no_pages({"0.1.40-beta": "Only fixes."})
+        result = self.command("0.1.40-beta")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.strip(), "note: 0.1.40-beta has no pages on purpose: Only fixes.")
+        # The next version makes its own choice.
+        self.assertEqual(self.command("0.1.41-beta").returncode, 1)
+
+    def test_a_folder_and_a_reason_together_fail(self):
+        self.write()
+        self.write_no_pages({"0.1.39-beta": "Only fixes."})
+        self.refuses("Remove one of them")
+        self.assertEqual(self.command("0.1.39-beta").returncode, 1)
+
+    def test_a_broken_reason_file_fails(self):
+        self.write()
+        for value in [[], {"0.1.40-beta": ""}, {"next": "Only fixes."}]:
+            self.write_no_pages(value)
+            self.refuses("no-pages.json")
+
+    def test_no_folder_at_all_fails(self):
+        result = run(
+            "check-whats-new", "--folder", os.path.join(self.folder.name, "none"), "--version", "0.1.39-beta")
+        self.assertEqual(result.returncode, 1)
+
+    def test_a_folder_newer_than_the_release_fails(self):
+        self.write()
+        self.refuses("newer than", version="0.1.38-beta")
+
+    def test_the_name_of_a_folder_is_a_version(self):
+        self.write()
+        for name in ["v0.1.38-beta", "0.1.38+7", "drafts"]:
+            path = os.path.join(self.folder.name, name)
+            os.mkdir(path)
+            self.refuses("is not a version")
+            os.rmdir(path)
+
+    def test_the_limits_of_a_version(self):
+        feature = self.write()
+        pages = [dict(feature, id="page-%d" % index) for index in range(9)]
+        self.write_pages(pages[:8])
+        checks.check_whats_new(self.folder.name, "0.1.39-beta")
+        self.write_pages(pages)
+        self.refuses("9 features")
+        self.write_pages([pages[0], pages[0]])
+        self.refuses("earlier feature")
+        self.write(id="Page One")
+        self.refuses("bad id")
+        main = {"title": "Go", "action": "openChat", "main": True}
+        self.write(buttons=[main, main])
+        self.refuses("main button")
+
+    def test_an_id_in_two_versions_is_only_a_note(self):
+        feature = self.write(stills=[], scene="note")
+        newer = os.path.join(self.folder.name, "0.1.41-beta")
+        os.mkdir(newer)
+        self.write_pages([feature], folder=newer)
+        notes = checks.check_whats_new(self.folder.name, "0.1.41-beta")
+        self.assertEqual(len(notes), 1)
+        self.assertIn("0.1.39-beta and 0.1.41-beta", notes[0])
 
 
 if __name__ == "__main__":

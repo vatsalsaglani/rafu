@@ -5,6 +5,11 @@ import Foundation
 /// version, so a new release number is only a new folder name. The full list of
 /// the changes stays in `CHANGELOG.md`; this is a short, picked list.
 ///
+/// Put the most important page first: an update over more than one version shows
+/// only the first pages of an older one (`WhatsNewTour`). Use the id of an older
+/// page again only when the new page replaces it. A version with no pages has a
+/// line in `Resources/WhatsNew/no-pages.json`.
+///
 /// `script/release_checks.py check-whats-new` has the same rules.
 public struct WhatsNewContent: Decodable, Equatable, Sendable {
     public static let fileName = "whats-new.json"
@@ -15,12 +20,12 @@ public struct WhatsNewContent: Decodable, Equatable, Sendable {
 
     /// What a button does. The window knows each of them.
     public enum Action: String, CaseIterable, Sendable {
-        case openChat, focusMessageField, newNote, appearanceSettings, rafuLook
+        case openChat, focusMessageField, newNote, appearanceSettings, voiceSettings, rafuLook
     }
 
     /// A page that the app draws with its own views.
     public enum Scene: String, CaseIterable, Sendable, Decodable {
-        case messageField, note, glass, effort, mascot, themes
+        case messageField, note, glass, effort, mascot, themes, replyViews
     }
 
     public enum Media: Equatable, Sendable {

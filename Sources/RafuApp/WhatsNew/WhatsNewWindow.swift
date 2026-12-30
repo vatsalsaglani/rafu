@@ -17,9 +17,9 @@ struct WhatsNewWindow: View {
     var body: some View {
         let theme = theme
         Group {
-            if let release = store.release {
+            if let tour = store.tour {
                 WhatsNewView(
-                    release: release, isAfterUpdate: store.isAfterUpdate, assets: store.assets,
+                    tour: tour, isAfterUpdate: store.isAfterUpdate, assets: store.assets,
                     isFullScreen: isFullScreen)
             } else {
                 // Only when the files are not in the app.

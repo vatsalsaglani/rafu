@@ -28,9 +28,12 @@ line ("- ...").
 
 check-whats-new exits 1 when a content folder of the What's New window is
 broken: the file is not valid, an action or a scene is unknown, a picture is
-missing in one of the two grades, or the pictures are too large. It prints a
-note and exits 0 when the version has no folder: then the window does not
-open after the update.
+missing in one of the two grades, the pictures are too large, an id is there
+two times, a page has two main buttons, there are more than 8 pages, or the
+name of the folder is not a version or is newer than V. Each release makes a
+choice: V has a folder, or V has a line in <folder>/no-pages.json (an object of
+version to reason). With no choice, or with the two, it exits 1. An id in two
+versions is only a note: in a tour over the two, the newer page wins.
 
 compare-actions reads the "actions" object of two `extract.actionsdata`
 files (written by Xcode's appintentsmetadataprocessor) and prints the action
@@ -49,7 +52,7 @@ import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from update_appcast import FeedOrderError, check_feed_order  # noqa: E402
+from update_appcast import FeedOrderError, check_feed_order, compare_semver, parse_semver  # noqa: E402
 
 SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 LIVE_ACTIVITY_NOTE = "The Dynamic Island / Live Activity feature needs macOS 27.3 or later."
@@ -153,17 +156,23 @@ def compare_action_names(app_names, extension_names):
 
 
 # Keep in step with Sources/RafuCore/AppUpdate/WhatsNewContent.swift.
-WHATS_NEW_ACTIONS = {"openChat", "focusMessageField", "newNote", "appearanceSettings", "rafuLook"}
-WHATS_NEW_SCENES = {"messageField", "note", "glass", "effort", "mascot", "themes"}
+WHATS_NEW_ACTIONS = {
+    "openChat", "focusMessageField", "newNote", "appearanceSettings", "voiceSettings", "rafuLook",
+}
+WHATS_NEW_SCENES = {"messageField", "note", "glass", "effort", "mascot", "themes", "replyViews"}
 WHATS_NEW_TEXTS = ("id", "symbol", "name", "title", "text", "picture")
 WHATS_NEW_GRADES = ("indigo", "khadi")
 WHATS_NEW_MAX_JSON = 64 * 1024
 WHATS_NEW_MAX_PICTURES = 1_500_000
+# WhatsNewTour.maximumPagesOfVersion
+WHATS_NEW_MAX_FEATURES = 8
+WHATS_NEW_NO_PAGES = "no-pages.json"
 STILL_NAME_PATTERN = re.compile(r"^[a-z0-9-]+$")
 
 
 def check_whats_new_folder(folder):
-    """Raises CheckError when the content of one version is broken."""
+    """The ids of the pages. Raises CheckError when the content of one version
+    is broken."""
     path = os.path.join(folder, "whats-new.json")
     text = _read(path)
     if len(text.encode("utf-8")) > WHATS_NEW_MAX_JSON:
@@ -175,6 +184,11 @@ def check_whats_new_folder(folder):
     features = data.get("features") if isinstance(data, dict) else None
     if not isinstance(features, list) or not features:
         raise CheckError("%s has no features." % path)
+    if len(features) > WHATS_NEW_MAX_FEATURES:
+        raise CheckError(
+            "%s has %d features; the limit is %d." % (path, len(features), WHATS_NEW_MAX_FEATURES)
+        )
+    ids = []
     size = 0
     for place, feature in enumerate(features, 1):
         where = "%s, feature %d" % (path, place)
@@ -183,6 +197,13 @@ def check_whats_new_folder(folder):
         for key in WHATS_NEW_TEXTS:
             if not isinstance(feature.get(key), str) or not feature[key].strip():
                 raise CheckError("%s has no '%s'." % (where, key))
+        if not STILL_NAME_PATTERN.match(feature["id"]):
+            raise CheckError("%s has a bad id. Use a-z, 0-9 and '-'." % where)
+        if feature["id"] in ids:
+            raise CheckError("%s has the id '%s' of an earlier feature." % (where, feature["id"]))
+        ids.append(feature["id"])
+        if sum(1 for button in feature.get("buttons", []) if button.get("main")) > 1:
+            raise CheckError("%s has more than one main button." % where)
         for button in feature.get("buttons", []):
             if button.get("action") not in WHATS_NEW_ACTIONS or not button.get("title"):
                 raise CheckError("%s has a button with no title or an unknown action." % where)
@@ -201,15 +222,83 @@ def check_whats_new_folder(folder):
         raise CheckError(
             "The pictures in %s have %d bytes; the limit is %d." % (folder, size, WHATS_NEW_MAX_PICTURES)
         )
+    return ids
+
+
+def _whats_new_compare(left, right):
+    try:
+        return compare_semver(left, right)
+    except FeedOrderError as error:
+        raise CheckError(str(error))
+
+
+def whats_new_no_pages(folder):
+    """The versions that have no pages on purpose, each with its reason."""
+    path = os.path.join(folder, WHATS_NEW_NO_PAGES)
+    if not os.path.exists(path):
+        return {}
+    try:
+        data = json.loads(_read(path))
+    except ValueError as error:
+        raise CheckError("%s is not JSON: %s" % (path, error))
+    if not isinstance(data, dict):
+        raise CheckError("%s is not an object of version to reason." % path)
+    for name, reason in data.items():
+        try:
+            parse_semver(name)
+        except FeedOrderError as error:
+            raise CheckError("%s: %s" % (path, error))
+        if not isinstance(reason, str) or not reason.strip():
+            raise CheckError("%s has no reason for %s." % (path, name))
+    return data
 
 
 def check_whats_new(folder, version):
-    """Checks each content folder. Returns True when `version` has one."""
+    """Checks each content folder, and that `version` has pages or a reason to
+    have none. Returns the notes to print."""
     names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
     versions = [name for name in names if os.path.isdir(os.path.join(folder, name))]
+    notes = []
+    checked = []
+    owners = {}
     for name in versions:
-        check_whats_new_folder(os.path.join(folder, name))
-    return version in versions
+        try:
+            parse_semver(name)
+        except FeedOrderError:
+            raise CheckError(
+                "The folder %s/%s is not a version such as 0.1.41-beta (no 'v', no '+')." % (folder, name)
+            )
+        for other in checked:
+            if _whats_new_compare(name, other) == 0:
+                raise CheckError("The folders %s and %s are the same version." % (other, name))
+        if _whats_new_compare(name, version) > 0:
+            raise CheckError("The folder %s/%s is newer than %s." % (folder, name, version))
+        checked.append(name)
+        for page in check_whats_new_folder(os.path.join(folder, name)):
+            owners.setdefault(page, []).append(name)
+    for page, pages in sorted(owners.items()):
+        if len(pages) > 1:
+            notes.append(
+                "note: the id '%s' is in %s. In a tour over them, only the newest page shows."
+                % (page, " and ".join(pages))
+            )
+    reasons = whats_new_no_pages(folder)
+    for name in reasons:
+        if any(_whats_new_compare(name, other) == 0 for other in versions):
+            raise CheckError(
+                "%s has a folder in %s and a line in %s. Remove one of them."
+                % (name, folder, WHATS_NEW_NO_PAGES)
+            )
+    if version in versions:
+        return notes
+    if version not in reasons:
+        raise CheckError(
+            "%s has no pages for the What's New window. Add the folder %s/%s, or a line "
+            '"%s": "<reason>" in %s/%s.'
+            % (version, folder, version, version, folder, WHATS_NEW_NO_PAGES)
+        )
+    notes.append("note: %s has no pages on purpose: %s" % (version, reasons[version]))
+    return notes
 
 
 def _read(path):
@@ -261,11 +350,8 @@ def main(argv=None):
                 return 1
             return 0
         if args.command == "check-whats-new":
-            if not check_whats_new(args.folder, args.version):
-                print(
-                    "note: %s has no folder for %s, so the What's New window does not open "
-                    "after this update." % (args.folder, args.version)
-                )
+            for note in check_whats_new(args.folder, args.version):
+                print(note)
             return 0
         if args.command == "compare-actions":
             app_names = action_names(_read(args.app))

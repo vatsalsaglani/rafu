@@ -37,6 +37,7 @@ struct WhatsNewStage: View {
         case .scene(.glass): WhatsNewGlassScene(step: step, moves: moves)
         case .scene(.effort): WhatsNewEffortScene().padding(14)
         case .scene(.mascot): WhatsNewMascotScene(step: step, moves: moves)
+        case .scene(.replyViews): WhatsNewReplyViewsScene()
         case .scene(.themes): WhatsNewThemesScene().padding(14)
         }
     }
