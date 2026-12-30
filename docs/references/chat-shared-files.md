@@ -29,7 +29,7 @@ pixel size is unknown.
 path alone**. This is deliberate: a look at a file in Documents can itself make macOS ask the user
 for permission, so no check may touch the disk before the rule says it may.
 
-- `atOnce`: `project`, `attachments`, `temporary`, `allowed`.
+- `atOnce`: `project`, `attachments`, `temporary`, `conversation` (pictures only, see section 7), `allowed`.
 - `afterClick`: `home`, `disk`.
 - `nameOnly`: `hidden`, `library`, `other`, `remote`.
 - A project that has the home folder inside it is dropped from the project list, because it would
@@ -85,6 +85,24 @@ and fails when any file other than the two views with the button calls it, so no
 voice call can add a folder. The list is in `ensembleChat.sharedFolders`; Settings ▸ Ensemble ▸
 Pictures in Chat only shows and removes. "Show" for one file is memory only, for one conversation.
 
+### 7. Pictures in the text of a reply (all four programs)
+
+`ChatReplyPictures` (RafuCore) finds Markdown pictures with a local address: `file://`, an absolute path, `~/`, or a
+path relative to the primary workspace folder. It marks each one and lets the Markdown parser say if it is code. It then
+replaces it with an address of the private scheme `rafu-shared:`, which `ChatReplyImageProvider` draws with the tiles of
+section 4. Pictures that follow each other are one group.
+
+- **Seen in real sessions of 2026-12-30:** Antigravity saves its pictures in
+  `~/.gemini/antigravity-cli/brain/<conversation id>/` and writes both `file://` addresses and plain absolute paths. The
+  place `conversation` is that folder. The ID comes from the session of the reply, never from the path, and must be a UUID.
+  The root of this place opens with `O_NOFOLLOW_ANY` too, because the agent can write there.
+- Codex and Grok Build wrote no local Markdown picture in the records of the last 30 days, so no folder is known for them.
+- **Sizes.** Text has no recorded size. The reader takes it from the first 256 KiB through the same safe open, off the
+  main actor, before the reply shows. It skips a file that is only in iCloud and an allowed folder on another disk. When a
+  reply grows, its pictures keep the size of the first read, so no height changes.
+- The kind `show` of the `rafu` block makes the same value. `~` on exactly two pictures is a pair and opens in Compare.
+- A web address still loads nothing.
+
 ## Differences from the prototype
 
 The prototype is `docs/plans/look-and-feel/shared-files/`.
@@ -124,8 +142,7 @@ appearing without a user act.
 **Not checked yet:** the real app with a real conversation, VoiceOver, a trackpad pinch on the
 panel, a second window, and an SSH workspace.
 
-**Still open:** the same for Codex, Antigravity and Grok Build through one block kind in the reply;
-Quick Look; previews of PDF, CSV, Markdown, source and video; and adding a shared file to the board.
+**Still open:** Quick Look; previews of PDF, CSV, Markdown, source and video; and adding a shared file to the board.
 
 ## Verification
 

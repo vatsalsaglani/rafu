@@ -5,6 +5,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.41-beta] - 2026-12-30
+
 ### Added
 
 - Zoom for diagrams and frames in the side panel of Ensemble Chat: pinch, Command-scroll, the − and + buttons, or Command-+ and Command-−. Drag or scroll to move a diagram, and use Command-0 or the zoom level to see everything. The text stays sharp when you zoom in.
@@ -21,6 +23,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Changed
 
+- The Dynamic Island / Live Activity feature needs macOS 27.3 or later.
 - An agent whose turn is over while a subagent, a background command or a monitor still works now says "In background" with the number, and not "Done". The chat, the card on the board, the notch, the Live Activity and the status bar show it.
 - A link in an agent's reply has a colour and an underline. A click opens a web address in Rafu: in the side panel of Ensemble Chat, or as a card on the board. Command-click or Shift-click opens it in your browser.
 - A file or picture that you add to a chat message is a tag in your text, such as `[Image 1]`, with a small numbered picture below. You can name it in your sentence, and the agent gets the same number. A removed number is not used again in that message.

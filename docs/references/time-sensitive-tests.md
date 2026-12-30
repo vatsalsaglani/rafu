@@ -139,7 +139,8 @@ Lane reports, last checked on macOS 27.3:
   By the triage table this is not a bug to grind on, and the run is recorded neither as a failing nor as a passing
   run. If it comes back across rounds with no code change, it is a time-sensitive test.
 - **"A pan of one second makes at most four saves"** has a limit of 60 s and took **57.6 s** in a loaded parallel run.
-  It can reach its limit on a busy Mac. Nothing was changed. (Same family as the board viewport save-count timeouts
+  It can reach its limit on a busy Mac: later that day it did so in two parallel runs (64 s), and alone it took 3 s.
+  Nothing was changed. (Same family as the board viewport save-count timeouts
   above.)
 
 Gate on `main` at commit `a2ab265b`: serial passed 1,994 and 7,131 tests. Parallel, with the Mac awake, passed 1,994

@@ -50,7 +50,7 @@ and a bad file in a decoder.
 
 The user asked Antigravity for screenshots in the chat. It saved them in its own folder for the conversation and wrote
 normal Markdown pictures with `file://` addresses. Chat showed only their names, because of point 1 (Markdown pictures
-load nothing) and point 4 (a hidden folder shows the name only). The user expects to see them. **Being built.**
+load nothing) and point 4 (a hidden folder shows the name only). The user expects to see them. **Built on 2026-12-30.**
 
 1. A Markdown picture with a **local** address in a reply is an explicit act too. Chat shows it in its place in the
    text, with the same place rule, safe read and limits. This replaces the sentence about Markdown picture links in
