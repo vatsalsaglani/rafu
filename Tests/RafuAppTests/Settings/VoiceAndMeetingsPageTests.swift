@@ -114,7 +114,7 @@ struct VoiceSettingsPageTests {
             .liveModel,
             has: [
                 "$0.05", "June 1, 2027", "does not change the model", "the models that Rafu knows",
-                "no other data", "never asks by itself",
+                "no other data", "at most once a day",
             ])
         details(.monthlyLimit, has: ["models that Rafu knows", "can be different"])
         #expect(VoicePathDescription.open.contains("check for new models sends only the key"))

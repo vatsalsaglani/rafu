@@ -114,6 +114,21 @@ other than `response.output_item.done` with `item.type == "function_call"` and
 - The `decisions` delegation type exists (schema leaked through errors) but
   delivered nothing in 25 s; it bills idle time. Not used.
 
+### Reported by OpenAI, not tried (2026-12-30)
+
+- `gpt-live-1.1` and `gpt-live-1.2` use the same endpoint, start shape and price as `gpt-live-1`. OpenAI stops
+  `gpt-live-1` on June 1, 2027.
+- Voices documented with 1.2: tanyang, bailin, senda, lino, yaz, orkun, sandeul, aabha, yomna, nader. No page says
+  which model accepts which voice.
+- No page says that `GET /v1/models` lists the live models. `VoiceLiveModel` accepts `gpt-live-<version>` with an
+  optional suffix, at most 60 characters. `gpt-live-transcribe` is not accepted.
+- The code for a refused live model is not known. `forbidden` can also mean the voice, so Rafu names the two.
+- If 1.2 gives `responses_validation_failed`, look first at `parallel_tool_calls: false`.
+- `session.started` gives the model back. The debug transcript has it as `model`, and the selected one as
+  `live_model`. A missing or malformed value never stops a start.
+- Keychain: a check that a key exists shows no question. A read of the key can show one after the signature of the
+  app changed.
+
 ### Latency and cost
 
 - Speech end → spoken tool confirmation: Terra median 4550 ms, Luna 4710 ms

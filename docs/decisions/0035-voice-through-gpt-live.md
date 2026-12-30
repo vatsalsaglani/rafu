@@ -373,6 +373,24 @@ On the user's direction. Built; not checked with a real microphone.
 6. When a window shows a message field, the orb is in the field and the floating companion does not show there
    (changes the amendment of 2026-11-10).
 
+## Amendment (2026-12-30): the user selects the live model
+
+On the user's direction. This replaces "`gpt-live-1` only". Not tried with a real session of another model.
+
+1. The live model is a checked ID and not a closed list. The menu shows the live models of `GET /v1/models`, and
+   GPT-Live 1.2, 1.1 and 1 until OpenAI gives at least one live model.
+2. Rafu asks at most once a day when a voice session starts, with the key that the session already read, or on a
+   click of the refresh button. It never reads the key only for this list by itself, because that read can make macOS
+   show a keychain question. The request sends the key and no other data. Rafu saves the IDs and the date.
+3. The default is one constant, GPT-Live 1. It becomes 1.2 after a real session of 1.2. Task with a date: change it
+   before June 1, 2027, when OpenAI stops GPT-Live 1.
+4. Rafu never changes the model by itself. A refusal sends no second start. A model that OpenAI no longer lists stays
+   selected, with a warning.
+5. Rafu does not send `speech_eagerness` (not tried) or `include_input_audio` (it sends the user's audio to the
+   backend model and needs its own decision).
+6. Ten new voices show only in Rafu Lightning until a real session accepts them.
+7. The cost meter counts each model at $0.05 for each minute. The price of an unknown model can be different.
+
 ## Related
 
 - Code: `Sources/RafuCore/Voice/`, `Sources/RafuApp/Voice/`,

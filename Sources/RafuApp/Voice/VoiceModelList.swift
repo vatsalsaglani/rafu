@@ -15,10 +15,11 @@ nonisolated struct VoiceModelListRecord: Codable, Equatable, Sendable {
 
 /// The live models that Settings ▸ Voice offers.
 ///
-/// Rafu asks OpenAI only on a click of the button beside the menu. Opening the
-/// page cannot ask: the request needs the key, and to read it from the login
-/// keychain can make macOS show a question when the signature of Rafu changed.
-/// Today the page only checks that a key is there.
+/// Rafu asks OpenAI on a click of the button beside the menu, and at most once
+/// a day when a voice session starts, with the key that the session read. It
+/// never reads the key only for this: a read from the login keychain can make
+/// macOS show a question when the signature of Rafu changed. Thus opening the
+/// page asks nobody.
 @MainActor
 @Observable
 final class VoiceModelList {
@@ -77,7 +78,19 @@ final class VoiceModelList {
         guard task == nil else { return nil }
         isChecking = true
         failure = nil
-        let task = Task { await self.run() }
+        let task = Task { await self.run(self.key, isQuiet: false) }
+        self.task = task
+        return task
+    }
+
+    /// A voice session has the key now. Starts one check when there is no
+    /// answer from the last 24 hours. A failure says nothing and the next
+    /// session tries again.
+    @discardableResult
+    func refreshIfOld(apiKey: String) -> Task<Void, Never>? {
+        guard task == nil, record == nil || isOld else { return nil }
+        isChecking = true
+        let task = Task { await self.run({ apiKey }, isQuiet: true) }
         self.task = task
         return task
     }
@@ -89,10 +102,10 @@ final class VoiceModelList {
         isChecking = false
     }
 
-    private func run() async {
+    private func run(_ key: () async throws -> String, isQuiet: Bool) async {
         let result: Result<[VoiceLiveModel], VoiceModelListFailure>
         do {
-            result = .success(try await client.liveModels(apiKey: await readKey()))
+            result = .success(try await client.liveModels(apiKey: await read(key)))
         } catch {
             result = .failure(VoiceModelListFailure(error))
         }
@@ -104,13 +117,14 @@ final class VoiceModelList {
         case .success(let models):
             let record = VoiceModelListRecord(ids: models.map(\.rawValue), date: now())
             self.record = record
+            failure = nil
             defaults.set(try? JSONEncoder().encode(record), forKey: Self.recordKey)
         case .failure(let failure):
-            self.failure = failure
+            if !isQuiet { self.failure = failure }
         }
     }
 
-    private func readKey() async throws -> String {
+    private func read(_ key: () async throws -> String) async throws -> String {
         guard let key = try? await key() else { throw VoiceModelListFailure.noKey }
         try Task.checkCancellation()
         return key

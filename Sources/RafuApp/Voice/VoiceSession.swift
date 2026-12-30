@@ -70,6 +70,9 @@ final class VoiceSession {
         /// True while a meeting records: the voice key then opens no session
         /// (`VoiceMeetingGuard`). Tests give their own answer.
         var meetingBlocksVoice: @MainActor () -> Bool = { VoiceMeetingGuard.blocksVoiceNow }
+        /// Gets the key that the session read, for the list of live models. It
+        /// must not wait. Tests ask nobody.
+        var refreshModels: @MainActor (_ apiKey: String) -> Void = { _ in }
 
         static var live: Dependencies {
             Dependencies(
@@ -80,7 +83,8 @@ final class VoiceSession {
                     let audio = VoiceAudioIO()
                     return (audio, audio)
                 },
-                preferences: VoicePreferences(), costSuiteName: nil)
+                preferences: VoicePreferences(), costSuiteName: nil,
+                refreshModels: { VoiceModelList.shared.refreshIfOld(apiKey: $0) })
         }
     }
 
@@ -451,6 +455,7 @@ final class VoiceSession {
         guard costStore.allowsNewSession(cap: dependencies.preferences.monthlyCapDollars) else {
             return await fail(.monthlyCapReached, ticket: ticket)
         }
+        dependencies.refreshModels(key)
         let (capture, playback) = dependencies.makeAudio()
         self.capture = capture
         self.playback = playback

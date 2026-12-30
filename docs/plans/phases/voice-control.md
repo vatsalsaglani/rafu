@@ -148,6 +148,17 @@ modes green: 470 tests in 33 suites and 3801 tests in 308 suites each.
 - [ ] Parallel and serial suites green; 0 warnings; lint clean (gates).
 - [ ] Release memory/CPU: session ≤ +25 MB, listening ≤ 8 % CPU (Phase 1b).
 
+## Check of the live models (the user, with the real key; open since 2026-12-30)
+
+1. Settings ▸ Voice ▸ Live model: press the refresh button. Note the line below the row and the models in the menu.
+   This shows whether OpenAI's list has live models.
+2. Turn on "Keep a debug transcript". Select GPT-Live 1.2 and Marin. Say "Add a note called Plan", then "Undo", and
+   speak over Rafu one time. In the transcript, `live_model` and `model` must be `gpt-live-1.2`, with no
+   `server_error`. Then change `VoiceLiveModel.default` to `live12`, with its test and its info text.
+3. Say one sentence with GPT-Live 1.1.
+4. Try the voice Yaz with 1.2, 1.1 and 1. Move each accepted voice out of `untriedVoices`.
+5. If OpenAI refuses a session, keep the `server_error` line.
+
 ## Manual checks (the user; Rafu Lightning only; no synthetic input)
 
 0. Settings ▸ AI: add an OpenAI configuration and save its API key first.

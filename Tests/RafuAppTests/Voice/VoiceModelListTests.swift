@@ -97,6 +97,27 @@ struct VoiceModelListTests {
         #expect(rig.list().models == [Self.model("gpt-live-1.3")])
     }
 
+    @Test("A voice session gets the list at most once a day, and a failure is quiet")
+    func session() async {
+        let rig = Rig()
+        defer { rig.clean() }
+        // The key comes from the session: the list never reads it.
+        rig.key = nil
+        let list = rig.list()
+        rig.client.answer = .failure(URLError(.notConnectedToInternet))
+        await list.refreshIfOld(apiKey: Self.key)?.value
+        #expect(list.failure == nil && list.record == nil && !list.isChecking)
+
+        rig.client.answer = .success([Self.model("gpt-live-1.3")])
+        await list.refreshIfOld(apiKey: Self.key)?.value
+        #expect(list.models == [Self.model("gpt-live-1.3")])
+        #expect(rig.client.keys == [Self.key, Self.key])
+        #expect(list.refreshIfOld(apiKey: Self.key) == nil)
+        rig.date += VoiceModelList.staleAfter
+        #expect(list.refreshIfOld(apiKey: Self.key) != nil)
+        list.cancel()
+    }
+
     @Test("With no key, Rafu sends nothing")
     func noKey() async {
         let rig = Rig()

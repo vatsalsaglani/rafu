@@ -42,7 +42,7 @@ struct VoiceSettingsSystem {
         offersUntriedVoices: RafuAppIdentity.current.isLightning)
 }
 
-/// Asks OpenAI for its models. The only place that starts the request.
+/// Asks OpenAI for its models now. A voice session also does it, once a day.
 private struct VoiceModelCheckButton: View {
     let models: VoiceModelList
 
@@ -486,7 +486,7 @@ nonisolated enum VoiceSettingsPresentation {
         }
         guard list.record != nil else {
             return
-                "These are the models that Rafu knows. The refresh button asks OpenAI for its list."
+                "These are the models that Rafu knows. The next voice session, or the refresh button, gets the list of OpenAI."
         }
         guard list.isFromOpenAI else {
             return "OpenAI's list has no live models. Rafu shows the ones it knows."

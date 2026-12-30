@@ -175,7 +175,8 @@ private struct VoiceFixture {
         transport: ScriptedLiveTransport = ScriptedLiveTransport(),
         laterTransport: ScriptedLiveTransport? = nil, liveModel: String? = nil,
         confirmTimeout: Duration = .seconds(30), transcriptDirectory: URL? = nil,
-        agentActivity: VoiceAgentActivitySource? = nil, clock: VoiceManualClock? = nil
+        agentActivity: VoiceAgentActivitySource? = nil, clock: VoiceManualClock? = nil,
+        refreshModels: @escaping @MainActor (String) -> Void = { _ in }
     ) async throws {
         let scratch = scratch
         suite = TestDefaultsSuite.name("dev.rafu.voice-tests")
@@ -230,6 +231,7 @@ private struct VoiceFixture {
         // Thinking) must not depend on how long the Mac took.
         let clock = clock ?? VoiceManualClock()
         dependencies.now = { clock.now }
+        dependencies.refreshModels = refreshModels
         voice = VoiceSession(dependencies: dependencies)
     }
 
@@ -334,6 +336,23 @@ struct VoiceSessionIntegrationTests {
         fixture.voice.toggleLatched()
         #expect(fixture.voice.timeline.events.isEmpty)
         await fixture.voice.close()
+    }
+
+    @Test("The list of live models gets the key of a session, and none without a key")
+    func refreshesModels() async throws {
+        var keys: [String] = []
+        let fixture = try await VoiceFixture(refreshModels: { keys.append($0) })
+        defer { TestDefaultsSuite.remove(fixture.suite) }
+        try await fixture.openLatched()
+        #expect(keys == ["test-key"])
+
+        let noKey = try await VoiceFixture(key: nil, refreshModels: { keys.append($0) })
+        defer { TestDefaultsSuite.remove(noKey.suite) }
+        noKey.voice.toggleLatched()
+        try await until("error") {
+            noKey.voice.blobState == .error(VoiceError.noOpenAIKey.blobReason)
+        }
+        #expect(keys == ["test-key"])
     }
 
     @Test("The timeline marks the start and each change of the microphone")

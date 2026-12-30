@@ -13,6 +13,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Ensemble Chat shows the title of the conversation as the name of an agent, and not only "Claude Code" or "Codex": in the header, in the tooltips of the agents, in the "To" line and in the list for `@`. The replies on the board and a zoomed-out card show it too. A card that you or an agent renamed keeps its name, and the title is then on the second line.
 - Agents can answer with a view in Ensemble Chat: charts, tables, tiles, tabs, steps, a test result, a comparison, a timeline, a form or a choice. It works with Claude Code, Codex, Antigravity and Grok Build. An answer that you give in a view goes in the message field, and only you send it. Settings ▸ Appearance ▸ Views in replies sets the look or turns views off. If Settings ▸ Agents shows "Needs update" for the Rafu skills, update them, so that your agents know how to make a view.
 - Settings ▸ Ensemble ▸ Saved views shows and deletes the private copies of these views. Rafu keeps them on this Mac only, for at most 90 days after the last change.
+- Settings ▸ Voice ▸ "Live model" selects the GPT-Live model for the next voice session: GPT-Live 1.2, 1.1 or 1. Rafu gets the list from OpenAI at most once a day when a voice session starts, or when you press the refresh button, so a new model can show without an update of Rafu. The request sends only your key. Rafu never changes the model by itself, and it tells you when OpenAI refuses your model or no longer lists it.
 
 ### Changed
 
@@ -29,6 +30,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - In Ensemble Chat, the button that puts a message back in the message field now also removes that message from the conversation.
 - Resume on a Claude Code card no longer opens an empty chat. When you only used a session to open another conversation with `/resume`, Resume opens that conversation. A session with no message is never remembered.
 - When you type `/resume` in Claude Code in an Ensemble terminal and pick a conversation that runs in the background, that conversation gets the Ensemble link at once. Its Rafu tools work again, also after a restart or an update of Rafu, and Rafu asks no question. When you leave the conversation, the link goes back.
+- When Claude Code shows a conversation that you opened with `/resume` and that runs in the background, its questions now have Allow and Deny in Ensemble Chat, in Up next and in the notch. Before, the chat only said "Rafu does not have the question".
 - When Rafu cannot link a Claude Code conversation, its tools now say why and what to do.
 - A Codex agent keeps its Ensemble link when it starts subagents. Before, some subagents took the link down for the rest of the turn.
 - An agent can send a message to another agent of the same Ensemble with no link: Rafu makes the message link, sets it live and sends the message. Agent control decides: Off refuses, Ask asks you one time, Allow runs at once. A link that you paused stays paused, and a link that you removed does not come back until you say so.
