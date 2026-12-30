@@ -24,27 +24,18 @@ public nonisolated enum VoiceBackendModel: String, CaseIterable, Codable, Identi
     }
 }
 
-/// The voices of GPT-Live. A name that the server does not accept fails with a
-/// misleading "access denied", so the release offers only the 25 voices that
-/// Phase 0 tried (`triedVoices`).
+/// The voices of GPT-Live. GPT-Live 1.2 accepted and spoke with each one in a
+/// real session on 2026-12-30. A name that the server does not accept fails with
+/// a misleading "access denied". Each voice has a recording in
+/// `Resources/Voices/`.
 public nonisolated enum VoiceVoice: String, CaseIterable, Codable, Identifiable, Sendable {
     case marin, cedar, alloy, verse, quartz, ripple, vesper, willow, stone, gleam
     case meridian, bossa, tempo, beacon, delta, cinder, nuri, juni, flitz, brise
     case sillage, nira, harema, shida, noeul
-    // Documented by OpenAI with GPT-Live 1.2.
+    // New with GPT-Live 1.2. GPT-Live 1.1 and 1 also accept them at the start.
     case tanyang, bailin, senda, lino, yaz, orkun, sandeul, aabha, yomna, nader
 
     public static let `default` = VoiceVoice.marin
-
-    /// No real session of Rafu tried these. After the check with a real
-    /// session, delete each accepted voice from this list.
-    private static let untriedVoices: Set<VoiceVoice> = [
-        .tanyang, .bailin, .senda, .lino, .yaz, .orkun, .sandeul, .aabha, .yomna, .nader,
-    ]
-
-    public static let triedVoices = allCases.filter(\.isTried)
-
-    public var isTried: Bool { !Self.untriedVoices.contains(self) }
 
     public var id: String { rawValue }
 

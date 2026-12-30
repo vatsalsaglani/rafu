@@ -45,9 +45,11 @@ struct VoiceAndMeetingsPictures {
         try await drawVoice("voice-list-empty", answer: .success([]))
         try await drawVoice("voice-list-loading", isChecking: true)
         try await drawVoice("voice-list-failed", answer: .failure(.noNetwork))
-        try await drawVoice("voice-untried", isLightning: true) { _, _, stored in
+        try await drawVoice("voice-sample-playing", samplePlays: .yaz) { _, _, stored in
             stored.set("yaz", forKey: VoicePreferences.voiceKey)
         }
+        try await drawVoice("voice-sample-blocked", sampleBlock: .meeting)
+        try await drawVoice("voice-sample-missing", hasSamples: false)
         try await drawVoice("voice-all", microphone: .denied, showsAdvanced: true) { _, _, stored in
             stored.set("on", forKey: MeetingPreferenceKeys.voiceAccess)
             stored.set(true, forKey: VoicePreferences.keepsCompanionKey)
@@ -90,7 +92,8 @@ struct VoiceAndMeetingsPictures {
     private func drawVoice(
         _ name: String, hasKey: Bool = true, hasAgent: Bool = true, conflict: Bool = false,
         microphone: SystemMicrophoneAccess = .notAsked, showsAdvanced: Bool = false,
-        refusal: VoiceRefusal? = nil, isLightning: Bool = false,
+        refusal: VoiceRefusal? = nil, samplePlays: VoiceVoice? = nil,
+        sampleBlock: VoiceSampleBlock? = nil, hasSamples: Bool = true,
         answer: Result<[VoiceLiveModel], VoiceModelListFailure>? = nil, isChecking: Bool = false,
         prepare: @MainActor (SettingsPreviewModel, SettingsPreviewModel, UserDefaults) -> Void = {
             _, _, _ in
@@ -107,7 +110,11 @@ struct VoiceAndMeetingsPictures {
             hasKey: { hasKey }, microphone: { microphone }, requestMicrophone: {},
             hasChordConflict: { conflict }, isGlobalHotkey: { true },
             hasConnectedAgent: { hasAgent }, usage: { (meter, "2026-12") },
-            models: models, lastRefusal: { refusal }, offersUntriedVoices: isLightning)
+            models: models, lastRefusal: { refusal },
+            samples: VoiceSamplePlayer(
+                assets: hasSamples ? .bundled : .init(folder: URL(filePath: "/dev/null")),
+                block: { sampleBlock }, isVoiceOverOn: { false },
+                makeSound: { _ in PictureSound() }))
         for (suffix, width) in Self.widths {
             let suite = TestDefaultsSuite.name("voice-picture")
             defer { TestDefaultsSuite.remove(suite) }
@@ -116,6 +123,10 @@ struct VoiceAndMeetingsPictures {
             let cost = SettingsPreviewModel()
             prepare(path, cost, defaults)
             let window = SettingsWindowModel(pane: .voice)
+            // A page that closes stops its sample.
+            if let samplePlays, system.samples.playing == nil {
+                system.samples.toggle(samplePlays)
+            }
             if showsAdvanced { window.toggleAdvanced(SettingsRowID.backendModel.info.sectionID) }
             try await SettingsPictures.drawView(name + suffix, width: width, height: 960) {
                 // A window that closes cancels its check, so each has its own.
@@ -209,6 +220,13 @@ private nonisolated struct PictureModelClient: VoiceModelListFetching {
         try await Task.sleep(for: .seconds(3_600))
         return []
     }
+}
+
+/// Silent, and it never ends.
+private final class PictureSound: VoiceSampleSound {
+    var onEnd: (() -> Void)?
+    func start() -> Bool { true }
+    func stop() {}
 }
 
 private nonisolated struct PictureSpeakerEngine: MeetingSpeakerEngine {

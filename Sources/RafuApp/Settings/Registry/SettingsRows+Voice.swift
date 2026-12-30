@@ -2,12 +2,6 @@ import RafuCore
 
 /// The rows of Settings ▸ Voice.
 nonisolated enum SettingsRowsVoice {
-    /// True until the default changes, which needs a real session of the newer
-    /// model.
-    private static let onlyModelTried =
-        VoiceLiveModel.default == .live1
-        ? "Until now, Rafu tried only GPT-Live 1 with a real session. " : ""
-
     static let all: [SettingsRowInfo] = [
         SettingsRowInfo(
             id: .pushToTalk,
@@ -76,7 +70,7 @@ nonisolated enum SettingsRowsVoice {
             section: "Voice and microphone",
             applies: "Next voice session",
             details:
-                "The model that hears you and speaks. The price of about $0.05 for each minute is for GPT-Live 1.2, 1.1 and 1, the models that Rafu knows. Rafu gets the list of models from OpenAI at most once a day, when a voice session starts, or when you press the refresh button. The request sends your OpenAI key and no other data. After the button, macOS can ask you to permit the use of the key. GPT-Live 1.2: OpenAI says that it follows instructions better and hears better with noise or with more than one speaker. GPT-Live 1.1: OpenAI says that it writes your words more accurately and keeps one voice and accent. GPT-Live 1: the first model. OpenAI stops it on June 1, 2027. \(onlyModelTried)If OpenAI refuses a model, Rafu tells you and does not change the model.",
+                "The model that hears you and speaks. The price of about $0.05 for each minute is for GPT-Live 1.2, 1.1 and 1, the models that Rafu knows. Rafu gets the list of models from OpenAI at most once a day, when a voice session starts, or when you press the refresh button. The request sends your OpenAI key and no other data. After the button, macOS can ask you to permit the use of the key. GPT-Live 1.2: OpenAI says that it follows instructions better and hears better with noise or with more than one speaker. GPT-Live 1.1: OpenAI says that it writes your words more accurately and keeps one voice and accent. GPT-Live 1: the first model. OpenAI stops it on June 1, 2027. If OpenAI refuses a model, Rafu tells you and does not change the model.",
             standard: VoiceLiveModel.default.title,
             keywords: "gpt live gpt-live openai model speech 1.2 1.1 refresh list",
             isNew: true),
@@ -88,7 +82,7 @@ nonisolated enum SettingsRowsVoice {
             section: "Voice and microphone",
             applies: "Next voice session",
             standard: "Marin",
-            keywords: "speaker sound"),
+            keywords: "speaker sound hear play listen sample"),
         SettingsRowInfo(
             id: .voiceMicrophone,
             title: "Microphone",

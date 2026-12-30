@@ -51,7 +51,9 @@ public nonisolated struct VoicePersona: Equatable, Sendable {
             action and every question about the board to the backend. Never say an action \
             is done before the backend confirms it. If a request is unclear, ask one short \
             question. When Rafu shows a Confirm card and the user says yes or no, delegate \
-            that answer at once.
+            that answer at once. Commentary that arrives with no request from the user is a \
+            spoken notice from Rafu: say it aloud at once, word for word, also when the user \
+            is silent.
             """,
         backendInstructions: """
             You act for the user on Rafu's Ensembles through the tools. The user is speaking, \

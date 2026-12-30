@@ -77,17 +77,30 @@ struct VoiceSettingsPageTests {
         #expect(long == "a" + String(repeating: "b", count: 39))
     }
 
-    @Test("Only Rafu Lightning offers and uses a voice that no real session tried")
-    func untriedVoices() throws {
-        #expect(VoicePreferences.voices(offersUntried: false) == VoiceVoice.triedVoices)
-        #expect(VoicePreferences.voices(offersUntried: true).count == 35)
-        #expect(Words.voice(.yaz) == "Yaz (not tried)" && Words.voice(.marin) == "Marin")
+    @Test("A saved voice is used, and an unknown name gives the default")
+    func savedVoice() throws {
         let suite = TestDefaultsSuite.name("dev.rafu.voice-voices")
         defer { TestDefaultsSuite.remove(suite) }
-        try #require(UserDefaults(suiteName: suite)).set("yaz", forKey: VoicePreferences.voiceKey)
-        #expect(
-            VoicePreferences(suiteName: suite, offersUntriedVoices: false).voice == .default)
-        #expect(VoicePreferences(suiteName: suite, offersUntriedVoices: true).voice == .yaz)
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let preferences = VoicePreferences(suiteName: suite)
+        #expect(preferences.voice == .default)
+        defaults.set("yaz", forKey: VoicePreferences.voiceKey)
+        #expect(preferences.voice == .yaz)
+        defaults.set("nobody", forKey: VoicePreferences.voiceKey)
+        #expect(preferences.voice == .default)
+        #expect(Words.voiceSample.contains("AI-generated"))
+    }
+
+    @Test("With no saved model the default is GPT-Live 1.2, and a saved one does not change")
+    func defaultLiveModel() throws {
+        let suite = TestDefaultsSuite.name("dev.rafu.voice-default-model")
+        defer { TestDefaultsSuite.remove(suite) }
+        let preferences = VoicePreferences(suiteName: suite)
+        #expect(preferences.liveModel == .live12)
+        #expect(SettingsRowID.liveModel.info.standard == "GPT-Live 1.2")
+        try #require(UserDefaults(suiteName: suite)).set(
+            "gpt-live-1", forKey: VoicePreferences.liveModelKey)
+        #expect(preferences.liveModel == .live1)
     }
 
     /// The limits and the warnings of the old texts below the settings.
