@@ -15,6 +15,9 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Settings ▸ Ensemble ▸ Saved views shows and deletes the private copies of these views. Rafu keeps them on this Mac only, for at most 90 days after the last change.
 - Settings ▸ Voice ▸ "Live model" selects the GPT-Live model for the next voice session: GPT-Live 1.2, 1.1 or 1. Rafu gets the list from OpenAI at most once a day when a voice session starts, or when you press the refresh button, so a new model can show without an update of Rafu. The request sends only your key. Rafu never changes the model by itself, and it tells you when OpenAI refuses your model or no longer lists it.
 
+- Pictures in Ensemble Chat: when Claude Code shares pictures or other files, the chat shows them in the reply. Several pictures come in rows that keep their shape, and a very wide picture has the full width. A click opens the picture beside the chat, with zoom, the next and the previous file, "Ask the open agent about this picture", Show in Finder and Copy Picture. Two pictures of the same size also have a slider to compare them.
+- Chat shows a shared picture from your project or from a temporary folder at once. For another folder it asks you on the picture: "Show Picture", or "Always Show from" the folder. Settings ▸ Ensemble ▸ Pictures in Chat shows these folders and removes them. An agent cannot add one.
+
 ### Changed
 
 - An agent whose turn is over while a subagent, a background command or a monitor still works now says "In background" with the number, and not "Done". The chat, the card on the board, the notch, the Live Activity and the status bar show it.

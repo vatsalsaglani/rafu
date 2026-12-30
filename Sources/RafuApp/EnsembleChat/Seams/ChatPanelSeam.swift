@@ -116,6 +116,9 @@ final class ChatPanelSelection {
         if isThere != shared.isInConversation { self.shared?.isInConversation = isThere }
     }
 
+    /// The tile has the keyboard now.
+    func answerSharedFocus() { sharedFocus = nil }
+
     func focusSharedKeys() { sharedKeysRequest += 1 }
 
     /// Escape in the panel: the keyboard goes to the tile in the chat.
@@ -143,11 +146,29 @@ final class ChatPanelSelection {
     }
 }
 
+/// What the message to the open agent is about.
+nonisolated enum ChatSharedAsk: Equatable, Sendable {
+    /// The file goes with the message.
+    case about(path: String)
+    /// The file is not there now.
+    case makeAgain(name: String)
+}
+
 private struct ChatAskAboutFrameKey: EnvironmentKey {
     static let defaultValue: (@MainActor (CanvasCardID) -> Void)? = nil
 }
 
+private struct ChatAskAboutFileKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (ChatSharedAsk) -> Void)? = nil
+}
+
 extension EnvironmentValues {
+    /// Starts a message to the open agent about a shared file. The host sets it.
+    var chatAskAboutFile: (@MainActor (ChatSharedAsk) -> Void)? {
+        get { self[ChatAskAboutFileKey.self] }
+        set { self[ChatAskAboutFileKey.self] = newValue }
+    }
+
     /// Starts a message to the open agent about this frame. The host of the
     /// chat sets it; while it is nil, the panel has no "Ask" button.
     var chatAskAboutFrame: (@MainActor (CanvasCardID) -> Void)? {

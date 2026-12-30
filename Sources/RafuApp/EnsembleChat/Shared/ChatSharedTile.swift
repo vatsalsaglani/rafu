@@ -201,6 +201,7 @@ nonisolated enum ChatSharedTileSize {
 /// The dark parts over a picture have the same colour in each theme.
 enum ChatSharedColors {
     static let cover = Color(red: 10 / 255, green: 12 / 255, blue: 18 / 255).opacity(0.62)
+    static let ink = Color(red: 20 / 255, green: 24 / 255, blue: 33 / 255)
     static let mark = Color(red: 10 / 255, green: 12 / 255, blue: 18 / 255).opacity(0.78)
 }
 

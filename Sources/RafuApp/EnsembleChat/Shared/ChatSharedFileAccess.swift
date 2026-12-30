@@ -193,8 +193,18 @@ nonisolated enum ChatSharedDecoder {
         let pixelSize: CGSize
     }
 
-    /// - Parameter side: The longest side in pixels.
-    static func picture(_ data: Data, side: Int) throws -> Picture {
+    /// The pixels of a picture in the side panel.
+    static let viewerPixels = 2_560 * 2_560
+
+    /// The longest side for the side panel. A long picture gets more on that side,
+    /// because a limit for the side alone makes its text unreadable.
+    static func viewerSide(width: Int, height: Int) -> Int {
+        let ratio = Double(max(width, height)) / Double(max(min(width, height), 1))
+        return Int((Double(viewerPixels) * ratio).squareRoot().rounded(.down))
+    }
+
+    /// - Parameter side: The longest side in pixels. Nil for the side panel.
+    static func picture(_ data: Data, side: Int?) throws -> Picture {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, options),
             let type = CGImageSourceGetType(source) as String?, types.contains(type),
@@ -216,7 +226,8 @@ nonisolated enum ChatSharedDecoder {
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
                     kCGImageSourceShouldCacheImmediately: true,
-                    kCGImageSourceThumbnailMaxPixelSize: side,
+                    kCGImageSourceThumbnailMaxPixelSize:
+                        side ?? viewerSide(width: width, height: height),
                 ] as CFDictionary)
         else { throw ChatSharedRefusal.notAPicture }
         let isTurned = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1 > 4

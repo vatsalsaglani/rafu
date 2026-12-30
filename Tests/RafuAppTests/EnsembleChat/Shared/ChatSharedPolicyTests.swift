@@ -67,9 +67,19 @@ struct ChatSharedPolicyTests {
             }
         }
         #expect(
-            callers.subtracting(["ChatSharedViewer.swift"]) == [
-                "ChatSharedGrants.swift", "ChatSharedFilesRow.swift",
+            callers == [
+                "ChatSharedGrants.swift", "ChatSharedFilesRow.swift", "ChatSharedViewer.swift",
             ])
         #expect(keys == ["ChatSharedGrants.swift"])
+    }
+
+    @Test("Settings shows the folders and can only remove them")
+    func settings() {
+        let info = SettingsRowID.sharedPictureFolders.info
+        #expect(info.page == .ensemble && info.section == "Pictures in Chat")
+        let text = info.details ?? ""
+        #expect(text.contains("an agent cannot add one") && text.contains("20 folders"))
+        #expect(EnsembleSettingsPresentation.sharedPictureFolders(isEmpty: true).contains("None"))
+        #expect(!EnsembleSettingsPresentation.sharedPictureFolders(isEmpty: false).isEmpty)
     }
 }

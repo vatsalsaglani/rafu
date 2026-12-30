@@ -136,10 +136,17 @@ private struct ChatSharedGrid: View {
                     }
                     if !others.isEmpty { cards(others, width: geometry.size.width) }
                 }
+                .onChange(of: focusRequest, initial: true) { _, request in
+                    guard let request else { return }
+                    // A picture behind the "+3" has the tile with the count.
+                    let shown =
+                        rows.rows.joined().map { pictures[$0.index].id } + others.map(\.id)
+                    focused =
+                        shown.contains(request.index)
+                        ? request.index : rows.rows.last?.last.map { pictures[$0.index].id }
+                    panel.answerSharedFocus()
+                }
             }
-        }
-        .onChange(of: focusRequest) { _, request in
-            if let request { focused = request.index }
         }
     }
 

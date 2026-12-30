@@ -100,6 +100,8 @@ struct ChatFrameKeys: NSViewRepresentable {
     let canRedo: Bool
     let hasKeys: (Bool) -> Void
     let perform: (ChatFrameKey) -> Void
+    /// Command-C and the Edit menu. Nil makes the item gray.
+    var copy: (() -> Void)?
 
     func makeNSView(context: Context) -> Host {
         let view = Host()
@@ -115,6 +117,7 @@ struct ChatFrameKeys: NSViewRepresentable {
         view.canRedo = canRedo
         view.hasKeys = hasKeys
         view.perform = perform
+        view.copyAction = copy
         view.setAccessibilityLabel(label)
     }
 
@@ -123,6 +126,7 @@ struct ChatFrameKeys: NSViewRepresentable {
         var canRedo = false
         var hasKeys: ((Bool) -> Void)?
         var perform: ((ChatFrameKey) -> Void)?
+        var copyAction: (() -> Void)?
 
         override var acceptsFirstResponder: Bool { true }
         override var canBecomeKeyView: Bool { true }
@@ -167,12 +171,14 @@ struct ChatFrameKeys: NSViewRepresentable {
         @objc func undo(_ sender: Any?) { perform?(.undo) }
         @objc func redo(_ sender: Any?) { perform?(.redo) }
         @objc func delete(_ sender: Any?) { perform?(.delete) }
+        @objc func copy(_ sender: Any?) { copyAction?() }
         override func selectAll(_ sender: Any?) { perform?(.selectAll) }
 
         func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
             switch item.action {
             case #selector(undo(_:)): canUndo
             case #selector(redo(_:)): canRedo
+            case #selector(copy(_:)): copyAction != nil
             default: true
             }
         }

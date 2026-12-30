@@ -8,9 +8,13 @@ struct ChatZoomControls: View {
 
     @Environment(\.rafuTheme) private var theme
     let state: ChatFrameSurfaceState
+    /// The scale of the drawing itself, for a picture that has more pixels than
+    /// its drawing area has points.
+    var unit = 1.0
 
     var body: some View {
         let scale = state.viewport.scale
+        let percent = Int((scale * unit * 100).rounded())
         HStack(spacing: 0) {
             Button {
                 state.zoom(by: 1 / Self.step)
@@ -23,7 +27,7 @@ struct ChatZoomControls: View {
             Button {
                 state.fit()
             } label: {
-                Text("\(Int((scale * 100).rounded())) %")
+                Text("\(percent) %")
                     .font(.rafu(11, weight: .medium).monospacedDigit())
                     .foregroundStyle(theme.palette.textSecondary)
                     .rafuFrame(minWidth: 44, minHeight: 26)
@@ -32,7 +36,7 @@ struct ChatZoomControls: View {
             .buttonStyle(.plain)
             .help("Show Everything (⌘0)")
             .accessibilityLabel("Show Everything")
-            .accessibilityValue("Zoom \(Int((scale * 100).rounded())) percent")
+            .accessibilityValue("Zoom \(percent) percent")
             Button {
                 state.zoom(by: Self.step)
             } label: {

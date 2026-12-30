@@ -35,10 +35,25 @@ nonisolated enum ChatFrameGeometry {
             x: rect.x - 16, y: rect.y - 16, width: rect.width + 32, height: rect.height + 32)
     }
 
-    static func fitted(_ extent: CanvasRect, in size: CGSize) -> CanvasViewport {
+    static func fitted(_ extent: CanvasRect, in size: CGSize, maximum: Double = 2)
+        -> CanvasViewport
+    {
         CanvasZoomMetrics.viewport(
-            fitting: extent.cgRect, in: size, maximumScale: 2, horizontalMargin: fitMargin,
+            fitting: extent.cgRect, in: size, maximumScale: maximum, horizontalMargin: fitMargin,
             verticalMargin: fitMargin)
+    }
+
+    /// The full width of `extent`, from its top.
+    static func fittedWidth(_ extent: CanvasRect, in size: CGSize, maximum: Double)
+        -> CanvasViewport
+    {
+        let space = max(Double(size.width) - 2 * fitMargin, 1)
+        let scale = CanvasZoomMetrics.clamped(min(maximum, space / max(extent.width, 1)))
+        var result = CanvasViewport()
+        result.scale = scale
+        result.x = (Double(size.width) - extent.width * scale) / 2 - extent.x * scale
+        result.y = fitMargin - extent.y * scale
+        return result
     }
 
     /// `viewport` moved so that a part of `extent` stays in a pane of `size`.
@@ -83,6 +98,16 @@ final class ChatFrameSurfaceState {
     /// True until the user scrolls or zooms: a new pane size then shows the
     /// full drawing area again.
     @ObservationIgnored private var showsAll = true
+
+    nonisolated enum FitRule: Equatable, Sendable {
+        case all
+        /// The full picture, at this scale at most.
+        case picture(maximum: Double)
+        /// The full width of a tall picture, from its top.
+        case width(maximum: Double)
+    }
+
+    @ObservationIgnored private var fitRule = FitRule.all
 
     func select(_ ids: Set<CanvasCardID>) {
         if selection != ids { selection = ids }
@@ -136,10 +161,18 @@ final class ChatFrameSurfaceState {
 
     /// The drawing is a diagram of this size.
     func show(size: CGSize) {
+        fitRule = .all
         let area = CanvasRect(x: 0, y: 0, width: Double(size.width), height: Double(size.height))
         guard extent != area else { return }
         extent = area
         if showsAll { fit() } else { show(viewport) }
+    }
+
+    /// The drawing is another picture. It always opens in its full view.
+    func open(picture size: CGSize, fitting rule: FitRule) {
+        fitRule = rule
+        extent = CanvasRect(x: 0, y: 0, width: Double(size.width), height: Double(size.height))
+        fit()
     }
 
     // MARK: Viewport
@@ -147,7 +180,13 @@ final class ChatFrameSurfaceState {
     func fit() {
         showsAll = true
         guard let extent, visibleSize.width > 0, visibleSize.height > 0 else { return }
-        show(ChatFrameGeometry.fitted(extent, in: visibleSize))
+        switch fitRule {
+        case .all: show(ChatFrameGeometry.fitted(extent, in: visibleSize))
+        case .picture(let maximum):
+            show(ChatFrameGeometry.fitted(extent, in: visibleSize, maximum: maximum))
+        case .width(let maximum):
+            show(ChatFrameGeometry.fittedWidth(extent, in: visibleSize, maximum: maximum))
+        }
     }
 
     /// The pane has a new size. The middle of the view stays in the middle.
