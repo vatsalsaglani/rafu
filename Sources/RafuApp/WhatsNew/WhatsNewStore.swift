@@ -3,19 +3,15 @@ import RafuCore
 import SwiftUI
 
 /// Opens the What's New window: from Help at any time, and by itself one time
-/// after an update (`WhatsNewPolicy`). It keeps one key of its own and takes the
-/// version change from `AppVersionChange`.
+/// after an update (`WhatsNewPolicy`). An update over more than one version shows
+/// one tour. It keeps two keys of its own and takes the version change from
+/// `AppVersionChange`.
 @MainActor
 @Observable
 final class WhatsNewStore {
     static let shared = WhatsNewStore()
 
-    struct Release {
-        let version: String
-        let content: WhatsNewContent
-    }
-
-    private(set) var release: Release?
+    private(set) var tour: WhatsNewTour?
     /// The window opened by itself, so it can speak about the update.
     private(set) var isAfterUpdate = false
 
@@ -26,6 +22,8 @@ final class WhatsNewStore {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var didOffer = false
     @ObservationIgnored private var isShown = false
+    /// The version that the user came from, while the automatic tour is in `tour`.
+    @ObservationIgnored private var tourFloor: String?
 
     init(
         assets: WhatsNewAssets = .bundled,
@@ -58,12 +56,16 @@ final class WhatsNewStore {
     func takeOffer() -> Bool {
         guard !didOffer else { return false }
         didOffer = true
-        let opens = WhatsNewPolicy.opensAfterLaunch(
-            change: change(), isLightning: isLightning,
-            introductionIsComplete: introductionIsComplete(),
-            lastShownVersion: defaults.string(forKey: WhatsNewPolicy.lastShownVersionKey),
-            contentVersions: assets.versions())
-        guard opens, load() else { return false }
+        guard
+            let new = WhatsNewPolicy.versionsAfterLaunch(
+                change: change(), isLightning: isLightning,
+                introductionIsComplete: introductionIsComplete(),
+                lastShownVersion: defaults.string(forKey: WhatsNewPolicy.lastShownVersionKey),
+                contentVersions: assets.versions()),
+            let tour = tour(of: new.versions)
+        else { return false }
+        self.tour = tour
+        tourFloor = new.floor
         isAfterUpdate = true
         return true
     }
@@ -74,17 +76,23 @@ final class WhatsNewStore {
         openWindow(id: WhatsNewWindow.id)
     }
 
-    /// The content of this version, else the newest one.
-    @discardableResult
-    func load() -> Bool {
-        guard release == nil else { return true }
-        guard
-            let version = WhatsNewPolicy.versionToShow(
-                current: change().current, contentVersions: assets.versions()),
-            let content = assets.content(of: version)
-        else { return false }
-        release = Release(version: version, content: content)
-        return true
+    /// The tour for Help, when no tour is there yet.
+    private func load() {
+        guard tour == nil else { return }
+        tour = tour(
+            of: WhatsNewPolicy.versionsForMenu(
+                current: change().current,
+                lastShownVersion: defaults.string(forKey: WhatsNewPolicy.lastShownVersionKey),
+                lastTourFloor: defaults.string(forKey: WhatsNewPolicy.lastTourFloorKey),
+                contentVersions: assets.versions()))
+    }
+
+    /// A version with a file that is not valid gives no page.
+    private func tour(of versions: [String]) -> WhatsNewTour? {
+        WhatsNewTour(
+            releases: versions.compactMap { version in
+                assets.content(of: version).map { (version, $0) }
+            })
     }
 
     /// At the opening and not at the close: after a crash the window does not
@@ -92,8 +100,15 @@ final class WhatsNewStore {
     func windowAppeared() {
         isShown = true
         load()
-        guard let release, release.version == change().current else { return }
-        defaults.set(release.version, forKey: WhatsNewPolicy.lastShownVersionKey)
+        let current = change().current
+        guard let newest = tour?.versions.first,
+            WhatsNewPolicy.recordsShown(
+                current: current, newestInTour: newest,
+                lastShownVersion: defaults.string(forKey: WhatsNewPolicy.lastShownVersionKey))
+        else { return }
+        defaults.set(current, forKey: WhatsNewPolicy.lastShownVersionKey)
+        // Nil removes the key: the tour of an older update is over.
+        defaults.set(tourFloor, forKey: WhatsNewPolicy.lastTourFloorKey)
     }
 
     func windowDisappeared() { isShown = false }

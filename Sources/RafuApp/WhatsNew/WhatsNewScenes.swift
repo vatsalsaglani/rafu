@@ -8,10 +8,16 @@ import SwiftUI
 private struct WhatsNewSampleWindow: View {
     @Environment(\.rafuMotionLevel) private var motion
     let state: CustomizePreviewState
+    var makeSample: @MainActor () -> PreviewSample = { PreviewSample() }
 
     var body: some View {
-        CustomizeLivePreview(look: look, state: .constant(state))
-            .accessibilityHidden(true)
+        preview.accessibilityHidden(true)
+    }
+
+    private var preview: CustomizeLivePreview {
+        var preview = CustomizeLivePreview(look: look, state: .constant(state))
+        preview.makeSample = makeSample
+        return preview
     }
 
     private var look: CustomizePreviewLook {
@@ -50,6 +56,29 @@ struct WhatsNewNoteScene: View {
     }()
 
     var body: some View { WhatsNewSampleWindow(state: Self.state) }
+}
+
+/// The chat with a rich view in the last reply: a chart and a choice.
+struct WhatsNewReplyViewsScene: View {
+    private static let state: CustomizePreviewState = {
+        var state = CustomizePreviewState()
+        state.show(.option(.chatReplyViews))
+        return state
+    }()
+
+    var body: some View {
+        WhatsNewSampleWindow(state: Self.state, makeSample: Self.sample)
+    }
+
+    static func sample() -> PreviewSample {
+        let sample = PreviewSample(lastReply: WhatsNewReplyView.reply)
+        if let card = sample.board.focusedCardID {
+            WhatsNewReplyView.show(
+                at: .init(board: sample.board.id.rawValue, card: card.rawValue),
+                session: PreviewText.chatSession)
+        }
+        return sample
+    }
 }
 
 /// The cards at their real size, and a light that goes over the glass.

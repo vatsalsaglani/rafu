@@ -8,7 +8,10 @@ import Testing
 /// Makes the pictures of the What's New window. Each test holds the main thread,
 /// so it runs only with its variable:
 /// - `RAFU_WHATS_NEW_STILLS=<Resources/WhatsNew/version>` writes the stills that
-///   the window shows, from the app's own views with sample data.
+///   the window shows, from the app's own views with sample data. The name of
+///   the folder says which stills.
+/// - `RAFU_WHATS_NEW_TOUR=<folder>` writes the new pages, and the tour over more
+///   than one version in the smallest window and with the largest text.
 /// - `RAFU_WHATS_NEW_PICS=<folder>` puts each page at the right of the picture of
 ///   the prototype in `<folder>/mock/<name>-<theme>.png` (880 x 620 pt).
 @Suite("Pictures of the What's New window", .serialized)
@@ -16,6 +19,7 @@ import Testing
 struct WhatsNewPictures {
     private nonisolated static let environment = ProcessInfo.processInfo.environment
     private nonisolated static let stills = environment["RAFU_WHATS_NEW_STILLS"]
+    private nonisolated static let tourFolder = environment["RAFU_WHATS_NEW_TOUR"]
     private nonisolated static let folder = environment["RAFU_WHATS_NEW_PICS"]
     private static let themes = [RafuThemeCatalog.indigo, RafuThemeCatalog.khadi]
 
@@ -31,6 +35,12 @@ struct WhatsNewPictures {
                         using: .jpeg, properties: [.compressionFactor: 0.62]))
                 try data.write(
                     to: root.appending(path: "\(theme.name.lowercased())/\(name).jpg"))
+            }
+            if root.lastPathComponent == "0.1.41-beta" {
+                for name in WhatsNewChatStills.names {
+                    try save(name, await WhatsNewChatStills.draw(name, theme))
+                }
+                continue
             }
             try save("chat", await Self.chat(theme))
             try save("frame", await Self.frame(theme))
@@ -177,12 +187,13 @@ struct WhatsNewPictures {
         let settings = AppearanceSettings(
             defaults: try #require(UserDefaults(suiteName: name)), system: .init())
         var view = WhatsNewView(
-            release: try release(), isAfterUpdate: shot != .fromHelp, assets: .bundled,
+            tour: try tour(of: ["0.1.39-beta"]), isAfterUpdate: shot != .fromHelp, assets: .bundled,
             settings: settings, index: shot.page, playback: WhatsNewPlayback(step: shot.step))
         if shot == .lookOn {
             settings.choose(.rafu)
             view = WhatsNewView(
-                release: try release(), isAfterUpdate: true, assets: .bundled, settings: settings,
+                tour: try tour(of: ["0.1.39-beta"]), isAfterUpdate: true, assets: .bundled,
+                settings: settings,
                 index: shot.page, lookSerial: settings.changeSerial)
         }
         return try await draw(
@@ -195,13 +206,82 @@ struct WhatsNewPictures {
             size: WhatsNewWindow.size, theme: theme, turns: 60)
     }
 
-    static func release() throws -> WhatsNewStore.Release {
-        let version = try #require(
-            WhatsNewPolicy.versionToShow(
-                current: "", contentVersions: WhatsNewAssets.bundled.versions()))
-        return .init(
-            version: version,
-            content: try #require(WhatsNewAssets.bundled.content(of: version)))
+    static func tour(of versions: [String]) throws -> WhatsNewTour {
+        try #require(WhatsNewTour(releases: contents(of: versions)))
+    }
+
+    private static func contents(of versions: [String]) throws
+        -> [(version: String, content: WhatsNewContent)]
+    {
+        try versions.map { version in
+            let content = WhatsNewAssets.bundled.content(of: version)
+            return (version, try #require(content))
+        }
+    }
+
+    // MARK: The pages of a version, and a tour over more than one
+
+    @Test("The new pages, and the combined tour", .enabled(if: tourFolder != nil))
+    func tours() async throws {
+        let folder = URL(filePath: try #require(Self.tourFolder))
+        let both = try Self.tour(of: ["0.1.39-beta", "0.1.41-beta"])
+        let most = try Self.longest()
+        #expect(most.pages.count == WhatsNewTour.maximumPages)
+        let first = both.pages.firstIndex(where: \.startsVersion) ?? 0
+        let small = WhatsNewWindow.minimumSize
+        for theme in Self.themes {
+            func save(
+                _ name: String, _ tour: WhatsNewTour, _ index: Int, step: Int = 0,
+                size: CGSize = WhatsNewWindow.size, isLarger: Bool = false
+            ) async throws {
+                let suite = TestDefaultsSuite.name("whats-new-tour")
+                defer { TestDefaultsSuite.remove(suite) }
+                let image = try await Self.draw(
+                    WhatsNewView(
+                        tour: tour, isAfterUpdate: true, assets: .bundled,
+                        settings: AppearanceSettings(
+                            defaults: try #require(UserDefaults(suiteName: suite)),
+                            system: .init()),
+                        index: index, playback: WhatsNewPlayback(step: step)
+                    )
+                    .environment(\.rafuMotionAllowed, false)
+                    .environment(\.rafuMotionLevel, .full)
+                    .rafuTypeScope(isLarger ? RafuInterfaceTextSize.larger.scale : 1)
+                    .overlay(alignment: .topLeading) { Lights() },
+                    size: size, theme: theme, turns: 60)
+                try #require(image.representation(using: .png, properties: [:])).write(
+                    to: folder.appending(
+                        path: "whats-new-0141-\(name)-\(theme.name.lowercased()).png"))
+            }
+            for (index, page) in both.pages.prefix(first).enumerated() {
+                try await save(page.id, both, index)
+                if case .stills(let names) = page.feature.media {
+                    for step in names.indices.dropFirst() {
+                        try await save("\(page.id)-\(step + 1)", both, index, step: step)
+                    }
+                }
+            }
+            try await save("tour-older-version", both, first)
+            try await save("tour-720", both, 0, size: small)
+            try await save("tour-720-older-version", both, first, size: small)
+            try await save("tour-720-larger", both, 1, size: small, isLarger: true)
+            try await save(
+                "tour-720-larger-older-version", both, first, size: small, isLarger: true)
+            try await save("limit-12-pages-720-larger", most, 3, size: small, isLarger: true)
+        }
+    }
+
+    /// Twelve pages of three versions: the most that a tour can have, with two
+    /// lines between the icons. The third version is the first one with other ids.
+    private static func longest() throws -> WhatsNewTour {
+        let assets = WhatsNewAssets.bundled
+        let versions = ["0.1.41-beta", "0.1.39-beta"]
+        let file = assets.folder.appending(path: "\(versions[1])/\(WhatsNewContent.fileName)")
+        let text = try String(contentsOf: file, encoding: .utf8)
+            .replacing("\"id\": \"", with: "\"id\": \"old-")
+        var releases = try contents(of: versions)
+        releases.append(("0.1.38-beta", try WhatsNewContent.decode(Data(text.utf8))))
+        return try #require(WhatsNewTour(releases: releases))
     }
 
     /// The system buttons, which a hidden window does not draw.
@@ -269,7 +349,7 @@ struct WhatsNewPictures {
         return try picture(of: hosting, over: theme.palette.appBackground)
     }
 
-    private static func picture(of view: NSView, over color: Color) throws -> NSBitmapImageRep {
+    static func picture(of view: NSView, over color: Color) throws -> NSBitmapImageRep {
         let layer = bitmap(view.bounds.size, scale: 2)
         view.cacheDisplay(in: view.bounds, to: layer)
         let result = bitmap(view.bounds.size, scale: 2)

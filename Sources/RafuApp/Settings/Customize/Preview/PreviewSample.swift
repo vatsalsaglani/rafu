@@ -29,7 +29,8 @@ final class PreviewSample {
     private let tabs: [CustomizePreviewScene: EditorTabState]
     private struct NoBookmark: Error {}
 
-    init() {
+    /// `lastReply` is shown in place of the last reply of the sample chat.
+    init(lastReply: String? = nil) {
         let session = WorkspaceSession(
             // No bookmark, thus nothing to save: `save` runs only after it.
             restorationStore: WorkspaceRestorationStore(
@@ -81,7 +82,7 @@ final class PreviewSample {
             root: .group(
                 EditorGroupState(tabs: [ensemble, code, brief], selectedTabID: code.id)))
 
-        let agents = PreviewAgents(cards: cards)
+        let agents = PreviewAgents(cards: cards, lastReply: lastReply)
         services.directory = agents.directory
         services.conversations = agents.conversations
         for event in agents.events {
@@ -295,7 +296,7 @@ private struct PreviewAgents {
     let conversations: PreviewConversations
     let events: [ChatEvent]
 
-    init(cards: PreviewCards) {
+    init(cards: PreviewCards, lastReply: String?) {
         func agent(
             _ id: CanvasCardID, _ name: String, _ cli: ConductorCLIID, _ program: ChatProgram,
             _ status: AgentCardStatus
@@ -311,9 +312,12 @@ private struct PreviewAgents {
             agent(CanvasCardID(), "Antigravity", .antigravity, .antigravity, .inactive),
             agent(cards.lint.id, "Lint", .grokBuild, .grokBuild, .inactive),
         ])
-        events = PreviewText.chat.enumerated().map { index, kind in
+        var chat = PreviewText.chat
+        if let lastReply { chat[chat.count - 1] = .agentReply(text: lastReply) }
+        events = chat.enumerated().map { index, kind in
             ChatEvent(
-                id: ChatEvent.ID(sessionID: "preview", line: UInt64(index)), order: UInt64(index),
+                id: ChatEvent.ID(sessionID: PreviewText.chatSession, line: UInt64(index)),
+                order: UInt64(index),
                 timestamp: Date(timeIntervalSince1970: 1_798_020_000 + Double(index) * 60),
                 kind: kind)
         }
@@ -406,6 +410,7 @@ nonisolated enum PreviewText {
         /he
         """
 
+    static let chatSession = "preview"
     static let chat: [ChatEvent.Kind] = [
         .userMessage(
             text: "Make the icon strip a centred pill. What happens when the sidebar opens?",

@@ -261,9 +261,9 @@ check_changelog() {
     problem "the CHANGELOG.md section of $VERSION lacks the Live Activity line"
   fi
   if "${CHECKS[@]}" check-whats-new --folder Resources/WhatsNew --version "$VERSION"; then
-    ok "the content of the What's New window is valid"
+    ok "the What's New window has valid pages, or a reason to have none"
   else
-    problem "Resources/WhatsNew is broken"
+    problem "Resources/WhatsNew is broken or has no choice for $VERSION (see the line above)"
   fi
 }
 

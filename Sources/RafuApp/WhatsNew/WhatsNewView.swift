@@ -4,7 +4,7 @@ import SwiftUI
 /// The tour: one page for each feature, with a picture, a few words and its
 /// buttons. The icons below go to a page, as the arrow keys do.
 struct WhatsNewView: View {
-    let release: WhatsNewStore.Release
+    let tour: WhatsNewTour
     let isAfterUpdate: Bool
     let assets: WhatsNewAssets
     var isFullScreen = false
@@ -26,12 +26,12 @@ struct WhatsNewView: View {
     @Environment(\.openURL) private var openURL
 
     init(
-        release: WhatsNewStore.Release, isAfterUpdate: Bool, assets: WhatsNewAssets,
+        tour: WhatsNewTour, isAfterUpdate: Bool, assets: WhatsNewAssets,
         isFullScreen: Bool = false, settings: AppearanceSettings = .shared,
         actions: WhatsNewActions = .init(), index: Int = 0, playback: WhatsNewPlayback = .init(),
         lookSerial: Int? = nil
     ) {
-        self.release = release
+        self.tour = tour
         self.isAfterUpdate = isAfterUpdate
         self.assets = assets
         self.isFullScreen = isFullScreen
@@ -42,17 +42,18 @@ struct WhatsNewView: View {
         _lookSerial = State(initialValue: lookSerial)
     }
 
-    private var features: [WhatsNewContent.Feature] { release.content.features }
-    private var feature: WhatsNewContent.Feature { features[index] }
-    private var isLast: Bool { index == features.count - 1 }
+    private var pages: [WhatsNewTour.Page] { tour.pages }
+    private var page: WhatsNewTour.Page { pages[index] }
+    private var feature: WhatsNewContent.Feature { page.feature }
+    private var isLast: Bool { index == pages.count - 1 }
 
     var body: some View {
         let timeline = WhatsNewTimeline(feature.media)
         VStack(spacing: 0) {
             titleRow(canMove: timeline != nil && !reduceMotion)
             VStack(spacing: 12) {
-                page(timeline)
-                    .id(feature.id)
+                pageContent(timeline)
+                    .id(page.id)
                     .transition(.asymmetric(insertion: entrance, removal: .identity))
                 pageButtons
             }
@@ -98,19 +99,16 @@ struct WhatsNewView: View {
                 .font(.rafu(13, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
-            Text(release.version)
+            Text(page.version)
                 .font(.rafu(11))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 1)
                 .overlay { Capsule().strokeBorder(theme.palette.borderSubtle) }
-                .accessibilityLabel("Version \(release.version)")
+                .accessibilityLabel("Version \(page.version)")
             if isAfterUpdate {
-                Text(
-                    lookSerial == nil
-                        ? "Freshly mended. Your look stayed as it was." : "Freshly mended."
-                )
-                .font(.rafu(12))
-                .padding(.leading, 4)
+                Text(greeting)
+                    .font(.rafu(12))
+                    .padding(.leading, 4)
             }
             Spacer(minLength: 0)
             HStack(spacing: 2) {
@@ -134,12 +132,19 @@ struct WhatsNewView: View {
         .background { TitlebarDragSurface() }
     }
 
+    private var greeting: String {
+        if tour.versions.count > 1 {
+            return "Freshly mended. News from \(tour.versions.count) releases."
+        }
+        return lookSerial == nil ? "Freshly mended. Your look stayed as it was." : "Freshly mended."
+    }
+
     // MARK: Page
 
-    private func page(_ timeline: WhatsNewTimeline?) -> some View {
+    private func pageContent(_ timeline: WhatsNewTimeline?) -> some View {
         VStack(spacing: 12) {
             WhatsNewStage(
-                feature: feature, version: release.version, assets: assets,
+                feature: feature, version: page.version, assets: assets,
                 step: reduceMotion ? timeline?.still ?? 0 : playback.step,
                 moves: moves(timeline)
             )
@@ -215,6 +220,9 @@ struct WhatsNewView: View {
         case .appearanceSettings:
             SettingsPaneRouter.shared.request(.appearance)
             openSettings()
+        case .voiceSettings:
+            SettingsPaneRouter.shared.request(.voice)
+            openSettings()
         case .openChat: run { await actions.openChat() }
         case .focusMessageField: run { await actions.focusMessageField() }
         case .newNote: run { await actions.newNote() }
@@ -222,9 +230,9 @@ struct WhatsNewView: View {
     }
 
     private func run(_ action: @escaping () async -> WhatsNewActions.Outcome) {
-        let page = feature.id
+        let page = page.id
         Task {
-            guard case .message(let text) = await action(), page == feature.id else { return }
+            guard case .message(let text) = await action(), page == self.page.id else { return }
             message = text
             AccessibilityNotification.Announcement(text).post()
         }
@@ -239,8 +247,14 @@ struct WhatsNewView: View {
             }
             .disabled(index == 0)
             HStack(spacing: 4) {
-                ForEach(features.indices, id: \.self) { place in
-                    WhatsNewPageButton(feature: features[place], isCurrent: place == index) {
+                ForEach(pages.indices, id: \.self) { place in
+                    if pages[place].startsVersion {
+                        Rectangle().fill(theme.palette.borderSubtle)
+                            .rafuFrame(width: 1, height: 14)
+                            .padding(.horizontal, 3)
+                            .accessibilityHidden(true)
+                    }
+                    WhatsNewPageButton(feature: pages[place].feature, isCurrent: place == index) {
                         go(to: place)
                     }
                 }
@@ -257,19 +271,23 @@ struct WhatsNewView: View {
 
     /// The keys change the page at once; the pointer gets the short entrance.
     private func go(to place: Int, byKey: Bool = false) {
-        guard features.indices.contains(place), place != index else { return }
+        guard pages.indices.contains(place), place != index else { return }
         let entrance: Animation? =
             byKey
             ? nil
             : motion.limited(reduceMotion: reduceMotion).once(
                 .timingCurve(0.23, 1, 0.32, 1, duration: 0.26), reduced: .linear(duration: 0.12))
+        let oldVersion = page.version
         withAnimation(entrance) {
             message = nil
             index = place
-            playback.begin(WhatsNewTimeline(features[place].media))
+            playback.begin(WhatsNewTimeline(pages[place].feature.media))
         }
-        let page = features[place]
-        AccessibilityNotification.Announcement("\(page.title). \(page.text)").post()
+        let page = pages[place]
+        let version = page.version == oldVersion ? "" : "Version \(page.version). "
+        AccessibilityNotification.Announcement(
+            "\(version)\(page.feature.title). \(page.feature.text)"
+        ).post()
     }
 
     /// A menu or a visible button has each of these actions too.
@@ -296,11 +314,11 @@ struct WhatsNewView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            if let also = release.content.also {
+            if let also = tour.also[page.version] {
                 Text(also).fixedSize(horizontal: false, vertical: true)
             }
             WhatsNewLink(title: "All changes") {
-                if let url = Self.changesURL(release.version) { openURL(url) }
+                if let url = Self.changesURL(page.version) { openURL(url) }
             }
             Spacer(minLength: 0)
             WhatsNewButton("Done", isStrong: isLast) { dismissWindow(id: WhatsNewWindow.id) }
