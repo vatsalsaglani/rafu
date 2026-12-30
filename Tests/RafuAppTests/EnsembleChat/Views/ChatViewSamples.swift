@@ -85,6 +85,7 @@ final class ChatViewRig {
         width: CGFloat, height: CGFloat? = nil, theme: RafuTheme = RafuThemeCatalog.indigo,
         reading: AppearanceReadingTextSize = .standard, _ content: some View
     ) {
+        HostedMac.simulateIfAsked()
         var sizes = RafuTextSizes()
         sizes.reading = reading
         hosting = NSHostingView(

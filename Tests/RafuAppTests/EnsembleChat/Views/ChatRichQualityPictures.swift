@@ -76,7 +76,9 @@ enum ChatRichQualityRig {
             draft: { _ in }, views: rig.views, models: ChatRichViewModels())
         let window = ChatViewRig(
             width: width, theme: theme, reading: size,
-            row.environment(\.rafuMotionAllowed, false))
+            // With Reduce Transparency the tones are others, and these tests name the tones.
+            row.environment(\.rafuMotionAllowed, false)
+                .chatStyled().allowsGlassInTests())
         window.hosting.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
         await PreviewRig.settle(window.hosting, 12)
         window.fitHeight()

@@ -539,9 +539,13 @@ struct CustomizeLivePreviewTests {
             }
             // After another text size, some letters of the window stay
             // a part of a pixel beside their first place. How many pixels this
-            // is depends on the screen of the Mac. The change itself is 0.027
-            // or more.
-            let rest = ["code", "chat text", "small chat text"].contains(name) ? 0.006 : 0.003
+            // is depends on the screen of the Mac. The same happens when a row of
+            // the chat changes its height. The change itself is 0.009 or more.
+            let moved = [
+                "code", "chat text", "small chat text", "running work as a line",
+                "no running work", "views in tint",
+            ]
+            let rest = moved.contains(name) ? 0.006 : 0.003
             let left = try await share(plain, before, over: 80) { $0 <= rest }
             #expect(left <= rest, "\(name) leaves something: \(left)")
         }

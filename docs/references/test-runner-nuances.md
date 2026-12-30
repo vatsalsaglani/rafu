@@ -144,3 +144,14 @@ Transparency on, Reduce Motion on, scroll bars that always show. So the hosted M
 Run it before a push that changes a drawing test:
 `RAFU_TEST_HOSTED_MAC=1 ./script/test.sh --filter "<suites>"` (`Tests/RafuAppTests/HostedMac.swift`; it changes only the
 test process, and only tests with a rig that calls `HostedMac.simulateIfAsked()`).
+
+## Before a push: run the tests with the settings of the hosted Mac (2026-12-30)
+
+- The hosted CI Mac has Reduce Transparency and Reduce Motion on, and scroll bars that always show. Rafu then draws solid
+  tones and stronger edges on purpose. A test that names a tone of the normal look passes here and fails there: 5 tests,
+  13 issues, found only after 60 minutes of CI.
+- `RAFU_TEST_HOSTED_MAC=1 caffeinate -i ./script/test.sh --no-parallel` gives these answers to the test process
+  (`Tests/RafuAppTests/HostedMac.swift`). It repeated each of the failures. Run it one time before a push that changes
+  a drawing or a test of a drawing.
+- A test rig that draws calls `HostedMac.simulateIfAsked()` first. `ChatViewRig` did not.
+- A test that names a tone sets `allowsGlassInTests()` **outside** `chatStyled()`, because that modifier reads the setting.
