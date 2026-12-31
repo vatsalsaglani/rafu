@@ -59,10 +59,10 @@ nonisolated extension VoiceEngineContext {
     static func live(_ context: VoiceEngineContext) throws -> any VoiceEngine {
         switch context.kind {
         case .gptLive:
-            VoiceLiveClient(transport: URLSessionWebSocketTransport(apiKey: context.apiKey))
+            return VoiceLiveClient(transport: URLSessionWebSocketTransport(apiKey: context.apiKey))
         case .local:
-            // The engine itself is not in the app yet.
-            throw VoiceError.localEngineFailed
+            guard #available(macOS 26, *) else { throw VoiceError.localEngineFailed }
+            return VoiceTextEngine(context: context, services: .live(context))
         }
     }
 }

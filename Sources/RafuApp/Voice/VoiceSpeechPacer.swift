@@ -1,0 +1,145 @@
+import Foundation
+import RafuCore
+
+/// Gives out the sound of the sentences at real speed. The voice of the Mac
+/// makes sound about 60 times faster than that, and the playback ring of
+/// `VoiceAudioIO` keeps only 2 s and drops the rest. Pure: sound and instants
+/// go in, blocks come out. `VoiceTextEngine` calls `next` until it gives
+/// nothing, then sets a timer for `nextDeadline`.
+nonisolated struct VoiceSpeechPacer {
+    enum Output: Equatable {
+        case sound(Data)
+        /// The first sound of a sentence plays now.
+        case started(Int)
+        /// The last sound of a sentence played.
+        case ended(Int)
+    }
+
+    static let block: Duration = .milliseconds(100)
+    static let blockBytes = Int(VoiceAudioFormat.sampleRate / 10) * 2
+    /// How far the sound goes ahead of the ear, so that a busy main thread
+    /// makes no gap. It is also how late a quieter level comes.
+    static let lead: Duration = .milliseconds(300)
+    /// `VoiceSession` ends a reply when a silent block comes 600 ms after the
+    /// last sound: 700 ms of silence.
+    static let silentBlocks = 7
+
+    private struct Sentence {
+        let id: Int
+        var sound = Data()
+        var isComplete = false
+        var isStarted = false
+    }
+
+    /// 1, or less while the user may be talking. For the blocks to come.
+    var level = 1.0
+
+    private var sentences: [Sentence] = []
+    /// `started` and `ended`, at the instant at which the user hears it.
+    private var marks: [(at: Duration, output: Output)] = []
+    /// When the sound that went out has played.
+    private var playedAt: Duration = .zero
+    private var silenceLeft = 0
+    private var lastLevel = 1.0
+
+    /// The sound that is made and did not go out.
+    var waiting: Duration {
+        let bytes = sentences.reduce(0) { $0 + $1.sound.count }
+        return Self.duration(bytes: bytes)
+    }
+
+    mutating func add(_ id: Int) { sentences.append(Sentence(id: id)) }
+
+    /// Sound for a sentence that was cleared is dropped.
+    mutating func add(sound: Data, to id: Int) {
+        guard let index = sentences.firstIndex(where: { $0.id == id }) else { return }
+        sentences[index].sound.append(sound)
+    }
+
+    mutating func complete(_ id: Int) {
+        guard let index = sentences.firstIndex(where: { $0.id == id }) else { return }
+        sentences[index].isComplete = true
+    }
+
+    /// Stop: nothing more goes out. The session empties its ring too, so the
+    /// next sentence can start at once.
+    mutating func clear() {
+        sentences = []
+        marks = []
+        playedAt = .zero
+        silenceLeft = 0
+    }
+
+    mutating func next(at now: Duration) -> Output? {
+        // A sentence with no sound left ends when its last block has played.
+        while let first = sentences.first, first.isComplete, first.sound.isEmpty {
+            let end = max(playedAt, now)
+            if !first.isStarted { marks.append((end, .started(first.id))) }
+            marks.append((end, .ended(first.id)))
+            sentences.removeFirst()
+        }
+        if let mark = marks.first, mark.at <= now {
+            marks.removeFirst()
+            return mark.output
+        }
+        if hasBlock {
+            return now >= playedAt - Self.lead ? .sound(takeBlock(at: now)) : nil
+        }
+        guard silenceLeft > 0, now >= playedAt else { return nil }
+        silenceLeft -= 1
+        playedAt = now + Self.block
+        return .sound(Data(count: Self.blockBytes))
+    }
+
+    /// Always later than `now`, when `next(at: now)` gave nothing.
+    var nextDeadline: Duration? {
+        var times = marks.prefix(1).map(\.at)
+        if hasBlock {
+            times.append(playedAt - Self.lead)
+        } else if silenceLeft > 0 {
+            times.append(playedAt)
+        }
+        return times.min()
+    }
+
+    private var hasBlock: Bool {
+        guard let first = sentences.first else { return false }
+        return first.sound.count >= Self.blockBytes || (first.isComplete && !first.sound.isEmpty)
+    }
+
+    private mutating func takeBlock(at now: Duration) -> Data {
+        let start = max(playedAt, now)
+        if !sentences[0].isStarted {
+            sentences[0].isStarted = true
+            marks.append((start, .started(sentences[0].id)))
+        }
+        let block = Data(sentences[0].sound.prefix(Self.blockBytes))
+        // A new value: `removeFirst` would keep the whole old storage.
+        sentences[0].sound = Data(sentences[0].sound.dropFirst(Self.blockBytes))
+        playedAt = start + Self.duration(bytes: block.count)
+        silenceLeft = Self.silentBlocks
+        defer { lastLevel = level }
+        return level == 1 && lastLevel == 1 ? block : Self.scaled(block, from: lastLevel, to: level)
+    }
+
+    private static func duration(bytes: Int) -> Duration {
+        .seconds(Double(bytes / 2) / VoiceAudioFormat.sampleRate)
+    }
+
+    /// A new level moves over the whole block, so that there is no click.
+    static func scaled(_ pcm: Data, from: Double, to: Double) -> Data {
+        let count = pcm.count / 2
+        guard count > 0 else { return pcm }
+        var result = Data(capacity: count * 2)
+        pcm.withUnsafeBytes { raw in
+            for index in 0..<count {
+                let sample = Int16(
+                    littleEndian: raw.loadUnaligned(fromByteOffset: index * 2, as: Int16.self))
+                let level = from + (to - from) * Double(index + 1) / Double(count)
+                let value = Int16(max(-32_768, min(32_767, Double(sample) * level)))
+                withUnsafeBytes(of: value.littleEndian) { result.append(contentsOf: $0) }
+            }
+        }
+        return result
+    }
+}

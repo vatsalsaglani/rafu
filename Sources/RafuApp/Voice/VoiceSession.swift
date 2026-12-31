@@ -1483,6 +1483,7 @@ final class VoiceSession {
         guard isStarted else { return }
         // A waiting Confirm card holds the clock; its own 60 s timeout ends it.
         guard !confirmGate.isPending else { return }
+        endSilentReply(at: now)
         endThinkingIfStalled(at: now)
         suspendEngineIfQuiet(at: now)
         speakAgentUpdateIfDue(at: now)
@@ -1507,6 +1508,16 @@ final class VoiceSession {
         case nil:
             break
         }
+    }
+
+    /// GPT-Live sends silence all the time, so a silent block always comes to
+    /// end a reply. The local engine sends only 700 ms of it: when the main
+    /// thread was busy for that long, all of it came at one instant.
+    private func endSilentReply(at now: Duration) {
+        guard sessionKind == .local, let last = lastAudibleAt, now - last > .seconds(1) else {
+            return
+        }
+        endReply()
     }
 
     /// The safety net for a Thinking that no reply ends: 8 s with no server
