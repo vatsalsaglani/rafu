@@ -121,6 +121,13 @@ Decision record about a natural voice for speech on this Mac
 Apple voice as fallback, 30 sound clips. Reviewed and merged on `main`. Not tested: speakers and a headset by hand, a
 real download in the app, VoiceOver for the new rows.
 
+## Nemotron English as the ears (2026-12-31)
+
+Decision record that Nemotron English can hear the user in the engine Speech on this Mac
+([ADR 0088](../../decisions/0088-nemotron-can-hear-the-user-in-voice.md)). Reviewed and merged on `main`. Automatic
+still means Apple; the recording of the user decides if that changes. Not tested: a real microphone, a second window,
+VoiceOver.
+
 ## Work log
 
 **2026-12-30, real sessions with the three live models.** The coordinator found that Rafu omits the required

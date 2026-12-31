@@ -147,6 +147,55 @@ Set `RAFU_VOICE_MODEL_DIR` to the folder that contains `supertonic-3/`.
 
 Speakers and a headset by hand, a real download in the app, VoiceOver for the new rows.
 
+## Nemotron as the ears (2026-12-31)
+
+Decision: the record that Nemotron English can hear the user
+([ADR 0088](../decisions/0088-nemotron-can-hear-the-user-in-voice.md)). Verified with macOS 27.3 and Xcode 27.3.
+
+### Model behaviour (FluidAudio 0.18.4)
+
+- Nemotron streaming gives text only for full 1,120 ms chunks, so its text is about one second late. So only the
+  loudness of the sound ends a turn (`isStepped`).
+- `finish()` fills the last chunk with silence and needs `reset()` after it.
+- An empty final text does not mean that the user said nothing. Nemotron alone gave no text for "No" with four of four
+  made voices, and often none for "Stop" and "Cancel".
+- 400 ms of silence before the sound finds more short words and brings the first text about 400 ms earlier. Wrong words
+  stayed the same (48 against 49 of 354).
+
+### Helper and fallback
+
+- One helper process (`VoiceWorkerSession`) serves the voice and the ears, or one of them. If one part cannot load, the
+  other goes on. At most two starts for a session.
+- The session does not wait for Nemotron, unless there are no Apple speech files. The change from Apple comes only
+  between utterances.
+- The sound of the open utterance stays in memory only (at most 5 minutes). Apple gets it from the first frame when the
+  helper ends, gives no final text in 1 s, has no free recognizer, or finds no word.
+- Two recognizers load at the start and a third one on demand. A fourth open utterance gets "no free recognizer".
+- Without Apple speech files a short "No" is lost.
+- `exit` in the middle of a Core ML load can crash, so the helper waits for the load.
+
+### Measurements with made speech
+
+| Measure | Result |
+|---|---|
+| Wrong words | 18 of 177 (10 %) |
+| First text, median | 740 ms |
+| Last frame to final text | median 19 ms, max 22 ms |
+| The same with a meeting at the same time | median 25 ms, max 31 ms |
+| Peak memory | 129 MB (ears), 123 MB (both) |
+| Ready | about 8.3 s in the first run after a new build, then about 0.3 s |
+| Helper stopped in a sentence | Apple gave the whole sentence, 33 ms after the end |
+
+### Test with the real model
+
+Set `RAFU_VOICE_EARS_DIR`, `RAFU_VOICE_SPEECH_DIR` and `RAFU_VOICE_MODEL_DIR`. The speech folder must also hold yes,
+no, stop and cancel as `.wav` files. `~/.cache/fluidaudio/Models` has no LICENSE file, so the helper refuses the natural
+voice from there.
+
+### Not tested
+
+A real microphone, a second window, VoiceOver.
+
 ## Why it matters
 
 A second `write` loses the sentence. Sound given faster than real time is

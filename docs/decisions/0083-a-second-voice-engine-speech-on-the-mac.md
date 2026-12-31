@@ -8,6 +8,7 @@
 - Amended by: the decision record about a natural voice for speech on this Mac
   ([ADR 0086](0086-a-natural-voice-for-speech-on-this-mac.md)): Supertonic 3 in the helper process can speak, and the
   Apple voice is the fallback.
+- Amended by: the decision record that Nemotron English can hear the user ([ADR 0088](0088-nemotron-can-hear-the-user-in-voice.md)).
 - Phase: [`../plans/phases/voice-control.md`](../plans/phases/voice-control.md)
 - Reference: [`../references/voice-engine-on-this-mac.md`](../references/voice-engine-on-this-mac.md)
 

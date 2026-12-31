@@ -2,6 +2,8 @@
 
 - **Status:** Accepted (2026-12-31). Reviewed and merged on `main`. Not yet tried by hand with speakers and a headset.
 - **Date:** 2026-12-31
+- **Amended by:** the decision record that Nemotron English can hear the user
+  ([ADR 0088](0088-nemotron-can-hear-the-user-in-voice.md)): the same helper process also hears.
 - **Related:** amends the decision record about a second voice engine with speech on the Mac
   ([ADR 0083](0083-a-second-voice-engine-speech-on-the-mac.md)) and the decision record about meeting capture and
   on-device speech ([ADR 0048](0048-meeting-capture-and-on-device-speech.md)). Facts:
