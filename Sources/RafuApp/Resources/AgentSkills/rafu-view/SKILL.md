@@ -118,9 +118,7 @@ The fence lines are exactly ` ```rafu ` and ` ``` `, at the left edge: not in a 
 - `timeline`: time | title | note. `x 09:14 | Tests failed | 2 of 8611`
 - `choice`: the title is the question. 2 to 6 answers, id | label | note. `> a | Beta | testers only`. The answer of the user goes into the message field.
 - `link`: title | path or https address | note. `The plan | docs/plan.md`
-- `show`: path | caption. `/tmp/shot.png | The start page`. A picture shows in the reply. A sound (wav, mp3, m4a, aac, flac, aiff) gets a small player, and several sounds get the numbers 1, 2, 3, so the user can answer with a number. A video (mp4, mov, m4v) opens beside the chat. `~` on exactly two pictures makes a pair, before and after.
-
-To let the user compare sounds, put them in one `show` block, one row for each, with a short caption that names the difference. Finish the file before you write the block. Rafu plays only a file on this Mac: no web address. Nothing plays before the user presses Play.
+- `show`: path | caption. `/tmp/shot.png | The start page`. A picture shows in the reply. A sound (wav, mp3, m4a, aac, flac, aiff) gets a small player, and several sounds get the numbers 1, 2, 3, so the user can answer with a number. A video (mp4, mov, m4v; make an .mp4 from a .webm or .mkv file) opens beside the chat. `~` on exactly two pictures makes a pair, before and after. To let the user compare sounds, put them in one block, one row for each, with a short caption that names the difference. Finish the file before you write the block. Rafu plays only a file on this Mac, no web address, and nothing plays before the user presses Play.
 
 **Paths.** A relative path starts at the folder where you started. In a Git worktree, or when the file is not below the folder where you started, write the absolute path. This holds for blocks, for links and for pictures.
 
@@ -131,7 +129,6 @@ To let the user compare sounds, put them in one `show` block, one row for each, 
 - Wrong: `tests: 136 passed, 0 failed`. Right: `tests: Unit tests`, then the row `136 passed | 0 failed`.
 - Wrong: `- a | Beta` in a `choice`. Right: `a | Beta`.
 - Wrong: `docs/plan.md` from a worktree. Right: `/Users/me/app-fix/docs/plan.md`.
-- Wrong: a link to a .webm or .mkv file. Right: make an .mp4 (H.264 or HEVC).
 
 ### Before you send
 

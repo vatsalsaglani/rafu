@@ -218,7 +218,7 @@ struct ChatMediaPlayMark: View {
 
     var body: some View {
         Image(systemName: "play.fill")
-            .font(.system(size: side * 0.36))
+            .font(.rafu(side * 0.36))
             .foregroundStyle(.white)
             .offset(x: side * 0.03)
             .frame(width: side, height: side)
