@@ -275,6 +275,7 @@ struct VoiceEngineSettingsTests {
     @MainActor @Observable
     final class Block {
         var value: VoiceSampleBlock?
+        var isVoiceOverOn = false
     }
 
     @MainActor final class SilentSound: VoiceSampleSound {
@@ -290,7 +291,6 @@ struct VoiceEngineSettingsTests {
     @Test("A voice of this Mac follows the rules of the recordings, and one sound plays")
     func hearRules() async throws {
         let block = Block()
-        var isVoiceOverOn = false
         var asked: [String?] = []
         var sounds: [SilentSound] = []
         func sound() -> SilentSound {
@@ -298,7 +298,8 @@ struct VoiceEngineSettingsTests {
             return sounds[sounds.count - 1]
         }
         let player = VoiceSamplePlayer(
-            block: { block.value }, isVoiceOverOn: { isVoiceOverOn }, makeSound: { _ in sound() },
+            block: { block.value }, isVoiceOverOn: { block.isVoiceOverOn },
+            makeSound: { _ in sound() },
             makeMacSound: {
                 asked.append($0)
                 return sound()
@@ -329,7 +330,7 @@ struct VoiceEngineSettingsTests {
         #expect(player.playingMacVoice == nil && sounds.count == count)
 
         block.value = nil
-        isVoiceOverOn = true
+        block.isVoiceOverOn = true
         player.selected(macVoice: "ava")
         #expect(player.playingMacVoice == nil && sounds.count == count)
     }
