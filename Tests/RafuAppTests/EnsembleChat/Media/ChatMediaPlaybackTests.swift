@@ -17,6 +17,7 @@ struct ChatMediaPlaybackTests {
 
     @MainActor final class FakeEngine: ChatMediaEngine {
         var onEnd: (() -> Void)?
+        var onFail: (() -> Void)?
         var onTick: ((Double) -> Void)?
         private(set) var startCount = 0
         private(set) var pauseCount = 0
@@ -163,6 +164,53 @@ struct ChatMediaPlaybackTests {
         #expect(rig.playback.position(of: key) == 3)
         rig.playback.forgetPosition(of: key)
         #expect(rig.playback.position(of: key) == 0)
+    }
+
+    @Test("A failure while it plays stops it and marks it failed, until the next toggle")
+    func failure() throws {
+        let folder = try ChatSharedTestFolder()
+        defer { folder.remove() }
+        try folder.write("Code/app/a.wav", ChatMediaFixtures.wav())
+        let rig = Rig()
+        let key = key("a.wav")
+        rig.playback.toggle(key, held: try held(folder, "Code/app/a.wav"), length: 5)
+        rig.engines[0].onFail?()
+        #expect(rig.playback.current == nil && rig.playback.failed == key)
+        #expect(rig.engines[0].stopCount == 1)
+        rig.playback.toggle(key, held: try held(folder, "Code/app/a.wav"), length: 5)
+        #expect(rig.playback.failed == nil && rig.playback.isPlaying(key))
+    }
+
+    @MainActor final class Counts {
+        var isPlayingChanges = 0
+        var positionChanges = 0
+    }
+
+    @Test("A tick changes the position only; a row that asks only isPlaying is not renotified")
+    func tickDoesNotNotifyIsPlaying() async throws {
+        let folder = try ChatSharedTestFolder()
+        defer { folder.remove() }
+        try folder.write("Code/app/a.wav", ChatMediaFixtures.wav())
+        let rig = Rig()
+        let key = key("a.wav")
+        rig.playback.toggle(key, held: try held(folder, "Code/app/a.wav"), length: 5)
+        let counts = Counts()
+        withObservationTracking {
+            _ = rig.playback.isPlaying(key)
+        } onChange: {
+            Task { @MainActor in counts.isPlayingChanges += 1 }
+        }
+        withObservationTracking {
+            _ = rig.playback.position(of: key)
+        } onChange: {
+            Task { @MainActor in counts.positionChanges += 1 }
+        }
+        rig.engines[0].onTick?(1)
+        rig.engines[0].onTick?(2)
+        try await until("position changed") { counts.positionChanges == 1 }
+        #expect(counts.isPlayingChanges == 0)
+        rig.playback.pause()
+        try await until("isPlaying changed") { counts.isPlayingChanges == 1 }
     }
 
     @Test("Another conversation releases the file that was playing")

@@ -161,6 +161,7 @@ final class VoiceSamplePlayer {
     private func play(_ sound: any VoiceSampleSound, as sample: Sample) {
         sound.onEnd = { [weak self] in self?.stop() }
         guard sound.start() else { return }
+        stopMediaPlayback()
         self.sound = sound
         current = sample
         watchBlock()

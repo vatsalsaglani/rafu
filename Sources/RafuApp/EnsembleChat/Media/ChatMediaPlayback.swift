@@ -13,11 +13,17 @@ struct ChatMediaKey: Hashable, Sendable {
 }
 
 /// A sound or a video that plays. The app gives `AVPlayerMediaEngine`; tests give
-/// a double, as `VoiceSampleSound` does for the voice samples of Settings.
+/// a double, as `VoiceSampleSound` does for the voice samples of Settings. An
+/// engine that opens a file keeps the whole `ChatMediaSource.Held`, not only its
+/// asset: AVFoundation can read `/dev/fd/<n>` again later, and by then the number
+/// can name another file, so the descriptor must stay open for as long as the
+/// player can still touch it.
 @MainActor
 protocol ChatMediaEngine: AnyObject {
     /// Runs once when the file ends by itself, not after `pause` or `stop`.
     var onEnd: (() -> Void)? { get set }
+    /// Runs once when macOS cannot play the file, during loading or while it plays.
+    var onFail: (() -> Void)? { get set }
     /// Runs while it plays, with the new position in seconds.
     var onTick: ((Double) -> Void)? { get set }
     func start(from seconds: Double) -> Bool
@@ -34,14 +40,27 @@ protocol ChatMediaEngine: AnyObject {
 final class ChatMediaPlayback {
     static let shared = ChatMediaPlayback()
 
+    /// Changes rarely: on a start, a pause, a resume, a stop, an end or a
+    /// failure. A row that only asks "is this the one playing" reads this.
     struct Playing: Equatable {
         let key: ChatMediaKey
         fileprivate(set) var isPlaying: Bool
-        fileprivate(set) var position: Double
         let length: Double
     }
 
+    /// Changes about 20 times a second while something plays. Kept apart from
+    /// `current` on purpose: only the wave, the mini player and the panel read
+    /// this, so a row that only asks "is this the one playing" does not redraw
+    /// on every tick.
+    struct Position: Equatable {
+        let key: ChatMediaKey
+        var seconds: Double
+    }
+
     private(set) var current: Playing?
+    private(set) var position: Position?
+    /// The file that just failed to play. Cleared by the next `toggle`.
+    private(set) var failed: ChatMediaKey?
 
     @ObservationIgnored private let readBlock: @MainActor () -> VoiceSampleBlock?
     @ObservationIgnored
@@ -57,7 +76,7 @@ final class ChatMediaPlayback {
     init(
         block: @escaping @MainActor () -> VoiceSampleBlock? = { VoiceSampleBlock.now },
         makeEngine: @escaping @MainActor (ChatMediaSource.Held) -> any ChatMediaEngine = {
-            AVPlayerMediaEngine(asset: $0.asset)
+            AVPlayerMediaEngine(held: $0)
         },
         stopSamplePlayer: @escaping @MainActor () -> Void = { VoiceSamplePlayer.shared.stop() }
     ) {
@@ -75,7 +94,8 @@ final class ChatMediaPlayback {
 
     /// The kept position of `key`, so a row shows where it was, or 0.
     func position(of key: ChatMediaKey) -> Double {
-        current?.key == key ? current?.position ?? 0 : kept[key] ?? 0
+        if let position, position.key == key { return position.seconds }
+        return kept[key] ?? 0
     }
 
     /// Starts from the kept position; pauses when `key` already plays; resumes
@@ -88,21 +108,24 @@ final class ChatMediaPlayback {
         guard block == nil else { return }
         stop()
         stopSamplePlayer()
+        failed = nil
         let engine = makeEngine(held)
         let start = kept[key] ?? 0
         engine.onTick = { [weak self] seconds in self?.tick(key, seconds) }
         engine.onEnd = { [weak self] in self?.ended(key) }
+        engine.onFail = { [weak self] in self?.didFail(key) }
         guard engine.start(from: start) else { return }
         self.engine = engine
-        current = Playing(key: key, isPlaying: true, position: start, length: length)
+        current = Playing(key: key, isPlaying: true, length: length)
+        position = Position(key: key, seconds: start)
         remember(key, position: start)
         watchBlock()
     }
 
     private func resume() {
-        guard block == nil, let engine, let current else { return }
-        guard engine.start(from: current.position) else { return }
-        self.current?.isPlaying = true
+        guard block == nil, let engine else { return }
+        guard engine.start(from: position?.seconds ?? 0) else { return }
+        current?.isPlaying = true
     }
 
     func pause() {
@@ -114,19 +137,19 @@ final class ChatMediaPlayback {
     /// shows it again.
     func stop() {
         guard let current else { return }
-        engine?.onEnd = nil
-        engine?.onTick = nil
-        engine?.stop()
-        engine = nil
-        remember(current.key, position: current.position)
+        let seconds =
+            position?.key == current.key ? position?.seconds ?? 0 : (kept[current.key] ?? 0)
+        detach()
+        remember(current.key, position: seconds)
         self.current = nil
+        position = nil
     }
 
     func seek(_ seconds: Double) {
         guard let current else { return }
         let clamped = min(max(seconds, 0), current.length)
         engine?.seek(to: clamped)
-        self.current?.position = clamped
+        position = Position(key: current.key, seconds: clamped)
         remember(current.key, position: clamped)
     }
 
@@ -151,18 +174,34 @@ final class ChatMediaPlayback {
 
     private func tick(_ key: ChatMediaKey, _ seconds: Double) {
         guard current?.key == key else { return }
-        current?.position = seconds
+        position = Position(key: key, seconds: seconds)
         remember(key, position: seconds)
     }
 
     private func ended(_ key: ChatMediaKey) {
         guard current?.key == key else { return }
+        detach()
+        current = nil
+        position = nil
+        remember(key, position: 0)
+    }
+
+    private func didFail(_ key: ChatMediaKey) {
+        guard current?.key == key else { return }
+        detach()
+        current = nil
+        position = nil
+        failed = key
+    }
+
+    /// Stops and releases the engine. The engine's own `stop()` drops its hold
+    /// on `ChatMediaSource.Held`, which may then close the descriptor.
+    private func detach() {
         engine?.onEnd = nil
         engine?.onTick = nil
+        engine?.onFail = nil
         engine?.stop()
         engine = nil
-        current = nil
-        remember(key, position: 0)
     }
 
     private func remember(_ key: ChatMediaKey, position: Double) {
@@ -204,13 +243,21 @@ final class ChatMediaPlayback {
 @MainActor
 final class AVPlayerMediaEngine: ChatMediaEngine {
     var onEnd: (() -> Void)?
+    var onFail: (() -> Void)?
     var onTick: ((Double) -> Void)?
+    /// Kept until `stop()` releases the player item: the descriptor behind
+    /// `held.asset` must stay open and point at the same file for as long as
+    /// AVFoundation can still touch it.
+    private var held: ChatMediaSource.Held?
     private let player: AVPlayer
     private var endObserver: NSObjectProtocol?
+    private var failObserver: NSObjectProtocol?
+    private var statusObservation: NSKeyValueObservation?
     private var timeObserver: Any?
 
-    init(asset: AVURLAsset) {
-        player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+    init(held: ChatMediaSource.Held) {
+        self.held = held
+        player = AVPlayer(playerItem: AVPlayerItem(asset: held.asset))
         player.actionAtItemEnd = .pause
     }
 
@@ -229,7 +276,13 @@ final class AVPlayerMediaEngine: ChatMediaEngine {
         timeObserver = nil
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
+        if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
+        failObserver = nil
+        statusObservation = nil
         player.replaceCurrentItem(with: nil)
+        // Only now can nothing in AVFoundation read `/dev/fd/<n>` again, so only
+        // now may the descriptor close.
+        held = nil
     }
 
     func seek(to seconds: Double) {
@@ -242,6 +295,7 @@ final class AVPlayerMediaEngine: ChatMediaEngine {
     var avPlayer: AVPlayer { player }
 
     private func observe() {
+        let item = player.currentItem
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 1.0 / 20, preferredTimescale: 600), queue: .main
         ) { [weak self] time in
@@ -253,14 +307,27 @@ final class AVPlayerMediaEngine: ChatMediaEngine {
             }
         }
         endObserver = NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemDidPlayToEndTime, object: player.currentItem, queue: .main
+            forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.onEnd?() }
+        }
+        failObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onFail?() }
+        }
+        // KVO does not promise which thread calls this closure, unlike the two
+        // observers above (both named `queue: .main`), so this one hops instead
+        // of asserting isolation.
+        statusObservation = item?.observe(\.status, options: [.new]) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            Task { @MainActor in self?.onFail?() }
         }
     }
 
     isolated deinit {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
     }
 }
