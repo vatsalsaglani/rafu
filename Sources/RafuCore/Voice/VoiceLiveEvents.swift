@@ -130,7 +130,7 @@ public nonisolated enum VoiceLiveServerEvent: Decodable, Equatable, Sendable {
     case error(code: String?, message: String?)
     /// The tokens of one text request. Only the local engine makes it; a
     /// message of GPT-Live never decodes to it. `input` includes `cached`.
-    case tokenUsage(input: Int, cached: Int, output: Int, model: String)
+    case tokenUsage(input: Int, cached: Int, written: Int = 0, output: Int, model: String)
     /// The local engine stopped its voice: sound that did not play yet goes.
     /// Never decoded from GPT-Live.
     case outputCleared

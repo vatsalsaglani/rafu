@@ -109,9 +109,10 @@ Decision record about a second voice engine with speech on the Mac
 
 - State: the engine is merged on `main`. It is not released. The setting in Settings ▸ Voice is merged on `main` (commit 942bb0b5).
 - Tests use made sound and a fake server.
-- Not proved, needs the live test of the user: a real answer of OpenAI through this client,
-  `response.incomplete` and `response.failed`, the assistant items in the history, echo with speakers and with a
-  headset, the real time to the first sound, enhanced and premium voices.
+- Proved on 2026-12-31 with the real API and made speech: the whole engine, a tool call, the history, 1.1 to 2.0 s to the
+  first sound.
+- Not proved, needs the live test of the user: a real microphone and room, echo with speakers and with a headset,
+  enhanced and premium voices.
 
 ## Work log
 

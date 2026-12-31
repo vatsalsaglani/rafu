@@ -51,10 +51,11 @@ Mac, and the cost counts for each minute. The user wants a second choice.
 
 ## Not proved
 
-A live test by the user must show: a real answer of OpenAI through this client,
-`response.incomplete` and `response.failed`, the assistant items in the history,
-echo with speakers and with a headset, the real time to the first sound, and
-enhanced and premium voices.
+A live test by the user must show: a real microphone and room, echo with speakers
+and with a headset, and enhanced and premium voices. `response.failed` was not
+captured. On 2026-12-31 the whole engine answered three made spoken questions
+through the real API, 1.1 to 2.0 s after the end of the speech (see the reference
+note).
 
 ## Related
 

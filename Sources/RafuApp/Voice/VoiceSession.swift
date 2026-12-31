@@ -1027,14 +1027,15 @@ final class VoiceSession {
             }
         case .commentaryAppended:
             checkInPending = false
-        case .tokenUsage(let input, let cached, let output, let model):
+        case .tokenUsage(let input, let cached, let written, let output, let model):
             // A model with no price counts like Terra, the only one in use, so
             // the monthly limit never misses a request.
             let price = VoiceTextPrice.price(for: model) ?? .terra
             if let sessionID {
                 costStore.recordTokens(
                     sessionID: sessionID,
-                    dollars: price.dollars(input: input, cached: cached, output: output))
+                    dollars: price.dollars(
+                        input: input, cached: cached, written: written, output: output))
             }
         case .outputCleared:
             playback?.flush()

@@ -37,6 +37,19 @@ struct VoiceResponsesTests {
         #expect(events.first == .ignored("response.created"))
     }
 
+    @Test("The recorded end of an answer that reached its limit")
+    func incomplete() {
+        let line =
+            #"data: {"type":"response.incomplete","response":{"model":"gpt-6.1-terra","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":8545,"input_tokens_details":{"cached_tokens":8524,"cache_write_tokens":18,"cache_write_tokens_details":{"ttl_30m_tokens":18,"ttl_12h_tokens":0}},"output_tokens":16,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":8561}}}"#
+        #expect(
+            decode("event: response.incomplete\n" + line + "\n\n") == [
+                .incomplete(
+                    VoiceResponsesUsage(
+                        input: 8_545, cached: 8_524, written: 18, output: 16,
+                        model: "gpt-6.1-terra"))
+            ])
+    }
+
     @Test("The recorded tool call")
     func tool() {
         #expect(

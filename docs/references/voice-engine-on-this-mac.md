@@ -60,6 +60,36 @@
   that a task on an invalidated `URLSession` raises an exception. That is not
   tested.
 
+### Live answers of OpenAI (2026-12-31, GPT-6.1 Terra)
+
+One run of the whole engine with the real API: made speech at real speed in, all tools of a session, the standard voice
+of the Mac out. No microphone and no speaker.
+
+| Question | From key up to the first sound | Cost |
+|---|---|---|
+| "How are you today?" | 1.6 s | $0.0006 |
+| "What has voice cost this month?" (one tool call, two requests) | 2.0 s | $0.0013 |
+| "And how much is left of the limit?" (answer from the history) | 1.1 s | $0.0007 |
+
+- `response.incomplete` comes as the last event with the reason `max_output_tokens`, and it has the usage.
+- An `assistant` item with plain text and the pairs of a tool call and its output are accepted in the history.
+- `input_tokens_details` also has `cache_write_tokens`. These tokens are in `input_tokens` and have their own price in
+  place of the normal one: $1.25 for one million (30 minutes), against $1.00 (price page of OpenAI, read on 2026-12-31).
+  A fresh session writes about 8,600 tokens.
+
+### First test by the user with a microphone (2026-12-31)
+
+The turns, the tools and the sending worked. The recognition did not: the name of a chat and some short words came out
+as other words. GPT-Live understood the same user. The standard voice of macOS sounds robotic to the user.
+
+- `en_IN` does not help on made speech: with 16 sentences of two Indian English voices, `SpeechTranscriber` gave the same
+  text for `en_US` and `en_IN`, also with contextual strings (13 of 140 words wrong). `DictationTranscriber` with
+  `en_IN` was worse (21 of 140).
+- `gpt-transcribe` of OpenAI with the agent names as `keywords`: 6 of 140 words wrong, 0.7 s for a whole file. It sends
+  the sound to OpenAI. $0.0045 a minute (price page, 2026-12-31). Made speech cannot replace a test with a real voice.
+- The speech models of OpenAI (`tts-1`, `tts-1-hd`, `gpt-4o-mini-tts`) shut down on 2027-01-06 (guide of OpenAI, read on
+  2026-12-31). Do not build on them.
+
 ## Why it matters
 
 A second `write` loses the sentence. Sound given faster than real time is
@@ -71,10 +101,9 @@ cost meter can show less than the OpenAI account.
 The observations come from the implementation work of 2026-12-31. The tests use
 made sound and a fake server.
 
-Not proved, needs a live test by the user: a real answer of OpenAI through this
-client, `response.incomplete` and `response.failed`, the assistant items in the
-history, echo with speakers and with a headset, the real time to the first sound,
-and enhanced and premium voices.
+Not proved, needs a live test by the user: a real microphone and room, echo with
+speakers and with a headset, and enhanced and premium voices. `response.failed` was
+not captured.
 
 ## Verification
 

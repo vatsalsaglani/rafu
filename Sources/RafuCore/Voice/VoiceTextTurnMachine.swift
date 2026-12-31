@@ -510,7 +510,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     private mutating func tokens(_ usage: VoiceResponsesUsage) {
         emit(
             .tokenUsage(
-                input: usage.input, cached: usage.cached, output: usage.output, model: usage.model))
+                input: usage.input, cached: usage.cached, written: usage.written,
+                output: usage.output, model: usage.model))
     }
 
     /// Lets one event out. Only for a committed turn.

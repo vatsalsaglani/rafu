@@ -1,15 +1,18 @@
 import Foundation
 
-/// The tokens of one response. `input` includes `cached`.
+/// The tokens of one response. `input` includes `cached` and `written`.
 public nonisolated struct VoiceResponsesUsage: Equatable, Sendable {
     public var input: Int
     public var cached: Int
+    /// OpenAI wrote these tokens to its cache for 30 minutes.
+    public var written: Int
     public var output: Int
     public var model: String
 
-    public init(input: Int, cached: Int, output: Int, model: String) {
+    public init(input: Int, cached: Int, written: Int = 0, output: Int, model: String) {
         self.input = input
         self.cached = cached
+        self.written = written
         self.output = output
         self.model = model
     }
@@ -147,7 +150,11 @@ public nonisolated struct VoiceResponsesStreamDecoder: Sendable {
 
             struct Details: Decodable {
                 let cachedTokens: Int?
-                private enum CodingKeys: String, CodingKey { case cachedTokens = "cached_tokens" }
+                let writtenTokens: Int?
+                private enum CodingKeys: String, CodingKey {
+                    case cachedTokens = "cached_tokens"
+                    case writtenTokens = "cache_write_tokens"
+                }
             }
         }
 
@@ -155,6 +162,7 @@ public nonisolated struct VoiceResponsesStreamDecoder: Sendable {
             guard let usage = response?.usage else { return nil }
             return VoiceResponsesUsage(
                 input: usage.inputTokens ?? 0, cached: usage.details?.cachedTokens ?? 0,
+                written: usage.details?.writtenTokens ?? 0,
                 output: usage.outputTokens ?? 0, model: response?.model ?? "")
         }
 

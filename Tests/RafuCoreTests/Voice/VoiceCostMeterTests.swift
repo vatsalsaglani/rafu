@@ -94,6 +94,13 @@ struct VoiceCostMeterTests {
                 < 0.000_01)
         #expect(VoiceTextPrice.price(for: "gpt-6.1-terra-2026-12-01") == .terra)
         #expect(VoiceTextPrice.price(for: "gpt-6-luna") == nil)
+        // Recorded on 2026-12-31. A token that OpenAI writes to its cache has its own
+        // price in place of the normal one.
+        #expect(
+            abs(
+                terra.dollars(input: 8_601, cached: 0, written: 8_598, output: 20)
+                    - (3 * 1 + 8_598 * 1.25 + 20 * 5) / 1_000_000) < 0.000_000_1)
+        #expect(terra.dollars(input: 10, cached: 4, written: 99, output: 0) == 7.7 / 1_000_000)
         // Cached tokens can never be more than the input.
         #expect(terra.dollars(input: 10, cached: 99, output: -4) == 10 * 0.05 / 1_000_000)
     }
