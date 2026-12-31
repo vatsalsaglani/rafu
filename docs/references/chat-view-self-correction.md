@@ -36,12 +36,13 @@ Scratch hooks in temporary configuration (Claude Code `--settings`, a temporary 
 
 - Claude Code, real model: the agent wrote only the corrected block. Time to the corrected block: 1.1 s (block form),
   1.9 s (context form). Output tokens: 47 and 133. About 90,000 cached input tokens in that session.
-- Codex 0.180.0: the capture used an invented model server on this Mac, with no account. It proves how Codex sends and
-  records the note. It does not show that a real model writes the block again, or how long that takes.
+- Codex 0.180.0: the first capture used an invented model server and proved only how Codex sends and records the note.
+- Codex 0.180.0, live in Rafu Lightning with a real model (2026-12-31, by the user): a block of the unknown kind `todo`
+  became a `steps` view in 1.9 s, in the same place, with no additional message. So the hooks of Codex get the two
+  `RAFU_CANVAS` variables.
 
-Not proved: the full loop in the running app; Grok Build 2.0.31 (`stop_hook_active: false` at the first `Stop`, and the
-form of the note in its session file); that Codex hooks get the two
-`RAFU_CANVAS` variables, and the correction by a real Codex model.
+Not proved: the full loop in the running app with Claude Code; Grok Build 2.0.31 (`stop_hook_active: false` at the first
+`Stop`, and the form of the note in its session file).
 
 ## Verification
 

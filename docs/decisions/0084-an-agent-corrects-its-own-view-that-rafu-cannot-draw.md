@@ -1,6 +1,6 @@
 # ADR 0084: An agent corrects its own view that Rafu cannot draw
 
-- **Status:** Accepted (2026-12-31). The full loop is not proved in the running app.
+- **Status:** Accepted (2026-12-31). The full loop is proved in the running app with Codex only.
 - **Date:** 2026-12-31
 - **Related:** the decision record about views in chat replies ([0079](0079-views-in-chat-replies.md)),
   [`../references/chat-view-self-correction.md`](../references/chat-view-self-correction.md),
@@ -60,11 +60,9 @@ agent does not know it. The user wants the agent to correct the view, with no ad
 
 ## Not proved
 
-- The full loop in the running app.
+- The full loop in the running app with Claude Code. With Codex 0.180.0 it passed on 2026-12-31 (1.9 s, real model).
 - Grok Build, version 2.0.31: that it sends `stop_hook_active: false` at the first `Stop`, and the form of the note in
   its session file. **If the live check of Grok Build fails, remove it from the automatic check.**
-- That Codex gives its hooks the two `RAFU_CANVAS` variables.
-- The correction by a real Codex model. The capture used an invented model server.
 
 ## Revisit trigger
 
