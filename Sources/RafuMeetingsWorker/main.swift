@@ -26,6 +26,32 @@ if workerArguments == ["--version"] {
     exit(0)
 }
 
+// Voice mode (`--mode voice`) is checked first, so a Meetings argument list
+// is never read as voice mode and the reverse; its own request and frames
+// follow a different wire (`VoiceWorkerProtocol.swift`).
+if VoiceWorkerArguments.isVoiceMode(workerArguments) {
+    do {
+        try VoiceWorkerArguments.parse(workerArguments)
+    } catch {
+        exitWorker(.usage)
+    }
+    let parentWatch = exitWhenParentEnds()
+    guard let requestInput = readRequestLine() else { exitWorker(.badRequest) }
+    let voiceRequest: VoiceWorkerRequest
+    do {
+        let decoded = try JSONDecoder().decode(VoiceWorkerRequest.self, from: requestInput.line)
+        voiceRequest = try decoded.validate()
+    } catch let error as VoiceWorkerRequestError {
+        exitWorker(error.exitCode)
+    } catch {
+        exitWorker(.badRequest)
+    }
+    let voiceOutput = VoiceWorkerOutput()
+    let exitCode = await runVoice(voiceRequest, leftover: requestInput.rest, output: voiceOutput)
+    withExtendedLifetime(parentWatch) {}
+    exitWorker(exitCode)
+}
+
 let workerMode: MeetingWorkerMode
 do {
     workerMode = try MeetingWorkerArguments.parse(workerArguments)

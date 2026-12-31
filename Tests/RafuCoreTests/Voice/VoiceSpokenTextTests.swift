@@ -96,4 +96,29 @@ struct VoiceSpokenTextTests {
         let result = VoiceSpokenText.prepare(text, for: .natural)
         #expect(result.count <= 300)
     }
+
+    @Test("An answer that holds only a tag gives no piece: prepare, then cut, finds nothing to say")
+    func onlyATagGivesNoPiece() {
+        #expect(VoiceSpokenText.piecesToSpeak("<laugh>", for: .natural) == [])
+        #expect(VoiceSpokenText.piecesToSpeak("   ", for: .natural) == [])
+        #expect(VoiceSpokenText.piecesToSpeak("", for: .apple) == [])
+    }
+
+    @Test("prepare lengthens the text before the cut, so a piece from it can still pass 70 chars")
+    func cutRunsAfterPrepareLengthensIt() {
+        // 70 characters raw (one piece on its own); "GPT-6.1" becomes
+        // "G P T 6 point 1", 78 characters, past the limit: a cut that ran
+        // before prepare would miss this and send one over-long piece.
+        let text = "Talk to GPT-6.1 about the full plan today, it should go just fine now."
+        #expect(text.count == 70)
+        let prepared = VoiceSpokenText.prepare(text, for: .natural)
+        #expect(prepared.count == 78)
+        let pieces = VoiceSpokenText.piecesToSpeak(text, for: .natural)
+        #expect(pieces.count > 1)
+        for piece in pieces {
+            #expect(!piece.isEmpty)
+            #expect(piece.count <= 70)
+        }
+        #expect(pieces.joined(separator: " ") == prepared)
+    }
 }

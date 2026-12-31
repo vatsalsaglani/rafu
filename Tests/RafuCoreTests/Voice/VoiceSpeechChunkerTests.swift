@@ -52,4 +52,30 @@ struct VoiceSpeechChunkerTests {
         #expect(VoiceSpeechChunker.pieces("") == [])
         #expect(VoiceSpeechChunker.pieces("   ") == [])
     }
+
+    @Test("A number, a file name, and a version hold no cut: only white space after a mark does")
+    func noCutInsideANumberOrAName() {
+        let text =
+            "It took 3.5 seconds to read VoiceSession.swift, confirm 1,250 words, and record"
+            + " version 0.1.41 here. The next sentence starts clean, with its own comma, too."
+        // Limits at or above the longest unbreakable word
+        // ("VoiceSession.swift," at 19 characters): below that, a cut
+        // inside a word with no space is the already-accepted fallback
+        // ("No white space at all within the limit", above), not this rule.
+        for limit in [20, 25, 30, 40, 50, 60, 70] {
+            let pieces = VoiceSpeechChunker.pieces(text, limit: limit)
+            // Each cut drops exactly one space; a cut inside "3.5", "1,250",
+            // "VoiceSession.swift" or "0.1.41" would instead drop no
+            // character there, so the join would gain a space that was
+            // never in `text`.
+            #expect(pieces.joined(separator: " ") == text, "limit \(limit)")
+        }
+    }
+
+    @Test("A real sentence end right after a closing quote still cuts there")
+    func sentenceEndAfterClosingQuote() {
+        let text = "She said, \"Go.\" Then she left the room for good, closing the door behind her."
+        let pieces = VoiceSpeechChunker.pieces(text, limit: 20)
+        #expect(pieces.first == "She said, \"Go.\"")
+    }
 }

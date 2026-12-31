@@ -41,6 +41,18 @@ public nonisolated enum VoiceSpokenText {
         return String(result.prefix(maximumOutputCharacters))
     }
 
+    /// `prepare`, then cut into pieces no longer than `limit` (Supertonic
+    /// 3's shortest length bucket by default), ready for `speak` frames to
+    /// the helper. `prepare` can make text longer ("GPT-6.1" becomes "G P T
+    /// 6 point 1"), so the cut runs after it, over the spoken form, not the
+    /// original. An answer that holds only a tag (or only white space)
+    /// gives no piece; the caller must not wait for one.
+    public static func piecesToSpeak(_ text: String, for voice: Voice, limit: Int = 70)
+        -> [String]
+    {
+        VoiceSpeechChunker.pieces(prepare(text, for: voice), limit: limit)
+    }
+
     private static func stripEffectTags(_ text: String) -> String {
         guard let effectTagRegex else { return text }
         let removed = effectTagRegex.stringByReplacingMatches(

@@ -29,11 +29,18 @@ public nonisolated enum VoiceSpeechChunker {
 
     private static let sentenceEnds: Set<Character> = [".", "!", "?", "…"]
 
+    /// A closing quote or bracket between an end mark or a comma and the
+    /// white space (or the end of the text) that must follow it: "He
+    /// said, \"go.\"" still cuts after the closing quote.
+    private static let closingMarks: Set<Character> = ["\"", "'", "”", "’", ")", "]", "}", "»"]
+
     /// `offset` is the distance of `index` from the start of `text`: a
     /// space exactly at `limit` still gives a piece of `limit` characters
-    /// (the space itself is dropped), so it is scanned too; an end mark or
-    /// comma must additionally leave its own character inside the piece, so
-    /// only one that ends at or before `limit` counts.
+    /// (the space itself is dropped), so it is scanned too. An end mark or
+    /// a comma counts as a cut only when white space or the end of the text
+    /// follows it (past any closing quote or bracket) at or before `limit`:
+    /// "3.5", "1,250", "VoiceSession.swift" and "0.1.41" hold no cut, since
+    /// a digit or a letter, not white space, follows each mark.
     private static func cutPoint(_ text: Substring, limit: Int) -> Substring.Index {
         var lastEnd: Substring.Index?
         var lastComma: Substring.Index?
@@ -44,10 +51,17 @@ public nonisolated enum VoiceSpeechChunker {
             let character = text[index]
             let after = text.index(after: index)
             let afterOffset = offset + 1
-            if sentenceEnds.contains(character), afterOffset <= limit {
-                lastEnd = after
-            } else if character == ",", afterOffset <= limit {
-                lastComma = after
+            if sentenceEnds.contains(character) || character == "," {
+                var end = after
+                var endOffset = afterOffset
+                while end < text.endIndex, closingMarks.contains(text[end]) {
+                    end = text.index(after: end)
+                    endOffset += 1
+                }
+                let followedByBoundary = end == text.endIndex || text[end].isWhitespace
+                if followedByBoundary, endOffset <= limit {
+                    if sentenceEnds.contains(character) { lastEnd = end } else { lastComma = end }
+                }
             } else if character.isWhitespace {
                 lastSpace = index
             }

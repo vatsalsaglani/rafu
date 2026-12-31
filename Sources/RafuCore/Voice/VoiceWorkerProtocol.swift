@@ -114,6 +114,7 @@ public enum VoiceWorkerRequestError: Error, Equatable, Sendable {
     case badModelFolder
     case badVoice
     case badSteps
+    case badSpeed
     case badLanguage
     case badChunkMilliseconds
     case notAFolder
@@ -143,6 +144,7 @@ public enum VoiceWorkerRequestError: Error, Equatable, Sendable {
         case .notAFolder: 8
         case .symbolicLinkInPath: 9
         case .modelMissing: 10
+        case .badSpeed: 11
         }
     }
 }
@@ -160,10 +162,11 @@ extension VoiceWorkerRequest {
     }
 
     /// Checked once by the helper before it loads anything: `voice` matches
-    /// `^[FM][1-5]$`, `steps` is 2 to 16, `chunkMilliseconds` is 1,120 (the
-    /// only tier Rafu's catalogue pins), each model folder is an absolute
-    /// path with no `.`/`..` component (the symbolic-link check is the
-    /// helper's own file check, see `isValidModelFolder`).
+    /// `^[FM][1-5]$`, `steps` is 2 to 16, `speed` is 0.7 to 1.5,
+    /// `chunkMilliseconds` is 1,120 (the only tier Rafu's catalogue pins),
+    /// each model folder is an absolute path with no `.`/`..` component
+    /// (the symbolic-link check is the helper's own file check, see
+    /// `isValidModelFolder`).
     public func validated() throws(VoiceWorkerRequestError) -> VoiceWorkerRequest {
         guard protocolVersion == VoiceWorkerProtocol.version else { throw .badProtocolVersion }
         guard speak != nil || hear != nil else { throw .neitherPartPresent }
@@ -171,6 +174,7 @@ extension VoiceWorkerRequest {
             guard Self.isValidModelFolder(speak.modelFolder) else { throw .badModelFolder }
             guard Self.isVoiceCode(speak.voice) else { throw .badVoice }
             guard (2...16).contains(speak.steps) else { throw .badSteps }
+            guard (0.7...1.5).contains(speak.speed) else { throw .badSpeed }
             guard speak.language == "en" else { throw .badLanguage }
         }
         if let hear {

@@ -62,6 +62,23 @@ struct VoiceWorkerProtocolTests {
         }
     }
 
+    @Test("Speed outside 0.7 to 1.5 is refused")
+    func badSpeed() throws {
+        #expect(throws: VoiceWorkerRequestError.badSpeed) {
+            try VoiceWorkerRequest(
+                speak: VoiceWorkerSpeakRequest(modelFolder: "/tmp/voice", voice: "F1", speed: 0.6)
+            ).validated()
+        }
+        #expect(throws: VoiceWorkerRequestError.badSpeed) {
+            try VoiceWorkerRequest(
+                speak: VoiceWorkerSpeakRequest(modelFolder: "/tmp/voice", voice: "F1", speed: 1.6)
+            ).validated()
+        }
+        let request = VoiceWorkerRequest(
+            speak: VoiceWorkerSpeakRequest(modelFolder: "/tmp/voice", voice: "F1", speed: 0.7))
+        #expect(try request.validated() == request)
+    }
+
     @Test("A model folder that is not absolute, or has . or .., is refused")
     func badModelFolder() {
         for bad in ["voice", "/tmp/../voice", "/tmp/./voice", "/tmp/voice/.."] {
@@ -80,7 +97,7 @@ struct VoiceWorkerProtocolTests {
                 hear: VoiceWorkerHearRequest(modelFolder: "/tmp/hear", chunkMilliseconds: 560)
             ).validated()
         }
-        try VoiceWorkerRequest(
+        _ = try VoiceWorkerRequest(
             hear: VoiceWorkerHearRequest(modelFolder: "/tmp/hear", chunkMilliseconds: 1_120)
         ).validated()
     }
