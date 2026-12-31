@@ -1,3 +1,4 @@
+import AppKit
 import RafuCore
 import SwiftUI
 
@@ -37,6 +38,8 @@ nonisolated struct ChatStyle: Equatable, Sendable {
     /// The words of a card about a diagram: built, and not built.
     let goodText: Color
     let badText: Color
+    /// The quotes of the message in a reply, and the selection there.
+    let quoteInk: ChatQuoteInk
 
     private enum StatusKind: Hashable, Sendable, CaseIterable {
         case working, needsYou, failed, done, quiet
@@ -125,6 +128,7 @@ nonisolated struct ChatStyle: Equatable, Sendable {
         toolDot = otherTint
         rafuDot = mark(ui.remoteIndicator ?? info).color
         errorDot = mark(error).color
+        quoteInk = ChatQuoteInk(ui: ui, isDark: theme.isDark)
         let violet = mark(ui.violet ?? RafuTheme.defaultVioletHex(isDark: theme.isDark))
         subagentDot = violet.color
         subagentText = Self.stateWord(violet, on: background, otherwise: text).color
@@ -174,6 +178,56 @@ nonisolated struct ChatStyle: Equatable, Sendable {
         LinearGradient(
             colors: [first, isFlat ? first : second], startPoint: .topLeading,
             endPoint: .bottomTrailing)
+    }
+}
+
+/// The colours of a quoted or selected text in a reply. All text there has the main
+/// text colour: a link, a comment in code and a word in code are not readable on
+/// each tint.
+nonisolated struct ChatQuoteInk: Equatable, Sendable {
+    let text: NSColor
+    let mark: NSColor
+    let hot: NSColor
+    let selection: NSColor
+
+    static let standard = ChatQuoteInk(
+        text: .textColor, mark: .unemphasizedSelectedTextBackgroundColor,
+        hot: .selectedTextBackgroundColor, selection: .selectedTextBackgroundColor)
+
+    private init(text: NSColor, mark: NSColor, hot: NSColor, selection: NSColor) {
+        (self.text, self.mark, self.hot, self.selection) = (text, mark, hot, selection)
+    }
+
+    init(ui: RafuTheme.UIColors, isDark: Bool) {
+        let tones = Self.tones(ui: ui, isDark: isDark)
+        self.init(
+            text: NSColor(rafuHex: ui.textPrimary), mark: Self.color(tones.mark),
+            hot: Self.color(tones.hot), selection: Self.color(tones.selection))
+    }
+
+    /// The fills, with less of the tint where the text would not be readable.
+    static func tones(ui: RafuTheme.UIColors, isDark: Bool)
+        -> (mark: ChatTone, hot: ChatTone, selection: ChatTone)
+    {
+        let background = ChatTone(hex: ui.editorBackground)
+        let text = ChatTone(hex: ui.textPrimary)
+        func fill(_ hex: String, _ most: Double) -> ChatTone {
+            var part = most
+            while part > 0.05 {
+                let fill = background.mixed(with: ChatTone(hex: hex), part)
+                if text.contrast(with: fill) >= ChatStyle.textContrast { return fill }
+                part -= 0.01
+            }
+            return background
+        }
+        return (
+            fill(ui.accent, isDark ? 0.26 : 0.2), fill(ui.accent, isDark ? 0.46 : 0.36),
+            fill(ui.info ?? RafuTheme.defaultInfoHex, isDark ? 0.34 : 0.22)
+        )
+    }
+
+    private static func color(_ tone: ChatTone) -> NSColor {
+        NSColor(srgbRed: tone.red, green: tone.green, blue: tone.blue, alpha: 1)
     }
 }
 

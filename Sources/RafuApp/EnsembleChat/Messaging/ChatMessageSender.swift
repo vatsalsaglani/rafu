@@ -49,11 +49,13 @@ struct ChatMessageSender: ChatMessageSending {
     /// The one way for each message of the user: the chat, the message field of
     /// the board, and the voice.
     func send(
-        _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID?,
-        to card: CanvasCardID, on board: CanvasBoardState, session: WorkspaceSession
+        _ text: String, attachments: [ChatAttachmentRef], quotes: [ChatQuote],
+        frame: CanvasCardID?, to card: CanvasCardID, on board: CanvasBoardState,
+        session: WorkspaceSession
     ) -> ChatSendResult {
         let result = deliver(
-            text, attachments: attachments, frame: frame, to: card, on: board, session: session)
+            text, attachments: attachments, quotes: quotes, frame: frame, to: card, on: board,
+            session: session)
         switch result {
         // The chat shows a held message below the reply too, so the view in that
         // reply is an earlier one now. The queue closes a view that comes while
@@ -65,8 +67,9 @@ struct ChatMessageSender: ChatMessageSending {
     }
 
     private func deliver(
-        _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID?,
-        to card: CanvasCardID, on board: CanvasBoardState, session: WorkspaceSession
+        _ text: String, attachments: [ChatAttachmentRef], quotes: [ChatQuote],
+        frame: CanvasCardID?, to card: CanvasCardID, on board: CanvasBoardState,
+        session: WorkspaceSession
     ) -> ChatSendResult {
         guard attachments.count <= ChatAttachmentLimits.countPerMessage else {
             return .refused(Self.countReason)
@@ -76,17 +79,19 @@ struct ChatMessageSender: ChatMessageSending {
         else { return .refused(Self.stoppedReason) }
         let agents = ChatBoardAgentDirectory().agents(on: board, session: session)
         let words = Self.typedLine(
-            text, frame: frame, target: CanvasBridgePeer.mention(for: target.title),
-            agents: Set(agents.map(\.mention)))
+            text, quotes: quotes, frame: frame,
+            target: CanvasBridgePeer.mention(for: target.title), agents: Set(agents.map(\.mention)))
         let cli = agents.first { $0.id == card }?.cli
-        if let reason = Self.refusal(for: words, attachments: attachments, cli: cli) {
+        if let reason = Self.refusal(
+            for: words, attachments: attachments, quoteCount: quotes.count, cli: cli)
+        {
             return .refused(reason)
         }
         let line = Self.line(words, attachments: attachments, cli: cli)
         func message(_ state: ChatPendingMessage.State) -> ChatPendingMessage {
             ChatPendingMessage(
                 text: line, displayText: text.trimmingCharacters(in: .whitespacesAndNewlines),
-                attachments: attachments, sentAt: now(), state: state)
+                attachments: attachments, quotes: quotes, sentAt: now(), state: state)
         }
 
         let controller = ChatSendQueue.controller(of: card, on: board, session: session)
@@ -149,11 +154,15 @@ struct ChatMessageSender: ChatMessageSending {
         return ChatAttachmentLine.make(text: words, attachments: attachments, form: form)
     }
 
-    /// `typedLine(_:target:agents:)` with the node ID of the frame at the end.
+    /// `typedLine(_:target:agents:)` with the quotes in it and the node ID of the
+    /// frame at the end. The mentions come first: a quote is not text of the user, and
+    /// one with an "@" of an agent is a file.
     static func typedLine(
-        _ text: String, frame: CanvasCardID?, target: String, agents: Set<String>
+        _ text: String, quotes: [ChatQuote] = [], frame: CanvasCardID?, target: String,
+        agents: Set<String>
     ) -> String {
-        let words = typedLine(text, target: target, agents: agents)
+        let words = ChatQuoteLine.make(
+            text: typedLine(text, target: target, agents: agents), quotes: quotes)
         return frame.map { ChatFrameLine.make(text: words, frameID: $0.rawValue) } ?? words
     }
 
@@ -210,13 +219,15 @@ struct ChatMessageSender: ChatMessageSending {
     /// Why the line cannot be typed, or `nil`. Format characters are allowed:
     /// an emoji can contain one. A message can have files and no text.
     static func refusal(
-        for text: String, attachments: [ChatAttachmentRef] = [], cli: ConductorCLIID? = nil
+        for text: String, attachments: [ChatAttachmentRef] = [], quoteCount: Int = 0,
+        cli: ConductorCLIID? = nil
     ) -> String? {
         guard !attachments.isEmpty || !text.allSatisfy(\.isWhitespace) else { return emptyReason }
         let byteCount = line(text, attachments: attachments, cli: cli).utf8.count
         guard byteCount <= maximumBytes else {
-            return attachments.isEmpty
-                ? sizeReason : sizeReason(byteCount, files: attachments.count)
+            return attachments.isEmpty && quoteCount == 0
+                ? sizeReason
+                : sizeReason(byteCount, files: attachments.count, quotes: quoteCount)
         }
         let hasBreak = text.unicodeScalars.contains {
             switch $0.properties.generalCategory {
@@ -227,10 +238,16 @@ struct ChatMessageSender: ChatMessageSending {
         return hasBreak ? lineReason : nil
     }
 
-    static func sizeReason(_ byteCount: Int, files: Int) -> String {
+    static func sizeReason(_ byteCount: Int, files: Int, quotes: Int = 0) -> String {
         let bytes = byteCount.formatted(.number.locale(Locale(identifier: "en_US")))
         let paths = files == 1 ? "its file path" : "its \(files) file paths"
+        let texts = quotes == 1 ? "its quote" : "its \(quotes) quotes"
+        let parts =
+            files == 0
+            ? "The message and \(texts)"
+            : quotes == 0 ? "The message and \(paths)" : "The message, \(texts) and \(paths)"
+        let less = files == 0 ? "a quote" : quotes == 0 ? "a file" : "a quote or a file"
         return
-            "The message and \(paths) are \(bytes) of 4,096 bytes. Remove a file or make the text shorter."
+            "\(parts) are \(bytes) of 4,096 bytes. Remove \(less) or make the text shorter."
     }
 }

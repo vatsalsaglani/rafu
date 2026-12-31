@@ -86,7 +86,10 @@ final class ChatSendQueue {
 
     /// The files of the messages that wait here.
     var attachmentPaths: Set<String> {
-        Set(entries.values.flatMap(\.messages).flatMap(\.attachments).map(\.path))
+        Set(
+            entries.values.flatMap(\.messages).flatMap {
+                $0.attachments.map(\.path) + $0.quotes.compactMap(\.filePath)
+            })
     }
 
     /// The caller checks `limit` first, because it can start the agent only

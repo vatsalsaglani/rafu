@@ -54,6 +54,10 @@ struct ChatComposer: View {
             // The board has its own first line over the one here.
             if !hasFrame, let answer = model.answer { chip(answer) }
             ChatAttachmentStatus(model: model, sizeProblem: model.sizeProblem(in: agents))
+            if !model.quotes.quotes.isEmpty {
+                ChatQuoteStrip(
+                    model: model, canShow: hasFrame, focusField: { fieldHandle.focus() })
+            }
             field(suggestions: suggestions)
                 .chatVoiceLanding(model.voice.landing)
                 .onChange(of: model.answerLanding) {
@@ -99,6 +103,7 @@ struct ChatComposer: View {
                 .opacity(hasFrame ? 1 : 0)
                 .allowsHitTesting(false)
         )
+        .chatQuoteLanding(model.quoteLanding)
         .overlay {
             if let voice, hasFrame {
                 ChatVoiceThread(
@@ -126,6 +131,10 @@ struct ChatComposer: View {
             return true
         }
         .task { model.sweepFiles() }
+        // A quote gives way first, so that the user need not make it shorter.
+        .onChange(of: needsShorterLine, initial: true) { _, isLong in
+            if isLong { model.shortenLine() }
+        }
         .onChange(of: model.focusRequest, initial: true) {
             if model.answerFocusRequest(on: board) { fieldHandle.focus() }
         }
@@ -211,6 +220,12 @@ struct ChatComposer: View {
         }
     }
 
+    /// False while a quote goes in a file, so that the next one goes after it.
+    private var needsShorterLine: Bool {
+        !model.quotes.quotes.isEmpty && model.addingCount == 0
+            && model.sizeProblem(in: agents) != nil
+    }
+
     private var isFrameGone: Bool {
         model.frameReference.map { ChatScreenModel.frame($0, on: board) == nil } ?? false
     }
@@ -239,7 +254,7 @@ struct ChatComposer: View {
                 isFocused = $0
                 if $0 { model.setField(fieldHandle) }
             }, dropChanged: { isDropOverField = $0 },
-            attachments: { model.attachments },
+            attachments: { model.attachments }, quotes: { model.quotes.quotes },
             typed: { model.noteTyped() },
             keyDown: { event in
                 model.stopsRepeatedReturn(event)

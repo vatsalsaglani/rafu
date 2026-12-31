@@ -258,21 +258,21 @@ struct ChatTagFieldTests {
             let field = composer.field
             let bitmap = try #require(field.bitmapImageRepForCachingDisplay(in: field.bounds))
             field.cacheDisplay(in: field.bounds, to: bitmap)
-            let box = try #require(field.boxes(of: tag).first)
+            let box = try #require(field.boxes(of: tag.range).first)
             let scale = CGFloat(bitmap.pixelsWide) / field.bounds.width
             return try #require(
                 bitmap.colorAt(x: Int((box.minX + 2) * scale), y: Int(box.midY * scale)))
         }
-        let boxes = composer.field.boxes(of: tag)
+        let boxes = composer.field.boxes(of: tag.range)
         #expect(boxes.count == 1)
         let without = try color()
         #expect(without.alphaComponent > 0)
         _ = try composer.focus()
-        #expect(composer.field.boxes(of: tag) == boxes)
+        #expect(composer.field.boxes(of: tag.range) == boxes)
         #expect(try color() == without)
         composer.window.makeFirstResponder(nil)
         #expect(try color() == without)
-        #expect(composer.field.boxes(of: tag) == boxes)
+        #expect(composer.field.boxes(of: tag.range) == boxes)
     }
 
     @Test("A tag does not break, and the height has room for it")
@@ -282,12 +282,12 @@ struct ChatTagFieldTests {
             try #require(
                 ChatAttachmentRef(path: "/\(number).png", kind: .image, number: number))
         }
-        let tags = ChatAttachmentToken.places(in: text, of: refs.tokens)
+        let tags = ChatAttachmentToken.places(in: text, of: refs.tokens).map(\.range)
         #expect(tags.count == 3)
         let look = ChatTagLook(font: ChatMessageField.font(.standard))
         for width in stride(from: 90.0, through: 600, by: 7) {
             let laid = ChatTagText(text, tags: tags, look: look, width: width + 4, lineLimit: 20)
-            for tag in tags { #expect(laid.layout.boxes(of: tag.range).count == 1) }
+            for tag in tags { #expect(laid.layout.boxes(of: tag).count == 1) }
             #expect(
                 laid.height == ChatMessageField.height(of: text, width: width, tags: tags)
                     || laid.height > ChatMessageField.height(

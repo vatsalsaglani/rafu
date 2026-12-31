@@ -4,18 +4,14 @@ import SwiftUI
 
 extension EnvironmentValues {
     /// Draws the text of a reply with TextKit 2, so that the user can select across
-    /// its paragraphs. Off until the actions on a selection are ready.
+    /// its paragraphs. The replies on the board have the text of MarkdownUI.
     @Entry var chatSelectableReplies = ChatSelectableReplies.isOn
 }
 
+/// The one place that turns the selectable text of the chat off. Without it a reply
+/// has no selection across paragraphs, no quotes and no marks.
 nonisolated enum ChatSelectableReplies {
-    #if DEBUG
-        /// For Rafu Lightning: `defaults write <its id> debug.chatSelectableReplies -bool YES`,
-        /// then start it again.
-        static let isOn = UserDefaults.standard.bool(forKey: "debug.chatSelectableReplies")
-    #else
-        static let isOn = false
-    #endif
+    static let isOn = true
 }
 
 /// The Markdown of a reply with one text view for each run of text. A table and a
@@ -27,10 +23,18 @@ struct ChatReplySelectableText: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTextSizes) private var sizes
     @Environment(\.openURL) private var openURL
+    @Environment(\.chatStyle) private var style
+    @Environment(\.chatReplyQuoting) private var quoting
 
     /// Keeps the runs, so that a new drawing of the row does not read the text again.
     private final class Reader {
         private var last: (text: String, runs: [ChatReplyTextRun])?
+        private var boxes: [ChatReplyTextBox] = []
+
+        func box(_ index: Int) -> ChatReplyTextBox {
+            while boxes.count <= index { boxes.append(ChatReplyTextBox()) }
+            return boxes[index]
+        }
 
         func runs(of text: String) -> [ChatReplyTextRun] {
             if let last, last.text == text { return last.runs }
@@ -49,9 +53,19 @@ struct ChatReplySelectableText: View {
                 let run = runs[index]
                 Group {
                     if run.isText {
+                        let quoting = quoting(run: index)
+                        let marks = quoting?.marks ?? []
+                        let box = reader.box(index)
                         ChatReplyTextSurface(
                             markdown: run.markdown, size: size, theme: theme,
-                            openLink: { openURL($0) })
+                            openLink: { openURL($0) }, ink: style.quoteInk, quoting: quoting,
+                            marks: marks, box: box
+                        )
+                        .overlay {
+                            if let quoting {
+                                ChatReplyFloats(quoting: quoting, marks: marks, box: box)
+                            }
+                        }
                     } else {
                         ChatReplyText(text: run.markdown, files: files)
                             .environment(\.chatSelectableReplies, false)
@@ -62,6 +76,25 @@ struct ChatReplySelectableText: View {
             }
         }
     }
+
+    private func quoting(run: Int) -> ChatReplyQuoting? {
+        guard var quoting else { return nil }
+        quoting.spot.run = run
+        return quoting
+    }
+}
+
+/// The text view of a run, for the views over it.
+@Observable
+final class ChatReplyTextBox {
+    @ObservationIgnored weak var view: ChatReplyTextView? {
+        didSet {
+            guard view !== oldValue else { return }
+            // In a later turn: SwiftUI makes the view now.
+            Task { [weak self] in self?.revision += 1 }
+        }
+    }
+    private(set) var revision = 0
 }
 
 /// One `ChatReplyTextView`. Its height comes only from `sizeThatFits`, for the width
@@ -71,6 +104,10 @@ struct ChatReplyTextSurface: NSViewRepresentable {
     let size: CGFloat
     let theme: RafuTheme
     let openLink: (URL) -> Void
+    var ink = ChatQuoteInk.standard
+    var quoting: ChatReplyQuoting?
+    var marks: [ChatQuoteMark] = []
+    var box: ChatReplyTextBox?
 
     /// Keeps the text and its heights.
     final class Coordinator {
@@ -80,6 +117,9 @@ struct ChatReplyTextSurface: NSViewRepresentable {
 
         func show(_ surface: ChatReplyTextSurface, in view: ChatReplyTextView) {
             view.openLink = surface.openLink
+            view.ink = surface.ink
+            view.quoting = surface.quoting
+            defer { view.marks = surface.marks }
             let theme = surface.theme
             let style = ChatReplyTextStyle(
                 size: surface.size, text: NSColor(theme.palette.textPrimary),
@@ -117,7 +157,11 @@ struct ChatReplyTextSurface: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> ChatReplyTextView { ChatReplyTextView.make() }
+    func makeNSView(context: Context) -> ChatReplyTextView {
+        let view = ChatReplyTextView.make()
+        box?.view = view
+        return view
+    }
 
     func updateNSView(_ view: ChatReplyTextView, context: Context) {
         context.coordinator.show(self, in: view)

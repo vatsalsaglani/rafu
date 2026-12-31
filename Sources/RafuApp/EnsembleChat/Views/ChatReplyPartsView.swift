@@ -35,7 +35,10 @@ struct ChatReplyPartsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // The parts have no id, and one reply never changes its order.
-            ForEach(parts.indices, id: \.self) { part(parts[$0], at: $0) }
+            ForEach(parts.indices, id: \.self) { index in
+                part(parts[index], at: index)
+                    .transformEnvironment(\.chatReplyQuoting) { $0?.spot.part = index }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)

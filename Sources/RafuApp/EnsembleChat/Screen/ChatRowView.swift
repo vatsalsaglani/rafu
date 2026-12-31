@@ -38,14 +38,14 @@ struct ChatRowView: View {
         switch row.content {
         case .user(let text, let attachments, let author):
             ChatUserRow(
-                text: text, attachments: attachments, author: author, agents: agents,
-                date: row.date, delivery: nil, program: agent.cli.displayName
+                text: text, attachments: attachments, quotes: row.quotes, author: author,
+                agents: agents, date: row.date, delivery: nil, program: agent.cli.displayName
             )
             .padding(.top, density.chatGap(RafuMetrics.space5))
         case .pending(let text, let attachments, let author, let delivery):
             ChatUserRow(
-                text: text, attachments: attachments, author: author, agents: agents,
-                date: row.date, delivery: delivery, program: agent.cli.displayName,
+                text: text, attachments: attachments, quotes: row.quotes, author: author,
+                agents: agents, date: row.date, delivery: delivery, program: agent.cli.displayName,
                 openTerminal: { panel.item = .terminal(agent.id) },
                 putBack: { model.takeBack(row, of: agent.id) }
             )
@@ -58,6 +58,7 @@ struct ChatRowView: View {
                     views
                 }
             }
+            .environment(\.chatReplyQuoting, quoting)
             .padding(.top, density.chatGap(RafuMetrics.space4))
         case .thinking(let text):
             ChatThinkingRow(text: text, isOpen: isOpen, toggle: toggle)
@@ -120,6 +121,10 @@ struct ChatRowView: View {
             rich: rich, files: row.files.map { files($0.shared) },
             blocks: row.files?.blocks ?? [:], shownAbove: row.shownAbove,
             viewCheck: row.viewCheck, isWritingAgain: isWritingAgain, askToFix: askToFix)
+    }
+
+    private var quoting: ChatReplyQuoting {
+        ChatReplyQuoting(model: model, spot: ChatReplySpot(card: agent.id, row: row.id))
     }
 
     /// The agent has the note and its turn goes on, or it gets the note now.
@@ -290,6 +295,7 @@ extension ChatDelivery {
 private struct ChatUserRow: View {
     let text: String
     let attachments: [ChatAttachmentRef]
+    let quotes: [ChatQuote]
     let author: ChatPendingMessage.Author
     let agents: [ChatAgentEntry]
     let date: Date?
@@ -327,8 +333,7 @@ private struct ChatUserRow: View {
                     // A message can have only files.
                     if !text.isEmpty {
                         ChatTaggedText(
-                            text: text, tokens: hasTags ? attachments.tokens : [],
-                            agents: agents
+                            text: text, tags: tags(hasFiles: hasTags), agents: agents
                         )
                         .font(.rafuReading(14))
                         .lineSpacing(sizes.reading.size(3))
@@ -351,6 +356,7 @@ private struct ChatUserRow: View {
             if hasTags {
                 ChatAttachmentThumbs(attachments: attachments).padding(.top, 2)
             }
+            if !quotes.isEmpty { ChatSentQuotes(quotes: quotes).padding(.top, 2) }
             if let delivery {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Group {
@@ -398,6 +404,13 @@ private struct ChatUserRow: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// The tags of the files and of the quotes in the text.
+    private func tags(hasFiles: Bool) -> [NSRange] {
+        let files = ChatAttachmentToken.places(in: text, of: hasFiles ? attachments.tokens : [])
+        let quotes = ChatQuote.places(in: text, of: Set(quotes.map(\.number)))
+        return (files.map(\.range) + quotes.map(\.range)).sorted { $0.location < $1.location }
+    }
+
     private func fill(_ sender: ChatRowAuthor) -> Color {
         guard sender.isAgent else { return style.userBubble }
         return style.fill(style.tint(sender.cli), ChatStyle.bubbleFill)
@@ -431,49 +444,50 @@ struct ChatRowAuthor {
     }
 }
 
-/// The text of a message, with a box behind the tag of each file.
+/// The text of a message, with a box behind each tag.
 private struct ChatTaggedText: View {
     let text: String
-    let tokens: Set<ChatAttachmentToken>
+    let tags: [NSRange]
     let agents: [ChatAgentEntry]
     @Environment(\.chatStyle) private var style
     @Environment(\.rafuTypeScale) private var scale
     @Environment(\.rafuTextSizes) private var sizes
 
     var body: some View {
-        let places = ChatAttachmentToken.places(in: text, of: tokens)
-        if places.isEmpty {
-            words(text)
+        if tags.isEmpty {
+            plain(text)
         } else {
-            styled(places)
+            styled()
                 .textRenderer(ChatTagRenderer(fill: style.tagFill, border: style.tagBorder))
         }
     }
 
-    private func words(_ text: String) -> Text {
+    private func plain(_ text: String) -> Text {
         Text(ChatMentionText.styled(text, agents: agents, color: style.mentionText))
     }
 
-    private func styled(_ places: [ChatAttachmentToken.Place]) -> Text {
+    private func styled() -> Text {
         let source = text as NSString
         let font = RafuFont.rafuReading(12.5, weight: .medium, design: .monospaced)
             .resolved(scale: scale, reading: sizes.reading)
         var result = Text(verbatim: "")
         var end = 0
-        for place in places {
+        for tag in tags {
             let before = source.substring(
-                with: NSRange(location: end, length: place.range.location - end))
+                with: NSRange(location: end, length: tag.location - end))
             // The kerning is the room for the sides of the box.
-            let start = words(String(before.dropLast()))
-            let edge = words(String(before.suffix(1))).kerning(ChatTagRenderer.side)
-            let name = Text(verbatim: String(place.token.text.dropLast())).font(font)
+            let start = plain(String(before.dropLast()))
+            let edge = plain(String(before.suffix(1))).kerning(ChatTagRenderer.side)
+            // With a space that does not break, so a tag stays in one line.
+            let words = source.substring(with: tag).dropLast().replacing(" ", with: "\u{A0}")
+            let name = Text(verbatim: String(words)).font(font)
                 .customAttribute(ChatTagMark())
             let close = Text(verbatim: "]").font(font).kerning(ChatTagRenderer.side + 1)
                 .customAttribute(ChatTagMark(isEnd: true))
             result = Text("\(result)\(start)\(edge)\(name)\(close)")
-            end = NSMaxRange(place.range)
+            end = NSMaxRange(tag)
         }
-        return Text("\(result)\(words(source.substring(from: end)))")
+        return Text("\(result)\(plain(source.substring(from: end)))")
     }
 }
 

@@ -44,6 +44,8 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
     /// The frame that a sent message is about, for a message that goes back in
     /// the composer.
     var frame: CanvasCardID?
+    /// The quotes of a message, with a tag for each one in its text.
+    var quotes: [ChatQuote] = []
     /// The text and the blocks of a reply that has a `rafu` block or a local picture.
     /// Empty for each other row: `content` has all of it.
     var parts: [ChatReplyPart] = []
@@ -453,7 +455,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
                 content: .pending(
                     text: message.displayText, attachments: message.attachments,
                     author: message.author, delivery: $0),
-                frame: Self.frame(inLine: message.text))
+                frame: Self.frame(inLine: message.text), quotes: message.quotes)
         }
     }
 
@@ -461,13 +463,21 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         for event: ChatEvent, typed: ChatPendingMessage? = nil, isInGroup: Bool = false
     ) -> ChatRow {
         var content = rowContent(event.kind)
-        if let typed, case .user = content {
-            content = .user(
-                text: typed.displayText, attachments: typed.attachments, author: typed.author)
+        var quotes: [ChatQuote] = []
+        if case .user(let text, let attachments, let author) = content {
+            if let typed {
+                content = .user(
+                    text: typed.displayText, attachments: typed.attachments, author: typed.author)
+                quotes = typed.quotes
+            } else if let line = ChatQuoteLine.parse(text) {
+                // A chat from before this run of Rafu.
+                content = .user(text: line.text, attachments: attachments, author: author)
+                quotes = line.quotes
+            }
         }
         return ChatRow(
             id: .event(event.id), date: event.timestamp, content: content, isInGroup: isInGroup,
-            folder: event.folder, viewCheck: event.viewCheck)
+            quotes: quotes, folder: event.folder, viewCheck: event.viewCheck)
     }
 
     private func rowContent(_ kind: ChatEvent.Kind) -> ChatRow.Content {

@@ -52,8 +52,9 @@ private struct ChatMessagingFixture {
     }
 
     func send(
-        _ text: String, attachments: [ChatAttachmentRef] = [], frame: CanvasCardID? = nil,
-        to card: CanvasCardID? = nil, readiness: ChatTerminalReadiness.State = .ready,
+        _ text: String, attachments: [ChatAttachmentRef] = [], quotes: [ChatQuote] = [],
+        frame: CanvasCardID? = nil, to card: CanvasCardID? = nil,
+        readiness: ChatTerminalReadiness.State = .ready,
         owesReturn: Bool = false, isChangingSettings: Bool = false, isNewStart: Bool = false
     ) -> ChatSendResult {
         let typed = typed
@@ -72,8 +73,8 @@ private struct ChatMessagingFixture {
             }, records: records, queue: queue,
             closeViews: { card, _ in typed.closed.append(card) })
         return sender.send(
-            text, attachments: attachments, frame: frame, to: card ?? live, on: board,
-            session: session)
+            text, attachments: attachments, quotes: quotes, frame: frame, to: card ?? live,
+            on: board, session: session)
     }
 }
 
@@ -380,6 +381,41 @@ struct ChatMessagingTests {
         let long = "In the frame “F”: " + String(repeating: "x", count: 4_050)
         #expect(fixture.send(long) != .refused(ChatMessageSender.sizeReason))
         #expect(fixture.send(long, frame: frame) == .refused(ChatMessageSender.sizeReason))
+    }
+
+    @Test("Quotes go in the line before the files, and stay with the message that is held")
+    func quotes() throws {
+        let fixture = try ChatMessagingFixture()
+        let quotes = [
+            try #require(ChatQuote(number: 1, text: "A warning.")),
+            try #require(ChatQuote(number: 2, text: "Two\nlines", filePath: "/tmp/quote-1.md")),
+        ]
+        let text = "[Quote 1] Stop here.\n[Quote 2] Why?"
+        guard case .sent = fixture.send(text, quotes: quotes),
+            case .held(let held) = fixture.send(text, quotes: quotes, owesReturn: true)
+        else {
+            Issue.record("The message was refused")
+            return
+        }
+        #expect(
+            fixture.typed.lines == [
+                "[Quote 1: \"A warning.\"] Stop here. [Quote 2: file \"/tmp/quote-1.md\"] Why?"
+            ])
+        #expect(held.quotes == quotes && held.displayText == text)
+        // The store must not remove the file of a held message.
+        #expect(fixture.queue.attachmentPaths == ["/tmp/quote-1.md"])
+
+        let long = (1...8).compactMap {
+            ChatQuote(number: $0, text: String(repeating: "a", count: 590))
+        }
+        let tags = long.map { "[Quote \($0.number)]" }.joined(separator: " ")
+        guard case .refused(let reason) = fixture.send(tags, quotes: long) else {
+            Issue.record("The long line was typed")
+            return
+        }
+        #expect(reason.hasPrefix("The message and its 8 quotes are 4,8"))
+        #expect(reason.hasSuffix("Remove a quote or make the text shorter."))
+        #expect(!reason.contains("aaa") && fixture.typed.lines.count == 1)
     }
 
     @Test("A question and a start hold the message, and a later one stays behind it")

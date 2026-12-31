@@ -16,21 +16,26 @@ nonisolated enum ChatSendResult: Equatable, Sendable {
 /// Types a message of the user into an agent's visible terminal.
 @MainActor
 protocol ChatMessageSending {
-    /// - Parameter frame: The frame that `text` is about. The line then ends with
-    ///   its node ID (`ChatFrameLine`).
+    /// - Parameters:
+    ///   - quotes: The quotes with a tag in `text`. The line has each one in the place
+    ///     of its tag (`ChatQuoteLine`).
+    ///   - frame: The frame that `text` is about. The line then ends with its node ID
+    ///     (`ChatFrameLine`).
     func send(
-        _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID?,
-        to card: CanvasCardID, on board: CanvasBoardState, session: WorkspaceSession
+        _ text: String, attachments: [ChatAttachmentRef], quotes: [ChatQuote],
+        frame: CanvasCardID?, to card: CanvasCardID, on board: CanvasBoardState,
+        session: WorkspaceSession
     ) -> ChatSendResult
 }
 
 extension ChatMessageSending {
     func send(
-        _ text: String, attachments: [ChatAttachmentRef], to card: CanvasCardID,
-        on board: CanvasBoardState, session: WorkspaceSession
+        _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID? = nil,
+        to card: CanvasCardID, on board: CanvasBoardState, session: WorkspaceSession
     ) -> ChatSendResult {
         send(
-            text, attachments: attachments, frame: nil, to: card, on: board, session: session)
+            text, attachments: attachments, quotes: [], frame: frame, to: card, on: board,
+            session: session)
     }
 }
 

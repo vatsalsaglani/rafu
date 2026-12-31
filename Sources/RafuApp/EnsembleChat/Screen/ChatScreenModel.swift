@@ -63,10 +63,29 @@ final class ChatScreenModel {
             startedCardID = nil
         }
     }
-    /// Why a file is not in the message.
-    private(set) var attachmentNotice: String?
-    /// The pastes and drops that Rafu still looks at.
-    private(set) var addingCount = 0
+    /// The quotes of the message (`ChatScreenModel+Quotes.swift`). Each one has its tag
+    /// in `draft`.
+    var quotes = ChatMessageQuotes() {
+        didSet {
+            guard quotes.quotes != oldValue.quotes else { return }
+            clearRefusal()
+            sentElsewhere = nil
+            startedCardID = nil
+            if let number = selection.card?.number,
+                !quotes.quotes.contains(where: { $0.number == number })
+            {
+                selection.card = nil
+            }
+        }
+    }
+    /// The selection in the replies, and the marks of the quotes there.
+    let selection = ChatReplySelection()
+    /// Goes up when a quote comes into the field.
+    var quoteLanding = 0
+    /// Why a file or a quote is not in the message.
+    var attachmentNotice: String?
+    /// The pastes, drops and long quotes that Rafu still looks at.
+    var addingCount = 0
     /// Why the last message was not sent. The text stays in the composer.
     private(set) var refusal: String?
     /// The agent that did not get it.
@@ -111,7 +130,7 @@ final class ChatScreenModel {
     private var dismissedName: String?
     private var chosenCardID: CanvasCardID?
 
-    @ObservationIgnored private let store: ChatAttachmentFiles
+    @ObservationIgnored let store: ChatAttachmentFiles
     /// The text field that shows `draft`, while the user writes in it.
     @ObservationIgnored private weak var fieldHandle: ChatMessageFieldHandle?
     /// Where the texts go that wait for a file or an input method.
@@ -122,7 +141,14 @@ final class ChatScreenModel {
     /// have the order of the user.
     @ObservationIgnored private var lastAdding: Task<Void, Never>?
     /// The message that was sent last: Undo brings its text back in the field.
-    @ObservationIgnored private var sentMessage: (draft: String, files: ChatMessageFiles)?
+    @ObservationIgnored private var sentMessage: SentMessage?
+
+    private struct SentMessage {
+        let draft: String
+        let files: ChatMessageFiles
+        let quotes: ChatMessageQuotes
+        let places: [Int: ChatQuotePlace]
+    }
 
     init(files: ChatAttachmentFiles = .shared) { store = files }
 
@@ -198,6 +224,9 @@ final class ChatScreenModel {
         reveal = ChatRowReveal(row: item.row)
         noteOpenRows(of: card, now: now)
     }
+
+    /// Brings a row into view.
+    func show(_ row: ChatRow.ID) { reveal = ChatRowReveal(row: row) }
 
     /// Up in the empty message field: the keyboard goes to the strip of `card`.
     ///
@@ -367,6 +396,25 @@ final class ChatScreenModel {
         whenTextIsComplete { self.insert(text, at: id, endsWithSpace: false) }
     }
 
+    /// As `insert(_:)`, with a space after the tag, so that the user can write on.
+    func insertTag(_ tag: String) {
+        let id = keepPlace()
+        whenTextIsComplete { self.insert(tag, at: id, endsWithSpace: true) }
+    }
+
+    /// Changes the text as one undo step.
+    func changeDraft(_ change: @escaping @MainActor (String) -> String) {
+        whenTextIsComplete { [self] in
+            let text = change(draft)
+            let edit = ChatTextEdit(from: draft, to: text)
+            guard edit.range.length > 0 || edit.length > 0 else { return }
+            replace(
+                edit.range,
+                with: (text as NSString).substring(
+                    with: NSRange(location: edit.range.location, length: edit.length)))
+        }
+    }
+
     /// The place stays right while the user writes on.
     private func keepPlace() -> UUID {
         let id = UUID()
@@ -435,8 +483,10 @@ final class ChatScreenModel {
         guard let place = places.removeValue(forKey: id) else { return }
         let end = (draft as NSString).length
         let start = min(place.location, end)
-        let range = files.widened(
-            NSRange(location: start, length: min(place.length, end - start)), in: draft)
+        let range = quotes.widened(
+            files.widened(
+                NSRange(location: start, length: min(place.length, end - start)), in: draft),
+            in: draft)
         let words = ChatTextEdit.spaced(
             text, replacing: range, in: draft, endsWithSpace: endsWithSpace)
         ownEdit = ChatTextEdit(range: range, length: (words as NSString).length)
@@ -451,12 +501,14 @@ final class ChatScreenModel {
 
     private func draftChanged(from old: String) {
         if let sentMessage, draft == sentMessage.draft, attachments.isEmpty,
-            field?.isUndoing == true
+            quotes.quotes.isEmpty, field?.isUndoing == true
         {
             files = sentMessage.files
+            selection.places = sentMessage.places
+            quotes = sentMessage.quotes
             return
         }
-        guard !places.isEmpty || !files.given.isEmpty else { return }
+        guard !places.isEmpty || !files.given.isEmpty || !quotes.given.isEmpty else { return }
         if !places.isEmpty {
             // The next text for the same place comes after the text of Rafu.
             let edit = ownEdit ?? ChatTextEdit(from: old, to: draft)
@@ -465,6 +517,9 @@ final class ChatScreenModel {
         var changed = files
         changed.textChanged(from: old, to: draft)
         if changed != files { files = changed }
+        var changedQuotes = quotes
+        changedQuotes.textChanged(from: old, to: draft)
+        if changedQuotes != quotes { quotes = changedQuotes }
     }
 
     // MARK: Files
@@ -560,15 +615,8 @@ final class ChatScreenModel {
 
     /// Takes each tag of the file out of the text, and the file with them.
     func removeAttachment(_ attachment: ChatAttachmentRef) {
-        whenTextIsComplete { [self] in
-            let text = files.removing(attachment, from: draft)
-            let edit = ChatTextEdit(from: draft, to: text)
-            replace(
-                edit.range,
-                with: (text as NSString).substring(
-                    with: NSRange(location: edit.range.location, length: edit.length)))
-            attachmentNotice = nil
-        }
+        changeDraft { [self] in files.removing(attachment, from: $0) }
+        attachmentNotice = nil
     }
 
     /// Moves a message that was not sent from the conversation to the composer. It
@@ -583,18 +631,28 @@ final class ChatScreenModel {
         if paths.count <= ChatAttachmentLimits.countPerMessage {
             conversations[agent]?.removePending(id: id)
         }
-        return putBack(text, attachments: files, frame: row.frame)
+        return putBack(text, attachments: files, quotes: row.quotes, frame: row.frame)
     }
 
     /// Puts the parts of a message in the composer again, below the text that is
     /// there now. The files keep their numbers when these are free.
     @discardableResult
     func putBack(
-        _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID? = nil
+        _ text: String, attachments: [ChatAttachmentRef], quotes returnedQuotes: [ChatQuote] = [],
+        frame: CanvasCardID? = nil
     ) -> Task<Void, Never> {
         var kept = files
-        let (text, returned) = kept.takeBack(text, files: attachments)
+        var (text, returned) = kept.takeBack(text, files: attachments)
         files = kept
+        let back = quotes.takeBack(text, quotes: returnedQuotes)
+        if let back { text = back.text }
+        defer {
+            for quote in back?.quotes ?? [] {
+                selection.places[quote.number] = selection.knownPlace(of: quote)
+                quotes.add(quote, in: draft)
+            }
+            if !returnedQuotes.isEmpty { store.keepFiles(of: self) }
+        }
         if !text.isEmpty { draft = isDraftEmpty ? text : draft + "\n" + text }
         // One message is about one frame.
         if let frame, frameReference == nil, let words = ChatFrameLine.reference(in: text) {
@@ -616,7 +674,7 @@ final class ChatScreenModel {
     /// Why the text and the files do not fit in one line. The Send button is off
     /// then. A text with no files gets its reason at the send.
     func sizeProblem(in agents: [ChatAgentEntry]) -> String? {
-        guard !attachments.isEmpty else { return nil }
+        guard !attachments.isEmpty || !quotes.quotes.isEmpty else { return nil }
         // No need to look for names in a text that is much too long.
         let route = route(in: agents)
         let isLong = draft.utf8.count > ChatMessageSender.maximumBytes * 4
@@ -624,13 +682,15 @@ final class ChatScreenModel {
             isLong
             ? draft
             : ChatMessageSender.typedLine(
-                draft, frame: frameReference, target: route.target?.mention ?? "",
+                draft, quotes: quotes.quotes, frame: frameReference,
+                target: route.target?.mention ?? "",
                 agents: Set(agents.map(\.mention)))
         let byteCount = ChatMessageSender.line(
             words, attachments: attachments, cli: route.target?.cli
         ).utf8.count
         guard byteCount > ChatMessageSender.maximumBytes else { return nil }
-        return ChatMessageSender.sizeReason(byteCount, files: attachments.count)
+        return ChatMessageSender.sizeReason(
+            byteCount, files: attachments.count, quotes: quotes.quotes.count)
     }
 
     func canSend(in agents: [ChatAgentEntry]) -> Bool {
@@ -677,13 +737,17 @@ final class ChatScreenModel {
             return .refused(reason)
         }
         let result = sender.send(
-            text, attachments: attachments, frame: frameReference, to: target.cardID, on: board,
-            session: session)
+            text, attachments: attachments, quotes: quotes.quotes, frame: frameReference,
+            to: target.cardID, on: board, session: session)
         switch result {
         case .sent(let message), .held(let message):
             conversations[target.id]?.addPending(message)
-            sentMessage = (draft, files)
+            sentMessage = SentMessage(
+                draft: draft, files: files, quotes: quotes, places: selection.places)
             files = ChatMessageFiles()
+            quotes = ChatMessageQuotes()
+            selection.places = [:]
+            selection.hot = nil
             draft = ""
             attachmentNotice = nil
             chosenCardID = nil

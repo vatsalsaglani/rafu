@@ -50,6 +50,8 @@ nonisolated extension NSAttributedString.Key {
     static let chatReplyMark = Self("rafu.chatReplyMark")
     /// An `NSColor`: the paragraph is a line across the text.
     static let chatReplyRule = Self("rafu.chatReplyRule")
+    /// The number of the block: a paragraph, an item or a whole piece of code.
+    static let chatReplyBlock = Self("rafu.chatReplyBlock")
 }
 
 /// Makes the attributed text of one run of a reply (`ChatReplyTextRun`), so that the
@@ -99,7 +101,8 @@ nonisolated struct ChatReplyTextBuilder {
         var options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
         options.appliesSourcePositionAttributes = true
-        guard let parsed = try? AttributedString(markdown: markdown, options: options) else {
+        let source = Self.markingEmptyItems(markdown)
+        guard let parsed = try? AttributedString(markdown: source, options: options) else {
             return NSAttributedString(string: markdown, attributes: base(.paragraph))
         }
         let blocks = Self.blocks(of: parsed)
@@ -113,9 +116,50 @@ nonisolated struct ChatReplyTextBuilder {
                     + ChatReplyFonts.extra(belowLast: result)
                 result.append(lineBreak(after: result, blocks[index - 1].kind))
             }
+            let start = result.length
             result.append(paragraphs(of: block, at: index, in: blocks, lists: lists, gap: space))
+            result.addAttribute(
+                .chatReplyBlock, value: index,
+                range: NSRange(location: start, length: result.length - start))
         }
         return result
+    }
+
+    /// A letter that does not show, for an item with no text: the parser of Foundation
+    /// leaves such an item out. `inline` takes it away again.
+    private static let emptyItem = "\u{2060}"
+
+    /// `source` with `emptyItem` in each item with no text. The lines stay the same
+    /// ones, because the lists read them.
+    private static func markingEmptyItems(_ source: String) -> String {
+        let item = /^([ >]*)(?:[-*+]|[0-9]{1,9}[.)])[ \t]*$/
+        var lines = source.split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+        func isBlank(_ line: String) -> Bool { line.allSatisfy { $0.isWhitespace || $0 == ">" } }
+        func indent(_ line: String) -> Int { line.prefix { $0 == " " || $0 == ">" }.count }
+        func isItem(_ line: String) -> Bool {
+            line.prefixMatch(of: /[ >]*(?:[-*+]|[0-9]{1,9}[.)])(?:\s|$)/) != nil
+        }
+        var isCode = false
+        var changed = false
+        for index in lines.indices {
+            let line = lines[index]
+            if line.prefixMatch(of: /[ >]*(?:```|~~~)/) != nil { isCode.toggle() }
+            guard !isCode, let match = line.wholeMatch(of: item) else { continue }
+            let edge = match.output.1.count
+            // Below a paragraph that is in no list, `-` makes a heading of it.
+            let above = lines[..<index].reversed().prefix { !isBlank($0) }
+            guard above.isEmpty ? edge < 4 : above.contains(where: isItem) else { continue }
+            // The text of the item can be in the next line.
+            if index + 1 < lines.count, !isBlank(lines[index + 1]),
+                indent(lines[index + 1]) > edge
+            {
+                continue
+            }
+            lines[index] = line + " " + emptyItem
+            changed = true
+        }
+        return changed ? lines.joined(separator: "\n") : source
     }
 
     private func lineBreak(after text: NSAttributedString, _ kind: Block.Kind) -> NSAttributedString
@@ -414,7 +458,7 @@ nonisolated struct ChatReplyTextBuilder {
         var skipsSpace = false
         for (index, piece) in block.pieces.enumerated() {
             let intent = piece.run.inlinePresentationIntent ?? []
-            var text = piece.text
+            var text = piece.text == Self.emptyItem ? "" : piece.text
             if index == 0, block.isTask { text = String(text.dropFirst(4)) }
             if intent.contains(.inlineHTML), text.wholeMatch(of: /<br\s*\/?>/.ignoresCase()) != nil
             {

@@ -52,11 +52,15 @@ nonisolated enum CanvasNavigationShortcuts {
         keepReply,
     ]
 
+    /// ⌃⌘E, Edit ▸ Select in Newest Reply: the frame on a block of a reply in the
+    /// chat.
+    static let selectInReply = KeyboardShortcut("e", modifiers: [.control, .command])
+
     /// Every shortcut this feature adds: the (at most) nine shell shortcuts,
-    /// the six navigation shortcuts, the message field, the add keys, then the
-    /// replies.
+    /// the six navigation shortcuts, the message field, the add keys, the
+    /// replies, then the selection in a reply.
     static var all: [KeyboardShortcut] {
         (1...9).compactMap(shellShortcut(forPosition:)) + cardNavigation + [messageField]
-            + addCard + [addList] + replies
+            + addCard + [addList] + replies + [selectInReply]
     }
 }

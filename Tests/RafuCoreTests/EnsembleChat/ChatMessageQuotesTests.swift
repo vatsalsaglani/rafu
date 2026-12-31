@@ -131,4 +131,79 @@ struct ChatMessageQuotesTests {
         #expect("\(field.quotes)" == "ChatMessageQuotes(1 quotes)")
         #expect(!String(reflecting: field.quotes).contains("secret"))
     }
+
+    // MARK: Comments
+
+    /// "Look: [Quote 1] one two [Quote 2] three\nmore"
+    private func commented() throws -> Field {
+        var field = Field()
+        field.set("Look: ")
+        try field.quote("a", comment: "one two ")
+        try field.quote("b", comment: "three")
+        field.set(field.text + "\nmore")
+        return field
+    }
+
+    @Test("A comment is the text after the tag, to the next tag or the end of the line")
+    func comments() throws {
+        let field = try commented()
+        #expect(field.quotes.comment(of: 1, in: field.text) == "one two")
+        #expect(field.quotes.comment(of: 2, in: field.text) == "three")
+        #expect(field.quotes.comment(of: 3, in: field.text).isEmpty)
+        #expect(field.quotes.commentRange(of: 3, in: field.text) == nil)
+    }
+
+    @Test("A comment that changes leaves the other text as it is")
+    func changedComment() throws {
+        let field = try commented()
+        func set(_ words: String, _ number: Int) -> String {
+            field.quotes.settingComment(words, of: number, in: field.text)
+        }
+        #expect(set("new\nline", 1) == "Look: [Quote 1] new line [Quote 2] three\nmore")
+        #expect(set("four", 2) == "Look: [Quote 1] one two [Quote 2] four\nmore")
+        #expect(set(" ", 1) == "Look: [Quote 1] [Quote 2] three\nmore")
+        #expect(set("x", 3) == field.text)
+        // The same comment is the same text, so it is no undo step.
+        #expect(set("one two", 1) == field.text && set("three", 2) == field.text)
+    }
+
+    @Test("A comment goes with its quote, and with its line when nothing else is there")
+    func removedComment() throws {
+        let field = try commented()
+        let quotes = field.quotes.quotes
+        #expect(
+            field.quotes.removingComment(of: quotes[0], from: field.text)
+                == "Look: [Quote 2] three\nmore")
+        #expect(
+            field.quotes.removingComment(of: quotes[1], from: field.text)
+                == "Look: [Quote 1] one two \nmore")
+        #expect(
+            field.quotes.removingComment(of: quotes[0], from: "a\n[Quote 1] one\nb") == "a\nb")
+        #expect(field.quotes.removingComment(of: quotes[0], from: "[Quote 1] one\nb") == "b")
+        #expect(field.quotes.removingComment(of: quotes[0], from: "a\n[Quote 1] one") == "a")
+    }
+
+    @Test("A quote that goes in a file keeps its number, its text and its place")
+    func file() throws {
+        var field = Field()
+        try field.quote("one")
+        try field.quote("two")
+        let isSaved = field.quotes.save(1, at: "/quotes/quote-1.md")
+        #expect(isSaved)
+        #expect(field.quotes.quotes.map(\.filePath) == ["/quotes/quote-1.md", nil])
+        #expect(field.quotes.given == field.quotes.quotes)
+        #expect(field.quotes.quotes[0].text == "one")
+        let isOther = field.quotes.save(3, at: "/quotes/quote-1.md")
+        #expect(!isOther)
+        #expect(!String(describing: field.quotes).contains("one"))
+    }
+
+    @Test("The start of a quote is one short line")
+    func start() throws {
+        let long = try #require(
+            ChatQuote(number: 1, text: "One\n two " + String(repeating: "x", count: 900)))
+        #expect(long.start(9) == "One two x…")
+        #expect(ChatQuote(number: 1, text: "One\n two")?.start() == "One two")
+        #expect(ChatQuote(number: 1, text: nil, filePath: "/a.md")?.start() == nil)
+    }
 }

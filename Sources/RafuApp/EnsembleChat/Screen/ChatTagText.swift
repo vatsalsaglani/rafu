@@ -1,8 +1,7 @@
 import AppKit
-import RafuCore
 
 nonisolated extension NSAttributedString.Key {
-    /// The `ChatAttachmentToken` of a part of the text in the message field.
+    /// The number of the tag that a part of the text in the message field belongs to.
     fileprivate static let chatTag = NSAttributedString.Key("RafuChatTag")
 }
 
@@ -38,7 +37,7 @@ final class ChatTagText {
     }
 
     convenience init(
-        _ text: String, tags: [ChatAttachmentToken.Place], look: ChatTagLook, width: CGFloat,
+        _ text: String, tags: [NSRange], look: ChatTagLook, width: CGFloat,
         lineLimit: Int
     ) {
         self.init(width: width)
@@ -51,7 +50,7 @@ final class ChatTagText {
 
     /// Only the look changes, so there is no undo step.
     static func style(
-        _ storage: NSTextStorage, tags: [ChatAttachmentToken.Place], look: ChatTagLook
+        _ storage: NSTextStorage, tags: [NSRange], look: ChatTagLook
     ) {
         let all = NSRange(location: 0, length: storage.length)
         (storage.layoutManagers.first as? ChatTagLayoutManager)?.look = look
@@ -67,16 +66,16 @@ final class ChatTagText {
             new?.lineSpacing = tags.isEmpty ? 0 : 3
             if let new { storage.addAttribute(.paragraphStyle, value: new, range: all) }
         }
-        for tag in tags {
-            storage.addAttributes([.chatTag: tag.token, .font: look.tagFont], range: tag.range)
+        for (index, tag) in tags.enumerated() {
+            storage.addAttributes([.chatTag: index, .font: look.tagFont], range: tag)
             // Room for the sides of the box.
             let side = ChatTagLayoutManager.side + 1
             storage.addAttribute(
                 .kern, value: side,
-                range: NSRange(location: NSMaxRange(tag.range) - 1, length: 1))
-            if tag.range.location > 0 {
+                range: NSRange(location: NSMaxRange(tag) - 1, length: 1))
+            if tag.location > 0 {
                 let before = (storage.string as NSString).rangeOfComposedCharacterSequence(
-                    at: tag.range.location - 1)
+                    at: tag.location - 1)
                 storage.addAttribute(.kern, value: side, range: before)
             }
         }

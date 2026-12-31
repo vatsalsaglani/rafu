@@ -282,6 +282,10 @@ private struct ChatColumn: View {
                 }
             }
             .scrollTargetLayout()
+            // Over all rows. It changes no height.
+            .overlayPreferenceValue(ChatReplyFloatKey.self) { floats in
+                if !floats.isEmpty { ChatReplyFloatLayer(floats: floats, model: model) }
+            }
             .chatColumnWidth()
             .padding(.bottom, RafuMetrics.space4)
         }

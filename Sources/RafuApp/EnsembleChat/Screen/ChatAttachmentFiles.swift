@@ -1,8 +1,8 @@
 import Foundation
 import RafuCore
 
-/// The one folder of pasted pictures for the chat, and the files in it that
-/// are in use now. A file that the user dropped stays where it is.
+/// The one folder of pasted pictures and long quotes for the chat, and the files in
+/// it that are in use now. A file that the user dropped stays where it is.
 @MainActor
 final class ChatAttachmentFiles {
     static let shared = ChatAttachmentFiles(root: defaultRoot, queue: .shared)
@@ -48,6 +48,7 @@ final class ChatAttachmentFiles {
     var pathsInUse: Set<String> {
         composers.reduce(into: queue.attachmentPaths) { paths, composer in
             paths.formUnion(composer.model?.files.given.map(\.path) ?? [])
+            paths.formUnion(composer.model?.quotes.given.compactMap(\.filePath) ?? [])
         }
     }
 
@@ -62,7 +63,12 @@ final class ChatAttachmentFiles {
         return ref
     }
 
-    /// Removes the old pictures, one time for each run of Rafu. The first chat
+    /// Saves a quote that does not go in the line: see `ChatQuoteLine.canBeInLine`.
+    func save(quote text: String) async throws -> String {
+        try await store.save(quote: text, keeping: pathsInUse).path(percentEncoded: false)
+    }
+
+    /// Removes the old files, one time for each run of Rafu. The first chat
     /// calls it, because a user who never opens Chat has no such files.
     func sweepOnce() {
         guard !hasSwept else { return }
@@ -84,7 +90,7 @@ final class ChatAttachmentFiles {
         case RafuAttachmentError.tooLarge(let limit):
             "This picture is larger than \(limit / 1_048_576) MiB as PNG. Save it as a file, then add the file."
         case RafuAttachmentError.full:
-            "The folder for pasted pictures is full of pictures that wait to be sent."
+            "The folder for pasted pictures is full of files that wait to be sent."
         default: "Rafu could not save the pasted picture."
         }
     }

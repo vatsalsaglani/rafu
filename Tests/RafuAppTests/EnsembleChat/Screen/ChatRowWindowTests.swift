@@ -101,7 +101,7 @@ struct ChatColumnScrollTests {
         ///   - isSelectable: The replies are in the text view of `ChatReplySelectableText`.
         init(
             events: [ChatEvent], conversation: (any ChatConversationViewing)? = nil,
-            isSelectable: Bool = false
+            isSelectable: Bool = ChatSelectableReplies.isOn
         ) {
             let session = ChatSessionRef(
                 program: .claudeCode, sessionID: "s", fileURL: URL(filePath: "/none"))

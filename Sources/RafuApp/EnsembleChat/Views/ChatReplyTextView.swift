@@ -6,6 +6,28 @@ import AppKit
 /// Never read `layoutManager` here: AppKit then goes back to TextKit 1 for good.
 final class ChatReplyTextView: NSTextView {
     var openLink: ((URL) -> Void)?
+    /// Where the text is in the chat. Nil: it has no bar and no marks.
+    var quoting: ChatReplyQuoting? {
+        didSet {
+            guard let quoting, quoting != oldValue else { return }
+            quoting.model.selection.add(self)
+        }
+    }
+    /// The colours of the marks and of the selection.
+    var ink = ChatQuoteInk.standard {
+        didSet {
+            guard ink != oldValue else { return }
+            selectedTextAttributes = [.backgroundColor: ink.selection]
+            paint()
+        }
+    }
+    var marks: [ChatQuoteMark] = [] {
+        didSet { if marks != oldValue { paint() } }
+    }
+    private var isShowing = false
+    private var isPainted = false
+    /// The link below the pointer when the menu opened.
+    private var menuLink: (value: Any, index: Int)?
     private let fragments = ChatReplyFragments()
 
     static func make() -> ChatReplyTextView {
@@ -35,7 +57,7 @@ final class ChatReplyTextView: NSTextView {
         view.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         // No text colour: AppKit would also show the clear letters below the marks of a
         // list, and the code would lose its colours.
-        view.selectedTextAttributes = [.backgroundColor: NSColor.selectedTextBackgroundColor]
+        view.selectedTextAttributes = [.backgroundColor: view.ink.selection]
         // A drag of a file goes to the chat below it.
         view.unregisterDraggedTypes()
         return view
@@ -50,8 +72,14 @@ final class ChatReplyTextView: NSTextView {
         let isLonger =
             storage.length > 0 && text.length >= storage.length
             && (text.string as NSString).substring(to: storage.length) == storage.string
+        isShowing = true
         storage.setAttributedString(text)
         selectedRanges = isLonger ? kept : [NSValue(range: NSRange(location: 0, length: 0))]
+        isShowing = false
+        paint()
+        guard !isLonger, let selection = quoting?.model.selection else { return }
+        // In a later turn: SwiftUI updates its views now.
+        Task { [weak self] in if let self { selection.lost(self) } }
     }
 
     /// The height of the text at `width`. It lays out all of the text: the layout of
@@ -72,6 +100,140 @@ final class ChatReplyTextView: NSTextView {
             container.size = CGSize(width: bounds.width, height: 0)
         }
         super.layout()
+    }
+
+    // MARK: Selection
+
+    override func setSelectedRanges(
+        _ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool
+    ) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        guard !isShowing, let quoting else { return }
+        paint()
+        quoting.model.selection.changed(in: self, isDone: !stillSelecting)
+    }
+
+    func clearSelection() {
+        guard selectedRange().length > 0 else { return }
+        setSelectedRange(NSRange(location: selectedRange().location, length: 0))
+    }
+
+    /// Nil when no letter is selected.
+    var selectedPlace: ChatQuotePlace? { place(of: selectedRange()) }
+
+    func place(of range: NSRange) -> ChatQuotePlace? {
+        guard let quoting, range.length > 0, NSMaxRange(range) <= (string as NSString).length
+        else { return nil }
+        let words = (string as NSString).substring(with: range)
+        guard !words.allSatisfy(\.isWhitespace) else { return nil }
+        return ChatQuotePlace(spot: quoting.spot, range: range, words: words)
+    }
+
+    /// The text there is still the same.
+    func has(_ place: ChatQuotePlace) -> Bool {
+        NSMaxRange(place.range) <= (string as NSString).length
+            && (string as NSString).substring(with: place.range) == place.words
+    }
+
+    /// The paragraphs, the items and the pieces of code.
+    var blocks: [NSRange] {
+        guard let textStorage else { return [] }
+        var blocks: [NSRange] = []
+        let all = NSRange(location: 0, length: textStorage.length)
+        var index = 0
+        while index < all.length {
+            var range = NSRange()
+            let block = textStorage.attribute(
+                .chatReplyBlock, at: index, longestEffectiveRange: &range, in: all)
+            if block != nil, place(of: range) != nil { blocks.append(range) }
+            index = NSMaxRange(range)
+        }
+        return blocks
+    }
+
+    // MARK: Marks
+
+    /// The colours of the marks and the text colour in them and in the selection. They
+    /// are attributes of the layout manager: the text and its height do not change.
+    private func paint() {
+        guard let manager = textLayoutManager, let storage = textStorage else { return }
+        let marks = marks.filter { has($0.place) }
+        let selection = selectedRanges.map(\.rangeValue).filter { $0.length > 0 }
+        guard isPainted || !marks.isEmpty || !selection.isEmpty else { return }
+        for key in [NSAttributedString.Key.backgroundColor, .foregroundColor] {
+            manager.removeRenderingAttribute(key, for: manager.documentRange)
+        }
+        isPainted = !marks.isEmpty || !selection.isEmpty
+        let words = storage.string as NSString
+        func paint(_ range: NSRange, _ key: NSAttributedString.Key, _ color: NSColor) {
+            storage.enumerateAttributes(in: range) { values, part, _ in
+                // The marks of a list are clear letters with a drawing over them.
+                let mark = values[.chatReplyMark] as? ChatReplyMark
+                guard mark == nil || mark?.shape == .number, values[.chatReplyRule] == nil
+                else { return }
+                // The room between a mark and its text has no colour.
+                var part = part
+                while mark == nil, part.length > 0, words.character(at: part.location) == 9,
+                    part.location == 0
+                        || storage.attribute(
+                            .chatReplyMark, at: part.location - 1, effectiveRange: nil) != nil
+                {
+                    part = NSRange(location: part.location + 1, length: part.length - 1)
+                }
+                guard part.length > 0, let span = textRange(part) else { return }
+                manager.addRenderingAttribute(key, value: color, for: span)
+            }
+        }
+        for mark in marks.sorted(by: { !$0.isHot && $1.isHot }) {
+            paint(mark.place.range, .backgroundColor, mark.isHot ? ink.hot : ink.mark)
+            paint(mark.place.range, .foregroundColor, ink.text)
+        }
+        for range in selection { paint(range, .foregroundColor, ink.text) }
+        needsDisplay = true
+    }
+
+    private func textRange(_ range: NSRange) -> NSTextRange? {
+        guard let manager = textLayoutManager,
+            let start = manager.location(
+                manager.documentRange.location, offsetBy: range.location),
+            let end = manager.location(start, offsetBy: range.length)
+        else { return nil }
+        return NSTextRange(location: start, end: end)
+    }
+
+    /// The frames of a piece of text in this view, one for each line, at `width`.
+    func frames(of range: NSRange, width: CGFloat? = nil) -> [CGRect] {
+        guard let manager = textLayoutManager, let span = textRange(range) else { return [] }
+        if let width { _ = height(width: width) }
+        manager.ensureLayout(for: manager.documentRange)
+        var frames: [CGRect] = []
+        manager.enumerateTextSegments(in: span, type: .standard, options: [.rangeNotRequired]) {
+            _, frame, _, _ in
+            if frame.width > 0.5 { frames.append(frame) }
+            return true
+        }
+        return frames
+    }
+
+    /// The top in the coordinates of the window.
+    var top: CGFloat { convert(CGPoint.zero, to: nil).y }
+
+    /// - Parameter isSmall: Only as far as the place needs.
+    /// - Returns: False when the text is not there any more.
+    @discardableResult
+    func scroll(to place: ChatQuotePlace, isSmall: Bool = false) -> Bool {
+        guard has(place), let first = frames(of: place.range).first else { return false }
+        let all = frames(of: place.range).reduce(first) { $0.union($1) }
+        if isSmall {
+            scrollToVisible(all.insetBy(dx: 0, dy: -44))
+        } else if !visibleRect.insetBy(dx: 0, dy: 20).contains(first) {
+            // The start of the text goes near the top.
+            let height = enclosingScrollView?.contentView.bounds.height ?? 200
+            scrollToVisible(
+                CGRect(
+                    x: 0, y: first.minY - 80, width: 1, height: max(first.height, height - 20)))
+        }
+        return true
     }
 
     // MARK: Copy
@@ -124,9 +286,26 @@ final class ChatReplyTextView: NSTextView {
             return
         }
         super.mouseDown(with: event)
+        // The button is up again. A click on a mark, and not a drag, opens its card.
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard event.clickCount == 1, flags.isEmpty, selectedRange().length == 0, let quoting,
+            link(at: event) == nil, let index = index(at: event),
+            let mark = marks.first(where: {
+                NSLocationInRange(index, $0.place.range) && has($0.place)
+            })
+        else { return }
+        quoting.model.openComment(of: mark.number)
     }
 
     private func link(at event: NSEvent) -> (value: Any, index: Int)? {
+        guard let index = index(at: event),
+            let value = textStorage?.attribute(.link, at: index, effectiveRange: nil)
+        else { return nil }
+        return (value, index)
+    }
+
+    /// The character below the pointer. Nil when no letter is there.
+    private func index(at event: NSEvent) -> Int? {
         let point = convert(event.locationInWindow, from: nil)
         guard let manager = textLayoutManager, let storage = textStorage,
             let fragment = manager.textLayoutFragment(for: point)
@@ -145,16 +324,95 @@ final class ChatReplyTextView: NSTextView {
                 for: CGPoint(
                     x: inner.x - line.typographicBounds.minX,
                     y: inner.y - line.typographicBounds.minY))
-        guard index >= 0, index < storage.length,
-            let value = storage.attribute(.link, at: index, effectiveRange: nil)
-        else { return nil }
-        return (value, index)
+        return index >= 0 && index < storage.length ? index : nil
+    }
+
+    // MARK: Menu
+
+    /// The actions of the bar, and "Open Link" of AppKit with the link path of the
+    /// chat: a file opens beside the chat, and not in Finder.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        // This also selects the word at the pointer.
+        guard let menu = super.menu(for: event) else { return nil }
+        menuLink = link(at: event)
+        if menuLink != nil {
+            let item = NSMenuItem(
+                title: "Open Link", action: #selector(openLinkOfMenu(_:)), keyEquivalent: "")
+            item.target = self
+            let open = menu.items.firstIndex {
+                $0.action.map(NSStringFromSelector)?.hasPrefix("_openLink") == true
+            }
+            if let open { menu.removeItem(at: open) }
+            menu.insertItem(item, at: open ?? 0)
+        }
+        guard quoting != nil, selectedPlace != nil else { return menu }
+        for (index, action) in ChatQuoteAction.allCases.enumerated() {
+            let item = NSMenuItem(
+                title: action.title, action: #selector(quoteFromMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            menu.insertItem(item, at: index)
+        }
+        menu.insertItem(.separator(), at: ChatQuoteAction.allCases.count)
+        return menu
+    }
+
+    @objc private func openLinkOfMenu(_ sender: Any?) {
+        if let menuLink { clicked(onLink: menuLink.value, at: menuLink.index) }
+    }
+
+    @objc private func quoteFromMenu(_ sender: NSMenuItem) {
+        guard ChatQuoteAction.allCases.indices.contains(sender.tag) else { return }
+        quoting?.model.perform(ChatQuoteAction.allCases[sender.tag])
     }
 
     // MARK: Focus
 
     /// A click gives it the keyboard, and Tab goes past it as past other text.
     override var canBecomeKeyView: Bool { false }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let selection = quoting?.model.selection else { return }
+        if window == nil {
+            Task { [weak self] in if let self { selection.lost(self) } }
+        } else {
+            selection.add(self)
+        }
+    }
+
+    /// The bar and the card are over the text, and they have the arrow.
+    override func mouseMoved(with event: NSEvent) {
+        if isBelowAnotherView(event) { NSCursor.arrow.set() } else { super.mouseMoved(with: event) }
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if isBelowAnotherView(event) {
+            NSCursor.arrow.set()
+        } else {
+            super.cursorUpdate(with: event)
+        }
+    }
+
+    private func isBelowAnotherView(_ event: NSEvent) -> Bool {
+        guard quoting?.model.selection.hasFloat == true, let content = window?.contentView
+        else { return false }
+        let point = content.superview?.convert(event.locationInWindow, from: nil)
+        return content.hitTest(point ?? event.locationInWindow) !== self
+    }
+
+    // MARK: Keys
+
+    /// The keys of the frame around a block, and Escape for each selection.
+    override func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection([.command, .control, .option])
+        if flags.isEmpty, let quoting,
+            quoting.model.pressInReply(event, isShift: event.modifierFlags.contains(.shift))
+        {
+            return
+        }
+        super.keyDown(with: event)
+    }
 }
 
 /// Gives a paragraph with a mark or a rule the fragment that draws it.
