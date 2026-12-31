@@ -80,12 +80,12 @@ extension View {
                             let panel = EnsembleChatViewStates.shared.state(for: board).panel
                             ChatFileOpening.openInPanel(
                                 link, in: session, showsInFinder: showsInFinder,
-                                refuse: { board.showNotice($0) }
-                            ) { path, line in
-                                if let file = ChatOpenFile(path: path, line: line) {
-                                    panel.openFile(file)
-                                }
-                            }
+                                refuse: { board.showNotice($0) },
+                                preview: { path, line in
+                                    if let file = ChatOpenFile(path: path, line: line) {
+                                        panel.openFile(file)
+                                    }
+                                })
                         } else {
                             ChatFileOpening.open(link, in: session, showsInFinder: showsInFinder) {
                                 board.showNotice($0)

@@ -5,10 +5,14 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+### Added
+
+- A click on a file in Ensemble Chat opens it beside the chat, in its own format: a Markdown file as a page, source code with colours and line numbers at the line of the link, a CSV or TSV file as a table, a PDF, or a picture. A web page shows as its text, and a button opens it in your browser. The preview follows the file while the agent changes it, and Back shows the last file. Icons open the file in the editor, show it in Finder, copy its path and ask the agent about it. It works for links in a reply, files in a view and the tab "Shared Files". For a file outside your project, Rafu asks first or shows only its name.
+
 ### Fixed
 
 - After an update or a restart, Rafu could not start an agent, and the chat showed "Rafu could not resume the last conversation". A program from a terminal of the closed Rafu still held Rafu's connection point. Rafu now replaces it, and new terminals do not get it any more.
-- A click on a link to a file in Ensemble Chat, or in a reply on the board, showed "The application can't be opened. -50". The file now opens in the editor, at its line when the link has one. A link to a folder, or to a file outside your project, shows it in Finder. Command-click always shows the file in Finder.
+- A click on a link to a file in Ensemble Chat, or in a reply on the board, showed "The application can't be opened. -50". The file now opens: beside the chat, or in the editor from the board, at its line when the link has one. A link to a folder shows it in Finder. A link on the board to a file outside your project does so too. Command-click always shows the file in Finder.
 
 ## [0.1.41-beta] - 2026-12-30
 

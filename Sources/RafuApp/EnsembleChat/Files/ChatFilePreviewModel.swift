@@ -74,8 +74,16 @@ final class ChatFilePreviewModel {
 
     /// Nil while the model still has another file.
     func content(of file: ChatSharedFile) -> ChatFileContent? {
-        guard case .shown = state, path == file.path else { return nil }
+        guard case .shown = state(of: file) else { return nil }
         return content
+    }
+
+    /// Empty while the model still has another file: `follow` starts one step after the
+    /// view has the new one.
+    func state(of file: ChatSharedFile) -> State {
+        // First, so that a view that asks too early still gets the change.
+        let state = state
+        return path == file.path ? state : .empty
     }
 
     func showSource(_ isOn: Bool) { isSource = isOn }

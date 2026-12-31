@@ -1,5 +1,6 @@
 import RafuCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The panel when it does not show the file: what the file is, why, and what the
 /// user can do.
@@ -7,6 +8,7 @@ struct ChatSharedHold: View {
     let request: ChatSharedFileRequest
     /// Nil for a kind of file that has no preview.
     let refusal: ChatSharedRefusal?
+    var byteCount: Int64?
     let show: () -> Void
     /// For a folder of pictures. Nil has no such button.
     var always: ((String) -> Void)?
@@ -61,8 +63,13 @@ struct ChatSharedHold: View {
 
     private var message: String {
         guard let refusal else {
-            return
-                "\(ChatSharedFileKind.line(request.file)). Rafu has no preview for this kind of file."
+            let kind = UTType(filenameExtension: URL(filePath: request.file.path).pathExtension)?
+                .localizedDescription
+            let facts = [
+                kind ?? ChatSharedFileKind.name(request.file),
+                (byteCount ?? request.file.byteCount).map(ChatSharedRefusal.size),
+            ].compactMap(\.self).joined(separator: " · ")
+            return "\(facts)\nRafu has no preview for this kind of file."
         }
         return switch refusal {
         case .needsClick:

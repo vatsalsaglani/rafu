@@ -51,6 +51,11 @@ struct ChatFileViewer: View {
             }
         )
         .overlay(alignment: .bottom) { ChatReplyNoticeView(actions: actions) }
+        .onChange(of: open.id, initial: true) {
+            let line = open.line.map { ", line \($0)" } ?? ""
+            AccessibilityNotification.Announcement("\(open.file.name)\(line), beside the chat")
+                .post()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("File \(open.file.name)")
     }
@@ -103,9 +108,6 @@ struct ChatFileViewer: View {
             size: 24
         ) {
             selection.stepFile(step)
-            if let file {
-                AccessibilityNotification.Announcement(file.file.name).post()
-            }
         }
         .disabled(file == nil)
     }
@@ -133,6 +135,13 @@ struct ChatFileButtons: View {
                     icon: .system(
                         model.isSource ? "doc.richtext" : "chevron.left.forwardslash.chevron.right"),
                     tooltip: name, size: 24, action: toggle)
+            }
+            if isPage, let content {
+                RafuIconButton(
+                    "Open in Browser", icon: "globe",
+                    tooltip: "Open in Browser. The page can run its scripts there.", size: 24
+                ) { ChatFileActions.openInBrowser(request, notify: actions.show) }
+                .disabled(content.source == nil)
             }
             if canEdit {
                 RafuIconButton("Edit", icon: "pencil", tooltip: "Edit in the editor", size: 24) {
@@ -171,6 +180,8 @@ struct ChatFileButtons: View {
         }
     }
 
+    private var isPage: Bool { ChatFileFormat(name: request.file.name) == .html }
+
     /// The editor opens files of the project only.
     private var canEdit: Bool {
         request.place == .project && content?.source != nil
@@ -189,4 +200,46 @@ struct ChatFileButtons: View {
     }
 
     private func copyPath() { ChatSharedFileActions.copyPath(request.file, to: .general) }
+}
+
+/// What leaves Rafu, only for a press of the user.
+@MainActor
+enum ChatFileActions {
+    /// Gives a page to the default browser and to no other program. Rafu examines the
+    /// file again first: the agent chose its path.
+    @discardableResult
+    static func openInBrowser(
+        _ request: ChatSharedFileRequest, notify: @escaping (String) -> Void,
+        open: @escaping @MainActor (URL) -> Bool = openInDefaultBrowser
+    ) -> Task<Void, Never> {
+        Task {
+            guard ChatFileFormat(name: request.file.name) == .html else { return }
+            if let refusal = await problem(request) {
+                return notify(ChatSharedFileActions.message(refusal))
+            }
+            if !open(URL(filePath: request.file.path, directoryHint: .notDirectory)) {
+                notify("Rafu did not find a browser on this Mac.")
+            }
+        }
+    }
+
+    private static func openInDefaultBrowser(_ url: URL) -> Bool {
+        guard let web = URL(string: "https://example.com"),
+            let browser = NSWorkspace.shared.urlForApplication(toOpen: web)
+        else { return false }
+        NSWorkspace.shared.open(
+            [url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+        return true
+    }
+
+    @concurrent private nonisolated static func problem(_ request: ChatSharedFileRequest) async
+        -> ChatSharedRefusal?
+    {
+        do {
+            _ = try ChatSharedFileAccess.open(request)
+            return nil
+        } catch {
+            return error
+        }
+    }
 }

@@ -273,14 +273,17 @@ final class ChatReplyActions {
         notice = nil
         return ChatFileOpening.openInPanel(
             link, in: session, showsInFinder: showsInFinder,
-            refuse: { [weak self] in self?.show($0) }
-        ) { [weak self] path, line in
-            guard
-                let file = ChatOpenFile(
-                    path: path, line: line, sessionID: sessionID, conversation: conversation)
-            else { return self?.show("Rafu cannot show a file with this name.") ?? () }
-            panel.openFile(file)
-        }
+            refuse: { [weak self] in self?.show($0) },
+            preview: { [weak self] path, line in
+                guard
+                    let file = ChatOpenFile(
+                        path: path, line: line, sessionID: sessionID, conversation: conversation)
+                else {
+                    self?.show("Rafu cannot show a file with this name.")
+                    return
+                }
+                panel.openFile(file)
+            })
     }
 
     /// Writes an answer in the message field, or says why it does not.

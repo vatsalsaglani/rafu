@@ -1,26 +1,40 @@
 import CoreGraphics
 import Foundation
+import PDFKit
 import RafuCore
 
 /// How the side panel shows a file. The name decides it, before a read.
 nonisolated enum ChatFileFormat: Equatable, Sendable {
     case markdown
     case picture
+    case table(isTabs: Bool)
+    case pdf
+    /// The text of the page: Rafu does not run the page of an agent.
+    case html
     /// Also each unknown kind: its bytes then tell if it is text.
     case text
 
     init(name: String) {
         if ChatAttachmentRef.kind(ofPath: name) == .image {
             self = .picture
-        } else if CanvasMarkdownCard.isMarkdown(path: name) {
-            self = .markdown
-        } else {
-            self = .text
+            return
+        }
+        switch URL(filePath: name).pathExtension.lowercased() {
+        case "csv": self = .table(isTabs: false)
+        case "tsv", "tab": self = .table(isTabs: true)
+        case "pdf": self = .pdf
+        case "html", "htm", "xhtml": self = .html
+        default: self = CanvasMarkdownCard.isMarkdown(path: name) ? .markdown : .text
         }
     }
 
     /// The user can change between the drawn file and its text.
-    var hasSource: Bool { self == .markdown }
+    var hasSource: Bool {
+        switch self {
+        case .markdown, .table: true
+        case .picture, .pdf, .html, .text: false
+        }
+    }
 }
 
 nonisolated enum ChatFileLimits {
@@ -44,6 +58,8 @@ nonisolated struct ChatFileContent: Sendable {
         /// `lines` has the first line of each item, starting at 1.
         case markdown([CanvasMarkdownCard.Item], lines: [Int], isCut: Bool)
         case picture(CGImage, pixels: CGSize)
+        case table(ChatFileTable)
+        case pdf(Data, pages: Int)
         /// The text is the file.
         case source
         /// Rafu has no picture of this kind of file.
@@ -58,8 +74,13 @@ nonisolated struct ChatFileContent: Sendable {
 
     /// "340 lines"
     var detail: String? {
+        func words(_ count: Int, _ one: String) -> String {
+            "\(count.formatted()) \(one)\(count == 1 ? "" : "s")"
+        }
+        if case .pdf(_, let pages) = drawing { return words(pages, "page") }
         guard let source, !source.isCut else { return nil }
-        return "\(source.lineCount.formatted()) line\(source.lineCount == 1 ? "" : "s")"
+        if case .table(let table) = drawing { return table.detail }
+        return words(source.lineCount, "line")
     }
 
     var pixels: CGSize? {
@@ -71,6 +92,9 @@ nonisolated struct ChatFileContent: Sendable {
     func cutText(isSource: Bool) -> String? {
         let limit: Int
         switch drawing {
+        case .table(let table) where !isSource:
+            return table.cutText(
+                fileSize: source?.isCut == true ? ChatSharedRefusal.size(byteCount) : nil)
         case .markdown(_, _, true) where !isSource: limit = ChatFileLimits.markdownBytes
         default:
             guard source?.isCut == true else { return nil }
@@ -110,8 +134,8 @@ nonisolated enum ChatFileReader {
                 let file = try ChatSharedFileAccess.open(request)
                 byteCount = file.byteCount
                 switch format {
-                case .picture: data = try file.data()
-                case .markdown, .text: data = file.start(ChatFileLimits.textBytes)
+                case .picture, .pdf: data = try file.data()
+                case .markdown, .table, .html, .text: data = file.start(ChatFileLimits.textBytes)
                 }
             }
             try Task.checkCancellation()
@@ -136,9 +160,16 @@ nonisolated enum ChatFileReader {
             ChatFileContent(
                 drawing: drawing, source: source, byteCount: byteCount, checksum: checksum)
         }
-        if format == .picture {
+        switch format {
+        case .picture:
             let picture = try ChatSharedDecoder.picture(data, side: nil)
             return content(.picture(picture.image, pixels: picture.pixelSize))
+        case .pdf:
+            guard let document = PDFDocument(data: data) else {
+                throw ChatSharedRefusal.notAPicture
+            }
+            return content(.pdf(data, pages: document.pageCount))
+        case .markdown, .table, .html, .text: break
         }
         // As the file card of the board: a file with a zero byte is no text.
         guard !data.contains(0) else { return content(.none) }
@@ -153,7 +184,10 @@ nonisolated enum ChatFileReader {
                 .markdown(
                     items, lines: lines(of: items, in: cut.text),
                     isCut: cut.isTruncated || source.isCut), source)
-        case .text, .picture: return content(.source, source)
+        case .table(let isTabs):
+            let table = ChatFileTable(source.text, isTabs: isTabs)
+            return content(table.map { .table($0) } ?? .source, source)
+        case .html, .text, .picture, .pdf: return content(.source, source)
         }
     }
 
