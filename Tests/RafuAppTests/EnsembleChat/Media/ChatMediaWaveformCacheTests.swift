@@ -60,4 +60,59 @@ struct ChatMediaWaveformCacheTests {
         #expect(request.refusal == .needsClick)
         #expect(await ChatMediaWaveformCache.shared.peaks(request) == nil)
     }
+
+    @Test("Sound on only the right channel still draws a real shape")
+    func loudestOfAllChannels() async throws {
+        let folder = try ChatSharedTestFolder()
+        defer { folder.remove() }
+        try folder.write("Code/app/a.wav", ChatMediaFixtures.stereoRightOnly(seconds: 1))
+        let peaks = try await ChatMediaWaveformReader.read(held(folder, "Code/app/a.wav"))
+        #expect(peaks.contains { $0 > 0.9 })
+    }
+
+    @Test("A file that changed since the cache last read it is read again")
+    func stampChangeReadsAgain() async throws {
+        let folder = try ChatSharedTestFolder()
+        defer { folder.remove() }
+        // Quiet at the start, loud at the end.
+        let url = try folder.write(
+            "Code/app/a.wav", ChatMediaFixtures.wav(amplitude: { $0 }))
+        let cache = ChatMediaWaveformCache()
+        let good = try request(folder, "Code/app/a.wav")
+        let first = try #require(await cache.peaks(good))
+        #expect(first.first! < first.last!)
+        // Loud at the start, quiet at the end: the opposite shape.
+        try ChatMediaFixtures.wav(amplitude: { 1 - $0 }).write(to: url)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: url.path)
+        let second = try #require(await cache.peaks(good))
+        #expect(second.first! > second.last!)
+    }
+
+    @Test("A file longer than ten minutes samples windows instead of every frame")
+    func longFileSamplesWindows() async throws {
+        let folder = try ChatSharedTestFolder()
+        defer { folder.remove() }
+        try folder.write(
+            "Code/app/a.wav",
+            ChatMediaFixtures.wav(
+                seconds: ChatMediaWaveformReader.longSeconds + 5, sampleRate: 2_000))
+        let peaks = try await ChatMediaWaveformReader.read(held(folder, "Code/app/a.wav"))
+        #expect(peaks.count == ChatMediaWaveformReader.barCount)
+        #expect(peaks.contains { $0 > 0.9 })
+    }
+
+    @Test("The oldest path leaves once the cache holds its limit")
+    func lruEviction() async throws {
+        let folder = try ChatSharedTestFolder()
+        defer { folder.remove() }
+        let cache = ChatMediaWaveformCache()
+        for index in 0...ChatMediaWaveformCache.limit {
+            try folder.write("Code/app/\(index).wav", ChatMediaFixtures.wav())
+            _ = await cache.peaks(try request(folder, "Code/app/\(index).wav"))
+        }
+        #expect(cache.cachedPeaks(try request(folder, "Code/app/0.wav").file.path) == nil)
+        let last = "Code/app/\(ChatMediaWaveformCache.limit).wav"
+        #expect(cache.cachedPeaks(try request(folder, last).file.path) != nil)
+    }
 }

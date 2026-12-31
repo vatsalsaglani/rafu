@@ -106,6 +106,13 @@ final class ChatMediaPlayback {
         return kept[key] ?? 0
     }
 
+    /// The position of `key`, without the 20 Hz tick: `kept` is
+    /// `@ObservationIgnored`, so a row that only asks this for a file that is
+    /// not the one playing is never renotified while another row plays.
+    /// `isSelected` rows must read `position(of:)` instead, or the position
+    /// they show would freeze.
+    func keptPosition(of key: ChatMediaKey) -> Double { kept[key] ?? 0 }
+
     /// Starts from the kept position; pauses when `key` already plays; resumes
     /// when it is paused. Does nothing while `block` holds.
     func toggle(_ key: ChatMediaKey, held: ChatMediaSource.Held, length: Double) {

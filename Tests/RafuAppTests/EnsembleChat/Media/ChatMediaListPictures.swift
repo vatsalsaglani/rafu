@@ -88,16 +88,117 @@ struct ChatMediaListPictures {
         playback.seek(4.2)
 
         for theme in [RafuThemeCatalog.indigo, RafuThemeCatalog.khadi] {
-            for (name, width) in [("wide", 660.0), ("420", 380.0)] {
-                let bitmap = try draw(
+            let lowered = theme.name.lowercased()
+            for (name, width, proto) in [
+                ("wide", 660.0, "media-proto-b-playing-\(lowered).png"),
+                ("420", 380.0, "media-proto-b-420-\(lowered).png"),
+            ] {
+                let bitmap = try await draw(
                     source: source, entries: entries, places: places, width: width,
                     playback: playback, theme: theme)
-                let data = try #require(bitmap.representation(using: .png, properties: [:]))
-                try data.write(
-                    to: target.appending(path: "media-list-\(name)-\(theme.name.lowercased()).png")
-                )
+                try Self.sideBySide(
+                    prototype: proto, app: bitmap,
+                    to: target.appending(path: "media-list-\(name)-\(lowered).png"))
             }
         }
+    }
+
+    /// The states that a row shows with no sound ever read: a file that is
+    /// gone, a folder that needs a click, a file macOS cannot play, and Rafu
+    /// Voice holding the app.
+    @Test(
+        "Draws the states of a row", .enabled(if: folder != nil, "only with RAFU_PREVIEW_PICTURES"))
+    func states() async throws {
+        let target = URL(filePath: try #require(Self.folder))
+        let testFolder = try ChatSharedTestFolder()
+        defer { testFolder.remove() }
+
+        try testFolder.write("Code/app/elm.wav", Data("not a sound".utf8))
+        let gone = try #require(
+            ChatSharedFile(
+                path: testFolder.home.path(percentEncoded: false) + "Code/app/fir.wav",
+                kind: .file, caption: "Fir"))
+        let needsClick = try #require(
+            ChatSharedFile(
+                path: testFolder.home.path(percentEncoded: false) + "Pictures/oak.wav",
+                kind: .file, caption: "Oak"))
+        let notPlayable = try #require(
+            ChatSharedFile(
+                path: testFolder.home.path(percentEncoded: false) + "Code/app/elm.wav",
+                kind: .file, caption: "Elm"))
+        try testFolder.write("Code/app/ash.wav", ChatMediaFixtures.wav())
+        let blocked = try #require(
+            ChatSharedFile(
+                path: testFolder.home.path(percentEncoded: false) + "Code/app/ash.wav",
+                kind: .file, caption: "Ash"))
+        let files = [gone, needsClick, notPlayable, blocked]
+        let places = testFolder.places()
+        let panel = ChatPanelSelection()
+        let source = ChatSharedSource(
+            shared: ChatSharedFiles(callID: nil, caption: nil, files: files, pairs: []),
+            row: .event(.init(sessionID: "trial", line: 3)),
+            agent: ChatFixtures.agent("Claude Code", cli: .claudeCode, program: .claudeCode),
+            panel: panel, session: WorkspaceSession(), actions: ChatReplyActions())
+        let entries = files.enumerated().map { index, file in
+            ChatMediaSoundList.Entry(id: index, file: file, number: index + 1)
+        }
+        for file in files {
+            let request = ChatSharedFileRequest(file: file, places: places, isGranted: false)
+            _ = await ChatMediaInfoCache.shared.info(request)
+        }
+        let playback = ChatMediaPlayback(
+            block: { .voiceSession }, makeEngine: { _ in FakeEngine() })
+
+        for theme in [RafuThemeCatalog.indigo, RafuThemeCatalog.khadi] {
+            let lowered = theme.name.lowercased()
+            let bitmap = try await draw(
+                source: source, entries: entries, places: places, width: 660, playback: playback,
+                theme: theme)
+            try Self.sideBySide(
+                prototype: "media-proto-b-states-\(lowered).png", app: bitmap,
+                to: target.appending(path: "media-states-\(lowered).png"))
+        }
+    }
+
+    /// Draws `prototype` (from the comparisons folder) at the left and `app`
+    /// at the right, in one picture: two files side by side cannot be
+    /// compared at a glance, so the brief asked for one.
+    private static func sideBySide(prototype name: String, app: NSBitmapImageRep, to url: URL)
+        throws
+    {
+        let comparisons = URL(
+            filePath:
+                "/Users/vatsal/Personal/rafu/docs/plans/look-and-feel/comparisons/\(name)")
+        guard let protoImage = NSImage(contentsOf: comparisons),
+            let tiff = protoImage.tiffRepresentation,
+            let proto = NSBitmapImageRep(data: tiff)
+        else {
+            try app.representation(using: .png, properties: [:])?.write(to: url)
+            return
+        }
+        let gap = 24
+        let width = proto.pixelsWide + gap + app.pixelsWide
+        let height = max(proto.pixelsHigh, app.pixelsHigh)
+        let combined = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .calibratedRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: combined)
+        NSColor.black.setFill()
+        NSBezierPath(rect: NSRect(x: 0, y: 0, width: width, height: height)).fill()
+        proto.draw(
+            in: NSRect(
+                x: 0, y: height - proto.pixelsHigh, width: proto.pixelsWide,
+                height: proto.pixelsHigh))
+        app.draw(
+            in: NSRect(
+                x: proto.pixelsWide + gap, y: height - app.pixelsHigh, width: app.pixelsWide,
+                height: app.pixelsHigh))
+        let data = try #require(combined.representation(using: .png, properties: [:]))
+        try data.write(to: url)
     }
 
     private struct Page: View {
@@ -124,7 +225,7 @@ struct ChatMediaListPictures {
     private func draw(
         source: ChatSharedSource, entries: [ChatMediaSoundList.Entry],
         places: ChatSharedFilePlaces, width: Double, playback: ChatMediaPlayback, theme: RafuTheme
-    ) throws -> NSBitmapImageRep {
+    ) async throws -> NSBitmapImageRep {
         let page = Page(
             source: source, entries: entries, places: places, width: width, playback: playback,
             theme: theme)
@@ -137,6 +238,11 @@ struct ChatMediaListPictures {
         window.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
         window.contentView = hosting
         hosting.layoutSubtreeIfNeeded()
+        // Each row starts its own `.task` the first time it appears, to read a
+        // refusal or a problem that only a file read finds (never cached, so
+        // the next look is always fresh). Give that one chance to settle
+        // before the picture freezes a mid-read frame.
+        try await Task.sleep(for: .milliseconds(100))
         let fit = hosting.fittingSize
         hosting.frame = CGRect(origin: .zero, size: fit)
         window.setContentSize(fit)

@@ -4,10 +4,10 @@ import Testing
 
 @Suite("Ensemble Chat: the height of the sound list and the shape of a video tile")
 struct ChatMediaLayoutTests {
-    @Test("A row is 40 pt wide, 50 pt when the chat is narrow")
+    @Test("A row is 40 pt wide, 64 pt when the chat is narrow")
     func rowHeight() {
         #expect(ChatMediaLayout.soundRowHeight(width: 660) == 40)
-        #expect(ChatMediaLayout.soundRowHeight(width: 479) == 50)
+        #expect(ChatMediaLayout.soundRowHeight(width: 479) == 64)
         #expect(ChatMediaLayout.soundRowHeight(width: 480) == 40)
     }
 
@@ -35,6 +35,15 @@ struct ChatMediaLayoutTests {
         let narrow = ChatMediaLayout.videoTile(width: 200)
         #expect(narrow.width == 200)
         #expect(narrow.height == 113)
+    }
+
+    @Test("The height of n video tiles grows with the gap between them, never the caption")
+    func videoListHeight() {
+        #expect(ChatMediaLayout.videoListHeight(count: 0, width: 660) == 0)
+        let one = ChatMediaLayout.videoListHeight(count: 1, width: 660)
+        let three = ChatMediaLayout.videoListHeight(count: 3, width: 660)
+        #expect(one == ChatMediaLayout.videoRowHeight(width: 660))
+        #expect(three == one * 3 + ChatSharedFileLayout.gap * 2)
     }
 
     @Test("Numbers skip pictures, videos and other files, and keep the order of sounds")

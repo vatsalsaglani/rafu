@@ -5,7 +5,8 @@ import SwiftUI
 /// before that or when it could not be read, the position as an accent-
 /// coloured part of the same bars and a small handle, and the control for
 /// dragging to a new position. Its width against the longest sound of its
-/// block shows a short sample as a short shape before a press.
+/// block shows a short sample as a short shape before a press. VoiceOver
+/// reaches it as an adjustable value, apart from the row around it.
 struct ChatMediaWaveformArea: View {
     /// Nil until the real peaks load, or when they could not be read.
     let peaks: [Double]?
@@ -13,6 +14,7 @@ struct ChatMediaWaveformArea: View {
     let longest: Double
     let position: Double
     let isSelected: Bool
+    var height: Double = 26
     let seek: (Double) -> Void
 
     @Environment(\.rafuTheme) private var theme
@@ -41,13 +43,26 @@ struct ChatMediaWaveformArea: View {
                         .offset(x: width * fraction - 5)
                 }
             }
-            .frame(width: width, height: 26)
+            .frame(width: width, height: height)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0).onChanged { value in drag(value, width: width) })
         }
-        .frame(height: 26)
-        .accessibilityHidden(true)
+        .frame(height: height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Position")
+        .accessibilityValue(valueText)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: seek(position + ChatMediaTime.step(forLength: length))
+            case .decrement: seek(position - ChatMediaTime.step(forLength: length))
+            @unknown default: break
+            }
+        }
+    }
+
+    private var valueText: String {
+        "\(ChatMediaTime.text(position)) of \(ChatMediaTime.text(length))"
     }
 
     /// The real bars once they load; a flat line before that, or when the
@@ -58,14 +73,14 @@ struct ChatMediaWaveformArea: View {
             Canvas { context, size in
                 let barWidth = size.width / Double(peaks.count)
                 for (index, peak) in peaks.enumerated() {
-                    let height = max(2, peak * size.height)
+                    let barHeight = max(2, peak * size.height)
                     let rect = CGRect(
-                        x: Double(index) * barWidth, y: (size.height - height) / 2,
-                        width: max(1, barWidth * 0.65), height: height)
+                        x: Double(index) * barWidth, y: (size.height - barHeight) / 2,
+                        width: max(1, barWidth * 0.65), height: barHeight)
                     context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(color))
                 }
             }
-            .frame(width: width, height: 26)
+            .frame(width: width, height: height)
         } else {
             Capsule().fill(color).frame(width: width, height: 2)
         }

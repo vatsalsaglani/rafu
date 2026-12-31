@@ -1,4 +1,5 @@
 import RafuCore
+import SwiftUI
 
 /// What a press on a row of the sound list does: the row's own play button
 /// and the keys of the list call the same functions, so a number key starts
@@ -66,5 +67,10 @@ enum ChatMediaRowAction {
         guard case .success(let info) = current else { return }
         playback.toggle(key, held: held, length: info.length)
         if let seconds { playback.seek(seconds) }
+        // A start, not a resume: VoiceOver hears the name of what began, since
+        // the row itself gives only a changed play/pause image.
+        AccessibilityNotification.Announcement(
+            "Playing \(request.file.caption ?? request.file.name)"
+        ).post()
     }
 }

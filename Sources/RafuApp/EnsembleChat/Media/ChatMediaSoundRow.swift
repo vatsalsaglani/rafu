@@ -46,11 +46,18 @@ struct ChatMediaSoundRow: View {
 
     private var isSelected: Bool { playback.current?.key == key }
     private var isPlaying: Bool { playback.isPlaying(key) }
-    private var position: Double { playback.position(of: key) }
+    /// Only the selected row reads the ticking position: every other row
+    /// would otherwise redraw 20 times a second for a file it does not play.
+    private var position: Double {
+        isSelected ? playback.position(of: key) : playback.keptPosition(of: key)
+    }
 
     var body: some View {
         content
             .frame(height: height)
+            // A text size that the layout did not foresee clips rather than
+            // pushing into the next row: the chat page must not jump.
+            .clipped()
             .padding(.leading, 6)
             .padding(.trailing, 8)
             .background(
@@ -64,18 +71,16 @@ struct ChatMediaSoundRow: View {
                 }
             }
             .onHover { isHovering = $0 }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(label)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default) { toggle() }
-            .accessibilityActions {
-                if let actionTitle, let action { Button(actionTitle, action: action) }
-            }
+            // Two VoiceOver stops: the row (number, play, caption, time) and,
+            // when it plays, the waveform as its own adjustable value.
+            .accessibilityElement(children: .contain)
             .task(id: request) { _ = await ChatMediaInfoCache.shared.info(request) }
             .task(id: request) { _ = await ChatMediaWaveformCache.shared.peaks(request) }
     }
 
-    @ViewBuilder private var content: some View {
+    /// Not private: a test measures its natural height against
+    /// `ChatMediaLayout.soundRowHeight`, without the row's own fixed frame.
+    @ViewBuilder var content: some View {
         if isNarrow { narrow } else { wide }
     }
 
@@ -85,12 +90,19 @@ struct ChatMediaSoundRow: View {
             playButton
             if state == .ok {
                 caption.frame(minWidth: 84, maxWidth: 220, alignment: .leading)
-                waveform.frame(maxWidth: .infinity)
+                waveform().frame(maxWidth: .infinity)
                 timeText.frame(minWidth: 34, alignment: .trailing)
             } else {
                 why.frame(maxWidth: .infinity, alignment: .leading)
             }
             answerSlot
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default) { toggle() }
+        .accessibilityActions {
+            if let actionTitle, let action { Button(actionTitle, action: action) }
         }
     }
 
@@ -107,10 +119,17 @@ struct ChatMediaSoundRow: View {
                 }
                 answerSlot
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default) { toggle() }
+            .accessibilityActions {
+                if let actionTitle, let action { Button(actionTitle, action: action) }
+            }
             if state == .ok {
                 HStack(spacing: 8) {
                     Color.clear.frame(width: 18 + 28 + 8)
-                    waveform
+                    waveform(height: ChatMediaLayout.narrowWaveformHeight)
                 }
             }
         }
@@ -158,11 +177,11 @@ struct ChatMediaSoundRow: View {
         .truncationMode(.middle)
     }
 
-    private var waveform: some View {
+    private func waveform(height: Double = 26) -> some View {
         ChatMediaWaveformArea(
             peaks: ChatMediaWaveformCache.shared.cachedPeaks(file.path), length: length,
             longest: longest, position: position,
-            isSelected: isSelected,
+            isSelected: isSelected, height: height,
             seek: { ChatMediaRowAction.seek($0, key: key, playback: playback) })
     }
 

@@ -184,6 +184,7 @@ struct ChatMediaPlaybackTests {
     @MainActor final class Counts {
         var isPlayingChanges = 0
         var positionChanges = 0
+        var keptPositionChanges = 0
     }
 
     @Test("A tick changes the position only; a row that asks only isPlaying is not renotified")
@@ -211,6 +212,35 @@ struct ChatMediaPlaybackTests {
         #expect(counts.isPlayingChanges == 0)
         rig.playback.pause()
         try await until("isPlaying changed") { counts.isPlayingChanges == 1 }
+    }
+
+    @Test(
+        "A tick never renotifies a row that reads only the kept position of a file it does not play"
+    )
+    func tickDoesNotNotifyKeptPosition() async throws {
+        let folder = try ChatSharedTestFolder()
+        defer { folder.remove() }
+        try folder.write("Code/app/a.wav", ChatMediaFixtures.wav())
+        let rig = Rig()
+        let playing = key("a.wav")
+        let other = ChatMediaKey(
+            window: UUID(), sessionID: "s", row: .event(.init(sessionID: "s", line: 9)),
+            path: "b.wav")
+        rig.playback.toggle(playing, held: try held(folder, "Code/app/a.wav"), length: 5)
+        let counts = Counts()
+        withObservationTracking {
+            _ = rig.playback.position(of: playing)
+        } onChange: {
+            Task { @MainActor in counts.positionChanges += 1 }
+        }
+        withObservationTracking {
+            _ = rig.playback.keptPosition(of: other)
+        } onChange: {
+            Task { @MainActor in counts.keptPositionChanges += 1 }
+        }
+        rig.engines[0].onTick?(1)
+        try await until("position changed") { counts.positionChanges == 1 }
+        #expect(counts.keptPositionChanges == 0)
     }
 
     @Test("Another conversation releases the file that was playing")

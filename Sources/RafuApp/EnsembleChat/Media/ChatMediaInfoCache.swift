@@ -36,43 +36,88 @@ nonisolated enum ChatMediaRowState: Equatable {
     }
 }
 
-/// The length and the shape of each sound and video that an agent shares, read
-/// one time and kept for the life of the app. A `ChatMediaInfo` holds no file
-/// descriptor, so this grows by a few bytes a file, with nothing to release.
+/// The length and the shape of each sound and video that an agent shares,
+/// read one time and kept for the life of the app, by path and the stamp
+/// (size and time) it had then. A `ChatMediaInfo` holds no file descriptor
+/// and is a few bytes, so a changed stamp replaces its entry rather than
+/// growing the cache without bound.
+///
+/// A refusal or a problem is never kept across a stamp change or a closed
+/// file handle this way: `gone` and `needsClick` are of the path and the
+/// moment, so a changed file is read again instead of repeating an old
+/// answer. `last` instead remembers only the most recent answer for the row
+/// that is on the screen right now, so it shows that answer without a wait
+/// each time it redraws, until its own look replaces it with a newer one.
 @MainActor
 @Observable
 final class ChatMediaInfoCache {
     static let shared = ChatMediaInfoCache()
 
-    private var cached: [String: Result<ChatMediaInfo, ChatMediaRowProblem>] = [:]
+    private var cached: [String: (stamp: ChatAttachmentThumbnails.Stamp, info: ChatMediaInfo)] =
+        [:]
+    private var last: [String: Result<ChatMediaInfo, ChatMediaRowProblem>] = [:]
 
-    /// What is in memory now. Nil before the first `info(_:)` for this path, or
-    /// when the path itself already refuses.
+    /// What the most recent `info(_:)` for this path found. Nil before the
+    /// first look, or when the path itself already refuses (that answer needs
+    /// no file read at all).
     func cachedInfo(_ request: ChatSharedFileRequest) -> Result<ChatMediaInfo, ChatMediaRowProblem>?
     {
-        request.refusal == nil ? cached[request.file.path] : nil
+        guard request.refusal == nil else { return nil }
+        return last[request.file.path]
     }
 
     /// Opens the file and reads its length and, for a video, its pixel size.
-    /// Nil when the task was cancelled before the read finished.
+    /// Nil when the task was cancelled before the read finished, or when the
+    /// bytes are only on a network place (M15): a row then shows the name and
+    /// the play button, and a press loads it instead.
     func info(_ request: ChatSharedFileRequest) async -> Result<ChatMediaInfo, ChatMediaRowProblem>?
     {
         guard request.refusal == nil else { return nil }
-        guard let result = await Self.load(request) else { return nil }
-        cached[request.file.path] = result
-        return result
+        switch await Self.open(request) {
+        case .failure(let refusal):
+            let result = Result<ChatMediaInfo, ChatMediaRowProblem>.failure(.refusal(refusal))
+            last[request.file.path] = result
+            return result
+        case .success(let held):
+            guard !held.isInCloudOnly, !ChatMediaReads.waitsForNetwork(request) else {
+                return nil
+            }
+            if let existing = cached[request.file.path], existing.stamp == held.stamp {
+                let result = Result<ChatMediaInfo, ChatMediaRowProblem>.success(existing.info)
+                last[request.file.path] = result
+                return result
+            }
+            guard let result = await Self.read(held) else { return nil }
+            if case .success(let info) = result {
+                cached[request.file.path] = (held.stamp, info)
+            } else {
+                cached[request.file.path] = nil
+            }
+            last[request.file.path] = result
+            return result
+        }
+    }
+
+    /// `ChatMediaSource.asset(_:)`, off the main actor and with its throw
+    /// turned into a value: a refusal from this is never kept in `cached`.
+    @concurrent
+    private static func open(_ request: ChatSharedFileRequest) async -> Result<
+        ChatMediaSource.Held, ChatSharedRefusal
+    > {
+        do {
+            return .success(try ChatMediaSource.asset(request))
+        } catch {
+            return .failure(error)
+        }
     }
 
     @concurrent
-    private static func load(_ request: ChatSharedFileRequest) async -> Result<
+    private static func read(_ held: ChatMediaSource.Held) async -> Result<
         ChatMediaInfo, ChatMediaRowProblem
     >? {
         do {
             try Task.checkCancellation()
-            let held = try ChatMediaSource.asset(request)
             return .success(try await ChatMediaReader.read(held))
-        } catch let refusal as ChatSharedRefusal {
-            return .failure(.refusal(refusal))
         } catch is ChatMediaProblem {
             return .failure(.notPlayable)
         } catch {

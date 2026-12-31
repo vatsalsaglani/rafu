@@ -9,11 +9,16 @@ public enum ChatMediaLayout {
     /// row, on every side.
     public static let listPadding: Double = 3
 
-    /// One row of the sound list: 40 pt, or 50 pt when the chat is narrow (the
-    /// caption then moves above the waveform).
+    /// One row of the sound list: 40 pt, or 64 pt when the chat is narrow (the
+    /// caption then moves above a shorter waveform). The narrow row has room
+    /// for the two lines of the caption at the largest interface text size.
     public static func soundRowHeight(width: Double) -> Double {
-        width < ChatSharedFileLayout.narrowWidth ? 50 : 40
+        width < ChatSharedFileLayout.narrowWidth ? 64 : 40
     }
+
+    /// The waveform of a narrow row: shorter than the wide row's, so its line
+    /// of the two-line layout still fits inside `soundRowHeight`.
+    public static let narrowWaveformHeight = 18.0
 
     /// The height of a list of `count` sounds: the rows, the gap of the shared
     /// grid between them, and `listPadding` above the first and below the last.
@@ -37,6 +42,23 @@ public enum ChatMediaLayout {
     ) {
         let side = min(max(width, 0), maxWidth)
         return (side, (side * 9 / 16).rounded())
+    }
+
+    /// The name, the kind, the size and the caption below a video tile: one line
+    /// of each, so the row never grows when a long caption arrives.
+    public static let videoTextHeight = 36.0
+
+    /// One video tile and its two lines of text.
+    public static func videoRowHeight(width: Double) -> Double {
+        videoTile(width: width).height + 6 + videoTextHeight
+    }
+
+    /// The height of `count` video tiles, stacked with the shared grid's gap
+    /// between them.
+    public static func videoListHeight(count: Int, width: Double) -> Double {
+        guard count > 0 else { return 0 }
+        return videoRowHeight(width: width) * Double(count)
+            + ChatSharedFileLayout.gap * Double(count - 1)
     }
 
     /// The number of each sound among `files`, in the order of the block; nil for
