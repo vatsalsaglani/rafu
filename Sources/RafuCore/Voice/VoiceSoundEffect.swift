@@ -17,7 +17,7 @@ public nonisolated enum VoiceSoundEffect: String, CaseIterable, Sendable {
         + "annoyance, such as a test that fails again. <breath> before a longer answer. Never "
         + "use one with an approval, an error that lost work, a question before an action, or a "
         + "number that the user needs. The tone comes from your words: match the user, so be dry "
-        + "when he is dry and short when he is short."
+        + "when the user is dry and short when the user is short."
 }
 
 /// Takes the tags out of one streamed answer. Nothing that is spoken, shown or
