@@ -85,6 +85,7 @@ final class VoiceSamplePlayer {
     @ObservationIgnored private let isVoiceOverOn: @MainActor () -> Bool
     @ObservationIgnored private let makeSound: @MainActor (URL) -> (any VoiceSampleSound)?
     @ObservationIgnored private let makeMacSound: @MainActor (String?) -> any VoiceSampleSound
+    @ObservationIgnored private let stopMediaPlayback: @MainActor () -> Void
     @ObservationIgnored private var sound: (any VoiceSampleSound)?
     @ObservationIgnored private var isWatching = false
 
@@ -99,7 +100,8 @@ final class VoiceSamplePlayer {
         },
         makeMacSound: @escaping @MainActor (String?) -> any VoiceSampleSound = {
             VoiceMacSampleSound(voiceID: $0)
-        }
+        },
+        stopMediaPlayback: @escaping @MainActor () -> Void = { ChatMediaPlayback.shared.stop() }
     ) {
         self.assets = assets
         voices = assets.voices()
@@ -107,6 +109,7 @@ final class VoiceSamplePlayer {
         self.isVoiceOverOn = isVoiceOverOn
         self.makeSound = makeSound
         self.makeMacSound = makeMacSound
+        self.stopMediaPlayback = stopMediaPlayback
     }
 
     func hasSample(_ voice: VoiceVoice) -> Bool { voices.contains(voice) }

@@ -73,6 +73,23 @@ struct ChatSharedPolicyTests {
         #expect(keys == ["ChatSharedGrants.swift"])
     }
 
+    @Test("AVFoundation reads only through the one file that examines the place first")
+    func mediaSource() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../Sources").standardizedFileURL
+        let files = try #require(
+            FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        var urlAsset: Set<String> = []
+        var player: Set<String> = []
+        for case let file as URL in files where file.pathExtension == "swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            if text.contains("AVURLAsset(") { urlAsset.insert(file.lastPathComponent) }
+            if text.contains("AVPlayer(") { player.insert(file.lastPathComponent) }
+        }
+        #expect(urlAsset == ["ChatMediaSource.swift"])
+        #expect(player == ["ChatMediaPlayback.swift", "VideoPreviewView.swift"])
+    }
+
     @Test("Settings shows the folders and can only remove them")
     func settings() {
         let info = SettingsRowID.sharedPictureFolders.info
