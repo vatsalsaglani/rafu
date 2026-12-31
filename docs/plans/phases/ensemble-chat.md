@@ -551,3 +551,12 @@ Text selection: the TextKit 2 text view (still off) and the typed quote line are
 comment card and the quote rows are being built (decision record about read-only TextKit 2 reply text and typed quotes,
 [ADR 0085](../../decisions/0085-chat-replies-are-read-only-textkit-2-text-and-a-quote-is-a-typed-tag.md)). The typed
 line passed a live test with the four programs.
+
+## Sounds and videos play in the chat (2026-12-31)
+
+Reviewed and merged on `main`: a shared sound plays in a list in the reply, and a shared video plays in the side panel,
+only on a press. Facts and limits: [`chat-shared-files.md`](../../references/chat-shared-files.md); decision record
+about Chat playing a local sound or video that an agent shares
+([ADR 0087](../../decisions/0087-chat-plays-a-local-sound-or-video.md)). Not tested: real sound and video in the
+running app, VoiceOver, a second window, a real external volume, iCloud files, macOS 15. Open: a Markdown picture link
+to a video still shows "Picture: tour.mp4". No test counts for this change are recorded here.

@@ -142,7 +142,47 @@ appearing without a user act.
 **Not checked yet:** the real app with a real conversation, VoiceOver, a trackpad pinch on the
 panel, a second window, and an SSH workspace.
 
-**Still open:** Quick Look; a preview of video; and adding a shared file to the board.
+**Still open:** Quick Look; and adding a shared file to the board. Sounds and videos are in the next section.
+
+## Sounds and videos (2026-12-31)
+
+An agent shares them with the `show` block. The rules for the user are in the decision record about Chat playing a
+local sound or video ([ADR 0087](../decisions/0087-chat-plays-a-local-sound-or-video.md)). Merged on `main`.
+
+### The open descriptor
+
+- The player reads the file that Rafu examined: `AVURLAsset` of `/dev/fd/<n>`.
+- AVFoundation can open that name again later. So the descriptor (`ChatMediaSource.Held`) must live as long as the
+  player item. It closes only after `replaceCurrentItem(with: nil)`. Else the number can name another file.
+- `Held` is `@unchecked Sendable` with a stated reason.
+- A small app with the signature and entitlements of Rafu proved this for WAV, MP3, M4A, FLAC, MP4 and MOV
+  (2026-12-31, macOS 27.3, Xcode 27.3).
+
+### Player, caches and layout
+
+- One sound or video plays in the whole app (`ChatMediaPlayback`).
+- The position (20 times a second) is separate from "what plays", so that only the wave, the small player and the
+  panel redraw.
+- There are two caches. The last answer for a path is read at once. The real cache has the file stamp in its key. A
+  changed file loses its kept position.
+- For a file longer than 600 s, the waveform samples 72 windows, not each sample.
+- The heights of all rows are known before the file is read, so the chat does not jump. A narrow row is 50 pt, a wide
+  row is 40 pt.
+
+### Text from a file name or a caption
+
+- "Answer with this" (or the key A) writes `Number 3 (cedar.wav)` in the message field and sends nothing. When the
+  name holds an `@name`, an `@` path or a control character, the text is only `Number 3`, because an agent chose the
+  name.
+- A caption divides at its first comma: "Cedar, low" gives the name "Cedar" and the note "low".
+
+### Tests and open points
+
+- Tests use an engine double. No test plays sound.
+- A test that counts all open descriptors of the process fails in a parallel run. Examine the one descriptor.
+- **Not tested:** real sound and video in the running app, VoiceOver, a second window, a real external volume, iCloud
+  files and macOS 15.
+- **Open:** a Markdown picture link to a video still shows "Picture: tour.mp4".
 
 ## Files beside the chat (2026-12-31)
 

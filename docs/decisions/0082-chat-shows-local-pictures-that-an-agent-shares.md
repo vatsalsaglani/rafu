@@ -3,6 +3,9 @@
 - **Status:** Accepted (2026-12-30, the coordinator for the user, who asked for it). Step one is built (2026-12-30,
   `main` at commit `a2ab265b`). Points 3 and 5 were corrected on the same day to say what the code does.
 - **Date:** 2026-12-30
+- **Amended by:** the decision record about Chat playing a local sound or video that an agent shares
+  ([ADR 0087](0087-chat-plays-a-local-sound-or-video.md), 2026-12-31): sounds and videos play, and an allowed folder
+  counts for them too.
 - **Related:** narrows point 9 of [0080](0080-rich-views-in-chat-replies-made-with-a-tool.md), and keeps
   [0079](0079-views-in-chat-replies.md); prototype `docs/plans/look-and-feel/shared-files/`;
   [Ensemble Chat](../plans/phases/ensemble-chat.md).

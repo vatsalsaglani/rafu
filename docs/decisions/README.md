@@ -97,6 +97,7 @@ Accepted ADRs take precedence over older plan suggestions when they explicitly s
 | [0084](0084-an-agent-corrects-its-own-view-that-rafu-cannot-draw.md) | Accepted (2026-12-31; full loop proved with Codex only) | An agent corrects its own view that Rafu cannot draw: the `Stop` hook asks one time in the same turn; "Ask to fix" button; on as the standard |
 | [0085](0085-chat-replies-are-read-only-textkit-2-text-and-a-quote-is-a-typed-tag.md) | Accepted (2026-12-31; built, no hand test yet) | Chat replies are read-only TextKit 2 text, and a quote is typed in the line as a tag with its text |
 | [0086](0086-a-natural-voice-for-speech-on-this-mac.md) | Accepted (2026-12-31; merged, no hand test yet) | A natural voice for speech on this Mac: Supertonic 3 in the helper process; the Apple voice is the fallback |
+| [0087](0087-chat-plays-a-local-sound-or-video.md) | Accepted (2026-12-31; merged, no hand test yet) | Chat plays a local sound or video that an agent shares: only on a press, one at a time, from the examined file |
 
 Unresolved choices are tracked in [`open-decisions.md`](open-decisions.md).
 
