@@ -64,7 +64,7 @@ struct VoiceEngineSettingsTests {
         let page = Set(SettingsRowsVoice.all.map(\.id))
         let live = Words.hiddenRows(.gptLive)
         let local = Words.hiddenRows(.local)
-        #expect(live == [.speechFiles, .macVoice, .stopByVoice])
+        #expect(live == [.speechFiles, .macVoice, .naturalVoice, .soundEffects, .stopByVoice])
         #expect(local == [.liveModel, .voice])
         #expect(live.isSubset(of: page) && local.isSubset(of: page))
         #expect(Words.fixedBackend(.gptLive) == nil)
@@ -105,7 +105,11 @@ struct VoiceEngineSettingsTests {
                     looks += 1
                     return .needsSystemDownload
                 }, install: { _ in installs += 1 }),
-            macVoices: VoiceMacVoices(center: NotificationCenter()) { (Self.all, "Samantha") })
+            macVoices: VoiceMacVoices(center: NotificationCenter()) { (Self.all, "Samantha") },
+            naturalVoice: VoiceNaturalVoiceFiles(
+                install: .init(modelsRoot: URL(filePath: "/dev/null")),
+                transport: FakeModelTransport(behaviours: [:]), suiteName: suite,
+                warmUp: { _ in false }))
         let window = SettingsWindowModel(pane: .voice)
         let view = NSHostingView(
             rootView: SettingsWindowFrame(window: window) { _ in VoiceSettingsPage(system: system) }

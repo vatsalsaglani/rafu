@@ -15,6 +15,7 @@ nonisolated struct VoicePreferences: Sendable {
     static let engineKey = "voice.engine"
     static let localVoiceIDKey = "voice.local.voiceID"
     static let localBargeInKey = "voice.local.bargeIn"
+    static let localSoundEffectsKey = "voice.local.soundEffects"
 
     static let capRange = 1...50
 
@@ -55,6 +56,12 @@ nonisolated struct VoicePreferences: Sendable {
     /// Default off: with the local engine the user stops Rafu by key or by a
     /// click. On: also by voice, when echo removal runs.
     var localBargeIn: Bool { defaults.bool(forKey: Self.localBargeInKey) }
+
+    /// Default on: a natural voice can laugh, sigh or breathe. Read when a
+    /// session opens.
+    var localSoundEffects: Bool {
+        defaults.object(forKey: Self.localSoundEffectsKey) as? Bool ?? true
+    }
 
     /// The saved live model, or the default when nothing is saved or the text
     /// is not the ID of a live model. A model that OpenAI no longer lists stays.

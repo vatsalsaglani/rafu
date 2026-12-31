@@ -65,8 +65,18 @@ public enum MeetingModelVerifier {
     public static func checkCatalogPaths(
         _ entry: MeetingModelCatalogEntry
     ) throws(MeetingModelVerificationError) {
+        try checkCatalogPaths(entry.files)
+    }
+
+    /// Checks a plain file list only (no file access, and no
+    /// `MeetingModelCatalogEntry`): the path rule of each file, and no two
+    /// files sharing one local path. A catalogue outside Meetings (Voice's
+    /// Supertonic 3, for one) calls this directly.
+    public static func checkCatalogPaths(
+        _ files: [MeetingModelFile]
+    ) throws(MeetingModelVerificationError) {
         var seen: Set<String> = []
-        for file in entry.files {
+        for file in files {
             guard isSafeRelativePath(file.localPath) else {
                 throw .unsafePath(file.localPath)
             }
@@ -86,22 +96,29 @@ public enum MeetingModelVerifier {
     public static func verify(
         folder: URL, entry: MeetingModelCatalogEntry, allowRafuFiles: Bool = true
     ) throws(MeetingModelVerificationError) {
-        try checkCatalogPaths(entry)
-        let expected = Dictionary(
-            uniqueKeysWithValues: entry.files.map { ($0.localPath, $0) })
+        try verify(folder: folder, files: entry.files, allowRafuFiles: allowRafuFiles)
+    }
+
+    /// The same check as `verify(folder:entry:allowRafuFiles:)`, over a
+    /// plain file list with no `MeetingModelCatalogEntry`.
+    public static func verify(
+        folder: URL, files: [MeetingModelFile], allowRafuFiles: Bool = true
+    ) throws(MeetingModelVerificationError) {
+        try checkCatalogPaths(files)
+        let expected = Dictionary(uniqueKeysWithValues: files.map { ($0.localPath, $0) })
         let found = try regularFiles(in: folder)
 
         for path in found.keys.sorted() where expected[path] == nil {
             if allowRafuFiles, rafuFileNames.contains(path) { continue }
             throw .unexpectedFile(path)
         }
-        for file in entry.files {
+        for file in files {
             guard let size = found[file.localPath] else { throw .missingFile(file.localPath) }
             guard size == file.bytes else {
                 throw .wrongSize(file.localPath, expected: file.bytes, actual: size)
             }
         }
-        for file in entry.files {
+        for file in files {
             let url = folder.appending(path: file.localPath, directoryHint: .notDirectory)
             let digest = try sha256(of: url, path: file.localPath, limit: file.bytes)
             guard digest == file.sha256.lowercased() else {
@@ -235,14 +252,21 @@ public enum MeetingModelInstallFiles {
 
     /// The marker text: the pinned revision and one line end.
     public static func markerText(for entry: MeetingModelCatalogEntry) -> String {
-        entry.revision + "\n"
+        markerText(revision: entry.revision)
     }
+
+    public static func markerText(revision: String) -> String { revision + "\n" }
 
     /// True when `folder` is a real folder (not a symbolic link) whose marker
     /// is a regular file that holds the pinned revision of `entry`. It does
     /// not hash the files again: the installer wrote the marker only after
     /// each file passed the check.
     public static func isVerifiedInstall(folder: URL, entry: MeetingModelCatalogEntry) -> Bool {
+        isVerifiedInstall(folder: folder, revision: entry.revision)
+    }
+
+    /// The same look with no `MeetingModelCatalogEntry`.
+    public static func isVerifiedInstall(folder: URL, revision: String) -> Bool {
         guard
             MeetingModelVerifier.itemKind(atPath: folder.path(percentEncoded: false)) == .directory
         else { return false }
@@ -253,6 +277,6 @@ public enum MeetingModelInstallFiles {
             size < 256,
             let data = FileManager.default.contents(atPath: marker.path(percentEncoded: false))
         else { return false }
-        return String(decoding: data, as: UTF8.self) == markerText(for: entry)
+        return String(decoding: data, as: UTF8.self) == markerText(revision: revision)
     }
 }

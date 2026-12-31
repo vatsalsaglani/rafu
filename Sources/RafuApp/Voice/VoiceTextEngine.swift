@@ -47,7 +47,9 @@ actor VoiceTextEngine: VoiceEngine {
     private var hearings: [Int: Hearing] = [:]
     private var requests: [Int: Task<Void, Never>] = [:]
     /// Sentences with no sound yet.
-    private var texts: [(id: Int, text: String)] = []
+    private var texts: [(id: Int, sentence: VoiceSentence)] = []
+    /// The effect of the next sentence.
+    private var nextEffect: VoiceSoundEffect?
     private var synthesis: (id: Int, task: Task<Void, Never>)?
     private var warmUp: Task<Void, Never>?
     private var timer: (at: Duration, task: Task<Void, Never>)?
@@ -59,6 +61,11 @@ actor VoiceTextEngine: VoiceEngine {
         self.context = context
         self.services = services
         (events, continuation) = AsyncStream.makeStream(of: VoiceLiveServerEvent.self)
+        machine.playsEffects = services.hasSoundEffects
+    }
+
+    private func makeRequest(_ delegation: VoiceDelegationConfig) -> VoiceResponsesRequest {
+        VoiceResponsesRequest(delegation: delegation, soundEffects: services.hasSoundEffects)
     }
 
     /// Tests read it: a closed engine holds nothing.
@@ -91,7 +98,7 @@ actor VoiceTextEngine: VoiceEngine {
         switch event {
         case .sessionStart(let config):
             guard request == nil else { return }
-            request = VoiceResponsesRequest(delegation: config.delegation)
+            request = makeRequest(config.delegation)
             continuation.yield(
                 .sessionStarted(id: "local_\(UUID().uuidString)", expiresAt: nil, model: nil))
         case .inputAudioUnmute:
@@ -110,7 +117,7 @@ actor VoiceTextEngine: VoiceEngine {
             await readStopByVoice()
             handle(.commentary(text))
         case .sessionUpdate(let delegation):
-            request = VoiceResponsesRequest(delegation: delegation)
+            request = makeRequest(delegation)
             continuation.yield(.sessionUpdated)
         case .responseCreate, .instructionsAppend, .sessionClose:
             // The machine asks again when all results are here.
@@ -149,6 +156,9 @@ actor VoiceTextEngine: VoiceEngine {
         services.responses.close()
         warmUp?.cancel()
         warmUp = nil
+        // Not only when the engine is gone: a helper holds memory.
+        let speaker = services.speaker
+        Task { await speaker.close() }
         timer?.task.cancel()
         timer = nil
         recentFrames = []
@@ -195,9 +205,11 @@ actor VoiceTextEngine: VoiceEngine {
             hearing?.frames.finish()
         case .request(let id, let items): startRequest(id, items: items)
         case .cancelRequest(let id): requests.removeValue(forKey: id)?.cancel()
+        case .soundEffect(_, let sound): nextEffect = sound
         case .speak(let id, let text):
             pacer.add(id)
-            texts.append((id, text))
+            texts.append((id, VoiceSentence(text, reply: machine.reply, effect: nextEffect)))
+            nextEffect = nil
         case .stopSpeaking:
             pacer.clear()
             texts = []
@@ -340,12 +352,12 @@ actor VoiceTextEngine: VoiceEngine {
     /// One sentence at a time, and not more than `soundAhead` before its turn.
     private func makeSound() {
         guard synthesis == nil, !texts.isEmpty, pacer.waiting < Self.soundAhead else { return }
-        let (id, text) = texts.removeFirst()
+        let (id, sentence) = texts.removeFirst()
         let speaker = services.speaker
         synthesis = (
             id,
             Task(priority: .userInitiated) {
-                await speaker.speak(text) { await self.made($0, for: id) }
+                await speaker.speak(sentence) { await self.made($0, for: id) }
                 self.madeAll(id)
             }
         )

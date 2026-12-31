@@ -96,12 +96,15 @@ final class ScriptedHearing: VoiceUtteranceHearing {
 /// A voice of 100 ms for each word, all at once.
 final class ScriptedSpeaker: VoiceTextSpeaking {
     private struct State {
-        var texts: [String] = []
+        var sentences: [VoiceSentence] = []
         var pieces: [@Sendable (Data) async -> Void] = []
+        var closes = 0
     }
     private let state = Mutex(State())
 
-    var texts: [String] { state.withLock { $0.texts } }
+    var sentences: [VoiceSentence] { state.withLock { $0.sentences } }
+    var texts: [String] { sentences.map(\.text) }
+    var closes: Int { state.withLock { $0.closes } }
 
     static func loud(milliseconds: Int) -> Data {
         Data((0..<milliseconds * 24).flatMap { _ in [UInt8(0x00), 0x20] })
@@ -114,12 +117,14 @@ final class ScriptedSpeaker: VoiceTextSpeaking {
 
     func prepare() async {}
 
-    func speak(_ text: String, piece: @escaping @Sendable (Data) async -> Void) async {
+    func close() async { state.withLock { $0.closes += 1 } }
+
+    func speak(_ sentence: VoiceSentence, piece: @escaping @Sendable (Data) async -> Void) async {
         state.withLock {
-            $0.texts.append(text)
+            $0.sentences.append(sentence)
             $0.pieces.append(piece)
         }
-        for _ in text.split(separator: " ") { await piece(Self.loud(milliseconds: 100)) }
+        for _ in sentence.text.split(separator: " ") { await piece(Self.loud(milliseconds: 100)) }
     }
 }
 

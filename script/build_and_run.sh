@@ -1075,6 +1075,13 @@ done
 for sample in "$ROOT_DIR"/Resources/Voices/*.m4a; do
   test -s "$APP_RESOURCES/Voices/$(basename "$sample")"
 done
+# The sound effects of the natural voice (`VoiceEffectClips`).
+for clip in "$ROOT_DIR"/Resources/VoiceEffects/*.wav; do
+  test -s "$APP_RESOURCES/VoiceEffects/$(basename "$clip")"
+done
+# The licence of the natural voice (`VoiceNaturalVoiceLicence`): the user reads
+# it before the download, with no network.
+test -s "$APP_RESOURCES/Licences/BigScience-Open-RAIL-M.txt"
 "$CLI_BINARY" --version >/dev/null
 
 # `open` passes this shell's environment to the app. When this script runs

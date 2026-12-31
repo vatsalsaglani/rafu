@@ -22,7 +22,10 @@ private final class EngineRig: Sendable {
     static let loud = ScriptedSpeaker.loud(milliseconds: 20)
     static let quiet = Data(count: VoiceAudioFormat.inputFrameBytes)
 
-    init(problem: VoiceError? = nil, bargeIn: Bool = false, removesEcho: Bool = true) {
+    init(
+        problem: VoiceError? = nil, bargeIn: Bool = false, removesEcho: Bool = true,
+        effects: Bool = false
+    ) {
         hearing = ScriptedHearing(problem: problem)
         UserDefaults(suiteName: suite)?.set(bargeIn, forKey: VoicePreferences.localBargeInKey)
         engine = VoiceTextEngine(
@@ -30,7 +33,8 @@ private final class EngineRig: Sendable {
                 kind: .local, apiKey: "test-key", preferences: VoicePreferences(suiteName: suite),
                 supportsBargeIn: { removesEcho }, agentNames: { ["Terra", "Codex"] }),
             services: VoiceTextEngineServices(
-                hearing: hearing, speaker: speaker, responses: responses, clock: clock.clock))
+                hearing: hearing, speaker: speaker, responses: responses, clock: clock.clock,
+                hasSoundEffects: effects))
     }
 
     deinit {
@@ -154,6 +158,7 @@ struct VoiceTextEngineTests {
             return rig.speaker.texts.count == 2 && !isMaking
         }
         #expect(rig.speaker.texts == ["There are four agents.", "Two of them work now."])
+        #expect(Set(rig.speaker.sentences.map(\.reply)).count == 1)
         try await rig.pass(.seconds(3))
         try await rig.wait("silence") { _ in rig.sounds.count == 9 + 7 }
         // Nine words of 100 ms, then 700 ms of silence, at real speed.
@@ -173,10 +178,42 @@ struct VoiceTextEngineTests {
         try await rig.engine.send(.inputAudioMute)
         try await rig.request(2)
         #expect(rig.responses.text(1).contains("There are four agents. Two of them work now."))
+        rig.responses.say("Here they are.")
+        try await until("the next answer") { rig.speaker.sentences.count == 3 }
+        #expect(rig.speaker.sentences[2].reply == rig.speaker.sentences[0].reply + 1)
         let start = try #require(body.range(of: #""instructions""#))
         #expect(
             rig.responses.text(1).contains(
                 body[start.lowerBound...].prefix(20_000)))
+    }
+
+    @Test("A sound effect goes to the voice, and no tag to the user, the history or a tool")
+    func soundEffect() async throws {
+        for effects in [true, false] {
+            let rig = EngineRig(effects: effects)
+            try await rig.open(.held)
+            rig.hearing.next("Tell me a joke.")
+            try await rig.engine.send(.inputAudioMute)
+            try await rig.request(1)
+            #expect(rig.responses.text(0).contains("Your voice can make three sounds") == effects)
+            rig.responses.say("<laugh> That is a good one. <sigh> And that was it.")
+            try await until("both sentences") {
+                let isMaking = await rig.engine.isMakingSound
+                return rig.speaker.texts.count == 2 && !isMaking
+            }
+            #expect(rig.speaker.texts == ["That is a good one.", "And that was it."])
+            #expect(rig.speaker.sentences.map(\.effect) == [effects ? .laugh : nil, nil])
+            try await rig.pass(.seconds(3))
+            try await rig.wait("words") { _ in
+                rig.spoken == "That is a good one. And that was it."
+            }
+            try await rig.openMicrophone(.held)
+            rig.hearing.next("Another one.")
+            try await rig.engine.send(.inputAudioMute)
+            try await rig.request(2)
+            #expect(rig.responses.text(1).contains("That is a good one. And that was it."))
+            #expect(!rig.responses.text(1).contains("<laugh> That"))
+        }
     }
 
     @Test("A latched turn: 400 ms from before, and no tool before the commit point")
@@ -362,6 +399,8 @@ struct VoiceTextEngineTests {
             try await until("the end of the events") { rig.isEnded }
             try await until("idle") { await rig.engine.isIdle }
             #expect(rig.responses.isClosed)
+            // The helper of the natural voice ends here, one time.
+            try await until("the voice is closed") { rig.speaker.closes == 1 }
             let count = rig.events.count
             await #expect(throws: VoiceError.disconnected) {
                 try await rig.engine.send(.inputAudioAppend(EngineRig.loud))

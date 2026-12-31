@@ -88,10 +88,15 @@ actor MeetingModelInstaller: MeetingModelLocating {
             states.publish(model, installed)
             return installed
         }
-        let job = InstallJob(
-            entry: entry, modelsRoot: modelsRoot, transport: transport,
+        let run = MeetingModelInstallRun(
+            entry: entry,
+            job: ModelInstallJob(
+                name: model.rawValue, revision: entry.revision, files: entry.files,
+                licenseText: MeetingModelInstallFiles.licenseText(for: entry),
+                noticeText: MeetingModelInstallFiles.noticeText(for: entry),
+                modelsRoot: modelsRoot, transport: transport),
             diagnostics: diagnostics, states: states)
-        let task = Task { await job.run() }
+        let task = Task { await run() }
         activeInstalls[model] = task
         let result = await withTaskCancellationHandler {
             await task.value
@@ -132,21 +137,16 @@ actor MeetingModelInstaller: MeetingModelLocating {
     }
 }
 
-/// One install run. All of its work is off the installer actor, so a long
-/// download or a hash of 600 MB never blocks `installedFolder(for:)`.
-private nonisolated struct InstallJob: Sendable {
+/// One install run of a meeting model: `ModelInstallJob`, with the states and
+/// the diagnostics of Meetings.
+private nonisolated struct MeetingModelInstallRun: Sendable {
     let entry: MeetingModelCatalogEntry
-    let modelsRoot: URL
-    let transport: any MeetingModelTransport
+    let job: ModelInstallJob
     let diagnostics: any MeetingDiagnosticsRecording
     let states: MeetingModelStateBroadcaster
 
-    private enum Failure: Error {
-        case install(MeetingModelInstallFailure, MeetingChecksumResult, MeetingInstallResult)
-    }
-
     @concurrent
-    func run() async -> MeetingModelInstallState {
+    func callAsFunction() async -> MeetingModelInstallState {
         let model = entry.id
         let started = ContinuousClock.now
         let progress = MeetingModelByteProgress(
@@ -155,36 +155,88 @@ private nonisolated struct InstallJob: Sendable {
             .modelDownloadStarted(model: model, expectedBytes: entry.totalBytes), meeting: nil)
         states.publish(model, .downloading(fraction: 0))
 
+        let outcome = await job.run(
+            onBytes: { progress.add($0) }, onVerify: { states.publish(model, .verifying) })
+
+        let state: MeetingModelInstallState
+        let (checksum, install): (MeetingChecksumResult, MeetingInstallResult)
+        switch outcome {
+        case .installed:
+            state = .installed(revision: entry.revision)
+            (checksum, install) = (.matched, .installed)
+        case .cancelled:
+            state = .notInstalled(bytes: entry.totalBytes)
+            (checksum, install) = (.missingFile, .cancelled)
+        case .failed(let failure, let sum, let result):
+            state = .failed(failure)
+            (checksum, install) = (sum, result)
+        }
+        let wall = started.duration(to: .now)
+        diagnostics.record(
+            .modelDownloadFinished(
+                model: model, bytes: progress.bytes,
+                wallSeconds: Double(wall.components.seconds) + Double(wall.components.attoseconds)
+                    / 1e18,
+                checksum: checksum, install: install),
+            meeting: nil)
+        states.publish(model, state)
+        return state
+    }
+}
+
+/// How one install run ended.
+nonisolated enum ModelInstallOutcome: Equatable, Sendable {
+    case installed
+    case cancelled
+    case failed(MeetingModelInstallFailure, MeetingChecksumResult, MeetingInstallResult)
+}
+
+/// Downloads, checks and installs one pinned model, for Meetings and for the
+/// natural voice. It knows no catalog: it gets a folder name and the files. All
+/// of its work is off the actor of the caller, so a long download or a hash of
+/// 600 MB blocks nobody. It leaves a whole model or nothing.
+///
+/// Only a click of the user may lead here.
+nonisolated struct ModelInstallJob: Sendable {
+    /// The folder of the model below `modelsRoot`.
+    let name: String
+    let revision: String
+    let files: [MeetingModelFile]
+    let licenseText: String
+    let noticeText: String
+    let modelsRoot: URL
+    let transport: any MeetingModelTransport
+
+    private enum Failure: Error {
+        case install(MeetingModelInstallFailure, MeetingChecksumResult, MeetingInstallResult)
+    }
+
+    /// `<models root>/<name>/<revision>/`.
+    var folder: URL {
+        modelsRoot
+            .appending(path: name, directoryHint: .isDirectory)
+            .appending(path: revision, directoryHint: .isDirectory)
+    }
+
+    /// A cancel of the calling task stops the run and removes what it wrote.
+    @concurrent
+    func run(
+        onBytes: @escaping @Sendable (Int64) -> Void, onVerify: @Sendable () -> Void
+    ) async -> ModelInstallOutcome {
         let stagingRoot = modelsRoot.appending(
             path: MeetingModelInstallFiles.stagingFolderName, directoryHint: .isDirectory)
         let staging = stagingRoot.appending(
-            path: "\(model.rawValue)-\(UUID().uuidString)", directoryHint: .isDirectory)
-
-        func finish(
-            _ state: MeetingModelInstallState, checksum: MeetingChecksumResult,
-            install: MeetingInstallResult
-        ) -> MeetingModelInstallState {
-            let wall = started.duration(to: .now)
-            let seconds =
-                Double(wall.components.seconds) + Double(wall.components.attoseconds) / 1e18
-            diagnostics.record(
-                .modelDownloadFinished(
-                    model: model, bytes: progress.bytes, wallSeconds: seconds,
-                    checksum: checksum, install: install),
-                meeting: nil)
-            states.publish(model, state)
-            return state
-        }
-
+            path: "\(name)-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { Self.removeIfEmpty(stagingRoot) }
         do {
             try prepareStaging(staging, stagingRoot: stagingRoot)
             try Task.checkCancellation()
-            try await download(into: staging, progress: progress)
+            try await download(into: staging, onBytes: onBytes)
             try Task.checkCancellation()
-            states.publish(model, .verifying)
+            onVerify()
             do {
                 try MeetingModelVerifier.verify(
-                    folder: staging, entry: entry, allowRafuFiles: false)
+                    folder: staging, files: files, allowRafuFiles: false)
             } catch {
                 throw Failure.install(
                     Self.failure(for: error), error.checksumResult, .removedAfterBadFile)
@@ -192,23 +244,16 @@ private nonisolated struct InstallJob: Sendable {
             try writeRafuFiles(into: staging)
             try Task.checkCancellation()
             try moveIntoPlace(staging)
-            Self.removeIfEmpty(stagingRoot)
-            return finish(
-                .installed(revision: entry.revision), checksum: .matched, install: .installed)
+            return .installed
         } catch Failure.install(let code, let checksum, let result) {
             Self.remove(staging)
-            Self.removeIfEmpty(stagingRoot)
-            return finish(.failed(code), checksum: checksum, install: result)
+            return .failed(code, checksum, result)
         } catch is CancellationError {
             Self.remove(staging)
-            Self.removeIfEmpty(stagingRoot)
-            return finish(
-                .notInstalled(bytes: entry.totalBytes), checksum: .missingFile,
-                install: .cancelled)
+            return .cancelled
         } catch {
             Self.remove(staging)
-            Self.removeIfEmpty(stagingRoot)
-            return finish(.failed(.diskWrite), checksum: .missingFile, install: .failed)
+            return .failed(.diskWrite, .missingFile, .failed)
         }
     }
 
@@ -216,19 +261,19 @@ private nonisolated struct InstallJob: Sendable {
     /// and makes the new staging folder (mode 0700).
     private func prepareStaging(_ staging: URL, stagingRoot: URL) throws {
         do {
-            try MeetingModelVerifier.checkCatalogPaths(entry)
+            try MeetingModelVerifier.checkCatalogPaths(files)
         } catch {
             throw Failure.install(.unexpectedContent, .mismatched, .failed)
         }
         do {
             try Self.makeFolder(modelsRoot)
             try Self.makeFolder(stagingRoot)
-            let prefix = "\(entry.id.rawValue)-"
+            let prefix = "\(name)-"
             let leftovers =
                 (try? FileManager.default.contentsOfDirectory(
                     atPath: stagingRoot.path(percentEncoded: false))) ?? []
-            for name in leftovers where name.hasPrefix(prefix) {
-                Self.remove(stagingRoot.appending(path: name, directoryHint: .isDirectory))
+            for leftover in leftovers where leftover.hasPrefix(prefix) {
+                Self.remove(stagingRoot.appending(path: leftover, directoryHint: .isDirectory))
             }
             try Self.makeFolder(staging)
         } catch {
@@ -237,8 +282,10 @@ private nonisolated struct InstallJob: Sendable {
     }
 
     /// Downloads each catalog file into its local path below `staging`.
-    private func download(into staging: URL, progress: MeetingModelByteProgress) async throws {
-        for file in entry.files {
+    private func download(into staging: URL, onBytes: @escaping @Sendable (Int64) -> Void)
+        async throws
+    {
+        for file in files {
             try Task.checkCancellation()
             guard let url = file.downloadURL else {
                 throw Failure.install(.downloadFailed, .missingFile, .failed)
@@ -252,7 +299,7 @@ private nonisolated struct InstallJob: Sendable {
             do {
                 try await transport.download(
                     from: url, to: destination, maximumBytes: file.bytes,
-                    onBytes: { progress.add($0) })
+                    onBytes: onBytes)
             } catch let error as MeetingModelTransportError {
                 switch error {
                 case .tooLarge:
@@ -273,21 +320,15 @@ private nonisolated struct InstallJob: Sendable {
 
     /// Writes `LICENSE.txt`, `NOTICE`, and last the marker (each mode 0600).
     private func writeRafuFiles(into staging: URL) throws {
-        let files: [(String, String)] = [
-            (
-                MeetingModelInstallFiles.licenseFileName,
-                MeetingModelInstallFiles.licenseText(for: entry)
-            ),
-            (
-                MeetingModelInstallFiles.noticeFileName,
-                MeetingModelInstallFiles.noticeText(for: entry)
-            ),
+        let texts = [
+            (MeetingModelInstallFiles.licenseFileName, licenseText),
+            (MeetingModelInstallFiles.noticeFileName, noticeText),
             (
                 MeetingModelInstallFiles.verifiedMarkerFileName,
-                MeetingModelInstallFiles.markerText(for: entry)
+                MeetingModelInstallFiles.markerText(revision: revision)
             ),
         ]
-        for (name, text) in files {
+        for (name, text) in texts {
             let url = staging.appending(path: name, directoryHint: .notDirectory)
             guard
                 FileManager.default.createFile(
@@ -300,8 +341,7 @@ private nonisolated struct InstallJob: Sendable {
     /// Renames the checked staging folder to `<model id>/<revision>/` (one
     /// `rename` on the same volume) and sets mode 0700.
     private func moveIntoPlace(_ staging: URL) throws {
-        let destination = MeetingModelInstallFiles.installFolder(
-            modelsRoot: modelsRoot, entry: entry)
+        let destination = folder
         do {
             try Self.makeFolder(destination.deletingLastPathComponent())
             let path = destination.path(percentEncoded: false)

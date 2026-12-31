@@ -73,6 +73,8 @@ nonisolated enum SettingsRowID: String, CaseIterable, Hashable, Identifiable, Se
     case liveModel
     case voice
     case macVoice
+    case naturalVoice
+    case soundEffects
     case stopByVoice
     case voiceMicrophone
     case backendModel
