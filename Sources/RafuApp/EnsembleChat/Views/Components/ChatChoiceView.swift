@@ -156,7 +156,9 @@ private struct ChatAnswerRow: View {
                 .background { if isMarked { shape.fill(ink.agent.color) } }
                 .overlay { if !isMarked { shape.strokeBorder(ink.strongLine.color) } }
                 .fixedSize()
-            Text(line).chatViewText().frame(maxWidth: .infinity, alignment: .leading)
+            Text(line).chatViewText()
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if row.isTrue("isRecommended") { ChatViewStar() }
         }
         .padding(EdgeInsets(top: 5 * s, leading: 6 * s, bottom: 5 * s, trailing: 8 * s))
