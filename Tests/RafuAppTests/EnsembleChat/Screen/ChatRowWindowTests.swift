@@ -96,8 +96,13 @@ struct ChatColumnScrollTests {
 
         convenience init(count: Int) { self.init(events: (0..<count).map(Self.event)) }
 
-        /// - Parameter conversation: Takes the place of a conversation with `events`.
-        init(events: [ChatEvent], conversation: (any ChatConversationViewing)? = nil) {
+        /// - Parameters:
+        ///   - conversation: Takes the place of a conversation with `events`.
+        ///   - isSelectable: The replies are in the text view of `ChatReplySelectableText`.
+        init(
+            events: [ChatEvent], conversation: (any ChatConversationViewing)? = nil,
+            isSelectable: Bool = false
+        ) {
             let session = ChatSessionRef(
                 program: .claudeCode, sessionID: "s", fileURL: URL(filePath: "/none"))
             model.setLive(true)
@@ -112,6 +117,7 @@ struct ChatColumnScrollTests {
                     board: CanvasBoardState(document: CanvasDocument(title: "T")),
                     session: WorkspaceSession()
                 )
+                .environment(\.chatSelectableReplies, isSelectable)
                 .chatStyled().rafuTheme(RafuThemeCatalog.indigo))
             view.frame = CGRect(x: 0, y: 0, width: 900, height: 600)
             window = NSWindow(

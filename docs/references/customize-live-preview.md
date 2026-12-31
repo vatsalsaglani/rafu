@@ -69,6 +69,10 @@ disk, the network or a process.
 ./script/test.sh --filter CustomizeLivePreviewTests
 ```
 
+Run it with the normal home folder. The sandbox of `PreviewSandbox` blocks reads below `NSHomeDirectory()`. With
+`CFFIXED_USER_HOME` set to a folder that does not contain the checkout, a read of `Package.swift` is allowed, and
+"The detector finds a process start, a file read, a file write and a socket" fails (2026-12-31).
+
 ## Related code, ADRs, and phases
 
 `Sources/RafuApp/Settings/Customize/`, `Sources/RafuApp/Canvas/Integration/WorkspaceCanvasStore.swift`
