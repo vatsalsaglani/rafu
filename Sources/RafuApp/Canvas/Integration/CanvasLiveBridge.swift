@@ -199,6 +199,9 @@ final class CanvasLiveBridge {
         /// helper registration on that route cannot change the thread: a tool
         /// call from a side thread must not move delivery there.
         var boundBySupervisor = false
+        /// When this supervisor route was bound or resumed. A request that
+        /// came before is not in `agentRequests`: a suspension clears them.
+        var requestsSince: Date?
         /// When the current client registered, and whether any client ever did on
         /// this capability. A terminal that never had a client may still be starting.
         var connectedSince: Date?
@@ -916,6 +919,7 @@ final class CanvasLiveBridge {
             else { return .init(error: "This terminal cannot resume that Codex session.") }
             source.suspended = false
             source.lastSeen = now()
+            source.requestsSince = now()
             endpoints[request.token] = source
             clearSuspensionNotice()
             updateActivity()
@@ -979,12 +983,14 @@ final class CanvasLiveBridge {
                 source.linkQuestion = nil
                 source.suspended = false
                 source.suspensionReason = .sessionChanged
+                source.requestsSince = nil
                 agentRequests.clear(controllerID: controller.id)
                 clearSuspensionNotice()
             }
             source.provider = "codex"
             source.threadID = thread
             source.boundBySupervisor = true
+            source.requestsSince = source.requestsSince ?? now()
             source.endpoint = request.endpoint
             source.executable = request.executable
             source.lastSeen = now()
@@ -2059,6 +2065,19 @@ final class CanvasLiveBridge {
     func connectedProvider(controllerID: UUID) -> String? {
         guard hasLiveEndpoint(controllerID) else { return nil }
         return endpoints.values.first { $0.controller?.id == controllerID }?.provider
+    }
+
+    /// Since when the Codex relay of a terminal gives Rafu each request that a
+    /// person must answer. Nil when it does not: no relay, a suspended route,
+    /// a session that the relay did not bind, or another agent. It does not
+    /// ask for a fresh client: the relay sends nothing while it is idle.
+    func codexRequestsSince(controllerID: UUID) -> Date? {
+        endpoints.values.first { endpoint in
+            guard let controller = endpoint.controller else { return false }
+            return controller.id == controllerID && controller.generation == endpoint.generation
+                && endpoint.provider == "codex" && endpoint.boundBySupervisor
+                && endpoint.threadID != nil && endpoint.endpoint != nil && !endpoint.suspended
+        }?.requestsSince
     }
 
     /// The Codex thread id the bridge captured for the terminal, if a live

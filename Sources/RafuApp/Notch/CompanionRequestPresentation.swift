@@ -32,9 +32,23 @@ struct CompanionRequestPresentation {
 
     var title: String { Self.title(for: request) }
 
-    /// The row title. A notice names its kind ("Network request") with the
-    /// first line of its reason.
+    /// The most characters of a subagent name in a title.
+    nonisolated static let subagentNameLimit = 24
+
+    /// The row title: what is asked, and first the subagent that asks, if one
+    /// does ("Subagent one: Run command").
     nonisolated static func title(for request: CanvasAgentRequest) -> String {
+        let action = actionTitle(for: request)
+        guard request.fromSubagent else { return action }
+        guard let name = request.subagentName else { return "Subagent: " + action }
+        let shown =
+            name.count > subagentNameLimit ? name.prefix(subagentNameLimit - 1) + "…" : name
+        return "Subagent \(shown): " + action
+    }
+
+    /// A notice names its kind ("Network request") with the first line of its
+    /// reason.
+    nonisolated private static func actionTitle(for request: CanvasAgentRequest) -> String {
         switch request.kind {
         case .command: "Run command"
         case .fileChange: "Apply file changes"

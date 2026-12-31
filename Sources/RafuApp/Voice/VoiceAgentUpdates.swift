@@ -6,13 +6,16 @@ import RafuCore
 /// `AgentActivityStore`; tests give a double.
 struct VoiceAgentActivitySource {
     /// Read inside `withObservationTracking`: it must touch only the counter
-    /// that moves when an agent ends a turn or starts waiting.
+    /// that moves when an agent ends a turn or starts waiting, and the one
+    /// that moves with each request in Rafu.
     var revision: @MainActor () -> Int
     /// One signal per terminal card of the board that has a tracked agent.
     var signals: @MainActor (VoiceTarget) -> [VoiceAgentSignal]
 
     static let live = VoiceAgentActivitySource(
-        revision: { AgentActivityStore.shared.replyRevision },
+        revision: {
+            AgentActivityStore.shared.replyRevision &+ AgentRequestStore.shared.revision
+        },
         signals: { target in
             guard let board = target.board else { return [] }
             let store = AgentActivityStore.shared

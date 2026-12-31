@@ -131,6 +131,21 @@ func companionRequestTitlesAndShownOnlyKinds() {
 }
 
 @MainActor
+@Test("CompanionRequestPresentation: the title names the subagent that asks")
+func companionRequestSubagentTitles() {
+    func title(_ fromSubagent: Bool, _ name: String?) -> String {
+        CompanionRequestPresentation.title(
+            for: .init(
+                kind: .command, command: "ls", fromSubagent: fromSubagent, subagentName: name))
+    }
+    #expect(title(false, nil) == "Run command")
+    #expect(title(true, nil) == "Subagent: Run command")
+    #expect(title(true, "one") == "Subagent one: Run command")
+    let long = String(repeating: "a", count: 25)
+    #expect(title(true, long) == "Subagent \(long.prefix(23))…: Run command")
+}
+
+@MainActor
 @Test("CompanionRequestActions: a Codex tool call cancels the call, not the turn")
 func companionToolCallCancelLabel() {
     let request = CanvasAgentRequest(

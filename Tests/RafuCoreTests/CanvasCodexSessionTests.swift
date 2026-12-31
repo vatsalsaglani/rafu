@@ -1104,6 +1104,34 @@ struct CanvasCodexSessionTests {
         #expect(effect(turn, outgoing: true).suspend == .foreignRequest)
     }
 
+    @Test func onlySubagentsOfTheConversationMayAskThroughRafu() {
+        typealias Proxy = CanvasCodexProxy
+        let bound = UUID().uuidString
+        let subagent = UUID().uuidString
+        let started = UUID().uuidString
+        let child = UUID().uuidString
+        func effect(parent: String, unnamed: [Proxy.UnnamedThread] = []) -> Proxy.LinkEffect {
+            Proxy.linkEffect(
+                .subagents([child], parent: parent),
+                Proxy.LinkFacts(
+                    link: .live, navigated: false, otherThreads: [subagent, started],
+                    subagentThreads: [subagent], unnamedThreads: unnamed, pendingStarts: [],
+                    active: true, threadID: bound))
+        }
+        #expect(effect(parent: bound).addSubagentThreads == [child])
+        #expect(effect(parent: subagent).addSubagentThreads == [child])
+        // One that the child named before counts too.
+        let deeper = UUID().uuidString
+        #expect(
+            effect(parent: bound, unnamed: [.init(id: deeper, parent: child)]).addSubagentThreads
+                == [child, deeper])
+        // The terminal started this one: its events are expected, no more.
+        let other = effect(parent: started)
+        #expect(other.addOtherThreads == [child])
+        #expect(other.addSubagentThreads.isEmpty)
+        #expect(effect(parent: UUID().uuidString).addSubagentThreads.isEmpty)
+    }
+
     // MARK: The second form of subagents (Codex 0.180.0)
 
     /// The frames through a real relay, with made-up ids. `child(1)` is a thread.
