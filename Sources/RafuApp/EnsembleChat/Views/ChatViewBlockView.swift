@@ -95,7 +95,8 @@ struct ChatViewBlockView: View {
                 kind: block.kind.name, isShown: block.title != nil || block.kind != .link,
                 hasFlatLine: block.kind != .link),
             look: look, agentName: agentName, program: program, source: source,
-            firstSource: firstSource, copy: copyPlainText,
+            firstSource: firstSource, copy: copyPlainText, quoteText: block.plainText,
+            quoteRow: quoteRowText,
             maxWidth: ChatViewMetrics.maxWidth(of: block.kind), isNew: isNew
         ) {
             ChatViewSummary(content: block.content)
@@ -112,6 +113,8 @@ struct ChatViewBlockView: View {
     }
 
     private func copyPlainText() { copy(block.plainText) }
+
+    private func quoteRowText(_ index: Int) -> String? { block.plainText(ofRow: index) }
 
     /// The component knows only the id. The host gets the answer of the block.
     private var pick: ((String) -> Void)? {

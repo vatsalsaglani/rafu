@@ -20,28 +20,28 @@ import Vision
 @MainActor
 struct EditorTabVisibilityPresentationTests {
     @Test("One file tab has a visible runtime title")
-    func oneFileTabHasVisibleRuntimeTitle() throws {
+    func oneFileTabHasVisibleRuntimeTitle() async throws {
         let fixture = try EditorTabVisibilityFixture(fileNames: ["Package.swift"])
         defer { fixture.remove() }
 
-        try assertVisible(
+        try await assertVisible(
             ["Package.swift"], in: fixture, width: 640, theme: RafuThemeCatalog.indigo)
     }
 
     @Test("Three file tabs keep visible runtime titles before overflow")
-    func threeFileTabsKeepVisibleRuntimeTitles() throws {
+    func threeFileTabsKeepVisibleRuntimeTitles() async throws {
         let fileNames = ["Package.swift", "EditorCanvasView.swift", "README.md"]
 
         for theme in [RafuThemeCatalog.indigo, RafuThemeCatalog.khadi] {
             let fixture = try EditorTabVisibilityFixture(fileNames: fileNames)
             defer { fixture.remove() }
 
-            try assertVisible(fileNames, in: fixture, width: 960, theme: theme)
+            try await assertVisible(fileNames, in: fixture, width: 960, theme: theme)
         }
     }
 
     @Test("Long titles stay bounded and keep neighboring tab titles visible")
-    func longTitlesStayBounded() throws {
+    func longTitlesStayBounded() async throws {
         let fileNames = [
             "ThisIsAnExtremelyLongDocumentNameThatMustRemainBoundedInsideItsTab.swift",
             "Neighbor.swift",
@@ -50,7 +50,7 @@ struct EditorTabVisibilityPresentationTests {
         let fixture = try EditorTabVisibilityFixture(fileNames: fileNames)
         defer { fixture.remove() }
 
-        try assertVisible(
+        try await assertVisible(
             ["Neighbor.swift", "Tail.swift"],
             in: fixture,
             width: 760,
@@ -58,7 +58,7 @@ struct EditorTabVisibilityPresentationTests {
     }
 
     @Test("Horizontal overflow keeps leading inactive tab titles visible")
-    func overflowKeepsLeadingInactiveTitlesVisible() throws {
+    func overflowKeepsLeadingInactiveTitlesVisible() async throws {
         let fileNames = [
             "Alpha.swift", "Bravo.swift", "Charlie.swift", "Delta.swift", "Echo.swift",
             "Foxtrot.swift", "Golf.swift", "Hotel.swift",
@@ -69,7 +69,7 @@ struct EditorTabVisibilityPresentationTests {
         let group = try fixture.focusedGroup()
         #expect(group.tabs.count == fileNames.count)
         #expect(CGFloat(group.tabs.count * 96) > 480)
-        try assertVisible(
+        try await assertVisible(
             ["Alpha.swift", "Bravo.swift"],
             in: fixture,
             width: 480,
@@ -77,13 +77,13 @@ struct EditorTabVisibilityPresentationTests {
     }
 
     @Test("Mixed file and Terminal Group tabs keep both runtime titles visible")
-    func mixedFileAndTerminalGroupTabsKeepVisibleRuntimeTitles() throws {
+    func mixedFileAndTerminalGroupTabsKeepVisibleRuntimeTitles() async throws {
         let fixture = try EditorTabVisibilityFixture(fileNames: ["Source.swift"])
         defer { fixture.remove() }
         fixture.session.openDocuments[0].isDirty = true
         let terminalTitle = fixture.addInactiveTerminal(exited: true)
 
-        try assertVisible(
+        try await assertVisible(
             ["Source.swift", terminalTitle],
             in: fixture,
             width: 720,
@@ -95,7 +95,7 @@ struct EditorTabVisibilityPresentationTests {
         in fixture: EditorTabVisibilityFixture,
         width: CGFloat,
         theme: RafuTheme
-    ) throws {
+    ) async throws {
         let group = try fixture.focusedGroup()
         #expect(group.tabs.count == fixture.expectedTabCount)
         #expect(fixture.session.openDocuments.count == fixture.fileNames.count)
@@ -103,7 +103,7 @@ struct EditorTabVisibilityPresentationTests {
             group.tabs.compactMap { fixture.session.document(for: $0)?.displayName }
                 == fixture.fileNames)
 
-        let renderedText = try fixture.renderedText(width: width, theme: theme)
+        let renderedText = try await fixture.renderedText(width: width, theme: theme)
         for title in expectedTitles {
             #expect(
                 renderedText.contains(title),
@@ -171,7 +171,7 @@ private final class EditorTabVisibilityFixture {
         return terminalGroup.name.rawValue
     }
 
-    func renderedText(width: CGFloat, theme: RafuTheme) throws -> String {
+    func renderedText(width: CGFloat, theme: RafuTheme) async throws -> String {
         _ = NSApplication.shared
         let content = EditorCanvasView(session: session, openFolder: {})
             .rafuTheme(theme)
@@ -185,13 +185,29 @@ private final class EditorTabVisibilityFixture {
         host.cacheDisplay(in: host.bounds, to: representation)
         let cgImage = try #require(representation.cgImage)
 
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        try VNImageRequestHandler(cgImage: cgImage).perform([request])
-        return (request.results ?? [])
-            .compactMap { $0.topCandidates(1).first?.string }
-            .joined(separator: "\n")
+        return try await Self.recognizedText(in: cgImage)
+    }
+
+    /// Not on the main thread: Vision waits for a thread of the cooperative pool,
+    /// and with all tests at once each of those can wait for the main thread. The
+    /// run then stood still for an hour (2026-12-31).
+    private nonisolated static func recognizedText(in image: CGImage) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = false
+                do {
+                    try VNImageRequestHandler(cgImage: image).perform([request])
+                    continuation.resume(
+                        returning: (request.results ?? [])
+                            .compactMap { $0.topCandidates(1).first?.string }
+                            .joined(separator: "\n"))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
     }
 
     func remove() {

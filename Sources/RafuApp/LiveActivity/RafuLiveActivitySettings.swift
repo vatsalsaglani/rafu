@@ -49,9 +49,17 @@ final class RafuLiveActivitySettings {
         wordmark = values.wordmark
         guard observesDefaults else { return }
         observer = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+            // Not `queue: .main`: a post on another thread then waits until the main
+            // thread has run the block, so each background write of a setting
+            // stops while the main thread is busy, and for ever when the main
+            // thread waits for that work.
+            forName: UserDefaults.didChangeNotification, object: nil, queue: nil
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reload() }
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { self?.reload() }
+            } else {
+                Task { @MainActor in self?.reload() }
+            }
         }
     }
 

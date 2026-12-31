@@ -46,13 +46,47 @@ extension ChatScreenModel {
     static let quoteFileReason =
         "Rafu could not save the quote as a file, so it is not in the message."
 
-    /// Text of a reply is selected.
-    var canQuote: Bool { selection.selected != nil }
+    /// The text of a drag-selected run, or of a view whose quote icon is pressed.
+    /// Never both at once.
+    private struct ActiveQuote {
+        let place: ChatQuotePlace
+        let text: String
+        let isView: Bool
+    }
+
+    private var activeQuote: ActiveQuote? {
+        if let selected = selection.selected, let text = selection.selectedText {
+            return ActiveQuote(place: selected, text: text, isView: false)
+        }
+        if let viewBar = selection.viewBar {
+            return ActiveQuote(place: viewBar, text: viewBar.words, isView: true)
+        }
+        return nil
+    }
+
+    /// Text of a reply is selected, or a quote icon of a view is pressed.
+    var canQuote: Bool { activeQuote != nil }
+
+    /// The number of the quote at `place`, when the view or the row there is
+    /// already in the message.
+    func quoteNumber(at place: ChatQuotePlace) -> Int? {
+        quotes.quotes.map(\.number).first { selection.places[$0] == place }
+    }
+
+    /// Opens, or closes, the bar at a view's quote icon. Closes a comment card
+    /// there too, and a drag selection elsewhere, the same as a new one does.
+    func toggleViewBar(_ place: ChatQuotePlace) {
+        selection.clear()
+        if selection.card?.place == place { closeComment() }
+        selection.viewBar = selection.viewBar == place ? nil : place
+    }
 
     func perform(_ action: ChatQuoteAction) {
-        guard let place = selection.selected, let text = selection.selectedText else { return }
+        guard let active = activeQuote else { return }
+        let place = active.place
+        let text = active.text
         // The same text a second time is the same quote.
-        let number = quotes.quotes.map(\.number).first { selection.places[$0] == place }
+        let number = quoteNumber(at: place)
         switch action {
         case .add, .ask:
             let isAsk = action == .ask
@@ -65,8 +99,15 @@ extension ChatScreenModel {
                 insertTag(quote.tag)
                 land()
             }
-            if isAsk { selection.clear() } else { selection.hideBar() }
+            if active.isView {
+                selection.viewBar = nil
+            } else if isAsk {
+                selection.clear()
+            } else {
+                selection.hideBar()
+            }
         case .comment:
+            if active.isView { selection.viewBar = nil }
             if let number {
                 selection.clear()
                 openComment(of: number)
