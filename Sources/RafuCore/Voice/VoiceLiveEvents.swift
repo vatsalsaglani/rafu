@@ -128,6 +128,12 @@ public nonisolated enum VoiceLiveServerEvent: Decodable, Equatable, Sendable {
     case usageUpdated(seconds: Double, contextRatio: Double?)
     case sessionClosed(reason: String?, seconds: Int?)
     case error(code: String?, message: String?)
+    /// The tokens of one text request. Only the local engine makes it; a
+    /// message of GPT-Live never decodes to it. `input` includes `cached`.
+    case tokenUsage(input: Int, cached: Int, output: Int, model: String)
+    /// The local engine stopped its voice: sound that did not play yet goes.
+    /// Never decoded from GPT-Live.
+    case outputCleared
     case other(String)
 
     private enum Keys: String, CodingKey {
@@ -307,6 +313,8 @@ public nonisolated enum VoiceLiveServerEvent: Decodable, Equatable, Sendable {
         case .usageUpdated: "session.usage.updated"
         case .sessionClosed: "session.closed"
         case .error: "error"
+        case .tokenUsage: "local.token_usage"
+        case .outputCleared: "local.output_cleared"
         case .other(let type): type
         }
     }

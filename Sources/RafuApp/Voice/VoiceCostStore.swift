@@ -2,7 +2,7 @@ import Foundation
 import RafuCore
 
 /// Saves the voice cost meter in `UserDefaults` (`voice.costMeter.v1`). It
-/// holds seconds per month and session ids only.
+/// holds seconds and dollars per month and session ids only.
 @MainActor
 @Observable
 final class VoiceCostStore {
@@ -33,6 +33,11 @@ final class VoiceCostStore {
 
     func recordUsage(sessionID: String, seconds: Double) {
         meter.recordUsage(sessionID: sessionID, seconds: seconds, month: month)
+        save()
+    }
+
+    func recordTokens(sessionID: String, dollars: Double) {
+        meter.recordTokens(sessionID: sessionID, dollars: dollars, month: month)
         save()
     }
 

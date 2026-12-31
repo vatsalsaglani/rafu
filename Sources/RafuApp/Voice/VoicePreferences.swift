@@ -12,6 +12,9 @@ nonisolated struct VoicePreferences: Sendable {
     static let debugTranscriptKey = "voice.debugTranscript"
     static let agentUpdatesKey = "voice.agentUpdates"
     static let keepsCompanionKey = "voice.companion.keepOnCanvas"
+    static let engineKey = "voice.engine"
+    static let localVoiceIDKey = "voice.local.voiceID"
+    static let localBargeInKey = "voice.local.bargeIn"
 
     static let capRange = 1...50
 
@@ -24,6 +27,34 @@ nonisolated struct VoicePreferences: Sendable {
     private var defaults: UserDefaults {
         suiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard
     }
+
+    /// Which engine a new session uses. The standard is GPT-Live.
+    var engine: VoiceEngineKind {
+        Self.engine(
+            saved: defaults.string(forKey: Self.engineKey),
+            isLocalSupported: Self.isLocalEngineSupported)
+    }
+
+    /// The local engine needs the speech recognition of macOS 26. On an older
+    /// Mac a saved "local" reads as GPT-Live, and the saved text stays.
+    static func engine(saved: String?, isLocalSupported: Bool) -> VoiceEngineKind {
+        let kind = saved.flatMap(VoiceEngineKind.init(rawValue:)) ?? .default
+        return kind == .local && !isLocalSupported ? .gptLive : kind
+    }
+
+    static var isLocalEngineSupported: Bool {
+        if #available(macOS 26, *) { true } else { false }
+    }
+
+    /// The identifier of the system voice for the local engine. `nil` means
+    /// the standard English voice.
+    var localVoiceID: String? {
+        defaults.string(forKey: Self.localVoiceIDKey).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Default off: with the local engine the user stops Rafu by key or by a
+    /// click. On: also by voice, when echo removal runs.
+    var localBargeIn: Bool { defaults.bool(forKey: Self.localBargeInKey) }
 
     /// The saved live model, or the default when nothing is saved or the text
     /// is not the ID of a live model. A model that OpenAI no longer lists stays.

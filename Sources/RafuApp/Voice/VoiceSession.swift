@@ -10,7 +10,8 @@ enum VoiceCloseReason: Equatable {
     case failure
 }
 
-/// Rafu Voice: one GPT-Live session at a time, app-wide. Idle Rafu holds no
+/// Rafu Voice: one session at a time, app-wide, with GPT-Live or the engine of
+/// this Mac (`VoiceEngine`). Idle Rafu holds no
 /// socket, no engine, no task and no timer; everything below is created by
 /// the first key press or blob click and released by `close`.
 ///
@@ -27,7 +28,8 @@ final class VoiceSession {
 
     /// Seams for tests: no network, no microphone, no Keychain.
     struct Dependencies {
-        var makeTransport: (_ apiKey: String) -> any VoiceLiveTransport
+        /// A thrown `VoiceError` ends the start with its words.
+        var makeEngine: (VoiceEngineContext) throws -> any VoiceEngine
         var openAIKey: () async throws -> String
         var requestMicrophone: () async -> Bool
         var makeAudio: () -> (any VoiceAudioCapturing, any VoiceAudioPlaying)
@@ -76,7 +78,7 @@ final class VoiceSession {
 
         static var live: Dependencies {
             Dependencies(
-                makeTransport: { URLSessionWebSocketTransport(apiKey: $0) },
+                makeEngine: { try VoiceEngineContext.live($0) },
                 openAIKey: { try await VoiceKeyResolver.openAIKey() },
                 requestMicrophone: { await VoiceMicrophonePermission.request() },
                 makeAudio: {
@@ -161,9 +163,10 @@ final class VoiceSession {
     @ObservationIgnored private var countedDelegationID: String?
     @ObservationIgnored private var cardTurn = 0
     @ObservationIgnored private let dependencies: Dependencies
-    @ObservationIgnored private var client: VoiceLiveClient?
-    /// Kept for `terminateNow`, which cannot wait for the client actor.
-    @ObservationIgnored private var transport: (any VoiceLiveTransport)?
+    /// GPT-Live or the local engine. "Engine" alone means the audio engine here.
+    @ObservationIgnored private var client: (any VoiceEngine)?
+    /// Notes and interrupts for the client, one after another.
+    @ObservationIgnored private var clientNotes: Task<Void, Never>?
     @ObservationIgnored private var capture: (any VoiceAudioCapturing)?
     @ObservationIgnored private var playback: (any VoiceAudioPlaying)?
     /// Capture streams not yet handed to a sender (while connecting). A
@@ -193,6 +196,8 @@ final class VoiceSession {
     /// Read one time for each session: GPT-Live cannot change its model after
     /// the start.
     @ObservationIgnored private var sessionLiveModel = VoiceLiveModel.default
+    /// Read one time for each session, like the model.
+    @ObservationIgnored private var sessionKind = VoiceEngineKind.default
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isClosing = false
     /// Bumped by every open and close, so a stale async step drops its result.
@@ -312,8 +317,7 @@ final class VoiceSession {
         let wasOpen = blobState.isOpen
         apply(.latchToggled)
         let latched = machine.mic == .latched
-        // A held stream that becomes latched is no longer a push-to-talk turn.
-        if latched { currentTurn?.audio.held = false }
+        if latched { keepHeldTurnOpen() }
         if wasOpen {
             clock.setLatched(latched, at: elapsed())
             if latched { micOpened() } else { micClosed() }
@@ -334,10 +338,28 @@ final class VoiceSession {
         composeWorkspace = nil
     }
 
-    /// Stop Speaking, or a blob click while Rafu speaks. Backend work goes on.
+    /// Stop Speaking, or a blob click while Rafu speaks. With GPT-Live the
+    /// backend work goes on; the local engine also stops its answer.
     func stopSpeaking() {
         playback?.flush()
         endReply()
+        tellClient { await $0.interrupt() }
+    }
+
+    private func tellClient(_ action: @escaping @Sendable (any VoiceEngine) async -> Void) {
+        guard let client else { return }
+        let previous = clientNotes
+        clientNotes = Task {
+            await previous?.value
+            await action(client)
+        }
+    }
+
+    /// A held stream that becomes latched is no longer a push-to-talk turn.
+    private func keepHeldTurnOpen() {
+        guard let currentTurn else { return }
+        currentTurn.audio.held = false
+        tellClient { await $0.note(.microphone(.latched)) }
     }
 
     /// Clears a shown error; the blob returns to idle.
@@ -383,11 +405,11 @@ final class VoiceSession {
     /// dropping the socket at the same limit.
     func closeForQuit(limit: Duration = .seconds(2)) async {
         guard hasOpenSession else { return }
-        let transport = transport
+        let client = client
         let watchdog = Task {
             try? await Task.sleep(for: limit)
             guard !Task.isCancelled else { return }
-            transport?.cancel()
+            client?.cancelNow()
         }
         await close(reason: .user, closeTimeout: limit)
         watchdog.cancel()
@@ -411,7 +433,7 @@ final class VoiceSession {
         audioTask?.cancel()
         clockTask?.cancel()
         eventTask?.cancel()
-        transport?.cancel()
+        client?.cancelNow()
         playback?.stopAll()
         if let sessionID { costStore.finish(sessionID: sessionID) }
         audioTask = nil
@@ -435,6 +457,7 @@ final class VoiceSession {
         lastError = nil
         remoteCloseReason = nil
         sessionLiveModel = dependencies.preferences.liveModel
+        sessionKind = dependencies.preferences.engine
         timeline.clear()
         startTranscript()
         openTask = Task { await self.runOpen(ticket) }
@@ -455,7 +478,7 @@ final class VoiceSession {
         guard costStore.allowsNewSession(cap: dependencies.preferences.monthlyCapDollars) else {
             return await fail(.monthlyCapReached, ticket: ticket)
         }
-        dependencies.refreshModels(key)
+        if sessionKind == .gptLive { dependencies.refreshModels(key) }
         let (capture, playback) = dependencies.makeAudio()
         self.capture = capture
         self.playback = playback
@@ -468,9 +491,12 @@ final class VoiceSession {
         // Speech said while the socket connects is buffered and sent after
         // `session.started`.
         if machine.mic != .off { startCapture() }
-        let transport = dependencies.makeTransport(key)
-        self.transport = transport
-        let client = VoiceLiveClient(transport: transport, closeTimeout: dependencies.closeTimeout)
+        let client: any VoiceEngine
+        do {
+            client = try dependencies.makeEngine(engineContext(key: key))
+        } catch {
+            return await fail(error as? VoiceError ?? .localEngineFailed, ticket: ticket)
+        }
         self.client = client
         let events = client.events
         eventTask = Task {
@@ -481,17 +507,24 @@ final class VoiceSession {
         activeBoardID = target?.board?.id
         let model = sessionLiveModel
         let config = VoiceSessionPlan.start(
-            persona: persona, model: model, backend: dependencies.preferences.backend,
+            persona: persona, model: model, backend: sessionBackend,
             tools: VoiceToolSchema.tools(for: .rafu))
         do {
             try await client.start()
             guard ticket == generation else { return await abandon(client, playback) }
             try await client.send(.sessionStart(config))
         } catch {
-            return await fail(.disconnected, ticket: ticket)
+            return await fail(error as? VoiceError ?? .disconnected, ticket: ticket)
         }
         guard ticket == generation else { return await abandon(client, playback) }
         guard await waitForStart() else {
+            if sessionKind == .local {
+                let problem = startErrorCode.map {
+                    VoiceEngineProblem(rawValue: $0) ?? .serverError
+                }
+                return await fail(
+                    problem.map(VoiceError.localEngine) ?? .localEngineFailed, ticket: ticket)
+            }
             // No second try: Rafu never sends another model or voice by itself.
             if let startErrorCode, ticket == generation {
                 let code = VoicePlainText.cut(startErrorCode)
@@ -530,9 +563,27 @@ final class VoiceSession {
         if dependencies.runsClock { startClock() }
     }
 
+    /// The text model of this session.
+    private var sessionBackend: VoiceBackendModel {
+        sessionKind.backend(selected: dependencies.preferences.backend)
+    }
+
+    private func engineContext(key: String) -> VoiceEngineContext {
+        VoiceEngineContext(
+            kind: sessionKind, apiKey: key, preferences: dependencies.preferences,
+            supportsBargeIn: { [weak self] in self?.capture?.supportsBargeIn == true },
+            agentNames: { [weak self] in
+                guard let target = self?.composeTarget(), let board = target.board else {
+                    return []
+                }
+                return ChatBoardAgentDirectory().agents(on: board, session: target.session)
+                    .map(\.name)
+            })
+    }
+
     /// A close arrived while this open was still connecting, and the
     /// teardown may have run before these objects existed: drop them.
-    private func abandon(_ client: VoiceLiveClient, _ playback: any VoiceAudioPlaying) async {
+    private func abandon(_ client: any VoiceEngine, _ playback: any VoiceAudioPlaying) async {
         await client.cancel()
         playback.stopAll()
         if self.client === client {
@@ -540,7 +591,6 @@ final class VoiceSession {
             self.client = nil
             self.capture = nil
             self.playback = nil
-            self.transport = nil
             pendingFrames = []
             eventTask?.cancel()
             eventTask = nil
@@ -600,7 +650,7 @@ final class VoiceSession {
         clockTask = nil
         if let client {
             if sendClose {
-                await client.close(timeout: closeTimeout)
+                await client.close(timeout: closeTimeout ?? dependencies.closeTimeout)
             } else {
                 await client.cancel()
             }
@@ -621,7 +671,7 @@ final class VoiceSession {
         cancelViewStreams()
         callChain = nil
         client = nil
-        transport = nil
+        clientNotes = nil
         capture = nil
         playback = nil
         sessionID = nil
@@ -779,6 +829,7 @@ final class VoiceSession {
             let previous = audioTask
             audioTask = Task {
                 await previous?.value
+                await client.note(.microphone(turn.audio.held ? .held : .latched))
                 try? await client.send(.inputAudioUnmute)
                 turn.audio.unmuteMS = self.milliseconds(self.elapsed())
                 for await frame in turn.frames {
@@ -860,15 +911,19 @@ final class VoiceSession {
         // With no echo cancellation, this can be the voice of Rafu. It is no
         // answer: the spoken check-in would keep the session open by itself.
         guard lastAudibleAt == nil || capture?.supportsBargeIn == true else { return rms }
+        // The local engine cuts its reply on words, not on loudness alone, and
+        // says so with `.outputCleared`.
+        guard lastAudibleAt == nil || sessionKind == .gptLive else { return rms }
+        noteUserSpeech()
+        // Barge-in: the user talks over Rafu; cut the reply locally at once.
+        if lastAudibleAt != nil { stopSpeaking() }
+        return rms
+    }
+
+    private func noteUserSpeech() {
         hasSpokenSinceTurn = true
         clock.noteSpeech(at: elapsed())
         if blobState == .checkIn { apply(.speechDetected) }
-        // Barge-in: the user talks over Rafu; cut the reply locally at once.
-        if lastAudibleAt != nil {
-            playback?.flush()
-            endReply()
-        }
-        return rms
     }
 
     // MARK: Events
@@ -884,6 +939,9 @@ final class VoiceSession {
         case .inputTranscriptDelta(let text, let startMS, let endMS):
             noteServerTurnEvent()
             noteWords(startMS: startMS, endMS: endMS)
+            // The local engine gives only words of the user, after its filter
+            // against the voice of Rafu.
+            if sessionKind == .local, !text.isEmpty { noteUserSpeech() }
             if transcript != nil {
                 noteInputTranscript(text, startMS: startMS, endMS: endMS)
             }
@@ -959,6 +1017,8 @@ final class VoiceSession {
             if !isStarted {
                 startErrorCode = code ?? "error"
                 resumeStart(false)
+            } else if sessionKind == .local {
+                showProblem(code.flatMap(VoiceEngineProblem.init(rawValue:)) ?? .serverError)
             } else if checkInPending {
                 // Rafu does not say it; the glyph alone stays.
                 checkInPending = false
@@ -967,8 +1027,39 @@ final class VoiceSession {
             }
         case .commentaryAppended:
             checkInPending = false
+        case .tokenUsage(let input, let cached, let output, let model):
+            // A model with no price counts like Terra, the only one in use, so
+            // the monthly limit never misses a request.
+            let price = VoiceTextPrice.price(for: model) ?? .terra
+            if let sessionID {
+                costStore.recordTokens(
+                    sessionID: sessionID,
+                    dollars: price.dollars(input: input, cached: cached, output: output))
+            }
+        case .outputCleared:
+            playback?.flush()
+            endReply()
+            cancelOrphanViewStreams()
+            outputsAwaitingCreate = 0
         case .sessionUpdated, .other:
             break
+        }
+    }
+
+    /// A problem of the local engine. The session stays open, and the hint has
+    /// the reason; only a refused key ends it.
+    private func showProblem(_ problem: VoiceEngineProblem) {
+        guard !problem.closesSession else {
+            let ticket = generation
+            Task { await self.fail(.localEngine(problem), ticket: ticket) }
+            return
+        }
+        if problem.isFailure { lastError = problem.words }
+        apply(.noResponse)
+        switch problem {
+        case .answerCard, .answerCut: hint = problem.words
+        case .noWords: showNoResponse(title: "Rafu did not hear you", hint: problem.words)
+        default: showNoResponse(title: "No reply", hint: problem.words)
         }
     }
 
@@ -1242,9 +1333,11 @@ final class VoiceSession {
         let preferences = dependencies.preferences
         transcript.record(
             .sessionOpened(
-                persona: persona.name, liveModel: sessionLiveModel.rawValue,
-                backend: preferences.backend.rawValue,
-                voice: preferences.voice.rawValue))
+                persona: persona.name,
+                liveModel: sessionKind == .local ? sessionKind.rawValue : sessionLiveModel.rawValue,
+                backend: sessionBackend.rawValue,
+                voice: sessionKind == .local
+                    ? preferences.localVoiceID ?? "system" : preferences.voice.rawValue))
     }
 
     /// Writes what is left and ends the stream; the drain closes the file.
@@ -1459,7 +1552,7 @@ final class VoiceSession {
 
     func latchFromTool() {
         guard machine.mic != .latched else { return }
-        currentTurn?.audio.held = false
+        keepHeldTurnOpen()
         apply(.latchToggled)
         clock.setLatched(true, at: elapsed())
         micOpened()
@@ -1473,9 +1566,11 @@ final class VoiceSession {
         apply(.needsConfirm)
         cardTurn = composeTurn
         pendingConfirm = request
+        tellClient { await $0.note(.confirmCard(isWaiting: true)) }
         let answer = await confirmGate.ask(
             request, timeout: dependencies.confirmTimeout, present: dependencies.presentConfirm)
         pendingConfirm = nil
+        tellClient { await $0.note(.confirmCard(isWaiting: false)) }
         apply(.confirmResolved)
         transcript?.record(.confirm(tool: request.toolName, answer: answer.timelineWord))
         timeline.finish(row, endMS: milliseconds(elapsed()), detail: answer.timelineWord)
@@ -1582,7 +1677,7 @@ extension VoiceSession: VoiceToolHost {
         var status: [String: VoiceJSON] = [
             "persona": .string(personaName),
             "live_model": .string(sessionLiveModel.rawValue),
-            "backend": .string(preferences.backend.rawValue),
+            "backend": .string(sessionBackend.rawValue),
             "voice": .string(preferences.voice.rawValue),
             "month_minutes": .number((costStore.monthlySeconds / 60 * 10).rounded() / 10),
             "month_cost_usd": .number((costStore.monthlyCost * 100).rounded() / 100),
@@ -1590,6 +1685,12 @@ extension VoiceSession: VoiceToolHost {
             "session_seconds": .integer(Int(elapsed().components.seconds)),
             "microphone": .string(machine.isMicOpen ? "open" : "off"),
         ]
+        if sessionKind == .local {
+            // The live model and its voices are parts of GPT-Live.
+            status["live_model"] = nil
+            status["voice"] = .string("system voice")
+            status["engine"] = .string("speech on this Mac")
+        }
         if let board {
             status["ensemble"] = .string(CanvasAgentText.singleLine(board.title, limit: 80))
             status["agent_control"] = .string(board.agentControlMode.rawValue)
