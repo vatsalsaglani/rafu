@@ -495,9 +495,14 @@ nonisolated enum ChatSharedFileKind {
 
     /// "PDF · 1.4 MB"
     static func line(_ file: ChatSharedFile) -> String {
-        let kind = fileExtension(file.name).uppercased()
-        return [kind.isEmpty ? "File" : kind, file.byteCount.map(ChatSharedRefusal.size)]
+        [name(file), file.byteCount.map(ChatSharedRefusal.size)]
             .compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// "PDF"
+    static func name(_ file: ChatSharedFile) -> String {
+        let kind = fileExtension(file.name).uppercased()
+        return kind.isEmpty ? "File" : kind
     }
 
     private static func fileExtension(_ name: String) -> String {

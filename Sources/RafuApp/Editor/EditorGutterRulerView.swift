@@ -335,6 +335,11 @@ final class EditorGutterRulerView: NSRulerView {
         lineIndex.lineNumber(forOffset: offset)
     }
 
+    /// The place where a line starts. Nil when the text has no such line.
+    func offset(ofLine line: Int) -> Int? {
+        lineIndex.starts.indices.contains(line - 1) ? lineIndex.starts[line - 1] : nil
+    }
+
     private func lineNumber(forCharacterAt offset: Int) -> Int {
         lineIndex.lineNumber(forOffset: offset)
     }

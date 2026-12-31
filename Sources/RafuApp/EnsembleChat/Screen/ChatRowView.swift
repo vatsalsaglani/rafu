@@ -103,7 +103,7 @@ struct ChatRowView: View {
             isWriting: agent.status?.isInTurn == true && turn.unfinished.contains(row.id),
             isNew: isNew,
             openLink: { url in actions.openLink({ openURL(url) }, on: board) },
-            openFile: { actions.openFile($0, in: session) },
+            openFile: { preview(ChatFileLink(path: $0)) },
             choose: { answer, question in
                 actions.answer {
                     () throws(ChatAnswerDraftError) in
@@ -125,13 +125,22 @@ struct ChatRowView: View {
         files(row.files?.shared ?? ChatSharedFiles(callID: nil, caption: nil, files: []))
             .openPicture(
                 url, root: session.rootURL?.path(percentEncoded: false),
-                isOutside: !NSEvent.modifierFlags.isDisjoint(with: [.command, .shift]))
+                isOutside: ChatFileOpening.isFinderClick)
     }
 
     private func openFile(_ url: URL) -> Bool {
-        actions.openFileLink(
-            url, in: session,
-            showsInFinder: !NSEvent.modifierFlags.isDisjoint(with: [.command, .shift]))
+        guard let link = ChatFileLink(url) else { return false }
+        preview(link)
+        return true
+    }
+
+    /// Shows a file beside the chat. A press on "Show" counts for the conversation of
+    /// this row.
+    private func preview(_ link: ChatFileLink) {
+        let source = files(ChatSharedFiles(callID: nil, caption: nil, files: []))
+        actions.previewFile(
+            link, in: session, panel: panel, sessionID: source.sessionID,
+            conversation: source.conversation)
     }
 
     /// The place comes from the card of this chat and the session from the file of
@@ -153,7 +162,7 @@ struct ChatRowView: View {
                 isWorking: agent.status?.isInTurn == true, date: row.date),
             isNew: isNew,
             openLink: { url in actions.openLink({ openURL(url) }, on: board) },
-            openFile: { actions.openFile($0, in: session) },
+            openFile: { preview(ChatFileLink(path: $0)) },
             draft: { draft in
                 actions.answer {
                     () throws(ChatAnswerDraftError) in

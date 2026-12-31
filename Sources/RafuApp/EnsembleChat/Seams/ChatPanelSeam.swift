@@ -11,6 +11,8 @@ nonisolated enum ChatPanelItem: Hashable, Sendable {
     case frame(CanvasCardID)
     /// The files of one reply, in `ChatPanelSelection.shared`. No card.
     case shared
+    /// The file that the user opened, in `ChatPanelSelection.files`. No card.
+    case file
 }
 
 /// The files of one reply that the panel shows, and which one of them. Not saved.
@@ -74,6 +76,11 @@ final class ChatPanelSelection {
     let sharedStage = ChatSharedStageState()
     let sharedGrants = ChatSharedGrants()
     @ObservationIgnored var sharedFolders = ChatSharedFolderList.shared
+    /// The files that the user opened from the chat. Empty while the tab is closed.
+    private(set) var files = ChatFileTrail()
+    /// Goes up when the open file must take the keyboard.
+    private(set) var fileKeysRequest = 0
+    let filePlaces = ChatFilePlaces()
     /// The board that remembers the closed tabs. Nil remembers nothing.
     @ObservationIgnored private var board: CanvasID?
     /// In points.
@@ -108,6 +115,19 @@ final class ChatPanelSelection {
         item = .shared
         sharedKeysRequest += 1
     }
+
+    /// Opens the tab for one file. The keyboard stays where it is, because the user
+    /// can be in the message field.
+    func openFile(_ file: ChatOpenFile) {
+        files.open(file)
+        filePlaces.keep(only: files.files)
+        item = .file
+    }
+
+    /// Back or forward in the opened files.
+    func stepFile(_ step: Int) { files.step(step) }
+
+    func focusFileKeys() { fileKeysRequest += 1 }
 
     func showShared(_ index: Int) {
         guard shared?.shared.files.indices.contains(index) == true else { return }
@@ -147,11 +167,15 @@ final class ChatPanelSelection {
     /// message links always stay.
     func closeTabs(_ tabs: Set<ChatPanelItem>, in items: [ChatPanelItem]) {
         let ids = tabs.compactMap(\.cardID)
-        guard !ids.isEmpty || tabs.contains(.shared) else { return }
+        guard !ids.isEmpty || !tabs.isDisjoint(with: [.shared, .file]) else { return }
         if let item, tabs.contains(item) {
             self.item = ChatPanelTabs.afterClosing(tabs, open: item, in: items)
         }
         if tabs.contains(.shared) { shared = nil }
+        if tabs.contains(.file) {
+            files = ChatFileTrail()
+            filePlaces.keep(only: [])
+        }
         closed.formUnion(ids)
     }
 }

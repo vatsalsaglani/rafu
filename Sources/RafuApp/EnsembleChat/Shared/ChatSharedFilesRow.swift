@@ -29,9 +29,8 @@ struct ChatSharedSource {
                 conversation: conversation))
     }
 
-    /// Opens the picture that a link in the text names beside the chat: the one of
-    /// the reply, or a picture that only the link names. The rule for its place is
-    /// the same.
+    /// Opens the picture that a link in the text names beside the chat, when it is one
+    /// of the reply. A picture that only the link names opens as each other file.
     ///
     /// - Parameter isOutside: The user wants the program of macOS for this file.
     /// - Returns: False for each other link.
@@ -47,15 +46,8 @@ struct ChatSharedSource {
             let path = ChatReplyPictures.path(
                 ofPicture: url.absoluteString, root: root, home: home)
         else { return false }
-        if let index = shared.files.firstIndex(where: { $0.path == path }) {
-            open(index)
-            return true
-        }
-        guard let file = ChatSharedFile(path: path, kind: .image) else { return false }
-        ChatSharedSource(
-            shared: ChatSharedFiles(callID: nil, caption: nil, files: [file]), row: row,
-            agent: agent, panel: panel, session: session, actions: actions
-        ).open(0)
+        guard let index = shared.files.firstIndex(where: { $0.path == path }) else { return false }
+        open(index)
         return true
     }
 }
