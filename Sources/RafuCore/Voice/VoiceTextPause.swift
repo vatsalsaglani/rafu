@@ -24,11 +24,15 @@ public nonisolated enum VoiceTextPause {
     /// The instant at which the turn ends when nothing more happens: no loud
     /// frame and no change of the text for the whole wait. `nil` while the text
     /// has no word.
+    /// - Parameter isStepped: the text comes in steps of about one second, so a
+    ///   change of it says nothing about the pause. Only the loudness counts.
     public static func end(
-        lastLoud: Duration, textChanged: Duration, text: String, joins: Int
+        lastLoud: Duration, textChanged: Duration, text: String, joins: Int,
+        isStepped: Bool = false
     ) -> Duration? {
         guard !VoiceTextWords.words(text).isEmpty else { return nil }
-        return max(lastLoud, textChanged) + wait(after: text, joins: joins)
+        let start = isStepped ? lastLoud : max(lastLoud, textChanged)
+        return start + wait(after: text, joins: joins)
     }
 }
 

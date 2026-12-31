@@ -32,6 +32,10 @@ struct VoiceTextTurnBench {
     /// The time of one spoken word. The first sound comes after 150 ms.
     var spokenWord: Duration = .milliseconds(300)
 
+    /// The steps of the text, for a recognition that hears whole chunks. The
+    /// first chunk begins 400 ms before the utterance.
+    var textSteps: Duration?
+
     private var queue: [(at: Duration, event: VoiceTextTurnMachine.Event)] = []
     private var mic = VoiceMicMode.off
     private var nextFrame: Duration = .zero
@@ -87,6 +91,14 @@ struct VoiceTextTurnBench {
         send(.frame(isLoud: isLoud))
         for id in hearing.keys.sorted() {
             guard let open = hearing[id], open.to == nil else { continue }
+            if let textSteps {
+                let chunks = Int((now - open.from) / textSteps)
+                let text = heard(from: open.from, to: open.from + textSteps * chunks)
+                guard text != open.text else { continue }
+                hearing[id]?.text = text
+                send(.partial(utterance: id, text: text))
+                continue
+            }
             let first = words.first { $0.end > open.from }?.start ?? now
             guard now >= first + Self.firstPartial else { continue }
             let text = heard(from: open.from, to: now - Self.partialDelay)
@@ -118,7 +130,9 @@ struct VoiceTextTurnBench {
 
     private mutating func perform(_ effect: VoiceTextTurnMachine.Effect) {
         switch effect {
-        case .startHearing(let id, let earlier): hearing[id] = (now - earlier, nil, "")
+        case .startHearing(let id, let earlier):
+            hearing[id] = (now - earlier, nil, "")
+            if textSteps != nil { at(now, .hearing(utterance: id, isStepped: true)) }
         case .finishHearing(let id):
             guard let open = hearing[id] else { return }
             hearing[id]?.to = now
