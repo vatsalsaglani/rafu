@@ -5,6 +5,10 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+### Changed
+
+- A chat message that is not in the terminal yet now says why, and no longer only "Held": for example "Starting Claude Code…", with the seconds after 8 seconds, or "Claude Code asks something in its terminal." with a button that opens the terminal. After Rafu types it, it says "Sent to the terminal". A message between agents that waits says for whom.
+
 ### Fixed
 
 - After an update or a restart, Rafu could not start an agent, and the chat showed "Rafu could not resume the last conversation". A program from a terminal of the closed Rafu still held Rafu's connection point. Rafu now replaces it, and new terminals do not get it any more.

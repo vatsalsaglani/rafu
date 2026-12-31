@@ -135,6 +135,40 @@ struct ChatMessagingTests {
         #expect(message.state == .held(.starting) && fixture.typed.lines.isEmpty)
     }
 
+    @Test("A message that waits says why, with the name of the program")
+    func waitingWords() {
+        func words(_ reason: ChatPendingMessage.HoldReason) -> String {
+            ChatDelivery.held(reason).words(program: "Claude Code")
+        }
+        #expect(words(.starting) == "Starting Claude Code…")
+        #expect(words(.stopped) == "Starting Claude Code again…")
+        #expect(words(.question) == "Claude Code asks something in its terminal.")
+        #expect(words(.approval) == "Answer Claude Code first, then Rafu sends this.")
+        #expect(words(.otherLine) == "Rafu types another line first, then sends this.")
+        #expect(words(.notResumed).hasPrefix("Rafu could not resume the last conversation."))
+        #expect(ChatDelivery.waiting.words(program: "Codex") == "Sent to the terminal")
+        let reasons: [ChatPendingMessage.HoldReason] = [
+            .starting, .stopped, .question, .approval, .otherLine, .notResumed,
+        ]
+        for delivery in reasons.map(ChatDelivery.held) {
+            // The tooltip and VoiceOver say the same.
+            #expect(delivery.help(program: "Codex") == delivery.words(program: "Codex"))
+            #expect(!delivery.words(program: "Codex").contains("Held"))
+        }
+        // The mark moves only while the user has nothing to do.
+        #expect(
+            reasons.filter { ChatDelivery.held($0).isMoving } == [.starting, .stopped, .otherLine])
+        #expect(reasons.filter { ChatDelivery.held($0).offersTerminal } == [.question])
+    }
+
+    @Test("The seconds show after 8 seconds")
+    func waitingTime() {
+        #expect(ChatWaitingLine.time(7.9) == nil)
+        #expect(ChatWaitingLine.time(8) == "8 s")
+        #expect(ChatWaitingLine.time(12.6) == "12 s")
+        #expect(ChatWaitingLine.time(65) == "1 min 5 s")
+    }
+
     @Test("Only a message that is not confirmed or not sent has Put back")
     func putBack() {
         #expect(ChatDelivery.notConfirmed.offersPutBack)

@@ -17,6 +17,7 @@ struct ChatSendQueueTests {
         var closed = 0
         /// What the queue said about the messages: one is of the user.
         var readsScreen: [Bool] = []
+        var log: [String] = []
         var states: [UUID: [ChatPendingMessage.State]] = [:]
     }
 
@@ -42,6 +43,8 @@ struct ChatSendQueueTests {
         parts.closeViews = { [world] _, _ in world.closed += 1 }
         parts.records = records
         parts.now = { [world] in world.time }
+        parts.facts = { _ in "facts" }
+        parts.log = { [world] in world.log.append($0) }
         queue = ChatSendQueue(parts: parts)
     }
 
@@ -145,6 +148,27 @@ struct ChatSendQueueTests {
         look(after: 1)
         #expect(world.typed == ["go"])
         #expect(world.states[id] == [.held(.question), .waiting])
+    }
+
+    @Test("The log has each reason with its seconds, and never the text")
+    func log() {
+        _ = add("a secret text")
+        look(after: 3)
+        world.readiness = .question
+        look(after: 9)
+        world.readiness = .ready
+        look()
+        look(after: 1)
+        let lines = world.log.map { $0.split(separator: " ").dropFirst(3).joined(separator: " ") }
+        #expect(
+            lines == [
+                "waits: starting; facts, 0 s", "waits: question; facts, 12 s", "typed, 13 s",
+            ])
+        #expect(!world.log.joined().contains("secret"))
+        world.readiness = .stopped
+        _ = add("two")
+        look()
+        #expect(world.log.last?.hasSuffix("not sent, agent stopped, 0 s") == true)
     }
 
     @Test("Rafu can read the screen only while a message of the user waits")

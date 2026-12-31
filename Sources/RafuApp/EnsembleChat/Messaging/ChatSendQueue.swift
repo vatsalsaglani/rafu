@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import RafuCore
 
 /// Holds the messages that a terminal cannot take yet, and types each one time
@@ -42,7 +43,17 @@ final class ChatSendQueue {
         var closeViews: @MainActor (CanvasCardID, CanvasID) -> Void = ChatRichViews.closeLive
         var records: ChatStartRecords = .shared
         var now: @MainActor () -> Date = { Date() }
+        /// What Rafu knows about the terminal, for the log. States only.
+        var facts: @MainActor (WorkspaceTerminalController) -> String = {
+            ChatTerminalReadiness.shared.summary(of: $0)
+        }
+        /// States and seconds only, never a text of a message or a terminal.
+        var log: @MainActor (String) -> Void = {
+            ChatSendQueue.logger.notice("\($0, privacy: .public)")
+        }
     }
+
+    private static let logger = Logger(subsystem: "dev.vatsalsaglani.rafu", category: "ChatSend")
 
     private struct Entry {
         weak var board: CanvasBoardState?
@@ -85,6 +96,14 @@ final class ChatSendQueue {
         session: WorkspaceSession
     ) {
         entries[card, default: Entry(board: board, session: session)].messages.append(message)
+        if case .held(let reason) = message.state {
+            let facts =
+                Self.controller(of: card, on: board, session: session).map(parts.facts)
+                ?? "no terminal"
+            parts.log(
+                "\(card.rawValue.uuidString.prefix(8)) message \(message.id.uuidString.prefix(8)) waits: \(reason); \(facts), 0 s"
+            )
+        }
         // In a later turn, so that the chat has the message before its state changes.
         Task { [weak self] in self?.look() }
     }
@@ -152,8 +171,23 @@ final class ChatSendQueue {
         _ entry: inout Entry, _ look: Look, card: CanvasCardID, board: CanvasBoardState
     ) {
         let now = parts.now()
+        let terminal = card.rawValue.uuidString.prefix(8)
+        func log(_ message: ChatPendingMessage, _ words: String) {
+            let seconds = Int(now.timeIntervalSince(message.sentAt).rounded())
+            parts.log(
+                "\(terminal) message \(message.id.uuidString.prefix(8)) \(words), \(seconds) s")
+        }
         func setState(_ message: ChatPendingMessage, _ state: ChatPendingMessage.State) {
             parts.update(board.id, card, message.id, state)
+            switch state {
+            case .held(let reason):
+                log(
+                    message,
+                    "waits: \(reason); " + (look.controller.map(parts.facts) ?? "no terminal"))
+            case .waiting: log(message, "typed")
+            case .notSent: log(message, "not sent, agent \(look.readiness)")
+            case .recorded, .unconfirmed: break
+            }
         }
         entry.messages.removeAll { message in
             guard now.timeIntervalSince(message.sentAt) >= Self.lifetime else { return false }

@@ -262,12 +262,12 @@ private struct ChatVoiceField {
         let others = model.voice.waiting.filter { $0.kind != .held }
             .prefix { $0.shownAt.map { $0 < turn } ?? false }.count
         var sent: [VoiceJSON] = []
-        var isHeld = false
+        var waits: String?
         for index in 0...(all ? others : 0) {
             // Rafu moved the next one into the field in this call. It gets its own
             // time to stop, so the user can read all of it.
             if let refused = await sendOne(
-                turn: index == 0 ? turn : .max, sent: &sent, isHeld: &isHeld)
+                turn: index == 0 ? turn : .max, sent: &sent, waits: &waits)
             {
                 guard !sent.isEmpty else { return refused }
                 break
@@ -276,15 +276,17 @@ private struct ChatVoiceField {
                 model.voice.written?.shownAt = turn
             }
         }
-        return reply(
-            [
-                "status": isHeld ? "held" : "sent", "to": sent[0], "sent": .array(sent),
-                "left": .integer(model.voice.waiting.count + (model.isVoiceDraft ? 1 : 0)),
-            ], summary: isHeld ? "held" : "sent")
+        var fields: [String: VoiceJSON] = [
+            "status": waits == nil ? "sent" : "held", "to": sent[0], "sent": .array(sent),
+            "left": .integer(model.voice.waiting.count + (model.isVoiceDraft ? 1 : 0)),
+        ]
+        // The words of the row in the chat.
+        if let waits { fields["reason"] = .string(waits) }
+        return reply(fields, summary: waits == nil ? "sent" : "held")
     }
 
     /// Nil when the message is on its way.
-    private func sendOne(turn: Int, sent: inout [VoiceJSON], isHeld: inout Bool) async
+    private func sendOne(turn: Int, sent: inout [VoiceJSON], waits: inout String?) async
         -> VoiceToolOutcome?
     {
         if let refused = refusal(turn: turn) { return refused }
@@ -316,9 +318,9 @@ private struct ChatVoiceField {
             agents: agents, board: board, session: session, sender: effects.sender(board, model))
         {
         case .sent: sent.append(name(target))
-        case .held:
+        case .held(let message):
             sent.append(name(target))
-            isHeld = true
+            waits = ChatDelivery(message.state)?.words(program: target.cli.displayName)
         case .refused(let reason): return Executor.failure("refused", reason)
         case nil: return Executor.failure("nothing_to_send", Executor.nothingToSendMessage)
         }
