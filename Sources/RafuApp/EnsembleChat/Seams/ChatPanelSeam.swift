@@ -53,11 +53,20 @@ nonisolated struct ChatSharedFocus: Equatable, Sendable {
 @Observable
 @MainActor
 final class ChatPanelSelection {
+    /// Each chat view owns one of these, so this tells apart the same sound or
+    /// video playing in this chat from the same file in another window.
+    @ObservationIgnored let windowID = UUID()
     /// Nil when the panel is closed.
     var item: ChatPanelItem? {
         didSet {
             // To open a card brings its tab back.
             if let id = item?.cardID, closed.contains(id) { closed.remove(id) }
+            if item != oldValue {
+                // A panel that closes can keep its views for its fade: they must not
+                // take a press from before.
+                mediaStart = nil
+                media.releasePanel(window: windowID)
+            }
         }
     }
     /// The cards whose tab the user closed. They stay on the board.
@@ -69,7 +78,18 @@ final class ChatPanelSelection {
         }
     }
     /// The tab "Shared files". Nil when it is closed.
-    private(set) var shared: ChatSharedSelection?
+    private(set) var shared: ChatSharedSelection? {
+        didSet {
+            if shared?.file?.path != oldValue?.file?.path {
+                media.releasePanel(window: windowID)
+            }
+        }
+    }
+    /// The one player of the app. A test gives its own, with an engine double.
+    @ObservationIgnored var media = ChatMediaPlayback.shared
+    /// The user pressed Play for the file that the panel shows. Nil when the view of
+    /// the file took it.
+    private(set) var mediaStart: ChatMediaStart?
     /// Goes up when the open shared file must take the keyboard.
     private(set) var sharedKeysRequest = 0
     private(set) var sharedFocus: ChatSharedFocus?
@@ -77,7 +97,13 @@ final class ChatPanelSelection {
     let sharedGrants = ChatSharedGrants()
     @ObservationIgnored var sharedFolders = ChatSharedFolderList.shared
     /// The files that the user opened from the chat. Empty while the tab is closed.
-    private(set) var files = ChatFileTrail()
+    private(set) var files = ChatFileTrail() {
+        didSet {
+            if files.current?.file.path != oldValue.current?.file.path {
+                media.releasePanel(window: windowID)
+            }
+        }
+    }
     /// Goes up when the open file must take the keyboard.
     private(set) var fileKeysRequest = 0
     let filePlaces = ChatFilePlaces()
@@ -103,7 +129,9 @@ final class ChatPanelSelection {
 
     /// Opens the tab "Shared files" on a file of a reply. A picture of a pair that
     /// the agent marked opens beside the other one.
-    func openShared(_ selection: ChatSharedSelection) {
+    ///
+    /// - Parameter plays: Starts a video. Only for a press of the user on it.
+    func openShared(_ selection: ChatSharedSelection, plays: Bool = false) {
         guard selection.file != nil else { return }
         let index = selection.index
         if selection.shared.pairs.contains(where: { $0.first == index || $0.second == index }) {
@@ -114,28 +142,48 @@ final class ChatPanelSelection {
         shared = selection
         item = .shared
         sharedKeysRequest += 1
+        mediaStart = nil
+        if plays, let path = selection.file?.path { startMedia(path) }
+    }
+
+    /// The user pressed Play for the open file.
+    func startMedia(_ path: String, canPause: Bool = false) {
+        mediaStart = ChatMediaStart(path: path, canPause: canPause)
+    }
+
+    /// The view of the file has the press now.
+    func answerMediaStart() { mediaStart = nil }
+
+    func mediaKey(_ path: String, sessionID: String) -> ChatMediaKey {
+        ChatMediaKey(window: windowID, sessionID: sessionID, place: .panel, path: path)
     }
 
     /// Opens the tab for one file. The keyboard stays where it is, because the user
     /// can be in the message field.
     func openFile(_ file: ChatOpenFile) {
+        mediaStart = nil
         files.open(file)
         filePlaces.keep(only: files.files)
         item = .file
     }
 
     /// Back or forward in the opened files.
-    func stepFile(_ step: Int) { files.step(step) }
+    func stepFile(_ step: Int) {
+        mediaStart = nil
+        files.step(step)
+    }
 
     func focusFileKeys() { fileKeysRequest += 1 }
 
     func showShared(_ index: Int) {
         guard shared?.shared.files.indices.contains(index) == true else { return }
+        mediaStart = nil
         shared?.index = index
     }
 
     func stepShared(_ step: Int) {
         guard var next = shared, next.step(step) else { return }
+        mediaStart = nil
         shared = next
     }
 

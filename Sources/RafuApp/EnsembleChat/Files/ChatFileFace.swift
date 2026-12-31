@@ -30,6 +30,8 @@ struct ChatFileFace: View {
     let hold: Hold
     /// Escape.
     let leave: () -> Void
+    /// For a sound or a video: the window that plays it. Nil shows its still picture.
+    var panel: ChatPanelSelection?
 
     @State private var keys = ChatFileKeys()
     @State private var pictureKeys = ChatFrameKeyFocus()
@@ -48,8 +50,21 @@ struct ChatFileFace: View {
     }
 
     var body: some View {
+        if let kind = ChatMediaKind(path: request.file.path) {
+            // Rafu reads no such file into memory: it plays from the disk.
+            ChatMediaFace(
+                kind: kind, request: request, sessionID: open.sessionID, panel: panel,
+                keysRequest: keysRequest, hold: hold, leave: leave
+            )
+            .id(request.file.path)
+        } else {
+            readFile
+        }
+    }
+
+    private var readFile: some View {
         let document = session.openDocument(atPath: request.file.path)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             face
                 // Another file never shows for a moment with the place of the last one.
                 .id(request.file.path)

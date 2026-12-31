@@ -152,7 +152,16 @@ struct ChatRowView: View {
     private func files(_ shared: ChatSharedFiles) -> ChatSharedSource {
         ChatSharedSource(
             shared: shared, row: row.id, agent: agent, panel: panel, session: session,
-            actions: actions, folder: row.folder)
+            actions: actions, folder: row.folder,
+            answer: { number, name, title in
+                actions.answer {
+                    () throws(ChatAnswerDraftError) in
+                    try model.putAnswer(
+                        ChatAnswer(
+                            text: ChatAnswerDraft.soundText(number: number, name: name),
+                            title: title, source: .sound, card: agent.id))
+                }
+            })
     }
 
     /// With Command or Shift, Finder shows a picture, as each other file.

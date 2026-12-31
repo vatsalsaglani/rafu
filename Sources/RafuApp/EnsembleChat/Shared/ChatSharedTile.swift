@@ -206,7 +206,7 @@ enum ChatSharedColors {
     static let mark = Color(red: 10 / 255, green: 12 / 255, blue: 18 / 255).opacity(0.78)
 }
 
-private struct ChatSharedPressStyle: ButtonStyle {
+struct ChatSharedPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
@@ -483,6 +483,7 @@ nonisolated enum ChatSharedFileKind {
         case "csv", "tsv", "xlsx", "numbers": "tablecells"
         case "md", "markdown", "txt", "rtf", "doc", "docx": "doc.text"
         case "mov", "mp4", "m4v", "webm": "film"
+        case "wav", "mp3", "m4a", "aac", "flac", "aif", "aiff": "waveform"
         case "html", "htm": "globe"
         case "svg": "photo"
         case "zip", "gz", "tar", "dmg": "doc.zipper"

@@ -70,6 +70,7 @@ struct EnsembleChatScreen: View {
         .chatStyled()
         .focusedSceneValue(\.chatScreen, model)
         .onChange(of: model.openAgent(in: agents)?.id) { old, new in
+            panel.media.release(window: panel.windowID)
             let item = ChatPanelFollow.item(panel.item, from: old, to: new)
             if item != panel.item { panel.item = item }
         }
@@ -135,6 +136,9 @@ private struct ChatDock: View {
         return work
     }
 
+    /// The sound that plays, when its row is out of view.
+    private var away: ChatMediaAway? { panel.media.away }
+
     /// The agent asks something in its terminal. The card shows only when Rafu
     /// has no request with the text of the question.
     private var question: ChatTerminalQuestion? {
@@ -162,6 +166,10 @@ private struct ChatDock: View {
                     .transition(.opacity.combined(with: .offset(y: 10)))
                 }
                 VStack(alignment: .leading, spacing: RafuMetrics.space2) {
+                    if let away, away.key.window == panel.windowID {
+                        ChatMediaMiniBar(away: away, media: panel.media)
+                            .transition(.opacity.combined(with: .offset(y: 6)))
+                    }
                     ChatComposer(
                         agents: agents, model: model, board: board, session: session,
                         sender: sender, voice: voice
@@ -172,6 +180,7 @@ private struct ChatDock: View {
                 }
             }
             .chatMotion(ChatRunningWorkMotion.rise, on: work == nil)
+            .chatMotion(.easeOut(duration: 0.18), on: away == nil)
             .previewPart(.composer)
         }
         .chatRunningWork(

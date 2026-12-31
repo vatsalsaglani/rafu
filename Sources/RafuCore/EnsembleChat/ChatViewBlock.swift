@@ -18,7 +18,7 @@ public enum ChatViewKind: String, CaseIterable, Sendable {
         case .timeline: "Timeline"
         case .choice: "Choice"
         case .link: "Link"
-        case .show: "Pictures and files"
+        case .show: "Pictures, sounds and files"
         case .view: "View"
         }
     }

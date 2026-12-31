@@ -67,6 +67,22 @@ struct ChatAnswerTests {
         #expect(model.draft == own + "\n" + Self.flat)
     }
 
+    @Test("The number of a sound goes at the end, and another number takes its place")
+    func soundNumber() throws {
+        func put(_ number: Int, _ name: String) throws {
+            try model.putAnswer(
+                ChatAnswer(
+                    text: ChatAnswerDraft.soundText(number: number, name: name),
+                    title: "Five voices", source: .sound, card: claude))
+        }
+        model.draft = "This one, please:"
+        try put(3, "cedar.wav")
+        #expect(model.draft == "This one, please:\nNumber 3 (cedar.wav)")
+        try put(4, "dune.wav")
+        #expect(model.draft == "This one, please:\nNumber 4 (dune.wav)")
+        #expect(model.answer?.source == .sound && model.answer?.card == claude)
+    }
+
     @Test("The answer goes to the agent that asked, also from another chat")
     func target() throws {
         model.open(claude)

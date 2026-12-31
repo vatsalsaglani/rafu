@@ -295,6 +295,25 @@ struct ChatReplyPicturesTests {
         #expect(!"\(read.files)".contains("one"))
     }
 
+    @Test("A sound and a video keep their place and the picture pair, with the kind .file")
+    func media() throws {
+        let read = try #require(
+            ChatReplyFiles.read(
+                parts(
+                    "~ a.png | Before", "cedar.wav | A sample", "tour.mp4 | A walk",
+                    "~ b.png | After"),
+                root: root, home: home))
+        #expect(
+            read.files.shared.files.map(\.path) == [
+                "\(root)/a.png", "\(root)/cedar.wav", "\(root)/tour.mp4", "\(root)/b.png",
+            ])
+        #expect(read.files.shared.files.map(\.kind) == [.image, .file, .file, .image])
+        #expect(read.files.shared.pairs == [.init(first: 0, second: 3)])
+        #expect(ChatMediaKind(path: read.files.shared.files[1].path) == .sound)
+        #expect(ChatMediaKind(path: read.files.shared.files[2].path) == .video)
+        #expect(read.files.shared.countText == "2 pictures, 1 sound, 1 video")
+    }
+
     @Test("The rules of a show block")
     func rules() {
         #expect(reason(parts("/a.png | A", "b.png")) == nil)

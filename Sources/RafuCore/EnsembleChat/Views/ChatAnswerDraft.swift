@@ -29,7 +29,7 @@ public enum ChatAnswerDraftError: Error, Equatable, Sendable {
 }
 
 /// Makes the text that an answer in a view puts in the message field: a choice,
-/// or a form of a rich view. Rafu makes it, never the agent. It starts with a
+/// a form of a rich view, or the number of a sound. Rafu makes it, never the agent. It starts with a
 /// word of Rafu, so it is no command of a program. It names no agent and no
 /// file, so it goes to the agent that asked, and it attaches nothing.
 public enum ChatAnswerDraft {
@@ -75,10 +75,21 @@ public enum ChatAnswerDraft {
         return text
     }
 
+    /// `Number 3 (cedar.wav)`. Only `Number 3` when the name of the file breaks a rule:
+    /// an agent chose that name, and it must not name another agent or a file.
+    public static func soundText(number: Int, name: String) -> String {
+        let short = "Number \(max(number, 1))"
+        let text = "\(short) (\(ChatViewText.trimmed(name)))"
+        return (try? check(text)) == nil ? short : text
+    }
+
     /// The rules for the whole text. The message field uses them too, so no
     /// other text can get there as an answer.
     public static func check(_ text: String) throws(ChatAnswerDraftError) {
-        guard ["For \"", "My answer to \""].contains(where: text.hasPrefix) else {
+        guard
+            ["For \"", "My answer to \""].contains(where: text.hasPrefix)
+                || text.wholeMatch(of: /Number [1-9][0-9]{0,3}( \(.+\))?/) != nil
+        else {
             throw .badTitle
         }
         guard !ChatViewText.hasForbiddenCharacter(text) else { throw .controlCharacter }

@@ -150,6 +150,10 @@ struct ChatSharedFilePlaceTests {
         #expect(places.place(of: "/Users/ann/shots/a.png") == .allowed)
         #expect(places.place(of: "/Users/ann/shots/x/y/a.png") == .allowed)
         #expect(places.place(of: "/Volumes/Work/shots/a.png") == .allowed)
+        // A sound and a video count as a picture does, and no other file.
+        #expect(places.place(of: "/Users/ann/shots/a.wav") == .allowed)
+        #expect(places.place(of: "/Users/ann/shots/a.mp4") == .allowed)
+        #expect(places.place(of: "/Users/ann/shots/a.pdf") == .home)
         #expect(places.place(of: "/Volumes/Work/a.png") == .disk)
         #expect(places.place(of: "/Users/ann/shots/.x/a.png") == .hidden)
         #expect(places.place(of: "/Users/ann/shots-2/a.png") == .home)

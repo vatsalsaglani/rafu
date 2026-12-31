@@ -87,6 +87,22 @@ struct ChatAnswerDraftTests {
         #expect(ChatViewEnvelope.titleProblem("Look at @/etc") != nil)
     }
 
+    @Test("The number of a sound. A file name that names an agent or a file stays out")
+    func sound() throws {
+        func text(_ name: String) -> String { ChatAnswerDraft.soundText(number: 3, name: name) }
+        #expect(text("cedar.wav") == "Number 3 (cedar.wav)")
+        #expect(text("two (1) words.wav") == "Number 3 (two (1) words.wav)")
+        for name in ["@codex.wav", "a @codex b.wav", "@~.wav", "a\nb.wav", "a\u{202E}b.wav"] {
+            #expect(text(name) == "Number 3", Comment(rawValue: name))
+        }
+        try ChatAnswerDraft.check("Number 12")
+        for other in ["Number", "Number 0", "Number 3 and more", "Number 3 ()", "/quit"] {
+            #expect(throws: ChatAnswerDraftError.badTitle, Comment(rawValue: other)) {
+                try ChatAnswerDraft.check(other)
+            }
+        }
+    }
+
     private static func question(_ rows: [String], title: String = "Which look?") throws
         -> ChatViewBlock
     {

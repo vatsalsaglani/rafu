@@ -56,7 +56,7 @@ struct ChatSharedViewer: View {
                     "This file changed after the agent shared it. You see the file as it is now.",
                     symbol: "exclamationmark.triangle")
             }
-            if let caption = file.caption, !isComparing {
+            if let caption = file.caption, !isComparing, ChatMediaKind(path: file.path) == nil {
                 // Text of an agent: never as Markdown.
                 Text(verbatim: caption)
                     .font(.rafu(12))
@@ -127,7 +127,8 @@ struct ChatSharedViewer: View {
                         ? pair.map { "\($0.first.name) · \($0.second.name)" } ?? ""
                         : ChatSharedFileText.line(
                             request, picture: picture(request),
-                            content: isPicture(request) ? nil : preview.content(of: request.file))
+                            content: isPicture(request) ? nil : preview.content(of: request.file),
+                            media: ChatMediaInfo.known(request))
                 )
                 .font(.rafu(11))
                 .foregroundStyle(theme.palette.textSecondary)
@@ -242,7 +243,7 @@ struct ChatSharedViewer: View {
                     session: session, keysRequest: selection.sharedKeysRequest,
                     hold: .init(
                         show: { show(request) }, askAgain: askAgain(request), notify: actions.show),
-                    leave: selection.focusSharedTile)
+                    leave: selection.focusSharedTile, panel: selection)
             } else if pictures.count == requests.count, let first = pictures.first {
                 // A line between two sizes compares nothing.
                 let isSameSize = pictures.allSatisfy { $0.pixelSize == first.pixelSize }
@@ -271,6 +272,10 @@ struct ChatSharedViewer: View {
             ChatFrameKeys(
                 focus: keys, label: "Shared file", canUndo: false, canRedo: false,
                 hasKeys: { hasKeys = $0 }, perform: { perform($0, isComparing: isComparing) },
+                play: requests.first.flatMap { request in
+                    ChatMediaKind(path: request.file.path) == nil
+                        ? nil : { selection.startMedia(request.file.path, canPause: true) }
+                },
                 copy: isComparing || pictures.isEmpty
                     ? nil
                     : {
@@ -383,22 +388,27 @@ nonisolated enum ChatSharedFileText {
     /// "900 × 900 · 156 KB · In the project"
     ///
     /// - Parameter content: What a preview read of the file.
+    /// - Parameter media: Of a sound or a video.
     static func line(
         _ request: ChatSharedFileRequest, picture: ChatSharedPictureLoader.Picture? = nil,
-        content: ChatFileContent? = nil, worktree: ChatWorktree? = nil
+        content: ChatFileContent? = nil, media: ChatMediaInfo? = nil, worktree: ChatWorktree? = nil
     ) -> String {
         let file = request.file
+        let isVideo = ChatMediaKind(path: file.path) == .video
         let isPicture = file.kind == .image
         let size: (Int, Int)? =
             picture.map { (Int($0.pixelSize.width), Int($0.pixelSize.height)) }
+            ?? media?.pixelSize.map { (Int($0.width), Int($0.height)) }
             ?? content?.pixels.map { (Int($0.width), Int($0.height)) }
             ?? file.width.flatMap { width in file.height.map { (width, $0) } }
-        let byteCount = picture?.byteCount ?? content?.byteCount ?? file.byteCount
+        let byteCount =
+            picture?.byteCount ?? content?.byteCount ?? media?.byteCount ?? file.byteCount
         return [
-            isPicture
+            isPicture || (isVideo && media != nil)
                 ? size.map { "\($0.0.formatted()) × \($0.1.formatted())" }
-                : ChatSharedFileKind.name(file),
-            content?.detail, byteCount.map(ChatSharedRefusal.size),
+                : isVideo ? "Video" : ChatSharedFileKind.name(file),
+            media.map { ChatMediaTime.text($0.length) }, content?.detail,
+            byteCount.map(ChatSharedRefusal.size),
             place(request, worktree: worktree),
         ].compactMap(\.self).joined(separator: " · ")
     }

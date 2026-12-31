@@ -127,6 +127,18 @@ final class ChatAttachmentThumbnails {
             try Task.checkCancellation()
             let file = try ChatSharedFileAccess.open(request)
             if file.stamp == known { return .unchanged }
+            if ChatMediaKind(path: request.file.path) == .video {
+                // The play button is there with no picture: it must not wait for a network.
+                guard !file.isInCloudOnly, !ChatMediaReads.waitsForNetwork(request) else {
+                    return .cancelled
+                }
+                let held = try ChatMediaSource.asset(request)
+                let picture = try await ChatMediaPoster.picture(of: held)
+                return .new(
+                    Tile(
+                        picture: picture.image, pixelSize: picture.pixelSize, stamp: held.stamp,
+                        side: side))
+            }
             let picture = try ChatSharedDecoder.picture(try file.data(), side: side)
             return .new(
                 Tile(

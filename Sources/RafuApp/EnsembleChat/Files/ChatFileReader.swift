@@ -11,12 +11,19 @@ nonisolated enum ChatFileFormat: Equatable, Sendable {
     case pdf
     /// The text of the page: Rafu does not run the page of an agent.
     case html
+    /// `ChatMediaFace` plays it. Rafu never reads its bytes into memory.
+    case sound
+    case video
     /// Also each unknown kind: its bytes then tell if it is text.
     case text
 
     init(name: String) {
         if ChatAttachmentRef.kind(ofPath: name) == .image {
             self = .picture
+            return
+        }
+        if let kind = ChatMediaKind(path: name) {
+            self = kind == .sound ? .sound : .video
             return
         }
         switch URL(filePath: name).pathExtension.lowercased() {
@@ -32,7 +39,7 @@ nonisolated enum ChatFileFormat: Equatable, Sendable {
     var hasSource: Bool {
         switch self {
         case .markdown, .table: true
-        case .picture, .pdf, .html, .text: false
+        case .picture, .pdf, .html, .sound, .video, .text: false
         }
     }
 }
@@ -125,6 +132,7 @@ nonisolated enum ChatFileReader {
         do {
             if let refusal = request.refusal { throw refusal }
             let format = ChatFileFormat(name: request.file.name)
+            guard format != .sound, format != .video else { throw ChatSharedRefusal.notAPicture }
             let data: Data
             let byteCount: Int64
             if let buffer {
@@ -135,7 +143,8 @@ nonisolated enum ChatFileReader {
                 byteCount = file.byteCount
                 switch format {
                 case .picture, .pdf: data = try file.data()
-                case .markdown, .table, .html, .text: data = file.start(ChatFileLimits.textBytes)
+                case .markdown, .table, .html, .text, .sound, .video:
+                    data = file.start(ChatFileLimits.textBytes)
                 }
             }
             try Task.checkCancellation()
@@ -169,6 +178,7 @@ nonisolated enum ChatFileReader {
                 throw ChatSharedRefusal.notAPicture
             }
             return content(.pdf(data, pages: document.pageCount))
+        case .sound, .video: throw ChatSharedRefusal.notAPicture
         case .markdown, .table, .html, .text: break
         }
         // As the file card of the board: a file with a zero byte is no text.
@@ -187,7 +197,7 @@ nonisolated enum ChatFileReader {
         case .table(let isTabs):
             let table = ChatFileTable(source.text, isTabs: isTabs)
             return content(table.map { .table($0) } ?? .source, source)
-        case .html, .text, .picture, .pdf: return content(.source, source)
+        case .html, .text, .picture, .pdf, .sound, .video: return content(.source, source)
         }
     }
 

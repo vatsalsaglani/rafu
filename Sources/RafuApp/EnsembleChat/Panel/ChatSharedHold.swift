@@ -9,6 +9,8 @@ struct ChatSharedHold: View {
     /// Nil for a kind of file that has no preview.
     let refusal: ChatSharedRefusal?
     var byteCount: Int64?
+    /// macOS cannot play this sound or video.
+    var isNotPlayable = false
     let show: () -> Void
     /// For a folder of pictures. Nil has no such button.
     var always: ((String) -> Void)?
@@ -47,6 +49,7 @@ struct ChatSharedHold: View {
     }
 
     private var title: String {
+        if isNotPlayable { return "Rafu cannot play this file" }
         guard let refusal else { return request.file.name }
         return switch refusal {
         case .needsClick: "This \(noun) is outside the project"
@@ -62,6 +65,11 @@ struct ChatSharedHold: View {
     }
 
     private var message: String {
+        if isNotPlayable {
+            let noun = ChatMediaKind(path: request.file.path) == .video ? "video" : "sound"
+            return
+                "The file is not complete, or it is not a \(noun) of a kind that macOS plays. Rafu looks again when the file changes."
+        }
         guard let refusal else {
             let kind = UTType(filenameExtension: URL(filePath: request.file.path).pathExtension)?
                 .localizedDescription

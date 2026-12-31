@@ -133,6 +133,14 @@ nonisolated enum ChatSharedFileAccess {
             return data.prefix(end)
         }
 
+        /// The descriptor, for a reader that is not `Opened`. The caller closes it;
+        /// `Opened` closes it no more. Only `ChatMediaSource` calls this.
+        consuming func take() -> Int32 {
+            let descriptor = descriptor
+            discard self
+            return descriptor
+        }
+
         /// All bytes, up to the limit.
         func data() throws -> Data {
             guard byteCount <= ChatSharedFileAccess.maximumBytes else {

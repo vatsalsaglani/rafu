@@ -115,6 +115,8 @@ struct ChatFrameKeys: NSViewRepresentable {
     let canRedo: Bool
     let hasKeys: (Bool) -> Void
     let perform: (ChatFrameKey) -> Void
+    /// Space and Return, for a sound or a video. Nil does nothing.
+    var play: (() -> Void)?
     /// Command-C and the Edit menu. Nil makes the item gray.
     var copy: (() -> Void)?
 
@@ -134,6 +136,7 @@ struct ChatFrameKeys: NSViewRepresentable {
         view.canRedo = canRedo
         view.hasKeys = hasKeys
         view.perform = perform
+        view.play = play
         view.copyAction = copy
         view.setAccessibilityLabel(label)
     }
@@ -143,6 +146,7 @@ struct ChatFrameKeys: NSViewRepresentable {
         var canRedo = false
         var hasKeys: ((Bool) -> Void)?
         var perform: ((ChatFrameKey) -> Void)?
+        var play: (() -> Void)?
         var copyAction: (() -> Void)?
         fileprivate var ready: (() -> Void)?
 
@@ -167,7 +171,13 @@ struct ChatFrameKeys: NSViewRepresentable {
         }
 
         override func keyDown(with event: NSEvent) {
-            if !use(event) { super.keyDown(with: event) }
+            if let play, [36, 49].contains(event.keyCode),
+                event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift])
+            {
+                if !event.isARepeat { play() }
+            } else if !use(event) {
+                super.keyDown(with: event)
+            }
         }
 
         /// Command keys come here before the menu bar. Each view of the window

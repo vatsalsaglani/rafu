@@ -74,7 +74,14 @@ extension ChatViewBlock {
         case .link(let links):
             lines += links.map { "\($0.title): \($0.target)\(dash($0.note))" }
         case .show(let files):
-            let count = files.count == 1 ? "1 file" : "\(files.count) files"
+            func words(_ count: Int, _ noun: String) -> String? {
+                count > 0 ? "\(count) \(noun)\(count == 1 ? "" : "s")" : nil
+            }
+            let sounds = files.count { ChatMediaKind(path: $0.path) == .sound }
+            let videos = files.count { ChatMediaKind(path: $0.path) == .video }
+            let others = files.count - sounds - videos
+            let count = [words(sounds, "sound"), words(videos, "video"), words(others, "file")]
+                .compactMap(\.self).joined(separator: ", ")
             lines = ["Shown: " + (title.map { "\($0), " } ?? "") + count]
         case .view:
             // The name means nothing to the user.

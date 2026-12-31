@@ -56,6 +56,7 @@ private struct EnsembleChatLayout: View {
                         keptModel: state.screen
                     )
                     .opensChatLinks(on: board, session: session, view: .chat)
+                    .environment(\.chatAskAboutFile) { state.ask(aboutFile: $0) }
                     .frame(
                         minWidth: EnsembleChatLayoutRules.conversationMinimumWidth,
                         maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
@@ -81,6 +82,11 @@ private struct EnsembleChatLayout: View {
         )
         .rafuDeckFill(theme.palette.editorBackground, .deck)
         .onAppear { services.installOnce() }
+        // Another tab, the board, or a closed window: nothing plays with no control.
+        .onDisappear { panel.media.release(window: panel.windowID) }
+        .background(
+            ChatMediaWindowWatcher { panel.media.release(window: panel.windowID) }
+        )
         // A card that leaves the board lets go of its terminal and web page.
         // The board view does this while it shows.
         .onChange(of: board.changeStamp) { _, _ in

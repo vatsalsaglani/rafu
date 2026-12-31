@@ -109,7 +109,7 @@ public struct ChatSharedFiles: Hashable, Sendable {
         return cut.isTruncated ? cut.text + "…" : cut.text
     }
 
-    /// "2 pictures, 1 file"
+    /// "2 pictures, 5 sounds, 1 video, 1 file"
     public var countText: String { Self.countText(files[...]) }
 
     public static func countText(_ files: ArraySlice<ChatSharedFile>) -> String {
@@ -117,8 +117,13 @@ public struct ChatSharedFiles: Hashable, Sendable {
             count > 0 ? "\(count) \(noun)\(count == 1 ? "" : "s")" : nil
         }
         let pictures = files.count { $0.kind == .image }
-        return [words(pictures, "picture"), words(files.count - pictures, "file")]
-            .compactMap(\.self).joined(separator: ", ")
+        let sounds = files.count { $0.kind == .file && ChatMediaKind(path: $0.path) == .sound }
+        let videos = files.count { $0.kind == .file && ChatMediaKind(path: $0.path) == .video }
+        let others = files.count - pictures - sounds - videos
+        return [
+            words(pictures, "picture"), words(sounds, "sound"), words(videos, "video"),
+            words(others, "file"),
+        ].compactMap(\.self).joined(separator: ", ")
     }
 
     /// The two pictures to compare while the file at `index` shows: the pair that the

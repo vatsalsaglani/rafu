@@ -10,6 +10,8 @@ nonisolated struct ChatAnswer: Equatable, Sendable {
         case choice(row: ChatRow.ID, question: ChatViewBlock, id: String)
         /// The form of a rich view.
         case view(ChatViewName)
+        /// The number of a sound of a reply.
+        case sound
     }
 
     /// From `ChatAnswerDraft`.

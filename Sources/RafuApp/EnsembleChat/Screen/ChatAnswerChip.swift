@@ -6,8 +6,7 @@ import SwiftUI
 struct ChatAnswerChip: View {
     /// The question, or the title of the view.
     let title: String
-    /// The answer comes from the form of a rich view.
-    var isFromView = false
+    let source: ChatAnswer.Source
     /// Nil for an agent that is gone.
     let agentName: String?
     let cli: ConductorCLIID?
@@ -17,6 +16,18 @@ struct ChatAnswerChip: View {
 
     /// For VoiceOver, when an answer comes into the field.
     static let landed = "Your answer is in the message field. It is not sent."
+
+    private var icon: ChatViewIcon {
+        if case .view = source { .view } else { .choice }
+    }
+
+    private var line: String {
+        switch source {
+        case .choice: "Answer to its question"
+        case .view: "Answer to its view"
+        case .sound: "Answer about its sounds"
+        }
+    }
 
     private var words: String {
         let name = agentName.map { " of \($0)" } ?? ""
@@ -28,9 +39,9 @@ struct ChatAnswerChip: View {
         let tint = style.tint(cli)
         HStack(spacing: 4) {
             HStack(spacing: 4) {
-                ChatViewIconImage(icon: isFromView ? .view : .choice, size: 11)
+                ChatViewIconImage(icon: icon, size: 11)
                     .foregroundStyle(tint)
-                Text(isFromView ? "Answer to its view" : "Answer to its question").lineLimit(1)
+                Text(line).lineLimit(1)
             }
             .help(words)
             .accessibilityElement(children: .ignore)
