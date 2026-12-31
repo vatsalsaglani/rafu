@@ -221,10 +221,10 @@ public nonisolated struct CanvasChannelPromptWatch: Sendable {
     /// A dialog the user answers first; while it shows, the window restarts.
     /// Claude Code's folder trust by default; never for the `agy` watch.
     private let keepsWaiting: @Sendable ([String]) -> Bool
-    /// The program is past its start: its empty prompt shows. Never, by default.
+    /// The program is past its start: its prompt shows. Never, by default.
     private let isReady: @Sendable ([String]) -> Bool
     private var readySince: TimeInterval?
-    /// The watch ended early, because the program shows its empty prompt.
+    /// The watch ended early, because the program shows its prompt.
     public private(set) var endedAtPrompt = false
 
     public init(

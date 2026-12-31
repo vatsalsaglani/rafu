@@ -25,14 +25,16 @@ struct ChatRowView: View {
         case .user(let text, let attachments, let author):
             ChatUserRow(
                 text: text, attachments: attachments, author: author, agents: agents,
-                date: row.date, delivery: nil
+                date: row.date, delivery: nil, program: agent.cli.displayName
             )
             .padding(.top, density.chatGap(RafuMetrics.space5))
         case .pending(let text, let attachments, let author, let delivery):
             ChatUserRow(
                 text: text, attachments: attachments, author: author, agents: agents,
-                date: row.date, delivery: delivery
-            ) { model.takeBack(row, of: agent.id) }
+                date: row.date, delivery: delivery, program: agent.cli.displayName,
+                openTerminal: { panel.item = .terminal(agent.id) },
+                putBack: { model.takeBack(row, of: agent.id) }
+            )
             .padding(.top, density.chatGap(RafuMetrics.space5))
         case .reply(let text, let isMarkdown):
             Group {
@@ -80,7 +82,7 @@ struct ChatRowView: View {
         case .peer(let message):
             ChatPeerRow(
                 message: message, date: row.date,
-                peer: ChatRouting.peer(of: message, in: agents), model: model,
+                peer: ChatRouting.peer(of: message, in: agents), agent: agent, model: model,
                 panel: panel
             )
             .padding(.top, density.chatGap(RafuMetrics.space4))
@@ -173,18 +175,26 @@ struct ChatRowView: View {
 extension ChatDelivery {
     var symbol: String {
         switch self {
+        case .held(.question), .held(.approval): "questionmark.circle"
         case .held: "pause.circle"
-        case .waiting: "clock"
+        case .waiting: "terminal"
         case .notConfirmed: "questionmark.circle"
         case .notSent: "exclamationmark.triangle"
         }
     }
 
-    /// The word in the tag.
-    var word: String {
+    /// The words of a message that waits, else the word in the tag. No time, so
+    /// that VoiceOver does not say each second.
+    func words(program: String) -> String {
         switch self {
-        case .held: "Held"
-        case .waiting: "Waiting"
+        case .held(.starting): "Starting \(program)…"
+        case .held(.stopped): "Starting \(program) again…"
+        case .held(.question): "\(program) asks something in its terminal."
+        case .held(.approval): "Answer \(program) first, then Rafu sends this."
+        case .held(.otherLine): "Rafu types another line first, then sends this."
+        case .held(.notResumed):
+            "Rafu could not resume the last conversation. Select Start New Conversation, and Rafu sends it."
+        case .waiting: "Sent to the terminal"
         case .notConfirmed: "Not confirmed"
         case .notSent: "Not sent"
         }
@@ -192,16 +202,25 @@ extension ChatDelivery {
 
     /// The reason beside the tag.
     var reason: String? {
+        if case .notSent(let reason) = self { reason } else { nil }
+    }
+
+    var isHeld: Bool {
+        if case .held = self { true } else { false }
+    }
+
+    /// Rafu or the program works, so the mark moves and the seconds count. In
+    /// the other states the message waits for the user.
+    var isMoving: Bool {
         switch self {
-        case .held(.starting): "Rafu sends it when the agent is ready."
-        case .held(.stopped): "Rafu starts the agent, then sends it."
-        case .held(.notResumed):
-            "Rafu could not resume the last conversation. Select Start New Conversation, and Rafu sends it."
-        case .held(.approval): "Rafu sends it after you answer the agent."
-        case .waiting, .notConfirmed: nil
-        case .notSent(let reason): reason
+        case .held(.starting), .held(.stopped), .held(.otherLine): true
+        case .held(.question), .held(.approval), .held(.notResumed): false
+        case .waiting, .notConfirmed, .notSent: false
         }
     }
+
+    /// Only the terminal can answer. An approval has its own card in the chat.
+    var offersTerminal: Bool { self == .held(.question) }
 
     var tone: ChatStyle.Tone {
         switch self {
@@ -211,9 +230,9 @@ extension ChatDelivery {
         }
     }
 
-    var help: String {
+    func help(program: String) -> String {
         switch self {
-        case .held: "The message is not in the terminal yet. Rafu types it later."
+        case .held: words(program: program)
         case .waiting: "The message is in the terminal. The agent did not record it yet."
         case .notConfirmed:
             "The agent did not record this message. Look at the terminal before you send it again."
@@ -242,6 +261,9 @@ private struct ChatUserRow: View {
     let date: Date?
     /// Nil when the agent recorded the message.
     let delivery: ChatDelivery?
+    /// The name of the agent's program.
+    let program: String
+    var openTerminal: () -> Void = {}
     /// Puts the message in the composer again.
     var putBack: (() -> Void)?
 
@@ -297,16 +319,29 @@ private struct ChatUserRow: View {
             }
             if let delivery {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        ChatTag(text: delivery.word, symbol: delivery.symbol, tone: delivery.tone)
-                        if let reason = delivery.reason {
-                            Text(reason)
-                                .foregroundStyle(theme.palette.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                    Group {
+                        if delivery.isHeld {
+                            ChatWaitingLine(delivery: delivery, program: program, since: date)
+                        } else {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                ChatTag(
+                                    text: delivery.words(program: program),
+                                    symbol: delivery.symbol, tone: delivery.tone)
+                                if let reason = delivery.reason {
+                                    Text(reason)
+                                        .foregroundStyle(theme.palette.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
                         }
                     }
-                    .help(delivery.help)
-                    .accessibilityElement(children: .combine)
+                    .help(delivery.help(program: program))
+                    if delivery.offersTerminal {
+                        Button("Open terminal", systemImage: "terminal", action: openTerminal)
+                            .buttonStyle(RafuIconButtonStyle(size: 20, iconSize: 10))
+                            .help("Open terminal")
+                    }
                     if let putBack, delivery.offersPutBack, author == .user {
                         Button(
                             "Put back in the message field", systemImage: "arrow.uturn.backward",
@@ -318,6 +353,10 @@ private struct ChatUserRow: View {
                 }
                 .chatFade(on: delivery)
             }
+        }
+        .onChange(of: delivery) { old, new in
+            guard old?.isHeld == true, let new else { return }
+            AccessibilityNotification.Announcement(new.words(program: program)).post()
         }
         .font(.rafu(11.5))
         .padding(.leading, 120)

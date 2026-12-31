@@ -54,12 +54,13 @@ private struct ChatMessagingFixture {
     func send(
         _ text: String, attachments: [ChatAttachmentRef] = [], frame: CanvasCardID? = nil,
         to card: CanvasCardID? = nil, readiness: ChatTerminalReadiness.State = .ready,
-        owesReturn: Bool = false, isChangingSettings: Bool = false
+        owesReturn: Bool = false, isChangingSettings: Bool = false, isNewStart: Bool = false
     ) -> ChatSendResult {
         let typed = typed
         let sender = ChatMessageSender(
             now: { Date(timeIntervalSince1970: 5) }, readiness: { _ in readiness },
-            owesReturn: { _ in owesReturn }, isChangingSettings: { _ in isChangingSettings },
+            isNewStart: { _ in isNewStart }, owesReturn: { _ in owesReturn },
+            isChangingSettings: { _ in isChangingSettings },
             type: { _, line in
                 guard typed.succeeds else { return false }
                 typed.lines.append(line)
@@ -119,9 +120,53 @@ struct ChatMessagingTests {
             Issue.record("The message is not held")
             return
         }
-        #expect(message.state == .held(.starting))
+        #expect(message.state == .held(.otherLine))
         #expect(fixture.typed.lines.isEmpty)
         #expect(fixture.queue.count(for: fixture.live) == 1)
+    }
+
+    @Test("A message goes through the queue while the start is new")
+    func waitsForNewStart() throws {
+        let fixture = try ChatMessagingFixture()
+        guard case .held(let message) = fixture.send("Fix it", isNewStart: true) else {
+            Issue.record("The message is not held")
+            return
+        }
+        #expect(message.state == .held(.starting) && fixture.typed.lines.isEmpty)
+    }
+
+    @Test("A message that waits says why, with the name of the program")
+    func waitingWords() {
+        func words(_ reason: ChatPendingMessage.HoldReason) -> String {
+            ChatDelivery.held(reason).words(program: "Claude Code")
+        }
+        #expect(words(.starting) == "Starting Claude Code…")
+        #expect(words(.stopped) == "Starting Claude Code again…")
+        #expect(words(.question) == "Claude Code asks something in its terminal.")
+        #expect(words(.approval) == "Answer Claude Code first, then Rafu sends this.")
+        #expect(words(.otherLine) == "Rafu types another line first, then sends this.")
+        #expect(words(.notResumed).hasPrefix("Rafu could not resume the last conversation."))
+        #expect(ChatDelivery.waiting.words(program: "Codex") == "Sent to the terminal")
+        let reasons: [ChatPendingMessage.HoldReason] = [
+            .starting, .stopped, .question, .approval, .otherLine, .notResumed,
+        ]
+        for delivery in reasons.map(ChatDelivery.held) {
+            // The tooltip and VoiceOver say the same.
+            #expect(delivery.help(program: "Codex") == delivery.words(program: "Codex"))
+            #expect(!delivery.words(program: "Codex").contains("Held"))
+        }
+        // The mark moves only while the user has nothing to do.
+        #expect(
+            reasons.filter { ChatDelivery.held($0).isMoving } == [.starting, .stopped, .otherLine])
+        #expect(reasons.filter { ChatDelivery.held($0).offersTerminal } == [.question])
+    }
+
+    @Test("The seconds show after 8 seconds")
+    func waitingTime() {
+        #expect(ChatWaitingLine.time(7.9) == nil)
+        #expect(ChatWaitingLine.time(8) == "8 s")
+        #expect(ChatWaitingLine.time(12.6) == "12 s")
+        #expect(ChatWaitingLine.time(65) == "1 min 5 s")
     }
 
     @Test("Only a message that is not confirmed or not sent has Put back")
@@ -346,7 +391,8 @@ struct ChatMessagingTests {
         }
         #expect(reason(.approval) == .held(.approval))
         #expect(reason(.starting) == .held(.starting))
-        #expect(reason(.ready) == .held(.starting))
+        #expect(reason(.question) == .held(.question))
+        #expect(reason(.ready) == .held(.otherLine))
         // A shell prompt with a start on its way.
         fixture.records.begin(
             fixture.live, on: fixture.board.id, cli: .codex, instruction: nil,

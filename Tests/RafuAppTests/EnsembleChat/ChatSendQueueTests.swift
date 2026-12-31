@@ -15,6 +15,9 @@ struct ChatSendQueueTests {
         var isChangingSettings = false
         var typed: [String] = []
         var closed = 0
+        /// What the queue said about the messages: one is of the user.
+        var readsScreen: [Bool] = []
+        var log: [String] = []
         var states: [UUID: [ChatPendingMessage.State]] = [:]
     }
 
@@ -26,7 +29,10 @@ struct ChatSendQueueTests {
     init() async throws {
         fixture = try await CanvasAgentProfileBoard()
         var parts = ChatSendQueue.Parts()
-        parts.readiness = { [world] _ in world.readiness }
+        parts.readiness = { [world] _, readsScreen in
+            world.readsScreen.append(readsScreen)
+            return world.readiness
+        }
         parts.owesReturn = { [world] _ in world.owesReturn }
         parts.isChangingSettings = { [world] _ in world.isChangingSettings }
         parts.type = { [world] _, line in
@@ -37,6 +43,8 @@ struct ChatSendQueueTests {
         parts.closeViews = { [world] _, _ in world.closed += 1 }
         parts.records = records
         parts.now = { [world] in world.time }
+        parts.facts = { _ in "facts" }
+        parts.log = { [world] in world.log.append($0) }
         queue = ChatSendQueue(parts: parts)
     }
 
@@ -98,6 +106,7 @@ struct ChatSendQueueTests {
         look()
         look(after: 5)
         #expect(world.typed.isEmpty)
+        #expect(world.states.values.map(\.self) == [[.held(.otherLine)]])
         world.isChangingSettings = false
         _ = fixture.board.queueTerminalLine("/effort high", for: card, now: Date())
         look(after: 5)
@@ -124,6 +133,64 @@ struct ChatSendQueueTests {
         #expect(world.typed.isEmpty)
         look(after: 1)
         #expect(world.typed == ["go"])
+    }
+
+    @Test("A question at the start holds the message, and the input box lets it go")
+    func startQuestion() {
+        let id = add("go")
+        world.readiness = .question
+        look()
+        look(after: 60)
+        #expect(world.typed.isEmpty)
+        #expect(world.states[id] == [.held(.question)])
+        world.readiness = .ready
+        look()
+        look(after: 1)
+        #expect(world.typed == ["go"])
+        #expect(world.states[id] == [.held(.question), .waiting])
+    }
+
+    @Test("The log has each reason with its seconds, and never the text")
+    func log() {
+        _ = add("a secret text")
+        look(after: 3)
+        world.readiness = .question
+        look(after: 9)
+        world.readiness = .ready
+        look()
+        look(after: 1)
+        let lines = world.log.map { $0.split(separator: " ").dropFirst(3).joined(separator: " ") }
+        #expect(
+            lines == [
+                "waits: starting; facts, 0 s", "waits: question; facts, 12 s", "typed, 13 s",
+            ])
+        #expect(!world.log.joined().contains("secret"))
+        world.readiness = .stopped
+        _ = add("two")
+        look()
+        #expect(world.log.last?.hasSuffix("not sent, agent stopped, 0 s") == true)
+    }
+
+    @Test("Rafu can read the screen only while a message of the user waits")
+    func readsForUserOnly() {
+        _ = add("tidy up", author: .agent(cardID: UUID(), name: "Codex"))
+        look()
+        #expect(world.readsScreen == [false])
+        _ = add("go")
+        look()
+        #expect(world.readsScreen == [false, true])
+    }
+
+    @Test("The queue looks often only while the agent starts or asks at its start")
+    func lookInterval() {
+        func interval(_ readiness: ChatTerminalReadiness.State?) -> Duration {
+            ChatSendQueue.lookInterval(isReady: false, readiness: readiness)
+        }
+        #expect(ChatSendQueue.lookInterval(isReady: true, readiness: .ready) < .seconds(1))
+        #expect(interval(.starting) < .seconds(1) && interval(.question) < .seconds(1))
+        #expect(
+            [.approval, .stopped, .noAgent, nil].map(interval)
+                == Array(repeating: .seconds(5), count: 4))
     }
 
     @Test("A message that waits 15 minutes is not sent, and is never typed later")

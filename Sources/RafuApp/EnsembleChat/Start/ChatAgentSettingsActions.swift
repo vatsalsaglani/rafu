@@ -274,7 +274,7 @@ struct ChatAgentSettingsActions {
             .map(readiness)
         switch terminal {
         case .stopped, .noAgent: return .blocked(notSeen)
-        case .starting: return .blocked("\(agent.name) is starting.")
+        case .starting, .question: return .blocked("\(agent.name) is starting.")
         case .ready, .approval, nil: break
         }
         let caller = CanvasAgentCaller.user(session: session, board: board)

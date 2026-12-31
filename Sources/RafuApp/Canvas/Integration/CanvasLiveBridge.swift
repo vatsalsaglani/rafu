@@ -216,6 +216,14 @@ final class CanvasLiveBridge {
         /// The session that asked when its question closed with no answer. The
         /// messages that the question held back are for it, if it gets the place.
         var inboxHeir: String?
+        var holder: Holder?
+    }
+
+    /// The Claude Code process of a client. It counts only while `clientID` has
+    /// the place.
+    private struct Holder {
+        let clientID: String
+        let claude: ProcessIdentity
     }
 
     /// One Claude Code session asks for the place that another one holds.
@@ -838,7 +846,11 @@ final class CanvasLiveBridge {
     {
         var request = request
         if let token = await adoptedToken(for: request, peer: peer) { request.token = token }
-        return await answer(request, peer: peer)
+        let response = await answer(request, peer: peer)
+        if request.operation == "register", response.error == nil, let peer {
+            await noteHolder(request, peer: peer)
+        }
+        return response
     }
 
     private func answer(_ request: CanvasBridgeRequest, peer: ProcessIdentity?) async
@@ -1011,20 +1023,7 @@ final class CanvasLiveBridge {
                 return .init()
             }
             guard source.clientID == request.clientID else { return Self.unregistered }
-            source.clientID = nil
-            source.connectedSince = nil
-            if source.linkQuestion == nil {
-                source.inbox = []
-            } else {
-                closeLinkQuestion(&source, controllerID: controller.id, word: "closed")
-            }
-            // The supervisor still runs: its bound thread stays until `release`.
-            if !source.boundBySupervisor { source.threadID = nil }
-            source.lastSeen = now()
-            endpoints[request.token] = source
-            updateActivity()
-            revision &+= 1
-            noteLinkChanges(.agentExited)
+            releaseClient(&source, token: request.token, controllerID: controller.id)
             return .init()
         }
         if source.suspended && request.operation != "register" {
@@ -1071,6 +1070,9 @@ final class CanvasLiveBridge {
                 routeEndpoint != source.endpoint, fresh
             {
                 return .init(error: "Another agent is already connected in this terminal.")
+            }
+            if source.clientID != request.clientID {
+                releaseEndedHolder(&source, token: request.token, controllerID: controller.id)
             }
             guard source.clientID == nil || source.clientID == request.clientID || !fresh else {
                 guard request.provider == "claude", source.provider == "claude" else {
@@ -1972,6 +1974,8 @@ final class CanvasLiveBridge {
         guard request.provider == "claude", location(of: controller.id) != nil else {
             return .init()
         }
+        var source = source
+        releaseEndedHolder(&source, token: request.token, controllerID: controller.id)
         if source.clientID != nil,
             now().timeIntervalSince(source.lastSeen) < Self.routeFreshness
         {
@@ -1985,9 +1989,7 @@ final class CanvasLiveBridge {
         let io =
             terminalIO?(controller)
             ?? CanvasChannelPromptConfirmer.TerminalIO(
-                read: { [weak controller] in
-                    controller?.recentOutputLines(maxLines: 40, fullViewport: true)
-                },
+                read: { [weak controller] in CanvasChannelPromptConfirmer.rows(of: controller) },
                 sendReturn: { [weak controller] in controller?.sendReturn() ?? false })
         channelPrompt.recordLaunch(
             controllerID: id,
@@ -2002,6 +2004,53 @@ final class CanvasLiveBridge {
         return .init()
     }
 
+    /// Remembers the Claude Code process of a client that has the place now. Not
+    /// for a conversation that the terminal shows after `/resume`: the Claude Code
+    /// that started in the terminal still runs then.
+    private func noteHolder(_ request: CanvasBridgeRequest, peer: ProcessIdentity) async {
+        func isHolder() -> Bool {
+            endpoints[request.token]?.clientID == request.clientID
+                && adoptions[request.clientID] == nil
+        }
+        guard request.provider == "claude", isHolder(),
+            endpoints[request.token]?.holder?.clientID != request.clientID,
+            let claude = await linkPeers.claude(peer), isHolder()
+        else { return }
+        endpoints[request.token]?.holder = Holder(clientID: request.clientID, claude: claude)
+    }
+
+    /// Frees the place at once when the Claude Code that has it ended with no
+    /// `unregister`, so that a new one does not wait for `routeFreshness`. The
+    /// kernel is the only proof. A Claude Code that runs keeps its place, so an
+    /// agent cannot open a new watch for its own Claude.
+    private func releaseEndedHolder(
+        _ source: inout Endpoint, token: String, controllerID: UUID
+    ) {
+        guard let holder = source.holder, holder.clientID == source.clientID,
+            source.provider == "claude", !linkPeers.isRunning(holder.claude)
+        else { return }
+        linkLog("link_holder \(controllerID.uuidString) ended")
+        releaseClient(&source, token: token, controllerID: controllerID)
+    }
+
+    private func releaseClient(_ source: inout Endpoint, token: String, controllerID: UUID) {
+        source.clientID = nil
+        source.holder = nil
+        source.connectedSince = nil
+        if source.linkQuestion == nil {
+            source.inbox = []
+        } else {
+            closeLinkQuestion(&source, controllerID: controllerID, word: "closed")
+        }
+        // The supervisor still runs: its bound thread stays until `release`.
+        if !source.boundBySupervisor { source.threadID = nil }
+        source.lastSeen = now()
+        endpoints[token] = source
+        updateActivity()
+        revision &+= 1
+        noteLinkChanges(.agentExited)
+    }
+
     /// Rafu's own code started `agy` in this terminal: an Agent Terminal spec
     /// with provider Antigravity, or an `agy` launch line that an Ensemble
     /// tool typed. This is the only trigger for the `agy` folder-trust watch;
@@ -2012,9 +2061,7 @@ final class CanvasLiveBridge {
         let io =
             terminalIO?(controller)
             ?? CanvasChannelPromptConfirmer.TerminalIO(
-                read: { [weak controller] in
-                    controller?.recentOutputLines(maxLines: 40, fullViewport: true)
-                },
+                read: { [weak controller] in CanvasChannelPromptConfirmer.rows(of: controller) },
                 sendReturn: { [weak controller] in controller?.sendReturn() ?? false })
         channelPrompt.recordLaunch(
             controllerID: id,

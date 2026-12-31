@@ -5,6 +5,10 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+### Changed
+
+- A chat message that is not in the terminal yet now says why, and no longer only "Held": for example "Starting Claude Code…", with the seconds after 8 seconds, or "Claude Code asks something in its terminal." with a button that opens the terminal. After Rafu types it, it says "Sent to the terminal". A message between agents that waits says for whom.
+
 ### Fixed
 
 - After an update or a restart, Rafu could not start an agent, and the chat showed "Rafu could not resume the last conversation". A program from a terminal of the closed Rafu still held Rafu's connection point. Rafu now replaces it, and new terminals do not get it any more.
@@ -12,6 +16,10 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - Ensemble Chat showed some charts and choices of an agent as text, with "Not a view". A chart now takes a word as its unit, for example "81 worktrees", and an answer can have a word as its id, for example "remove".
 - A linked Codex showed "Needs approval" with only "Open terminal" while Codex's own reviewer checked a command and nobody had to answer. Rafu now shows it only when Codex asks you, and a message to that agent does not wait for a question that is not there. A question from a subagent of Codex now has its choices too, in the chat, in Up next and at the notch, with the name of the subagent when Rafu knows it.
 - Codex showed "Done" while it worked, after one of its subagents had started. Rafu took the turn of the subagent for the turn of Codex and then did not see the next steps.
+- A chat message to a Claude Code that you started a moment ago could wait up to a minute. It now goes about 2 seconds after Claude Code shows its input box, also when you answered the question about development channels yourself, and on an Ensemble with Agent control Ask or Off.
+- A chat message no longer goes into a question that Claude Code asks at its start, for example "Resume from summary". It waits until Claude Code shows its input box.
+- Rafu now answers the question about development channels also in a tall terminal, where the question is far above the bottom.
+- When Claude Code ends hard and you start it again in the same terminal, Rafu links the new one at once. Before, it could take up to 15 seconds, and Rafu did not answer the question about development channels.
 
 ## [0.1.41-beta] - 2026-12-30
 

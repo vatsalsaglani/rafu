@@ -32,22 +32,30 @@ struct CanvasLinkPeerTests {
         var tool = release
 
         func conversation() async -> CanvasLinkPeer.Conversation? {
+            await CanvasLinkPeer.conversation(
+                of: peer, commandLineTool: URL(filePath: tool), processes: processes)
+        }
+
+        func claudeProcess() async -> ProcessIdentity? {
+            await CanvasLinkPeer.claude(
+                of: peer, commandLineTool: URL(filePath: tool), processes: processes)
+        }
+
+        private var processes: CanvasLinkPeer.Processes {
             let world = self
             let flag = Flag()
-            return await CanvasLinkPeer.conversation(
-                of: peer, commandLineTool: URL(filePath: tool),
-                processes: CanvasLinkPeer.Processes(
-                    record: { processID in
-                        if flag.isSet.withLock({ $0 }), let later = world.later[processID] {
-                            return later
-                        }
-                        return world.records[processID]
-                    }, programPaths: { _ in world.paths },
-                    describe: { _ in
-                        flag.isSet.withLock { $0 = true }
-                        return TerminalProcessDescription(
-                            name: world.name, arguments: world.arguments)
-                    }))
+            return CanvasLinkPeer.Processes(
+                record: { processID in
+                    if flag.isSet.withLock({ $0 }), let later = world.later[processID] {
+                        return later
+                    }
+                    return world.records[processID]
+                }, programPaths: { _ in world.paths },
+                describe: { _ in
+                    flag.isSet.withLock { $0 = true }
+                    return TerminalProcessDescription(
+                        name: world.name, arguments: world.arguments)
+                })
         }
 
         func with(_ change: (inout World) -> Void) -> World {
@@ -134,6 +142,27 @@ struct CanvasLinkPeerTests {
             }
             #expect(await world.conversation() == nil)
         }
+    }
+
+    @Test("The Claude Code that started a helper needs no conversation id")
+    func claudeProcess() async {
+        #expect(await World().claudeProcess() == Self.claude)
+        #expect(await World().with { $0.arguments = ["claude"] }.claudeProcess() == Self.claude)
+        let changes: [(inout World) -> Void] = [
+            {
+                $0.name = "zsh"
+                $0.arguments = ["zsh"]
+            },
+            {
+                $0.name = "codex"
+                $0.arguments = ["codex"]
+            },
+            { $0.paths = ["/usr/bin/true"] },
+            { $0.records[501] = nil },
+            { $0.later[500] = .some(nil) },
+            { $0.later[501] = CanvasLinkPeer.Record(identity: Self.peer, parent: 1) },
+        ]
+        for change in changes { #expect(await World().with(change).claudeProcess() == nil) }
     }
 
     @Test("The kernel reads give the facts of the test process")

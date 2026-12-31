@@ -40,6 +40,21 @@ struct CanvasChannelPromptLaunchTests {
         func slept() { sleeps += 1 }
     }
 
+    /// The Claude Code processes that run. The helper of a process has the same
+    /// number.
+    @MainActor
+    private final class Processes {
+        var running: Set<ProcessIdentity> = []
+
+        var parts: CanvasLinkPeerParts {
+            var parts = CanvasLinkPeerParts()
+            parts.shownConversations = { [:] }
+            parts.claude = { $0 }
+            parts.isRunning = { self.running.contains($0) }
+            return parts
+        }
+    }
+
     static let dialog = [
         "WARNING: Loading development channels", "",
         "--dangerously-load-development-channels is for local channel development only.",
@@ -52,6 +67,7 @@ struct CanvasChannelPromptLaunchTests {
     private struct Fixture {
         let screen = Screen()
         let clock = Clock()
+        let processes = Processes()
         let session: WorkspaceSession
         let board: CanvasBoardState
         let controller: WorkspaceTerminalController
@@ -87,7 +103,8 @@ struct CanvasChannelPromptLaunchTests {
                 })
             let bridge = CanvasLiveBridge(
                 location: { $0 == id ? (session, board, card) : nil }, now: { clock.date },
-                channelPrompt: confirmer, terminalIO: { _ in screen.io })
+                channelPrompt: confirmer, terminalIO: { _ in screen.io },
+                linkPeers: processes.parts)
             bridge.install(controller: controller, token: token)
             self.session = session
             self.board = board
@@ -103,6 +120,15 @@ struct CanvasChannelPromptLaunchTests {
                 CanvasBridgeRequest(
                     token: token ?? self.token, operation: CanvasChannelPrompt.launchOperation,
                     provider: provider))
+        }
+
+        /// The helper of the Claude Code `process` connects.
+        func register(_ client: String, process: ProcessIdentity?) async -> String? {
+            await bridge.handle(
+                CanvasBridgeRequest(
+                    token: token, operation: "register", clientID: client, provider: "claude"),
+                peer: process
+            ).error
         }
     }
 
@@ -188,6 +214,57 @@ struct CanvasChannelPromptLaunchTests {
         // A repeated attempt changes nothing.
         #expect(await fixture.launch().error != nil)
         #expect(!fixture.confirmer.isWatching(fixture.controller.id))
+    }
+
+    @Test func aRestartAfterAKilledClaudeIsWatchedAndLinkedAtOnce() async throws {
+        let fixture = try Fixture()
+        defer { fixture.confirmer.cancel(controllerID: fixture.controller.id) }
+        fixture.board.setAgentControlMode(.allow)
+        let old = ProcessIdentity(processID: 500, startedAt: 7)
+        let new = ProcessIdentity(processID: 600, startedAt: 8)
+        fixture.processes.running = [old]
+        let client = UUID().uuidString
+        #expect(await fixture.register(client, process: old) == nil)
+        fixture.clock.date.addTimeInterval(1)
+        // It runs: no new watch, also when its helper is quiet.
+        #expect(await fixture.launch().error != nil)
+        #expect(!fixture.confirmer.isWatching(fixture.controller.id))
+
+        // Killed, with no `unregister`.
+        fixture.processes.running = []
+        #expect(await fixture.launch().error == nil)
+        #expect(fixture.confirmer.isWatching(fixture.controller.id))
+        #expect(fixture.bridge.connectedProvider(controllerID: fixture.controller.id) == nil)
+        fixture.processes.running = [new]
+        #expect(await fixture.register(UUID().uuidString, process: new) == nil)
+        #expect(fixture.bridge.connectedProvider(controllerID: fixture.controller.id) == "claude")
+        // The new one runs, so nothing opens another watch.
+        #expect(await fixture.launch().error != nil)
+    }
+
+    @Test func aNewClaudeConnectsAtOnceWhenTheOldOneEndedWithNoLaunch() async throws {
+        let fixture = try Fixture()
+        let old = ProcessIdentity(processID: 500, startedAt: 7)
+        fixture.processes.running = [old]
+        #expect(await fixture.register(UUID().uuidString, process: old) == nil)
+        let client = UUID().uuidString
+        let new = ProcessIdentity(processID: 600, startedAt: 8)
+        #expect(await fixture.register(client, process: new) == CanvasLinkQuestion.waitingText)
+        // The same id, and another process.
+        fixture.processes.running = [ProcessIdentity(processID: 500, startedAt: 9), new]
+        #expect(await fixture.register(client, process: new) == nil)
+        #expect(
+            !AgentRequestStore.shared.requests(for: fixture.controller.id)
+                .contains(where: CanvasLinkQuestion.isLinkQuestion))
+    }
+
+    @Test func withNoProcessFromTheKernelTheFifteenSecondsStay() async throws {
+        let fixture = try Fixture()
+        defer { fixture.confirmer.cancel(controllerID: fixture.controller.id) }
+        #expect(await fixture.register(UUID().uuidString, process: nil) == nil)
+        #expect(await fixture.launch().error != nil)
+        fixture.clock.date.addTimeInterval(16)
+        #expect(await fixture.launch().error == nil)
     }
 
     @Test func aLaunchAfterTheRegisteredClientWentStaleStartsAWatch() async throws {

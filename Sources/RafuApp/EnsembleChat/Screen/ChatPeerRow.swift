@@ -7,6 +7,8 @@ struct ChatPeerRow: View {
     let date: Date?
     /// Nil when no agent, or more than one, has the name.
     let peer: ChatAgentEntry?
+    /// The agent of this chat.
+    let agent: ChatAgentEntry
     let model: ChatScreenModel
     let panel: ChatPanelSelection
 
@@ -16,6 +18,8 @@ struct ChatPeerRow: View {
 
     private var isSent: Bool { message.direction == .sent }
     private var isHeld: Bool { message.state == .held }
+    /// "Waits for Reviewer": the agent that gets the message.
+    private var target: String { isSent ? name : agent.name }
     private var name: String { ChatAgentText.peerName(message.peerName, peer: peer) }
 
     var body: some View {
@@ -45,8 +49,9 @@ struct ChatPeerRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if isHeld {
                 HStack(spacing: RafuMetrics.space2) {
-                    ChatTag(text: "Held", symbol: "pause.fill", tone: .warning)
-                    Text("The link is paused.").foregroundStyle(theme.palette.textSecondary)
+                    ChatTag(text: "Waits for \(target)", symbol: "hourglass", tone: .warning)
+                    Text("It starts, or the link is paused.")
+                        .foregroundStyle(theme.palette.textSecondary)
                     Button("Show Links") { panel.item = .links }
                         .buttonStyle(RafuSecondaryButtonStyle(compact: true))
                         .rafuKeepsWidth()
@@ -73,7 +78,7 @@ struct ChatPeerRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(
             "\(isSent ? "Message sent to" : "Message from") \(name)"
-                + (isHeld ? ", held" : ", delivered"))
+                + (isHeld ? ", waits for \(target)" : ", delivered"))
     }
 
     private var shape: RoundedRectangle {
