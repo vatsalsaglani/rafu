@@ -1,7 +1,7 @@
-# Images and files in Ensemble Chat
+# Images, files and quotes in Ensemble Chat
 
-- Applies to: the composer of Ensemble Chat, the typed line, the store for pasted pictures, and the pictures in the
-  timeline.
+- Applies to: the composer of Ensemble Chat, the typed line, the store for pasted pictures and long quotes, and the
+  pictures in the timeline.
 - Last verified: 2026-12-26, live tests in visible terminals with Claude Code 2.1.358, Codex 0.180.0,
   Antigravity 1.6.x and Grok Build 2.0.25; unit tests in both test modes. Swift 6.2 language mode. Checked on macOS 27.3, Xcode 27.3 (Swift 6.4.4), Claude Code 2.1.358, Codex 0.180.0, Antigravity 1.6.4, Grok Build 2.0.25.
 - Decision record: Rafu saves pasted chat pictures in its app data and types file paths
@@ -27,6 +27,24 @@
   A symbolic link to a file keeps the path that the user gave.
 - A file above 10 MiB gets a warning on its chip. Rafu does not copy it, so there is no size limit.
 
+### Quotes in the typed line
+
+`[Quote 1: "A difference of one is a warning."] This must stop the run.`
+`[Quote 2: file "<path>"] Write this again.`
+
+- The user sees `[Quote 1]` in the message field; `ChatQuoteLine` puts the text in the place of the first tag. A quote
+  is one line of plain text: `"` becomes `'`, and line breaks become spaces.
+- Order: quotes, then the frame, then the files. The chat reads the line in the other order. In any doubt it shows the
+  line as it is.
+- A quote goes as a file when its plain text is longer than 600 bytes, or when it has an `@` with a letter after it (a
+  program opens its list of files for that). When the whole line is above 4,096 bytes, the longest quote goes as a file
+  until the line fits. The send waits for the save. When a save fails, the quote is not in the message, and the user
+  reads why.
+- A held message keeps its quotes, and the queue keeps their files from the sweep. Put back gives the text and the
+  quotes back, and the marks too while the reply is the same.
+- The voice does not send a message with quotes, as with files. The user sends it.
+- No log has the text of a quote.
+
 ### Paste and drop
 
 - File URLs win, also over the names that Finder adds as text.
@@ -36,7 +54,8 @@
 ### The store
 
 - `Application Support/<app>/Attachments`. A process with no app bundle (a test) gets a temporary folder.
-- Folder 0700, file 0600. Name: `pasted-<date>-<time>-<8 hex>.png`.
+- Folder 0700, file 0600. Name: `pasted-<date>-<time>-<8 hex>.png`, or `quote-<date>-<time>-<8 hex>.md` for a quote.
+  Quotes have the same limits and the same sweep as pictures.
 - A file is written under a temporary name and then renamed with `RENAME_EXCL`, so it appears whole and never
   replaces a file. The folder is opened with `O_NOFOLLOW` and must belong to the current user.
 - The store counts and removes only files with its own form of name.
@@ -84,6 +103,10 @@ The coordinator typed the lines into visible terminals. These tests did not use 
   an HTML file with `&` in its name, pdf, png). All four read all eight and answered in the right order.
 - In both tests the recorded user text was identical to the typed line in all four programs. There was no
   `[Image #1]` form. Claude Code records it as a plain string; the others in their usual wrappers.
+- Quotes, 2026-12-31: two lines in visible terminals of Claude Code, Codex 0.180.0, Antigravity and Grok Build. One had
+  two quotes in the line (with `'`, `[`, `]`, `#`, `\` and a start of `/clear`), the other a quote as a file in the
+  private folder, with a space in its path. Each program recorded the line with no change, ran no command, read the file
+  and gave the right answer. Not tested: a permission question of a program with stricter settings.
 - Nobody watched for a permission question, so these tests do not prove that none shows.
 - Codex can cite an attached file inside a reply line:
   `:codex-file-citation{path="…" purpose="source"}`. The chat shows the file name in place of it, and leaves code
@@ -91,14 +114,16 @@ The coordinator typed the lines into visible terminals. These tests did not use 
 
 ## Verification
 
-- `swift test --filter RafuAttachmentStoreTests`, `--filter ChatAttachment` and `--filter ChatMessagingTests`.
+- `swift test --filter RafuAttachmentStoreTests`, `--filter ChatAttachment`, `--filter ChatMessagingTests` and
+  `--filter ChatQuote`.
 - By hand (open): a real paste (Command-V and Edit > Paste), a drop from Finder, a send to a running and to a
   stopped agent, a second window, VoiceOver, an input method, and macOS 15.
 
 ## Related code, ADRs, and phases
 
 - `Sources/RafuCore/Attachments/RafuAttachmentStore.swift`,
-  `Sources/RafuCore/EnsembleChat/ChatAttachmentLine.swift`, `ChatAttachmentRef.swift`,
+  `Sources/RafuCore/EnsembleChat/ChatAttachmentLine.swift`, `ChatAttachmentRef.swift`, `ChatQuoteLine.swift`,
+  `ChatMessageQuotes.swift`,
   `Sources/RafuApp/EnsembleChat/Screen/`, `Sources/RafuApp/EnsembleChat/Messaging/`.
 - [Markdown image paste](markdown-image-paste.md): the paste policy, the PNG check and the size limits that chat
   uses again.

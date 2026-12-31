@@ -12,7 +12,7 @@ public struct ChatMessageQuotes: Equatable, Sendable {
     /// Also the quotes whose tag is gone: Undo, and a paste of a text that was cut,
     /// bring the tag back with its quote.
     public private(set) var given: [ChatQuote] = []
-    private var nextNumber = 1
+    public private(set) var nextNumber = 1
 
     public init() {}
 
@@ -78,6 +78,78 @@ public struct ChatMessageQuotes: Equatable, Sendable {
             words = words.replacingCharacters(in: place.range, with: tag) as NSString
         }
         return (words as String, result)
+    }
+
+    /// The text of this quote is in a file now. A line cannot have each path.
+    ///
+    /// - Returns: False when nothing changed.
+    @discardableResult
+    public mutating func save(_ number: Int, at path: String) -> Bool {
+        guard let index = given.firstIndex(where: { $0.number == number }),
+            let saved = given[index].saved(at: path)
+        else { return false }
+        given[index] = saved
+        if let place = quotes.firstIndex(where: { $0.number == number }) { quotes[place] = saved }
+        return true
+    }
+
+    // MARK: Comments
+
+    /// What the user wrote after the tag of this quote, with the spaces around it: to
+    /// the end of the line, or to the tag of the next quote. Nil with no tag.
+    public func commentRange(of number: Int, in text: String) -> NSRange? {
+        let places = ChatQuote.places(in: text, of: numbers.union([number]))
+        guard let index = places.firstIndex(where: { $0.number == number }) else { return nil }
+        let start = NSMaxRange(places[index].range)
+        let end =
+            index + 1 < places.count
+            ? places[index + 1].range.location : (text as NSString).length
+        let rest = NSRange(location: start, length: end - start)
+        let line = (text as NSString).rangeOfCharacter(from: .newlines, range: rest)
+        return line.location == NSNotFound
+            ? rest : NSRange(location: start, length: line.location - start)
+    }
+
+    public func comment(of number: Int, in text: String) -> String {
+        commentRange(of: number, in: text).map {
+            (text as NSString).substring(with: $0).trimmingCharacters(in: .whitespaces)
+        } ?? ""
+    }
+
+    /// `text` with another comment after the tag of this quote.
+    public func settingComment(_ comment: String, of number: Int, in text: String) -> String {
+        guard let range = commentRange(of: number, in: text) else { return text }
+        let source = text as NSString
+        let isBeforeText =
+            NSMaxRange(range) < source.length
+            && !CharacterSet.newlines.contains(
+                UnicodeScalar(source.character(at: NSMaxRange(range))) ?? " ")
+        let words = comment.split(whereSeparator: \.isNewline).joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces)
+        return source.replacingCharacters(
+            in: range, with: words.isEmpty ? " " : " " + words + (isBeforeText ? " " : ""))
+    }
+
+    /// `text` without the tag of this quote and without its comment. A line with
+    /// nothing else goes too.
+    public func removingComment(of quote: ChatQuote, from text: String) -> String {
+        guard let comment = commentRange(of: quote.number, in: text) else { return text }
+        let length = quote.tag.utf16.count
+        var range = NSRange(
+            location: comment.location - length, length: comment.length + length)
+        let source = text as NSString
+        let isLineStart =
+            range.location > 0
+            && source.substring(with: NSRange(location: range.location - 1, length: 1)) == "\n"
+        let isLineEnd =
+            NSMaxRange(range) == source.length
+            || source.substring(with: NSRange(location: NSMaxRange(range), length: 1)) == "\n"
+        if isLineStart, isLineEnd {
+            range = NSRange(location: range.location - 1, length: range.length + 1)
+        } else if range.location == 0, isLineEnd, NSMaxRange(range) < source.length {
+            range.length += 1
+        }
+        return removing(quote, from: source.replacingCharacters(in: range, with: ""))
     }
 
     /// `range`, made larger so that no end of it is inside a tag.

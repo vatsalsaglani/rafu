@@ -194,6 +194,8 @@ struct RafuAppCommands: Commands {
             }
             .keyboardShortcut("f", modifiers: [.command, .option])
             .disabled(workspaceSession?.selectedDocument == nil)
+            Divider()
+            ChatQuoteMenu()
         }
 
         CommandMenu(RafuApplication.displayName) {

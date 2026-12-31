@@ -14,6 +14,8 @@ struct ChatMessageField: NSViewRepresentable {
     @Binding var text: String
     let prompt: String
     let handle: ChatMessageFieldHandle
+    /// For VoiceOver.
+    var label = "Message"
     /// False: the field does what it does by itself.
     let press: (Key) -> Bool
     /// Takes the files or the picture. False: the field pastes the text.
@@ -24,6 +26,8 @@ struct ChatMessageField: NSViewRepresentable {
     /// The files that have a tag in the text. A closure, because the text changes
     /// before SwiftUI makes this value again.
     var attachments: () -> [ChatAttachmentRef] = { [] }
+    /// The quotes that have a tag in the text.
+    var quotes: () -> [ChatQuote] = { [] }
     /// The user changed the text.
     var typed: () -> Void = {}
     /// True: the key did its work, and the field does not get it.
@@ -55,7 +59,7 @@ struct ChatMessageField: NSViewRepresentable {
         field.maximumNumberOfLines = Self.lineLimit
         field.cell?.wraps = true
         field.cell?.isScrollable = false
-        field.setAccessibilityLabel("Message")
+        field.setAccessibilityLabel(label)
         field.stringValue = text
         handle.field = field
         return field
@@ -91,9 +95,16 @@ struct ChatMessageField: NSViewRepresentable {
             fill: NSColor(style.tagFill), border: NSColor(style.tagBorder))
     }
 
-    /// The tags in `text`, by the files of the message now.
-    fileprivate func tags(in text: String) -> [ChatAttachmentToken.Place] {
+    /// The tags of files in `text`, by the files of the message now.
+    fileprivate func fileTags(in text: String) -> [ChatAttachmentToken.Place] {
         ChatAttachmentToken.places(in: text, of: attachments().tokens)
+    }
+
+    /// The tags of files and of quotes.
+    fileprivate func tags(in text: String) -> [NSRange] {
+        let quotes = ChatQuote.places(in: text, of: Set(quotes().map(\.number)))
+        return (fileTags(in: text).map(\.range) + quotes.map(\.range))
+            .sorted { $0.location < $1.location }
     }
 
     func sizeThatFits(
@@ -115,7 +126,7 @@ struct ChatMessageField: NSViewRepresentable {
 
     static func height(
         of text: String, width: CGFloat, size: AppearanceReadingTextSize = .standard,
-        tags: [ChatAttachmentToken.Place] = []
+        tags: [NSRange] = []
     ) -> CGFloat {
         ruler.font = font(size)
         func height(_ text: String) -> CGFloat {
@@ -179,7 +190,9 @@ struct ChatMessageField: NSViewRepresentable {
         func style(_ field: ChatMessageTextField) {
             tint(field)
             guard let editor = field.editor else {
-                if hasTags || !parent.attachments().isEmpty { field.needsDisplay = true }
+                if hasTags || !parent.attachments().isEmpty || !parent.quotes().isEmpty {
+                    field.needsDisplay = true
+                }
                 return
             }
             guard !editor.hasMarkedText(), let storage = editor.textStorage else { return }
@@ -207,6 +220,7 @@ struct ChatMessageField: NSViewRepresentable {
         func controlTextDidEndEditing(_ notification: Notification) {
             hasTags = false
             let editor = (notification.object as? ChatMessageTextField)?.editor
+            editor?.stopEditing()
             parent.focusChanged(false)
             editor?.runWaiting(isEnd: true)
         }
@@ -328,6 +342,7 @@ final class ChatMessageTextField: NSTextField {
     override func becomeFirstResponder() -> Bool {
         let isDone = super.becomeFirstResponder()
         if isDone {
+            editor?.startEditing()
             coordinator?.style(self)
             coordinator?.parent.focusChanged(true)
         }
@@ -342,8 +357,12 @@ final class ChatMessageTextField: NSTextField {
     // MARK: Tags
 
     /// The tags of the text that shows now.
-    fileprivate var tags: [ChatAttachmentToken.Place] {
+    fileprivate var tags: [NSRange] {
         coordinator?.parent.tags(in: editor?.string ?? stringValue) ?? []
+    }
+
+    fileprivate var fileTags: [ChatAttachmentToken.Place] {
+        coordinator?.parent.fileTags(in: editor?.string ?? stringValue) ?? []
     }
 
     /// The text with its tags, for a field without the keyboard. Nil when it has
@@ -357,13 +376,13 @@ final class ChatMessageTextField: NSTextField {
     }
 
     /// The boxes of a tag in the field.
-    func boxes(of tag: ChatAttachmentToken.Place) -> [CGRect] {
+    func boxes(of tag: NSRange) -> [CGRect] {
         if let editor, let layout = editor.layoutManager as? ChatTagLayoutManager {
-            return layout.boxes(of: tag.range).map { editor.convert($0, to: self) }
+            return layout.boxes(of: tag).map { editor.convert($0, to: self) }
         }
         guard let text = tagText(width: bounds.width) else { return [] }
         // The layout does not keep its text.
-        return withExtendedLifetime(text) { text.layout.boxes(of: tag.range) }
+        return withExtendedLifetime(text) { text.layout.boxes(of: tag) }
     }
 
     override func updateTrackingAreas() {
@@ -379,7 +398,9 @@ final class ChatMessageTextField: NSTextField {
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         let point = convert(event.locationInWindow, from: nil)
-        let tag = tags.first { tag in boxes(of: tag).contains { $0.contains(point) } }
+        let tag = fileTags.first { tag in
+            boxes(of: tag.range).contains { $0.contains(point) }
+        }
         guard tag?.token != pointedToken else { return }
         pointedToken = tag?.token
         if let tag { showAttachment(tag, isPointed: true) } else { closeAttachment() }
@@ -394,7 +415,7 @@ final class ChatMessageTextField: NSTextField {
 
     /// The large view of a file, at its tag.
     fileprivate func showAttachment(_ tag: ChatAttachmentToken.Place, isPointed: Bool = false) {
-        guard let coordinator, let box = boxes(of: tag).first,
+        guard let coordinator, let box = boxes(of: tag.range).first,
             let ref = coordinator.parent.attachments().first(where: { $0.token == tag.token })
         else { return }
         largeView.show(
@@ -462,6 +483,21 @@ final class ChatMessageEditor: NSTextView {
         isAutomaticSpellingCorrectionEnabled = true
     }
 
+    // MARK: Undo
+
+    /// The window that had the undo steps: the editor can be out of it at the end.
+    private weak var windowUndo: UndoManager?
+
+    fileprivate func startEditing() { windowUndo = undoManager }
+
+    /// AppKit empties this editor when the field loses the keyboard, but it leaves the
+    /// undo steps in the window. An Undo in a reply, or after a comment, would then
+    /// change an empty text, and AppKit stops the app.
+    fileprivate func stopEditing() {
+        breakUndoCoalescing()
+        if let textStorage { windowUndo?.removeAllActions(withTarget: textStorage) }
+    }
+
     // MARK: Text of the model
 
     fileprivate func replace(_ range: NSRange, with text: String) {
@@ -499,7 +535,7 @@ final class ChatMessageEditor: NSTextView {
 
     // MARK: Tags
 
-    private var tags: [ChatAttachmentToken.Place] { field?.tags ?? [] }
+    private var tags: [NSRange] { field?.tags ?? [] }
 
     /// The text after a tag does not get the look of the tag.
     fileprivate func typePlainText() {
@@ -533,7 +569,7 @@ final class ChatMessageEditor: NSTextView {
             ranges.map {
                 NSValue(
                     range: Self.selection(
-                        $0.rangeValue, from: old, tags: tags.map(\.range), jumps: !isPointer))
+                        $0.rangeValue, from: old, tags: tags, jumps: !isPointer))
             }, affinity: affinity, stillSelecting: stillSelecting)
         typePlainText()
     }
@@ -566,11 +602,11 @@ final class ChatMessageEditor: NSTextView {
         let selection = selectedRange()
         guard selection.length == 0, !hasMarkedText(),
             let tag = tags.first(where: {
-                (isBefore ? NSMaxRange($0.range) : $0.range.location) == selection.location
+                (isBefore ? NSMaxRange($0) : $0.location) == selection.location
             })
         else { return false }
-        replace(tag.range, with: "")
-        setSelectedRange(NSRange(location: tag.range.location, length: 0))
+        replace(tag, with: "")
+        setSelectedRange(NSRange(location: tag.location, length: 0))
         return true
     }
 
@@ -592,10 +628,10 @@ final class ChatMessageEditor: NSTextView {
 
     // MARK: The large view of a file
 
-    /// The tag beside the insertion point, or in the selection.
+    /// The tag of a file beside the insertion point, or in the selection.
     private var tagAtSelection: ChatAttachmentToken.Place? {
         let selection = selectedRange()
-        return tags.first {
+        return field?.fileTags.first {
             $0.range.location <= NSMaxRange(selection) && selection.location <= NSMaxRange($0.range)
         }
     }

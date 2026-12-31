@@ -1,8 +1,11 @@
 # The selectable text of a chat reply (TextKit 2)
 
 - Applies to: `ChatReplyTextBuilder`, `ChatReplyTextView`, `ChatReplySelectableText` and `ChatReplyTextRun`, which
-  draw a reply of Ensemble Chat so that the user can select across paragraphs. The switch
-  `\.chatSelectableReplies` is off; a debug build reads the setting `debug.chatSelectableReplies`.
+  draw a reply of Ensemble Chat so that the user can select across paragraphs, and to the parts over that text: the
+  bar at a selection, the comment card, the marks and their numbers.
+- State: the new text is the standard in the chat. The one place to turn it off is `ChatSelectableReplies.isOn`
+  (`ChatReplySelectableText.swift`); then the chat draws MarkdownUI and has no quotes. Replies on the board keep
+  MarkdownUI. A reply above the byte limit for Markdown is plain `Text` and has no quotes.
 - Last verified: 2026-12-31, macOS 27.3, Xcode 27.3 (Swift 6.4.4), MarkdownUI 2.4.1.
 
 ## Rule or observed behavior
@@ -26,7 +29,34 @@
 ### Selection
 
 - `selectedTextAttributes` has a text colour by default. In a dark appearance it shows the clear letters that
-  are below the drawn marks of a list. The view sets only the background colour, so the code keeps its colours too.
+  are below the drawn marks of a list. The view sets only the background colour.
+- A theme colour of code (a grey comment) can be hard to read on the colour of the selection. `paint()` gives the
+  selected text and the marked text the main text colour. Both are **rendering attributes** of the
+  `NSTextLayoutManager`, so no height changes and the text storage stays the same. A test checks a contrast of at least
+  4.5:1 in all bundled themes.
+- `paint()` runs again after each change of the text, the marks, the selection or the theme.
+- When a reply only gets longer, `show(_:)` replaces the whole text and sets the old selected ranges again. When letters
+  before the end change, the selection goes away.
+- AppKit draws a selection in grey when the app is not active or when another view has the keyboard. A picture of a test
+  needs `ScriptedWindow.looksActive`.
+- The item "Open Link" of the context menu has the selector `_openLinkFromMenu:`. The view replaces it with its own item,
+  which uses the link path of the chat. The submenu "Open With" of AppKit stays.
+
+### The parts over the text
+
+- The bar, the card, the numbers and the frame are **one layer over the whole column** (`ChatReplyFloats`). A row reports
+  only anchors in a preference, so no part changes the height of a row. A part inside a row would do that, or the next
+  row would cover it.
+- One board window has one `ChatReplySelection`. A new selection in one reply takes away the one of another reply.
+- A place of a mark is a row, a part and a range of letters. When the text at that place is not the same any more, the
+  mark goes and the quote stays in the message.
+
+### Undo in a window with fields that go away
+
+`NSWindow` sends Undo to its **own** undo manager. An undo manager that a field editor gives itself is not used. AppKit
+empties a field editor when its field loses the keyboard, but the undo steps of that editor stay in the window. A later
+Undo then raises `NSRangeException` and **stops the app**. `ChatMessageField.stopEditing()` removes the steps of its text
+storage from the undo manager of the window. The message field had this fault before there were quotes.
 
 ### Size
 
@@ -42,7 +72,8 @@
 
 - a task list: `[ ] ` stays in the text;
 - if a list is loose or tight: the builder looks for an empty line in the source;
-- an item with no text: it is not there at all;
+- an item with no text: it is not there at all. The builder puts a letter that does not show (U+2060) in such an item
+  before it parses, and takes it out again;
 - the source position of `***`, of a soft break and of an empty table cell.
 
 ### Test of the page
@@ -51,6 +82,8 @@
   and must prove it with the same steps on the MarkdownUI text (`readingAbove` runs with both).
 - See [`appkit-click-tracking-and-synthetic-events.md`](appkit-click-tracking-and-synthetic-events.md) for a click that
   stops the test runner with exit 0.
+- A press on text that is selected already looks at the next event, or takes it out and puts it back. A window of a test
+  must do both (`nextEvent` with `dequeue: false`, and `postEvent`), or AppKit waits for ever (`ScriptedWindow`).
 
 ## Why it matters
 
@@ -68,10 +101,13 @@ chat when a row goes from one view to the other, and a height that comes late ca
   more. With a `LazyVStack` and all rows (a local edit, not in Git) the page had a wrong height at one step (1,603 points,
   and about 3,000 at the steps before it), but it always had text. The rule that the column is a `VStack` stays.
 
+- `ChatQuoteTests` runs the whole chat in a window: the bar, the card, the marks, the send, Undo and two boards.
+
 ## Verification
 
 ```bash
-./script/test.sh --filter "ChatReplyText"
+./script/test.sh --filter "ChatReplyText|ChatQuote"
+RAFU_CHAT_PICTURES=<folder> ./script/test.sh --filter ChatQuotePictures
 RAFU_SELECT_PICTURES=<folder> ./script/test.sh --filter ChatReplyTextShots
 RAFU_CHAT_REPLAY=<copy of a session file> ./script/test.sh --filter ChatReplyReplayTests
 ```
@@ -81,6 +117,9 @@ Use a copy of a session file with other letters in its texts, and keep it out of
 ## Related code, ADRs, and phases
 
 - `Sources/RafuApp/EnsembleChat/Views/ChatReplyTextBuilder.swift`, `ChatReplyTextView.swift`,
-  `ChatReplySelectableText.swift`; `Sources/RafuCore/EnsembleChat/ChatReplyTextRun.swift`.
+  `ChatReplySelectableText.swift`, `ChatReplySelection.swift`, `ChatReplyFloats.swift`;
+  `Sources/RafuApp/EnsembleChat/Screen/ChatQuoteViews.swift`, `ChatScreenModel+Quotes.swift`, `ChatQuoteMenu.swift`;
+  `Sources/RafuCore/EnsembleChat/ChatReplyTextRun.swift`.
+- [`chat-attachments.md`](chat-attachments.md): the quotes in the typed line and their files.
 - [`notes-textkit2-live-markdown.md`](notes-textkit2-live-markdown.md): the other TextKit 2 view with Markdown.
 - Phase: [`ensemble-canvas.md`](../plans/phases/ensemble-canvas.md).

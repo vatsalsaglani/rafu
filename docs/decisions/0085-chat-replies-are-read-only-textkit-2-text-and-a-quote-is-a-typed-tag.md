@@ -1,7 +1,8 @@
 # ADR 0085: Chat replies are read-only TextKit 2 text, and a quote is typed in the line as a tag with its text
 
-- **Status:** Accepted (2026-12-31). The text view and the typed line are on `main`. The text view is still off. The
-  selection bar, the comment card and the quote rows are being built.
+- **Status:** Accepted (2026-12-31). On `main`: the text view is the standard in the chat, with the selection bar, the
+  comment card under the text, the quote rows and the marks. Not yet used by hand in the running app. The board keeps
+  the text of MarkdownUI. A selection across the drawn views of a reply is not built.
 - **Date:** 2026-12-31
 - **Related:** [`../references/chat-reply-selectable-text.md`](../references/chat-reply-selectable-text.md),
   [`../references/chat-attachments.md`](../references/chat-attachments.md),

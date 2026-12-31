@@ -95,23 +95,28 @@
         var hold: ChatPendingMessage.HoldReason?
         private(set) var sent: [(text: String, card: CanvasCardID)] = []
         private(set) var frames: [CanvasCardID?] = []
+        private(set) var quotes: [[ChatQuote]] = []
 
         func send(
-            _ text: String, attachments: [ChatAttachmentRef], frame: CanvasCardID?,
-            to card: CanvasCardID, on board: CanvasBoardState, session: WorkspaceSession
+            _ text: String, attachments: [ChatAttachmentRef], quotes: [ChatQuote],
+            frame: CanvasCardID?, to card: CanvasCardID, on board: CanvasBoardState,
+            session: WorkspaceSession
         ) -> ChatSendResult {
             if let refusal { return .refused(refusal) }
             sent.append((text, card))
             frames.append(frame)
+            self.quotes.append(quotes)
             if let hold {
                 return .held(
                     ChatPendingMessage(
-                        text: text, attachments: attachments, sentAt: ChatFixtures.time(99),
+                        text: text, attachments: attachments, quotes: quotes,
+                        sentAt: ChatFixtures.time(99),
                         state: .held(hold)))
             }
             return .sent(
                 ChatPendingMessage(
-                    text: text, attachments: attachments, sentAt: ChatFixtures.time(99)))
+                    text: text, attachments: attachments, quotes: quotes,
+                    sentAt: ChatFixtures.time(99)))
         }
     }
 

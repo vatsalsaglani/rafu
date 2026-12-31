@@ -49,6 +49,8 @@ public struct ChatPendingMessage: Identifiable, Equatable, Sendable {
     public let displayText: String
     /// The files that the line names.
     public let attachments: [ChatAttachmentRef]
+    /// The quotes that the line has, with their exact text.
+    public let quotes: [ChatQuote]
     public let author: Author
     public let sentAt: Date
     /// When Rafu typed a line that it held first.
@@ -57,13 +59,15 @@ public struct ChatPendingMessage: Identifiable, Equatable, Sendable {
 
     public init(
         id: UUID = UUID(), text: String, displayText: String? = nil,
-        attachments: [ChatAttachmentRef] = [], author: Author = .user, sentAt: Date,
+        attachments: [ChatAttachmentRef] = [], quotes: [ChatQuote] = [], author: Author = .user,
+        sentAt: Date,
         state: State = .waiting
     ) {
         self.id = id
         self.text = text
         self.displayText = displayText ?? text
         self.attachments = attachments
+        self.quotes = quotes
         self.author = author
         self.sentAt = sentAt
         self.state = state

@@ -34,6 +34,17 @@ struct ChatReplyTextBuilderTests {
         }
     }
 
+    @Test("An item with no text has its mark, and no letter that a copy would take")
+    func emptyItems() {
+        #expect(words("- a\n-\n- b") == ["•→a", "•→", "•→b"])
+        #expect(words("1. a\n2.\n3. b") == ["1.→a", "2.→", "3.→b"])
+        #expect(words("```\n- a\n-\n```") == ["- a", "-"])
+        #expect(words("-\n  a") == ["•→a"])
+        // A heading, not a list.
+        #expect(words("Title\n-\n\ntext") == ["Title", "text"])
+        #expect(!build("- a\n-\n- b").string.contains("\u{2060}"))
+    }
+
     @Test("A link, a word of code and a strong word keep their form")
     func inline() throws {
         let text = build("A [link](https://example.com/a) `code` **strong** ~~old~~\n\n> quote")

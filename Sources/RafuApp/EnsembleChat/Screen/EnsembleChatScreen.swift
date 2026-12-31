@@ -68,6 +68,7 @@ struct EnsembleChatScreen: View {
         .background(alignment: .top) { ChatTopWash(cli: model.openAgent(in: agents)?.cli) }
         .background(theme.palette.editorBackground)
         .chatStyled()
+        .focusedSceneValue(\.chatScreen, model)
         .onChange(of: model.openAgent(in: agents)?.id) { old, new in
             let item = ChatPanelFollow.item(panel.item, from: old, to: new)
             if item != panel.item { panel.item = item }

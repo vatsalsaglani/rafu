@@ -149,6 +149,40 @@ struct ChatReplyTextViewTests {
         #expect(opened.count == 1)
     }
 
+    @Test("The menu of a link opens it as a click does")
+    func linkMenu() throws {
+        var opened: [URL] = []
+        let rig = ChatViewRig(
+            width: 500,
+            ChatReplyText(text: "Look at [the notes](https://example.com/a) now.\n\nMore words.")
+                .environment(
+                    \.openURL,
+                    OpenURLAction { url in
+                        opened.append(url)
+                        return .handled
+                    }))
+        let view = try #require(ChatReplyTextRig.textViews(in: rig.hosting).first)
+        let window = ScriptedWindow(rig.hosting)
+        defer { window.close() }
+        func menu(_ word: String) throws -> NSMenu {
+            let point = view.convert(try view.point(of: word), to: nil)
+            return try #require(view.menu(for: try event(.rightMouseDown, point, window)))
+        }
+        func open(_ menu: NSMenu) -> [NSMenuItem] {
+            menu.items.filter { $0.title == "Open Link" }
+        }
+        let link = try menu("notes")
+        let item = try #require(open(link).first)
+        #expect(open(link).count == 1 && item.target === view)
+        link.update()
+        #expect(item.isEnabled)
+        link.performActionForItem(at: link.index(of: item))
+        #expect(opened == [URL(string: "https://example.com/a")])
+        #expect(open(try menu("More")).isEmpty)
+        // With no place in a chat there is nothing to quote.
+        #expect(link.items.allSatisfy { $0.title != ChatQuoteAction.add.title })
+    }
+
     // MARK: The column
 
     @Test("The scroll wheel over a reply scrolls the chat")
@@ -331,68 +365,6 @@ struct ChatReplyTextViewTests {
         }
         window.script.append(try event(.leftMouseUp, end, window, flags))
         #expect(window.press(try event(.leftMouseDown, start, window, flags)) === view)
-    }
-
-    /// A window far off the screen that gives the events of a test to a tracking loop.
-    /// The real queue of events stops the test runner
-    /// (docs/references/appkit-click-tracking-and-synthetic-events.md).
-    private final class ScriptedWindow: NSWindow {
-        var script: [NSEvent] = []
-
-        convenience init(_ view: NSView) {
-            self.init(
-                contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-            isReleasedWhenClosed = false
-            animationBehavior = .none
-            contentView = view
-            setFrameOrigin(CGPoint(x: -6_000, y: -6_000))
-            orderBack(nil)
-            view.layoutSubtreeIfNeeded()
-        }
-
-        override var canBecomeKey: Bool { true }
-
-        /// Does what `sendEvent` does in the key window of an active app: it finds the
-        /// view, gives it the keyboard, and sends it the event.
-        ///
-        /// AppKit stops the run loop when it puts an event of its own in the queue. The
-        /// test runner then ends with no error, so the event has a run loop of its own.
-        func press(_ event: NSEvent) -> NSView? {
-            guard let view = contentView?.hitTest(event.locationInWindow) else { return nil }
-            nonisolated(unsafe) let press = event
-            var isDone = false
-            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) {
-                MainActor.assumeIsolated {
-                    if view.acceptsFirstResponder { self.makeFirstResponder(view) }
-                    view.mouseDown(with: press)
-                    isDone = true
-                }
-            }
-            while !isDone { CFRunLoopRunInMode(.defaultMode, 1, true) }
-            CFRunLoopRunInMode(.defaultMode, 0.01, false)
-            return view
-        }
-
-        private func next(_ mask: NSEvent.EventTypeMask) -> NSEvent? {
-            guard let index = script.firstIndex(where: { mask.contains(.init(type: $0.type)) })
-            else { return nil }
-            return script.remove(at: index)
-        }
-
-        override func nextEvent(matching mask: NSEvent.EventTypeMask) -> NSEvent? { next(mask) }
-
-        override func nextEvent(
-            matching mask: NSEvent.EventTypeMask, until expiration: Date?,
-            inMode mode: RunLoop.Mode, dequeue deqFlag: Bool
-        ) -> NSEvent? { next(mask) }
-
-        override func trackEvents(
-            matching mask: NSEvent.EventTypeMask, timeout: TimeInterval, mode: RunLoop.Mode,
-            handler trackingHandler: (NSEvent?, UnsafeMutablePointer<ObjCBool>) -> Void
-        ) {
-            var stop = ObjCBool(false)
-            while !stop.boolValue, let event = next(mask) { trackingHandler(event, &stop) }
-        }
     }
 }
 

@@ -92,12 +92,13 @@ extension ChatScreenModel {
         }
     }
 
-    /// Return in an answer moves the keyboard to the field. When the user holds
+    /// Return in an answer, or in a comment, moves the keyboard to the field. When the user holds
     /// the key, its repeats come to the field, and they must not send.
     ///
     /// - Returns: True when the field does not get the key.
     func stopsRepeatedReturn(_ event: NSEvent) -> Bool {
-        answer != nil && event.isARepeat && [36, 76].contains(event.keyCode)
+        (answer != nil || !quotes.quotes.isEmpty) && event.isARepeat
+            && [36, 76].contains(event.keyCode)
             && !event.modifierFlags.contains(.shift)
     }
 

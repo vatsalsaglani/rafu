@@ -64,6 +64,20 @@ struct RafuAttachmentStoreTests {
         #expect(try names() == [url.lastPathComponent, second.lastPathComponent])
     }
 
+    @Test("A quote is a private file with its line breaks, and the clean-up knows it")
+    func quote() async throws {
+        defer { remove() }
+        let store = store()
+        let url = try await store.save(quote: "One\n\n  \"two\" 🧵")
+        #expect(try String(contentsOf: url, encoding: .utf8) == "One\n\n  \"two\" 🧵\n")
+        #expect(try mode(url) == 0o600)
+        #expect(url.lastPathComponent.hasPrefix("quote-") && url.pathExtension == "md")
+        #expect(RafuAttachmentStore.isStoredName(url.lastPathComponent))
+        for name in ["quote-1.md", "notes.md", "xquote-20261231-100501-1f3a9c02.md"] {
+            #expect(!RafuAttachmentStore.isStoredName(name))
+        }
+    }
+
     @Test("A folder that others can read becomes private")
     func openFolder() async throws {
         defer { remove() }

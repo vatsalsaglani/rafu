@@ -28,6 +28,14 @@ public struct ChatQuote: Hashable, Sendable {
     /// `[Quote 1]`
     public var tag: String { Self.tag(number) }
 
+    /// The start of the text in one line, for a row. Nil when only a file has the text.
+    public func start(_ limit: Int = 160) -> String? {
+        guard let text else { return nil }
+        // The text of a long reply is not read to its end.
+        let plain = ChatQuoteLine.plainText(String(text.prefix(limit * 4)))
+        return plain.count > limit ? plain.prefix(limit) + "…" : plain
+    }
+
     static func tag(_ number: Int) -> String { "[Quote \(number)]" }
 
     /// Nil when the new values break a rule of `init`.

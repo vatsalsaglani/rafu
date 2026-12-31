@@ -38,7 +38,7 @@ public enum RafuAttachmentError: Error, Equatable, Sendable {
     case cannotWrite
 }
 
-/// Keeps pasted data as private files in one folder: the folder has mode 0700
+/// Keeps pasted data, and the long quotes of a message, as private files in one folder: the folder has mode 0700
 /// and each file 0600. A file appears whole, never replaces another one, and
 /// has no word of the user in its name.
 ///
@@ -70,6 +70,21 @@ public actor RafuAttachmentStore {
     public func save(
         _ data: Data, fileExtension: String, keeping: Set<String> = []
     ) throws(RafuAttachmentError) -> URL {
+        try save(data, as: "pasted", fileExtension: fileExtension, keeping: keeping)
+    }
+
+    /// Saves the text of a quote with its line breaks, as `quote-….md`.
+    public func save(quote text: String, keeping: Set<String> = [])
+        throws(RafuAttachmentError) -> URL
+    {
+        try save(
+            Data((text.hasSuffix("\n") ? text : text + "\n").utf8), as: "quote",
+            fileExtension: "md", keeping: keeping)
+    }
+
+    private func save(
+        _ data: Data, as kind: String, fileExtension: String, keeping: Set<String>
+    ) throws(RafuAttachmentError) -> URL {
         guard data.count <= policy.maximumFileBytes else {
             throw .tooLarge(limit: policy.maximumFileBytes)
         }
@@ -85,7 +100,7 @@ public actor RafuAttachmentStore {
             throw .cannotWrite
         }
         for _ in 0..<4 {
-            let name = Self.name(at: now(), fileExtension: fileExtension)
+            let name = Self.name(kind, at: now(), fileExtension: fileExtension)
             if renameatx_np(folder, unfinished, folder, name, UInt32(RENAME_EXCL)) == 0 {
                 return root.appending(path: name, directoryHint: .notDirectory)
             }
@@ -185,18 +200,19 @@ public actor RafuAttachmentStore {
 
     // MARK: Files
 
-    /// `pasted-20261226-190428-1f3a9c02.png`
-    static func name(at date: Date, fileExtension: String) -> String {
+    /// `pasted-20261226-190428-1f3a9c02.png`, `quote-20261231-100501-1f3a9c02.md`
+    static func name(_ kind: String = "pasted", at date: Date, fileExtension: String) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         let hex = String(UInt32.random(in: .min ... .max), radix: 16)
         let padded = String(repeating: "0", count: 8 - hex.count) + hex
-        return "pasted-\(formatter.string(from: date))-\(padded).\(fileExtension)"
+        return "\(kind)-\(formatter.string(from: date))-\(padded).\(fileExtension)"
     }
 
     static func isStoredName(_ name: String) -> Bool {
-        name.wholeMatch(of: /pasted-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.[a-z0-9]{1,8}/) != nil
+        name.wholeMatch(
+            of: /(?:pasted|quote)-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.[a-z0-9]{1,8}/) != nil
     }
 
     /// A descriptor of the folder, so that a later change of its path cannot

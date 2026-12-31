@@ -95,7 +95,7 @@ Accepted ADRs take precedence over older plan suggestions when they explicitly s
 | [0082](0082-chat-shows-local-pictures-that-an-agent-shares.md) | Accepted (2026-12-30; step one is being built) | Local pictures that an agent shares show in the chat: which places show at once, which need a click |
 | [0083](0083-a-second-voice-engine-speech-on-the-mac.md) | Accepted (2026-12-31; engine and Settings page merged, not released; live test open) | A second voice engine: Apple speech and voice on the Mac, only text to OpenAI; GPT-Live stays the standard |
 | [0084](0084-an-agent-corrects-its-own-view-that-rafu-cannot-draw.md) | Accepted (2026-12-31; full loop proved with Codex only) | An agent corrects its own view that Rafu cannot draw: the `Stop` hook asks one time in the same turn; "Ask to fix" button; on as the standard |
-| [0085](0085-chat-replies-are-read-only-textkit-2-text-and-a-quote-is-a-typed-tag.md) | Accepted (2026-12-31; text view off; actions being built) | Chat replies are read-only TextKit 2 text, and a quote is typed in the line as a tag with its text |
+| [0085](0085-chat-replies-are-read-only-textkit-2-text-and-a-quote-is-a-typed-tag.md) | Accepted (2026-12-31; built, no hand test yet) | Chat replies are read-only TextKit 2 text, and a quote is typed in the line as a tag with its text |
 
 Unresolved choices are tracked in [`open-decisions.md`](open-decisions.md).
 

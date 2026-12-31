@@ -74,6 +74,6 @@ struct CanvasNavigationShortcutsTests {
         #expect(CanvasNavigationShortcuts.cardNavigation.count == 6)
         #expect(CanvasNavigationShortcuts.addCard.count == ChatPanelAddChoice.all.count)
         #expect(CanvasNavigationShortcuts.replies.count == 7)
-        #expect(CanvasNavigationShortcuts.all.count == 30)
+        #expect(CanvasNavigationShortcuts.all.count == 31)
     }
 }

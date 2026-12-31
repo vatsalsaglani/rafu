@@ -175,8 +175,9 @@ extension ChatScreenModel {
         guard let written = voice.written, !isDraftEmpty else {
             return voice.isEdited && !isDraftEmpty ? .changed : .nothing
         }
-        guard written.revision == draftRevision, attachments.isEmpty, frameReference == nil,
-            !isComposing, let card = written.card, route(in: agents).target?.id == card
+        guard written.revision == draftRevision, attachments.isEmpty,
+            quotes.quotes.isEmpty, frameReference == nil, !isComposing, let card = written.card,
+            route(in: agents).target?.id == card
         else { return .changed }
         guard isVisible else { return .notShown }
         guard let shownAt = written.shownAt else {
