@@ -142,12 +142,73 @@ appearing without a user act.
 **Not checked yet:** the real app with a real conversation, VoiceOver, a trackpad pinch on the
 panel, a second window, and an SSH workspace.
 
-**Still open:** Quick Look; previews of PDF, CSV, Markdown, source and video; and adding a shared file to the board.
+**Still open:** Quick Look; a preview of video; and adding a shared file to the board.
+
+## Files beside the chat (2026-12-31)
+
+A click on a file in Ensemble Chat (a link in a reply, or a file row of a view) opens it in one tab beside the chat,
+in its own format. A file of the "Shared Files" tab that is not a picture draws with the same view. Code:
+`Sources/RafuApp/EnsembleChat/Files/`, `Views/ChatFileOpening.swift`, `Panel/ChatSharedHold.swift`,
+`Panel/ChatSharedViewer.swift`, `Sources/RafuCore/EnsembleChat/LiveFeed/ChatFileChanges.swift`.
+
+### Formats and limits
+
+The name decides the format, before a read (`ChatFileFormat`).
+
+| File | What shows | Limit |
+|---|---|---|
+| Markdown | Drawn, or its text | Drawn: first 256 KB. Text: first 2 MB |
+| CSV, TSV | Table, or its text | First 500 rows, 40 columns, 500 characters for each value, from the first 2 MB |
+| PDF | Pages, read only | 25 MB |
+| Picture | Picture with zoom | 25 MB |
+| HTML | Its text, with "Open in Browser" | First 2 MB |
+| Other text | Text with the colours and line numbers of the editor | First 2 MB |
+
+- A file with a zero byte is not text, and shows as "other". UTF-16 text is such a file. SVG shows as text.
+- "Open in Browser" examines the file again and gives it to the default browser only. The scripts of the page can run
+  there.
+- PDFKit gets the examined bytes, never a path. Only a web link of a PDF opens; a link to another file does nothing.
+
+### Which file may open
+
+The same place rules as for pictures (sections 2 and 3), before each read. Two places count **for pictures only**: a
+folder that the user allowed, and the folder of the conversation. So another file outside the project (in the home
+folder or on another disk) needs one click, also in an allowed folder. Links are not followed.
+
+### Behaviour
+
+- From the Ensemble board, a link still opens in the editor.
+- A Command-click or Shift-click shows the file in Finder. A click on a folder does this too.
+- The editor is one icon away ("Edit"), for a text file of the project. With more than one folder, "Edit" goes to the
+  line only for the first folder.
+- Unsaved text of an open editor wins over the disk.
+- Back and Forward keep at most 20 places, with names only and no text. A table does not keep its scroll place on
+  Back.
+- The view owns the model, so the text is freed when the tab closes.
+- A change of the file arrives from kernel file events (`ChatFileChanges`, on the file and its folder). There is no
+  polling.
+
+### Facts for later work
+
+- A `PDFView` must not be its own delegate. It then calls itself without end and the process crashes with signal 11.
+  `ChatFilePDFLinks` is a separate object.
+- A scroll view with a line-number ruler has a clip origin x that is not 0. Keep `contentView.bounds.minX` when you
+  scroll.
+- PDFKit pages stay blank in off-screen pictures.
+- A function on an `@Observable` model must read the observed value before an early return, or the view does not
+  update (`ChatFilePreviewModel.state(of:)`).
+- `./script/test.sh --filter` ends with exit 0 when no test matches. Look for the "Test run with" line.
+
+### Evidence
+
+210 focused tests passed on the joined tree. **Not checked by hand:** a real click, VoiceOver, a second window,
+PDFKit's own drawing, and memory.
 
 ## Verification
 
 ```bash
 ./script/test.sh --filter "ChatShared"
+./script/test.sh --filter "ChatFile"
 ./script/test.sh                 # parallel
 ./script/test.sh --no-parallel   # serial, the CI gate
 ```

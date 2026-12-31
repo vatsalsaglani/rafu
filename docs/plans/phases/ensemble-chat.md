@@ -522,3 +522,15 @@ Built and merged on `main`: a chat message to Claude Code goes as soon as its in
 says why ([note](../../references/canvas-live-sessions.md), the section of 2026-12-31; amendment of the same date to the
 decision record about Ensemble live session links, [ADR 0026](../../decisions/0026-canvas-live-session-links.md)).
 Open: the resume question was never recorded. No test result for this change is recorded here.
+
+## A file opens beside the chat, in its own format (2026-12-31)
+
+Built and merged on `main`: a click on a file in Ensemble Chat (a link in a reply, a file row of a view) opens it in
+one tab beside the chat. From the Ensemble board, a link still opens in the editor. Facts and limits:
+[`chat-shared-files.md`](../../references/chat-shared-files.md); amendment of the same date to the decision record
+about Chat showing a local picture that an agent shares
+([ADR 0082](../../decisions/0082-chat-shows-local-pictures-that-an-agent-shares.md)).
+
+Tests: 210 focused tests passed on the joined tree. Not checked by hand: a real click, VoiceOver, a second window,
+PDFKit's own drawing, memory. Limits: SVG shows as text; UTF-16 text shows as "other"; a table does not keep its
+scroll place on Back; with more than one folder, "Edit" goes to the line only for the first folder.

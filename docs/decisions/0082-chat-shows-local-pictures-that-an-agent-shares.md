@@ -63,3 +63,16 @@ load nothing) and point 4 (a hidden folder shows the name only). The user expect
 
 Reason: a local picture sends nothing, and the risks are the same as for `SendUserFile`, whose record an agent can also
 write itself. So the path rule gives the protection, not the way in which the agent names the file.
+
+## Amendment (2026-12-31): other file formats show beside the chat
+
+A click on a file in the chat now opens it in one tab beside the chat, in its own format: Markdown, table, PDF,
+picture or text. **Built on 2026-12-31.** The place rules and the safe read of this record stay.
+
+1. The sentence in point 5 that SVG, HTML, PDF and each other kind are never drawn now applies to the picture tiles in
+   the chat only. A PDF draws beside the chat. SVG shows as text.
+2. Rafu never renders an HTML page of an agent. It shows the text, and "Open in Browser" on a press of the user. Reason:
+   a rendered page runs scripts and can use the network, and one web view for each document is not permitted.
+3. The allowed folders stay for pictures only. Another file outside the project needs one click.
+
+Facts and limits: [`chat-shared-files.md`](../references/chat-shared-files.md).
