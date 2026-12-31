@@ -124,7 +124,8 @@ final class ChatFileTextScrollView: NSScrollView, NSTextStorageDelegate, NSTextV
 
     /// Ends the parser and lets go of the text.
     func close() {
-        if let jump { keepLine?(visibleLines?.top, jump.id) }
+        // Before the jump, the start of the file is no place of the user.
+        if let jump, !isJumpWaiting { keepLine?(visibleLines?.top, jump.id) }
         pipeline?.tearDown()
         pipeline = nil
         textView.textStorage?.delegate = nil
@@ -174,6 +175,7 @@ final class ChatFileTextScrollView: NSScrollView, NSTextStorageDelegate, NSTextV
         pipeline?.isSuppressed = source.isPlain
         if isFirst {
             textView.string = source.text
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
             pipeline?.applyBaseStyleAndInvalidate()
         } else if let edit = ChatFileEdit(from: storage.string, to: source.text) {
             var top = EditorTopLine(of: textView, in: self)
@@ -236,6 +238,8 @@ final class ChatFileTextScrollView: NSScrollView, NSTextStorageDelegate, NSTextV
         reflectScrolledClipView(contentView)
         gutter.needsDisplay = true
         guard jump.isMarked else { return }
+        // The number of the line is clear then, also after the mark goes.
+        textView.setSelectedRange(NSRange(location: range.location, length: 0))
         mark?.removeFromSuperview()
         let mark = ChatFileLineMark(range: range, color: NSColor(rafuHex: theme.ui.accent))
         textView.addSubview(mark)

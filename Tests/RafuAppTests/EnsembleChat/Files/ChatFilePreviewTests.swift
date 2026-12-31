@@ -191,6 +191,30 @@ struct ChatFilePreviewTests {
         try await waits("four")
     }
 
+    @Test("A view that asks before the model has the file gets the change")
+    func asksEarly() async throws {
+        let folder = try ChatSharedTestFolder()
+        defer { folder.remove() }
+        let path = "\(Self.files)/a.txt"
+        try folder.write(path, Data("one".utf8))
+        let request = try folder.request(path)
+        let model = ChatFilePreviewModel()
+        let changes = AsyncStream.makeStream(of: Void.self)
+        withObservationTracking {
+            #expect(model.content(of: request.file) == nil)
+        } onChange: {
+            changes.continuation.yield()
+        }
+        let task = Task { await model.follow(request, isSource: false) }
+        defer { task.cancel() }
+        try await until("the content") { model.content(of: request.file) != nil }
+        // The change came before the content, so the stream has its value now.
+        changes.continuation.finish()
+        var count = 0
+        for await _ in changes.stream { count += 1 }
+        #expect(count == 1)
+    }
+
     @Test("The text of an open editor wins over the disk")
     func buffer() async throws {
         let folder = try ChatSharedTestFolder()
