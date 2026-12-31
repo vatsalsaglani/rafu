@@ -12,13 +12,21 @@ struct SettingsNameMenu: View {
     /// check mark, so each item can be selected.
     var otherTitle = ""
     var hint = ""
+    /// Items of another kind above the others, with a title for each kind.
+    var group: (title: String, items: [AppearanceChoiceItem], otherTitle: String)?
     let select: (String) -> Void
 
     var body: some View {
-        let current = items.first { $0.raw == selection }?.title ?? otherTitle
+        let current =
+            ((group?.items ?? []) + items).first { $0.raw == selection }?.title ?? otherTitle
         Menu {
             Picker(title, selection: Binding(get: { selection }, set: { select($0) })) {
-                ForEach(items, id: \.raw) { Text($0.title).tag($0.raw) }
+                if let group {
+                    Section(group.title) { rows(group.items) }
+                    Section(group.otherTitle) { rows(items) }
+                } else {
+                    rows(items)
+                }
             }
             .labelsHidden()
             .pickerStyle(.inline)
@@ -43,6 +51,10 @@ struct SettingsNameMenu: View {
         .accessibilityLabel(title)
         .accessibilityValue(current)
         .accessibilityHint(hint)
+    }
+
+    private func rows(_ items: [AppearanceChoiceItem]) -> some View {
+        ForEach(items, id: \.raw) { Text($0.title).tag($0.raw) }
     }
 }
 

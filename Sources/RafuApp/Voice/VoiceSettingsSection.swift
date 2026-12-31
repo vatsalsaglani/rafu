@@ -24,6 +24,7 @@ struct VoiceSettingsSystem {
     var isLocalSupported = VoicePreferences.isLocalEngineSupported
     var speechFiles: VoiceSpeechFiles
     var macVoices: VoiceMacVoices
+    var naturalVoice: VoiceNaturalVoiceFiles
 
     static let live = VoiceSettingsSystem(
         hasKey: { await VoiceKeyResolver.hasOpenAIKey() },
@@ -43,7 +44,7 @@ struct VoiceSettingsSystem {
             return (costs.meter, costs.month)
         },
         models: .shared, lastRefusal: { VoiceSession.shared.lastRefusal }, samples: .shared,
-        speechFiles: .shared, macVoices: .shared)
+        speechFiles: .shared, macVoices: .shared, naturalVoice: .shared)
 }
 
 /// Asks OpenAI for its models now. A voice session also does it, once a day.
@@ -136,7 +137,8 @@ struct VoiceSettingsSection: View {
                 .environment(costPreview)
             // No picture shows these rows, thus no "Preview" mark.
             VoiceAndMicrophoneSettingsSection(
-                engine: engine, macVoices: system.macVoices, microphone: microphone,
+                engine: engine, macVoices: system.macVoices, naturalVoice: system.naturalVoice,
+                microphone: microphone,
                 models: system.models, lastRefusal: system.lastRefusal(),
                 samples: system.samples
             ) {
@@ -290,6 +292,7 @@ private struct VoiceLimitStepper: View {
 private struct VoiceAndMicrophoneSettingsSection: View {
     let engine: VoiceEngineKind
     let macVoices: VoiceMacVoices
+    let naturalVoice: VoiceNaturalVoiceFiles
     let microphone: SystemMicrophoneAccess
     let models: VoiceModelList
     let lastRefusal: VoiceRefusal?
@@ -315,7 +318,8 @@ private struct VoiceAndMicrophoneSettingsSection: View {
                 liveModelRow
                 voiceRow
             } else {
-                VoiceMacVoiceRow(voices: macVoices, samples: samples)
+                VoiceMacVoiceRow(voices: macVoices, natural: naturalVoice, samples: samples)
+                VoiceNaturalVoiceRow(files: naturalVoice, samples: samples)
                 VoiceStopByVoiceRow()
             }
             SettingsRow(
@@ -507,7 +511,7 @@ nonisolated enum VoiceSettingsPresentation {
     /// The rows that the page does not show with this engine.
     static func hiddenRows(_ engine: VoiceEngineKind) -> Set<SettingsRowID> {
         switch engine {
-        case .gptLive: [.speechFiles, .macVoice, .stopByVoice]
+        case .gptLive: [.speechFiles, .macVoice, .naturalVoice, .stopByVoice]
         case .local: [.liveModel, .voice]
         }
     }
@@ -528,6 +532,8 @@ nonisolated enum VoiceSettingsPresentation {
 
     static let macVoice =
         "Better voices come from System Settings ▸ Accessibility ▸ Spoken Content."
+
+    static let naturalVoiceSpeaks = "Supertonic 3 makes this voice on this Mac."
 
     static let stopByVoice = "Needs echo removal. The key and a click always stop Rafu."
 

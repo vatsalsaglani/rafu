@@ -75,6 +75,35 @@ struct VoiceAndMeetingsPictures {
         }
     }
 
+    /// The natural voice. Before: a voice of macOS and no files.
+    @Test("Draws the natural voice", .enabled(if: SettingsPictures.isOn))
+    func naturalVoice() async throws {
+        _ = SettingsPictures()
+        for (name, natural, saved) in [
+            ("missing", VoiceNaturalVoiceFiles.State.notInstalled, ""),
+            ("downloading", .downloading(0.43), ""), ("preparing", .preparing, "supertonic3:F1"),
+            ("installed", .installed, "supertonic3:F1"), ("failed", .failed(.downloadFailed), ""),
+        ] {
+            try await drawVoice(
+                "voice-natural-\(name)", height: 1_340, textCost: 0.25, natural: natural
+            ) { _, _, stored in
+                stored.set("local", forKey: VoicePreferences.engineKey)
+                stored.set(saved, forKey: VoicePreferences.localVoiceIDKey)
+            }
+        }
+        for (name, showsAll) in [("licence", false), ("licence-full", true)] {
+            try await SettingsPictures.drawView(
+                "voice-natural-\(name)", width: 560, height: 560
+            ) {
+                VoiceNaturalVoiceLicencePopup(agree: {}, close: {}, showsAll: showsAll)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+        }
+        try await SettingsPictures.drawView("voice-natural-menu", width: 300, height: 440) {
+            NaturalMenuList()
+        }
+    }
+
     @Test("Draws the Meetings page", .enabled(if: SettingsPictures.isOn))
     func meetings() async throws {
         _ = SettingsPictures()
@@ -115,6 +144,7 @@ struct VoiceAndMeetingsPictures {
         sampleBlock: VoiceSampleBlock? = nil, hasSamples: Bool = true,
         answer: Result<[VoiceLiveModel], VoiceModelListFailure>? = nil, isChecking: Bool = false,
         textCost: Double = 0, files: VoiceSpeechFiles.State = .installed,
+        natural: VoiceNaturalVoiceFiles.State = .notInstalled,
         isLocalSupported: Bool = true,
         prepare: @MainActor (SettingsPreviewModel, SettingsPreviewModel, UserDefaults) -> Void = {
             _, _, _ in
@@ -145,7 +175,9 @@ struct VoiceAndMeetingsPictures {
                         VoiceMacVoice(id: "daniel", name: "Daniel", language: "en-GB"),
                     ], "Samantha"
                 )
-            })
+            },
+            naturalVoice: await Self.natural(natural))
+        defer { system.naturalVoice.cancelDownload() }
         for (suffix, width) in Self.widths {
             let suite = TestDefaultsSuite.name("voice-picture")
             defer { TestDefaultsSuite.remove(suite) }
@@ -185,6 +217,37 @@ struct VoiceAndMeetingsPictures {
         case .downloading: files.startDownload()
         case .failed: await files.startDownload().value
         default: break
+        }
+        return files
+    }
+
+    /// Files of the natural voice that stay in one state. Invented and empty.
+    private static func natural(
+        _ state: VoiceNaturalVoiceFiles.State
+    ) async -> VoiceNaturalVoiceFiles {
+        let file = MeetingModelFile(
+            repository: "example/fake", revision: "r1", remotePath: "a", localPath: "a", bytes: 100,
+            // Of 100 zero bytes.
+            sha256: "cd00e292c5970d3c5e2f0ffa5171e555bc46bfc4faddfb4a418b6840b86e79a3")
+        let files = VoiceNaturalVoiceFiles(
+            install: .init(
+                modelsRoot: FileManager.default.temporaryDirectory.appending(
+                    path: "rafu-natural-picture-\(UUID().uuidString)"), revision: "r1",
+                files: [file]),
+            transport: PictureTransport(state: state),
+            suiteName: TestDefaultsSuite.name("voice-picture-natural"),
+            warmUp: { _ in
+                if state == .preparing { try? await Task.sleep(for: .seconds(3_600)) }
+                return true
+            })
+        guard state != .notInstalled else {
+            await files.refresh()
+            return files
+        }
+        let task = files.startDownload()
+        switch state {
+        case .downloading, .preparing: try? await until("\(state)") { files.state == state }
+        default: await task.value
         }
         return files
     }
@@ -258,6 +321,54 @@ struct VoiceAndMeetingsPictures {
                 .defaultAppStorage(defaults)
             }
         }
+    }
+}
+
+private nonisolated struct PictureTransport: MeetingModelTransport {
+    let state: VoiceNaturalVoiceFiles.State
+    func download(
+        from url: URL, to destination: URL, maximumBytes: Int64,
+        onBytes: @escaping @Sendable (Int64) -> Void
+    ) async throws {
+        switch state {
+        case .downloading(let part):
+            onBytes(Int64(part * 100))
+            try await Task.sleep(for: .seconds(3_600))
+        case .failed: throw MeetingModelTransportError.transferFailed
+        default: try Data(count: 100).write(to: destination)
+        }
+    }
+}
+
+/// A picture cannot show a menu of macOS, so this lists the same items.
+private struct NaturalMenuList: View {
+    @Environment(\.rafuTheme) private var theme
+
+    var body: some View {
+        let choice = VoiceMacVoiceChoice(
+            all: [
+                VoiceMacVoice(id: "ava", name: "Ava", language: "en-US", quality: .premium),
+                VoiceMacVoice(id: "daniel", name: "Daniel", language: "en-GB"),
+            ], standardName: "Samantha", saved: "supertonic3:F1", hasNatural: true)
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Natural voices").foregroundStyle(theme.palette.textMuted).font(.rafu(11))
+            ForEach(choice.natural, id: \.raw) { row($0, choice) }
+            Divider()
+            Text("Voices of macOS").foregroundStyle(theme.palette.textMuted).font(.rafu(11))
+            ForEach(choice.items, id: \.raw) { row($0, choice) }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(theme.palette.editorBackground)
+    }
+
+    private func row(_ item: AppearanceChoiceItem, _ choice: VoiceMacVoiceChoice) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark").opacity(item.raw == choice.selection ? 1 : 0)
+            Text(item.title)
+        }
+        .font(.rafu(13))
+        .foregroundStyle(theme.palette.textPrimary)
     }
 }
 

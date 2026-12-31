@@ -278,23 +278,29 @@ private struct VoiceSpeechFilesRow: View {
     }
 }
 
-/// The voice of macOS that speaks, with a button to hear it.
+/// The voice that speaks, of macOS or a natural one, with a button to hear it.
 struct VoiceMacVoiceRow: View {
     let voices: VoiceMacVoices
+    let natural: VoiceNaturalVoiceFiles
     let samples: VoiceSamplePlayer
     /// `""` is the standard voice.
     @AppStorage(VoicePreferences.localVoiceIDKey) private var saved = ""
 
     var body: some View {
         let choice = VoiceMacVoiceChoice(
-            all: voices.all, standardName: voices.standardName, saved: saved)
+            all: voices.all, standardName: voices.standardName, saved: saved,
+            hasNatural: natural.state == .looking ? nil : natural.state.hasFiles)
         SettingsRow(
-            .macVoice, text: VoiceSettingsPresentation.macVoice,
+            .macVoice,
+            text: choice.isNatural
+                ? VoiceSettingsPresentation.naturalVoiceSpeaks : VoiceSettingsPresentation.macVoice,
             control: {
                 SettingsNameMenu(
                     title: SettingsRowID.macVoice.title, items: choice.items,
                     selection: choice.selection, otherTitle: "…",
-                    hint: "Applies to the next voice session."
+                    hint: "Applies to the next voice session.",
+                    group: choice.natural.isEmpty
+                        ? nil : ("Natural voices", choice.natural, "Voices of macOS")
                 ) {
                     saved = $0
                     samples.selected(macVoice: $0)
@@ -304,7 +310,7 @@ struct VoiceMacVoiceRow: View {
                 VoiceSampleButton(
                     samples: samples, isPlaying: samples.playingMacVoice == choice.selection
                 ) { samples.toggle(macVoice: choice.selection) }
-                .disabled(voices.all == nil)
+                .disabled(voices.all == nil && !choice.isNatural)
             }
         )
         .task { await voices.follow() }
@@ -314,10 +320,22 @@ struct VoiceMacVoiceRow: View {
 /// What the menu of the voices shows.
 nonisolated struct VoiceMacVoiceChoice: Equatable, Sendable {
     let items: [AppearanceChoiceItem]
+    /// The ten natural voices, when their files are on this Mac.
+    let natural: [AppearanceChoiceItem]
     /// `""` for the standard voice, also when the saved one is gone.
     let selection: String
 
-    init(all: [VoiceMacVoice]?, standardName: String?, saved: String) {
+    var isNatural: Bool { natural.contains { $0.raw == selection } }
+
+    /// - Parameter hasNatural: `nil` before Rafu looked for the files.
+    init(all: [VoiceMacVoice]?, standardName: String?, saved: String, hasNatural: Bool? = false) {
+        natural =
+            hasNatural == true
+            ? VoiceNaturalVoiceCatalog.voices.map {
+                .init(
+                    raw: VoiceNaturalVoiceCatalog.savedID($0),
+                    title: "\($0.name) · \($0.voiceDescription)")
+            } : []
         let menu = VoiceMacVoice.menu(all ?? [], saved: saved)
         items =
             [
@@ -327,7 +345,11 @@ nonisolated struct VoiceMacVoiceChoice: Equatable, Sendable {
             ]
             + menu.map { .init(raw: $0.id, title: $0.title) }
         // Before the first read, nobody knows if the voice is there.
-        selection = all == nil || menu.contains { $0.id == saved } ? saved : ""
+        if VoiceNaturalVoiceCatalog.isNatural(savedID: saved) {
+            selection = hasNatural == nil || natural.contains { $0.raw == saved } ? saved : ""
+        } else {
+            selection = all == nil || menu.contains { $0.id == saved } ? saved : ""
+        }
     }
 }
 

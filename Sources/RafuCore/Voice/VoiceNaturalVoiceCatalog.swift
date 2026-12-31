@@ -100,10 +100,8 @@ public enum VoiceNaturalVoiceCatalog {
 
     public static var totalBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
 
-    /// The size in the decimal form that macOS shows (example: "172 MB").
-    public static var totalSizeText: String {
-        ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)
-    }
+    /// In whole decimal megabytes: "172 MB".
+    public static var totalSizeText: String { "\((totalBytes + 500_000) / 1_000_000) MB" }
 
     /// One catalog file, under `localFolderName` locally (the layout
     /// `Supertonic3Manager(directory:...)` needs), at its repo-root remote

@@ -149,9 +149,14 @@ final class VoiceMacSampleSound: VoiceSampleSound {
         self.open = open
     }
 
-    /// - Parameter voiceID: `nil` for the standard voice.
+    /// - Parameter voiceID: `nil` for the standard voice. A natural voice
+    ///   speaks through a helper that ends after the sentence.
     convenience init(voiceID: String?) {
-        self.init(speech: { await Self.make(voiceID) })
+        if let natural = VoiceNaturalVoiceCatalog.voice(savedID: voiceID) {
+            self.init(speech: { await Self.make(natural) })
+        } else {
+            self.init(speech: { await Self.make(voiceID) })
+        }
     }
 
     func start() -> Bool {
@@ -189,6 +194,32 @@ final class VoiceMacSampleSound: VoiceSampleSound {
         }
         continuation.finish()
         return await pcm
+    }
+
+    /// Empty when the files are not there, when the helper fails, or after a
+    /// stop. A stop also ends a load.
+    private nonisolated static func make(_ voice: VoiceNaturalVoice) async -> Data {
+        guard let folder = VoiceNaturalVoiceInstall.live.folder else { return Data() }
+        let speaker = VoiceNaturalSpeaker(
+            modelFolder: folder.path(percentEncoded: false), voiceID: voice.id,
+            helperURL: MeetingWorkerProcess.bundledHelperURL())
+        return await speech(speaker)
+    }
+
+    nonisolated static func speech(_ speaker: VoiceNaturalSpeaker) async -> Data {
+        await withTaskCancellationHandler {
+            await speaker.start()
+            let (pieces, continuation) = AsyncStream.makeStream(of: Data.self)
+            async let pcm = pieces.reduce(into: Data()) { $0.append($1) }
+            if await speaker.waitUntilReady() {
+                _ = await speaker.speak(sentence) { continuation.yield($0) }
+            }
+            continuation.finish()
+            await speaker.close()
+            return await pcm
+        } onCancel: {
+            Task { await speaker.close() }
+        }
     }
 
     /// A WAV file: `AVAudioPlayer` needs a header.

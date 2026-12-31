@@ -119,7 +119,21 @@ nonisolated enum SettingsRowsVoice {
             section: "Voice and microphone",
             applies: "Next voice session",
             standard: "The standard English voice of macOS",
-            keywords: "apple voice system local offline speaker sound hear play listen sample",
+            keywords:
+                "apple voice system local offline speaker sound hear play listen sample mira zoe clara nina asha leo marcus adrian finn kabir",
+            isNew: true),
+        SettingsRowInfo(
+            id: .naturalVoice,
+            title: "Natural voice",
+            oldPlace: "",
+            page: .voice,
+            section: "Voice and microphone",
+            applies: "Next voice session",
+            details:
+                "Supertonic 3 makes the voice on this Mac, in a helper that runs only while a voice session is open or a sample plays. Rafu downloads the files from huggingface.co only after you agree to the licence. While the voice loads, or when it fails, the standard voice of macOS speaks. The voice is AI-generated.",
+            standard: "Not installed",
+            keywords:
+                "supertonic neural human ai voice download model local offline licence remove mira",
             isNew: true),
         SettingsRowInfo(
             id: .stopByVoice,

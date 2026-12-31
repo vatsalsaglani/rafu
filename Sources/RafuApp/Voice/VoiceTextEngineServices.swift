@@ -83,7 +83,10 @@ nonisolated struct VoiceTextEngineServices: Sendable {
             speaker: speaker(
                 voiceID: context.preferences.localVoiceID,
                 modelFolder: VoiceNaturalVoiceInstall.live.folder,
-                helperURL: MeetingWorkerProcess.bundledHelperURL()),
+                helperURL: MeetingWorkerProcess.bundledHelperURL(),
+                onHealth: { health in
+                    Task { @MainActor in VoiceNaturalVoiceFiles.shared.health = health }
+                }),
             responses: VoiceResponsesClient(apiKey: context.apiKey))
     }
 
