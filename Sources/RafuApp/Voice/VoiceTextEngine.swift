@@ -47,7 +47,7 @@ actor VoiceTextEngine: VoiceEngine {
     private var hearings: [Int: Hearing] = [:]
     private var requests: [Int: Task<Void, Never>] = [:]
     /// Sentences with no sound yet.
-    private var texts: [(id: Int, text: String)] = []
+    private var texts: [(id: Int, sentence: VoiceSentence)] = []
     private var synthesis: (id: Int, task: Task<Void, Never>)?
     private var warmUp: Task<Void, Never>?
     private var timer: (at: Duration, task: Task<Void, Never>)?
@@ -149,6 +149,9 @@ actor VoiceTextEngine: VoiceEngine {
         services.responses.close()
         warmUp?.cancel()
         warmUp = nil
+        // Not only when the engine is gone: a helper holds memory.
+        let speaker = services.speaker
+        Task { await speaker.close() }
         timer?.task.cancel()
         timer = nil
         recentFrames = []
@@ -197,7 +200,7 @@ actor VoiceTextEngine: VoiceEngine {
         case .cancelRequest(let id): requests.removeValue(forKey: id)?.cancel()
         case .speak(let id, let text):
             pacer.add(id)
-            texts.append((id, text))
+            texts.append((id, VoiceSentence(text, reply: machine.reply)))
         case .stopSpeaking:
             pacer.clear()
             texts = []
@@ -340,12 +343,12 @@ actor VoiceTextEngine: VoiceEngine {
     /// One sentence at a time, and not more than `soundAhead` before its turn.
     private func makeSound() {
         guard synthesis == nil, !texts.isEmpty, pacer.waiting < Self.soundAhead else { return }
-        let (id, text) = texts.removeFirst()
+        let (id, sentence) = texts.removeFirst()
         let speaker = services.speaker
         synthesis = (
             id,
             Task(priority: .userInitiated) {
-                await speaker.speak(text) { await self.made($0, for: id) }
+                await speaker.speak(sentence) { await self.made($0, for: id) }
                 self.madeAll(id)
             }
         )

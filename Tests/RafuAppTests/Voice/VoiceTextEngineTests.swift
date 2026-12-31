@@ -154,6 +154,7 @@ struct VoiceTextEngineTests {
             return rig.speaker.texts.count == 2 && !isMaking
         }
         #expect(rig.speaker.texts == ["There are four agents.", "Two of them work now."])
+        #expect(Set(rig.speaker.sentences.map(\.reply)).count == 1)
         try await rig.pass(.seconds(3))
         try await rig.wait("silence") { _ in rig.sounds.count == 9 + 7 }
         // Nine words of 100 ms, then 700 ms of silence, at real speed.
@@ -173,6 +174,9 @@ struct VoiceTextEngineTests {
         try await rig.engine.send(.inputAudioMute)
         try await rig.request(2)
         #expect(rig.responses.text(1).contains("There are four agents. Two of them work now."))
+        rig.responses.say("Here they are.")
+        try await until("the next answer") { rig.speaker.sentences.count == 3 }
+        #expect(rig.speaker.sentences[2].reply == rig.speaker.sentences[0].reply + 1)
         let start = try #require(body.range(of: #""instructions""#))
         #expect(
             rig.responses.text(1).contains(
@@ -362,6 +366,8 @@ struct VoiceTextEngineTests {
             try await until("the end of the events") { rig.isEnded }
             try await until("idle") { await rig.engine.isIdle }
             #expect(rig.responses.isClosed)
+            // The helper of the natural voice ends here, one time.
+            try await until("the voice is closed") { rig.speaker.closes == 1 }
             let count = rig.events.count
             await #expect(throws: VoiceError.disconnected) {
                 try await rig.engine.send(.inputAudioAppend(EngineRig.loud))

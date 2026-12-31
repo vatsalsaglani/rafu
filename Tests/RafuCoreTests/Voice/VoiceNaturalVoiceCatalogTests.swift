@@ -53,4 +53,20 @@ struct VoiceNaturalVoiceCatalogTests {
     func sizeText() {
         #expect(VoiceNaturalVoiceCatalog.totalSizeText.contains("MB"))
     }
+
+    @Test("The saved form of a voice is not the identifier of an Apple voice")
+    func savedID() {
+        for voice in VoiceNaturalVoiceCatalog.voices {
+            #expect(
+                VoiceNaturalVoiceCatalog.voice(savedID: VoiceNaturalVoiceCatalog.savedID(voice))
+                    == voice)
+        }
+        #expect(VoiceNaturalVoiceCatalog.voice(savedID: "supertonic3:F1")?.name == "Mira")
+        for other in [nil, "", "F1", "com.apple.voice.compact.en-US.Samantha"] {
+            #expect(!VoiceNaturalVoiceCatalog.isNatural(savedID: other))
+            #expect(VoiceNaturalVoiceCatalog.voice(savedID: other) == nil)
+        }
+        #expect(VoiceNaturalVoiceCatalog.isNatural(savedID: "supertonic3:F9"))
+        #expect(VoiceNaturalVoiceCatalog.voice(savedID: "supertonic3:F9") == nil)
+    }
 }

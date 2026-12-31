@@ -252,14 +252,21 @@ public enum MeetingModelInstallFiles {
 
     /// The marker text: the pinned revision and one line end.
     public static func markerText(for entry: MeetingModelCatalogEntry) -> String {
-        entry.revision + "\n"
+        markerText(revision: entry.revision)
     }
+
+    public static func markerText(revision: String) -> String { revision + "\n" }
 
     /// True when `folder` is a real folder (not a symbolic link) whose marker
     /// is a regular file that holds the pinned revision of `entry`. It does
     /// not hash the files again: the installer wrote the marker only after
     /// each file passed the check.
     public static func isVerifiedInstall(folder: URL, entry: MeetingModelCatalogEntry) -> Bool {
+        isVerifiedInstall(folder: folder, revision: entry.revision)
+    }
+
+    /// The same look with no `MeetingModelCatalogEntry`.
+    public static func isVerifiedInstall(folder: URL, revision: String) -> Bool {
         guard
             MeetingModelVerifier.itemKind(atPath: folder.path(percentEncoded: false)) == .directory
         else { return false }
@@ -270,6 +277,6 @@ public enum MeetingModelInstallFiles {
             size < 256,
             let data = FileManager.default.contents(atPath: marker.path(percentEncoded: false))
         else { return false }
-        return String(decoding: data, as: UTF8.self) == markerText(for: entry)
+        return String(decoding: data, as: UTF8.self) == markerText(revision: revision)
     }
 }

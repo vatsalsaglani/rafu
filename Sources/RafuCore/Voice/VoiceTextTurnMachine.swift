@@ -94,6 +94,11 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     /// microphone hears nothing.
     public var stopsByVoice = false
 
+    /// Counts the answers and the single sentences that Rafu speaks. Each
+    /// `.speak` effect is a part of the newest one, so that one answer keeps
+    /// one voice.
+    public private(set) var reply = 0
+
     // MARK: State
 
     private struct Utterance {
@@ -711,6 +716,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         speakWhatWaits()
         continueTurn()
         if turn == nil, !isSpeaking, cardSince == nil, !isUserTalking, !commentary.isEmpty {
+            reply += 1
             _ = speak(commentary.removeFirst())
         }
         // The loud frames were no words of the user.
@@ -767,6 +773,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         guard let waiting = turn?.unspoken, !waiting.isEmpty, isSpeaking || !isUserTalking
         else { return }
         turn?.unspoken = []
+        if turn?.sentences.isEmpty == true { reply += 1 }
         for piece in waiting {
             let id = speak(piece.text)
             turn?.sentences.append(Sentence(id: id, item: piece.item, text: piece.text))

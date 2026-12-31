@@ -81,6 +81,23 @@ public enum VoiceNaturalVoiceCatalog {
         voices.first { $0.id == id }
     }
 
+    /// The start of a natural voice in `voice.local.voiceID`. The identifiers of
+    /// Apple start with `com.apple.`, so the two never meet.
+    public static let savedIDPrefix = "supertonic3:"
+
+    public static func savedID(_ voice: VoiceNaturalVoice) -> String { savedIDPrefix + voice.id }
+
+    /// True also for a natural voice that this version of Rafu does not know.
+    public static func isNatural(savedID: String?) -> Bool {
+        savedID?.hasPrefix(savedIDPrefix) == true
+    }
+
+    /// The natural voice in `voice.local.voiceID`, or nil for a voice of macOS.
+    public static func voice(savedID: String?) -> VoiceNaturalVoice? {
+        guard let savedID, isNatural(savedID: savedID) else { return nil }
+        return voice(id: String(savedID.dropFirst(savedIDPrefix.count)))
+    }
+
     public static var totalBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
 
     /// The size in the decimal form that macOS shows (example: "172 MB").

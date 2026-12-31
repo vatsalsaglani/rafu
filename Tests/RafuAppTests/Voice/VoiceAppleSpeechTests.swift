@@ -28,7 +28,7 @@ private enum MacSpeech {
 
     static func sound(_ text: String, _ speaker: VoiceAppleSpeaker) async -> Data {
         let sound = Mutex(Data())
-        await speaker.speak(text) { piece in sound.withLock { $0.append(piece) } }
+        await speaker.speak(VoiceSentence(text)) { piece in sound.withLock { $0.append(piece) } }
         return sound.withLock { $0 }
     }
 
@@ -73,7 +73,9 @@ struct VoiceAppleSpeechTests {
         let speaker = MacSpeech.speaker("no.such.voice")
         let long = String(repeating: "This is a long sentence about the board. ", count: 20)
         let pieces = Mutex(0)
-        let task = Task { await speaker.speak(long) { _ in pieces.withLock { $0 += 1 } } }
+        let task = Task {
+            await speaker.speak(VoiceSentence(long)) { _ in pieces.withLock { $0 += 1 } }
+        }
         try await until("first sound") { pieces.withLock { $0 } > 0 }
         task.cancel()
         let next = await MacSpeech.sound("The new answer is here.", speaker)

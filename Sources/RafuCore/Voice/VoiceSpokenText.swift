@@ -33,12 +33,14 @@ public nonisolated enum VoiceSpokenText {
     private static let extraSpaceRegex = try? NSRegularExpression(pattern: " {2,}")
 
     public static func prepare(_ text: String, for voice: Voice) -> String {
-        var result = String(text.prefix(maximumInputCharacters))
-        result = stripEffectTags(result)
-        for rule in rules where rule.voices.contains(voice) {
-            result = apply(rule, to: result)
-        }
-        return String(result.prefix(maximumOutputCharacters))
+        String(
+            spoken(String(text.prefix(maximumInputCharacters)), for: voice)
+                .prefix(maximumOutputCharacters))
+    }
+
+    private static func spoken(_ text: String, for voice: Voice) -> String {
+        rules.filter { $0.voices.contains(voice) }
+            .reduce(stripEffectTags(text)) { apply($1, to: $0) }
     }
 
     /// `prepare`, then cut into pieces no longer than `limit` (Supertonic
@@ -46,11 +48,12 @@ public nonisolated enum VoiceSpokenText {
     /// the helper. `prepare` can make text longer ("GPT-6.1" becomes "G P T
     /// 6 point 1"), so the cut runs after it, over the spoken form, not the
     /// original. An answer that holds only a tag (or only white space)
-    /// gives no piece; the caller must not wait for one.
+    /// gives no piece; the caller must not wait for one. No text is lost: a
+    /// long sentence gives more pieces, so the limits of `prepare` are not used.
     public static func piecesToSpeak(_ text: String, for voice: Voice, limit: Int = 70)
         -> [String]
     {
-        VoiceSpeechChunker.pieces(prepare(text, for: voice), limit: limit)
+        VoiceSpeechChunker.pieces(spoken(text, for: voice), limit: limit)
     }
 
     private static func stripEffectTags(_ text: String) -> String {

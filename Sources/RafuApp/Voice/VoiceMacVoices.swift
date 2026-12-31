@@ -184,7 +184,9 @@ final class VoiceMacSampleSound: VoiceSampleSound {
     private nonisolated static func make(_ voiceID: String?) async -> Data {
         let (pieces, continuation) = AsyncStream.makeStream(of: Data.self)
         async let pcm = pieces.reduce(into: Data()) { $0.append($1) }
-        await VoiceAppleSpeaker(voiceID: voiceID).speak(sentence) { continuation.yield($0) }
+        await VoiceAppleSpeaker(voiceID: voiceID).speak(VoiceSentence(sentence)) {
+            continuation.yield($0)
+        }
         continuation.finish()
         return await pcm
     }

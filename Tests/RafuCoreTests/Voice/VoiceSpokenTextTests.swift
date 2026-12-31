@@ -121,4 +121,12 @@ struct VoiceSpokenTextTests {
         }
         #expect(pieces.joined(separator: " ") == prepared)
     }
+
+    @Test("A long sentence is cut into more pieces and loses no word")
+    func longSentenceKeepsEachWord() {
+        let text = (1...60).map { "word\($0)" }.joined(separator: " ")
+        #expect(text.count > 300)
+        let pieces = VoiceSpokenText.piecesToSpeak(text, for: .natural)
+        #expect(pieces.joined(separator: " ") == text && pieces.allSatisfy { $0.count <= 70 })
+    }
 }

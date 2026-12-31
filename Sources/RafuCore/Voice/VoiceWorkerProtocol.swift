@@ -18,6 +18,8 @@ import Foundation
 /// Limits and constants of the voice worker protocol.
 public enum VoiceWorkerProtocol {
     public static let version = 1
+    /// The sound that the helper sends: Float32, mono, in Hz.
+    public static let speakSampleRate = 44_100
     /// The largest request line, newline not counted.
     public static let maximumRequestBytes = 16 * 1_024
     /// The largest payload after the 1-byte type and 4-byte length.

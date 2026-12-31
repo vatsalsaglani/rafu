@@ -32,9 +32,13 @@ actor VoiceAppleSpeaker: VoiceTextSpeaking {
         self.limit = limit
     }
 
-    func prepare() async { await speak("Ready.") { _ in } }
+    func prepare() async { await speak(VoiceSentence("Ready.")) { _ in } }
 
-    func speak(_ text: String, piece: @escaping @Sendable (Data) async -> Void) async {
+    /// macOS owns the speech service: there is nothing to end.
+    func close() async {}
+
+    func speak(_ sentence: VoiceSentence, piece: @escaping @Sendable (Data) async -> Void) async {
+        let text = sentence.text
         let previous = last
         let task = Task {
             await previous?.value
