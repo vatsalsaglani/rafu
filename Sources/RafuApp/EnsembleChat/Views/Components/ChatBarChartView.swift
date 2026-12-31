@@ -33,7 +33,7 @@ private struct ChatBarChartContent: View {
                 let label = row.text("label", or: "")
                 Text(label)
                     .chatViewText()
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .foregroundStyle(view.ink.secondary.color)
                     .help(label)
                     .accessibilityLabel("\(label): \(row.text("text", or: ""))")
@@ -47,6 +47,7 @@ private struct ChatBarChartContent: View {
                     .font(.chatView(weight: .semibold).monospacedDigit())
                     .lineLimit(1)
                     .foregroundStyle(view.ink.text.color)
+                    .help(row.text("text", or: ""))
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .accessibilityHidden(true)
             }

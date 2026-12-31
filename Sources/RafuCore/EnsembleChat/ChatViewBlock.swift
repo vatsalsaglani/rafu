@@ -69,6 +69,9 @@ public enum ChatViewLimits {
     /// A path of a `show` row: a temporary folder can have a long one.
     public static let pathBytes = ChatAttachmentLimits.pathBytes
     public static let titleBytes = 80
+    /// Agents write a word there, such as `worktrees` or `remove`.
+    public static let unitCharacters = 24
+    public static let answerIDBytes = 24
     /// The largest count of tests or lines, so that a total cannot overflow.
     public static let largestCount = 1_000_000_000
 }
@@ -201,7 +204,7 @@ public struct ChatViewBlock: Equatable, Sendable {
     }
 
     public struct Answer: Equatable, Sendable {
-        /// 1 to 3 small ASCII letters or digits, unique in the view.
+        /// ASCII letters, digits, `-` and `_`, unique in the view.
         public let id: String
         public let label: String
         public let note: String?

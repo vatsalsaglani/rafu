@@ -32,7 +32,7 @@ private struct ChatChoiceList: View {
                 ForEach(rows.indices, id: \.self) { index in
                     let id = rows[index].text("id", or: "")
                     ChatAnswerRow(
-                        row: rows[index], isMarked: id == marked,
+                        row: rows[index], badge: badge(at: index), isMarked: id == marked,
                         choose: choose.map { choose in { choose(id) } }
                     )
                     .focused($focused, equals: id)
@@ -53,6 +53,17 @@ private struct ChatChoiceList: View {
             }
         }
         .rafuAnimateOnce(ChatViewMotion.mark, value: view.choice)
+    }
+
+    /// An id can be a word. Then each answer has a letter, so that all have the
+    /// same width, and the word is only in the message to the agent.
+    private var hasWords: Bool { rows.contains { $0.text("id", or: "").count > 3 } }
+
+    private func badge(at index: Int) -> String {
+        guard hasWords, let letter = UnicodeScalar(65 + index), index < 26 else {
+            return rows[index].text("id", or: "").uppercased()
+        }
+        return String(letter)
     }
 
     private var choose: ((String) -> Void)? {
@@ -80,7 +91,7 @@ private struct ChatChoiceList: View {
             let label = rows.first { $0.text("id") == id }?.text("label")
             return (
                 "checkmark",
-                "You answered: \([id, label].compactMap { $0 }.joined(separator: ", "))."
+                "You answered: \([hasWords ? nil : id, label].compactMap { $0 }.joined(separator: ", "))."
             )
         case .earlier:
             return ("clock", "An earlier question. Type your answer if it is still necessary.")
@@ -99,6 +110,7 @@ private struct ChatChoiceList: View {
 
 private struct ChatAnswerRow: View {
     let row: ChatViewRow
+    let badge: String
     let isMarked: Bool
     /// Nil: the row is not a button.
     let choose: (() -> Void)?
@@ -136,7 +148,7 @@ private struct ChatAnswerRow: View {
         let ink = view.ink
         let shape = RoundedRectangle(cornerRadius: 5 * s, style: .continuous)
         return HStack(alignment: .top, spacing: 8 * s) {
-            Text(row.text("id", or: "").uppercased())
+            Text(badge)
                 .font(.chatView(11, weight: .semibold, design: .monospaced))
                 .foregroundStyle((isMarked ? ink.onAgent : ink.secondary).color)
                 .padding(.horizontal, 3 * s)
@@ -165,7 +177,7 @@ private struct ChatAnswerRow: View {
 
     private var spoken: String {
         [
-            row.text("id"), row.text("label"), row.text("note"),
+            badge.lowercased(), row.text("label"), row.text("note"),
             row.isTrue("isRecommended") ? "recommended by \(view.agentName)" : nil,
         ].compactMap { $0 }.joined(separator: ", ")
     }

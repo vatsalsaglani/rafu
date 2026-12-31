@@ -102,10 +102,14 @@ public enum ChatViewBlockError: Error, Equatable, Sendable {
         case .pathOutsideProject: "A path is relative to the project and has no \"..\"."
         case .badFileCounts: "The second cell gives the counts, for example +42 -7."
         case .unevenRows(let cells): "Each row must have \(cells) cells, as the first row."
-        case .badNumber: "The second cell is a number, with or without a short unit."
+        case .badNumber:
+            "The second cell is a number, with or without a unit of at most "
+                + "\(ChatViewLimits.unitCharacters) characters."
         case .mixedUnits: "All rows must have the same unit."
         case .numberBelowZero: "This chart shows no number below zero."
-        case .badAnswerID: "The first cell is a short id of 1 to 3 small letters or digits."
+        case .badAnswerID:
+            "The first cell is an id: at most \(ChatViewLimits.answerIDBytes) letters, digits, "
+                + "\"-\" or \"_\", with no space."
         case .repeatedAnswerID: "Two answers have the same id."
         case .badLinkTarget: "The second cell is an https address, or a path in the project."
         case .badShownPath: "The first cell is the path of a file on this Mac."
