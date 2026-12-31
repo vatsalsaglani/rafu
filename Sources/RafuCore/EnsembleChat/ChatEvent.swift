@@ -52,6 +52,10 @@ public struct ChatEvent: Identifiable, Equatable, Sendable {
         /// list of events: `ChatConversationViewing.title` keeps it.
         case title(ChatSessionTitle)
         case notice(String)
+        /// Rafu asked the agent to write these `rafu` blocks of its last reply again
+        /// (1 is the first): see `ChatViewCheckNote`. `ChatViewCorrection` takes it
+        /// out of the list, so no list for the user has it.
+        case viewCheck(blocks: [Int])
     }
 
     public let id: ID
@@ -65,15 +69,26 @@ public struct ChatEvent: Identifiable, Equatable, Sendable {
     /// Nil for each other kind, and when the program does not record it in its lines
     /// (Antigravity and Grok Build).
     public let folder: String?
+    /// Only for a reply with a view that Rafu asked the agent to write again.
+    public let viewCheck: ChatViewCheckState?
 
     public init(
-        id: ID, order: UInt64, timestamp: Date?, kind: Kind, folder: String? = nil
+        id: ID, order: UInt64, timestamp: Date?, kind: Kind, folder: String? = nil,
+        viewCheck: ChatViewCheckState? = nil
     ) {
         self.folder = folder
+        self.viewCheck = viewCheck
         self.id = id
         self.order = order
         self.timestamp = timestamp
         self.kind = kind
+    }
+
+    /// The same event with another text or another state.
+    public func with(kind: Kind, viewCheck: ChatViewCheckState?) -> ChatEvent {
+        ChatEvent(
+            id: id, order: order, timestamp: timestamp, kind: kind, folder: folder,
+            viewCheck: viewCheck)
     }
 
     /// The UTF-8 size of all text in the event, for the buffer limit.
@@ -98,7 +113,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .taskList(let tasks): tasks.reduce(0) { $0 + $1.title.utf8.count }
         case .peerMessage(let message): message.textByteCount
         case .boardChange(let change): change.textByteCount
-        case .sessionBoundary, .usage, .settings, .title: 0
+        case .sessionBoundary, .usage, .settings, .title, .viewCheck: 0
         }
     }
 
@@ -121,6 +136,7 @@ extension ChatEvent.Kind: ChatRedactedDescription {
         case .settings: "settings"
         case .title: "title"
         case .notice: "notice, \(textByteCount) bytes"
+        case .viewCheck(let blocks): "viewCheck, \(blocks.count) blocks"
         }
     }
 }

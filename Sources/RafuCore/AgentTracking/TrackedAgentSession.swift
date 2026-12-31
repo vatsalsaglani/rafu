@@ -113,6 +113,8 @@ public struct TrackedAgentSession: Equatable, Identifiable, Sendable {
     var pendingSpawns: [PendingSubagentSpawn] = []
     /// Recently stopped sub-agent ids, so a late event never revives one.
     var stoppedSubagentIDs: [String] = []
+    /// The turn goes on because the agent writes a view of its reply again.
+    var writesViewAgain = false
     /// The sub-agent with its own turn that asks for approval, and the state
     /// of the session before it asked.
     var subagentWait: SubagentWait?
@@ -489,6 +491,7 @@ public struct AgentSessionLedger: Equatable, Sendable {
         case "UserPromptSubmit":
             row.state = .working
             row.replyEventID = nil
+            row.writesViewAgain = false
         case "PreToolUse":
             let asks = event.toolName.map(questionTools.contains) ?? false
             row.state = asks ? .needsInput : .working
@@ -509,16 +512,26 @@ public struct AgentSessionLedger: Equatable, Sendable {
                 row.state = .finished
             default: break
             }
+        case "Stop" where event.continuesTurn == true:
+            row.state = .working
+            row.replyEventID = nil
+            row.writesViewAgain = true
+            if let message = event.lastAssistantMessage { row.lastMessagePreview = message }
         case "Stop":
             row.state = .finished
             row.replyEventID = event.id
             row.replyAt = event.time
-            if let message = event.lastAssistantMessage { row.lastMessagePreview = message }
+            // The new text is only the corrected block. The reply is the one before.
+            if let message = event.lastAssistantMessage, !row.writesViewAgain {
+                row.lastMessagePreview = message
+            }
+            row.writesViewAgain = false
         case "AgentResponse":
             if let message = event.lastAssistantMessage { row.lastMessagePreview = message }
         case "Interrupt":
             row.state = .finished
             row.replyEventID = nil
+            row.writesViewAgain = false
         case "StopFailure":
             row.state = .needsInput
             row.replyEventID = nil

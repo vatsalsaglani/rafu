@@ -1,10 +1,11 @@
 import RafuCore
 import SwiftUI
 
-/// Settings ▸ Ensemble ▸ Views in replies: deletes the copies that Rafu keeps of
-/// the views in the replies of agents.
+/// Settings ▸ Ensemble ▸ Views in replies: lets an agent correct a view that Rafu
+/// cannot draw, and deletes the copies that Rafu keeps of the views.
 struct SavedViewsSettingsSection: View {
     let views: ChatRichViews
+    @Bindable var check: ChatViewCheckSwitch
     @State private var count: Int?
     @State private var isConfirming = false
     @State private var isDeleting = false
@@ -17,6 +18,10 @@ struct SavedViewsSettingsSection: View {
 
     var body: some View {
         SettingsSection(SettingsRowID.savedViews.info.section) {
+            SettingsSwitchRow(
+                .correctViews, isOn: $check.isOn,
+                text: EnsembleSettingsPresentation.correctViews(
+                    check.isOn, areViewsOn: check.areViewsOn))
             SettingsRow(
                 .savedViews, text: EnsembleSettingsPresentation.savedViews(count),
                 control: { EmptyView() },

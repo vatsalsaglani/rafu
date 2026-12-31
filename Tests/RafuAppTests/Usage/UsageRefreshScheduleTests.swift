@@ -222,6 +222,10 @@ struct UsageRefreshScheduleTests {
         #expect(UsageRefreshTrigger.isFreshTurnEnd(event("Stop", age: 60), now: t0))
         #expect(!UsageRefreshTrigger.isFreshTurnEnd(event("Stop", age: 61), now: t0))
         #expect(!UsageRefreshTrigger.isFreshTurnEnd(event("Stop", age: -3_600), now: t0))
+        // The agent writes a view again, so its turn goes on.
+        var goesOn = event("Stop", age: 1)
+        goesOn.continuesTurn = true
+        #expect(!UsageRefreshTrigger.isFreshTurnEnd(goesOn, now: t0))
         for name in ["UserPromptSubmit", "PreToolUse", "PostToolUse", "SessionStart"] {
             #expect(!UsageRefreshTrigger.isFreshTurnEnd(event(name, age: 1), now: t0))
         }

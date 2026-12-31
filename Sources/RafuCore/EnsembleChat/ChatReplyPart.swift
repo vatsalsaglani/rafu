@@ -36,12 +36,20 @@ public enum ChatReplySplitter {
     /// The parts of one reply. A reply with no block, and a reply of more than
     /// `ChatViewLimits.replyBytes`, is one `text` part with the whole reply.
     public static func parts(of reply: String) -> [ChatReplyPart] {
+        pieces(of: reply).map(\.part)
+    }
+
+    /// One part, and its bytes in the UTF-8 of the reply. The range of a block
+    /// has both fence lines and not the line break after them.
+    typealias Piece = (part: ChatReplyPart, range: Range<Int>)
+
+    static func pieces(of reply: String) -> [Piece] {
         guard reply.utf8.count <= ChatViewLimits.replyBytes, hasOpenFenceLine(reply) else {
-            return [.text(reply)]
+            return [(.text(reply), 0..<reply.utf8.count)]
         }
         let bytes = Array(reply.utf8)
         let lines = lines(of: bytes)
-        var parts: [ChatReplyPart] = []
+        var pieces: [Piece] = []
         var textStart = 0
         var blocks = 0
         var index = 0
@@ -52,9 +60,10 @@ public enum ChatReplySplitter {
         func line(_ index: Int) -> ArraySlice<UInt8> { bytes[lines[index]] }
         func appendText(upTo end: Int) {
             guard textStart < end else { return }
-            let piece = text(of: lines[textStart].lowerBound..<lines[end - 1].upperBound)
+            let range = lines[textStart].lowerBound..<lines[end - 1].upperBound
+            let piece = text(of: range)
             if !piece.unicodeScalars.allSatisfy(\.properties.isWhitespace) {
-                parts.append(.text(piece))
+                pieces.append((.text(piece), range))
             }
         }
 
@@ -67,17 +76,19 @@ public enum ChatReplySplitter {
                 var last = isClosed ? end : lines.count - 1
                 while !isClosed, last > index, lines[last].isEmpty { last -= 1 }
                 let source = (index...last).map { text(of: lines[$0]) }.joined(separator: "\n")
+                let part: ChatReplyPart
                 if !isClosed {
-                    parts.append(.notAView(source: source, reason: .noEndLine, line: nil))
+                    part = .notAView(source: source, reason: .noEndLine, line: nil)
                 } else {
                     blocks += 1
                     if blocks > ChatViewLimits.viewsPerReply {
-                        parts.append(.notAView(source: source, reason: .tooManyViews, line: nil))
+                        part = .notAView(source: source, reason: .tooManyViews, line: nil)
                     } else {
                         let body = (index + 1..<end).map { text(of: lines[$0]) }
-                        parts.append(part(body: body, source: source))
+                        part = Self.part(body: body, source: source)
                     }
                 }
+                pieces.append((part, lines[index].lowerBound..<lines[last].upperBound))
                 index = isClosed ? end + 1 : end
                 textStart = index
             } else if let fence = openingFence(line(index)) {
@@ -89,9 +100,9 @@ public enum ChatReplySplitter {
                 index += 1
             }
         }
-        if parts.isEmpty { return [.text(reply)] }
+        if pieces.isEmpty { return [(.text(reply), 0..<bytes.count)] }
         appendText(upTo: lines.count)
-        return parts
+        return pieces
     }
 
     private static func part(body: [String], source: String) -> ChatReplyPart {

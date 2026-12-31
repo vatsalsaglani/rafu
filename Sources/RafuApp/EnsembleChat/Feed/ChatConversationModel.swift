@@ -429,7 +429,11 @@ final class ChatConversationModel: ChatConversationViewing {
     private func rebuild() {
         guard !isCatchingUp else { return }
         let content = log.content(with: bridgeEntries, changes: boardChanges)
-        events = content.events
+        events = ChatViewCorrection.applied(to: content.events)
+        // A corrected view is a part of the reply before it, and no new message.
+        let corrections =
+            events.count == content.events.count
+            ? [] : Set(content.events.map(\.id)).subtracting(events.map(\.id))
         droppedCount =
             content.droppedCount
             + skippedLines.values.reduce(0) { $0 + Int(clamping: $1) }
@@ -439,7 +443,7 @@ final class ChatConversationModel: ChatConversationViewing {
             else { return false }
             return message.direction == .received && date > lastReadAt
         }
-        let unread = log.unreadCount + unreadBridge
+        let unread = log.unreadCount(except: corrections) + unreadBridge
         if unread != unreadCount { unreadCount = unread }
         var ended: Set<String> = []
         let workEvents = ChatRunningWork.events(in: events)

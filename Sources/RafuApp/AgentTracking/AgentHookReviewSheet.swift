@@ -63,6 +63,10 @@ struct AgentHookReviewSheet: View {
     static let antigravityMessageNoteDetail =
         "At the end of a turn, Rafu can tell Antigravity that Ensemble messages wait. Only in a Rafu Ensemble terminal, and only once for each new message, the Stop hook asks Antigravity to continue and read its messages with Rafu's receive_messages tool. The note is a fixed text: it never holds message text."
 
+    /// What the `Stop` entry does for a view in the last reply (`ReplyViewCheck`).
+    static let viewCheckDetail =
+        "At the end of a turn in a Rafu Ensemble terminal, it can ask the agent one time to write a view of its reply again, when Rafu cannot draw that view. It says only which block and which line is wrong, and why. Settings, Ensemble, Views in replies turns this off."
+
     /// What Grok Build's answer entry does, in plain words.
     static let grokAnswersDetail =
         "The hook runs Rafu's helper before every Grok Build tool. The helper prints nothing, so Grok Build decides as it would without the hook, and it never waits. While Rafu runs and the switch is on, the helper writes the tool name and the command, file or question for Rafu, so Up next can show the request. If you choose there, Rafu presses one number key in that terminal, only when the terminal, the hook and the screen show the same request. Rafu reads the number from the screen each time, because Grok Build numbers its options differently in each dialog. Options that save a rule or turn on always-approve mode are never offered."
@@ -72,6 +76,7 @@ struct AgentHookReviewSheet: View {
         let file = (change.destination.path as NSString).abbreviatingWithTildeInPath
         return [
             "Rafu writes its own file \(file). It reports when a Grok Build session starts, works, asks and ends. At the end of a turn it can tell Grok Build that Ensemble messages wait. It never sends a prompt, a file or a command to Rafu's servers.",
+            viewCheckDetail,
             "Grok Build also runs the hooks of your Claude Code settings. That is a Grok Build setting ([compat.claude] hooks), not a Rafu setting.",
         ]
     }
@@ -108,8 +113,9 @@ struct AgentHookReviewSheet: View {
             parts.append(contentsOf: Self.grokActivityDetail(change))
         } else if !change.removing, change.scope == .activity {
             parts.append(
-                "The hook runs Rafu's helper from Rafu's Application Support folder. It reads the event, writes one small private file for Rafu, and always exits within one second without output, so it never changes what the agent does."
+                "The hook runs Rafu's helper from Rafu's Application Support folder. It reads the event, writes one small private file for Rafu, and always exits within one second. It prints nothing, with one exception."
             )
+            parts.append(Self.viewCheckDetail)
             if change.provider == .codex {
                 parts.append("Codex may ask you to trust the new hooks the next time it starts.")
             }

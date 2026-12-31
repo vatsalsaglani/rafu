@@ -33,6 +33,19 @@ public enum ChatViewBlockError: Error, Equatable, Sendable {
     case badShownPath
     case badViewName
 
+    /// The reason for the agent: what the block must be. It never holds a word of
+    /// the reply, so it can go back to the agent and into its session file.
+    public var rule: String {
+        switch self {
+        case .unknownKind:
+            "The first line must start with one of these kinds: "
+                + ChatViewKind.allCases.map(\.rawValue).joined(separator: ", ") + "."
+        case .noEndLine:
+            "The block has no end line. Its last line must be three backticks only."
+        default: message
+        }
+    }
+
     /// The reason in words.
     public var message: String {
         switch self {

@@ -25,6 +25,12 @@ struct ChatReplyPartsView: View {
     var blocks: [Int: ChatReplyFiles.Block] = [:]
     /// The `show` blocks whose files the chat shows already, above the reply.
     var shownAbove: Set<Int> = []
+    /// The views that Rafu asked the agent to write again.
+    var viewCheck: ChatViewCheckState?
+    /// The agent writes the wrong views again now.
+    var isWritingAgain = false
+    /// Nil: no button.
+    var askToFix: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -55,15 +61,89 @@ struct ChatReplyPartsView: View {
                 row
             } else {
                 ChatViewBlockView(
-                    block, source: source, look: views.look(for: block.look), agentName: agentName,
+                    block, source: source,
+                    firstSource: viewCheck?.firstText(ofBlock: number(index)),
+                    look: views.look(for: block.look), agentName: agentName,
                     program: program, choice: choice(block), isNew: isNew, openLink: openLink,
                     openFile: openFile, choose: choose.map { choose in { choose($0, block) } })
             }
         case .notAView(let source, let reason, let line):
-            ChatWrongBlockView(
-                source: source, reason: isWriting && reason == .noEndLine ? nil : reason.message,
-                line: line)
+            if isWritingAgain, isAsked(number(index), reason) {
+                ChatViewWrittenAgain(source: source, agentName: agentName)
+            } else {
+                ChatWrongBlockView(
+                    source: source,
+                    reason: isWriting && reason == .noEndLine ? nil : reason.message, line: line,
+                    isSecond: viewCheck?.firstText(ofBlock: number(index)) != nil,
+                    agentName: agentName, askToFix: index == lastWrong ? askToFix : nil)
+            }
         }
+    }
+
+    /// The number of a block in the reply, from 1.
+    private func number(_ index: Int) -> Int {
+        parts[...index].count { if case .text = $0 { false } else { true } }
+    }
+
+    /// The note does not name each wrong block: see `ChatViewCheckNote`.
+    private func isAsked(_ block: Int, _ reason: ChatViewBlockError) -> Bool {
+        if case .asked(let blocks)? = viewCheck { return blocks.contains(block) }
+        return reason != .tooManyViews
+    }
+
+    /// One message is about all wrong blocks, so only the last one has the button.
+    private var lastWrong: Int? {
+        parts.lastIndex { if case .notAView = $0 { true } else { false } }
+    }
+}
+
+/// A wrong block while the agent writes it again: one quiet line, because nothing
+/// is for the user to do. The text is behind the source button.
+private struct ChatViewWrittenAgain: View {
+    let source: String
+    let agentName: String
+    @State private var isSourceShown = false
+    @Environment(\.rafuTheme) private var theme
+    @Environment(\.rafuTextSizes) private var sizes
+
+    var body: some View {
+        let palette = theme.palette
+        let scale = ChatViewMetrics.scale(sizes)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        VStack(alignment: .leading, spacing: 4 * scale) {
+            HStack(spacing: 6 * scale) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.chatView(9.5, weight: .medium))
+                    .accessibilityHidden(true)
+                Text("Rafu asked \(agentName) to write this view again.")
+                    .chatViewText(11.5)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                ChatViewToolButton(
+                    title: isSourceShown
+                        ? "Hide the text" : "Show the text that \(agentName) wrote",
+                    icon: .source, isActive: isSourceShown
+                ) { isSourceShown.toggle() }
+            }
+            .foregroundStyle(palette.textSecondary)
+            if isSourceShown {
+                Text(source)
+                    .chatViewCode(spacing: 0.3)
+                    .foregroundStyle(palette.textPrimary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.appBackground, in: shape)
+        .overlay {
+            shape.strokeBorder(palette.borderSubtle, lineWidth: 1).allowsHitTesting(false)
+        }
+        .frame(maxWidth: 620 * scale, alignment: .leading)
+        .environment(\.chatView, ChatViewContext.scaled(scale))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("A view that \(agentName) writes again")
     }
 }
 
@@ -163,6 +243,11 @@ struct ChatWrongBlockView: View {
     let reason: String?
     /// The line of `source` with the fault.
     var line: Int?
+    /// The agent wrote the block a second time already.
+    var isSecond = false
+    var agentName = "the agent"
+    /// Nil: no button.
+    var askToFix: (() -> Void)?
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTextSizes) private var sizes
 
@@ -177,16 +262,27 @@ struct ChatWrongBlockView: View {
                         .font(.chatView(9.5, weight: .medium))
                         .foregroundStyle(palette.warning)
                         .accessibilityHidden(true)
-                    Text("Not a view, so Rafu shows the text. \(reason)")
-                        .chatViewText(11.5)
-                        .foregroundStyle(palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        isSecond
+                            ? "\(agentName) wrote this again, and it is still not a view. \(reason)"
+                            : "Not a view, so Rafu shows the text. \(reason)"
+                    )
+                    .chatViewText(11.5)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Text(styled)
                 .chatViewCode(spacing: 0.3)
                 .foregroundStyle(palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+            if let askToFix, reason != nil {
+                Button("Ask to fix", action: askToFix)
+                    .buttonStyle(RafuSecondaryButtonStyle(compact: true))
+                    .help("Ask \(agentName) to write the view again")
+                    .accessibilityHint("Asks \(agentName) to write the view again")
+                    .padding(.top, 3 * scale)
+            }
         }
         .textSelection(.enabled)
         .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
@@ -197,16 +293,9 @@ struct ChatWrongBlockView: View {
                 .allowsHitTesting(false)
         }
         .frame(maxWidth: 620 * scale, alignment: .leading)
-        .environment(\.chatView, context(scale))
+        .environment(\.chatView, .scaled(scale))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(reason == nil ? "A block that the agent writes now" : "A wrong block")
-    }
-
-    /// For the line height of the text.
-    private func context(_ scale: CGFloat) -> ChatViewContext {
-        var context = ChatViewContext()
-        context.scale = scale
-        return context
     }
 
     private var styled: AttributedString {
@@ -224,5 +313,14 @@ struct ChatWrongBlockView: View {
             text += part
         }
         return text
+    }
+}
+
+extension ChatViewContext {
+    /// For the line height of a text outside a view.
+    fileprivate static func scaled(_ scale: CGFloat) -> ChatViewContext {
+        var context = ChatViewContext()
+        context.scale = scale
+        return context
     }
 }

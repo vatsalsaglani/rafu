@@ -46,7 +46,7 @@ struct EnsembleChatScreen: View {
                     ChatConversationView(
                         agent: agent, agents: agents, conversation: model.conversations[agent.id],
                         model: model, panel: panel, board: board, session: session,
-                        replyCache: keptReplies ?? ownReplies
+                        replyCache: keptReplies ?? ownReplies, sender: services.sender
                     )
                     .task(id: services.conversations != nil) {
                         services.conversations?.loadHistory(board: board.id, card: agent.id)

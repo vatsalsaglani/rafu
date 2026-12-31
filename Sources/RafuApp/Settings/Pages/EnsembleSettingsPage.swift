@@ -8,15 +8,17 @@ struct EnsembleSettingsPage: View {
     private let images: RemoteImageTrustModel
     private let views: ChatRichViews
     private let folders: ChatSharedFolderList
+    private let check: ChatViewCheckSwitch
 
     init(
         images: RemoteImageTrustModel = .shared, views: ChatRichViews = .shared,
-        folders: ChatSharedFolderList = .shared,
+        folders: ChatSharedFolderList = .shared, check: ChatViewCheckSwitch = .shared,
         preview: SettingsPreviewModel = SettingsPreviewModel()
     ) {
         self.images = images
         self.views = views
         self.folders = folders
+        self.check = check
         _preview = State(initialValue: preview)
     }
 
@@ -26,7 +28,7 @@ struct EnsembleSettingsPage: View {
             ImageTrustSettingsSection(model: images)
             // The picture does not show the rest, thus it must not say "Preview".
             Group {
-                SavedViewsSettingsSection(views: views)
+                SavedViewsSettingsSection(views: views, check: check)
                 SharedPictureFoldersSettingsSection(list: folders)
                 EnsembleHapticsSettingsSection()
             }
@@ -101,6 +103,13 @@ nonisolated enum EnsembleSettingsPresentation {
         case 1: "1 view that an agent made for a reply."
         case let count?: "\(count.formatted()) views that agents made for replies."
         }
+    }
+
+    static func correctViews(_ isOn: Bool, areViewsOn: Bool) -> String {
+        guard areViewsOn else { return "Views in replies are off in Appearance." }
+        return isOn
+            ? "When Rafu cannot draw a view, the agent writes it again at once."
+            : "When Rafu cannot draw a view, you see its text and the reason."
     }
 
     static let deleteSavedViews =

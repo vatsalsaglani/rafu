@@ -129,6 +129,10 @@ struct CodexChatReader: ChatLineReader {
                 if let end = Self.threadEnd(payload) {
                     return readEnd(end, at: timestamp, into: &events)
                 }
+                if let blocks = Self.hookPrompts(payload).compactMap(ChatViewCheckNote.blocks).first
+                {
+                    return events.append(.viewCheck(blocks: blocks), at: timestamp)
+                }
                 guard let text = userText(payload) else { return }
                 if let message = ChatPeerFrame.message(in: text, form: .prefixedUserLine) {
                     events.append(.peerMessage(message), at: timestamp)
@@ -356,6 +360,25 @@ struct CodexChatReader: ChatLineReader {
             summary: AgentHistoryEntryText.toolInputPreview(input), input: input)
         calls.open(step)
         events.append(.step(step), at: timestamp)
+    }
+
+    /// The reasons of `Stop` hooks, which Codex records as a user message:
+    /// `<hook_prompt hook_run_id="…">reason</hook_prompt>`, with XML escapes. Its
+    /// `item_completed` line with the type `HookPrompt` has the same reasons again,
+    /// so the reader skips that one. Checked on 2026-12-31.
+    private static func hookPrompts(_ payload: [String: Any]) -> [String] {
+        (AgentHistoryJSON.array(payload["content"]) ?? []).compactMap { item in
+            guard
+                let text = AgentHistoryJSON.string(AgentHistoryJSON.dictionary(item)?["text"]),
+                text.hasPrefix("<hook_prompt"), text.hasSuffix("</hook_prompt>"),
+                let start = text.firstIndex(of: ">")
+            else { return nil }
+            let reason = text[text.index(after: start)...].dropLast("</hook_prompt>".count)
+            return [
+                ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"), ("&#39;", "'"),
+                ("&amp;", "&"),
+            ].reduce(String(reason)) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+        }
     }
 
     /// The typed text, without a mark for an image next to it: the chat finds a

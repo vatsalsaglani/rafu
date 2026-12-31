@@ -7,6 +7,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Added
 
+- When an agent writes a view that Rafu cannot draw, Rafu now tells the agent at the end of its turn which line is wrong and why. The agent writes that view again, and Ensemble Chat shows it in the same place, with no extra message. Rafu asks one time for each reply. If the second view is wrong too, the chat shows the reason and the button "Ask to fix". It works with Claude Code, Codex and Grok Build in an Ensemble, with activity tracking on; for Antigravity, use the button. Settings ▸ Ensemble ▸ Views in replies turns it off.
 - A click on a file in Ensemble Chat opens it beside the chat, in its own format: a Markdown file as a page, source code with colours and line numbers at the line of the link, a CSV or TSV file as a table, a PDF, or a picture. A web page shows as its text, and a button opens it in your browser. The preview follows the file while the agent changes it, and Back shows the last file. Icons open the file in the editor, show it in Finder, copy its path and ask the agent about it. It works for links in a reply, files in a view and the tab "Shared Files". For a file outside your project, Rafu asks first or shows only its name.
 
 ### Changed

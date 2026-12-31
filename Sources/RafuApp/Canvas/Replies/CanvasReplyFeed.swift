@@ -20,6 +20,14 @@ nonisolated struct CanvasReplyReader: Equatable, Sendable {
     /// The last line of each session that was read. A session that its source
     /// sends again gets other `order` values, but the same lines.
     private var lastLines: [String: UInt64] = [:]
+    /// The newest reply that was given, while the agent can still correct a view in
+    /// it, and the correction that it had.
+    private var last: Given?
+
+    private struct Given: Equatable {
+        let id: ChatEvent.ID
+        var check: ChatViewCheckState?
+    }
 
     init(firstLook: Date, appStart: Date) {
         self.firstLook = firstLook
@@ -29,7 +37,8 @@ nonisolated struct CanvasReplyReader: Equatable, Sendable {
     /// Another object holds the conversation now, and its `order` starts again.
     mutating func conversationChanged() { lastOrder = nil }
 
-    /// The replies since the last call.
+    /// The replies since the last call. A reply that got a corrected view comes one
+    /// more time, with the same id.
     mutating func read(
         _ events: [ChatEvent], pending: [ChatPendingMessage], program: ChatProgram?,
         card: CanvasCardID, now: Date
@@ -38,10 +47,19 @@ nonisolated struct CanvasReplyReader: Equatable, Sendable {
             events.lastIndex { $0.order <= last }.map { $0 + 1 }
         }
         let added = events[(start ?? 0)...]
-        guard let newest = added.last else { return [] }
+        let authors = Self.authors(pending)
+        var items: [CanvasReplyItem] = []
+        if let last, let index = events.lastIndex(where: { $0.id == last.id }),
+            case .corrected? = events[index].viewCheck, events[index].viewCheck != last.check
+        {
+            self.last?.check = events[index].viewCheck
+            if let item = item(index, in: events, authors, program, card, now) {
+                items.append(item)
+            }
+        }
+        guard let newest = added.last else { return items }
         lastOrder = max(lastOrder ?? 0, newest.order)
 
-        let authors = Self.authors(pending)
         let known = lastLines
         /// The first line that Rafu typed, for a new session with no times.
         var typedOrders: [String: UInt64] = [:]
@@ -56,7 +74,6 @@ nonisolated struct CanvasReplyReader: Equatable, Sendable {
             return typedOrders[event.id.sessionID].map { $0 <= event.order } ?? false
         }
 
-        var items: [CanvasReplyItem] = []
         for index in added.indices {
             let event = added[index]
             switch event.kind {
@@ -68,26 +85,36 @@ nonisolated struct CanvasReplyReader: Equatable, Sendable {
             lastLines[session] = max(lastLines[session] ?? 0, event.id.line)
             if Self.isPromptOfUser(event, authors) {
                 if isAfter(appStart, event) { isAddressed = true }
-            } else if case .agentReply(let text) = event.kind, isAddressed,
-                isAfter(firstLook, event),
-                let reply = ChatRowMapper.reply(text: text, program: program)
+            } else if isAddressed, isAfter(firstLook, event),
+                let item = item(index, in: events, authors, program, card, now)
             {
-                let peers = Self.peers(before: index, in: events, authors)
-                // One new reply at a time, and only one that can have a block.
-                let parts =
-                    ChatReadReply.canHaveBlock(text)
-                    ? ChatReadReply(source: text, program: program).drawnParts : []
-                items.append(
-                    CanvasReplyItem(
-                        id: event.id, card: card, date: event.timestamp ?? now,
-                        text: parts.isEmpty ? reply.text : parts.plainText,
-                        isMarkdown: reply.isMarkdown, parts: parts,
-                        peerCount: peers.count,
-                        peers: peers.prefix(CanvasReplyPeer.limit).reversed()
-                            .map(CanvasReplyPeer.init)))
+                items.append(item)
+                last = Given(id: event.id, check: event.viewCheck)
             }
         }
         return items
+    }
+
+    /// Nil when the event is no reply with a text for the user.
+    private func item(
+        _ index: Int, in events: [ChatEvent],
+        _ authors: [ChatEvent.ID: ChatPendingMessage.Author], _ program: ChatProgram?,
+        _ card: CanvasCardID, _ now: Date
+    ) -> CanvasReplyItem? {
+        let event = events[index]
+        guard case .agentReply(let text) = event.kind,
+            let reply = ChatRowMapper.reply(text: text, program: program)
+        else { return nil }
+        let peers = Self.peers(before: index, in: events, authors)
+        // One new reply at a time, and only one that can have a block.
+        let parts =
+            ChatReadReply.canHaveBlock(text)
+            ? ChatReadReply(source: text, program: program).drawnParts : []
+        return CanvasReplyItem(
+            id: event.id, card: card, date: event.timestamp ?? now,
+            text: parts.isEmpty ? reply.text : parts.plainText,
+            isMarkdown: reply.isMarkdown, parts: parts, peerCount: peers.count,
+            peers: peers.prefix(CanvasReplyPeer.limit).reversed().map(CanvasReplyPeer.init))
     }
 
     // MARK: Who wrote a prompt

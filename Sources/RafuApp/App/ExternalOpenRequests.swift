@@ -120,6 +120,8 @@ final class RafuAppDelegate: NSObject, NSApplicationDelegate {
         // Watches the agent hook spool only if the person connected a
         // provider in Settings ▸ Agents. Never installs or changes hooks.
         AgentActivityStore.shared.start()
+        // Tells the hook helper whether an agent may correct a view in its reply.
+        ChatViewCheckSwitch.shared.start()
         // Follows `/resume` in Claude Code to a conversation that runs in the
         // background. Reads the file of each live Claude Code session only.
         AgentShownSessions.shared.start()

@@ -67,7 +67,11 @@ nonisolated struct ChatConversationLog {
     }
 
     var isEmpty: Bool { items.isEmpty }
-    var unreadCount: Int { items.count(where: \.isUnread) }
+
+    /// - Parameter hidden: The replies that the user does not see as an item.
+    func unreadCount(except hidden: Set<ChatEvent.ID> = []) -> Int {
+        items.count { $0.isUnread && !hidden.contains($0.event.id) }
+    }
 
     /// - Parameter arrival: The place in time of an event that has no time. Nil
     ///   for old lines, because nobody knows when the program wrote them.

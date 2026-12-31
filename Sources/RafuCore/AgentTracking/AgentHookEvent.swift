@@ -141,6 +141,11 @@ public struct AgentHookEvent: Codable, Equatable, Identifiable, Sendable {
     /// Set only by the helper's answer mode. The app logs it.
     public let requestShape: String?
 
+    /// True for a `Stop` that does not end the turn: the helper asked the agent to
+    /// write a view again (`ReplyViewCheck`). Optional, so an event from an older
+    /// helper decodes with it `nil`.
+    public var continuesTurn: Bool?
+
     /// The longest `Notification` message kept, in UTF-8 bytes.
     public static let maximumNotificationMessageBytes = CanvasAgentRequest.Limits.noticeBytes
 
@@ -164,8 +169,10 @@ public struct AgentHookEvent: Codable, Equatable, Identifiable, Sendable {
         subagentDescription: String? = nil,
         requestSummary: AgentPermissionRequestSummary? = nil,
         notificationMessage: String? = nil,
-        requestShape: String? = nil
+        requestShape: String? = nil,
+        continuesTurn: Bool? = nil
     ) {
+        self.continuesTurn = continuesTurn
         self.requestSummary = requestSummary
         self.notificationMessage = notificationMessage.map {
             CanvasAgentRequest.clean(

@@ -12,7 +12,8 @@ import RafuCore
 // mode a 1 s alarm ends the process whatever it is doing; every path exits 0;
 // nothing is printed to stdout or stderr, except the JSON object that
 // Antigravity needs from every hook (printed first, before any read: `{}`,
-// or the pass-through `{"decision":"allow"}` for its answer mode). The
+// or the pass-through `{"decision":"allow"}` for its answer mode), and the note
+// of `ReplyViewCheck` at the `Stop` of the other programs. The
 // Claude Code answer mode waits for Rafu's answer for up to
 // `AgentAnswerChannel.waitSeconds` and prints a decision only when the person
 // chose one in Rafu; its alarm is the last resort. Every other answer mode

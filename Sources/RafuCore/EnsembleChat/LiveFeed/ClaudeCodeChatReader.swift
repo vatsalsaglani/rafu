@@ -70,6 +70,10 @@ enum ChatPasteWrapper {
 /// - After a compaction, an attachment `task_status` names each command that
 ///   still runs.
 ///
+/// The `additionalContext` of a `Stop` hook (checked on 2026-12-31) is an
+/// attachment `hook_additional_context` with `hookEvent` and `content`, a list of
+/// texts. The attachment `hook_success` before it has the output again.
+///
 /// Files for the user: see `ClaudeSharedFiles`.
 ///
 /// A `derived-from` line is skipped on purpose. It was seen only after a
@@ -132,6 +136,9 @@ struct ClaudeCodeChatReader: ChatLineReader {
             if AgentHistoryJSON.string(attachment["type"]) == "task_status" {
                 return readStatus(attachment, at: timestamp, into: &events)
             }
+            if AgentHistoryJSON.string(attachment["type"]) == "hook_additional_context" {
+                return readHookContext(attachment, at: timestamp, into: &events)
+            }
             guard AgentHistoryJSON.string(attachment["type"]) == "queued_command" else { return }
             let mode = AgentHistoryJSON.string(attachment["commandMode"])
             if mode == "task-notification" {
@@ -151,6 +158,20 @@ struct ClaudeCodeChatReader: ChatLineReader {
         default:
             return
         }
+    }
+
+    /// The answer of a `Stop` hook. Only the note of Rafu counts: other hooks of
+    /// the user write here too.
+    private mutating func readHookContext(
+        _ attachment: [String: Any], at timestamp: Date?, into events: inout ChatLineEvents
+    ) {
+        guard AgentHistoryJSON.string(attachment["hookEvent"]) == "Stop" else { return }
+        let texts =
+            AgentHistoryJSON.array(attachment["content"])?.compactMap(AgentHistoryJSON.string)
+            ?? [AgentHistoryJSON.string(attachment["content"])].compactMap { $0 }
+        guard let blocks = texts.lazy.compactMap(ChatViewCheckNote.blocks).first else { return }
+        closeBoundary(into: &events)
+        events.append(.viewCheck(blocks: blocks), at: timestamp)
     }
 
     private mutating func closeBoundary(into events: inout ChatLineEvents) {
