@@ -86,6 +86,15 @@ final class ChatMediaPlayback {
     private(set) var position: Position?
     /// The file that just failed to play. Cleared by the next `toggle`.
     private(set) var failed: ChatMediaKey?
+    private var awayRow: ChatMediaAway?
+
+    /// The row of what plays, when it is out of view. Nil when the user sees it.
+    var away: ChatMediaAway? { awayRow?.key == current?.key ? awayRow : nil }
+
+    /// The row says that nobody sees it now.
+    func rowLeft(_ away: ChatMediaAway) { awayRow = away }
+
+    func rowCame(_ key: ChatMediaKey) { if awayRow?.key == key { awayRow = nil } }
 
     @ObservationIgnored private let readBlock: @MainActor () -> VoiceSampleBlock?
     @ObservationIgnored

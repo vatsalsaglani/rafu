@@ -53,7 +53,7 @@ struct ChatMediaSoundList: View {
                     isVisible: isVisible,
                     show: {
                         source.panel.sharedGrants.add(entry.file.path, in: source.sessionID)
-                    })
+                    }, answer: showNumbers ? answer(entry) : nil)
             }
         }
         .padding(ChatMediaLayout.listPadding)
@@ -81,6 +81,13 @@ struct ChatMediaSoundList: View {
         .onKeyPress(.escape) {
             act { _, key in playback.release(key: key) }
         }
+        .onKeyPress(characters: ["a", "A"], phases: .down) { press in
+            guard press.modifiers.isDisjoint(with: [.command, .option, .control]), showNumbers,
+                let entry = entries[safe: mark], let answer = answer(entry), canPlay(entry)
+            else { return .ignored }
+            answer()
+            return .handled
+        }
         .onKeyPress { press in digit(press) }
         // The row left the conversation, or the chat left the window: a sound with no
         // control must not go on. A row that only scrolls away stays.
@@ -89,6 +96,21 @@ struct ChatMediaSoundList: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
+    }
+
+    private func answer(_ entry: Entry) -> (() -> Void)? {
+        guard let answer = source.answer, let number = entry.number else { return nil }
+        return { answer(number, entry.file.name, title) }
+    }
+
+    /// The button of a row shows by the same rule.
+    private func canPlay(_ entry: Entry) -> Bool {
+        let state = ChatMediaRowAction.state(
+            request(entry.file), key: source.mediaKey(entry.file.path), playback: playback)
+        return switch state {
+        case .ok, .blocked: true
+        case .refusal, .notPlayable: false
+        }
     }
 
     private func index(of entry: Entry) -> Int { entries.firstIndex { $0.id == entry.id } ?? 0 }

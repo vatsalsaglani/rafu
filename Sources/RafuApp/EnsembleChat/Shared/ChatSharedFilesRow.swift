@@ -12,6 +12,9 @@ struct ChatSharedSource {
     /// Where the agent worked when it wrote the row. Nil when its program does not
     /// record it.
     var folder: String?
+    /// Puts "Number 3 (cedar.wav)" in the message field: the number, the name of the
+    /// file and the title of the block. Nil where there is no message field.
+    var answer: ((Int, String, String) -> Void)?
 
     var sessionID: String {
         if case .event(let id) = row { id.sessionID } else { "" }

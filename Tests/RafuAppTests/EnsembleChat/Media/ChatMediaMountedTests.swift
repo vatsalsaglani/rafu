@@ -107,6 +107,45 @@ struct ChatMediaMountedTests {
         #expect(abs(Double(last + 1) / pixels - height) <= 1)
     }
 
+    @Test("A sound whose row is scrolled away has the small player, which brings the row back")
+    func smallPlayer() async throws {
+        let folder = try ChatSharedTestFolder()
+        defer { folder.remove() }
+        try await write(in: folder)
+        let root = folder.project.path(percentEncoded: false)
+        let text = Self.rows.replacing(/\n([a-z]+\.)/) { "\n\(root)\($0.output.1)" }
+        var events = (1..<30).map { ChatColumnScrollTests.Fixture.event($0 * 2) }
+        let id = ChatEvent.ID(sessionID: "s", line: 100)
+        events.append(
+            ChatEvent(
+                id: id, order: 100, timestamp: Date(timeIntervalSince1970: 1_700_000_100),
+                kind: .agentReply(text: text)))
+        let fixture = ChatColumnScrollTests.Fixture(events: events)
+        defer { fixture.close() }
+        let media = try #require(ChatMediaSilentPlayer().playback)
+        fixture.panel.media = media
+        #expect(
+            try await fixture.wait { fixture.height > 1_500 && fixture.fromEnd < 700 },
+            "\(fixture.height), \(fixture.fromEnd)")
+        let path = root + "a.wav"
+        let key = ChatMediaKey(
+            window: fixture.panel.windowID, sessionID: "s", place: .row(.event(id)), path: path)
+        let request = ChatSharedFileRequest(
+            file: try #require(ChatSharedFile(path: path, kind: .file, caption: nil)),
+            places: folder.places(), isGranted: false)
+        ChatMediaRowAction.toggle(request, key: key, playback: media)
+        #expect(try await fixture.wait { media.current?.key == key })
+        let scroll = try #require(fixture.scroll)
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        #expect(try await fixture.wait { media.away != nil })
+        #expect(media.isPlaying(key), "a sound goes on when its row is scrolled away")
+        #expect(media.away?.name == "1 · Amber")
+        media.away?.anchor.show()
+        #expect(try await fixture.wait { media.away == nil })
+        #expect(media.isPlaying(key))
+    }
+
     @Test("No height changes when the files come, and a row out of view reads nothing")
     func lateFiles() async throws {
         let folder = try ChatSharedTestFolder()

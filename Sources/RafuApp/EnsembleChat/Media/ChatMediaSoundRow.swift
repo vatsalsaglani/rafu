@@ -2,8 +2,8 @@ import RafuCore
 import SwiftUI
 
 /// One row of the sound list: a play button, the name, its waveform (a flat
-/// line until the real shape loads), its length, and the column that the
-/// answer button of a later change will use. The row has the same height
+/// line until the real shape loads), its length, and the button that answers
+/// with its number. The row has the same height
 /// before and after the file loads, and also when it cannot play.
 struct ChatMediaSoundRow: View {
     let source: ChatSharedSource
@@ -24,8 +24,13 @@ struct ChatMediaSoundRow: View {
     /// A row that nobody sees reads no file.
     var isVisible = true
     let show: () -> Void
+    /// Puts the number in the message field. Nil when the row gives no answer.
+    var answer: (() -> Void)?
 
     @State private var isHovering = false
+    /// In view on the page of the conversation, and not only its block.
+    @State private var isOnPage = false
+    @State private var anchor = ChatMediaRowAnchor()
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatAskAboutFile) private var ask
 
@@ -78,6 +83,16 @@ struct ChatMediaSoundRow: View {
                 }
             }
             .onHover { isHovering = $0 }
+            .background { if isSelected { ChatMediaRowAnchorView(anchor: anchor) } }
+            .onScrollVisibilityChange(threshold: 0.01) { isOnPage = $0 }
+            .onChange(of: isSelected && !isOnPage) { _, isAway in
+                if isAway {
+                    playback.rowLeft(
+                        .init(key: key, number: number, title: caption.title, anchor: anchor))
+                } else {
+                    playback.rowCame(key)
+                }
+            }
             // Two VoiceOver stops: the row (number, play, caption, time) and,
             // when it plays, the waveform as its own adjustable value.
             .accessibilityElement(children: .contain)
@@ -144,7 +159,9 @@ struct ChatMediaSoundRow: View {
     }
 
     private var spoken: Spoken {
-        Spoken(label: label, toggle: toggle, actionTitle: actionTitle, action: action)
+        Spoken(
+            label: label, toggle: toggle, actionTitle: actionTitle, action: action,
+            answerTitle: answerTitle, answer: canShowWave ? answer : nil)
     }
 
     private struct Spoken: ViewModifier {
@@ -152,6 +169,8 @@ struct ChatMediaSoundRow: View {
         let toggle: () -> Void
         let actionTitle: String?
         let action: (() -> Void)?
+        let answerTitle: String
+        let answer: (() -> Void)?
 
         func body(content: Content) -> some View {
             content
@@ -161,6 +180,7 @@ struct ChatMediaSoundRow: View {
                 .accessibilityAction(.default) { toggle() }
                 .accessibilityActions {
                     if let actionTitle, let action { Button(actionTitle, action: action) }
+                    if let answer { Button(answerTitle, action: answer) }
                 }
         }
     }
@@ -251,10 +271,25 @@ struct ChatMediaSoundRow: View {
         .frame(minWidth: 34, alignment: .trailing)
     }
 
-    /// Reserved now, so the row does not change shape when the answer button
-    /// of a later change fills it.
+    private var answerTitle: String { "Answer with number \(number ?? 1)" }
+
+    /// The space is always there, so the row keeps its shape when the button shows.
     private var answerSlot: some View {
-        Color.clear.frame(width: 22, height: 22)
+        ZStack {
+            if let answer, canShowWave, isHovering || isSelected || isMarked {
+                Button(action: answer) {
+                    Image(systemName: "arrowshape.turn.up.left")
+                        .font(.rafu(12))
+                        .foregroundStyle(theme.palette.textSecondary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help(answerTitle)
+                .accessibilityHidden(true)
+            }
+        }
+        .frame(width: 22, height: 22)
     }
 
     /// In the place of the waveform. The icon is in the place of the play button.
