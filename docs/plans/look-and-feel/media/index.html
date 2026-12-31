@@ -1,0 +1,465 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Rafu: sound and video that an agent shares in Ensemble Chat - prototype</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+:root{--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;--serif:"New York","Iowan Old Style",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--out:cubic-bezier(.16,1,.3,1)}
+body[data-theme=indigo]{--app:#090B10;--editor:#181D29;--elev:#1E2432;--selbg:#242C3C;--hover:#202735;--border:#262E3E;--bstrong:#6A748D;--text:#E7EAF2;--text2:#9AA3B8;--muted:#8E97AC;--accent:#E3A857;--onaccent:#201709;--err:#E17079;--warn:#E8894A;--info:#82A7F0;--ok:#7CC08A;--shadow:.3;--ag:#E08A63}
+body[data-theme=khadi]{--app:#EBE5D8;--editor:#FAF7F0;--elev:#FFFFFF;--selbg:#DDD3BE;--hover:#EEE8DA;--border:#E3DCCB;--bstrong:#5D6474;--text:#2B2F3A;--text2:#494E5B;--muted:#565C6A;--accent:#7A5417;--onaccent:#FFF9EE;--err:#A7322B;--warn:#944513;--info:#3455B4;--ok:#26683A;--shadow:.09;--ag:#B5532F}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:13px/1.4 var(--ui);color:var(--text);background:var(--app);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+svg.ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+svg.ic.f{fill:currentColor;stroke:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[hidden]{display:none!important}
+.el{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.num{font-variant-numeric:tabular-nums}
+h2{font:600 13px var(--ui);margin:0 0 6px}
+p{margin:0 0 6px}
+
+/* prototype bar */
+.pbar{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:6px 10px;background:var(--app);border-bottom:1px dashed var(--bstrong)}
+.tag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px dashed var(--bstrong);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.pg{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.pg>span{font-size:11px;color:var(--muted)}
+.seg{display:flex;background:var(--editor);border:1px solid var(--border);border-radius:7px;padding:1px}
+.seg button{font-size:11px;padding:3px 8px;border-radius:5px;color:var(--text2);white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--selbg);color:var(--text);font-weight:600}
+
+.page{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:14px;max-width:1240px;margin:0 auto}
+.below{max-width:1240px;margin:0 auto;padding:0 14px 30px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:900px){.below{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--border);border-radius:12px;background:var(--editor);padding:12px 14px;min-width:0}
+.card ul{margin:0 0 6px;padding-left:16px}.card li{margin-bottom:3px}
+.card .sub{color:var(--text2);font-size:12px;margin-bottom:8px}
+.rec{display:inline-block;font-size:10.5px;font-weight:700;color:var(--onaccent);background:var(--accent);border-radius:4px;padding:0 5px;margin-left:4px}
+kbd{font:11px var(--mono);background:var(--hover);border:1px solid var(--border);border-radius:4px;padding:0 4px;color:var(--text)}
+.termm{font:11px/1.5 var(--mono);background:var(--app);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--text);white-space:pre-wrap;word-break:break-all;margin:0 0 6px;min-width:0}
+table.t{border-collapse:collapse;width:100%;font-size:12px}
+table.t th,table.t td{text-align:left;vertical-align:top;padding:5px 8px 5px 0;border-top:1px solid var(--border)}
+table.t th{color:var(--text2);font-weight:600;border-top:0}
+
+/* the window */
+.stage{min-width:0;display:flex;justify-content:center}
+.win{border:1px solid var(--border);border-radius:12px;background:var(--editor);overflow:hidden;display:flex;flex-direction:column;height:820px;position:relative;box-shadow:0 10px 30px rgba(0,0,0,calc(var(--shadow)*.8));min-width:0;width:100%}
+body[data-w=n] .win{max-width:420px}
+.wbar{flex:none;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--border);background:var(--app)}
+.wbar .dots{display:flex;gap:6px}.wbar .dots i{width:10px;height:10px;border-radius:50%;background:var(--bstrong);opacity:.5}
+.wbar .wt{font-size:12px;font-weight:600;color:var(--text2);flex:1}
+.wbody{flex:1;min-height:0;display:flex;position:relative}
+.col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;padding:0 18px 10px;position:relative}
+body[data-w=n] .col{padding:0 10px 8px}
+.hdr{flex:none;display:flex;align-items:center;gap:10px;padding:12px 0 8px;min-width:0}
+.hm{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--ag) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 45%,transparent);color:var(--ag)}
+.hn{font:21px/1.15 var(--serif)}
+.hs{font-size:12px;color:var(--muted)}
+.ib{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--text2);flex:none}
+.ib:hover{background:var(--hover);color:var(--text)}
+.ib[disabled]{opacity:.35;cursor:default}
+.ib:active:not([disabled]){transform:scale(.96)}
+
+/* feed */
+.feed{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:6px 0 12px;scrollbar-width:thin}
+.am{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:680px}
+.am p{font-size:14px;line-height:1.5;margin:0}
+.am code{font:12.5px var(--mono);background:var(--hover);border-radius:4px;padding:0 4px}
+.um{align-self:flex-end;max-width:min(460px,90%);display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.um .who{font-size:11px;color:var(--muted)}
+.um .bub{background:color-mix(in srgb,var(--accent) 14%,var(--editor));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:12px;padding:6px 11px;font-size:14px;line-height:1.45}
+
+/* message field */
+.dock{flex:none;display:flex;flex-direction:column;gap:6px;min-width:0;position:relative}
+.cmp{background:var(--elev);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:inset 0 0 0 1px var(--border)}
+.cmp.land{animation:land .5s var(--out)}
+@keyframes land{from{box-shadow:inset 0 0 0 2px var(--ag),0 0 0 4px color-mix(in srgb,var(--ag) 22%,transparent)}}
+.fld{font-size:14px;line-height:1.45;min-height:21px;outline:none;white-space:pre-wrap;word-break:break-word;caret-color:var(--accent)}
+.fld:empty::before{content:attr(data-ph);color:var(--muted);pointer-events:none}
+.row{display:flex;align-items:center;gap:8px;min-width:0}.row .sp{flex:1}
+.mm{height:22px;padding:0 9px;border-radius:99px;box-shadow:inset 0 0 0 1px var(--border);background:var(--hover);font-size:12px;color:var(--text2);display:flex;align-items:center;white-space:nowrap}
+.send{width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--onaccent);display:grid;place-items:center;flex:none}
+
+/* ============ media: the block ============ */
+.md{min-width:0;display:flex;flex-direction:column;gap:6px}
+.mdh{display:flex;align-items:center;gap:6px;min-height:20px;font-size:12px;color:var(--text2);min-width:0}
+.mdh>svg{color:var(--ag)}
+.mdh b{color:var(--text);font-weight:600}
+.mdh .sp{flex:1}
+.note{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--text2);border:1px solid var(--border);border-radius:8px;padding:5px 9px;background:var(--hover)}
+.note svg{color:var(--warn)}
+
+/* the list of sounds. Each row has one height for one width, before and after the load. */
+.sl{display:flex;flex-direction:column;gap:2px;border:1px solid var(--border);border-radius:10px;background:var(--elev);padding:3px;outline:none;min-width:0}
+.sl:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+.sr{display:grid;grid-template-columns:18px 28px minmax(84px,32%) minmax(56px,1fr) auto 22px;align-items:center;gap:8px;height:40px;padding:0 8px 0 6px;border-radius:7px;min-width:0;position:relative}
+.sr:hover{background:var(--hover)}
+.sr.cur{background:var(--selbg)}
+.sl:focus-visible .sr.foc{box-shadow:inset 0 0 0 2px var(--accent)}
+.sr .n{font-size:12px;font-weight:600;color:var(--muted);text-align:right}
+.sr.cur .n{color:var(--accent)}
+.pb{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--hover);box-shadow:inset 0 0 0 1px var(--border);color:var(--text);transition:transform .12s var(--ease),background .12s}
+.sr:hover .pb,.sr.cur .pb{background:var(--accent);color:var(--onaccent);box-shadow:none}
+.pb:active:not([disabled]){transform:scale(.94)}
+.pb[disabled]{opacity:.4;cursor:default;background:var(--hover)!important;color:var(--text2)!important}
+.pb svg{width:12px;height:12px}
+.cap{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.cap b{font-size:13px;font-weight:600}
+.cap span{font-size:11px;color:var(--muted)}
+.tm{font-size:11.5px;color:var(--text2);white-space:nowrap;text-align:right;min-width:34px}
+.sr.cur .tm{color:var(--text)}
+.ans{opacity:0;transition:opacity .12s}
+.sr:hover .ans,.sr.cur .ans,.sl:focus-visible .sr.foc .ans{opacity:1}
+/* the waveform is the control for the position */
+.wv{position:relative;height:26px;min-width:0;cursor:pointer;border-radius:4px;touch-action:none}
+.wv svg{position:absolute;left:0;top:0;height:100%;display:block}
+.wv .b{color:color-mix(in srgb,var(--text2) 55%,transparent)}
+.wv .f{position:absolute;left:0;top:0;bottom:0;overflow:hidden;color:var(--accent)}
+.wv .h{position:absolute;top:1px;bottom:1px;width:2px;margin-left:-1px;border-radius:1px;background:var(--text);opacity:0}
+.sr.cur .wv .h,.one .wv .h{opacity:1}
+.wv.flat::before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;border-radius:1px;background:color-mix(in srgb,var(--text2) 40%,transparent)}
+/* variant A: a plain bar, only in the row that plays */
+.bar{position:relative;height:26px;min-width:0;cursor:pointer;touch-action:none}
+.bar::before{content:"";position:absolute;left:0;right:0;top:11px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--text2) 30%,transparent)}
+.bar .f{position:absolute;left:0;top:11px;height:4px;border-radius:2px;background:var(--accent)}
+.bar .h{position:absolute;top:7px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.sr:not(.cur) .bar{visibility:hidden}
+body[data-v=a] .sr{height:36px}
+/* variant C: one player, then the list */
+.one{border:1px solid var(--border);border-radius:10px;background:var(--elev);padding:10px 12px 8px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.one .wv{height:44px}
+.one .tr{display:flex;align-items:center;gap:8px;min-width:0}
+.one .tr .pb{background:var(--accent);color:var(--onaccent);box-shadow:none;width:30px;height:30px}
+.one .tr .t{flex:1;min-width:0}
+body[data-v=c] .sr{grid-template-columns:18px 16px minmax(0,1fr) auto 22px;height:30px}
+body[data-v=c] .sr .pi{color:var(--muted);display:grid;place-items:center}
+body[data-v=c] .sr.cur .pi{color:var(--accent)}
+body[data-v=c] .cap{flex-direction:row;gap:8px;align-items:baseline}
+/* rows that do not play */
+.sr.off .cap b{color:var(--text2)}
+.sr .why{grid-column:4/6;font-size:12px;color:var(--text2);display:flex;align-items:center;gap:8px;min-width:0}
+body[data-v=c] .sr .why{grid-column:4/5}
+.sbtn{font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:6px;background:var(--hover);box-shadow:inset 0 0 0 1px var(--bstrong);white-space:nowrap}
+.sbtn.p{background:var(--accent);color:var(--onaccent);box-shadow:none}
+/* narrow: the caption goes above the waveform */
+body[data-w=n][data-v=b] .sr,body[data-w=n][data-v=a] .sr{grid-template-columns:18px 28px minmax(0,1fr) auto 22px;grid-template-rows:20px 22px;height:50px;row-gap:0}
+body[data-w=n][data-v=b] .sr .n,body[data-w=n][data-v=b] .sr .pb,body[data-w=n][data-v=a] .sr .n,body[data-w=n][data-v=a] .sr .pb,body[data-w=n] .sr .ans{grid-row:1/3}
+body[data-w=n][data-v=b] .sr .cap,body[data-w=n][data-v=a] .sr .cap{grid-column:3;grid-row:1;flex-direction:row;gap:6px;align-items:baseline}
+body[data-w=n][data-v=b] .sr .wv,body[data-w=n][data-v=a] .sr .bar,body[data-w=n][data-v=b] .sr .why,body[data-w=n][data-v=a] .sr .why{grid-column:3;grid-row:2;height:20px}
+body[data-w=n][data-v=a] .sr .bar::before,body[data-w=n][data-v=a] .sr .bar .f{top:8px}body[data-w=n][data-v=a] .sr .bar .h{top:4px}
+body[data-w=n][data-v=b] .sr .tm,body[data-w=n][data-v=a] .sr .tm{grid-column:4;grid-row:1/3}
+body[data-w=n][data-v=b] .sr .ans,body[data-w=n][data-v=a] .sr .ans{grid-column:5}
+
+/* the small player above the message field, when the row that plays is not in view */
+.mini{display:flex;align-items:center;gap:8px;height:32px;padding:0 6px 0 4px;border-radius:10px;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border);min-width:0;position:relative;overflow:hidden;animation:rise .2s var(--ease)}
+.mini .pb{width:24px;height:24px;background:var(--accent);color:var(--onaccent);box-shadow:none}
+.mini .go{flex:1;min-width:0;display:flex;gap:6px;align-items:baseline;font-size:12.5px}
+.mini .go b{font-weight:600}.mini .go span{color:var(--muted);font-size:11.5px}
+.mini .ln{position:absolute;left:0;bottom:0;height:2px;background:var(--accent)}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+
+/* the video in a reply */
+.vt{position:relative;width:min(100%,360px);aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#0B0E14;box-shadow:inset 0 0 0 1px var(--border);display:block;transition:transform .14s var(--ease)}
+.vt:active{transform:scale(.985)}
+.vt canvas{width:100%;height:100%;display:block}
+.vt.sel{box-shadow:0 0 0 2px var(--accent)}
+.vt .pl{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(10,12,18,.62);color:#fff;display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);transition:transform .14s var(--ease)}
+.vt:hover .pl{transform:scale(1.06)}
+.vt .pl svg{width:16px;height:16px;margin-left:2px}
+.vt .du{position:absolute;right:6px;bottom:6px;font-size:11px;font-weight:600;color:#fff;background:rgba(10,12,18,.7);border-radius:5px;padding:1px 6px}
+.vt .st{position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;background:var(--hover);color:var(--text2);font-size:12px;text-align:center;padding:10px}
+.vt .st svg{width:20px;height:20px}
+.vl{font-size:12px;color:var(--text2);display:flex;gap:6px;min-width:0;max-width:360px}
+.vl b{color:var(--text);font-weight:600}
+
+/* side panel */
+#side{display:flex;flex:none}#side:empty{display:none}
+.side{flex:none;width:460px;border-left:1px solid var(--border);display:flex;flex-direction:column;min-width:0;background:var(--editor);animation:pin .22s var(--ease)}
+@keyframes pin{from{opacity:0;transform:translateX(14px)}}
+body[data-w=n] .side{position:absolute;inset:0;width:auto;border-left:0;z-index:5}
+.tabs{flex:none;height:36px;display:flex;align-items:center;gap:6px;padding:0 8px;border-bottom:1px solid var(--border)}
+.tab{display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--accent);font-size:12px;font-weight:600;min-width:0}
+.tabs .sp{flex:1}
+.ph{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);min-width:0}
+.ph .t{flex:1;min-width:0}
+.ph .t b{font:600 13px var(--mono);display:block}
+.ph .t span{font-size:11.5px;color:var(--text2);display:block}
+.pst{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:14px;background:color-mix(in srgb,var(--app) 55%,var(--editor))}
+.vp{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;outline:none}
+.vp:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+.vp canvas{width:100%;height:100%;display:block}
+.vp .big{position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;background:rgba(10,12,18,.62);color:#fff;display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+.vp .big svg{width:22px;height:22px;margin-left:3px}
+.vc{position:absolute;left:8px;right:8px;bottom:8px;height:34px;border-radius:9px;background:rgba(22,24,30,.78);color:#fff;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:11.5px;transition:opacity .2s}
+.vp.idle .vc{opacity:0}
+.vc button{color:#fff;display:grid;place-items:center;width:22px;height:22px}
+.vc .sc{flex:1;height:22px;position:relative;cursor:pointer;touch-action:none}
+.vc .sc::before{content:"";position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:rgba(255,255,255,.28)}
+.vc .sc i{position:absolute;left:0;top:9px;height:4px;border-radius:2px;background:#fff}
+.vc .sc u{position:absolute;top:5px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff}
+.pcap{font-size:13px;color:var(--text2);font-family:var(--serif)}
+.pfoot{flex:none;padding:6px 12px;border-top:1px solid var(--border);font-size:11px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.hold{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;max-width:340px;margin:0 auto;color:var(--text2)}
+.hold svg{width:26px;height:26px}
+.hold b{color:var(--text);font-size:13px}
+
+.say{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+body[data-rm="1"] *,body[data-rm="1"] *::before{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+</style></head>
+<body data-theme="indigo" data-w="w" data-v="b" data-rm="0">
+<div class="pbar">
+ <span class="tag">Prototype · not the app</span>
+ <div class="pg"><span>Theme</span><div class="seg" data-k="theme"><button data-x="indigo">Indigo</button><button data-x="khadi">Khadi</button></div></div>
+ <div class="pg"><span>Width</span><div class="seg" data-k="w"><button data-x="w">Wide</button><button data-x="n">420 pt</button></div></div>
+ <div class="pg"><span>Sound list</span><div class="seg" data-k="v"><button data-x="a">A · Plain bar</button><button data-x="b">B · Waveforms</button><button data-x="c">C · One player</button></div></div>
+ <div class="pg"><span>State</span><div class="seg" data-k="sc"><button data-x="ok">All good</button><button data-x="bad">Gone / needs a click</button><button data-x="blk">Rafu Voice is on</button></div></div>
+ <div class="pg"><span>Motion</span><div class="seg" data-k="rm"><button data-x="0">Normal</button><button data-x="1">Reduce Motion</button></div></div>
+</div>
+
+<div class="page"><div class="stage"><div class="win" id="win">
+ <div class="wbar"><span class="dots"><i></i><i></i><i></i></span><span class="wt">Voice trial · Ensemble Chat</span></div>
+ <div class="wbody">
+  <div class="col">
+   <div class="hdr"><span class="hm"><svg class="ic" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4"/></svg></span><div style="min-width:0;flex:1"><div class="hn el">Claude Code</div><div class="hs el">Opus 5.6 · High</div></div></div>
+   <div class="feed" id="feed"></div>
+   <div class="dock">
+    <div id="mini"></div>
+    <div class="cmp" id="cmp"><div class="fld" id="fld" contenteditable="true" role="textbox" aria-label="Message" data-ph="Write a message. Use @ to name an agent."></div>
+     <div class="row"><span class="mm">Opus 5.6 · High</span><span class="sp"></span><button class="send" aria-label="Send"><svg class="ic" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></button></div></div>
+   </div>
+  </div>
+  <div id="side"></div>
+ </div>
+ <div class="say" aria-live="polite" id="say"></div>
+</div></div></div>
+
+<div class="below">
+ <div class="card"><h2>What the agent writes</h2><p class="sub">The kind <code>show</code> that Rafu has today. No new kind. The name of the file decides: picture, sound, video or other file.</p>
+<pre class="termm">```rafu
+show: Five voices for the trial
+out/voices/amber.wav | Amber, warm and slow
+out/voices/birch.wav | Birch, light
+out/voices/cedar.wav | Cedar, low
+/Users/me/Music/takes/dune.wav | Dune, bright
+out/voices/ember.wav | Ember, fast
+```</pre>
+ <p class="sub">A terminal shows these lines as they are. A Rafu before this change shows each sound as a file card (icon, name, size) that opens beside the chat with "Show in Finder".</p></div>
+ <div class="card"><h2>Keys in the list of sounds</h2>
+ <table class="t"><tr><th>Key</th><th>Action</th></tr>
+ <tr><td><kbd>Tab</kbd></td><td>The list is one stop. The row with the mark has the keys.</td></tr>
+ <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Previous or next row. It does not start a sound.</td></tr>
+ <tr><td><kbd>Space</kbd> <kbd>Return</kbd></td><td>Play or pause the row.</td></tr>
+ <tr><td><kbd>1</kbd> to <kbd>9</kbd></td><td>Play the row with that number from its start.</td></tr>
+ <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>2 seconds back or forward (10 seconds when the sound is longer than 1 minute).</td></tr>
+ <tr><td><kbd>Home</kbd></td><td>To the start.</td></tr>
+ <tr><td><kbd>Esc</kbd></td><td>Stop.</td></tr>
+ <tr><td><kbd>A</kbd></td><td>Put "Number 3 (cedar.wav)" in the message field. Nothing is sent.</td></tr></table></div>
+ <div class="card"><h2>The three forms of the list</h2><ul>
+ <li><b>A · Plain bar.</b> Rows of 36 pt. Only the row that plays shows a bar. The most quiet form; it shows nothing about the sound before it plays.</li>
+ <li><b>B · Waveforms</b><span class="rec">recommended</span> Each row shows the real shape of its sound, and the shape is the control for the position. Its width shows the length against the longest sound of the list, so a short and a long sample are clear before a press.</li>
+ <li><b>C · One player.</b> One large waveform at the top and a short list below. Good for many sounds (10 or more); it puts the control far from the row for a list of five.</li></ul>
+ <p class="sub">In each form the height of a row is fixed before the file loads. A waveform that comes late draws in the same box.</p></div>
+ <div class="card"><h2>Rules that the prototype shows</h2><ul>
+ <li>Nothing plays before a press. A new reply never starts a sound or a video.</li>
+ <li>One sound in the app. A press on another row, or on Play of the video, stops the first.</li>
+ <li>The sound continues when its row leaves the view; a small player shows above the message field. Scroll the chat to see it.</li>
+ <li>While Rafu Voice is on or a meeting records, the buttons are off and the block says why.</li>
+ <li>A press on the video opens it beside the chat and starts it. A change to it with the arrow keys or the tab does not start it.</li>
+ <li>When the panel closes, the video stops and leaves the memory.</li>
+ <li>With Reduce Motion: no fade, no scale, no slide. The position mark still moves, because it is the state.</li></ul>
+ <p class="sub">The sounds here are tones that this page makes. The video is a drawing. No real person and no real project.</p></div>
+</div>
+
+<script>
+"use strict";
+/* ---------- errors, for the test run ---------- */
+const ERR=[];window.addEventListener("error",e=>{ERR.push(e.message);document.body.dataset.err=ERR.length});
+window.addEventListener("unhandledrejection",e=>{ERR.push(String(e.reason));document.body.dataset.err=ERR.length});
+const Q=new URLSearchParams(location.search),$=s=>document.querySelector(s);
+const S={theme:Q.get("theme")||"indigo",w:Q.get("w")||"w",v:Q.get("v")||"b",sc:Q.get("sc")||"ok",rm:Q.get("rm")||"0",panel:Q.get("panel")==="video"};
+const I={play:'<svg class="ic f" viewBox="0 0 16 16"><path d="M4.5 2.6v10.8a.6.6 0 0 0 .9.5l8.7-5.4a.6.6 0 0 0 0-1L5.4 2.1a.6.6 0 0 0-.9.5z"/></svg>',
+ pause:'<svg class="ic f" viewBox="0 0 16 16"><rect x="3.4" y="2.5" width="3.3" height="11" rx="1"/><rect x="9.3" y="2.5" width="3.3" height="11" rx="1"/></svg>',
+ wave:'<svg class="ic" viewBox="0 0 16 16"><path d="M2 6.5v3M5 4v8M8 2v12M11 5v6M14 6.8v2.4"/></svg>',
+ film:'<svg class="ic" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M5 3v10M11 3v10M2 6.3h3M2 9.7h3M11 6.3h3M11 9.7h3"/></svg>',
+ side:'<svg class="ic" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M10 3v10"/></svg>',
+ gone:'<svg class="ic" viewBox="0 0 16 16"><path d="M2 12V4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.6h5A1.5 1.5 0 0 1 14 6.1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/><path d="M7 8.2a1.1 1.1 0 1 1 1.6 1c-.4.2-.6.4-.6.8M8 11.4v.1"/></svg>',
+ eye:'<svg class="ic" viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.8"/></svg>',
+ warn:'<svg class="ic" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2z"/><path d="M8 6.5v3M8 11.3v.1"/></svg>',
+ reply:'<svg class="ic" viewBox="0 0 16 16"><path d="M6 4L2.5 7.5 6 11"/><path d="M2.5 7.5H10a3.5 3.5 0 0 1 3.5 3.5v1"/></svg>',
+ x:'<svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+ folder:'<svg class="ic" viewBox="0 0 16 16"><path d="M2 12V4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.6h5A1.5 1.5 0 0 1 14 6.1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>',
+ link:'<svg class="ic" viewBox="0 0 16 16"><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-.6.6M9.200 6.800a2.600 2.600 0 0 0-3.700 0l-2 2a2.600 2.600 0 0 0 3.700 3.700l.6-.6"/></svg>',
+ prev:'<svg class="ic f" viewBox="0 0 16 16"><path d="M13 3.200v9.600a.5.5 0 0 1-.8.4L6 8.500v4.300H4.500V3.200H6v4.300l6.200-4.700a.5.5 0 0 1 .8.4z"/></svg>',
+ next:'<svg class="ic f" viewBox="0 0 16 16"><path d="M3 3.200v9.600a.5.5 0 0 0 .8.4L10 8.500v4.300h1.500V3.200H10v4.300L3.800 2.800a.5.5 0 0 0-.8.4z"/></svg>',
+ mute:'<svg class="ic" viewBox="0 0 16 16"><path d="M2.500 6.200h2.300L8 3.500v9L4.800 9.800H2.500z"/><path d="M10.500 6.200l3 3.600M13.500 6.200l-3 3.600"/></svg>'};
+const fmt=s=>{s=Math.max(0,Math.floor(s+.001));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- the sounds: tones that this page makes ---------- */
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const RATE=22050,BARS=72;
+function make(seed,dur,base,speed){const r=rng(seed),n=Math.floor(dur*RATE),d=new Float32Array(n);let t=.15;
+ while(t<dur-.2){const len=(.09+r()*.22)/speed,f=base*(1+(r()-.5)*.5),amp=.25+r()*.6,a=Math.floor(t*RATE),b=Math.min(n,a+Math.floor(len*RATE));
+  for(let i=a;i<b;i++){const p=(i-a)/(b-a),env=Math.sin(Math.PI*p)**1.4,x=i/RATE;d[i]+=amp*env*(.6*Math.sin(6.283*f*x)+.25*Math.sin(6.283*f*2.01*x)+.12*Math.sin(6.283*f*3.02*x))*.5}
+  t+=len+(r()<.18?.28+r()*.3:.03+r()*.06)/speed}
+ const peaks=[];for(let k=0;k<BARS;k++){let m=0;for(let i=Math.floor(k*n/BARS),e=Math.floor((k+1)*n/BARS);i<e;i+=8)m=Math.max(m,Math.abs(d[i]));peaks.push(m)}
+ const top=Math.max(...peaks,.01);return{data:d,dur,peaks:peaks.map(p=>Math.max(.06,p/top))}}
+const SOUNDS=[
+ {id:"s1",name:"amber.wav",cap:"Amber",note:"warm and slow",snd:make(11,10.8,150,.8)},
+ {id:"s2",name:"birch.wav",cap:"Birch",note:"light",snd:make(23,8.2,235,1.1)},
+ {id:"s3",name:"cedar.wav",cap:"Cedar",note:"low",snd:make(37,11.4,112,.95)},
+ {id:"s4",name:"dune.wav",cap:"Dune",note:"bright",snd:make(41,7.1,270,1.2),place:"~/Music/takes"},
+ {id:"s5",name:"ember.wav",cap:"Ember",note:"fast",snd:make(59,5.600,190,1.6)}];
+const BELL={id:"s9",name:"finish-bell.m4a",cap:"The new sound for a finished task",note:"",snd:make(71,3.4,520,.5)};
+const ALL=[...SOUNDS,BELL],LONGEST=Math.max(...SOUNDS.map(s=>s.snd.dur));
+const VIDEO={name:"board-tour.mp4",cap:"The tour of the board, 24 seconds",dur:24,size:"1,280 × 720 · 0:24 · 18 MB · In the project"};
+
+/* ---------- one sound in the app ---------- */
+const P={id:null,pos:0,playing:false,t0:0,src:null,ctx:null,kept:{}};
+function blocked(){return S.sc==="blk"}
+function state(s){if(S.sc==="bad"){if(s.id==="s2")return"gone";if(s.id==="s4"&&!s.shown)return"click"}return"ok"}
+function byId(id){return ALL.find(s=>s.id===id)}
+function now(){return performance.now()/1000}
+function posOf(id){if(P.id!==id)return P.kept[id]||0;return P.playing&&!P.frozen?Math.min(byId(id).snd.dur,P.pos+now()-P.t0):P.pos}
+function silence(){if(P.src){try{P.src.onended=null;P.src.stop()}catch(e){}P.src=null}}
+function sound(id,from){silence();try{P.ctx=P.ctx||new(window.AudioContext||window.webkitAudioContext)();if(P.ctx.state==="suspended")P.ctx.resume();
+  const s=byId(id).snd,b=P.ctx.createBuffer(1,s.data.length,RATE);b.copyToChannel(s.data,0);const g=P.ctx.createGain();g.gain.value=.5;g.connect(P.ctx.destination);
+  P.src=P.ctx.createBufferSource();P.src.buffer=b;P.src.connect(g);P.src.start(0,from)}catch(e){P.src=null}}
+function play(id,from){const s=byId(id);if(!s||blocked()||state(s)!=="ok")return;V.pause();
+ if(P.id&&P.id!==id)P.kept[P.id]=0;
+ if(from===undefined)from=P.id===id?P.pos:(P.kept[id]||0);if(from>=s.snd.dur-.05)from=0;
+ P.frozen=false;P.id=id;P.pos=from;P.t0=now();P.playing=true;sound(id,from);say("Playing "+s.cap);paint();tick()}
+function pause(){if(!P.id)return;P.pos=posOf(P.id);P.playing=false;silence();paint()}
+function stop(){if(!P.id)return;silence();P.kept[P.id]=0;P.id=null;P.playing=false;P.pos=0;paint()}
+function toggle(id){P.id===id&&P.playing?pause():play(id)}
+function seek(id,to){const s=byId(id);to=Math.max(0,Math.min(s.snd.dur,to));if(P.id===id){P.pos=to;P.t0=now();if(P.playing)sound(id,to)}else P.kept[id]=to;paint()}
+let raf=0;function tick(){cancelAnimationFrame(raf);const step=()=>{if(P.id&&P.playing){if(posOf(P.id)>=byId(P.id).snd.dur){P.pos=0;P.kept[P.id]=0;P.playing=false;silence()}paint();if(P.playing)raf=requestAnimationFrame(step)}};raf=requestAnimationFrame(step)}
+function say(t){$("#say").textContent=t}
+
+/* ---------- drawing of the parts ---------- */
+function bars(peaks){const w=peaks.length*4;return'<svg viewBox="0 0 '+w+' 26" preserveAspectRatio="none" width="100%">'+peaks.map((p,i)=>{const h=Math.max(2,p*24);return'<rect x="'+(i*4+.7)+'" y="'+((26-h)/2).toFixed(1)+'" width="2.6" height="'+h.toFixed(1)+'" rx="1.200" fill="currentColor"/>'}).join("")+"</svg>"}
+function wave(s,scale){const w=scale?Math.max(38,Math.round(100*s.snd.dur/LONGEST)):100;
+ return'<div class="wv" data-seek="'+s.id+'" role="slider" tabindex="-1" aria-label="Position in '+esc(s.cap)+'" aria-valuemin="0" aria-valuemax="'+Math.round(s.snd.dur)+'" style="width:'+w+'%"><div class="b">'+bars(s.snd.peaks)+'</div><div class="f"><div style="position:absolute;left:0;top:0;bottom:0" class="fi">'+bars(s.snd.peaks)+'</div></div><i class="h"></i></div>'}
+function plain(s){return'<div class="bar" data-seek="'+s.id+'" role="slider" tabindex="-1" aria-label="Position in '+esc(s.cap)+'" aria-valuemin="0" aria-valuemax="'+Math.round(s.snd.dur)+'"><i class="f"></i><i class="h"></i></div>'}
+function soundRow(s,i,many){const st=state(s),n=many?'<span class="n num">'+(i+1)+'</span>':'<span class="n"></span>',cap='<span class="cap"><b class="el">'+esc(s.cap)+'</b><span class="el">'+esc(S.v==="c"||S.w==="n"?s.note:s.name)+'</span></span>';
+ const label="Sound "+(many?(i+1)+" of "+SOUNDS.length+", ":"")+s.cap+(s.note?", "+s.note:"")+", "+Math.round(s.snd.dur)+" seconds";
+ if(st!=="ok"){const why=st==="gone"?'<span class="el">This file is not there now.</span><button class="sbtn" data-ask="'+s.id+'">Ask the Agent</button>':'<span class="el">Outside the project, in '+esc(s.place)+'.</span><button class="sbtn p" data-show="'+s.id+'">Show</button>';
+  return'<div class="sr off" data-row="'+s.id+'" role="group" aria-label="'+esc("Sound "+(i+1)+", "+s.cap+", "+(st==="gone"?"gone":"outside the project"))+'">'+n+(S.v==="c"?'<span class="pi">'+(st==="gone"?I.gone:I.eye)+'</span>':'<button class="pb" disabled tabindex="-1" aria-label="Play">'+(st==="gone"?I.gone:I.eye)+'</button>')+cap+'<span class="why">'+why+'</span><span></span></div>'}
+ const ans=many?'<button class="ib ans" tabindex="-1" data-ans="'+s.id+'" title="Answer with number '+(i+1)+'" aria-label="Answer with number '+(i+1)+'">'+I.reply+'</button>':'<span></span>';
+ if(S.v==="c"&&many)return'<div class="sr" data-row="'+s.id+'" data-pick="'+s.id+'" role="group" aria-label="'+esc(label)+'">'+n+'<span class="pi" data-pi>'+I.play+'</span>'+cap+'<span class="tm num" data-tm></span>'+ans+'</div>';
+ return'<div class="sr" data-row="'+s.id+'" role="group" aria-label="'+esc(label)+'">'+n+'<button class="pb" tabindex="-1" data-play="'+s.id+'" aria-label="Play"'+(blocked()?" disabled":"")+'>'+I.play+'</button>'+cap+(S.v==="a"?plain(s):wave(s,many))+'<span class="tm num" data-tm></span>'+ans+'</div>'}
+function soundList(){const many=true,rows=SOUNDS.map((s,i)=>soundRow(s,i,many)).join("");
+ const head='<div class="mdh">'+I.wave+'<b class="el">Five voices for the trial</b><span>5 sounds</span><span class="sp"></span></div>';
+ const note=blocked()?'<div class="note">'+I.warn+'<span>Rafu Voice is on. Sounds play when it is off.</span></div>':"";
+ let one="";if(S.v==="c"){const s=byId(P.id&&SOUNDS.some(x=>x.id===P.id)?P.id:C.cur);const i=SOUNDS.indexOf(s);
+  one='<div class="one" data-one="'+s.id+'">'+wave(s,false)+'<div class="tr"><button class="ib" data-step="-1" aria-label="Previous sound">'+I.prev+'</button><button class="pb" data-play="'+s.id+'" aria-label="Play"'+(blocked()?" disabled":"")+'>'+I.play+'</button><button class="ib" data-step="1" aria-label="Next sound">'+I.next+'</button><span class="t el"><b>'+(i+1)+" · "+esc(s.cap)+'</b> <span style="color:var(--muted)">'+esc(s.name)+'</span></span><span class="tm num" data-tm></span></div></div>'}
+ return'<div class="md" id="voices">'+head+note+one+'<div class="sl" id="sl" tabindex="0" role="list" aria-label="Five voices for the trial, 5 sounds">'+rows+"</div></div>"}
+function single(){return'<div class="md"><div class="sl" role="list" style="max-width:420px"><div class="sr" data-row="'+BELL.id+'" role="group" aria-label="Sound, '+esc(BELL.cap)+', 3 seconds" style="grid-template-columns:28px minmax(0,1fr) minmax(56px,1fr) auto;grid-template-rows:auto;height:40px"><button class="pb" data-play="'+BELL.id+'" aria-label="Play"'+(blocked()?" disabled":"")+'>'+I.play+'</button><span class="cap" style="flex-direction:column;grid-column:auto;grid-row:auto"><b class="el">'+esc(BELL.name)+'</b><span class="el">M4A · 41 kB</span></span><span style="grid-column:auto;grid-row:auto;min-width:0">'+wave(BELL,false).replace('class="wv"','class="wv" ')+'</span><span class="tm num" data-tm style="grid-column:auto;grid-row:auto"></span></div></div></div>'}
+function videoTile(){const st=S.sc==="bad";return'<div class="md"><button class="vt'+(S.panel?" sel":"")+'" id="vt" aria-label="Video: board-tour.mp4, 24 seconds. Opens beside the chat and plays.">'+
+ (st?'<span class="st">'+I.film+'<span>The file is not complete, or macOS cannot play it.</span></span>':'<canvas width="720" height="405" id="poster"></canvas><span class="pl">'+I.play+'</span><span class="du num">0:24</span>')+'</button><div class="vl"><b class="el">board-tour.mp4</b><span class="el">Video · 18 MB</span></div><div class="vl" style="font:13px var(--serif)">The tour of the board, 24 seconds</div></div>'}
+const C={cur:"s1",foc:"s1"};
+function renderFeed(){const f=$("#feed"),top=f.scrollTop;
+ f.innerHTML='<div class="um"><span class="who">You 4:12 PM</span><div class="bub">Make five voices for the trial and let me hear them.</div></div>'+
+ '<div class="am"><p>Here are the five voices, each with the same sentence. Tell me the number that you want.</p>'+soundList()+'</div>'+
+ '<div class="um"><span class="who">You 4:15 PM</span><div class="bub">And the tour of the board?</div></div>'+
+ '<div class="am"><p>I recorded it with the new layout. It has no sound track.</p>'+videoTile()+'<p>The sound for a finished task is new too:</p>'+single()+'</div>'+
+ '<div class="am"><p>The files are in <code>out/</code>. I changed no source file. The next step is the trial with the microphone; say when you want it.</p><p style="color:var(--text2)">The build took 41 seconds, and all 212 tests passed. The list of the changed settings is in the plan. I can also make the voices again with a second sentence, when you want to hear how they read a number or a name of a file.</p></div>';
+ f.scrollTop=top;const c=$("#poster");if(c)frame(c.getContext("2d"),720,405,3);watch();paint()}
+function renderSide(){const el=$("#side");if(!S.panel){el.innerHTML="";return}
+ const gone=S.sc==="bad";
+ el.innerHTML='<div class="side" id="pan"><div class="tabs"><span class="tab">'+I.film+'<span class="el">Shared files</span></span><span class="sp"></span><button class="ib" id="pclose" aria-label="Close the panel" title="Close">'+I.x+'</button></div>'+
+ '<div class="ph"><div class="t"><b class="el">'+VIDEO.name+'</b><span class="el">'+(gone?"Video · In the project":VIDEO.size)+'</span></div><button class="ib" aria-label="Show in Finder" title="Show in Finder">'+I.folder+'</button><button class="ib" aria-label="Copy the path" title="Copy the path">'+I.link+'</button></div>'+
+ '<div class="pst">'+(gone?'<div class="hold">'+I.film+'<b>Rafu cannot play this file</b><span>The file is not complete, or it is not a video of a kind that macOS plays. Rafu looks again when the file changes.</span><button class="sbtn">Show in Finder</button></div>':
+ '<div class="vp" id="vp" tabindex="0" role="group" aria-label="Video player, board-tour.mp4"><canvas width="1280" height="720" id="vcan"></canvas><button class="big" id="vbig" aria-label="Play">'+I.play+'</button><div class="vc"><button id="vpp" aria-label="Play">'+I.play+'</button><span class="num" id="vt1">0:00</span><div class="sc" id="vsc" role="slider" tabindex="-1" aria-label="Position" aria-valuemin="0" aria-valuemax="24"><i></i><u></u></div><span class="num" id="vt2">-0:24</span><button disabled style="opacity:.5" aria-label="No sound track" title="No sound track">'+I.mute+'</button></div></div><div class="pcap">'+VIDEO.cap+'</div>')+'</div>'+
+ '<div class="pfoot"><span>File 3 of 7 of this reply · ← → change the file · Space plays</span></div></div>';
+ V.paint()}
+
+/* ---------- the video: a drawing, frame by frame ---------- */
+function frame(g,w,h,t){const u=w/1280;g.fillStyle="#10141D";g.fillRect(0,0,w,h);
+ g.fillStyle="#171C28";g.fillRect(0,0,w,44*u);g.fillStyle="#3A4257";for(let i=0;i<3;i++){g.beginPath();g.arc((26+i*22)*u,22*u,6*u,0,7);g.fill()}
+ g.fillStyle="#1B2130";g.fillRect(0,44*u,64*u,h);
+ const cam=Math.min(1,t/24),ox=-180*cam*u,cards=[[150,110,300,190,"#E08A63"],[520,90,330,220,"#5CC8A8"],[930,150,280,180,"#82A7F0"],[240,380,340,210,"#A99BEE"],[680,400,300,200,"#E3A857"],[1060,420,260,190,"#7CC08A"]];
+ g.save();g.beginPath();g.rect(64*u,44*u,w,h);g.clip();
+ g.strokeStyle="#2A3245";g.lineWidth=1;for(let x=64;x<1500;x+=40)for(let y=60;y<720;y+=40){g.fillStyle="#222939";g.fillRect(x*u+ox,y*u,2*u,2*u)}
+ g.strokeStyle="#4A556F";g.lineWidth=2*u;g.setLineDash([8*u,6*u]);g.lineDashOffset=-t*30*u;[[0,1],[1,2],[3,4],[1,4],[4,5]].forEach(([a,b])=>{const A=cards[a],B=cards[b];g.beginPath();g.moveTo((A[0]+A[2])*u+ox,(A[1]+A[3]/2)*u);g.bezierCurveTo((A[0]+A[2]+60)*u+ox,(A[1]+A[3]/2)*u,(B[0]-60)*u+ox,(B[1]+B[3]/2)*u,B[0]*u+ox,(B[1]+B[3]/2)*u);g.stroke()});g.setLineDash([]);
+ cards.forEach((c,i)=>{const on=t>2+i*3,x=c[0]*u+ox,y=c[1]*u,cw=c[2]*u,ch=c[3]*u;g.fillStyle="#1E2432";rr(g,x,y,cw,ch,12*u);g.fill();g.strokeStyle=on?c[4]:"#2F384C";g.lineWidth=(on?3:1.500)*u;rr(g,x,y,cw,ch,12*u);g.stroke();
+  g.fillStyle=c[4];g.beginPath();g.arc(x+22*u,y+24*u,8*u,0,7);g.fill();g.fillStyle="#56617B";rr(g,x+40*u,y+18*u,cw*.45,12*u,4*u);g.fill();
+  const lines=Math.min(5,Math.max(0,Math.floor((t-1-i*3)*1.6)));for(let k=0;k<lines;k++){g.fillStyle=k%3===2?"#3B455C":"#2F384C";rr(g,x+18*u,y+(52+k*24)*u,cw*(.5+((i*7+k*3)%4)*.1),10*u,4*u);g.fill()}});
+ g.restore();
+ const cx=(300+700*Math.abs(Math.sin(t*.45)))*u,cy=(180+300*Math.abs(Math.sin(t*.31+1)))*u;g.fillStyle="#fff";g.strokeStyle="#000";g.lineWidth=1.500*u;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx,cy+22*u);g.lineTo(cx+6*u,cy+16*u);g.lineTo(cx+15*u,cy+16*u);g.closePath();g.fill();g.stroke();
+ g.fillStyle="rgba(23,28,40,.9)";rr(g,(w-300*u)/2,h-70*u,300*u,40*u,20*u);g.fill();g.fillStyle="#9AA3B8";g.font=(16*u)+"px -apple-system,sans-serif";g.textAlign="center";g.fillText(t<8?"Six agents on one board":t<16?"Links show who talks to whom":"Each reply stays beside its card",w/2,h-44*u)}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+const V={pos:0,playing:false,t0:0,raf:0,
+ now(){return this.playing&&!this.frozen?Math.min(VIDEO.dur,this.pos+now()-this.t0):this.pos},
+ play(){if(!S.panel||S.sc==="bad"||blocked())return;if(P.playing)pause();this.frozen=false;if(this.pos>=VIDEO.dur-.05)this.pos=0;this.t0=now();this.playing=true;this.loop()},
+ pause(){if(!this.playing)return;this.pos=this.now();this.playing=false;cancelAnimationFrame(this.raf);this.paint()},
+ seek(t){this.pos=Math.max(0,Math.min(VIDEO.dur,t));this.t0=now();this.paint()},
+ loop(){cancelAnimationFrame(this.raf);const f=()=>{if(!this.playing)return;if(this.now()>=VIDEO.dur){this.pos=VIDEO.dur;this.playing=false}this.paint();if(this.playing)this.raf=requestAnimationFrame(f)};f()},
+ free(){this.playing=false;this.pos=0;cancelAnimationFrame(this.raf)},
+ paint(){const c=$("#vcan");if(!c)return;const t=this.now();frame(c.getContext("2d"),1280,720,t);const k=t/VIDEO.dur*100;$("#vsc i").style.width=k+"%";$("#vsc u").style.left=k+"%";$("#vsc").setAttribute("aria-valuenow",Math.round(t));$("#vsc").setAttribute("aria-valuetext",fmt(t)+" of "+fmt(VIDEO.dur));$("#vt1").textContent=fmt(t);$("#vt2").textContent="-"+fmt(VIDEO.dur-t);
+  $("#vpp").innerHTML=this.playing?I.pause:I.play;$("#vpp").setAttribute("aria-label",this.playing?"Pause":"Play");$("#vbig").hidden=this.playing||t>0}};
+
+/* ---------- paint: only the parts that change ---------- */
+function paint(){document.querySelectorAll("[data-row]").forEach(r=>{const id=r.dataset.row,s=byId(id),cur=P.id===id,p=posOf(id),k=p/s.snd.dur*100;
+  r.classList.toggle("cur",cur||(S.v==="c"&&C.cur===id&&!P.id));r.classList.toggle("foc",C.foc===id);
+  const b=r.querySelector("[data-play]");if(b){b.innerHTML=cur&&P.playing?I.pause:I.play;b.setAttribute("aria-label",cur&&P.playing?"Pause":"Play")}
+  const pi=r.querySelector("[data-pi]");if(pi)pi.innerHTML=cur&&P.playing?I.pause:I.play;
+  const tm=r.querySelector("[data-tm]");if(tm)tm.textContent=cur||p>0?fmt(p)+" / "+fmt(s.snd.dur):fmt(s.snd.dur);
+  setPos(r,s,p,k)});
+ const one=$("[data-one]");if(one){const id=one.dataset.one,s=byId(id),p=posOf(id);setPos(one,s,p,p/s.snd.dur*100);const b=one.querySelector("[data-play]");b.innerHTML=P.id===id&&P.playing?I.pause:I.play;b.setAttribute("aria-label",P.id===id&&P.playing?"Pause":"Play");one.querySelector("[data-tm]").textContent=fmt(p)+" / "+fmt(s.snd.dur)}
+ mini()}
+function setPos(root,s,p,k){const w=root.querySelector(".wv,.bar");if(!w)return;const f=w.querySelector(".f"),h=w.querySelector(".h");f.style.width=k+"%";h.style.left=k+"%";const fi=w.querySelector(".fi");if(fi)fi.style.width=(k>0?10000/k:100)+"%";
+ w.setAttribute("aria-valuenow",Math.round(p));w.setAttribute("aria-valuetext",fmt(p)+" of "+fmt(s.snd.dur))}
+let seen=true,io=null;
+function watch(){if(io)io.disconnect();io=new IntersectionObserver(es=>{es.forEach(e=>{e.target._in=e.isIntersecting});mini()},{root:$("#feed"),threshold:.01});document.querySelectorAll("[data-row]").forEach(r=>{r._in=true;io.observe(r)})}
+function mini(){const el=$("#mini"),row=P.id&&document.querySelector('[data-row="'+P.id+'"]'),show=!!(P.id&&row&&row._in===false);
+ if(!show){if(el.firstChild)el.innerHTML="";return}
+ const s=byId(P.id),i=SOUNDS.indexOf(s),p=posOf(P.id);
+ if(!el.firstChild||el.firstChild.dataset.id!==P.id)el.innerHTML='<div class="mini" data-id="'+P.id+'" role="group" aria-label="The sound that plays"><button class="pb" data-mini aria-label="Pause"></button><button class="go" data-go title="Show the row in the chat"><b class="el">'+(i>=0?(i+1)+" · ":"")+esc(s.cap)+'</b><span class="num" data-mt></span></button><button class="ib" data-stop aria-label="Stop" title="Stop">'+I.x+'</button><i class="ln"></i></div>';
+ el.querySelector("[data-mini]").innerHTML=P.playing?I.pause:I.play;el.querySelector("[data-mini]").setAttribute("aria-label",P.playing?"Pause":"Play");el.querySelector("[data-mt]").textContent=fmt(p)+" / "+fmt(s.snd.dur);el.querySelector(".ln").style.width=(p/s.snd.dur*100)+"%"}
+
+/* ---------- events ---------- */
+function setBody(){const b=document.body;b.dataset.theme=S.theme;b.dataset.w=S.w;b.dataset.v=S.v;b.dataset.rm=S.rm;document.querySelectorAll(".seg").forEach(g=>g.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(S[g.dataset.k]===x.dataset.x))))}
+function render(){setBody();renderFeed();renderSide()}
+document.querySelector(".pbar").addEventListener("click",e=>{const b=e.target.closest(".seg button");if(!b)return;const k=b.parentNode.dataset.k;S[k]=b.dataset.x;if(k==="sc"){if(blocked()){pause();V.pause()}SOUNDS.forEach(s=>s.shown=false);if(P.id&&state(byId(P.id))!=="ok")stop()}render()});
+function answer(id){const s=byId(id),i=SOUNDS.indexOf(s),f=$("#fld");f.textContent=(f.textContent?f.textContent+" ":"")+"Number "+(i+1)+" ("+s.name+")";const c=$("#cmp");c.classList.remove("land");void c.offsetWidth;c.classList.add("land");say("Number "+(i+1)+" is in the message field")}
+function step(d,from){const ok=SOUNDS.filter(s=>state(s)==="ok"),i=ok.findIndex(s=>s.id===from);const n=ok[Math.max(0,Math.min(ok.length-1,i+d))];return n?n.id:from}
+$("#win").addEventListener("click",e=>{const t=e.target,q=s=>t.closest(s);let b;
+ if(b=q("[data-play]"))return C.cur=C.foc=SOUNDS.some(s=>s.id===b.dataset.play)?b.dataset.play:C.foc,toggle(b.dataset.play);
+ if(b=q("[data-ans]"))return answer(b.dataset.ans);
+ if(b=q("[data-show]")){byId(b.dataset.show).shown=true;return renderFeed()}
+ if(b=q("[data-ask]")){$("#fld").textContent="The file birch.wav is not there. Make it again, or give me the full path.";return}
+ if(b=q("[data-step]")){const id=step(+b.dataset.step,P.id||C.cur);C.cur=C.foc=id;const was=P.playing;if(P.id)stop();if(was)play(id,0);return renderFeed()}
+ if(b=q("[data-pick]")){C.cur=C.foc=b.dataset.pick;if(P.id!==C.cur){if(P.id)stop();renderFeed();play(C.cur,0)}else toggle(C.cur);return}
+ if(q("[data-mini]"))return toggle(P.id);
+ if(q("[data-stop]"))return stop();
+ if(q("[data-go]")){const r=document.querySelector('[data-row="'+P.id+'"]');if(r)r.scrollIntoView({block:"center",behavior:S.rm==="1"?"auto":"smooth"});return}
+ if(q("#vt")){if(S.sc!=="bad"&&!blocked()){S.panel=true;render();V.seek(0);V.play();$("#vp").focus()}else{S.panel=true;render()}return}
+ if(q("#pclose")){V.free();S.panel=false;render();say("The video stopped");const v=$("#vt");if(v)v.focus();return}
+ if(q("#vpp")||q("#vbig")||(q("#vp")&&!q(".vc")))return V.playing?V.pause():V.play()});
+function drag(el,fn){const at=e=>{const r=el.getBoundingClientRect();fn(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))};at(event);const mv=e=>at(e),up=()=>{removeEventListener("pointermove",mv);removeEventListener("pointerup",up)};addEventListener("pointermove",mv);addEventListener("pointerup",up)}
+$("#win").addEventListener("pointerdown",e=>{window.event=e;const w=e.target.closest("[data-seek]");if(w&&!blocked()){const id=w.dataset.seek;e.preventDefault();return drag(w,k=>seek(id,k*byId(id).snd.dur))}
+ const sc=e.target.closest("#vsc");if(sc){e.preventDefault();drag(sc,k=>V.seek(k*VIDEO.dur))}});
+$("#win").addEventListener("keydown",e=>{const inList=e.target.id==="sl",inVideo=e.target.closest&&e.target.closest("#vp");
+ if(inVideo){if(e.key===" "||e.key==="Enter"){e.preventDefault();V.playing?V.pause():V.play()}else if(e.key==="ArrowLeft"){e.preventDefault();V.seek(V.now()-5)}else if(e.key==="ArrowRight"){e.preventDefault();V.seek(V.now()+5)}else if(e.key==="Escape"){$("#pclose").click()}return}
+ if(!inList)return;const id=C.foc,s=byId(id),jump=s.snd.dur>60?10:2;let done=true;
+ if(e.key==="ArrowDown")C.foc=step(1,id);else if(e.key==="ArrowUp")C.foc=step(-1,id);
+ else if(e.key===" "||e.key==="Enter"){if(S.v==="c"&&P.id!==id){C.cur=id;if(P.id)stop();renderFeed();$("#sl").focus();play(id,0)}else toggle(id)}
+ else if(e.key==="ArrowLeft")seek(id,posOf(id)-jump);else if(e.key==="ArrowRight")seek(id,posOf(id)+jump);
+ else if(e.key==="Home")seek(id,0);else if(e.key==="Escape")stop();
+ else if(e.key==="a"||e.key==="A")answer(id);
+ else if(/^[1-9]$/.test(e.key)&&SOUNDS[+e.key-1]&&state(SOUNDS[+e.key-1])==="ok"){const n=SOUNDS[+e.key-1].id;C.foc=C.cur=n;if(S.v==="c"){if(P.id)stop();renderFeed();$("#sl").focus()}play(n,0)}
+ else done=false;
+ if(done){e.preventDefault();paint();const r=document.querySelector('.sl [data-row="'+C.foc+'"]');if(r)say(r.getAttribute("aria-label"))}});
+
+/* ---------- start, and the actions of the test run ---------- */
+render();
+if(Q.get("play")){const id="s"+Q.get("play"),at=parseFloat(Q.get("at")||".4");C.cur=C.foc=id;P.id=id;P.pos=byId(id).snd.dur*at;P.playing=true;P.frozen=true;/* a still picture of the playing state: the clock does not run */if(S.v==="c")renderFeed();paint()}
+if(Q.get("focus")==="1"){$("#sl").focus()}
+if(Q.get("scroll")==="end"){$("#feed").scrollTop=1e6;setTimeout(mini,60)}
+if(S.panel&&Q.get("vat")){V.seek(parseFloat(Q.get("vat")));if(Q.get("vplay")==="1"){V.playing=true;V.frozen=true;V.paint()}}
+if(Q.get("test")==="1"){const log=[];const key=(el,k)=>el.dispatchEvent(new KeyboardEvent("keydown",{key:k,bubbles:true}));
+ try{for(const v of["a","b","c"])for(const sc of["ok","bad","blk"])for(const w of["w","n"])for(const th of["indigo","khadi"]){S.v=v;S.sc=sc;S.w=w;S.theme=th;P.t0=now();stop();render();
+   const sl=$("#sl");sl.focus();key(sl,"ArrowDown");key(sl," ");key(sl,"ArrowRight");key(sl,"3");key(sl,"Home");key(sl,"a");key(sl,"Escape");
+   document.querySelectorAll("[data-play]").forEach(b=>{if(!b.disabled)b.click()});const sh=$("[data-show]");if(sh)sh.click();const st=$("[data-step]");if(st)st.click();const pk=$("[data-pick]");if(pk)pk.click();
+   $("#vt").click();const pp=$("#vpp");if(pp){pp.click();key($("#vp"),"ArrowRight");key($("#vp")," ")}$("#pclose").click();log.push(v+sc+w+th)}
+  document.body.dataset.test="done "+log.length+" errors "+ERR.length}catch(e){ERR.push(String(e&&e.stack||e));document.body.dataset.test="threw"}
+ const pre=document.createElement("pre");pre.id="testlog";pre.textContent="TESTLOG runs="+log.length+" errors="+ERR.length+" "+ERR.join(" | ");document.body.appendChild(pre)}
+</script></body></html>
