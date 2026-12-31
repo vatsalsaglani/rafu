@@ -4,13 +4,38 @@ import RafuCore
 nonisolated enum SettingsRowsVoice {
     static let all: [SettingsRowInfo] = [
         SettingsRowInfo(
+            id: .voiceEngine,
+            title: "Voice engine",
+            oldPlace: "",
+            page: .voice,
+            section: "Engine",
+            leavesThisMac:
+                "With GPT-Live, the sound of your voice. With speech on this Mac, only text: the words of each request, and the board facts for the answer.",
+            applies: "Next voice session",
+            details:
+                "Speech on this Mac: Rafu hears you on this Mac and speaks with a voice of this Mac. No sound leaves the Mac. When you go on after a short pause, Rafu asks again, so the first words can go to OpenAI two times. This engine knows only English and needs macOS 26. Rafu never changes the engine by itself.",
+            standard: "GPT-Live",
+            keywords:
+                "local offline voice apple speech recognition private sound microphone gpt-live openai cheaper",
+            isNew: true),
+        SettingsRowInfo(
+            id: .speechFiles,
+            title: "Speech for English",
+            oldPlace: "",
+            page: .voice,
+            section: "Engine",
+            details:
+                "The speech recognition of macOS, for the engine with speech on this Mac. Meetings uses the same files. Rafu downloads them only when you click.",
+            keywords: "download files model local offline voice apple speech recognition install",
+            isNew: true),
+        SettingsRowInfo(
             id: .pushToTalk,
             title: "Push to talk",
             oldPlace: "Voice › Talking to Rafu",
             page: .voice,
             section: "Talk to Rafu",
             details:
-                "Rafu checks in after 45 seconds of silence, pauses at 60, and closes the session after 90. When Rafu cannot take the keys in other apps, they work while Rafu is in front. While a voice session is open, your speech goes to OpenAI. Rafu writes a spoken message for an agent in the message field. Text that you type there does not go to OpenAI.",
+                "Rafu checks in after 45 seconds of silence, pauses at 60, and closes the session after 90. When Rafu cannot take the keys in other apps, they work while Rafu is in front. With GPT-Live, your speech goes to OpenAI while a voice session is open. With speech on this Mac, only the words of each request go. Rafu writes a spoken message for an agent in the message field. Text that you type there does not go to OpenAI.",
             keywords: "shortcut hotkey keys"),
         SettingsRowInfo(
             id: .speakUpdates,
@@ -18,7 +43,8 @@ nonisolated enum SettingsRowsVoice {
             oldPlace: "Voice › Agent Updates",
             page: .voice,
             section: "Talk to Rafu",
-            leavesThisMac: "The first sentence of the reply goes to OpenAI, to say it.",
+            leavesThisMac:
+                "The first sentence of the reply goes to OpenAI: with GPT-Live to say it, and with speech on this Mac together with your next request.",
             details:
                 "Only while a voice session is open, and for Claude Code or Codex in the Ensemble that shows. Rafu reads the first sentence of the reply of the agent, with secrets removed.",
             standard: "On",
@@ -50,11 +76,13 @@ nonisolated enum SettingsRowsVoice {
             oldPlace: "Voice › Cost",
             page: .voice,
             section: "Cost",
-            cost: .money("About $0.05 for each minute, paid to OpenAI with your key."),
+            cost: .money(
+                "GPT-Live: about $0.05 for each minute. Speech on this Mac: only the text of each request. You pay OpenAI with your key."
+            ),
             details:
-                "The models that Rafu knows cost about $0.05 for each minute of open session. Rafu counts each model with this price, so the cost of another model can be different. At the limit, Rafu starts no new session. It never stops a session that runs.",
+                "One limit for the two engines together. The GPT-Live models that Rafu knows cost about $0.05 for each minute of open session. Rafu counts each model with this price, so the cost of another model can be different. With speech on this Mac, a request that you stop is not in Rafu's number, so the bill of OpenAI can be a little higher. At the limit, Rafu starts no new session. It never stops a session that runs.",
             standard: "$5, from $1 to $50",
-            keywords: "money dollars budget spend"),
+            keywords: "money dollars budget spend tokens"),
         SettingsRowInfo(
             id: .monthlyCost,
             title: "This month",
@@ -83,6 +111,27 @@ nonisolated enum SettingsRowsVoice {
             applies: "Next voice session",
             standard: "Marin",
             keywords: "speaker sound hear play listen sample"),
+        SettingsRowInfo(
+            id: .macVoice,
+            title: "Voice of this Mac",
+            oldPlace: "",
+            page: .voice,
+            section: "Voice and microphone",
+            applies: "Next voice session",
+            standard: "The standard English voice of macOS",
+            keywords: "apple voice system local offline speaker sound hear play listen sample",
+            isNew: true),
+        SettingsRowInfo(
+            id: .stopByVoice,
+            title: "Stop when I speak",
+            oldPlace: "",
+            page: .voice,
+            section: "Voice and microphone",
+            details:
+                "It needs the echo removal of macOS, so that Rafu does not stop at its own voice. When echo removal does not run, only the key and a click stop Rafu. Rafu stops after it understands a word, so a cough or a key does not stop it.",
+            standard: "Off",
+            keywords: "interrupt barge in talk over echo microphone local offline voice",
+            isNew: true),
         SettingsRowInfo(
             id: .voiceMicrophone,
             title: "Microphone",

@@ -51,15 +51,32 @@ protocol VoiceSampleSound: AnyObject {
     func stop()
 }
 
-/// Plays how a voice sounds, for Settings ▸ Voice. It plays a file and nothing
-/// else: no network, no key, no voice session, no input device and no
-/// microphone permission. One recording at a time.
+/// Plays how a voice sounds, for Settings ▸ Voice: the recording of a voice of
+/// GPT-Live, or one sentence with a voice of this Mac. No network, no key, no
+/// voice session, no input device and no microphone permission. One sound at a
+/// time.
 @MainActor
 @Observable
 final class VoiceSamplePlayer {
     static let shared = VoiceSamplePlayer()
 
-    private(set) var playing: VoiceVoice?
+    private enum Sample: Equatable {
+        case recording(VoiceVoice)
+        /// `""` is the standard voice of the Mac.
+        case mac(String)
+    }
+
+    private var current: Sample?
+
+    var playing: VoiceVoice? {
+        if case .recording(let voice) = current { voice } else { nil }
+    }
+
+    /// The identifier of the voice of this Mac that speaks now, or `""` for
+    /// the standard one.
+    var playingMacVoice: String? {
+        if case .mac(let id) = current { id } else { nil }
+    }
 
     @ObservationIgnored private let assets: VoiceSampleAssets
     /// Read one time: a view must not read the disk.
@@ -67,6 +84,7 @@ final class VoiceSamplePlayer {
     @ObservationIgnored private let readBlock: @MainActor () -> VoiceSampleBlock?
     @ObservationIgnored private let isVoiceOverOn: @MainActor () -> Bool
     @ObservationIgnored private let makeSound: @MainActor (URL) -> (any VoiceSampleSound)?
+    @ObservationIgnored private let makeMacSound: @MainActor (String?) -> any VoiceSampleSound
     @ObservationIgnored private var sound: (any VoiceSampleSound)?
     @ObservationIgnored private var isWatching = false
 
@@ -78,6 +96,9 @@ final class VoiceSamplePlayer {
         },
         makeSound: @escaping @MainActor (URL) -> (any VoiceSampleSound)? = {
             VoiceSampleFile(url: $0)
+        },
+        makeMacSound: @escaping @MainActor (String?) -> any VoiceSampleSound = {
+            VoiceMacSampleSound(voiceID: $0)
         }
     ) {
         self.assets = assets
@@ -85,6 +106,7 @@ final class VoiceSamplePlayer {
         readBlock = block
         self.isVoiceOverOn = isVoiceOverOn
         self.makeSound = makeSound
+        self.makeMacSound = makeMacSound
     }
 
     func hasSample(_ voice: VoiceVoice) -> Bool { voices.contains(voice) }
@@ -103,11 +125,20 @@ final class VoiceSamplePlayer {
         if playing == voice { stop() } else { play(voice) }
     }
 
+    /// As `selected(_:)`, for a voice of this Mac. `""` is the standard one.
+    func selected(macVoice id: String) {
+        if isVoiceOverOn() { stop() } else { play(macVoice: id) }
+    }
+
+    func toggle(macVoice id: String) {
+        if playingMacVoice == id { stop() } else { play(macVoice: id) }
+    }
+
     func stop() {
         sound?.onEnd = nil
         sound?.stop()
         sound = nil
-        if playing != nil { playing = nil }
+        if current != nil { current = nil }
     }
 
     private func play(_ voice: VoiceVoice) {
@@ -115,10 +146,20 @@ final class VoiceSamplePlayer {
         guard block == nil, hasSample(voice), let sound = makeSound(assets.url(voice)) else {
             return
         }
+        play(sound, as: .recording(voice))
+    }
+
+    private func play(macVoice id: String) {
+        stop()
+        guard block == nil else { return }
+        play(makeMacSound(id.isEmpty ? nil : id), as: .mac(id))
+    }
+
+    private func play(_ sound: any VoiceSampleSound, as sample: Sample) {
         sound.onEnd = { [weak self] in self?.stop() }
         guard sound.start() else { return }
         self.sound = sound
-        playing = voice
+        current = sample
         watchBlock()
     }
 
@@ -137,18 +178,26 @@ final class VoiceSamplePlayer {
 
     private func blockChanged() {
         isWatching = false
-        guard playing != nil else { return }
+        guard current != nil else { return }
         if block == nil { watchBlock() } else { stop() }
     }
 }
 
 /// `AVAudioPlayer` on one file. It opens only the output of the Mac.
-private final class VoiceSampleFile: NSObject, VoiceSampleSound, AVAudioPlayerDelegate {
+final class VoiceSampleFile: NSObject, VoiceSampleSound, AVAudioPlayerDelegate {
     var onEnd: (() -> Void)?
     private let player: AVAudioPlayer
 
     init?(url: URL) {
         guard let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
+        self.player = player
+        super.init()
+        player.delegate = self
+    }
+
+    /// A WAV file in memory.
+    init?(wave: Data) {
+        guard let player = try? AVAudioPlayer(data: wave) else { return nil }
         self.player = player
         super.init()
         player.delegate = self

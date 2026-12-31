@@ -17,6 +17,24 @@ struct VoiceAndMeetingsPictures {
     func voice() async throws {
         _ = SettingsPictures()
         try await drawVoice("voice-default")
+        try await drawVoice("voice-engine-gpt-live", height: 1_180)
+        for (name, files) in [
+            ("installed", VoiceSpeechFiles.State.installed), ("missing", .missing),
+            ("downloading", .downloading(0.42)), ("failed", .failed),
+        ] {
+            try await drawVoice(
+                "voice-engine-local-\(name)", height: name == "installed" ? 1_340 : 1_180,
+                showsAdvanced: name == "installed",
+                textCost: 0.25, files: files
+            ) { _, _, stored in
+                stored.set("local", forKey: VoicePreferences.engineKey)
+                stored.set("ava", forKey: VoicePreferences.localVoiceIDKey)
+            }
+        }
+        try await drawVoice("voice-engine-old-macos", height: 1_180, isLocalSupported: false) {
+            _, _, stored in
+            stored.set("local", forKey: VoicePreferences.engineKey)
+        }
         try await drawVoice("voice-no-key", hasKey: false, hasAgent: false, conflict: true)
         try await drawVoice("voice-hover-share") { path, _, _ in
             path.hover(.shareTerminalOutput, value: .flag(false), isInside: true)
@@ -90,17 +108,21 @@ struct VoiceAndMeetingsPictures {
     }
 
     private func drawVoice(
-        _ name: String, hasKey: Bool = true, hasAgent: Bool = true, conflict: Bool = false,
+        _ name: String, height: CGFloat = 960, hasKey: Bool = true, hasAgent: Bool = true,
+        conflict: Bool = false,
         microphone: SystemMicrophoneAccess = .notAsked, showsAdvanced: Bool = false,
         refusal: VoiceRefusal? = nil, samplePlays: VoiceVoice? = nil,
         sampleBlock: VoiceSampleBlock? = nil, hasSamples: Bool = true,
         answer: Result<[VoiceLiveModel], VoiceModelListFailure>? = nil, isChecking: Bool = false,
+        textCost: Double = 0, files: VoiceSpeechFiles.State = .installed,
+        isLocalSupported: Bool = true,
         prepare: @MainActor (SettingsPreviewModel, SettingsPreviewModel, UserDefaults) -> Void = {
             _, _, _ in
         }
     ) async throws {
         var meter = VoiceCostMeter()
         meter.recordUsage(sessionID: "example", seconds: 37 * 60, month: "2026-12")
+        meter.recordTokens(sessionID: "text", dollars: textCost, month: "2026-12")
         let suite = TestDefaultsSuite.name("voice-picture-list")
         defer { TestDefaultsSuite.remove(suite) }
         let models = VoiceModelList(
@@ -114,7 +136,16 @@ struct VoiceAndMeetingsPictures {
             samples: VoiceSamplePlayer(
                 assets: hasSamples ? .bundled : .init(folder: URL(filePath: "/dev/null")),
                 block: { sampleBlock }, isVoiceOverOn: { false },
-                makeSound: { _ in PictureSound() }))
+                makeSound: { _ in PictureSound() }),
+            isLocalSupported: isLocalSupported, speechFiles: await Self.files(files),
+            macVoices: VoiceMacVoices(center: NotificationCenter()) {
+                (
+                    [
+                        VoiceMacVoice(id: "ava", name: "Ava", language: "en-US", quality: .premium),
+                        VoiceMacVoice(id: "daniel", name: "Daniel", language: "en-GB"),
+                    ], "Samantha"
+                )
+            })
         for (suffix, width) in Self.widths {
             let suite = TestDefaultsSuite.name("voice-picture")
             defer { TestDefaultsSuite.remove(suite) }
@@ -128,7 +159,7 @@ struct VoiceAndMeetingsPictures {
                 system.samples.toggle(samplePlays)
             }
             if showsAdvanced { window.toggleAdvanced(SettingsRowID.backendModel.info.sectionID) }
-            try await SettingsPictures.drawView(name + suffix, width: width, height: 960) {
+            try await SettingsPictures.drawView(name + suffix, width: width, height: height) {
                 // A window that closes cancels its check, so each has its own.
                 let shown = isChecking ? Self.checking(system) : system
                 SettingsWindowFrame(window: window) { _ in
@@ -138,6 +169,24 @@ struct VoiceAndMeetingsPictures {
                 .defaultAppStorage(defaults)
             }
         }
+    }
+
+    /// Speech files that stay in one state.
+    private static func files(_ state: VoiceSpeechFiles.State) async -> VoiceSpeechFiles {
+        let files = VoiceSpeechFiles(
+            status: { state == .installed ? .installed : .needsSystemDownload },
+            install: { progress in
+                guard case .downloading(let part) = state else { throw CancellationError() }
+                progress(part)
+                try await Task.sleep(for: .seconds(3_600))
+            })
+        await files.refresh()
+        switch state {
+        case .downloading: files.startDownload()
+        case .failed: await files.startDownload().value
+        default: break
+        }
+        return files
     }
 
     private static func checking(_ system: VoiceSettingsSystem) -> VoiceSettingsSystem {

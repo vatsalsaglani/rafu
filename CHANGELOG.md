@@ -7,6 +7,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Added
 
+- Settings ▸ Voice ▸ "Voice engine": a second engine for the Rafu Voice, "Speech on this Mac". Rafu hears you with the speech recognition of macOS and speaks with a voice of your Mac. No sound leaves the Mac: only the words of each request, and the board facts for the answer, go to OpenAI as text. It answers after a short pause, knows only English, and needs macOS 26, the internet and an OpenAI key. You pay only for the text, and the monthly limit counts both engines together. You select a voice of your Mac and hear it first, and "Stop when I speak" is there to try (off at first). When the speech files of macOS are missing, a button downloads them. GPT-Live stays the standard, and Rafu never changes the engine by itself.
 - A click on a file in Ensemble Chat opens it beside the chat, in its own format: a Markdown file as a page, source code with colours and line numbers at the line of the link, a CSV or TSV file as a table, a PDF, or a picture. A web page shows as its text, and a button opens it in your browser. The preview follows the file while the agent changes it, and Back shows the last file. Icons open the file in the editor, show it in Finder, copy its path and ask the agent about it. It works for links in a reply, files in a view and the tab "Shared Files". For a file outside your project, Rafu asks first or shows only its name.
 
 ### Changed

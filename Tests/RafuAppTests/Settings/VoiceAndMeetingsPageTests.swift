@@ -151,7 +151,7 @@ struct VoiceSettingsPageTests {
 
     @Test("The path says what the policies of voice do, in each combination")
     func pathParity() {
-        #expect(VoicePathDescription.allSettings.count == 32)
+        #expect(VoicePathDescription.allSettings.count == 64)
         for settings in VoicePathDescription.allSettings {
             let path = VoicePathDescription(settings)
             let goes = Set(path.lines.filter(\.goes).map(\.kind))
@@ -165,6 +165,11 @@ struct VoiceSettingsPageTests {
             #expect(path.showsOrbAlways == settings.keepsOrb)
             #expect(path.fact.contains("Nothing leaves this Mac") == !settings.hasKey)
             for line in path.lines { #expect(path.result.contains(line.text)) }
+            // Only GPT-Live gets sound.
+            let isLocal = settings.engine == .local
+            #expect(path.result.contains("The sound stays on this Mac") == isLocal)
+            #expect(path.result.contains("Your voice, only while you hold") == !isLocal)
+            #expect(VoicePathDescription.facts.contains(path.fact))
         }
         // Only Allow shares, and only 40 lines.
         #expect(VoicePathDescription.terminalModes(true) == [.allow])
@@ -206,6 +211,10 @@ struct VoiceSettingsPageTests {
             #expect(cost.fact.contains("The limit is reached") == !allows)
             #expect((cost.share == 1) == !allows)
             #expect(cost.limitMinutes == limit * 20)
+            let local = VoiceCostDescription(
+                meter: meter, month: "2026-12", limit: limit, engine: .local)
+            #expect(local.limitMinutes == nil && local.share == cost.share)
+            #expect(!local.result.contains("about"))
         }
         #expect(
             VoiceCostDescription(meter: meter, month: "2026-11", limit: 5).line == "$0.00 (0 min)")
@@ -214,6 +223,25 @@ struct VoiceSettingsPageTests {
                 VoiceCostDescription(meter: meter, month: "2026-12", limit: 5).line
                     == "$1.85 (37 min)")
         }
+    }
+
+    @Test("The number, the bar and the limit are the sum of minutes and text")
+    func costSum() {
+        var meter = VoiceCostMeter()
+        func cost(_ limit: Int = 5) -> VoiceCostDescription {
+            VoiceCostDescription(meter: meter, month: "2026-12", limit: limit, engine: .local)
+        }
+        meter.recordTokens(sessionID: "b", dollars: 0.004, month: "2026-12")
+        #expect(cost().line == "<$0.01 (text)")
+        meter.recordTokens(sessionID: "b", dollars: 0.246, month: "2026-12")
+        #expect(cost().line == "$0.25 (text)" && cost().share == 0.05)
+        meter.recordUsage(sessionID: "a", seconds: 37 * 60, month: "2026-12")
+        #expect(cost().line == "$2.10 (37 min + $0.25 text)")
+        #expect(abs(cost().share - 0.42) < 0.0001)
+        #expect(cost().result.hasPrefix("$2.10 used (37 min + $0.25 text). Limit $5. "))
+        // Each part alone is below the limit.
+        meter.recordTokens(sessionID: "b", dollars: 1.5, month: "2026-12")
+        #expect(cost(3).fact == VoiceCostDescription.reached && cost(3).share == 1)
     }
 
     @Test("The key check never reads the key")
@@ -248,6 +276,12 @@ struct VoiceSettingsPageTests {
                 height(VoiceCostPicture(meter: meter, month: "2026-12", limit: $0), width)
             })
         #expect(costs.count == 1, "\(costs)")
+        // The rows below do not move when the engine changes.
+        let cards = Set(
+            VoiceEngineKind.allCases.map {
+                height(VoiceEngineCards(engine: $0, isLocalSupported: true) { _ in }, width)
+            })
+        #expect(cards.count == 1, "\(cards)")
     }
 }
 

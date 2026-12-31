@@ -62,13 +62,20 @@ nonisolated struct SystemAppleSpeechAnalyzer: AppleSpeechAnalyzing {
         return await Self.status(of: transcriber)
     }
 
-    func installSystemAssets() async throws {
+    func installSystemAssets() async throws { try await installSystemAssets { _ in } }
+
+    /// `onProgress` gets 0...1 of the download, on any thread.
+    func installSystemAssets(onProgress: @escaping @Sendable (Double) -> Void) async throws {
         let transcriber = try await makeTranscriber(volatileResults: false)
-        if let request = try await AssetInventory.assetInstallationRequest(
-            supporting: [transcriber])
-        {
-            try await request.downloadAndInstall()
+        guard
+            let request = try await AssetInventory.assetInstallationRequest(
+                supporting: [transcriber])
+        else { return }
+        let observation = request.progress.observe(\.fractionCompleted) { progress, _ in
+            onProgress(progress.fractionCompleted)
         }
+        defer { observation.invalidate() }
+        try await request.downloadAndInstall()
     }
 
     func startLiveAnalysis() async throws -> any AppleSpeechLiveAnalysis {

@@ -17,6 +17,7 @@ struct VoicePathPicture: View {
     private var shown: VoicePathDescription.Settings {
         guard let preview else { return settings }
         var shown = settings
+        shown.engine = preview.choice(.voiceEngine, settings.engine)
         shown.speaksUpdates = preview.flag(.speakUpdates, settings.speaksUpdates)
         shown.sharesTerminals = preview.flag(.shareTerminalOutput, settings.sharesTerminals)
         shown.keepsOrb = preview.flag(.keepOrb, settings.keepsOrb)
@@ -49,7 +50,7 @@ struct VoicePathDrawing: View {
             }
             SettingsSteady(
                 value: description.fact,
-                variants: [VoicePathDescription.open, VoicePathDescription.noKey]
+                variants: VoicePathDescription.facts
             ) { SettingsPictureFact(text: $0) }
         }
     }
@@ -204,10 +205,12 @@ struct VoiceCostPicture: View {
     let meter: VoiceCostMeter
     let month: String
     let limit: Int
+    var engine = VoiceEngineKind.gptLive
 
     var body: some View {
         let description = VoiceCostDescription(
-            meter: meter, month: month, limit: preview?.number(.monthlyLimit, limit) ?? limit)
+            meter: meter, month: month, limit: preview?.number(.monthlyLimit, limit) ?? limit,
+            engine: engine)
         SettingsPicture(result: description.result) {
             VStack(alignment: .leading, spacing: 5) {
                 GeometryReader { proxy in
@@ -223,7 +226,9 @@ struct VoiceCostPicture: View {
                 HStack(spacing: 4) {
                     Text("\(bold(description.costText)) \(description.used)")
                     Spacer(minLength: 8)
-                    Text("limit \(bold("$\(description.limit)")) ≈ \(description.limitMinutes) min")
+                    Text(
+                        "limit \(bold("$\(description.limit)"))\(description.limitMinutes.map { " ≈ \($0) min" } ?? "")"
+                    )
                 }
                 .font(.rafu(11.5).monospacedDigit())
                 .foregroundStyle(theme.palette.textSecondary)
