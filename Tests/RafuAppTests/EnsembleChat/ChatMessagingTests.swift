@@ -54,12 +54,13 @@ private struct ChatMessagingFixture {
     func send(
         _ text: String, attachments: [ChatAttachmentRef] = [], frame: CanvasCardID? = nil,
         to card: CanvasCardID? = nil, readiness: ChatTerminalReadiness.State = .ready,
-        owesReturn: Bool = false, isChangingSettings: Bool = false
+        owesReturn: Bool = false, isChangingSettings: Bool = false, isNewStart: Bool = false
     ) -> ChatSendResult {
         let typed = typed
         let sender = ChatMessageSender(
             now: { Date(timeIntervalSince1970: 5) }, readiness: { _ in readiness },
-            owesReturn: { _ in owesReturn }, isChangingSettings: { _ in isChangingSettings },
+            isNewStart: { _ in isNewStart }, owesReturn: { _ in owesReturn },
+            isChangingSettings: { _ in isChangingSettings },
             type: { _, line in
                 guard typed.succeeds else { return false }
                 typed.lines.append(line)
@@ -119,9 +120,19 @@ struct ChatMessagingTests {
             Issue.record("The message is not held")
             return
         }
-        #expect(message.state == .held(.starting))
+        #expect(message.state == .held(.otherLine))
         #expect(fixture.typed.lines.isEmpty)
         #expect(fixture.queue.count(for: fixture.live) == 1)
+    }
+
+    @Test("A message goes through the queue while the start is new")
+    func waitsForNewStart() throws {
+        let fixture = try ChatMessagingFixture()
+        guard case .held(let message) = fixture.send("Fix it", isNewStart: true) else {
+            Issue.record("The message is not held")
+            return
+        }
+        #expect(message.state == .held(.starting) && fixture.typed.lines.isEmpty)
     }
 
     @Test("Only a message that is not confirmed or not sent has Put back")
@@ -346,7 +357,8 @@ struct ChatMessagingTests {
         }
         #expect(reason(.approval) == .held(.approval))
         #expect(reason(.starting) == .held(.starting))
-        #expect(reason(.ready) == .held(.starting))
+        #expect(reason(.question) == .held(.question))
+        #expect(reason(.ready) == .held(.otherLine))
         // A shell prompt with a start on its way.
         fixture.records.begin(
             fixture.live, on: fixture.board.id, cli: .codex, instruction: nil,

@@ -35,7 +35,7 @@ struct CanvasPromptKind {
             -> Bool
     let matches: @Sendable ([String]) -> Bool
     let keepsWaiting: @Sendable ([String]) -> Bool
-    /// The program shows its empty prompt, so the dialog does not come any more.
+    /// The program shows its prompt, so the dialog does not come any more.
     var isReady: @Sendable ([String]) -> Bool = { _ in false }
     let confirmedNotice: String
     let unconfirmedNotice: String
@@ -51,6 +51,7 @@ struct CanvasPromptKind {
         },
         matches: CanvasChannelPrompt.matches,
         keepsWaiting: CanvasChannelPrompt.isFolderTrust,
+        isReady: ClaudePromptScreen.showsInputBox,
         confirmedNotice: CanvasChannelPrompt.confirmedNotice,
         unconfirmedNotice: CanvasChannelPrompt.unconfirmedNotice)
 
@@ -79,9 +80,9 @@ struct CanvasPromptKind {
 /// channel flag over the terminal's private token. Nothing here starts from
 /// terminal output. From that moment one task samples the terminal's visible
 /// rows at most four times a second for at most 60 s, sends one Return when
-/// `CanvasChannelPrompt.matches` sees the exact dialog, and ends. The `agy` watch
-/// also ends when the empty prompt of `agy` stays for one second: until the end of
-/// the watch, a message of the chat is held. No timer runs
+/// `CanvasChannelPrompt.matches` sees the exact dialog, and ends. The watch
+/// also ends when the prompt of the program stays for one second: until the end
+/// of the watch, a message of the chat is held. No timer runs
 /// outside that window. It never logs or keeps terminal content: the log says
 /// only whether the watch started, which gate held it back, and why it ended.
 @MainActor
@@ -117,6 +118,7 @@ final class CanvasChannelPromptConfirmer {
     /// whose watch has not ended.
     private var launched: Set<UUID> = []
     private var tasks: [UUID: Task<Void, Never>] = [:]
+    private var launchCounts: [UUID: Int] = [:]
 
     init(
         now: @escaping @MainActor () -> TimeInterval = { Date.timeIntervalSinceReferenceDate },
@@ -127,6 +129,22 @@ final class CanvasChannelPromptConfirmer {
     }
 
     func isWatching(_ controllerID: UUID) -> Bool { launched.contains(controllerID) }
+
+    /// Changes with each recorded launch in the terminal, also after its watch.
+    func launchCount(_ controllerID: UUID) -> Int { launchCounts[controllerID] ?? 0 }
+
+    /// The last rows that have text. In a tall terminal a dialog can be at the
+    /// top, with only blank rows below it.
+    nonisolated static func tail(_ rows: [String]) -> [String] {
+        let end =
+            rows.lastIndex { $0.contains { $0 != "\u{0}" && !$0.isWhitespace } }.map { $0 + 1 } ?? 0
+        return rows[..<end].suffix(40)
+    }
+
+    /// The last visible rows of a terminal, or `nil` when it has no view.
+    static func rows(of controller: WorkspaceTerminalController?) -> [String]? {
+        controller?.recentOutputLines(maxLines: 1_000, fullViewport: true).map(tail)
+    }
 
     /// A new launch replaces the watch of an earlier launch in the same terminal.
     ///
@@ -139,6 +157,7 @@ final class CanvasChannelPromptConfirmer {
     func recordLaunch(controllerID: UUID, hooks: Hooks) {
         end(controllerID)
         launched.insert(controllerID)
+        launchCounts[controllerID, default: 0] += 1
         let mode = hooks.mode()
         let settingOn = hooks.settingOn()
         let kind = hooks.kind

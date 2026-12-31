@@ -21,14 +21,18 @@ final class ChatSendQueue {
 
     /// The parts that a test replaces.
     struct Parts {
-        var readiness: @MainActor (WorkspaceTerminalController) -> ChatTerminalReadiness.State = {
-            ChatTerminalReadiness.shared.state(of: $0)
-        }
+        /// The second value: a message of the user waits, so the screen can be read.
+        var readiness:
+            @MainActor (WorkspaceTerminalController, Bool) -> ChatTerminalReadiness.State = {
+                ChatTerminalReadiness.shared.state(of: $0, readsScreen: $1)
+            }
         var owesReturn: @MainActor (WorkspaceTerminalController) -> Bool = { $0.isReturnPending }
         var isChangingSettings: @MainActor (CanvasCardID) -> Bool = {
             ChatAgentSettingsStore.shared.isChanging($0)
         }
-        var type: @MainActor (WorkspaceTerminalController, String) -> Bool = { $0.sendReply($1) }
+        var type: @MainActor (WorkspaceTerminalController, String) -> Bool = {
+            ChatTerminalReadiness.shared.type($1, into: $0)
+        }
         var update:
             @MainActor (CanvasID, CanvasCardID, ChatPendingMessage.ID, ChatPendingMessage.State)
                 -> Void = { board, card, id, state in
@@ -46,6 +50,8 @@ final class ChatSendQueue {
         var messages: [ChatPendingMessage] = []
         var readySince: Date?
         var shellSince: Date?
+        /// Nil until the first look.
+        var readiness: ChatTerminalReadiness.State?
     }
 
     private struct Look {
@@ -115,9 +121,10 @@ final class ChatSendQueue {
                 board.cards.contains(where: { $0.id == card })
             else { continue }
             let controller = Self.controller(of: card, on: board, session: session)
+            let isFromUser = entry.messages.contains { $0.author == .user }
             looks[card] = Look(
                 controller: controller,
-                readiness: controller.map(parts.readiness) ?? .stopped,
+                readiness: controller.map { parts.readiness($0, isFromUser) } ?? .stopped,
                 hasOtherLine: board.pendingTerminalLineCount(for: card) > 0
                     || parts.isChangingSettings(card),
                 isStarting: parts.records.isStarting(card),
@@ -154,6 +161,7 @@ final class ChatSendQueue {
             return true
         }
 
+        entry.readiness = look.readiness
         entry.shellSince = look.readiness == .noAgent ? entry.shellSince ?? now : nil
         // The settle time starts again after the other line.
         entry.readySince =
@@ -161,6 +169,7 @@ final class ChatSendQueue {
         var hold: ChatPendingMessage.HoldReason
         var failure: String?
         switch look.readiness {
+        case .ready where look.hasOtherLine: hold = .otherLine
         case .ready:
             guard let readySince = entry.readySince, let controller = look.controller,
                 now.timeIntervalSince(readySince) >= Self.settle,
@@ -173,6 +182,7 @@ final class ChatSendQueue {
             if next.author == .user { parts.closeViews(card, board.id) }
             return
         case .starting: hold = .starting
+        case .question: hold = .question
         case .approval: hold = .approval
         case .stopped:
             hold = .stopped
@@ -202,8 +212,8 @@ final class ChatSendQueue {
     }
 
     /// A few values are not observable: the owed Return, the age of a bridge
-    /// connection, the watch for a start question. So one later look waits, and
-    /// only while a message is held.
+    /// connection, the watch for a start question, the rows of the terminal. So
+    /// one later look waits, and only while a message is held.
     private func scheduleNextLook() {
         nextLook?.cancel()
         nextLook = nil
@@ -211,11 +221,22 @@ final class ChatSendQueue {
             observation?.stop()
             return
         }
-        let isSoon = entries.values.contains { $0.readySince != nil }
+        let delay =
+            entries.values.map {
+                Self.lookInterval(isReady: $0.readySince != nil, readiness: $0.readiness)
+            }.min() ?? .seconds(5)
         nextLook = Task { [weak self] in
-            try? await Task.sleep(for: isSoon ? .milliseconds(300) : .seconds(5))
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             self?.look()
+        }
+    }
+
+    static func lookInterval(isReady: Bool, readiness: ChatTerminalReadiness.State?) -> Duration {
+        if isReady { return .milliseconds(300) }
+        switch readiness {
+        case .starting, .question: return .milliseconds(500)
+        case .ready, .stopped, .noAgent, .approval, nil: return .seconds(5)
         }
     }
 }

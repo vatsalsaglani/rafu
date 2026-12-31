@@ -1985,9 +1985,7 @@ final class CanvasLiveBridge {
         let io =
             terminalIO?(controller)
             ?? CanvasChannelPromptConfirmer.TerminalIO(
-                read: { [weak controller] in
-                    controller?.recentOutputLines(maxLines: 40, fullViewport: true)
-                },
+                read: { [weak controller] in CanvasChannelPromptConfirmer.rows(of: controller) },
                 sendReturn: { [weak controller] in controller?.sendReturn() ?? false })
         channelPrompt.recordLaunch(
             controllerID: id,
@@ -2012,9 +2010,7 @@ final class CanvasLiveBridge {
         let io =
             terminalIO?(controller)
             ?? CanvasChannelPromptConfirmer.TerminalIO(
-                read: { [weak controller] in
-                    controller?.recentOutputLines(maxLines: 40, fullViewport: true)
-                },
+                read: { [weak controller] in CanvasChannelPromptConfirmer.rows(of: controller) },
                 sendReturn: { [weak controller] in controller?.sendReturn() ?? false })
         channelPrompt.recordLaunch(
             controllerID: id,

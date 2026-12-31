@@ -198,6 +198,8 @@ extension ChatDelivery {
         case .held(.notResumed):
             "Rafu could not resume the last conversation. Select Start New Conversation, and Rafu sends it."
         case .held(.approval): "Rafu sends it after you answer the agent."
+        case .held(.question): "The agent asks something in its terminal."
+        case .held(.otherLine): "Rafu types another line first, then sends this."
         case .waiting, .notConfirmed: nil
         case .notSent(let reason): reason
         }

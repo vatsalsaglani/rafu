@@ -72,7 +72,7 @@ nonisolated enum VoiceTerminalSendGuard {
         case .noAgent: return false
         // At its start a program can ask about the folder, and Rafu cannot see
         // that. Only a short answer passes.
-        case .starting: return (text?.count ?? .max) > answerLimit
+        case .starting, .question: return (text?.count ?? .max) > answerLimit
         case .ready: return true
         case .stopped, nil: return text != nil
         }
