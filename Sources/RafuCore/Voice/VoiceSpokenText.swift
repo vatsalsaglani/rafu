@@ -14,24 +14,6 @@ public nonisolated enum VoiceSpokenText {
     private static let maximumInputCharacters = 300
     private static let maximumOutputCharacters = 300
 
-    /// The maker's sound-effect tag words. The text model can still write
-    /// `<laugh>` at the start of a sentence (the instruction line that asked
-    /// for this is not sent while this is true), but no tag ever reaches a
-    /// voice: the user heard Supertonic say the word "laugh" or "breath"
-    /// instead of making the sound, for both voices. A later change can
-    /// still turn a stripped `<laugh>` into "play this clip, then speak the
-    /// rest" without touching callers of `prepare`.
-    private static let effectTagWords = [
-        "laugh", "breath", "surprise", "sigh", "scream", "throatclear", "sad", "angry", "cough",
-        "yawn",
-    ]
-
-    private static let effectTagRegex = try? NSRegularExpression(
-        pattern: "<\\s*(?:\(effectTagWords.joined(separator: "|")))\\s*>",
-        options: .caseInsensitive)
-
-    private static let extraSpaceRegex = try? NSRegularExpression(pattern: " {2,}")
-
     public static func prepare(_ text: String, for voice: Voice) -> String {
         String(
             spoken(String(text.prefix(maximumInputCharacters)), for: voice)
@@ -40,7 +22,7 @@ public nonisolated enum VoiceSpokenText {
 
     private static func spoken(_ text: String, for voice: Voice) -> String {
         rules.filter { $0.voices.contains(voice) }
-            .reduce(stripEffectTags(text)) { apply($1, to: $0) }
+            .reduce(VoiceEffectTags.removed(from: text)) { apply($1, to: $0) }
     }
 
     /// `prepare`, then cut into pieces no longer than `limit` (Supertonic
@@ -54,16 +36,6 @@ public nonisolated enum VoiceSpokenText {
         -> [String]
     {
         VoiceSpeechChunker.pieces(spoken(text, for: voice), limit: limit)
-    }
-
-    private static func stripEffectTags(_ text: String) -> String {
-        guard let effectTagRegex else { return text }
-        let removed = effectTagRegex.stringByReplacingMatches(
-            in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
-        guard let extraSpaceRegex else { return removed }
-        return extraSpaceRegex.stringByReplacingMatches(
-            in: removed, range: NSRange(removed.startIndex..., in: removed), withTemplate: " "
-        ).trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: Rules

@@ -212,7 +212,7 @@ final class VoiceMacSampleSound: VoiceSampleSound {
             let (pieces, continuation) = AsyncStream.makeStream(of: Data.self)
             async let pcm = pieces.reduce(into: Data()) { $0.append($1) }
             if await speaker.waitUntilReady() {
-                _ = await speaker.speak(sentence) { continuation.yield($0) }
+                _ = await speaker.speak(VoiceSentence(sentence)) { continuation.yield($0) }
             }
             continuation.finish()
             await speaker.close()

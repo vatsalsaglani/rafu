@@ -320,6 +320,7 @@ private struct VoiceAndMicrophoneSettingsSection: View {
             } else {
                 VoiceMacVoiceRow(voices: macVoices, natural: naturalVoice, samples: samples)
                 VoiceNaturalVoiceRow(files: naturalVoice, samples: samples)
+                VoiceSoundEffectsRow(files: naturalVoice)
                 VoiceStopByVoiceRow()
             }
             SettingsRow(
@@ -511,7 +512,7 @@ nonisolated enum VoiceSettingsPresentation {
     /// The rows that the page does not show with this engine.
     static func hiddenRows(_ engine: VoiceEngineKind) -> Set<SettingsRowID> {
         switch engine {
-        case .gptLive: [.speechFiles, .macVoice, .naturalVoice, .stopByVoice]
+        case .gptLive: [.speechFiles, .macVoice, .naturalVoice, .soundEffects, .stopByVoice]
         case .local: [.liveModel, .voice]
         }
     }

@@ -53,6 +53,9 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         case cancelRequest(id: Int)
         /// Make sound for the text and play the sentences in order.
         case speak(sentence: Int, text: String)
+        /// Comes directly before the `.speak` of the same sentence: the voice
+        /// makes this sound first, when it can.
+        case soundEffect(sentence: Int, VoiceSoundEffect)
         /// Drop all sentences. Send no more events for them.
         case stopSpeaking
         /// 1, or less while the user may be talking over Rafu. For the sound
@@ -93,6 +96,10 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     /// it before each event that can matter. Off: while Rafu speaks, a latched
     /// microphone hears nothing.
     public var stopsByVoice = false
+
+    /// The request asked the model for the tags of `VoiceSoundEffect`. Off: a
+    /// tag is still taken out of the words, and no effect comes.
+    public var playsEffects = false
 
     /// Counts the answers and the single sentences that Rafu speaks. Each
     /// `.speak` effect is a part of the newest one, so that one answer keeps
@@ -147,9 +154,16 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         var responseHadCalls = false
         var replyItem: Int?
         var splitter = VoiceSentenceSplitter()
+        /// For the whole answer, so also over a tool call.
+        var tags = VoiceEffectTags()
         /// Pieces that wait because the user may be talking.
-        var unspoken: [(item: Int, text: String)] = []
+        var unspoken: [(item: Int, text: String, effect: VoiceSoundEffect?)] = []
         var sentences: [Sentence] = []
+
+        mutating func add(_ piece: String, to item: Int) {
+            guard let piece = tags.take(piece) else { return }
+            unspoken.append((item, piece.text, piece.effect))
+        }
     }
 
     private struct CardAnswer {
@@ -532,13 +546,15 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             if case .assistant(let text) = turn.items[item] {
                 turn.items[item] = .assistant(text + delta)
             }
-            turn.unspoken += turn.splitter.push(delta).map { (item, $0) }
+            for piece in turn.splitter.push(delta) { turn.add(piece, to: item) }
             self.turn = turn
         case .callStarted(let itemID, let callID, let name):
             emit(.functionCallStarted(itemID: itemID, callID: callID, name: name))
         case .callArgumentsDelta(let itemID, let delta):
             emit(.functionCallArgumentsDelta(itemID: itemID, delta: delta))
-        case .call(let callID, let name, let arguments):
+        case .call(let callID, let name, let text):
+            // The tags are for the voice, not for a message to an agent.
+            let arguments = playsEffects ? VoiceEffectTags.removed(from: text) : text
             guard turn?.openCalls.insert(callID).inserted == true else { return }
             turn?.responseHadCalls = true
             turn?.items.append(.call(callID: callID, name: name, argumentsJSON: arguments))
@@ -558,8 +574,11 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
 
     private mutating func endResponse(_ usage: VoiceResponsesUsage?) {
         guard var turn else { return }
-        if let item = turn.replyItem, let last = turn.splitter.finish() {
-            turn.unspoken.append((item, last))
+        if let item = turn.replyItem {
+            if let last = turn.splitter.finish() { turn.add(last, to: item) }
+            if case .assistant(let text) = turn.items[item] {
+                turn.items[item] = .assistant(VoiceEffectTags.removed(from: text))
+            }
         }
         self.turn = turn
         emit(.responseCompleted(inputTokens: usage?.input, outputTokens: usage?.output))
@@ -620,7 +639,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         effects.append(.soundLevel(1))
     }
 
-    private mutating func speak(_ text: String) -> Int {
+    private mutating func speak(_ text: String, effect: VoiceSoundEffect? = nil) -> Int {
         let id = newID()
         if !isSpeaking, !stopsByVoice, mic == .latched {
             // Half duplex: a sound with no word yet must not hear Rafu.
@@ -628,6 +647,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             resetLoudness()
         }
         speaking.append((id, text))
+        if let effect { effects.append(.soundEffect(sentence: id, effect)) }
         effects.append(.speak(sentence: id, text: text))
         return id
     }
@@ -775,7 +795,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         turn?.unspoken = []
         if turn?.sentences.isEmpty == true { reply += 1 }
         for piece in waiting {
-            let id = speak(piece.text)
+            let id = speak(piece.text, effect: playsEffects ? piece.effect : nil)
             turn?.sentences.append(Sentence(id: id, item: piece.item, text: piece.text))
         }
     }
@@ -789,7 +809,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         if turn.responseHadCalls {
             guard turn.rounds >= Self.maximumRounds else { return startRequest() }
             self.turn?.responseHadCalls = false
-            self.turn?.unspoken.append((turn.items.count, Self.roundsText))
+            self.turn?.unspoken.append((turn.items.count, Self.roundsText, nil))
             self.turn?.items.append(.assistant(Self.roundsText))
             speakWhatWaits()
         } else if turn.unspoken.isEmpty, turn.sentences.allSatisfy(\.isEnded) {

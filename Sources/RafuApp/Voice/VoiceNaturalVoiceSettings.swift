@@ -105,6 +105,22 @@ struct VoiceNaturalVoiceRow: View {
     }
 }
 
+/// "Sound effects": only a natural voice has them.
+struct VoiceSoundEffectsRow: View {
+    let files: VoiceNaturalVoiceFiles
+    @AppStorage(VoicePreferences.localSoundEffectsKey) private var isOn = true
+    @AppStorage(VoicePreferences.localVoiceIDKey) private var saved = ""
+
+    var body: some View {
+        let isNatural =
+            files.state.hasFiles && VoiceNaturalVoiceCatalog.voice(savedID: saved) != nil
+        SettingsSwitchRow(
+            .soundEffects, isOn: $isOn, text: VoiceSettingsPresentation.soundEffects,
+            reason: isNatural || files.state == .looking
+                ? nil : VoiceSettingsPresentation.needsNaturalVoice)
+    }
+}
+
 /// What the user agrees to before the download. The whole licence is one click
 /// away and needs no network.
 struct VoiceNaturalVoiceLicencePopup: View {
@@ -225,6 +241,8 @@ nonisolated extension VoiceSettingsPresentation {
     }
 
     static let naturalVoiceStopped = "The natural voice stopped. Rafu used the voice of macOS."
+    static let soundEffects = "Lets the voice laugh, sigh or breathe at fitting moments."
+    static let needsNaturalVoice = "Select a natural voice first."
     static let naturalVoiceInUse = "End the voice session first."
     static let removeNaturalVoice =
         "Rafu deletes \(VoiceNaturalVoiceCatalog.totalSizeText) from this Mac and speaks with a voice of macOS. You can download it again."

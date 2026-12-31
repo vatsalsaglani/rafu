@@ -21,9 +21,13 @@ public nonisolated struct VoiceResponsesRequest: Sendable {
     private let tools: [Tool]
 
     /// From the `delegation` of `VoiceLiveClientEvent.sessionStart`.
-    public init(delegation: VoiceDelegationConfig) {
+    /// - Parameter soundEffects: the voice has the sounds of `VoiceSoundEffect`.
+    ///   The same for the whole session, for the cache.
+    public init(delegation: VoiceDelegationConfig, soundEffects: Bool = false) {
         model = delegation.model
-        instructions = delegation.instructions + "\n" + Self.spokenStyle
+        instructions =
+            delegation.instructions + "\n" + Self.spokenStyle
+            + (soundEffects ? "\n" + VoiceSoundEffect.instruction : "")
         tools = delegation.tools.map(Tool.init)
     }
 

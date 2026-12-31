@@ -36,6 +36,9 @@ actor VoiceNaturalSpeaker {
     private let launcher: any MeetingWorkerLaunching
     private let environment: [String: String]
     private let onHealth: @Sendable (Health) -> Void
+    private let clips: VoiceEffectClips
+    /// The last answer with each effect.
+    private var effects: [VoiceSoundEffect: Int] = [:]
 
     private var connection: (any MeetingWorkerConnection)?
     private var reader = VoiceWorkerFrameReader()
@@ -61,8 +64,10 @@ actor VoiceNaturalSpeaker {
         launcher: any MeetingWorkerLaunching = MeetingWorkerProcessLauncher(),
         environment: [String: String] = MeetingWorkerProcess.helperEnvironment(
             from: ProcessInfo.processInfo.environment),
+        clips: VoiceEffectClips = .bundled,
         onHealth: @escaping @Sendable (Health) -> Void = { _ in }
     ) {
+        self.clips = clips
         self.modelFolder = modelFolder
         self.voiceID = voiceID
         self.helperURL = helperURL
@@ -123,18 +128,31 @@ actor VoiceNaturalSpeaker {
         releaseAll()
     }
 
-    /// Makes the sound of `text` and gives it piece by piece, in order. Returns
-    /// the text that was not made: the helper failed or ended. It is empty
-    /// after a cancel, because nobody wants that text.
-    func speak(_ text: String, piece: @Sendable (Data) async -> Void) async -> String? {
-        let texts = VoiceSpokenText.piecesToSpeak(text, for: .natural)
+    /// Makes the sound of `sentence` and gives it piece by piece, in order. Its
+    /// effect comes with the first piece, so a voice that fails makes none.
+    /// Returns the text that was not made: the helper failed or ended. It is
+    /// nil after a cancel, because nobody wants that text.
+    func speak(_ sentence: VoiceSentence, piece: @Sendable (Data) async -> Void) async -> String? {
+        let texts = VoiceSpokenText.piecesToSpeak(sentence.text, for: .natural)
         for (index, text) in texts.enumerated() {
             let sound = await make(text)
             guard !Task.isCancelled else { return nil }
             guard let sound else { return texts[index...].joined(separator: " ") }
+            if index == 0, let effect = effectSound(of: sentence) { await piece(effect) }
             if !sound.isEmpty { await piece(sound) }
         }
         return nil
+    }
+
+    /// There is one recording of each effect, so it does not come in two answers
+    /// that follow each other.
+    private func effectSound(of sentence: VoiceSentence) -> Data? {
+        guard let effect = sentence.effect,
+            effects[effect].map({ sentence.reply > $0 + 1 }) ?? true,
+            let sound = clips.sound(effect, voiceID: voiceID)
+        else { return nil }
+        effects[effect] = sentence.reply
+        return sound
     }
 
     private func make(_ text: String) async -> Data? {
@@ -261,7 +279,7 @@ actor VoiceFallbackSpeaker: VoiceTextSpeaking {
             choice = (sentence.reply, await natural.isReady)
         }
         guard choice?.isNatural == true else { return await apple.speak(sentence, piece: piece) }
-        guard let rest = await natural.speak(sentence.text, piece: piece) else { return }
+        guard let rest = await natural.speak(sentence, piece: piece) else { return }
         choice = (sentence.reply, false)
         await apple.speak(VoiceSentence(rest, reply: sentence.reply), piece: piece)
     }

@@ -136,6 +136,18 @@ nonisolated enum SettingsRowsVoice {
                 "supertonic neural human ai voice download model local offline licence remove mira",
             isNew: true),
         SettingsRowInfo(
+            id: .soundEffects,
+            title: "Sound effects",
+            oldPlace: "",
+            page: .voice,
+            section: "Voice and microphone",
+            applies: "Next voice session",
+            details:
+                "Only with a natural voice. The text model decides when: at most one in an answer, and most answers have none. Each sound is a short recording in Rafu that the voice model made. The sample of a voice has no effect.",
+            standard: "On",
+            keywords: "laugh sigh breath breathe emotion natural voice supertonic",
+            isNew: true),
+        SettingsRowInfo(
             id: .stopByVoice,
             title: "Stop when I speak",
             oldPlace: "",

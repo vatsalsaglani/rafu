@@ -21,10 +21,13 @@ nonisolated struct VoiceSentence: Equatable, Sendable {
     let text: String
     /// The sentences of one answer have the same number, and one voice.
     let reply: Int
+    /// The natural voice makes it before the words. Other voices do not.
+    let effect: VoiceSoundEffect?
 
-    init(_ text: String, reply: Int = 0) {
+    init(_ text: String, reply: Int = 0, effect: VoiceSoundEffect? = nil) {
         self.text = text
         self.reply = reply
+        self.effect = effect
     }
 }
 
@@ -75,19 +78,23 @@ nonisolated struct VoiceTextEngineServices: Sendable {
     var speaker: any VoiceTextSpeaking
     var responses: any VoiceResponsesStreaming
     var clock = VoiceEngineClock.continuous()
+    /// The text model may ask for a laugh, a sigh or a breath.
+    var hasSoundEffects = false
 
     @available(macOS 26, *)
     static func live(_ context: VoiceEngineContext) -> VoiceTextEngineServices {
-        VoiceTextEngineServices(
-            hearing: VoiceAppleHearing(),
-            speaker: speaker(
-                voiceID: context.preferences.localVoiceID,
-                modelFolder: VoiceNaturalVoiceInstall.live.folder,
-                helperURL: MeetingWorkerProcess.bundledHelperURL(),
-                onHealth: { health in
-                    Task { @MainActor in VoiceNaturalVoiceFiles.shared.health = health }
-                }),
-            responses: VoiceResponsesClient(apiKey: context.apiKey))
+        let speaker = speaker(
+            voiceID: context.preferences.localVoiceID,
+            modelFolder: VoiceNaturalVoiceInstall.live.folder,
+            helperURL: MeetingWorkerProcess.bundledHelperURL(),
+            onHealth: { health in
+                Task { @MainActor in VoiceNaturalVoiceFiles.shared.health = health }
+            })
+        return VoiceTextEngineServices(
+            hearing: VoiceAppleHearing(), speaker: speaker,
+            responses: VoiceResponsesClient(apiKey: context.apiKey),
+            hasSoundEffects: speaker is VoiceFallbackSpeaker
+                && context.preferences.localSoundEffects)
     }
 
     /// The voice that the user selected. A natural voice needs its files and

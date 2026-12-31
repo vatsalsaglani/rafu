@@ -64,7 +64,7 @@ struct VoiceEngineSettingsTests {
         let page = Set(SettingsRowsVoice.all.map(\.id))
         let live = Words.hiddenRows(.gptLive)
         let local = Words.hiddenRows(.local)
-        #expect(live == [.speechFiles, .macVoice, .naturalVoice, .stopByVoice])
+        #expect(live == [.speechFiles, .macVoice, .naturalVoice, .soundEffects, .stopByVoice])
         #expect(local == [.liveModel, .voice])
         #expect(live.isSubset(of: page) && local.isSubset(of: page))
         #expect(Words.fixedBackend(.gptLive) == nil)

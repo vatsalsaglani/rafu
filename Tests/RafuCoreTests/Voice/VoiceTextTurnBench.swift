@@ -150,7 +150,7 @@ struct VoiceTextTurnBench {
             if let toolTime {
                 at(now + toolTime, .toolOutput(callID: callID, output: "{\"status\":\"ok\"}"))
             }
-        case .emit, .soundLevel: break
+        case .emit, .soundLevel, .soundEffect: break
         }
     }
 

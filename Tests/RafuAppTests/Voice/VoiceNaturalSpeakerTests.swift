@@ -190,7 +190,7 @@ struct VoiceNaturalSpeakerTests {
         let helper = await rig.ready(speaker)
         let texts = VoiceSpokenText.piecesToSpeak(Self.long, for: .natural)
         #expect(texts.count == 2)
-        let task = Task { await speaker.speak(Self.long, piece: rig.piece) }
+        let task = Task { await speaker.speak(VoiceSentence(Self.long), piece: rig.piece) }
         try await until("the first piece") { helper.speaks.count == 1 }
         #expect(helper.speaks[0].text == texts[0])
         helper.make(helper.speaks[0].id)
@@ -201,7 +201,7 @@ struct VoiceNaturalSpeakerTests {
         #expect(rig.sounds.count == 2)
         for sound in rig.sounds { #expect(abs(sound.count - 4_800) < 200) }
         // Nothing to say: no frame.
-        #expect(await speaker.speak("<laugh>", piece: rig.piece) == nil)
+        #expect(await speaker.speak(VoiceSentence("<laugh>"), piece: rig.piece) == nil)
         #expect(helper.speaks.count == 2)
     }
 
@@ -210,7 +210,7 @@ struct VoiceNaturalSpeakerTests {
         let rig = NaturalRig()
         let speaker = rig.speaker()
         let helper = await rig.ready(speaker)
-        let first = Task { await speaker.speak(Self.long, piece: rig.piece) }
+        let first = Task { await speaker.speak(VoiceSentence(Self.long), piece: rig.piece) }
         try await until("the first piece") { helper.speaks.count == 1 }
         let id = helper.speaks[0].id
         helper.send([.sound(id: id, samples: Data(count: 4_000))])
@@ -220,7 +220,7 @@ struct VoiceNaturalSpeakerTests {
 
         // A new sentence directly after it. The old piece ends late, as a real
         // helper does it, and nobody takes it for the new one.
-        let second = Task { await speaker.speak("The new one.", piece: rig.piece) }
+        let second = Task { await speaker.speak(VoiceSentence("The new one."), piece: rig.piece) }
         try await until("the new piece") { helper.speaks.count == 2 }
         helper.make(id, .cancelled)
         helper.make(id)
@@ -232,7 +232,7 @@ struct VoiceNaturalSpeakerTests {
         // Cancelled before it starts: no frame at all.
         let third = Task {
             while !Task.isCancelled { await Task.yield() }
-            return await speaker.speak("Never.", piece: rig.piece)
+            return await speaker.speak(VoiceSentence("Never."), piece: rig.piece)
         }
         third.cancel()
         #expect(await third.value == nil)
@@ -244,8 +244,8 @@ struct VoiceNaturalSpeakerTests {
         let rig = NaturalRig()
         let speaker = rig.speaker()
         let helper = await rig.ready(speaker)
-        async let one = speaker.speak("One.", piece: rig.piece)
-        async let two = speaker.speak("Two.", piece: rig.piece)
+        async let one = speaker.speak(VoiceSentence("One."), piece: rig.piece)
+        async let two = speaker.speak(VoiceSentence("Two."), piece: rig.piece)
         try await until("both") { helper.speaks.count == 2 }
         for speak in helper.speaks.reversed() { helper.make(speak.id) }
         #expect(await one == nil)
@@ -258,7 +258,7 @@ struct VoiceNaturalSpeakerTests {
         let rig = NaturalRig()
         let speaker = rig.speaker()
         let helper = await rig.ready(speaker)
-        let task = Task { await speaker.speak(Self.long, piece: rig.piece) }
+        let task = Task { await speaker.speak(VoiceSentence(Self.long), piece: rig.piece) }
         try await helper.answer(1)
         try await until("the second piece") { helper.speaks.count == 2 }
         helper.send([.sound(id: helper.speaks[1].id, samples: Data(count: 4_000))])
@@ -349,6 +349,86 @@ struct VoiceNaturalSpeakerTests {
         #expect(helper.cancels.count == 1)
     }
 
+    // MARK: Sound effects
+
+    /// 24 kHz PCM16: the highest sample, against full scale.
+    private static func peak(_ sound: Data) -> Double {
+        stride(from: 0, to: sound.count - 1, by: 2).map {
+            abs(Double(Int16(truncatingIfNeeded: Int(sound[$0]) | Int(sound[$0 + 1]) << 8)))
+        }.max().map { $0 / 32_768 } ?? 0
+    }
+
+    @Test("Each voice has a short clip of each effect, below the level of its speech")
+    func clips() throws {
+        let clips = VoiceEffectClips.bundled
+        let levels: [VoiceSoundEffect: Double] = [.laugh: 0.45, .sigh: 0.3, .breath: 0.18]
+        let names = try FileManager.default.contentsOfDirectory(atPath: clips.folder.path)
+        #expect(names.filter { $0.hasSuffix(".wav") }.count == 30)
+        for voice in VoiceNaturalVoiceCatalog.voices {
+            let speech = try #require(VoiceEffectClips.speechPeaks[voice.id])
+            for (effect, level) in levels {
+                let sound = try #require(clips.sound(effect, voiceID: voice.id))
+                let seconds = Double(sound.count / 2) / VoiceAudioFormat.sampleRate
+                #expect((0.2...1.1).contains(seconds), "\(effect) \(voice.id)")
+                #expect(Self.peak(sound) <= speech * level * 1.04, "\(effect) \(voice.id)")
+                #expect(Self.peak(sound) >= speech * level * 0.9, "\(effect) \(voice.id)")
+            }
+        }
+        #expect(clips.sound(.laugh, voiceID: "F9") == nil)
+        #expect(
+            VoiceEffectClips(folder: URL(filePath: "/dev/null")).sound(.laugh, voiceID: "F1") == nil
+        )
+        for bad in [Data(), Data("RIFF".utf8), Data(count: 100)] {
+            #expect(VoiceEffectClips.samples(wave: bad) == nil)
+        }
+        let pcm = Data([1, 0, 2, 0])
+        #expect(VoiceEffectClips.samples(wave: VoiceMacSampleSound.wave(pcm)) == pcm)
+    }
+
+    @Test("The clip comes before the words, and not in two answers that follow each other")
+    func effect() async throws {
+        let rig = NaturalRig()
+        let speaker = rig.speaker()
+        let helper = await rig.ready(speaker)
+        let laugh = try #require(VoiceEffectClips.bundled.sound(.laugh, voiceID: "M2"))
+        // Answer 2 follows 1. Answer 3 can laugh again; a sigh is another clip.
+        for (index, (reply, effect, plays)) in [
+            (1, VoiceSoundEffect.laugh, true), (2, .laugh, false), (2, .sigh, true),
+            (3, .laugh, true), (4, .laugh, false),
+        ].enumerated() {
+            let before = rig.sounds.count
+            let task = Task {
+                await speaker.speak(
+                    VoiceSentence("Good one.", reply: reply, effect: effect), piece: rig.piece)
+            }
+            try await helper.answer(index + 1)
+            #expect(await task.value == nil)
+            #expect(rig.sounds.count - before == (plays ? 2 : 1), "\(index)")
+            if index == 0 { #expect(rig.sounds[0] == laugh) }
+        }
+        #expect(helper.speaks.allSatisfy { $0.text == "Good one." })
+    }
+
+    @Test("No clip with a stop, with a dead helper, or with the voice of macOS")
+    func noEffect() async throws {
+        let rig = NaturalRig()
+        let voice = rig.fallback()
+        let helper = try await rig.ready(voice)
+        let funny = VoiceSentence("Good one.", reply: 1, effect: .laugh)
+        let stopped = Task { await voice.speak(funny, piece: rig.piece) }
+        try await until("the piece") { helper.speaks.count == 1 }
+        stopped.cancel()
+        await stopped.value
+        #expect(rig.sounds.isEmpty)
+        let failed = Task { await voice.speak(funny, piece: rig.piece) }
+        try await until("the next piece") { helper.speaks.count == 2 }
+        helper.end(.exited(70))
+        await failed.value
+        // Only the 200 ms of the scripted voice, and it gets no effect.
+        #expect(rig.apple.sentences == [VoiceSentence("Good one.", reply: 1)])
+        #expect(rig.sounds.count == 2)
+    }
+
     @available(macOS 26, *)
     private func made(_ voiceID: String?, _ folder: URL?, _ rig: NaturalRig, helper: Bool = true)
         -> any VoiceTextSpeaking
@@ -382,16 +462,19 @@ struct VoiceNaturalSpeakerTests {
             helperURL: RealVoice.helper)
         await speaker.start()
         #expect(await speaker.waitUntilReady())
-        #expect(await speaker.speak("Codex runs the tests now.", piece: rig.piece) == nil)
+        #expect(
+            await speaker.speak(VoiceSentence("Codex runs the tests now."), piece: rig.piece) == nil
+        )
         let sound = rig.sounds.reduce(Data(), +)
         #expect(Double(sound.count / 2) / VoiceAudioFormat.sampleRate > 0.8)
         #expect(VoiceAudioLevel.rms(pcm16: sound) > VoiceAudioFormat.audibleOutputRMS)
-        let stopped = Task { await speaker.speak(Self.long, piece: rig.piece) }
+        let stopped = Task { await speaker.speak(VoiceSentence(Self.long), piece: rig.piece) }
         try await Task.sleep(for: .milliseconds(20))
         stopped.cancel()
         _ = await stopped.value
         let count = rig.sounds.count
-        #expect(await speaker.speak("The new answer is here.", piece: rig.piece) == nil)
+        #expect(
+            await speaker.speak(VoiceSentence("The new answer is here."), piece: rig.piece) == nil)
         #expect(rig.sounds.count == count + 1)
         await speaker.close()
     }
