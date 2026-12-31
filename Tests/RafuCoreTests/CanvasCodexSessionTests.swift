@@ -83,7 +83,7 @@ struct CanvasCodexSessionTests {
         #expect(terminalArguments.first == "--remote")
         let endpoint = try #require(terminalArguments.dropFirst().first)
         #expect(endpoint.hasPrefix("unix:///tmp/rafu-cdx-"))
-        #expect(Array(terminalArguments.dropFirst(2)) == arguments)
+        #expect(Array(terminalArguments.dropFirst(4)) == arguments)
         #expect(serverArguments.prefix(2) == ["app-server", "--listen"])
         let backendEndpoint = String(endpoint.dropLast("terminal".count)) + "socket"
         #expect(serverArguments[2] == backendEndpoint)
@@ -160,7 +160,7 @@ struct CanvasCodexSessionTests {
         #expect(requests.map(\.operation) == ["bind", "release"])
         #expect(requests[0].threadID == id)
         let terminal = try #require(fixture.read("terminal.json")["arguments"] as? [String])
-        #expect(Array(terminal.dropFirst(2)) == arguments)
+        #expect(Array(terminal.dropFirst(4)) == arguments)
         // No control connection asked the server for a thread.
         #expect(
             !FileManager.default.fileExists(
@@ -298,6 +298,17 @@ struct CanvasCodexSessionTests {
             CanvasCodexSession.shouldPrepareThread(["--model", "example", "Explain this file"]))
         #expect(!CanvasCodexSession.shouldPrepareThread(["resume", "--last"]))
         #expect(!CanvasCodexSession.shouldPrepareThread(["-C", "/workspace", "fork", "--last"]))
+    }
+
+    @Test("Codex does not ask for an update at its start, and an argument of the user wins")
+    func terminalLaunchAsksForNoUpdate() {
+        let user = ["resume", "thread", "-c", "check_for_update_on_startup=true"]
+        #expect(
+            CanvasCodexSession.terminalLaunch(frontend: "/tmp/x/terminal", arguments: user)
+                == [
+                    "--remote", "unix:///tmp/x/terminal", "-c", "check_for_update_on_startup=false",
+                ]
+                + user)
     }
 
     @Test func controlConnectionCreatesResumableThreadWithoutStartingTurn() throws {

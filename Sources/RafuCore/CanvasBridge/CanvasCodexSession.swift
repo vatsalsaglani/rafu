@@ -245,7 +245,7 @@ public nonisolated enum CanvasCodexSession {
             phase = .terminal
             let terminal = try spawn(
                 executable: executable,
-                arguments: ["--remote", "unix://" + frontend] + terminalArguments,
+                arguments: terminalLaunch(frontend: frontend, arguments: terminalArguments),
                 environment: environment, isolatedGroup: false, discardIO: false
             )
             control.withLock { state in
@@ -423,6 +423,13 @@ public nonisolated enum CanvasCodexSession {
             token: token, operation: CanvasAgentFullAccess.grantOperation, provider: "codex")
         guard let response = try? exchange(request) else { return false }
         return response.error == nil
+    }
+
+    /// The arguments of the terminal UI. Codex can ask at its start whether to
+    /// update itself. It then reaches no prompt, and each message for this agent
+    /// waits. An argument of the user comes later, so it wins.
+    static func terminalLaunch(frontend: String, arguments: [String]) -> [String] {
+        ["--remote", "unix://" + frontend, "-c", "check_for_update_on_startup=false"] + arguments
     }
 
     static func shouldPrepareThread(_ arguments: [String]) -> Bool {

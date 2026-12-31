@@ -19,6 +19,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Fixed
 
+- A Codex agent in an Ensemble no longer stops at the question "Update available" when it starts or resumes. It reached no prompt there, so each message for it stayed at "Held". Rafu turns the question off only for the Codex agents that it starts and does not change your Codex settings. To update Codex, use your usual way, for example Homebrew.
 - A click on a relative path in Ensemble Chat did not find the file when the agent worked in a Git worktree. Rafu now looks in the folder where the agent worked, in the project and then in the other worktrees of the repository, and the panel names the worktree.
 - A click on a link in a message of yours or of another agent, or in the side panel of Ensemble Chat, could do nothing at all. It now opens the file, or a notice says why not.
 - After an update or a restart, Rafu could not start an agent, and the chat showed "Rafu could not resume the last conversation". A program from a terminal of the closed Rafu still held Rafu's connection point. Rafu now replaces it, and new terminals do not get it any more.

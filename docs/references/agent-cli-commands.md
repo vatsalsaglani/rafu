@@ -29,6 +29,7 @@ Last verified: Swift 6.4.2, macOS 27, 2026-11-10, against Claude Code 2.1.319 an
 | Codex | `-c sandbox_mode="read-only\|workspace-write"` on resume | mode change | **refused** by `codex --remote … resume` in 0.170.0 ("Permission overrides are not supported when resuming a remote task"), also in 0.180.0. Rafu starts such a resume without the bridge: that session has no Ensemble tools or links, and the result says so; see [`codex-full-access.md`](codex-full-access.md) |
 | Codex | `--dangerously-bypass-approvals-and-sandbox` | full access; the launcher always removes it from the terminal UI and, only with the app's one-time grant for an approved request, starts the private app server with `-c approval_policy="never" -c sandbox_mode="danger-full-access"` | verified 0.170.0, 2026-11-19 ([`codex-full-access.md`](codex-full-access.md)) |
 | Codex | launch `-m/--model`, `-c key=value`, `-a on-request\|never`, `-s read-only\|workspace-write\|danger-full-access` | — | verified |
+| Codex | `-c check_for_update_on_startup=false` | no "Update available" question at the start. Codex waits there before its prompt, so no message arrives. `CanvasCodexSession.terminalLaunch` adds it | checked 2026-12-31 with 0.180.0 in an empty `CODEX_HOME` whose `version.json` names a newer version: with `--remote`, with `resume`, and with both |
 
 ## Codex speed (`service_tier`)
 
