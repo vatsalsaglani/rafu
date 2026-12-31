@@ -538,3 +538,16 @@ scroll place on Back; with more than one folder, "Edit" goes to the line only fo
 Also merged (2026-12-31): the reader of `rafu` blocks repairs clear layout faults, and a relative path finds its file
 in a Git worktree. Not proved: a click in the running app, and the shell folder with a real Antigravity or Grok Build
 agent.
+
+## An agent corrects a broken view, and text selection in replies (2026-12-31)
+
+Self-correction: at `Stop`, Claude Code, Codex and Grok Build get one note about a `rafu` block that Rafu cannot draw;
+the button "Ask to fix" does the same by hand (decision record about an agent that corrects its own view,
+[ADR 0084](../../decisions/0084-an-agent-corrects-its-own-view-that-rafu-cannot-draw.md);
+[note](../../references/chat-view-self-correction.md)). Open: the full loop in the running app, and the live check of
+Grok Build. If that check fails, remove Grok Build from the automatic check.
+
+Text selection: the TextKit 2 text view (still off) and the typed quote line are on `main`. The selection bar, the
+comment card and the quote rows are being built (decision record about read-only TextKit 2 reply text and typed quotes,
+[ADR 0085](../../decisions/0085-chat-replies-are-read-only-textkit-2-text-and-a-quote-is-a-typed-tag.md)). The typed
+line passed a live test with the four programs.

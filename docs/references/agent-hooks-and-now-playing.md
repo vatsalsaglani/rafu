@@ -122,7 +122,11 @@ build OK; 466 tests in 33 suites (parallel) and 3726 tests in 301 suites
 2. The helper must never delay or change the agent: `alarm(1)` with a
    `SIGALRM` handler that calls `_exit(0)`, every path exits 0, nothing goes
    to stdout or stderr. Exit 0 with empty output is "no decision" for Claude
-   Code and Codex hooks.
+   Code and Codex hooks. Change of 2026-12-31: at `Stop` the helper can now
+   print one object that continues the turn, to have a broken view written
+   again (Claude Code, Codex and Grok Build; before, it printed nothing at
+   `Stop` for Claude Code and Codex). See
+   [`chat-view-self-correction.md`](chat-view-self-correction.md).
 3. Bounds: stdin at most 1 MiB (over that, nothing is written); one spool
    file at most 8 KiB; the helper stops writing at 2048 spool files; the
    assistant message preview is kept only for `Stop`/`AgentResponse` and is

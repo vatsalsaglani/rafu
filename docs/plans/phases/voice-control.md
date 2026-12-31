@@ -107,7 +107,7 @@ Decision record about a second voice engine with speech on the Mac
 ([ADR 0083](../../decisions/0083-a-second-voice-engine-speech-on-the-mac.md)). Facts:
 [`voice-engine-on-this-mac.md`](../../references/voice-engine-on-this-mac.md).
 
-- State: the engine is merged on `main`. It is not released. The setting in Settings ▸ Voice is being built.
+- State: the engine is merged on `main`. It is not released. The setting in Settings ▸ Voice is merged on `main` (commit 942bb0b5).
 - Tests use made sound and a fake server.
 - Not proved, needs the live test of the user: a real answer of OpenAI through this client,
   `response.incomplete` and `response.failed`, the assistant items in the history, echo with speakers and with a

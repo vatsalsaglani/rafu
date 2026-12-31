@@ -29,6 +29,15 @@
 - Contextual strings changed none of 60 recorded commands. So the names of the
   agents go into the request.
 
+### Voice list and speech files
+
+- Old system voices, for example Eddy and Grandma, do not have the novelty mark
+  of macOS. A filter on that mark does not remove them.
+- The list has two voices with the names "Voice 1" and "Voice 2". One has a Siri
+  identifier.
+- `AssetInstallationRequest` gives a `progress` that can be observed. Not proved:
+  a real download of the speech files.
+
 ### Sound and turns
 
 - The playback ring keeps 2 s. So `VoiceSpeechPacer` gives the sound at real

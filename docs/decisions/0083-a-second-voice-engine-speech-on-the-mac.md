@@ -1,7 +1,8 @@
 # 0083. A second voice engine: speech on the Mac, text to OpenAI
 
 - Status: Accepted, 2026-12-31. Merged on `main`, not released. The setting in
-  Settings ▸ Voice is being built. Not proved with a live test (below).
+  Settings ▸ Voice is merged on `main` (commit 942bb0b5). Not proved with a
+  live test (below).
 - Amends: the decision record about voice through GPT-Live (ADR 0035), point 1
   ("GPT-Live only"), and its monthly limit.
 - Phase: [`../plans/phases/voice-control.md`](../plans/phases/voice-control.md)

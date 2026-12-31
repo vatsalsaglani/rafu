@@ -65,3 +65,9 @@ letters; too many or too few cells; a `chart` with two units becomes `facts`.
 - One count given two times.
 - `http:`, `javascript:` and `data:` links.
 - Control characters, more than 4,096 bytes, no end line, or a fence that is not at the left edge.
+
+## Amendment, 2026-12-31: the agent can correct a block that stays refused
+
+Rafu can ask the agent one time to write a refused block again, and the chat then shows the new block in its place. See
+the decision record about an agent that corrects its own view
+([0084](0084-an-agent-corrects-its-own-view-that-rafu-cannot-draw.md)).
