@@ -116,11 +116,38 @@ public enum VoiceWorkerRequestError: Error, Equatable, Sendable {
     case badSteps
     case badLanguage
     case badChunkMilliseconds
+    case notAFolder
+    case symbolicLinkInPath
+    /// A file the catalog needs is not in the model folder: never a library
+    /// call that might start a download.
+    case modelMissing
+
+    /// The exit code the helper uses for this error.
+    public var exitCode: MeetingWorkerExitCode {
+        switch self {
+        case .modelMissing: .modelMissing
+        default: .badRequest
+        }
+    }
+
+    /// The short, stable code in an `error` line (never user text).
+    public var wireCode: Int {
+        switch self {
+        case .neitherPartPresent: 1
+        case .badProtocolVersion: 2
+        case .badModelFolder: 3
+        case .badVoice: 4
+        case .badSteps: 5
+        case .badLanguage: 6
+        case .badChunkMilliseconds: 7
+        case .notAFolder: 8
+        case .symbolicLinkInPath: 9
+        case .modelMissing: 10
+        }
+    }
 }
 
 extension VoiceWorkerRequest {
-    /// The path rules of a Meetings request: absolute, no `.` or `..`
-    /// component, no symbolic link in any part.
     /// The shape of the path only (no file I/O, so this stays pure): an
     /// absolute path with no `.` or `..` component. The helper's own file
     /// check (step 4 of the plan, `MeetingWorkerPathCheck.check`, already
@@ -159,5 +186,47 @@ extension VoiceWorkerRequest {
             let digit = last.wholeNumberValue
         else { return false }
         return (first == "F" || first == "M") && (1...5).contains(digit)
+    }
+
+    /// Checks the shape and then the file system, for the `speak` part
+    /// only (merge 2 adds the same check for `hear`): the model folder is a
+    /// real folder, no part of its path is a symbolic link, and the
+    /// catalog's files are all there. Never a library call that might
+    /// start a download: a missing file is refused here, first.
+    public func validate() throws(VoiceWorkerRequestError) -> VoiceWorkerRequest {
+        let request = try validated()
+        if let speak {
+            let folder = URL(fileURLWithPath: speak.modelFolder, isDirectory: true)
+            do {
+                try MeetingWorkerPathCheck.check(path: speak.modelFolder, expect: .folder)
+            } catch {
+                switch error {
+                case .symbolicLinkInPath: throw .symbolicLinkInPath
+                case .modelMissing: throw .modelMissing
+                case .notAFolder: throw .notAFolder
+                default: throw .badModelFolder
+                }
+            }
+            guard VoiceModelLayout.missingEntries(in: folder).isEmpty else { throw .modelMissing }
+        }
+        return request
+    }
+}
+
+/// The Supertonic 3 files that `Supertonic3Manager` needs, checked before
+/// the helper loads anything. `VoiceNaturalVoiceCatalog.files` already
+/// gives the layout FluidAudio itself expects (each `localPath` under
+/// `VoiceNaturalVoiceCatalog.localFolderName`, which FluidAudio appends to
+/// the folder Rafu passes as `directory:`).
+public enum VoiceModelLayout {
+    public static func requiredEntries() -> [String] {
+        VoiceNaturalVoiceCatalog.files.map(\.localPath)
+    }
+
+    /// The required entries that are not in `folder`.
+    public static func missingEntries(in folder: URL) -> [String] {
+        requiredEntries().filter { entry in
+            !FileManager.default.fileExists(atPath: folder.appendingPathComponent(entry).path)
+        }
     }
 }

@@ -95,4 +95,78 @@ struct VoiceWorkerProtocolTests {
         let decoded = try JSONDecoder().decode(VoiceWorkerRequest.self, from: data)
         #expect(decoded == request)
     }
+
+    /// A temporary folder with no symbolic link in its path. `/var` is a
+    /// link to `/private/var`; `realpath(3)` resolves it, matching what
+    /// `MeetingWorkerPathCheck.check` walks.
+    private func makeRoot(_ name: String) throws -> URL {
+        let raw = FileManager.default.temporaryDirectory.appending(
+            path: name, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: raw, withIntermediateDirectories: true)
+        guard let resolved = realpath(raw.path, nil) else { return raw }
+        defer { free(resolved) }
+        return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+    }
+
+    private func makeCatalogFolder() throws -> URL {
+        let folder = try makeRoot("rafu-voice-model-\(UUID().uuidString)")
+        for entry in VoiceModelLayout.requiredEntries() {
+            let url = folder.appending(path: entry)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: url)
+        }
+        return folder
+    }
+
+    @Test("A folder with every catalog file present validates; `hear`'s own check is merge 2")
+    func validateWithAllFiles() throws {
+        let folder = try makeCatalogFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(VoiceModelLayout.missingEntries(in: folder).isEmpty)
+        let request = VoiceWorkerRequest(
+            speak: VoiceWorkerSpeakRequest(modelFolder: folder.path, voice: "F1"))
+        #expect(try request.validate() == request)
+    }
+
+    @Test("A missing catalog file is refused before any library call")
+    func validateWithMissingFile() throws {
+        let folder = try makeCatalogFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configEntry = "\(VoiceNaturalVoiceCatalog.localFolderName)/tts.json"
+        try FileManager.default.removeItem(at: folder.appending(path: configEntry))
+        #expect(VoiceModelLayout.missingEntries(in: folder) == [configEntry])
+        let request = VoiceWorkerRequest(
+            speak: VoiceWorkerSpeakRequest(modelFolder: folder.path, voice: "F1"))
+        #expect(throws: VoiceWorkerRequestError.modelMissing) {
+            try request.validate()
+        }
+    }
+
+    @Test("A model folder that does not exist is refused")
+    func validateWithNoFolder() throws {
+        let root = try makeRoot("rafu-voice-missing-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: "no-such-model", directoryHint: .isDirectory)
+        let request = VoiceWorkerRequest(
+            speak: VoiceWorkerSpeakRequest(modelFolder: folder.path, voice: "F1"))
+        #expect(throws: VoiceWorkerRequestError.modelMissing) {
+            try request.validate()
+        }
+    }
+
+    @Test("A symbolic link in the model path is refused")
+    func validateWithSymbolicLink() throws {
+        let real = try makeCatalogFolder()
+        defer { try? FileManager.default.removeItem(at: real) }
+        let root = try makeRoot("rafu-voice-link-root-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let link = root.appending(path: "link", directoryHint: .isDirectory)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let request = VoiceWorkerRequest(
+            speak: VoiceWorkerSpeakRequest(modelFolder: link.path, voice: "F1"))
+        #expect(throws: VoiceWorkerRequestError.symbolicLinkInPath) {
+            try request.validate()
+        }
+    }
 }
