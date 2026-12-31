@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (2026-12-31). On `main`: the text view is the standard in the chat, with the selection bar, the
   comment card under the text, the quote rows and the marks. Not yet used by hand in the running app. The board keeps
-  the text of MarkdownUI. A selection across the drawn views of a reply is not built.
+  the text of MarkdownUI. A drawn view (test result, steps, files and the others) has its own
+  quote icon, also for one row; a drag that selects text through a view is not built.
 - **Date:** 2026-12-31
 - **Related:** [`../references/chat-reply-selectable-text.md`](../references/chat-reply-selectable-text.md),
   [`../references/chat-attachments.md`](../references/chat-attachments.md),
@@ -22,6 +23,8 @@ about it.
 3. A quote is one tag in the message field, for example `[Quote 1]`. In the typed line the tag has the text of the
    quote: `[Quote 1: "the selected words"] my comment`.
 4. The actions only write a draft. The user always sends.
+5. A drawn view is not text, so it is quoted as a whole or by one row, with an icon in its head and at the end of the
+   row. The quote holds the plain text of the view or of the row, by the same rules of the typed line.
 
 ### Rules of the typed line
 
@@ -48,7 +51,8 @@ about it.
 
 - Rafu has a second way to draw Markdown beside the MarkdownUI boundary. The look can differ a little, and a long code
   line wraps.
-- A selection stops at a table, a picture row, a view or a diagram.
+- A selection stops at a table, a picture row, a view or a diagram. For a view, the quote icon takes its place.
+- Control-Command-E and the arrow keys go only through text; the quote icon of a view is a button that Tab reaches.
 
 ## Evidence for the typed line
 
