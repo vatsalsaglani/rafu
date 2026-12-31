@@ -1,8 +1,8 @@
 import Foundation
 
 // The wire between the app and the `RafuMeetingsWorker --mode voice` helper
-// (protocol 1; one helper for the voice and the ears; merge 1 builds the
-// voice only, merge 2 adds the ears). Pure types only: the helper and the
+// (protocol 1; one helper for the voice, for the ears, or for both). Pure
+// types only: the helper and the
 // app share them, and `RafuCoreTests` tests them with no process.
 //
 // - Arguments: `--mode voice --protocol 1`, checked in `main.swift` before
@@ -20,14 +20,17 @@ public enum VoiceWorkerProtocol {
     public static let version = 1
     /// The sound that the helper sends: Float32, mono, in Hz.
     public static let speakSampleRate = 44_100
+    /// The sound that the helper hears: PCM16, mono, in Hz.
+    public static let hearSampleRate = 16_000
     /// The largest request line, newline not counted.
     public static let maximumRequestBytes = 16 * 1_024
     /// The largest payload after the 1-byte type and 4-byte length.
     public static let maximumPayloadBytes = 64 * 1_024
     /// The most characters of one `speak` text.
     public static let maximumSpeakCharacters = 300
-    /// The most bytes of one utterance text (`partialText`/`finalText`).
-    public static let maximumUtteranceTextBytes = 4 * 1_024
+    /// The most bytes of one utterance text (`partialText`/`finalText`): about
+    /// 40 minutes of speech with a held key.
+    public static let maximumUtteranceTextBytes = 32 * 1_024
     /// The most samples of one `utteranceSound` frame (100 ms at 16 kHz).
     public static let maximumHearFrameSamples = 1_600
     /// The most samples of one `sound` frame (0.25 s at 44,100 Hz).
@@ -97,8 +100,8 @@ public struct VoiceWorkerSpeakRequest: Codable, Equatable, Sendable {
     }
 }
 
-/// The `hear` part of the request (merge 2): where the Nemotron English
-/// files are, and the chunk tier.
+/// The `hear` part of the request: where the Nemotron English files
+/// are, and the chunk tier.
 public struct VoiceWorkerHearRequest: Codable, Equatable, Sendable {
     public var modelFolder: String
     public var chunkMilliseconds: Int
@@ -194,28 +197,54 @@ extension VoiceWorkerRequest {
         return (first == "F" || first == "M") && (1...5).contains(digit)
     }
 
-    /// Checks the shape and then the file system, for the `speak` part
-    /// only (merge 2 adds the same check for `hear`): the model folder is a
-    /// real folder, no part of its path is a symbolic link, and the
-    /// catalog's files are all there. Never a library call that might
-    /// start a download: a missing file is refused here, first.
+    /// Checks the shape and then the file system: each model folder is a real
+    /// folder, no part of its path is a symbolic link, and the files are all
+    /// there. Never a library call that might start a download: a missing file
+    /// is refused here, first.
+    ///
+    /// A part that fails is not in the result, and the other part goes on. With
+    /// no part left it throws the reason.
     public func validate() throws(VoiceWorkerRequestError) -> VoiceWorkerRequest {
-        let request = try validated()
+        var request = try validated()
+        var problem = VoiceWorkerRequestError.modelMissing
         if let speak {
-            let folder = URL(fileURLWithPath: speak.modelFolder, isDirectory: true)
             do {
-                try MeetingWorkerPathCheck.check(path: speak.modelFolder, expect: .folder)
+                try Self.check(speak.modelFolder, missing: VoiceModelLayout.missingEntries)
             } catch {
-                switch error {
-                case .symbolicLinkInPath: throw .symbolicLinkInPath
-                case .modelMissing: throw .modelMissing
-                case .notAFolder: throw .notAFolder
-                default: throw .badModelFolder
-                }
+                request.speak = nil
+                problem = error
             }
-            guard VoiceModelLayout.missingEntries(in: folder).isEmpty else { throw .modelMissing }
         }
+        if let hear {
+            do {
+                try Self.check(hear.modelFolder) {
+                    MeetingWorkerModelLayout.missingEntries(for: .nemotronEnglish, in: $0)
+                }
+            } catch {
+                request.hear = nil
+                problem = error
+            }
+        }
+        guard request.speak != nil || request.hear != nil else { throw problem }
         return request
+    }
+
+    private static func check(
+        _ path: String, missing: (URL) -> [String]
+    ) throws(VoiceWorkerRequestError) {
+        do {
+            try MeetingWorkerPathCheck.check(path: path, expect: .folder)
+        } catch {
+            switch error {
+            case .symbolicLinkInPath: throw .symbolicLinkInPath
+            case .modelMissing: throw .modelMissing
+            case .notAFolder: throw .notAFolder
+            default: throw .badModelFolder
+            }
+        }
+        guard missing(URL(fileURLWithPath: path, isDirectory: true)).isEmpty else {
+            throw .modelMissing
+        }
     }
 }
 

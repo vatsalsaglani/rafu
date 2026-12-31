@@ -1,8 +1,7 @@
-// The voice part of `--mode voice` (merge 1; the ears, merge 2, are not
-// built yet, see `handle(_:)` below). One actor (`Supertonic3Manager`) is
-// made, warmed up and used until standard input ends; no network call, no
-// file write, no audio played here — the app plays the Float32 samples
-// this sends.
+// `--mode voice`: one helper for a voice session. It makes the voice
+// (Supertonic 3), hears the user (Nemotron English), or does both, until
+// standard input ends. No network call, no file write, and no audio played
+// here: the app plays the samples that this sends.
 import Darwin
 import FluidAudio
 import Foundation
@@ -99,50 +98,173 @@ private func speakPieces(
     output.send(.pieceEnd(id: id, result: .made))
 }
 
-/// Voice mode: loads Supertonic 3, warms it up with one short line (dropped,
-/// never sent), then serves `speak`/`cancelSpeak` frames until input ends.
-nonisolated func runVoice(
-    _ request: VoiceWorkerRequest, leftover: Data, output: VoiceWorkerOutput
-) async -> MeetingWorkerExitCode {
-    guard let speak = request.speak else {
-        // Only `hear` was asked for; that part is not built (merge 2).
-        output.send(.partUnavailable(part: .ears, reason: .modelMissing))
-        return .done
-    }
-    if request.hear != nil {
-        output.send(.partUnavailable(part: .ears, reason: .modelMissing))
-    }
+/// The voice, loaded and warm.
+private struct LoadedVoice: Sendable {
+    let manager: Supertonic3Manager
+    let style: Supertonic3VoiceStyle
+    let speak: VoiceWorkerSpeakRequest
+}
 
+private func elapsed(since start: ContinuousClock.Instant) -> UInt32 {
+    UInt32(milliseconds(ContinuousClock.now - start).rounded())
+}
+
+/// Loads Supertonic 3 and makes one short line, which is dropped. Until `ready`,
+/// the app keeps using the Apple voice; one reply has one voice.
+private func loadVoice(
+    _ speak: VoiceWorkerSpeakRequest, output: VoiceWorkerOutput
+) async -> LoadedVoice? {
     let loadStart = ContinuousClock.now
     let manager = Supertonic3Manager(
         directory: URL(fileURLWithPath: speak.modelFolder, isDirectory: true),
         computeUnits: .cpuAndNeuralEngine, vectorEstimator: .default)
-    let style: Supertonic3VoiceStyle
     do {
         // The helper's own file check already proved every catalog file is
         // there, so this never reaches a network call.
         try await manager.initialize()
-        style = try Supertonic3VoiceStyle.load(
+        let style = try Supertonic3VoiceStyle.load(
             from: voiceStyleURL(modelFolder: speak.modelFolder, voice: speak.voice))
+        let loadMilliseconds = elapsed(since: loadStart)
+        let warmUpStart = ContinuousClock.now
+        _ = try? await manager.synthesize(
+            text: "Hi.", language: speak.language, style: style, totalSteps: speak.steps,
+            speed: Float(speak.speed))
+        output.send(
+            .ready(
+                part: .voice, loadMilliseconds: loadMilliseconds,
+                warmUpMilliseconds: elapsed(since: warmUpStart)))
+        return LoadedVoice(manager: manager, style: style, speak: speak)
     } catch {
-        // `ready` never comes; the app reads "the process ended with no
-        // ready" the same as a load failure. Merge 1's binary protocol has
-        // no error-line type of its own.
-        return .engineError
+        output.send(.partUnavailable(part: .voice, reason: .loadFailed))
+        return nil
     }
-    let loadMilliseconds = UInt32(milliseconds(ContinuousClock.now - loadStart).rounded())
+}
 
-    // Warm-up: one short line, dropped. Until `ready`, the app keeps using
-    // the Apple voice; one reply has one voice.
-    let warmUpStart = ContinuousClock.now
-    _ = try? await manager.synthesize(
-        text: "Hi.", language: speak.language, style: style, totalSteps: speak.steps,
-        speed: Float(speak.speed))
-    let warmUpMilliseconds = UInt32(milliseconds(ContinuousClock.now - warmUpStart).rounded())
-    output.send(
-        .ready(
-            part: .voice, loadMilliseconds: loadMilliseconds,
-            warmUpMilliseconds: warmUpMilliseconds))
+/// The ears: a few recognizers of Nemotron English, one for each open utterance.
+/// Two are loaded at the start (one utterance can wait for its final text while
+/// the next one starts), and a third one on demand. The frames of all utterances
+/// come here one after another, so nothing overtakes.
+private actor VoiceEars {
+    private static let loadedAtStart = 2
+    private static let maximum = 3
+    /// Silence before each utterance. Without it the model gives no text for a
+    /// "Stop" or a "Cancel" that is said alone.
+    private static let leadMilliseconds = 400
+
+    private struct Utterance {
+        let recognizer: StreamingNemotronAsrManager
+        var text = ""
+    }
+
+    private let folder: URL
+    private let output: VoiceWorkerOutput
+    private var free: [StreamingNemotronAsrManager] = []
+    private var open: [UInt32: Utterance] = [:]
+
+    init(_ hear: VoiceWorkerHearRequest, output: VoiceWorkerOutput) {
+        folder = URL(fileURLWithPath: hear.modelFolder, isDirectory: true)
+        self.output = output
+    }
+
+    /// Loads, and hears one chunk of silence: the first run of a program of the
+    /// Neural Engine after an install or an update of Rafu can take seconds.
+    func load() async -> Bool {
+        let loadStart = ContinuousClock.now
+        do {
+            for _ in 0..<Self.loadedAtStart { free.append(try await makeRecognizer()) }
+            let loadMilliseconds = elapsed(since: loadStart)
+            let warmUpStart = ContinuousClock.now
+            let silence = [Float](
+                repeating: 0, count: VoiceWorkerProtocol.hearSampleRate * 1_120 / 1_000)
+            if let buffer = makePCMBuffer(silence) {
+                _ = try await free[0].process(audioBuffer: buffer)
+            }
+            await free[0].reset()
+            output.send(
+                .ready(
+                    part: .ears, loadMilliseconds: loadMilliseconds,
+                    warmUpMilliseconds: elapsed(since: warmUpStart)))
+            return true
+        } catch {
+            free = []
+            output.send(.partUnavailable(part: .ears, reason: .loadFailed))
+            return false
+        }
+    }
+
+    private func makeRecognizer() async throws -> StreamingNemotronAsrManager {
+        let recognizer = StreamingNemotronAsrManager(requestedChunkSize: .ms1120)
+        try await recognizer.loadModels(from: folder)
+        return recognizer
+    }
+
+    func open(_ id: UInt32) async {
+        await drop(id)
+        if let recognizer = free.popLast() {
+            open[id] = Utterance(recognizer: recognizer)
+        } else if open.count < Self.maximum, let recognizer = try? await makeRecognizer() {
+            open[id] = Utterance(recognizer: recognizer)
+        } else {
+            output.send(.utteranceFailed(id: id, reason: .noFreeRecognizer))
+            return
+        }
+        let samples = VoiceWorkerProtocol.hearSampleRate * Self.leadMilliseconds / 1_000
+        await hear(Data(count: samples * 2), in: id)
+    }
+
+    func hear(_ samples: Data, in id: UInt32) async {
+        guard let utterance = open[id], let buffer = makePCMBuffer(floatSamples(fromInt16: samples))
+        else { return }
+        do {
+            _ = try await utterance.recognizer.process(audioBuffer: buffer)
+        } catch {
+            return await fail(id)
+        }
+        let text = await utterance.recognizer.getPartialTranscript()
+        guard text != utterance.text else { return }
+        open[id]?.text = text
+        send(.partialText(id: id, text: text))
+    }
+
+    func finish(_ id: UInt32) async {
+        guard let utterance = open[id] else { return }
+        do {
+            let text = try await utterance.recognizer.finish()
+            guard send(.finalText(id: id, text: text)) else { return await fail(id) }
+            await drop(id)
+        } catch {
+            await fail(id)
+        }
+    }
+
+    func drop(_ id: UInt32) async {
+        guard let utterance = open.removeValue(forKey: id) else { return }
+        await utterance.recognizer.reset()
+        free.append(utterance.recognizer)
+    }
+
+    private func fail(_ id: UInt32) async {
+        output.send(.utteranceFailed(id: id, reason: .engineError))
+        await drop(id)
+    }
+
+    /// False for a text that is too long for the wire.
+    @discardableResult
+    private func send(_ message: VoiceWorkerMessage) -> Bool {
+        guard (try? message.encoded()) != nil else { return false }
+        output.send(message)
+        return true
+    }
+}
+
+/// Voice mode: loads the parts beside the frames, the ears first because they
+/// load faster, and serves the frames until input ends.
+nonisolated func runVoice(
+    _ request: VoiceWorkerRequest, leftover: Data, output: VoiceWorkerOutput
+) async -> MeetingWorkerExitCode {
+    let ears = request.hear.map { VoiceEars($0, output: output) }
+    let voice = Mutex<LoadedVoice?>(nil)
+    let speak = request.speak
 
     var reader = VoiceWorkerFrameReader()
     var currentID: UInt32?
@@ -162,28 +284,56 @@ nonisolated func runVoice(
         for message in messages {
             switch message {
             case .speak(let id, let text):
-                currentTask?.cancel()
-                await currentTask?.value
+                guard let voice = voice.withLock({ $0 }) else {
+                    output.send(.pieceEnd(id: id, result: .failed))
+                    continue
+                }
+                // It waits for the end of the piece that runs, and the ears do
+                // not wait with it.
+                let previous = currentTask
+                previous?.cancel()
                 currentID = id
                 currentTask = Task.detached {
+                    await previous?.value
                     await speakPieces(
-                        id: id, text: text, manager: manager, style: style, speak: speak,
-                        output: output)
+                        id: id, text: text, manager: voice.manager, style: voice.style,
+                        speak: voice.speak, output: output)
                 }
             case .cancelSpeak(let id) where id == currentID:
                 currentTask?.cancel()
+            case .openUtterance(let id): await ears?.open(id)
+            case .utteranceSound(let id, let samples): await ears?.hear(samples, in: id)
+            case .finishUtterance(let id): await ears?.finish(id)
+            case .dropUtterance(let id): await ears?.drop(id)
             default:
-                // `cancelSpeak` for an id already finished, and every merge-2
-                // message: nothing to do yet.
+                // `cancelSpeak` for an id already finished, and the messages of
+                // the other direction.
                 break
             }
         }
     }
 
-    if !leftover.isEmpty { await handle(leftover) }
-    for await block in pump.blocks {
-        await handle(block)
-        pump.blockUsed()
+    await withTaskGroup(of: Void.self) { group in
+        group.addTask {
+            let canHear = await ears?.load() ?? false
+            // The session is over already.
+            guard !Task.isCancelled else { return }
+            if let speak {
+                let loaded = await loadVoice(speak, output: output)
+                voice.withLock { $0 = loaded }
+            }
+            // The app reads "ended with no ready" as a load failure.
+            if !Task.isCancelled, !canHear, voice.withLock({ $0 }) == nil {
+                exitWorker(.engineError)
+            }
+        }
+        if !leftover.isEmpty { await handle(leftover) }
+        for await block in pump.blocks {
+            await handle(block)
+            pump.blockUsed()
+        }
+        // `exit` in the middle of a load can crash in Core ML.
+        group.cancelAll()
     }
     currentTask?.cancel()
     await currentTask?.value
