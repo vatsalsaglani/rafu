@@ -407,6 +407,12 @@ model, above.
    - Rejected alternative: a short GPT-Live session for each sample.
    - Consequence: a new voice needs a new recording.
 
+## Amendment (2026-12-31): a second voice engine
+
+The decision record about a second voice engine with speech on the Mac
+([ADR 0083](0083-a-second-voice-engine-speech-on-the-mac.md)) changes point 1 ("GPT-Live only") and adds dollars by
+tokens to the monthly limit. GPT-Live stays the standard engine.
+
 ## Related
 
 - Code: `Sources/RafuCore/Voice/`, `Sources/RafuApp/Voice/`,

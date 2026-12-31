@@ -1,0 +1,60 @@
+# 0083. A second voice engine: speech on the Mac, text to OpenAI
+
+- Status: Accepted, 2026-12-31. Merged on `main`, not released. The setting in
+  Settings ▸ Voice is being built. Not proved with a live test (below).
+- Amends: the decision record about voice through GPT-Live (ADR 0035), point 1
+  ("GPT-Live only"), and its monthly limit.
+- Phase: [`../plans/phases/voice-control.md`](../plans/phases/voice-control.md)
+- Reference: [`../references/voice-engine-on-this-mac.md`](../references/voice-engine-on-this-mac.md)
+
+## Context
+
+GPT-Live hears and speaks on the server, so the sound of the user leaves the
+Mac, and the cost counts for each minute. The user wants a second choice.
+
+## Decision
+
+1. The user selects the engine in Settings ▸ Voice. GPT-Live stays the standard.
+2. The second engine hears with Apple speech recognition and speaks with an
+   Apple system voice, both on the Mac. It sends only text to the OpenAI
+   Responses API with the user's key, `store: false` and a short history in
+   memory.
+3. It uses the same tools, the same Off / Ask / Allow rules and the same Confirm
+   card.
+4. No tool runs and no sentence is spoken before the commit point of a turn.
+5. Rafu never changes the engine by itself and never downloads speech files by
+   itself.
+6. It needs macOS 26 and English.
+7. The monthly limit is one limit for the two engines. It adds dollars by tokens
+   to the minutes.
+8. First version: GPT-6.1 Terra only. Stop by voice is built behind the switch
+   `voice.local.bargeIn`, which is off as standard until the live echo test.
+
+## Alternatives considered
+
+- A local model in place of OpenAI (research by Astra):
+  - AmphionLive 4B used up to 19 GB and did not stop when interrupted.
+  - A small local text model made 11 unwanted tool calls in 64 requests.
+- Neural voices on the Mac: they need a helper process or a GPL component.
+- GPT-6 Luna for this engine: it called a tool in 15 of 24 requests that needed
+  none.
+
+## Consequences
+
+- The words of each finished request, the instructions, the tool list, the last
+  6 turns and tool results go to OpenAI. Sound and partial words do not. If the
+  user goes on before the commit point, the first part goes two times.
+- A request that Rafu stops has no token count, so the cost meter does not count
+  it (see the reference note).
+- macOS 15 to 25 cannot use the engine.
+
+## Not proved
+
+A live test by the user must show: a real answer of OpenAI through this client,
+`response.incomplete` and `response.failed`, the assistant items in the history,
+echo with speakers and with a headset, the real time to the first sound, and
+enhanced and premium voices.
+
+## Related
+
+- Code: `Sources/RafuApp/Voice/`, `Sources/RafuCore/Voice/`.

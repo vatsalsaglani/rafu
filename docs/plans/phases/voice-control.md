@@ -101,6 +101,18 @@
 - Decision: [ADR 0035 amendment](../../decisions/0035-voice-through-gpt-live.md)
   and [ADR 0036](../../decisions/0036-generated-views-on-the-ensemble-board.md).
 
+## Second voice engine: speech on this Mac (2026-12-31)
+
+Decision record about a second voice engine with speech on the Mac
+([ADR 0083](../../decisions/0083-a-second-voice-engine-speech-on-the-mac.md)). Facts:
+[`voice-engine-on-this-mac.md`](../../references/voice-engine-on-this-mac.md).
+
+- State: the engine is merged on `main`. It is not released. The setting in Settings ▸ Voice is being built.
+- Tests use made sound and a fake server.
+- Not proved, needs the live test of the user: a real answer of OpenAI through this client,
+  `response.incomplete` and `response.failed`, the assistant items in the history, echo with speakers and with a
+  headset, the real time to the first sound, enhanced and premium voices.
+
 ## Work log
 
 **2026-12-30, real sessions with the three live models.** The coordinator found that Rafu omits the required
