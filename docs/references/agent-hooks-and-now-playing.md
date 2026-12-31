@@ -157,6 +157,10 @@ build OK; 466 tests in 33 suites (parallel) and 3726 tests in 301 suites
    never finish it. Duplicates, events older than the session's newest, and
    late events from an earlier turn are ignored. Ended sessions go after
    2 min, silent sessions after 6 h, at most 256 sessions.
+    For Codex, a `PermissionRequest` hook does not prove that a person must decide: Codex 0.180.0 fires it also when
+    its own reviewer decides. For a linked Codex, Rafu's relay decides what the surfaces show; see
+    [`codex-app-server-approvals.md`](codex-app-server-approvals.md), section "The automatic reviewer and the
+    `PermissionRequest` hook".
 9. Matching to Rafu terminals (`AgentTerminalMatcher`): a session belongs to
    the terminal whose shell PID (`WorkspaceTerminalController.shellProcessID`)
    is in the helper's parent chain. Only a session with no chain may match

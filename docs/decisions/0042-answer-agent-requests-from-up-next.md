@@ -574,6 +574,31 @@ a width change while the dialog is open). Test evidence: both modes passed on th
 (serial and parallel: 5318 tests in RafuApp and 1554 in RafuCore; serial counts before the last review fix: 5317 and
 1553).
 
+## Amendment: the relay decides "Needs approval" for a linked Codex; subagent requests answer (2026-12-31)
+
+Built (merge 71050736). Codex 0.180.0 fires its `PermissionRequest` hook also when its own reviewer decides, and then
+sends no server request, so a linked terminal showed "Needs approval" with nothing to answer.
+
+1. **The source of the state.** For a linked Codex the relay's request table decides. For a Codex in a plain terminal,
+   or with a suspended link, the hook decides as before.
+2. **The relay is trusted from a time, not with yes or no.** The time is the bind or the last resume, and also the last
+   time a full table of eight freed a place. A suspension clears the rows and a resume does not bring them back, so a
+   wait of the hook that is not newer than that time stays visible.
+3. **Subagent requests.** This widens decision 4 and item 6 of the amendment of 2026-11-22: requests of known subagents
+   of the bound thread (direct or deeper) are tracked and answered too, with "Subagent <name>:" or "Subagent:" before
+   the title.
+
+Alternatives: yes or no trust in a live link (rejected, see 2). Changing the hook rule for a plain terminal (not done:
+the hook data that Rafu keeps cannot tell a reviewer from a person, and a change could hide a real question).
+
+Remaining risk: if the one call that opens a request in the app fails, the wait reads "Working". There is no retry.
+
+Not proved: why the false state stayed about 20 seconds; a live request from a real Codex subagent; that the terminal
+closes its own prompt after Rafu's answer to a subagent; that events of the reviewer thread do not suspend the link;
+the real form of `agentPath` and nickname. Detail:
+[`codex-app-server-approvals.md`](../references/codex-app-server-approvals.md). Test evidence: all 9,180 tests passed
+in `--no-parallel` mode on `main`.
+
 ## GUI checks pending
 
 For the Codex MCP tool card (needs a live Codex turn and one MCP server in the user's Codex config that is not

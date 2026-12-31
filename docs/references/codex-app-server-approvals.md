@@ -77,9 +77,9 @@ Applies to: `CanvasAgentRequest.fileChanges(fromPatchUpdated:)`, the patch cache
 - The diff arrives in the notification `item/fileChange/patchUpdated` (`FileChangePatchUpdatedNotification`):
   `itemId`, `threadId`, `turnId` and `changes`, a list of `{path, diff, kind}`. `kind` is an object:
   `{"type": "add"}`, `{"type": "delete"}` or `{"type": "update", "move_path": <string or null>}`.
-- Rafu keeps the newest patch of each `itemId` (at most 8 per connection), clears them on `turn/completed` for the
-  bound thread and when the connection retires, and never logs them. A later request for that `itemId` is
-  answerable only when the patch fits the bounds exactly (at most 2 files, 4 KiB of diff each); no patch, or a
+- Rafu keeps the newest patch of each thread and `itemId` (at most 8 per connection), clears the patches of a thread
+  on its `turn/completed` (and on `thread/closed` of a subagent) and all of them when the connection retires, and
+  never logs them. A later request of that thread for that `itemId` is answerable only when the patch fits the bounds exactly (at most 2 files, 4 KiB of diff each); no patch, or a
   `kind` that Rafu does not know, makes the request terminal-only.
 - The order is an assumption that was not verified live: the patch notification comes before the approval request
   of the same item. If it does not, the request is terminal-only (the safe result).
@@ -105,12 +105,13 @@ Reproduce the schema: `codex app-server generate-json-schema --out <dir>`, then 
   answer until closed.
 - **The descriptors stay open during an inject.** An inject takes a hold on the connection (it counts like a worker),
   so a close cannot reuse the descriptor number under a write.
-- **What clears an entry**: the TUI's own response with that id (outgoing, no method); `serverRequest/resolved` for
-  the bound thread; `turn/completed` for the bound thread (clears every entry); the connection retiring (end,
-  replacement, `stop()`, a failed write). Each sends `approvalClose` once.
+- **What clears an entry**: the TUI's own response with that id (outgoing, no method); `serverRequest/resolved` with
+  that request id; `turn/completed`, which clears only the entries of its own thread (a subagent can still wait after
+  the turn of its parent ends); `thread/closed` of a subagent; the connection retiring (end, replacement, `stop()`, a
+  failed write). Each sends `approvalClose` once.
 - **Bounds**: at most 8 tracked requests per connection. A ninth is forwarded to the TUI as usual and is not announced
-  (the user answers it in the terminal). Only requests whose `params.threadId` equals the bound thread are tracked;
-  an unbound session tracks nothing.
+  (the user answers it in the terminal). Only requests of the bound thread and of its known subagents are tracked (see
+  "Subagent requests"); an unbound session tracks nothing.
 - **One serial queue for all app calls.** An open and the close for the same key can never swap places. The relay
   threads only enqueue; they never wait for the app. The proxy announces a request before it forwards the frame to
   the TUI, so the supervisor always hears "open" before it can hear the TUI's own answer ("clear").
@@ -327,9 +328,60 @@ Reproduce the source reading: the tag `rust-v0.171.0` of the Codex repository, t
 Test evidence: the Codex group's parallel run passed in its worktree; the count was not supplied to the documentor.
 Coordinator runs on `main`: Coordinator on `main` (2026-11-22, after the merge of the Needs-you hint follow-up): `./script/test.sh` and `./script/test.sh --no-parallel` both passed (4,174 tests in 339 suites and 795 tests in 54 suites); `./script/build_and_run.sh --verify` passed. Hand tests in Rafu Lightning are open.
 
+## The automatic reviewer and the `PermissionRequest` hook (2026-12-31, codex-cli 0.180.0)
+
+Applies to: `Sources/RafuApp/AgentTracking/CodexRequestOverlay.swift`, `AgentActivityStore.withCodexRequests`,
+`AgentRequestStore.lastFull` and `CanvasLiveBridge.codexRequestsSince(controllerID:)`. Tests:
+`CodexRequestOverlayTests`, `AgentActivityStoreTests`, `CanvasCodexApprovalTests`.
+
+- With `approvals_reviewer = auto_review`, a `guardian_review` thread of another model decides in 1 to 5 seconds
+  (19 reviews seen in one session on 2026-12-31).
+- Codex fires its `PermissionRequest` hook for those reviews too, but sends no server request to the terminal. So the
+  hook is no proof that a person must act. The relay's request table is.
+- For a linked Codex, a request in Rafu shows as "Needs approval" (a question set as "Needs input"). With no request,
+  a wait of the hook reads "Working". A Codex in a plain terminal, or with a suspended link, follows the hook.
+- The relay is trusted from a time: the bind or the last resume, and also the last time a full table of eight freed a
+  place. A wait of the hook that is not newer than that time stays visible, because a suspension clears the rows, a
+  resume does not bring them back, and a full table takes no more requests.
+- A `StopFailure` state is not changed.
+
+Limits:
+
+- If the one call that opens a request in the app fails, the wait reads "Working". There is no retry.
+- From code reading, not tested: a supervisor that is killed with no release can leave the terminal looking bound, so
+  a hook wait of a later Codex that does not use the relay would read "Working".
+
+## Subagent requests (2026-12-31)
+
+Applies to: `CanvasCodexProxy.trackApprovals`, `linkEffect`, `subagentLabels`;
+`CanvasAgentRequest.askedBySubagent(name:)`; `CompanionRequestPresentation.title(for:)`.
+
+- A thread counts only when it is a known subagent of the bound thread, direct or deeper. A thread that the terminal
+  started never counts, and neither do its subagents. A request of a thread that the relay cannot place gets no row.
+- The name is the last part of an `agentPath` of the form `/root/…/name`, or a plain `agentNickname`. Any other form
+  gives no name, because a wrong name is worse than none.
+- The row title is "Subagent one: Run command", or "Subagent: Run command" with no name.
+- The answer goes on the same connection with the JSON-RPC id of that request only.
+- Patches are stored by thread and item. The end of a turn clears only its own thread. `thread/closed` clears the
+  requests of a subagent.
+
+## Not proved for the two sections above
+
+- Why the false "Needs approval" state stayed about 20 seconds.
+- A live request from a real Codex subagent (the tests use frames made by hand).
+- That the terminal closes its own prompt after Rafu's answer to a subagent request.
+- That events of the reviewer thread do not suspend the link.
+- The real form of `agentPath` and of the nickname.
+
+Test evidence: all 9,180 tests passed in `--no-parallel` mode on `main` (merge 71050736).
+
 ## Verification
 
 ```bash
+swift test --filter CodexRequestOverlayTests
+swift test --filter AgentActivityStoreTests
+swift test --filter CompanionRequestPresentationTests
+swift test --filter CanvasCodexSessionTests
 swift test --filter CanvasCodexApprovalTests
 swift test --filter CanvasAgentRequestTests
 swift test --filter CanvasBridgeLaunchTests
