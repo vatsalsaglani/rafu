@@ -15,6 +15,7 @@ nonisolated struct VoicePreferences: Sendable {
     static let engineKey = "voice.engine"
     static let localVoiceIDKey = "voice.local.voiceID"
     static let localBargeInKey = "voice.local.bargeIn"
+    static let localHearingKey = "voice.local.hearing"
     static let localSoundEffectsKey = "voice.local.soundEffects"
 
     static let capRange = 1...50
@@ -51,6 +52,11 @@ nonisolated struct VoicePreferences: Sendable {
     /// the standard English voice.
     var localVoiceID: String? {
         defaults.string(forKey: Self.localVoiceIDKey).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Which recognition hears the user with the local engine.
+    var localHearing: VoiceHearingChoice {
+        VoiceHearingChoice(saved: defaults.string(forKey: Self.localHearingKey))
     }
 
     /// Default off: with the local engine the user stops Rafu by key or by a

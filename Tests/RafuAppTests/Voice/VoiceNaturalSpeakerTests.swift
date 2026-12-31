@@ -433,9 +433,10 @@ struct VoiceNaturalSpeakerTests {
     private func made(_ voiceID: String?, _ folder: URL?, _ rig: NaturalRig, helper: Bool = true)
         -> any VoiceTextSpeaking
     {
-        VoiceTextEngineServices.speaker(
-            voiceID: voiceID, modelFolder: folder,
-            helperURL: helper ? URL(filePath: "/tmp/fake-helper") : nil, launcher: rig.launcher)
+        VoiceTextEngineServices.parts(
+            voiceID: voiceID, voiceFolder: folder, hearing: .automatic, hearingFolder: nil,
+            helperURL: helper ? URL(filePath: "/tmp/fake-helper") : nil, launcher: rig.launcher
+        ).speaker
     }
 
     @Test("The natural voice needs the selection, the files and the helper")
