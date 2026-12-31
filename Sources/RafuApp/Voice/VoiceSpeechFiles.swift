@@ -17,6 +17,9 @@ final class VoiceSpeechFiles {
         case systemDownloads
         case failed
         case unsupported
+
+        /// Rafu looked, and Apple speech cannot hear now.
+        var isMissing: Bool { self != .checking && self != .installed }
     }
 
     static let shared = VoiceSpeechFiles(

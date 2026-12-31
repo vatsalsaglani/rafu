@@ -34,6 +34,8 @@ struct MeetingsNotAvailableSettingsPage: View {
 struct MeetingsSettingsSystem {
     /// False while a recording or a processing job runs.
     var canRemoveModels: () -> Bool
+    /// A voice session listens with Nemotron English.
+    var isNemotronInVoice: () -> Bool = { false }
     var canExportDiagnostics: () -> Bool
     var exportDiagnostics: () -> Void
     var microphone: () -> SystemMicrophoneAccess
@@ -45,6 +47,9 @@ struct MeetingsSettingsSystem {
         return MeetingsSettingsSystem(
             canRemoveModels: {
                 !feature.session.isRecordingOrPaused && feature.session.processing.isEmpty
+            },
+            isNemotronInVoice: {
+                VoiceSession.shared.hasOpenSession && VoiceNemotronFiles.shared.isInUse
             },
             canExportDiagnostics: { feature.canExportDiagnostics },
             exportDiagnostics: { feature.exportDiagnostics() },
@@ -85,7 +90,9 @@ struct MeetingsAvailableSettingsPage: View {
                     })
             }
             enginesSection
-            MeetingModelsSettingsSection(model: model, canRemove: system.canRemoveModels())
+            MeetingModelsSettingsSection(
+                model: model, canRemove: system.canRemoveModels(),
+                isNemotronInVoice: system.isNemotronInVoice())
             recordingSection
             leavesSection
             helpSection
@@ -226,6 +233,7 @@ private struct MeetingModelsSettingsSection: View {
     @Environment(\.rafuTheme) private var theme
     let model: MeetingsSettingsModel
     let canRemove: Bool
+    let isNemotronInVoice: Bool
 
     var body: some View {
         SettingsSection(SettingsRowID.meetingModels.info.section) {
@@ -241,7 +249,9 @@ private struct MeetingModelsSettingsSection: View {
                                 theme.palette.borderSubtle.frame(height: 1)
                             }
                             MeetingModelSettingsRow(
-                                model: id, settings: model, canRemove: canRemove)
+                                model: id, settings: model,
+                                removeBlock: MeetingsSettingsPresentation.removeBlock(
+                                    id, canRemove: canRemove, isNemotronInVoice: isNemotronInVoice))
                         }
                         if let failure = model.removalFailure {
                             SettingsWarningLine(text: failure).padding(.top, 4)

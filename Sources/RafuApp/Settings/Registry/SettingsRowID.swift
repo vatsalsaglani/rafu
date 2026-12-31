@@ -63,6 +63,7 @@ nonisolated enum SettingsRowID: String, CaseIterable, Hashable, Identifiable, Se
     case usageProviders
     // voice
     case voiceEngine
+    case localHearing
     case speechFiles
     case pushToTalk
     case speakUpdates

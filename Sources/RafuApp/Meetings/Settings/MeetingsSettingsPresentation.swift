@@ -65,6 +65,14 @@ nonisolated enum MeetingsSettingsPresentation {
                 ? "" : " Rafu cannot remove a model while a recording or processing runs.")
     }
 
+    static func removeBlock(
+        _ model: MeetingModelID, canRemove: Bool, isNemotronInVoice: Bool
+    ) -> String? {
+        if !canRemove { return "Rafu cannot remove a model while a recording or processing runs." }
+        return model == .nemotronEnglish1120 && isNemotronInVoice
+            ? "End the voice session first." : nil
+    }
+
     /// The text of the box above the page, or nil when no download is needed.
     static func neededDownload(
         textEngine: MeetingTextEngineID, textNeedsDownload: Bool, hasSpeakerEngine: Bool

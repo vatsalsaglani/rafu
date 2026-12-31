@@ -13,7 +13,7 @@ struct SettingsRegistryTests {
     @Test("Each row is on exactly one page, in the page's own list")
     func eachRowHasOnePage() {
         let ids = SettingsRegistry.all.map(\.id)
-        #expect(ids.count == 94)
+        #expect(ids.count == 95)
         #expect(Set(ids) == Set(SettingsRowID.allCases))
         #expect(Set(ids).count == ids.count)
         let pages: [(SettingsPane, [SettingsRowInfo])] = [
@@ -166,7 +166,8 @@ struct SettingsRegistryTests {
             ("offline voice", [.voiceEngine, .speechFiles, .macVoice, .stopByVoice]),
             ("apple voice", [.voiceEngine, .macVoice]),
             ("microphone", [.voiceEngine, .voiceMicrophone, .stopByVoice]),
-            ("download speech", [.speechFiles]), ("supertonic", [.naturalVoice]),
+            ("download speech", [.speechFiles]), ("nemotron", [.localHearing]),
+            ("recognition", [.localHearing, .speechFiles]), ("supertonic", [.naturalVoice]),
             ("laugh", [.soundEffects]), ("mira", [.macVoice, .naturalVoice]),
             ("gpt-live", [.voiceEngine, .liveModel]),
         ])
