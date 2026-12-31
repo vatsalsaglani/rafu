@@ -20,7 +20,19 @@ struct ChatRowView: View {
     @Environment(\.rafuSidebar) private var options
     @Environment(\.openURL) private var openURL
 
+    /// Each row can have a link, also a message of the user or of another agent.
     var body: some View {
+        content.environment(
+            \.openURL,
+            OpenURLAction { url in
+                MainActor.assumeIsolated {
+                    if !openPicture(url), !openFile(url) { openURL(url) }
+                    return .handled
+                }
+            })
+    }
+
+    @ViewBuilder private var content: some View {
         switch row.content {
         case .user(let text, let attachments, let author):
             ChatUserRow(
@@ -44,15 +56,6 @@ struct ChatRowView: View {
                     views
                 }
             }
-            .environment(
-                \.openURL,
-                OpenURLAction { url in
-                    MainActor.assumeIsolated {
-                        if !openPicture(url), !openFile(url) { openURL(url) }
-                        return .handled
-                    }
-                }
-            )
             .padding(.top, density.chatGap(RafuMetrics.space4))
         case .thinking(let text):
             ChatThinkingRow(text: text, isOpen: isOpen, toggle: toggle)
@@ -104,8 +107,8 @@ struct ChatRowView: View {
             choice: { turn.choice($0, in: row.id, draft: model.answer) },
             isWriting: agent.status?.isInTurn == true && turn.unfinished.contains(row.id),
             isNew: isNew,
-            openLink: { url in actions.openLink({ openURL(url) }, on: board) },
-            openFile: { preview(ChatFileLink(path: $0)) },
+            openLink: { openURL($0) },
+            openFile: { preview(ChatFileLink(row: $0)) },
             choose: { answer, question in
                 actions.answer {
                     () throws(ChatAnswerDraftError) in
@@ -119,7 +122,7 @@ struct ChatRowView: View {
     private func files(_ shared: ChatSharedFiles) -> ChatSharedSource {
         ChatSharedSource(
             shared: shared, row: row.id, agent: agent, panel: panel, session: session,
-            actions: actions)
+            actions: actions, folder: row.folder)
     }
 
     /// With Command or Shift, Finder shows a picture, as each other file.
@@ -139,10 +142,7 @@ struct ChatRowView: View {
     /// Shows a file beside the chat. A press on "Show" counts for the conversation of
     /// this row.
     private func preview(_ link: ChatFileLink) {
-        let source = files(ChatSharedFiles(callID: nil, caption: nil, files: []))
-        actions.previewFile(
-            link, in: session, panel: panel, sessionID: source.sessionID,
-            conversation: source.conversation)
+        files(ChatSharedFiles(callID: nil, caption: nil, files: [])).preview(link)
     }
 
     /// The place comes from the card of this chat and the session from the file of
@@ -163,8 +163,8 @@ struct ChatRowView: View {
                 isEarlier: !turn.current.contains(row.id),
                 isWorking: agent.status?.isInTurn == true, date: row.date),
             isNew: isNew,
-            openLink: { url in actions.openLink({ openURL(url) }, on: board) },
-            openFile: { preview(ChatFileLink(path: $0)) },
+            openLink: { openURL($0) },
+            openFile: { preview(ChatFileLink(row: $0)) },
             draft: { draft in
                 actions.answer {
                     () throws(ChatAnswerDraftError) in

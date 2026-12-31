@@ -9,6 +9,9 @@ struct ChatSharedSource {
     let panel: ChatPanelSelection
     let session: WorkspaceSession
     let actions: ChatReplyActions
+    /// Where the agent worked when it wrote the row. Nil when its program does not
+    /// record it.
+    var folder: String?
 
     var sessionID: String {
         if case .event(let id) = row { id.sessionID } else { "" }
@@ -27,6 +30,43 @@ struct ChatSharedSource {
             .init(
                 shared: shared, index: index, card: agent.id, row: row, sessionID: sessionID,
                 conversation: conversation))
+        findInWorktree(shared.files[index])
+    }
+
+    /// Shows a file beside the chat. A press on "Show" counts for the conversation of
+    /// this row.
+    @discardableResult
+    func preview(_ link: ChatFileLink) -> Task<Void, Never> {
+        actions.previewFile(
+            link, from: startFolder, in: session, panel: panel, sessionID: sessionID,
+            conversation: conversation)
+    }
+
+    private var startFolder: String? { folder ?? agent.folder(in: session) }
+
+    /// A row shows a relative path in the open folder, because Rafu looks into no other
+    /// folder before a click. When it is not there, the click looks in the others.
+    @discardableResult
+    func findInWorktree(_ file: ChatSharedFile) -> Task<Void, Never>? {
+        let root = session.roots.first { ChatFileLink(path: file.path).isBelow($0.path) }
+        guard let root else { return nil }
+        let link = ChatFileLink(
+            path: ChatFileLink(path: file.path).path(
+                in: URL(filePath: root.path, directoryHint: .isDirectory)))
+        let projects = session.roots.map(\.path)
+        let folder = startFolder
+        return Task {
+            guard await !ChatFileOpening.exists(file.path),
+                let found = await ChatFileFinder.find(link, folder: folder, projects: projects),
+                found.isThere, found.path != file.path,
+                // The user did not go to another file in the meantime.
+                panel.item == .shared, panel.shared?.row == row, panel.shared?.file == file,
+                let open = ChatOpenFile(
+                    path: found.path, sessionID: sessionID, conversation: conversation,
+                    worktree: found.worktree)
+            else { return }
+            panel.openFile(open)
+        }
     }
 
     /// Opens the picture that a link in the text names beside the chat, when it is one
@@ -49,6 +89,21 @@ struct ChatSharedSource {
         guard let index = shared.files.firstIndex(where: { $0.path == path }) else { return false }
         open(index)
         return true
+    }
+}
+
+extension ChatAgentEntry {
+    /// The folder of the shell that the agent runs in, for a program that records none.
+    /// Only for a click: it asks the process.
+    @MainActor
+    func folder(in session: WorkspaceSession) -> String? {
+        guard
+            let terminal = controllerID.flatMap({
+                session.terminal.terminalController(sessionID: $0)
+            })
+        else { return nil }
+        terminal.refreshCurrentDirectoryFromProcess()
+        return terminal.currentDirectoryPath
     }
 }
 

@@ -5,6 +5,8 @@ import Foundation
 /// macOS ask the user for permission.
 public enum ChatSharedFilePlace: Hashable, Sendable {
     case project
+    /// Another checkout of the repository of the project, outside the open folders.
+    case worktree
     /// Rafu's folder for pasted pictures.
     case attachments
     /// Only for a file of the user. The reader of the file examines that.
@@ -31,7 +33,7 @@ public enum ChatSharedFilePlace: Hashable, Sendable {
 
     public var rule: Rule {
         switch self {
-        case .project, .attachments, .temporary, .conversation, .allowed: .atOnce
+        case .project, .worktree, .attachments, .temporary, .conversation, .allowed: .atOnce
         case .home, .disk: .afterClick
         case .hidden, .library, .other, .remote: .nameOnly
         }
@@ -48,6 +50,7 @@ public struct ChatSharedFilePlaces: Hashable, Sendable {
     }
 
     private let projects: [String]
+    private let worktrees: [String]
     private let attachments: String?
     private let temporaries: [String]
     private let allowed: [String]
@@ -55,11 +58,15 @@ public struct ChatSharedFilePlaces: Hashable, Sendable {
     public let home: String
     private let isRemote: Bool
 
+    /// - Parameter worktrees: Checkouts that `ChatWorktrees` found for the project. One in
+    ///   a hidden folder outside the project or in the Library folder does not count:
+    ///   the rules for these places stay.
     /// - Parameter conversation: The session ID of the conversation that names the
     ///   files, when its program is Antigravity: it saves its pictures in
     ///   `~/.gemini/antigravity-cli/brain/<session ID>/` (seen on 2026-12-30).
     public init(
-        projects: [String], attachments: String?, temporaries: [String], allowed: [String] = [],
+        projects: [String], worktrees: [String] = [], attachments: String?,
+        temporaries: [String], allowed: [String] = [],
         home: String, conversation: String? = nil, isRemote: Bool = false
     ) {
         let home = Self.canonical(home)
@@ -67,6 +74,14 @@ public struct ChatSharedFilePlaces: Hashable, Sendable {
         // A project that has the home folder in it would open ~/.ssh too.
         self.projects = projects.map(Self.canonical).filter {
             Self.relative(home, below: $0) == nil && $0 != home
+        }
+        self.worktrees = worktrees.map(Self.canonical).filter { root in
+            guard let below = Self.relative(root, below: home) else {
+                return root != home && Self.relative(home, below: root) == nil
+                    && !Self.parts(root).contains { $0.hasPrefix(".") }
+            }
+            let parts = Self.parts(below)
+            return !parts.contains { $0.hasPrefix(".") } && parts.first?.lowercased() != "library"
         }
         self.attachments = attachments.map(Self.canonical)
         self.temporaries = (["/private/tmp"] + temporaries).map(Self.canonical)
@@ -96,6 +111,7 @@ public struct ChatSharedFilePlaces: Hashable, Sendable {
         if let found = projects.lazy.compactMap({ at(.project, $0) }).first { return found }
         if let found = attachments.flatMap({ at(.attachments, $0) }) { return found }
         if let found = temporaries.lazy.compactMap({ at(.temporary, $0) }).first { return found }
+        if let found = worktrees.lazy.compactMap({ at(.worktree, $0) }).first { return found }
 
         if ChatAttachmentRef.kind(ofPath: path) == .image,
             let found = conversation.flatMap({ at(.conversation, $0) })

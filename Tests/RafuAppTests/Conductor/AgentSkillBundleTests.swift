@@ -244,6 +244,8 @@ struct AgentSkillBundleTests {
         let examples = try blockKinds(
             in: replyText("rafu-view", "references/examples.md", isOn: true))
         #expect(Set(examples) == kinds && examples.count == kinds.count)
+        let paths = "In a Git worktree, or when the file is not below the folder where you started"
+        #expect(body.contains(paths + ", write the absolute path."))
         // The example row of each rule is a row that Rafu reads.
         for (kind, rows) in [
             (
@@ -270,8 +272,11 @@ struct AgentSkillBundleTests {
         try text.components(separatedBy: "```rafu\n").dropFirst().map { block in
             let end = try #require(block.range(of: "\n```\n"))
             let kind = ChatReplySplitter.parts(of: "```rafu\n" + block[..<end.upperBound])
-                .lazy.compactMap { part in
-                    if case .view(let block, _) = part { block.kind } else { nil }
+                .compactMap { part -> ChatViewKind? in
+                    guard case .view(let block, _) = part else { return nil }
+                    // The skill gives it as correct.
+                    #expect(block.repairs.isEmpty, "\(block.kind)")
+                    return block.kind
                 }.first
             return try #require(kind, "\(block)")
         }

@@ -52,6 +52,7 @@ struct CodexChatReader: ChatLineReader {
     private var lastUsage: ChatUsage?
     private var lastSettings: ChatAgentSettings?
     private var speed: CodexSpeed?
+    private var folder = ChatReaderFolder()
 
     private let isSubagent: Bool
 
@@ -70,7 +71,10 @@ struct CodexChatReader: ChatLineReader {
             isInCopy = false
         }
         let timestamp = AgentHistoryJSON.date(entry["timestamp"])
-        switch AgentHistoryJSON.string(entry["type"]) {
+        let type = AgentHistoryJSON.string(entry["type"])
+        if type == "session_meta" || type == "turn_context" { folder.read(payload["cwd"]) }
+        events.folder = folder.path
+        switch type {
         case "response_item":
             readItem(payload, at: timestamp, into: &events)
         case "compacted":

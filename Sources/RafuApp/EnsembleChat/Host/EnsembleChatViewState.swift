@@ -8,6 +8,8 @@ final class EnsembleChatViewState {
     let panel = ChatPanelSelection()
     let screen = ChatScreenModel()
     let frames = ChatFrameSurfaceStates()
+    /// For the links that belong to no row of the conversation.
+    let actions = ChatReplyActions()
     /// The card that the board must bring into view when it shows.
     var pendingReveal: CanvasCardID?
 
@@ -40,7 +42,8 @@ final class EnsembleChatViewState {
             return screen.addFiles(
                 paths.map { URL(filePath: $0, directoryHint: .notDirectory) })
         case .makeAgain(let name):
-            screen.insert("Please make \(name) again.")
+            screen.insert(
+                "Rafu cannot find \(name). Please give me its full path, or make it again.")
             return nil
         }
     }

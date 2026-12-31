@@ -62,7 +62,7 @@ struct ChatViewMarkSign: View {
         switch (kind, mark) {
         case (.steps, .now), (.timeline, .now):
             ChatViewNowRing()
-        case (.steps, .notYet), (.timeline, .notYet), (.timeline, nil):
+        case (.steps, .notYet), (.steps, nil), (.timeline, .notYet), (.timeline, nil):
             Circle().strokeBorder(lineWidth: 1.5 * view.scale)
                 .frame(width: 7 * view.scale, height: 7 * view.scale)
         case (_, .changed):

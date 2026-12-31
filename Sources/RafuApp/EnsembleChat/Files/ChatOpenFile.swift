@@ -18,10 +18,13 @@ nonisolated struct ChatOpenFile: Identifiable, Equatable, Sendable {
     let sessionID: String
     /// See `ChatSharedSource.conversation`.
     let conversation: String?
+    /// The checkout that has the file, when it is not the open folder itself.
+    let worktree: ChatWorktree?
 
     /// Nil when the path cannot be in a label or on the pasteboard.
     init?(
-        path: String, line: Int? = nil, sessionID: String = "", conversation: String? = nil
+        path: String, line: Int? = nil, sessionID: String = "", conversation: String? = nil,
+        worktree: ChatWorktree? = nil
     ) {
         guard let file = ChatSharedFile(path: path, kind: ChatAttachmentRef.kind(ofPath: path))
         else { return nil }
@@ -30,6 +33,7 @@ nonisolated struct ChatOpenFile: Identifiable, Equatable, Sendable {
         self.line = line
         self.sessionID = sessionID
         self.conversation = conversation
+        self.worktree = worktree
     }
 
     /// A file of the tab "Shared Files".
@@ -37,6 +41,7 @@ nonisolated struct ChatOpenFile: Identifiable, Equatable, Sendable {
         id = ID(path: file.path, click: nil)
         self.file = file
         line = nil
+        worktree = nil
         self.sessionID = sessionID
         self.conversation = conversation
     }

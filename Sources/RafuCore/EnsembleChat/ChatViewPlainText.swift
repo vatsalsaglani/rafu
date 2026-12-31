@@ -10,7 +10,7 @@ extension ChatViewBlock {
         switch content {
         case .facts(let facts):
             for fact in facts {
-                var line = "\(fact.label): \(fact.value)"
+                var line = fact.label + (fact.value.isEmpty ? "" : ": \(fact.value)")
                 if let mark = fact.mark, mark != .good { line += " (\(mark.word(in: kind)))" }
                 lines.append(line)
             }
@@ -22,20 +22,27 @@ extension ChatViewBlock {
                 if let count { counts.append("\(Self.grouped(count)) \(word)") }
             }
             if let time = result.time { counts.append(time) }
-            lines.append(counts.joined(separator: ", "))
+            if !counts.isEmpty { lines.append(counts.joined(separator: ", ")) }
             for failure in result.failures {
+                let word =
+                    switch failure.mark {
+                    case .failed: "Failed: "
+                    case .attention: "Check: "
+                    case let mark?: mark.word(in: kind) + ": "
+                    case nil: ""
+                    }
                 lines.append(
-                    (failure.mark == .failed ? "Failed: " : "Check: ") + failure.name
+                    word + failure.name
                         + dash(failure.message) + (failure.place.map { " (\($0))" } ?? ""))
             }
         case .steps(let steps):
             for (index, step) in steps.enumerated() {
-                lines.append(
-                    "\(index + 1). [\(step.mark.word(in: kind))] \(step.text)\(dash(step.note))")
+                let state = step.mark.map { "[\($0.word(in: kind))] " } ?? ""
+                lines.append("\(index + 1). \(state)\(step.text)\(dash(step.note))")
             }
         case .files(let files):
             for file in files {
-                var line = "\(file.mark.word(in: kind)) \(file.path)"
+                var line = (file.mark.map { $0.word(in: kind) + " " } ?? "") + file.path
                 if let added = file.added, added > 0 { line += " +\(added)" }
                 if let removed = file.removed, removed > 0 { line += " -\(removed)" }
                 lines.append(line + dash(file.note))
@@ -51,7 +58,8 @@ extension ChatViewBlock {
             lines += chart.bars.map { "\($0.label): \($0.text)" }
         case .timeline(let events):
             for event in events {
-                var line = "\(event.time)  \(event.title)\(dash(event.note))"
+                var line =
+                    (event.time.isEmpty ? "" : event.time + "  ") + event.title + dash(event.note)
                 if let mark = event.mark, mark == .failed || mark == .attention {
                     line += " (\(mark.word(in: kind)))"
                 }

@@ -84,13 +84,14 @@ extension WorkspaceSession {
     /// The places of shared files for this window. No file access.
     ///
     /// - Parameter conversation: See `ChatSharedSource.conversation`.
-    func sharedFilePlaces(allowed: [String], conversation: String? = nil)
-        -> ChatSharedFilePlaces
-    {
+    /// - Parameter worktree: The checkout that the file was found in.
+    func sharedFilePlaces(
+        allowed: [String], conversation: String? = nil, worktree: ChatWorktree? = nil
+    ) -> ChatSharedFilePlaces {
         var isRemote = false
         if case .ssh = descriptor?.location { isRemote = true }
         return ChatSharedFilePlaces(
-            projects: roots.map(\.path),
+            projects: roots.map(\.path), worktrees: worktree.map { [$0.root] } ?? [],
             attachments: ChatAttachmentFiles.shared.root.path(percentEncoded: false),
             temporaries: [NSTemporaryDirectory()], allowed: allowed, home: NSHomeDirectory(),
             conversation: conversation, isRemote: isRemote)

@@ -104,17 +104,19 @@ struct ChatReplySplitterTests {
 
     @Test("A wrong block has its source, its reason and the line of the fault")
     func wrongBlock() {
-        let source = "```rafu\nsteps: Plan\n+ Read the code\nWrite the parser\n- Test\n```"
+        let source = "```rafu\nchoice: Which?\na | Beta\nThe other one\n```"
         #expect(
             ChatReplySplitter.parts(of: source)
-                == [.notAView(source: source, reason: .markMissing(.steps), line: 3)])
+                == [
+                    .notAView(source: source, reason: .cellCount(.choice, found: 1), line: 3)
+                ])
         let empty = "```rafu\n```"
         #expect(
             ChatReplySplitter.parts(of: empty)
                 == [.notAView(source: empty, reason: .noKind, line: 1)])
     }
 
-    @Test("The wrong reply of the prototype: two blocks stay text, and the example stays code")
+    @Test("The wrong reply of the prototype: one block is repaired, one stays text")
     func wrongReply() {
         let reply = [
             "The plan has three steps.", "",
@@ -126,7 +128,7 @@ struct ChatReplySplitterTests {
             "````",
         ].joined(separator: "\n")
         #expect(
-            Self.shape(reply) == ["text", "!markMissing", "text", "!unknownKind", "text"])
+            Self.shape(reply) == ["text", "steps", "text", "!unknownKind", "text"])
     }
 
     @Test("A reply has six views; block seven and later stay text")

@@ -55,7 +55,7 @@ Three complete `spec` objects for `view_render`. Each is valid against the Rafu 
 
 ## Blocks in a reply
 
-One block of each kind. The rules are in SKILL.md, "Blocks in a reply".
+One correct block of each kind. The rules are in SKILL.md, "Blocks in a reply".
 
 ```rafu
 facts: Release
@@ -110,11 +110,50 @@ b | Stable | all users
 ```rafu
 link: Read more
 The plan | docs/plan.md
+The report from the worktree | /Users/me/app-fix/docs/report.md:12
 ```
 
 ```rafu
 show: The toolbar
 ~ shots/toolbar-before.png | Before
 ~ shots/toolbar-after.png | After
+```
+
+### Common mistakes
+
+- Wrong: a `tests` block with a row for each suite, `Core | 41 passed`. Right: `facts` with these rows.
+- Wrong: a `chart` with `107 s` and `2 min`. Right: `107 s` and `120 s`.
+- Wrong: a `compare` head of 2 cells above rows of 3 cells. Right: the same number of cells in each row.
+- Wrong: a bar at the end of a row, or an empty line in the block. Right: nothing after the last cell, and no empty line.
+
+Wrong: the counts are in the title, and each row ends with a bar.
+
+```text
+tests: 136 passed | 0 failed | panel tests
+! PanelTests.hold | slow |
+```
+
+Right:
+
+```text
+tests: Panel tests
+136 passed | 0 failed
+! PanelTests.hold | slow
+```
+
+Wrong: the ids of the answers are missing.
+
+```text
+choice: Which channel?
+- Beta
+- Stable
+```
+
+Right:
+
+```text
+choice: Which channel?
+beta | Beta
+stable | Stable
 ```
 <!-- /rafu:reply-views -->

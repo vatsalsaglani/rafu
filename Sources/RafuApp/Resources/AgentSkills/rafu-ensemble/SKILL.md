@@ -27,7 +27,9 @@ send the user to a button for something that a tool does.
    You cannot answer an approval or a question, also not one of another agent.
    Tell the user which card asks.
 4. If the user denies an action, do not try it again in another way.
-5. Paths are workspace-relative. Commands are argument arrays, never shell
+5. Paths in tool calls are workspace-relative. In a message, a reply or a brief,
+   write the absolute path when you work in a Git worktree, or when the file is
+   not below the folder where you started. Commands are argument arrays, never shell
    strings: `["swift", "test"]`, not `"swift test && rm x"`.
 6. Keep notes short and structured. A note holds at most 64 KiB.
 7. **Long text goes in a file or a note.** A prompt, message or brief longer

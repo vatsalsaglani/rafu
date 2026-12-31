@@ -56,6 +56,45 @@ struct ClaudeCodeChatReaderTests {
         return ["type": "assistant", "timestamp": "2026-01-02T10:00:01.000Z", "message": message]
     }
 
+    @Test("A reply has the folder of its line")
+    func folder() throws {
+        func reply(_ text: String, _ cwd: Any?) -> [String: Any] {
+            var line = assistant([["type": "text", "text": text]])
+            line["cwd"] = cwd
+            return line
+        }
+        let events = try read(
+            ClaudeCodeChatReader(),
+            [
+                reply("a", nil), reply("b", "/p/app"), reply("c", "/p/fix"),
+                // It stays when a line has none, or one that is no folder.
+                reply("d", nil), reply("e", 4), reply("f", "p/fix"), user("Hello", ["cwd": "/p"]),
+            ])
+        #expect(
+            events.map(\.folder) == [nil, "/p/app", "/p/fix", "/p/fix", "/p/fix", "/p/fix", nil])
+        #expect(!"\(events[1])".contains("app"))
+    }
+
+    @Test("A reply of Codex has the folder of its turn")
+    func codexFolder() throws {
+        func reply(_ text: String) -> [String: Any] {
+            [
+                "type": "response_item",
+                "payload": [
+                    "type": "message", "role": "assistant",
+                    "content": [["type": "output_text", "text": text]],
+                ],
+            ]
+        }
+        let events = try read(
+            CodexChatReader(),
+            [
+                ["type": "session_meta", "payload": ["id": "s", "cwd": "/p/app"]], reply("a"),
+                ["type": "turn_context", "payload": ["cwd": "/p/fix"]], reply("b"),
+            ])
+        #expect(events.map(\.folder) == ["/p/app", "/p/fix"])
+    }
+
     @Test("An empty thinking block has no text")
     func thinking() throws {
         let events = try read(

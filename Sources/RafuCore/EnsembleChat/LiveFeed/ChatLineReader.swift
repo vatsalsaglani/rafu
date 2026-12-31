@@ -13,6 +13,8 @@ protocol ChatLineReader: Sendable {
 struct ChatLineEvents {
     let sessionID: String
     let line: UInt64
+    /// See `ChatEvent.folder`.
+    var folder: String?
     private(set) var events: [ChatEvent] = []
 
     init(sessionID: String, line: UInt64) {
@@ -32,12 +34,26 @@ struct ChatLineEvents {
     private mutating func append(
         _ kind: ChatEvent.Kind, at timestamp: Date?, line: UInt64, part: Int
     ) {
+        let isReply = if case .agentReply = kind { true } else { false }
         events.append(
             ChatEvent(
                 id: .init(sessionID: sessionID, line: line, part: part),
                 // Rises in one file. The consumer numbers across sessions.
                 order: line << 20 | UInt64(min(part, 0xF_FFFF)),
-                timestamp: timestamp, kind: kind))
+                timestamp: timestamp, kind: kind, folder: isReply ? folder : nil))
+    }
+}
+
+/// The folder that the lines of a session file record.
+struct ChatReaderFolder: Sendable {
+    private(set) var path: String?
+
+    /// - Parameter value: The `cwd` of a line. The rows share one text for one folder.
+    mutating func read(_ value: Any?) {
+        guard let new = AgentHistoryJSON.nonEmptyString(value), new != path,
+            ChatAttachmentRef.problem(inPath: new) == nil
+        else { return }
+        path = AgentHistoryJSON.native(new)
     }
 }
 

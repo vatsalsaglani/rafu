@@ -385,7 +385,7 @@ nonisolated enum ChatSharedFileText {
     /// - Parameter content: What a preview read of the file.
     static func line(
         _ request: ChatSharedFileRequest, picture: ChatSharedPictureLoader.Picture? = nil,
-        content: ChatFileContent? = nil
+        content: ChatFileContent? = nil, worktree: ChatWorktree? = nil
     ) -> String {
         let file = request.file
         let isPicture = file.kind == .image
@@ -399,13 +399,18 @@ nonisolated enum ChatSharedFileText {
                 ? size.map { "\($0.0.formatted()) × \($0.1.formatted())" }
                 : ChatSharedFileKind.name(file),
             content?.detail, byteCount.map(ChatSharedRefusal.size),
-            place(request),
+            place(request, worktree: worktree),
         ].compactMap(\.self).joined(separator: " · ")
     }
 
-    static func place(_ request: ChatSharedFileRequest) -> String {
-        switch request.place {
+    static func place(_ request: ChatSharedFileRequest, worktree: ChatWorktree? = nil) -> String {
+        if let worktree {
+            return worktree.isMain
+                ? "In the main folder \(worktree.name)" : "In worktree \(worktree.name)"
+        }
+        return switch request.place {
         case .project: "In the project"
+        case .worktree: "In a worktree"
         case .attachments: "In the attachments of Rafu"
         case .temporary: "In a temporary folder"
         case .conversation: "In the folder of this conversation"

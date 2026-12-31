@@ -113,7 +113,7 @@ nonisolated struct ChatConversationLog {
                 Item(
                     event: ChatEvent(
                         id: event.id, order: nextOrder, timestamp: event.timestamp,
-                        kind: event.kind),
+                        kind: event.kind, folder: event.folder),
                     date: event.timestamp ?? arrival, isUnread: isUnread(event)))
             nextOrder += Self.gap
         }

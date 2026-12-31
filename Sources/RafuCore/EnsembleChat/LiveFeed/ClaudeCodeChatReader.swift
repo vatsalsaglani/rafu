@@ -87,6 +87,7 @@ struct ClaudeCodeChatReader: ChatLineReader {
     private var lastUsage: ChatUsage?
     private var lastSettings: ChatAgentSettings?
     private var title = ChatSessionTitle()
+    private var folder = ChatReaderFolder()
     /// A boundary line that waits for its summary line, so that one compaction
     /// gives one event.
     private var openBoundary: (line: UInt64, timestamp: Date?)?
@@ -101,6 +102,8 @@ struct ClaudeCodeChatReader: ChatLineReader {
 
     mutating func read(_ entry: [String: Any], into events: inout ChatLineEvents) {
         guard isSubagent || !AgentHistoryJSON.bool(entry["isSidechain"]) else { return }
+        folder.read(entry["cwd"])
+        events.folder = folder.path
         let timestamp = AgentHistoryJSON.date(entry["timestamp"])
         switch AgentHistoryJSON.string(entry["type"]) {
         case "custom-title", "ai-title":
