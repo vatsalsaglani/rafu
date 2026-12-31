@@ -15,7 +15,10 @@ private final class LocalEngineRig {
     private(set) var modelRefreshes = 0
     private let suite = TestDefaultsSuite.name("dev.rafu.voice-engine-tests")
 
-    init(engine: FakeVoiceEngine = FakeVoiceEngine()) {
+    init(
+        engine: FakeVoiceEngine = FakeVoiceEngine(),
+        target: (() -> VoiceTarget?)? = nil
+    ) {
         self.engine = engine
         UserDefaults(suiteName: suite)?.set("local", forKey: VoicePreferences.engineKey)
         UserDefaults(suiteName: suite)?.set("gpt-6-luna", forKey: VoicePreferences.backendKey)
@@ -29,7 +32,7 @@ private final class LocalEngineRig {
             openAIKey: { "test-key" }, requestMicrophone: { true },
             makeAudio: { (audio, audio) }, preferences: VoicePreferences(suiteName: suite),
             costSuiteName: suite)
-        dependencies.target = { nil }
+        dependencies.target = target ?? { nil }
         dependencies.workspaces = { [] }
         dependencies.runsClock = false
         dependencies.startTimeout = TestPolling.deadline
@@ -93,6 +96,51 @@ struct VoiceEngineSeamTests {
         #expect(await rig.asks(.close) == 1)
         #expect(await rig.asks(.cancel) == 0)
         #expect(!rig.voice.hasOpenSession)
+    }
+
+    @Test("The hint list has the visible title, not the raw card name, and numbers a shared one")
+    func agentNameHints() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appending(
+            path: "rafu-voice-engine-hints-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let workspace = WorkspaceSession(
+            restorationStore: WorkspaceRestorationStore(
+                defaultsSuiteName: TestDefaultsSuite.name("dev.rafu.voice-engine-hints-restore"),
+                bookmarkMaker: { _ in throw CancellationError() }),
+            closeSaveTracker: WorkspaceCloseSaveTracker(),
+            canvasStore: WorkspaceCanvasStore(
+                persistence: CanvasPersistenceStore(directory: scratch.appending(path: "state"))
+            ))
+        #expect(await workspace.canvas.configure(root: scratch))
+        let board = try #require(await workspace.canvas.create(title: "Hints test"))
+        let titled = ChatFixtures.agent("Codex", cli: .codex, program: .codex)
+        let one = ChatFixtures.agent("Claude Code", cli: .claudeCode, program: .claudeCode)
+        let two = ChatFixtures.agent("Claude Code", cli: .claudeCode, program: .claudeCode)
+        let directory = ChatFixtureDirectory([titled, one, two])
+        let model = ChatScreenModel()
+        let conversation = ChatFixtureConversation()
+        conversation.title = "A quiet release note"
+        model.updateConversations(
+            agents: directory.entries, board: board.id,
+            provider: ChatFixtureConversations([titled.cardID: conversation]))
+        let effects = VoiceChatEffects(
+            services: { EnsembleChatServices.fixture(directory: directory) },
+            model: { _ in model }, sender: { _, _ in nil }, isVisible: { _ in true },
+            sleep: { _ in }, readiness: { _, _, _ in nil })
+        let rig = LocalEngineRig(target: { VoiceTarget(session: workspace, board: board) })
+        try await rig.openLatched()
+        let context = try #require(rig.contexts.first)
+        let names = VoiceChatEffects.$override.withValue(effects) { context.agentNames() }
+        // The card's own title "Codex" never shows alone: the conversation
+        // title that the user reads comes first, with the program name in
+        // brackets.
+        #expect(names.contains("A quiet release note (Codex)"))
+        #expect(!names.contains("Codex"))
+        // Two cards with the same title are told apart by number.
+        #expect(names.contains("Claude Code 1"))
+        #expect(names.contains("Claude Code 2"))
+        await rig.voice.close()
     }
 
     @Test("The engine learns held before the unmute, and latched when the key turn stays open")

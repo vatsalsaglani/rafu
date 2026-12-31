@@ -1,9 +1,9 @@
 import Foundation
-import RafuCore
 import Synchronization
 import Testing
 
 @testable import RafuApp
+@testable import RafuCore
 
 /// The real engine with written recognition, answers and voice, and with time
 /// that the test moves.
@@ -145,8 +145,8 @@ struct VoiceTextEngineTests {
         #expect(rig.hearing.frames == [40])
         let body = rig.responses.text(0)
         #expect(body.contains(#""model":"gpt-6.1-terra""#) && body.contains(#""store":false"#))
-        #expect(body.contains(#"How many agents are there?\nHeard by speech recognition."#))
-        #expect(body.contains("Agents on this board: Terra, Codex."))
+        let names = try #require(VoiceResponsesRequest.namesLine(["Terra", "Codex"]))
+        #expect(body.contains("How many agents are there?\\n" + names))
 
         rig.responses.say("There are four agents. Two of them work now.")
         try await until("both sentences") {
