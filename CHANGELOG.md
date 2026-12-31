@@ -20,6 +20,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Fixed
 
+- While Rafu checked Grok Build, Antigravity or Gemini, it could use a processor core without a need for a moment. A setting that Rafu saves in the background no longer waits for the window.
 - A Codex agent in an Ensemble no longer stops at the question "Update available" when it starts or resumes. It reached no prompt there, so each message for it stayed at "Held". Rafu turns the question off only for the Codex agents that it starts and does not change your Codex settings. To update Codex, use your usual way, for example Homebrew.
 - A click on a relative path in Ensemble Chat did not find the file when the agent worked in a Git worktree. Rafu now looks in the folder where the agent worked, in the project and then in the other worktrees of the repository, and the panel names the worktree.
 - A click on a link in a message of yours or of another agent, or in the side panel of Ensemble Chat, could do nothing at all. It now opens the file, or a notice says why not.

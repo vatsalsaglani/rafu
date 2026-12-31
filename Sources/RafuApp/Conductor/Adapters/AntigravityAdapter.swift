@@ -413,10 +413,24 @@ private nonisolated enum AntigravityProbeProcess {
             process.standardOutput = stdout
             process.standardError = stderr
             stdout.fileHandleForReading.readabilityHandler = { handle in
-                output.append(handle.availableData)
+                let data = handle.availableData
+                // Empty at the end of the output: without this the handler runs
+                // again at once, in a loop, until the process is gone.
+                guard !data.isEmpty else {
+                    handle.readabilityHandler = nil
+                    return
+                }
+                output.append(data)
             }
             stderr.fileHandleForReading.readabilityHandler = { handle in
-                output.append(handle.availableData)
+                let data = handle.availableData
+                // Empty at the end of the output: without this the handler runs
+                // again at once, in a loop, until the process is gone.
+                guard !data.isEmpty else {
+                    handle.readabilityHandler = nil
+                    return
+                }
+                output.append(data)
             }
 
             do {
