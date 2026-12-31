@@ -42,6 +42,13 @@ final class AgentRequestStore {
     /// Chosen answers that the supervisor did not close yet, by controller id.
     private(set) var chosen: [UUID: [UUID: CanvasAgentRequestDecision]] = [:]
 
+    /// Moves when a request opens or goes. Rafu Voice reads it: the hook of a
+    /// Codex request comes before the request itself.
+    private(set) var revision = 0
+    /// When a terminal last had `perTerminalLimit` requests, by controller id.
+    /// The relay gives Rafu no further request while its table is full.
+    private(set) var lastFull: [UUID: Date] = [:]
+
     /// The request the row shows for a terminal: the oldest one.
     func current(for controllerID: UUID) -> CanvasAgentRequest? {
         pending[controllerID]?.first
@@ -67,6 +74,7 @@ final class AgentRequestStore {
         guard queue.count < Self.perTerminalLimit else { return .full }
         queue.append(approval)
         pending[controllerID] = queue
+        revision &+= 1
         return .opened
     }
 
@@ -98,20 +106,26 @@ final class AgentRequestStore {
 
     /// Removes a request at once. An unknown or stale key does nothing.
     @discardableResult
-    func close(controllerID: UUID, key: UUID) -> Bool {
+    func close(controllerID: UUID, key: UUID, at date: Date = Date()) -> Bool {
         guard var queue = pending[controllerID],
             let index = queue.firstIndex(where: { $0.key == key })
         else { return false }
+        if queue.count >= Self.perTerminalLimit { lastFull[controllerID] = date }
         queue.remove(at: index)
         pending[controllerID] = queue.isEmpty ? nil : queue
         chosen[controllerID]?[key] = nil
         if chosen[controllerID]?.isEmpty == true { chosen[controllerID] = nil }
+        revision &+= 1
         return true
     }
 
     /// Removes every request of a terminal: its route ended or changed.
     func clear(controllerID: UUID) {
-        if pending[controllerID] != nil { pending[controllerID] = nil }
+        if pending[controllerID] != nil {
+            pending[controllerID] = nil
+            revision &+= 1
+        }
         if chosen[controllerID] != nil { chosen[controllerID] = nil }
+        if lastFull[controllerID] != nil { lastFull[controllerID] = nil }
     }
 }

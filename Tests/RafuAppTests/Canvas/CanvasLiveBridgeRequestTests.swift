@@ -216,6 +216,32 @@ struct CanvasLiveBridgeRequestTests {
                 != .chosen)
     }
 
+    @Test("Rafu trusts the relay of a bound route only, and from its last resume")
+    func requestsSince() async throws {
+        let fixture = try AgentRequestBridgeFixture()
+        let id = fixture.controller.id
+        func since() -> Date? { fixture.bridge.codexRequestsSince(controllerID: id) }
+        #expect(since() == nil)
+        await fixture.bind()
+        let bound = fixture.clock.date
+        #expect(since() == bound)
+        #expect(fixture.bridge.codexRequestsSince(controllerID: UUID()) == nil)
+        // An idle relay sends nothing. It still sees each request.
+        fixture.clock.date += 600
+        #expect(since() == bound)
+        // The supervisor binds the same route again: nothing was lost.
+        await fixture.bind()
+        #expect(since() == bound)
+
+        #expect(await fixture.bridge.handle(fixture.supervisor("suspend")).error == nil)
+        #expect(since() == nil)
+        fixture.clock.date += 1
+        #expect(await fixture.bridge.handle(fixture.supervisor("resume")).error == nil)
+        #expect(since() == fixture.clock.date)
+        #expect(await fixture.bridge.handle(fixture.supervisor("release")).error == nil)
+        #expect(since() == nil)
+    }
+
     @Test("Release, a new route and terminal removal clear waiting requests")
     func clearing() async throws {
         let fixture = try AgentRequestBridgeFixture()

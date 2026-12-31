@@ -294,6 +294,7 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
         public static let noticeBytes = 512
         /// The most remember choices one request carries.
         public static let persistChoices = 3
+        public static let subagentNameBytes = 64
         public static let permissionLines = 8
         public static let permissionLineBytes = 256
         /// More blank lines in a row than this in a command makes it
@@ -352,6 +353,11 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
     /// offers only "Deny and stop" (`.cancel`). An older peer does not send
     /// it and decodes `true`.
     public let offersDecline: Bool
+    /// A subagent of the agent asks, not the agent itself. An older peer does
+    /// not send it and decodes `false`.
+    public let fromSubagent: Bool
+    /// The name of that subagent, when it is known. Display only.
+    public let subagentName: String?
     public let receivedAt: Date
 
     /// Builds a sanitized approval. Text over a bound is cut; control
@@ -365,7 +371,8 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
         questions: [Question] = [], text: String? = nil, textIsCut: Bool = false,
         persistChoices: [PersistChoice] = [], stopsTurnOnCancel: Bool = true,
         terminalOnly: Bool = false, offersSessionAllow: Bool = true, offersCancel: Bool = true,
-        offersDecline: Bool = true, receivedAt: Date = Date()
+        offersDecline: Bool = true, fromSubagent: Bool = false, subagentName: String? = nil,
+        receivedAt: Date = Date()
     ) {
         // A plan or a notice is only shown: the terminal answers it.
         var restricted = terminalOnly || kind == .plan || kind == .notice
@@ -474,7 +481,24 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
         self.offersSessionAllow = offersSessionAllow
         self.offersCancel = offersCancel
         self.offersDecline = offersDecline
+        self.fromSubagent = fromSubagent
+        let cleanName = (fromSubagent ? subagentName : nil).map {
+            Self.clean($0, limit: Limits.subagentNameBytes, keepsLineBreaks: false).text
+        }
+        self.subagentName = cleanName?.isEmpty == true ? nil : cleanName
         self.receivedAt = receivedAt
+    }
+
+    /// This request as one of a subagent.
+    func askedBySubagent(name: String?) -> CanvasAgentRequest {
+        CanvasAgentRequest(
+            key: key, kind: kind, isHumanCheckpoint: isHumanCheckpoint, command: command, cwd: cwd,
+            reason: reason, grantRoot: grantRoot, permissions: permissions,
+            fileChanges: fileChanges, questions: questions, text: text, textIsCut: textIsCut,
+            persistChoices: persistChoices, stopsTurnOnCancel: stopsTurnOnCancel,
+            terminalOnly: terminalOnly, offersSessionAllow: offersSessionAllow,
+            offersCancel: offersCancel, offersDecline: offersDecline, fromSubagent: true,
+            subagentName: name, receivedAt: receivedAt)
     }
 
     // MARK: Options and decisions
@@ -574,6 +598,7 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
         case key, kind, isHumanCheckpoint, command, cwd, reason, grantRoot, permissions
         case fileChanges, questions, terminalOnly, offersSessionAllow, receivedAt
         case text, textIsCut, persistChoices, stopsTurnOnCancel, offersCancel, offersDecline
+        case fromSubagent, subagentName
     }
 
     /// Decodes, then re-sanitizes. A value that the sanitizer would change is
@@ -607,6 +632,9 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
             offersCancel: container.decodeIfPresent(Bool.self, forKey: .offersCancel) ?? true,
             // An older peer does not send it; every earlier agent had a deny.
             offersDecline: container.decodeIfPresent(Bool.self, forKey: .offersDecline) ?? true,
+            // An older peer does not send these two.
+            fromSubagent: container.decodeIfPresent(Bool.self, forKey: .fromSubagent) ?? false,
+            subagentName: container.decodeIfPresent(String.self, forKey: .subagentName),
             receivedAt: container.decode(Date.self, forKey: .receivedAt),
             unchecked: ()
         )
@@ -619,7 +647,8 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
             persistChoices: decoded.persistChoices, stopsTurnOnCancel: decoded.stopsTurnOnCancel,
             terminalOnly: decoded.terminalOnly,
             offersSessionAllow: decoded.offersSessionAllow, offersCancel: decoded.offersCancel,
-            offersDecline: decoded.offersDecline, receivedAt: decoded.receivedAt)
+            offersDecline: decoded.offersDecline, fromSubagent: decoded.fromSubagent,
+            subagentName: decoded.subagentName, receivedAt: decoded.receivedAt)
         guard sanitized == decoded else {
             throw DecodingError.dataCorrupted(
                 .init(
@@ -636,7 +665,8 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
         questions: [Question], text: String?, textIsCut: Bool, persistChoices: [PersistChoice],
         stopsTurnOnCancel: Bool,
         terminalOnly: Bool, offersSessionAllow: Bool, offersCancel: Bool,
-        offersDecline: Bool, receivedAt: Date, unchecked: Void
+        offersDecline: Bool, fromSubagent: Bool,
+        subagentName: String?, receivedAt: Date, unchecked: Void
     ) {
         self.key = key
         self.kind = kind
@@ -656,6 +686,8 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
         self.offersSessionAllow = offersSessionAllow
         self.offersCancel = offersCancel
         self.offersDecline = offersDecline
+        self.fromSubagent = fromSubagent
+        self.subagentName = subagentName
         self.receivedAt = receivedAt
     }
 
