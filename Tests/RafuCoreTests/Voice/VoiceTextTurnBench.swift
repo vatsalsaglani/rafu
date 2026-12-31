@@ -1,0 +1,215 @@
+import Foundation
+
+@testable import RafuCore
+
+/// A written timeline around the turn machine: words with instants in, effects
+/// with instants out. It plays the recognition, the network and the voice with
+/// the times of the measurements (2026-12-31). No clock and no sleep.
+struct VoiceTextTurnBench {
+    struct Word {
+        let text: String
+        let start: Duration
+        let end: Duration
+    }
+
+    static let frame: Duration = .milliseconds(20)
+    /// Partial text: 1.1 s after the first sound, then 300 ms behind.
+    static let firstPartial: Duration = .milliseconds(1_100)
+    static let partialDelay: Duration = .milliseconds(300)
+    static let finalDelay: Duration = .milliseconds(54)
+
+    var machine = VoiceTextTurnMachine()
+    private(set) var now: Duration = .zero
+    private(set) var log: [(at: Duration, effect: VoiceTextTurnMachine.Effect)] = []
+    var words: [Word] = []
+    /// Loud frames that are no words: a cough, a key.
+    var noises: [Range<Duration>] = []
+    /// What the network answers to the request with this number, from 0. The
+    /// time counts from the request.
+    var answer: (Int) -> [(after: Duration, event: VoiceResponsesEvent)] = { _ in [] }
+    /// The result of each tool call, or nil for a call that does not end.
+    var toolTime: Duration? = .milliseconds(50)
+    /// The time of one spoken word. The first sound comes after 150 ms.
+    var spokenWord: Duration = .milliseconds(300)
+
+    private var queue: [(at: Duration, event: VoiceTextTurnMachine.Event)] = []
+    private var mic = VoiceMicMode.off
+    private var nextFrame: Duration = .zero
+    private var hearing: [Int: (from: Duration, to: Duration?, text: String)] = [:]
+    private var cancelled: Set<Int> = []
+    private var voiceFreeAt: Duration = .zero
+    private var requests = 0
+
+    /// Adds words that follow each other, 300 ms each, and returns their end.
+    @discardableResult
+    mutating func say(_ text: String, at start: Duration) -> Duration {
+        var time = start
+        for word in text.split(separator: " ") {
+            words.append(Word(text: String(word), start: time, end: time + .milliseconds(300)))
+            time += .milliseconds(300)
+        }
+        return time
+    }
+
+    mutating func at(_ time: Duration, _ event: VoiceTextTurnMachine.Event) {
+        queue.append((time, event))
+    }
+
+    /// The microphone, at the instant of now.
+    mutating func microphone(_ mode: VoiceMicMode) { send(.microphone(mode)) }
+
+    mutating func run(until end: Duration) {
+        while true {
+            var time = end
+            if mic != .off { time = min(time, max(nextFrame, now)) }
+            if let first = queue.map(\.at).min() { time = min(time, max(first, now)) }
+            if let deadline = machine.nextDeadline {
+                precondition(deadline > now || deadline == now, "a deadline in the past")
+                time = min(time, deadline)
+            }
+            guard time < end else { break }
+            now = time
+            if let index = queue.indices.filter({ queue[$0].at <= now }).min(by: {
+                queue[$0].at < queue[$1].at
+            }) {
+                send(queue.remove(at: index).event)
+            } else if mic != .off, nextFrame <= now {
+                nextFrame = now + Self.frame
+                hearFrame()
+            } else {
+                send(.tick)
+            }
+        }
+        now = end
+    }
+
+    private mutating func hearFrame() {
+        send(.frame(isLoud: isLoud))
+        for id in hearing.keys.sorted() {
+            guard let open = hearing[id], open.to == nil else { continue }
+            let first = words.first { $0.end > open.from }?.start ?? now
+            guard now >= first + Self.firstPartial else { continue }
+            let text = heard(from: open.from, to: now - Self.partialDelay)
+            guard text != open.text else { continue }
+            hearing[id]?.text = text
+            send(.partial(utterance: id, text: text))
+        }
+    }
+
+    private var isLoud: Bool {
+        words.contains { $0.start < now && now <= $0.end } || noises.contains { $0.contains(now) }
+    }
+
+    private func heard(from: Duration, to: Duration) -> String {
+        words.filter { $0.start >= from - .milliseconds(40) && $0.end <= to }.map(\.text)
+            .joined(separator: " ")
+    }
+
+    mutating func send(_ event: VoiceTextTurnMachine.Event) {
+        if case .microphone(let mode) = event {
+            if mic == .off { nextFrame = now + Self.frame }
+            mic = mode
+        }
+        for effect in machine.handle(event, at: now) {
+            log.append((now, effect))
+            perform(effect)
+        }
+    }
+
+    private mutating func perform(_ effect: VoiceTextTurnMachine.Effect) {
+        switch effect {
+        case .startHearing(let id, let earlier): hearing[id] = (now - earlier, nil, "")
+        case .finishHearing(let id):
+            guard let open = hearing[id] else { return }
+            hearing[id]?.to = now
+            at(now + Self.finalDelay, .final(utterance: id, text: heard(from: open.from, to: now)))
+        case .dropHearing(let id):
+            hearing[id] = nil
+            queue.removeAll { if case .final(id, _) = $0.event { true } else { false } }
+        case .request(let id, _):
+            for (after, event) in answer(requests) {
+                at(now + after, .response(request: id, event))
+            }
+            requests += 1
+        case .cancelRequest(let id):
+            queue.removeAll { if case .response(id, _) = $0.event { true } else { false } }
+        case .speak(let id, let text):
+            let start = max(voiceFreeAt, now + .milliseconds(150))
+            voiceFreeAt = start + spokenWord * text.split(separator: " ").count
+            at(start, .sentenceStarted(id))
+            at(voiceFreeAt, .sentenceEnded(id))
+        case .stopSpeaking:
+            voiceFreeAt = now
+            queue.removeAll {
+                switch $0.event {
+                case .sentenceStarted, .sentenceEnded: true
+                default: false
+                }
+            }
+        case .emit(.functionCall(let callID, _, _)):
+            if let toolTime {
+                at(now + toolTime, .toolOutput(callID: callID, output: "{\"status\":\"ok\"}"))
+            }
+        case .emit, .soundLevel: break
+        }
+    }
+
+    // MARK: Reading the log
+
+    var emitted: [VoiceLiveServerEvent] {
+        log.compactMap { if case .emit(let event) = $0.effect { event } else { nil } }
+    }
+
+    /// The names of the tools that ran, with the instants.
+    var calls: [(at: Duration, name: String)] {
+        log.compactMap {
+            if case .emit(.functionCall(_, let name, _)) = $0.effect { ($0.at, name) } else { nil }
+        }
+    }
+
+    var requestItems: [[VoiceTextItem]] {
+        log.compactMap { if case .request(_, let items) = $0.effect { items } else { nil } }
+    }
+
+    var cancelledRequests: Int {
+        log.filter { if case .cancelRequest = $0.effect { true } else { false } }.count
+    }
+
+    var said: [(at: Duration, text: String)] {
+        log.compactMap { if case .speak(_, let text) = $0.effect { ($0.at, text) } else { nil } }
+    }
+
+    var errors: [String] {
+        emitted.compactMap { if case .error(let code, _) = $0 { code } else { nil } }
+    }
+
+    func count(_ effect: VoiceTextTurnMachine.Effect) -> Int {
+        log.filter { $0.effect == effect }.count
+    }
+
+    func first(_ effect: VoiceTextTurnMachine.Effect) -> Duration? {
+        log.first { $0.effect == effect }?.at
+    }
+
+    // MARK: Answers
+
+    static let usage = VoiceResponsesUsage(
+        input: 1_000, cached: 900, output: 10, model: "gpt-6.1-terra")
+
+    /// The first token of a real answer came after 1.0 s.
+    static func call(_ name: String, id: String) -> [(after: Duration, event: VoiceResponsesEvent)]
+    {
+        [
+            (.milliseconds(1_000), .callStarted(itemID: "fc_\(id)", callID: id, name: name)),
+            (.milliseconds(1_020), .call(callID: id, name: name, argumentsJSON: "{}")),
+            (.milliseconds(1_040), .completed(usage)),
+        ]
+    }
+
+    static func text(_ text: String) -> [(after: Duration, event: VoiceResponsesEvent)] {
+        [
+            (.milliseconds(1_000), .textDelta(text)),
+            (.milliseconds(1_020), .completed(usage)),
+        ]
+    }
+}
