@@ -124,6 +124,10 @@ final class AgentActivityStore {
     @ObservationIgnored private let messageWaiter: @MainActor (UUID) -> Bool
     /// The conversation that a terminal shows in place of its start session.
     @ObservationIgnored private let shownSession: @MainActor (String) -> String?
+    /// Since when the Codex relay of a terminal gives Rafu each request
+    /// (`CanvasLiveBridge.codexRequestsSince`). A test seam.
+    @ObservationIgnored private let codexRequestsSince: @MainActor (UUID) -> Date?
+    @ObservationIgnored private let agentRequests: AgentRequestStore
 
     /// `terminals` is a test seam: the live Rafu terminals an answerable
     /// event can belong to. The default reads every open workspace window.
@@ -140,6 +144,11 @@ final class AgentActivityStore {
         },
         shownSession: @escaping @MainActor (String) -> String? = {
             AgentShownSessions.shared.shownSessionID(startSessionID: $0)
+        },
+        codexRequestsSince: @escaping @MainActor (UUID) -> Date? = {
+            // The bridge itself does not make its connections observable.
+            _ = CanvasLiveBridge.shared.revision
+            return CanvasLiveBridge.shared.codexRequestsSince(controllerID: $0)
         }
     ) {
         self.paths = paths
@@ -147,6 +156,8 @@ final class AgentActivityStore {
         self.isProcessAlive = isProcessAlive
         self.messageWaiter = messageWaiter
         self.shownSession = shownSession
+        self.codexRequestsSince = codexRequestsSince
+        self.agentRequests = agentRequests
         let raw = defaults.stringArray(forKey: Self.connectedProvidersKey) ?? []
         connectedProviders = Set(raw.compactMap(AgentHookProvider.init(rawValue:)))
         claudeAnswersEnabled = defaults.bool(forKey: Self.claudeAnswersEnabledKey)
@@ -494,9 +505,13 @@ final class AgentActivityStore {
     /// OSC 7501 status laid over it (`AntigravityStatusOverlay`), while the
     /// program that sent it is the terminal's agent, so every surface (notch,
     /// Up next, node header,
-    /// `agent_configure`) shows one state.
+    /// `agent_configure`) shows one state. A Codex session reads with the
+    /// request table of its relay laid over it (`CodexRequestOverlay`).
     func trackedSession(for controller: WorkspaceTerminalController) -> TrackedAgentSession? {
         guard let session = hookSession(for: controller) else { return nil }
+        if session.provider == .codex {
+            return withCodexRequests(session, controllerID: controller.id)
+        }
         guard let snapshot = controller.antigravityStatus,
             session.provider == AntigravityStatusOverlay.provider(of: snapshot.status.app),
             controller.observedAgentProvider
@@ -504,6 +519,18 @@ final class AgentActivityStore {
         else { return session }
         return AntigravityStatusOverlay.apply(
             snapshot.status, to: session, waiterHeld: messageWaiter(controller.id))
+    }
+
+    /// `session` with what the Codex relay of the terminal knows. Internal for
+    /// tests.
+    func withCodexRequests(_ session: TrackedAgentSession, controllerID: UUID)
+        -> TrackedAgentSession
+    {
+        let since = codexRequestsSince(controllerID).map {
+            max($0, agentRequests.lastFull[controllerID] ?? .distantPast)
+        }
+        return CodexRequestOverlay.apply(
+            to: session, trustedSince: since, request: agentRequests.current(for: controllerID))
     }
 
     /// The live session that `controller` shows as its hooks report it, with no

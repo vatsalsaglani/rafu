@@ -93,6 +93,17 @@ facts for Claude Code 2.1.325:
 - Codex 0.169.0: NOT verified. Its binary has the names `SubagentStart` and
   `SubagentStop`, and `agent_type`, `agent_id` and `model` in `spawn_agent`
   arguments. Rafu has no Codex tool-input path.
+- Codex 0.180.0, recorded live on 2026-12-31 (event names and ids only): a subagent
+  sends its events with the `session_id` of its parent, an `agent_id`, and a
+  `turn_id` of its own, also in its own `UserPromptSubmit`. The order was
+  `SubagentStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `SubagentStop`; the parent went on with its first `turn_id`. So an event with an
+  `agent_id` never sets the turn of the session. Before this rule the ledger took
+  the turn of the child, dropped each later event of the parent as late, and the
+  card stayed on "Done" while Codex worked. That a shorter context in the middle of
+  a turn sends a `SessionStart` is likely (the card changed to "Done" then) but was
+  not recorded.
+  Test: `AgentSubagentTests` ("The own turn of a Codex sub-agent…").
 
 Build and tests on `main` (Xcode, macOS 27.2 SDK 26B118, Swift 6, Darwin 27.2.0):
 build OK; 466 tests in 33 suites (parallel) and 3726 tests in 301 suites
@@ -157,6 +168,10 @@ build OK; 466 tests in 33 suites (parallel) and 3726 tests in 301 suites
    never finish it. Duplicates, events older than the session's newest, and
    late events from an earlier turn are ignored. Ended sessions go after
    2 min, silent sessions after 6 h, at most 256 sessions.
+    For Codex, a `PermissionRequest` hook does not prove that a person must decide: Codex 0.180.0 fires it also when
+    its own reviewer decides. For a linked Codex, Rafu's relay decides what the surfaces show; see
+    [`codex-app-server-approvals.md`](codex-app-server-approvals.md), section "The automatic reviewer and the
+    `PermissionRequest` hook".
 9. Matching to Rafu terminals (`AgentTerminalMatcher`): a session belongs to
    the terminal whose shell PID (`WorkspaceTerminalController.shellProcessID`)
    is in the helper's parent chain. Only a session with no chain may match

@@ -113,6 +113,14 @@ public struct TrackedAgentSession: Equatable, Identifiable, Sendable {
     var pendingSpawns: [PendingSubagentSpawn] = []
     /// Recently stopped sub-agent ids, so a late event never revives one.
     var stoppedSubagentIDs: [String] = []
+    /// The sub-agent with its own turn that asks for approval, and the state
+    /// of the session before it asked.
+    var subagentWait: SubagentWait?
+
+    struct SubagentWait: Equatable, Sendable {
+        let subagentID: String
+        let before: AgentSessionState
+    }
 
     public init(
         provider: AgentHookProvider,
@@ -154,9 +162,12 @@ public struct TrackedAgentSession: Equatable, Identifiable, Sendable {
         state == .waitingForPermission || state == .needsInput
     }
 
-    /// A `working` session whose events stopped arriving.
+    /// A `working` session whose events, and those of its sub-agents, stopped
+    /// arriving.
     public func isStale(at now: Date) -> Bool {
-        state == .working && now.timeIntervalSince(updatedAt) > Self.staleInterval
+        guard state == .working else { return false }
+        let newest = subagents.map(\.lastEventAt).max().map { max($0, updatedAt) } ?? updatedAt
+        return now.timeIntervalSince(newest) > Self.staleInterval
     }
 
     /// A Claude session that waited for the person longer than
@@ -238,9 +249,21 @@ public struct AgentSessionLedger: Equatable, Sendable {
                 lastEventName: event.hookEventName, startedAt: event.time)
         // Sub-agent bookkeeping runs before the order and turn guards: each
         // sub-agent's helper process writes its own events, a Codex child
-        // can carry its own turn id, and a background sub-agent outlives
+        // carries its own turn id, and a background sub-agent outlives
         // the parent's turn. It never changes the parent's state.
         let subagentsChanged = Self.foldSubagent(event, into: &row)
+        // A Codex child has the session id of its parent, its own turn id, and
+        // its own `UserPromptSubmit`. Its turn must not take the place of the
+        // parent's turn: each later event of the parent would read as late.
+        if let subagentID = event.subagentID, let own = event.turnID, let turn = row.turnID,
+            own != turn
+        {
+            let waitChanged = Self.foldSubagentWait(event, subagentID: subagentID, into: &row)
+            guard subagentsChanged || waitChanged else { return false }
+            sessionsByKey[event.sessionKey] = row
+            evictOverflow()
+            return true
+        }
         let startsTurn = ["UserPromptSubmit", "SessionStart"].contains(event.hookEventName)
         let isLateTurn =
             row.turnID != nil && event.turnID != nil && row.turnID != event.turnID && !startsTurn
@@ -253,7 +276,8 @@ public struct AgentSessionLedger: Equatable, Sendable {
         row.updatedAt = event.time
         row.lastEventName = event.hookEventName
         if !event.cwd.isEmpty { row.cwd = event.cwd }
-        if let turn = event.turnID { row.turnID = turn }
+        if let turn = event.turnID, event.subagentID == nil { row.turnID = turn }
+        row.subagentWait = nil
         if !event.ancestorProcessIDs.isEmpty { row.ancestorProcessIDs = event.ancestorProcessIDs }
         if let agent = event.agentProcessID { row.agentProcessID = agent }
         if let tool = event.toolName { row.lastTool = tool }
@@ -282,6 +306,31 @@ public struct AgentSessionLedger: Equatable, Sendable {
         row.lastEventName = "SessionEnd"
         if date > row.updatedAt { row.updatedAt = date }
         sessionsByKey[sessionKey] = row
+        return true
+    }
+
+    /// The one thing that a sub-agent with its own turn changes in the state of
+    /// its session: its question waits for the person, and its next event ends
+    /// that wait. Returns whether the row changed.
+    private static func foldSubagentWait(
+        _ event: AgentHookEvent, subagentID: String, into row: inout TrackedAgentSession
+    ) -> Bool {
+        if event.hookEventName == "PermissionRequest" {
+            guard event.time >= row.updatedAt, row.state != .ended, !row.needsAttention else {
+                return false
+            }
+            row.subagentWait = .init(subagentID: subagentID, before: row.state)
+            row.state = .waitingForPermission
+            row.lastEventName = event.hookEventName
+            row.updatedAt = event.time
+            if let tool = event.toolName { row.lastTool = tool }
+            return true
+        }
+        guard let wait = row.subagentWait, wait.subagentID == subagentID,
+            event.time >= row.updatedAt
+        else { return false }
+        row.state = wait.before
+        row.subagentWait = nil
         return true
     }
 

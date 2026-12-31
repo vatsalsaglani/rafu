@@ -23,6 +23,8 @@ struct CanvasChannelPromptConfirmerTests {
         " Enter to confirm · Esc to cancel",
     ]
     private static let welcome = ["Welcome to Claude Code", "> "]
+    private static let line = String(repeating: "─", count: 90)
+    private static let box = [line, "❯ ", line, "  ⏵⏵ auto mode on (shift+tab to cycle)"]
 
     /// A scripted terminal plus the board-side state the hooks read.
     @MainActor
@@ -272,6 +274,53 @@ struct CanvasChannelPromptConfirmerTests {
         #expect(terminal.clock <= CanvasChannelPromptWatch.window + 1)
         #expect(Double(terminal.reads) <= CanvasChannelPromptWatch.window * 4 + 1)
         #expect(!confirmer.isWatching(terminal.id))
+    }
+
+    @Test func theInputBoxEndsTheWatchAfterTheUserAnsweredByHand() async {
+        let terminal = Terminal()
+        terminal.mode = .ask
+        terminal.rows = Self.dialog
+        let confirmer = terminal.confirmer()
+        // The user answers at 5 s. Rafu can look from 8 s.
+        terminal.onTick = { time in
+            if time >= 5 { terminal.rows = Self.box }
+            if time >= 8 { terminal.mode = .allow }
+        }
+        confirmer.recordLaunch(controllerID: terminal.id, hooks: terminal.hooks)
+        await confirmer.finishedWatching(terminal.id)
+        #expect(terminal.returns == 0)
+        #expect(terminal.notices.isEmpty)
+        #expect(terminal.clock >= 9 && terminal.clock < 10)
+    }
+
+    @Test func theInputBoxEndsTheWatchWhenNoDialogComes() async {
+        let terminal = Terminal()
+        let confirmer = terminal.confirmer()
+        terminal.onTick = { time in if time >= 2 { terminal.rows = Self.box } }
+        confirmer.recordLaunch(controllerID: terminal.id, hooks: terminal.hooks)
+        await confirmer.finishedWatching(terminal.id)
+        #expect(terminal.clock >= 3 && terminal.clock < 4)
+        #expect(!confirmer.isWatching(terminal.id))
+        #expect(confirmer.launchCount(terminal.id) == 1)
+    }
+
+    @Test func aBoxInViewDoesNotHideTheDialog() async {
+        let terminal = Terminal()
+        // An earlier Claude left its box above the dialog.
+        terminal.rows = Self.box + ["", "$ claude", ""] + Self.dialog
+        let confirmer = terminal.confirmer()
+        confirmer.recordLaunch(controllerID: terminal.id, hooks: terminal.hooks)
+        await confirmer.finishedWatching(terminal.id)
+        #expect(terminal.returns == 1)
+    }
+
+    @Test func aDialogAtTheTopOfATallTerminalIsInTheRows() {
+        let rows = Self.dialog + Array(repeating: "", count: 70)
+        #expect(!CanvasChannelPrompt.matches(rows.suffix(40)))
+        #expect(CanvasChannelPromptConfirmer.tail(rows) == Self.dialog)
+        let long = (1...90).map { "\($0)" } + ["\0\0", " "]
+        #expect(CanvasChannelPromptConfirmer.tail(long) == (51...90).map { "\($0)" })
+        #expect(CanvasChannelPromptConfirmer.tail(["", "\0"]).isEmpty)
     }
 
     @Test func aDialogAfterTheWindowIsNotAnswered() async {

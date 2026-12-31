@@ -20,6 +20,11 @@ public struct ChatPendingMessage: Identifiable, Equatable, Sendable {
         case notResumed
         /// The program shows a question. A typed line would answer it.
         case approval
+        /// The program asks something at its start, and only the user can answer
+        /// it in the terminal.
+        case question
+        /// The program is ready, and another line of Rafu goes first.
+        case otherLine
     }
 
     public enum State: Hashable, Sendable {

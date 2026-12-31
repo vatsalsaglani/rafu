@@ -26,13 +26,18 @@ struct ChatMessageSender: ChatMessageSending {
 
     var now: @MainActor () -> Date = { Date() }
     var readiness: @MainActor (WorkspaceTerminalController) -> ChatTerminalReadiness.State = {
-        ChatTerminalReadiness.shared.state(of: $0)
+        ChatTerminalReadiness.shared.state(of: $0, readsScreen: true)
+    }
+    var isNewStart: @MainActor (WorkspaceTerminalController) -> Bool = {
+        ChatTerminalReadiness.shared.isNewStart($0)
     }
     var owesReturn: @MainActor (WorkspaceTerminalController) -> Bool = { $0.isReturnPending }
     var isChangingSettings: @MainActor (CanvasCardID) -> Bool = {
         ChatAgentSettingsStore.shared.isChanging($0)
     }
-    var type: @MainActor (WorkspaceTerminalController, String) -> Bool = { $0.sendReply($1) }
+    var type: @MainActor (WorkspaceTerminalController, String) -> Bool = {
+        ChatTerminalReadiness.shared.type($1, into: $0)
+    }
     var start: @MainActor (ChatAgentEntry, CanvasBoardState, WorkspaceSession) -> Bool = {
         ChatAgentActions.start($0, on: $1, session: $2)
     }
@@ -89,17 +94,19 @@ struct ChatMessageSender: ChatMessageSending {
         let waiting = queue.count(for: card)
         // Another line of Rafu is not complete, so this one waits for its turn. A
         // change of the model can also show a question, which a Return answers.
-        let isTypeable =
-            state == .ready && waiting == 0 && controller.map(owesReturn) == false
+        let isFree =
+            waiting == 0 && controller.map(owesReturn) == false
             && board.pendingTerminalLineCount(for: card) == 0 && !isChangingSettings(card)
-        if isTypeable, let controller {
+        if state == .ready, isFree, let controller, !isNewStart(controller) {
             guard type(controller, line) else { return .refused(Self.stoppedReason) }
             return .sent(message(.waiting))
         }
         guard waiting < ChatSendQueue.limit else { return .refused(Self.fullReason) }
         let reason: ChatPendingMessage.HoldReason
         switch state {
-        case .ready, .starting: reason = .starting
+        case .ready: reason = isFree ? .starting : .otherLine
+        case .starting: reason = .starting
+        case .question: reason = .question
         case .approval: reason = .approval
         case .noAgent:
             // At a shell prompt with no start on its way, nothing would come.

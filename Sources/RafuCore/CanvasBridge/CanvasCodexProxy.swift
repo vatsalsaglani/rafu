@@ -50,6 +50,10 @@ final class CanvasCodexProxy: Sendable {
         /// thread, oldest first. The server's events for them do not change the
         /// link.
         var otherThreads: [String] = []
+        /// The subagents of the bound thread, direct or deeper, oldest first.
+        /// They are in `otherThreads` too, which also holds threads that the
+        /// terminal started. Only these may ask through Rafu.
+        var subagents: [Subagent] = []
         /// Threads whose events suspended the link before Codex named them.
         var unnamedThreads: [UnnamedThread] = []
         var listener: (any DispatchSourceRead)?
@@ -66,6 +70,8 @@ final class CanvasCodexProxy: Sendable {
     /// JSON-RPC ID stays here, in its raw JSON text, and never leaves the proxy.
     private struct PendingRequest: Sendable {
         let rpcID: String
+        /// The thread that asks: the bound thread or one of its subagents.
+        let threadID: String
         let request: CanvasAgentRequest
         /// `params.permissions` as JSON. An accepted permissions request sends
         /// exactly this profile back.
@@ -90,7 +96,8 @@ final class CanvasCodexProxy: Sendable {
     /// The two calls the proxy makes for the answer path. Both run on a relay or
     /// timer thread and must return at once; neither may block on the app.
     struct Approvals: Sendable {
-        /// A request for the bound thread arrived and was forwarded to the TUI.
+        /// A request for the bound thread or one of its subagents arrived and
+        /// was forwarded to the TUI.
         let request: @Sendable (CanvasAgentRequest) -> Void
         /// The request is gone without an answer from `inject`: the TUI answered
         /// it, the server resolved it, the turn ended, or the connection ended.
@@ -136,8 +143,13 @@ final class CanvasCodexProxy: Sendable {
             var resumeAttempted = false
             var requests: [UUID: PendingRequest] = [:]
             /// The newest patch of each file-change item, oldest first. The
-            /// approval request names the item but carries no diff.
-            var patches: [(itemID: String, changes: [CanvasAgentRequest.FileChange])] = []
+            /// approval request names the item but carries no diff. The thread
+            /// is part of the key, so a request never shows the diff of another
+            /// thread.
+            var patches:
+                [(
+                    threadID: String, itemID: String, changes: [CanvasAgentRequest.FileChange]
+                )] = []
         }
         private let life = Mutex(Life())
         /// Serializes every upstream write. The flag is true while the outgoing
@@ -276,26 +288,28 @@ final class CanvasCodexProxy: Sendable {
             }
         }
 
-        /// Clears every tracked request, and the cached patches of the turn.
-        func resolveAll() -> [UUID] {
+        /// Clears every tracked request of one thread, and its cached patches.
+        /// A subagent can wait for an answer after the turn of its parent.
+        func resolveAll(threadID: String) -> [UUID] {
             life.withLock { life in
-                defer {
-                    life.requests.removeAll()
-                    life.patches.removeAll()
-                }
-                return Array(life.requests.keys)
+                let keys = life.requests.filter { $0.value.threadID == threadID }.map(\.key)
+                for key in keys { life.requests.removeValue(forKey: key) }
+                life.patches.removeAll { $0.threadID == threadID }
+                return keys
             }
         }
 
         /// Remembers the newest patch of a file-change item. `nil` forgets it:
         /// a patch Rafu cannot read must not leave an older one behind. Only
         /// `CanvasCodexProxy.maximumPatches` items stay; the oldest goes first.
-        func notePatch(itemID: String, changes: [CanvasAgentRequest.FileChange]?) {
+        func notePatch(
+            threadID: String, itemID: String, changes: [CanvasAgentRequest.FileChange]?
+        ) {
             life.withLock { life in
                 guard !life.retired else { return }
-                life.patches.removeAll { $0.itemID == itemID }
+                life.patches.removeAll { $0.threadID == threadID && $0.itemID == itemID }
                 guard let changes else { return }
-                life.patches.append((itemID, changes))
+                life.patches.append((threadID, itemID, changes))
                 if life.patches.count > CanvasCodexProxy.maximumPatches {
                     life.patches.removeFirst(life.patches.count - CanvasCodexProxy.maximumPatches)
                 }
@@ -303,8 +317,10 @@ final class CanvasCodexProxy: Sendable {
         }
 
         /// The cached patch of a file-change item, or empty.
-        func patch(itemID: String) -> [CanvasAgentRequest.FileChange] {
-            life.withLock { life in life.patches.first { $0.itemID == itemID }?.changes ?? [] }
+        func patch(threadID: String, itemID: String) -> [CanvasAgentRequest.FileChange] {
+            life.withLock { life in
+                life.patches.first { $0.threadID == threadID && $0.itemID == itemID }?.changes ?? []
+            }
         }
 
         /// Answers one tracked request on this connection's server socket. The
@@ -604,7 +620,9 @@ final class CanvasCodexProxy: Sendable {
                         approvals?.request(request)
                     }
                     let event = Self.linkEvent(object, threadID: threadID, outgoing: outgoing)
-                    try apply(event, on: connection)
+                    var labels: [String: String] = [:]
+                    if case .subagents = event { labels = Self.subagentLabels(object) }
+                    try apply(event, on: connection, labels: labels)
                     message.removeAll(keepingCapacity: false)
                 }
             } else {
@@ -628,12 +646,13 @@ final class CanvasCodexProxy: Sendable {
 
     // MARK: Answering server requests
 
-    /// Follows server requests for the bound thread. Returns the request to hand
-    /// to the supervisor, which hears it before the TUI does. It never changes
-    /// what is forwarded. An unbound session
-    /// (empty thread ID) tracks nothing.
+    /// Follows server requests for the bound thread and its known subagents.
+    /// Returns the request to hand to the supervisor, which hears it before the
+    /// TUI does. It never changes what is forwarded. An unbound session
+    /// (empty thread ID) tracks nothing, and nor does a request of any other
+    /// thread.
     ///
-    /// Every server request for the thread that is a prompt for the user gets
+    /// Every server request for such a thread that is a prompt for the user gets
     /// a row, also one this build does not know (as a notice that sends the
     /// user to the terminal). A request names its thread in `threadId`; the
     /// older approval requests name it in `conversationId`.
@@ -652,8 +671,9 @@ final class CanvasCodexProxy: Sendable {
             return nil
         }
         guard let method, let params = object["params"] as? [String: Any],
-            (params["threadId"] as? String ?? params["conversationId"] as? String) == threadID
+            let thread = params["threadId"] as? String ?? params["conversationId"] as? String
         else { return nil }
+        // What ends a request. Only a tracked one matches, so any thread may.
         switch method {
         case "serverRequest/resolved":
             if let identifier = Self.requestID(params["requestId"]),
@@ -661,14 +681,30 @@ final class CanvasCodexProxy: Sendable {
             {
                 approvals.clear(key)
             }
+            return nil
         case "turn/completed":
-            for key in connection.resolveAll() { approvals.clear(key) }
+            for key in connection.resolveAll(threadID: thread) { approvals.clear(key) }
+            return nil
+        case "thread/closed" where thread != threadID:
+            // The parent's turn does not end a subagent's request, so its own
+            // thread must.
+            for key in connection.resolveAll(threadID: thread) { approvals.clear(key) }
+            return nil
+        default: break
+        }
+        // The `state` lock alone, before any lock of the connection.
+        var subagent: Subagent?
+        if thread != threadID {
+            subagent = state.withLock { $0.subagents.first { $0.id == thread } }
+            guard subagent != nil else { return nil }
+        }
+        switch method {
         case "item/fileChange/patchUpdated":
             // The diff of a file change. The approval request that follows
             // names the item only. Kept in memory; never logged.
             if let itemID = params["itemId"] as? String, !itemID.isEmpty {
                 connection.notePatch(
-                    itemID: itemID,
+                    threadID: thread, itemID: itemID,
                     changes: CanvasAgentRequest.fileChanges(fromPatchUpdated: params))
             }
         default:
@@ -678,11 +714,12 @@ final class CanvasCodexProxy: Sendable {
             if method == "item/fileChange/requestApproval",
                 let itemID = params["itemId"] as? String
             {
-                changes = connection.patch(itemID: itemID)
+                changes = connection.patch(threadID: thread, itemID: itemID)
             }
             let parsed = CanvasAgentRequest.parseCodex(
                 method: method, params: params, fileChanges: changes)
-            guard let request = parsed.request else { return nil }
+            guard var request = parsed.request else { return nil }
+            if let subagent { request = request.askedBySubagent(name: subagent.name) }
             var profile: Data?
             if let permissions = params["permissions"] as? [String: Any] {
                 profile = try? JSONSerialization.data(
@@ -693,7 +730,7 @@ final class CanvasCodexProxy: Sendable {
                 amendment = CanvasAgentRequest.execpolicyAmendment(fromCommandParams: params)
             }
             let pending = PendingRequest(
-                rpcID: identifier, request: request, permissions: profile,
+                rpcID: identifier, threadID: thread, request: request, permissions: profile,
                 execpolicyAmendment: amendment)
             guard connection.track(pending) else { return nil }
             if let shape = parsed.shape { approvals.recordShape(shape) }
@@ -863,11 +900,20 @@ final class CanvasCodexProxy: Sendable {
         var parent: String?
     }
 
+    /// A subagent of the bound conversation, with its name when Codex gave one
+    /// in a form this build knows.
+    struct Subagent: Equatable, Sendable {
+        let id: String
+        var name: String?
+    }
+
     /// The relay state a decision reads.
     struct LinkFacts: Equatable, Sendable {
         var link: LinkPhase
         var navigated: Bool
         var otherThreads: [String]
+        /// The subagents of the bound thread; a part of `otherThreads`.
+        var subagentThreads: [String] = []
         /// Not empty: events of these threads suspended the link.
         var unnamedThreads: [UnnamedThread] = []
         /// The pending thread starts of the frame's connection.
@@ -884,6 +930,9 @@ final class CanvasCodexProxy: Sendable {
         var addStart: String?
         var removeStart: String?
         var addOtherThreads: [String] = []
+        /// The threads of `addOtherThreads` that are subagents of the bound
+        /// thread, direct or deeper.
+        var addSubagentThreads: [String] = []
         /// The new list, if it changes.
         var unnamedThreads: [UnnamedThread]?
         /// The new `navigated` value, if it changes.
@@ -934,6 +983,39 @@ final class CanvasCodexProxy: Sendable {
             return .subagents(ids, parent: parent)
         default: return nil
         }
+    }
+
+    /// The names in a frame that names subagents, by thread id: the last part
+    /// of an `agentPath` ("/root/one") or an `agentNickname`. The schema types
+    /// both as plain text and says no more about the form of a path, so any
+    /// other form gives no name: a request with no name is right, one with a
+    /// wrong name is not. Pure.
+    static func subagentLabels(_ object: [String: Any]) -> [String: String] {
+        guard let params = object["params"] as? [String: Any] else { return [:] }
+        if let thread = params["thread"] as? [String: Any] {
+            guard let id = thread["id"] as? String,
+                let name = subagentLabel(thread["agentNickname"])
+            else { return [:] }
+            return [id: name]
+        }
+        guard let item = params["item"] as? [String: Any],
+            item["type"] as? String == "subAgentActivity",
+            let id = item["agentThreadId"] as? String, let path = item["agentPath"] as? String
+        else { return [:] }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 3, parts[0].isEmpty, parts[1] == "root",
+            parts.dropFirst().allSatisfy({ subagentLabel($0) != nil })
+        else { return [:] }
+        return [id: parts[parts.count - 1]]
+    }
+
+    /// `value` when it is a short plain name as it stands, never a cleaned
+    /// one. An id is not a name.
+    private static func subagentLabel(_ value: Any?) -> String? {
+        guard let value = value as? String, AgentHookEvent.subagentLabel(value) == value,
+            value.first?.isLetter == true, !value.contains(":"), UUID(uuidString: value) == nil
+        else { return nil }
+        return value
     }
 
     /// Classifies a complete JSON-RPC message. Pure.
@@ -1010,6 +1092,11 @@ final class CanvasCodexProxy: Sendable {
                 break
             }
             name(threads, &effect, facts)
+            // A thread that the terminal started can name subagents too. Those
+            // do not belong to the bound conversation.
+            if parent == facts.threadID || facts.subagentThreads.contains(parent) {
+                effect.addSubagentThreads = effect.addOtherThreads
+            }
         case .answer(let identifier, let refused, let thread):
             guard facts.pendingStarts.contains(identifier) else { break }
             effect.removeStart = identifier
@@ -1113,8 +1200,10 @@ final class CanvasCodexProxy: Sendable {
     /// Applies one frame's effect on the link before the frame is forwarded.
     /// The `state` lock is held across the suspend and resume exchanges, as
     /// before, so the two workers never interleave them. Lock order: `state`,
-    /// then the connection's own lock.
-    private func apply(_ event: LinkEvent, on connection: Connection) throws {
+    /// then the connection's own lock. `labels` holds subagent names by thread id.
+    private func apply(
+        _ event: LinkEvent, on connection: Connection, labels: [String: String] = [:]
+    ) throws {
         switch event {
         case .none:
             return
@@ -1127,6 +1216,7 @@ final class CanvasCodexProxy: Sendable {
         try state.withLock { state in
             let facts = LinkFacts(
                 link: state.link, navigated: state.navigated, otherThreads: state.otherThreads,
+                subagentThreads: state.subagents.map(\.id),
                 unnamedThreads: state.unnamedThreads,
                 pendingStarts: connection.pendingStarts, active: state.active === connection,
                 threadID: threadID)
@@ -1144,6 +1234,17 @@ final class CanvasCodexProxy: Sendable {
             }
             if state.otherThreads.count > Self.maximumOtherThreads {
                 state.otherThreads.removeFirst(state.otherThreads.count - Self.maximumOtherThreads)
+            }
+            for thread in effect.addSubagentThreads
+            where !state.subagents.contains(where: { $0.id == thread }) {
+                state.subagents.append(Subagent(id: thread))
+            }
+            if state.subagents.count > Self.maximumOtherThreads {
+                state.subagents.removeFirst(state.subagents.count - Self.maximumOtherThreads)
+            }
+            // The first name stays, so a subagent does not change its name.
+            for index in state.subagents.indices where state.subagents[index].name == nil {
+                state.subagents[index].name = labels[state.subagents[index].id]
             }
             if let unnamed = effect.unnamedThreads { state.unnamedThreads = unnamed }
             if let navigated = effect.navigated { state.navigated = navigated }

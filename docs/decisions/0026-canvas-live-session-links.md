@@ -265,6 +265,30 @@ start a peer, wait until `list_connections` shows it connected, and then send
 the next message. The start prompt is a launch argument typed with the launch
 line, so it is already ordered before any channel message.
 
+## Amendment (2026-12-31): a chat message goes when Claude Code's input box shows
+
+A chat message of the user to a new Claude Code waited for the whole 60 s watch, because the watch ended early only
+when Rafu itself answered the channel warning.
+
+**Not changed.** With Agent control Ask or Off, or with the setting off, the watch reads nothing and answers nothing.
+There is no new automatic answer.
+
+**Changed.** Where these differ from the rules above, this amendment wins.
+
+- **The chat may read the screen too, on each of these boards.** It reads the visible rows of a Claude Code terminal,
+  in memory only, only while a message of the **user** waits, and only until the first turn after the start (or until
+  Rafu typed a message). It looks for the input box or for a known start question (the channel warning, the folder
+  question). It never logs or keeps the rows. This widens "Terminal content is read for this match only".
+- **The 60 s watch ends early** when the input box stays for 1 s. If the channel warning shows, the warning wins. The
+  watch still reads only while its gates are open.
+- **The 15 s refusal after a restart in the same terminal ends at once** when the kernel proves (process id and start
+  time) that the old Claude Code ended. A Claude Code that runs keeps its place, so an agent cannot open a new watch
+  for itself.
+
+Screen form, waiting reasons and limits:
+[`../references/canvas-live-sessions.md`](../references/canvas-live-sessions.md), "2026-12-31: a chat message waits
+for the input box of Claude Code".
+
 ## Amendment (2026-11-29): Rafu answers the Antigravity folder-trust dialog
 
 On the user's direction. The rule "Folder trust ... prompts are never answered" and the sentence "Rafu never answers

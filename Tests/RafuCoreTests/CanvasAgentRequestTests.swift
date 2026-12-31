@@ -1522,6 +1522,34 @@ struct CanvasAgentRequestTests {
                 == "acceptAndRemember.rule")
     }
 
+    @Test("A request of a subagent keeps its mark and a clean name over the bridge")
+    func subagentRequest() throws {
+        let request = Self.remembering.askedBySubagent(name: "o\u{202E}ne\n")
+        #expect(request.fromSubagent)
+        #expect(request.subagentName == "one")
+        #expect(request.key == Self.remembering.key)
+        #expect(request.options == Self.remembering.options)
+        #expect(request.persistChoices == Self.remembering.persistChoices)
+        #expect(try roundTrip(request) == request)
+        let nameless = Self.remembering.askedBySubagent(name: "\u{200B}")
+        #expect(nameless.fromSubagent && nameless.subagentName == nil)
+        #expect(CanvasAgentRequest(kind: .command, subagentName: "one").subagentName == nil)
+
+        // An older peer sends neither key, and an unclean name is refused.
+        var object = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+        object["subagentName"] = "a\nb"
+        #expect(
+            (try? JSONDecoder().decode(
+                CanvasAgentRequest.self, from: JSONSerialization.data(withJSONObject: object)))
+                == nil)
+        object["subagentName"] = nil
+        object["fromSubagent"] = nil
+        let older = try JSONDecoder().decode(
+            CanvasAgentRequest.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(!older.fromSubagent && older.subagentName == nil)
+    }
+
     // MARK: Codex classes
 
     @Test("Codex methods classify by name; an unknown one is unclassified")

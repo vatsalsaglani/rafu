@@ -172,7 +172,7 @@ struct ChatPanelModelTests {
         let entries = [entry(peer, .held), entry(peer, .delivered), entry(CanvasCardID(), .held)]
         #expect(ChatPanelLinksView.heldCount(in: entries, with: peer) == 1)
         #expect(ChatPanelText.held(0) == nil)
-        #expect(ChatPanelText.held(2) == "2 held")
+        #expect(ChatPanelText.held(2) == "2 waiting")
         #expect(ChatPanelText.linkSummary(total: 1, paused: 1) == "1 message link, 1 paused")
     }
 

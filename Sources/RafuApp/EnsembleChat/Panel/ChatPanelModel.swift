@@ -167,7 +167,7 @@ nonisolated enum ChatPanelText {
     }
 
     static func held(_ count: Int) -> String? {
-        count > 0 ? "\(count) held" : nil
+        count > 0 ? "\(count) waiting" : nil
     }
 }
 

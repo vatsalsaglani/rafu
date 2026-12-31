@@ -10,7 +10,7 @@ public struct ChatPeerMessage: Equatable, Sendable {
 
     public enum State: Hashable, Sendable {
         case delivered
-        /// The link is paused, so the message waits.
+        /// The link is paused or the other agent starts, so the message waits.
         case held
     }
 

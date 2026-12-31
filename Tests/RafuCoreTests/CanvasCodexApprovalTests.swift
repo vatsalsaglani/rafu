@@ -114,7 +114,7 @@ struct CanvasCodexApprovalTests {
                 if 'method' in message and 'id' in message:
                     if message['method'] == 'fixture/send':
                         for frame in message['params']['frames']: send(c, frame)
-                    send(c, {'id': message['id'], 'result': {}})
+                    send(c, {'id': message['id'], 'result': message['params'].get('fixtureResult', {})})
         server = socket.socket(socket.AF_UNIX)
         server.bind(sys.argv[1])
         server.listen(8)
@@ -1033,6 +1033,239 @@ struct CanvasCodexApprovalTests {
         #expect(tui.barrier())
         #expect(harness.hooks.requests.withLock { $0.isEmpty })
         #expect(harness.suspensions.reasons.withLock { $0 } == [.sessionChanged])
+    }
+
+    // MARK: Subagents and the reviewer of Codex
+
+    /// The item in which the parent names its subagent (Codex 0.180.0).
+    private static func subagentItem(
+        _ child: String, in parent: String, path: String = "/root/one"
+    ) -> [String: Any] {
+        [
+            "method": "item/started",
+            "params": [
+                "threadId": parent,
+                "item": [
+                    "type": "subAgentActivity", "id": "call_1", "kind": "started",
+                    "agentThreadId": child, "agentPath": path,
+                ],
+            ],
+        ]
+    }
+
+    private static func turnEnd(_ thread: String) -> [String: Any] {
+        ["method": "turn/completed", "params": ["threadId": thread, "turn": [:]]]
+    }
+
+    /// The case the user saw: a program decides, and no server request comes.
+    @Test func aReviewByCodexItselfAnnouncesNothing() throws {
+        let harness = try Harness()
+        defer { harness.tearDown() }
+        let tui = try harness.tui()
+        defer { tui.close() }
+        let params: [String: Any] = ["threadId": harness.thread, "turnId": "turn-1"]
+        tui.serverSends([
+            ["method": "item/autoApprovalReview/started", "params": params],
+            ["method": "item/autoApprovalReview/completed", "params": params],
+        ])
+        #expect(
+            tui.received { $0["method"] as? String == "item/autoApprovalReview/started" } != nil)
+        #expect(
+            tui.received { $0["method"] as? String == "item/autoApprovalReview/completed" } != nil)
+        #expect(tui.barrier())
+        #expect(harness.hooks.requests.withLock { $0.isEmpty })
+        #expect(harness.suspensions.reasons.withLock { $0.isEmpty })
+    }
+
+    @Test func aSubagentRequestIsAnnouncedWithItsNameAndAnsweredByItsID() throws {
+        let harness = try Harness()
+        defer { harness.tearDown() }
+        let tui = try harness.tui()
+        defer { tui.close() }
+        let child = UUID().uuidString
+        tui.serverSends([
+            Self.subagentItem(child, in: harness.thread),
+            harness.approvalFrame(id: 7, thread: child), harness.approvalFrame(id: 8),
+        ])
+        let asked = try #require(harness.hooks.awaitRequest())
+        let own = try #require(harness.hooks.awaitRequest())
+        #expect(asked.fromSubagent)
+        #expect(asked.subagentName == "one")
+        #expect(asked.command == "echo hi")
+        #expect(!own.fromSubagent)
+        #expect(own.subagentName == nil)
+        #expect(harness.suspensions.reasons.withLock { $0.isEmpty })
+
+        // The answer goes to the request of the subagent only.
+        #expect(harness.proxy.inject(key: asked.key, decision: .accept) == .sent)
+        let answers = harness.serverMessages(upToEcho: tui).filter(Self.isAnswer)
+        #expect(answers.map(Self.jsonText) == [#"{"id":7,"result":{"decision":"accept"}}"#])
+        #expect(harness.proxy.inject(key: own.key, decision: .decline) == .sent)
+    }
+
+    @Test func eachEndClearsOnlyTheRequestsOfItsOwnThread() throws {
+        let harness = try Harness()
+        defer { harness.tearDown() }
+        let tui = try harness.tui()
+        defer { tui.close() }
+        let child = UUID().uuidString
+        tui.serverSends([
+            Self.subagentItem(child, in: harness.thread),
+            harness.approvalFrame(id: 1, thread: child), harness.approvalFrame(id: 2),
+        ])
+        let first = try #require(harness.hooks.awaitRequest())
+        let own = try #require(harness.hooks.awaitRequest())
+        // The parent's turn ends; the subagent still waits.
+        tui.serverSends([Self.turnEnd(harness.thread)])
+        #expect(harness.hooks.awaitClear() == own.key)
+        #expect(tui.barrier())
+        #expect(harness.hooks.cleared.withLock { $0 } == [own.key])
+        tui.serverSends([
+            [
+                "method": "serverRequest/resolved",
+                "params": ["threadId": child, "requestId": 1],
+            ]
+        ])
+        #expect(harness.hooks.awaitClear() == first.key)
+
+        // The subagent's turn ends, then its thread; the parent still waits.
+        for (index, end) in [
+            Self.turnEnd(child), ["method": "thread/closed", "params": ["threadId": child]],
+        ].enumerated() {
+            tui.serverSends([
+                harness.approvalFrame(id: 10 + index, thread: child),
+                harness.approvalFrame(id: 20 + index), end,
+            ])
+            let asked = try #require(harness.hooks.awaitRequest())
+            let kept = try #require(harness.hooks.awaitRequest())
+            #expect(harness.hooks.awaitClear() == asked.key)
+            #expect(harness.proxy.inject(key: kept.key, decision: .accept) == .sent)
+        }
+    }
+
+    @Test func aSubagentWithNoNameOrANicknameIsAnnounced() throws {
+        let harness = try Harness()
+        defer { harness.tearDown() }
+        let tui = try harness.tui()
+        defer { tui.close() }
+        let nameless = UUID().uuidString
+        let named = UUID().uuidString
+        tui.serverSends([
+            [
+                "method": "item/completed",
+                "params": [
+                    "threadId": harness.thread,
+                    "item": [
+                        "type": "collabAgentToolCall", "id": "call_2", "tool": "spawnAgent",
+                        "status": "completed", "senderThreadId": harness.thread,
+                        "receiverThreadIds": [nameless],
+                    ],
+                ],
+            ],
+            harness.approvalFrame(id: 1, thread: nameless),
+            [
+                "method": "thread/started",
+                "params": [
+                    "thread": [
+                        "id": named, "parentThreadId": nameless, "agentNickname": "Sol",
+                    ]
+                ],
+            ],
+            harness.approvalFrame(id: 2, thread: named),
+        ])
+        let first = try #require(harness.hooks.awaitRequest())
+        #expect(first.fromSubagent)
+        #expect(first.subagentName == nil)
+        // A subagent of a subagent.
+        let second = try #require(harness.hooks.awaitRequest())
+        #expect(second.fromSubagent)
+        #expect(second.subagentName == "Sol")
+        #expect(harness.suspensions.reasons.withLock { $0.isEmpty })
+    }
+
+    /// The relay knows this thread too, but its answer is not for Rafu to give.
+    @Test func aThreadThatTheTerminalStartedIsNotASubagent() throws {
+        let harness = try Harness()
+        defer { harness.tearDown() }
+        let tui = try harness.tui()
+        defer { tui.close() }
+        let other = UUID().uuidString
+        let child = UUID().uuidString
+        tui.send([
+            "id": 500, "method": "thread/start",
+            "params": ["fixtureResult": ["thread": ["id": other]]],
+        ])
+        #expect(tui.barrier())
+        tui.serverSends([
+            harness.approvalFrame(id: 1, thread: other), Self.subagentItem(child, in: other),
+            harness.approvalFrame(id: 2, thread: child),
+        ])
+        #expect(tui.barrier())
+        #expect(harness.hooks.requests.withLock { $0.isEmpty })
+    }
+
+    /// Two threads can use one item id. The row must never show the diff of
+    /// the other one.
+    @Test func aSubagentFileChangeUsesOnlyItsOwnPatch() throws {
+        let harness = try Harness()
+        defer { harness.tearDown() }
+        let tui = try harness.tui()
+        defer { tui.close() }
+        let child = UUID().uuidString
+        var childPatch = Self.patchFrame(harness, item: "i2", diff: "@@ -1 +1 @@\n-c\n+d")
+        var params = try #require(childPatch["params"] as? [String: Any])
+        params["threadId"] = child
+        childPatch["params"] = params
+        func change(_ id: Int, _ item: String, _ thread: String?) -> [String: Any] {
+            harness.approvalFrame(
+                id: id, method: "item/fileChange/requestApproval", params: ["itemId": item],
+                thread: thread)
+        }
+        tui.serverSends([
+            Self.subagentItem(child, in: harness.thread),
+            Self.patchFrame(harness, item: "i1"), change(1, "i1", child),
+            Self.patchFrame(harness, item: "i2"), childPatch, change(2, "i2", child),
+            change(3, "i2", nil),
+        ])
+        let foreign = try #require(harness.hooks.awaitRequest())
+        #expect(foreign.terminalOnly)
+        let own = try #require(harness.hooks.awaitRequest())
+        #expect(!own.terminalOnly)
+        #expect(own.fileChanges.first?.body == "@@ -1 +1 @@\n-c\n+d")
+        let parent = try #require(harness.hooks.awaitRequest())
+        #expect(parent.fileChanges.first?.body == "@@ -1 +1 @@\n-a\n+b")
+    }
+
+    @Test func aNameInAnyOtherFormIsNoName() {
+        func path(_ value: Any) -> [String: String] {
+            let item: [String: Any] = [
+                "type": "subAgentActivity", "agentThreadId": "t", "agentPath": value,
+            ]
+            return CanvasCodexProxy.subagentLabels([
+                "method": "item/started", "params": ["threadId": "p", "item": item],
+            ])
+        }
+        func nickname(_ value: Any) -> [String: String] {
+            CanvasCodexProxy.subagentLabels([
+                "method": "thread/started",
+                "params": ["thread": ["id": "t", "agentNickname": value]],
+            ])
+        }
+        #expect(path("/root/one") == ["t": "one"])
+        #expect(path("/root/one/check_2") == ["t": "check_2"])
+        let id = UUID().uuidString.lowercased()
+        let long = String(repeating: "a", count: 65)
+        for value: Any in [
+            "", "one", "root/one", "/root", "/root/", "/root//one", "/root/one/", "/home/one",
+            "/root/\(id)", "/root/\(id)/one ", "/root/7", "/root/a\u{202E}b", "/root/a<b>",
+            "/root/a:b", "/root/\(long)", 7, NSNull(),
+        ] {
+            #expect(path(value).isEmpty)
+        }
+        #expect(nickname("Sol") == ["t": "Sol"])
+        for value: Any in ["", " ", " Sol", "a/b", "a:b", id, long, "Sol\n", 7, NSNull()] {
+            #expect(nickname(value).isEmpty)
+        }
     }
 
     @Test func permissionAndQuestionAnswersHaveTheShapesCodexExpects() throws {

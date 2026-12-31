@@ -61,7 +61,9 @@ struct ChatViewParserTests {
         .init("choice ok", ["choice: Q?", "a | A", "> b | B | note"]),
         .init("choice no title", ["choice", "a | A", "b | B"], .choiceWithoutTitle),
         .init("choice same id", ["choice: Q?", "a | A", "a | B"], .repeatedAnswerID),
-        .init("choice long id", ["choice: Q?", "abcd | A", "b | B"], .badAnswerID),
+        .init(
+            "choice long id",
+            ["choice: Q?", String(repeating: "a", count: 25) + " | A", "b | B"], .badAnswerID),
         .init("link ok", ["link", "T | https://a.example/x | n"]),
         .init("link file ok", ["link", "T | docs/a.md"]),
         .init("link http", ["link", "T | http://a.example"], .badLinkTarget),
@@ -388,11 +390,12 @@ struct ChatViewParserTests {
     }
 
     @Test(
-        "A number has at most a unit of 8 characters",
+        "A number can have a unit",
         arguments: [
             ("107 s", 107.0, "s"), ("12", 12, nil), ("1,204.5ms", 1204.5, "ms"), ("40 %", 40, "%"),
             ("1,20,000", 120000, nil), ("-0,000", 0, nil),
-            ("3 requests", 3, "requests"), ("-0", 0, nil), ("1.", 1, "."),
+            ("3 requests", 3, "requests"), ("81 worktrees", 81, "worktrees"),
+            ("3 new tests", 3, "new tests"), ("-0", 0, nil), ("1.", 1, "."),
         ] as [(String, Double, String?)])
     func numbers(text: String, value: Double, unit: String?) throws {
         let block = try Self.block(["chart", "a | \(text)", "b | \(text)"])
@@ -408,11 +411,38 @@ struct ChatViewParserTests {
     @Test(
         "A text that is not a number stays text",
         arguments: [
-            "fast", "s 1", "+1", ".5", "1  s", "12 345", "3 new tests", "-", "١",
+            "fast", "s 1", "+1", ".5", "1  s", "12 345", "3 of 7",
+            "3 a unit with far too many words", "-", "١",
             "1,5 s", "1,50", "1,", "1,,000", "1234,567", "1,5,000",
         ])
     func notNumbers(text: String) {
         #expect(Self.reason(["chart", "a | \(text)", "b | 2"]) == .badNumber)
+    }
+
+    @Test("Agents write a word as a unit and as an id")
+    func words() throws {
+        let chart = try Self.block([
+            "chart: The worktrees", "Merged, no unsaved edits | 81 worktrees",
+            "With unsaved edits | 1 worktree",
+        ])
+        guard case .chart(let bars) = chart.content else {
+            Issue.record("Not a chart")
+            return
+        }
+        #expect(bars.unit == "worktrees")
+        #expect(bars.bars.map(\.value) == [81, 1])
+        let choice = try Self.block([
+            "choice: What next?", "> remove | Remove them | the branches stay",
+            "keep_all | Keep them", "C-3 | Show me the list first",
+        ])
+        guard case .choice(let answers) = choice.content else {
+            Issue.record("Not a choice")
+            return
+        }
+        #expect(answers.map(\.id) == ["remove", "keep_all", "C-3"])
+        #expect(Self.reason(["choice: Q?", "Keep | A", "keep | B"]) == .repeatedAnswerID)
+        #expect(Self.reason(["choice: Q?", "keep it | A", "b | B"]) == .badAnswerID)
+        #expect(Self.reason(["chart", "a | 8 m", "b | 1 ms"]) == .mixedUnits)
     }
 
     @Test("A chart shows no number below zero")

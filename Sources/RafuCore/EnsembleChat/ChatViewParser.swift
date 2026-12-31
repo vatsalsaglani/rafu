@@ -356,8 +356,11 @@ enum ChatViewParser {
             guard let number = number(row.cells[1]) else {
                 throw .init(.badNumber, line: row.line)
             }
-            if let unit, unit != number.unit { throw .init(.mixedUnits, line: row.line) }
-            unit = number.unit
+            if let unit, !isSameUnit(unit, number.unit) {
+                throw .init(.mixedUnits, line: row.line)
+            }
+            // The plural is the unit of the chart.
+            if number.unit.count >= unit?.count ?? 0 { unit = number.unit }
             bars.append(.init(label: row.cells[0], value: number.value, text: row.cells[1]))
         }
         if let below = bars.firstIndex(where: { $0.value < 0 }) {
@@ -378,14 +381,15 @@ enum ChatViewParser {
     {
         for row in rows {
             let id = row.cells[0].utf8
-            guard id.count <= 3,
+            guard id.count <= ChatViewLimits.answerIDBytes,
                 id.allSatisfy({
-                    isDigit($0) || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains($0)
+                    isDigit($0) || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains($0 | 0x20)
+                        || $0 == UInt8(ascii: "-") || $0 == UInt8(ascii: "_")
                 })
             else { throw .init(.badAnswerID, line: row.line) }
         }
         var ids: Set<String> = []
-        for row in rows where !ids.insert(row.cells[0]).inserted {
+        for row in rows where !ids.insert(row.cells[0].lowercased()).inserted {
             throw .init(.repeatedAnswerID, line: row.line)
         }
         let marked = rows.filter { $0.mark != nil }
@@ -542,8 +546,9 @@ enum ChatViewParser {
         return (added, removed)
     }
 
-    /// `107 s`, `-3`, `1,204.5ms`: a number, then a unit of at most 8 scalars
-    /// after at most one space. The unit is empty when there is none.
+    /// `107 s`, `-3`, `1,204.5ms`: a number, then a unit after at most one space:
+    /// `81 worktrees`, `3 new tests`. The unit is empty when there is none. A
+    /// second number is not a unit: `12 345`, `3 of 7`.
     private static func number(_ text: String) -> (value: Double, unit: String)? {
         let bytes = Array(text.utf8)
         let start = bytes.first == UInt8(ascii: "-") ? 1 : 0
@@ -565,8 +570,17 @@ enum ChatViewParser {
         if bytes[index] == UInt8(ascii: " ") { index += 1 }
         let unit = String(decoding: bytes[index...], as: UTF8.self)
         guard let first = unit.unicodeScalars.first, !isSpace(first),
-            !(first.isASCII && isDigit(UInt8(first.value))), unit.unicodeScalars.count <= 8
+            !(first.isASCII && isDigit(UInt8(first.value))),
+            unit.unicodeScalars.count <= ChatViewLimits.unitCharacters,
+            !unit.split(separator: " ").contains(where: { $0.utf8.first.map(isDigit) == true })
         else { return nil }
         return (value, unit)
+    }
+
+    /// `1 worktree` and `9 worktrees` have one unit. `m` and `ms` do not.
+    private static func isSameUnit(_ one: String, _ other: String) -> Bool {
+        guard one != other else { return true }
+        let (short, long) = one.count < other.count ? (one, other) : (other, one)
+        return short.count >= 3 && long == short + "s"
     }
 }
