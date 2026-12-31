@@ -83,6 +83,19 @@ extension ChatViewBlock {
         return lines.joined(separator: "\n")
     }
 
+    /// The text of one row of the view, with the title before it so that the
+    /// agent knows the place. Nil: there is no such row (the title line, or
+    /// past the end). Only the kinds with rows have one.
+    public func plainText(ofRow index: Int) -> String? {
+        let lines = plainText.split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+        let offset = title == nil ? 0 : 1
+        guard lines.indices.contains(index + offset) else { return nil }
+        let head = title ?? kind.name
+        let row = lines[index + offset]
+        return row.isEmpty ? head : "\(head): \(row)"
+    }
+
     /// `8,609`, the same on each Mac.
     private static func grouped(_ number: Int) -> String {
         var digits = String(number)

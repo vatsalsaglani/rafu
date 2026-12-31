@@ -748,6 +748,7 @@ final class ChatScreenModel {
             quotes = ChatMessageQuotes()
             selection.places = [:]
             selection.hot = nil
+            selection.viewBar = nil
             draft = ""
             attachmentNotice = nil
             chosenCardID = nil

@@ -123,6 +123,17 @@ struct ChatViewPlainTextTests {
         #expect(Self.samples.map(\.kind) == ChatViewKind.allCases)
     }
 
+    @Test("The text of one row has the title before it, for the quote of a row", arguments: samples)
+    func rowText(_ sample: Sample) throws {
+        let block = try ChatViewParser.parse(sample.block)
+        let offset = block.title == nil ? 0 : 1
+        let rows = sample.text.dropFirst(offset)
+        for (index, line) in rows.enumerated() {
+            #expect(block.plainText(ofRow: index) == "\(block.title ?? block.kind.name): \(line)")
+        }
+        #expect(block.plainText(ofRow: rows.count) == nil)
+    }
+
     @Test("Each mark has a word")
     func markWords() {
         for kind in ChatViewKind.allCases {

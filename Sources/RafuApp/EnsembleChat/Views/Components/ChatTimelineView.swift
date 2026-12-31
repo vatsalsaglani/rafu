@@ -38,10 +38,14 @@ private struct ChatTimelineContent: View {
                     .background(alignment: .topLeading) {
                         if index < rows.count - 1 { ChatViewRail() }
                     }
-                Text(line(row))
-                    .chatViewText()
-                    .padding(.vertical, 2 * s)
-                    .accessibilityLabel(spoken(row))
+                HStack(spacing: 6 * s) {
+                    Text(line(row))
+                        .chatViewText()
+                        .accessibilityLabel(spoken(row))
+                    Spacer(minLength: 0)
+                    ChatViewRowQuoteButton(index: index)
+                }
+                .padding(.vertical, 2 * s)
             }
         }
     }

@@ -29,6 +29,8 @@ struct ChatViewContext {
     var openLink: ((URL) -> Void)?
     var openFile: ((String) -> Void)?
     var choose: ((String) -> Void)?
+    /// The text of one row, for its quote icon. Nil: the kind has no rows to quote.
+    var quoteRow: ((Int) -> String?)?
 }
 
 extension EnvironmentValues {

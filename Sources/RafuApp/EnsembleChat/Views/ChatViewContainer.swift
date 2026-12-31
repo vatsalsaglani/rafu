@@ -28,6 +28,8 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     private let sourceTitle: String?
     private let firstSource: String?
     private let copy: (() -> Void)?
+    private let quoteText: String?
+    private let quoteRow: ((Int) -> String?)?
     private let reset: (() -> Void)?
     private let delete: (() -> Void)?
     private let maxWidth: CGFloat
@@ -45,6 +47,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     @Environment(\.rafuMotionLevel) private var motionLevel
     @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
+    @Environment(\.chatReplyQuoting) private var quoting
 
     /// - Parameters:
     ///   - source: the text that the agent wrote. Nil hides the source button.
@@ -53,6 +56,10 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     ///   - firstSource: the text before the agent corrected it. It shows below the
     ///     source.
     ///   - copy: nil hides the copy button.
+    ///   - quoteText: the text that the quote icon of the view puts in the message.
+    ///     Nil hides the icon.
+    ///   - quoteRow: the text of one row, for the quote icon that a row shows under
+    ///     the pointer or the keyboard focus. Nil: the kind has no rows to quote.
     ///   - reset: nil hides the button that puts the start values back.
     ///   - delete: nil hides the menu with "Delete This View".
     ///   - maxWidth: at the standard reading size.
@@ -63,7 +70,8 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     init(
         heading: Heading, look: ChatViewLook, agentName: String, program: ConductorCLIID?,
         source: String? = nil, sourceTitle: String? = nil, firstSource: String? = nil,
-        copy: (() -> Void)? = nil,
+        copy: (() -> Void)? = nil, quoteText: String? = nil,
+        quoteRow: ((Int) -> String?)? = nil,
         reset: (() -> Void)? = nil, delete: (() -> Void)? = nil, maxWidth: CGFloat = .infinity,
         isNew: Bool = false, showsSource: Bool = false, @ViewBuilder summary: () -> Summary,
         @ViewBuilder content: () -> Content
@@ -76,6 +84,8 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
         self.sourceTitle = sourceTitle
         self.firstSource = firstSource
         self.copy = copy
+        self.quoteText = quoteText
+        self.quoteRow = quoteRow
         self.reset = reset
         self.delete = delete
         self.maxWidth = maxWidth
@@ -116,6 +126,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
         }
         .environment(\.chatView, context(ink, scale: scale, isGrown: !isWaiting || level == .calm))
         .modifier(ChatViewLookSurface(look: look, ink: ink, scale: scale, hasLine: hasLine))
+        .chatViewQuoteFlash(flashTarget)
         .overlay(alignment: .topTrailing) {
             if !hasHeading {
                 tools
@@ -144,6 +155,18 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
 
     private var hasLine: Bool { heading.hasFlatLine || isSourceShown }
 
+    /// The place of the whole view, for its quote icon. Nil: there is no icon,
+    /// or no row around it knows where this view is.
+    private var wholeViewPlace: ChatQuotePlace? {
+        guard let quoting, let quoteText else { return nil }
+        return .ofView(quoting.spot, words: quoteText)
+    }
+
+    private var flashTarget: (model: ChatScreenModel, place: ChatQuotePlace)? {
+        guard let quoting, let place = wholeViewPlace else { return nil }
+        return (quoting.model, place)
+    }
+
     private func context(_ ink: ChatViewInk, scale: CGFloat, isGrown: Bool) -> ChatViewContext {
         var context = ChatViewContext()
         context.ink = ink
@@ -152,6 +175,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
         context.isGrown = isGrown
         context.agentName = agentName
         context.program = program
+        context.quoteRow = quoteRow
         return context
     }
 
@@ -202,6 +226,10 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
                 .focused($hasFocusedTool)
             }
             if let copy { ChatViewCopyButton(copy: copy).focused($hasFocusedTool) }
+            if let place = wholeViewPlace {
+                ChatViewQuoteAffordance(place: place, title: "Quote This View")
+                    .focused($hasFocusedTool)
+            }
             if let reset {
                 ChatViewToolButton(
                     title: "Reset the view", icon: .system("arrow.counterclockwise"),

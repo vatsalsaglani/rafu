@@ -41,7 +41,9 @@ private struct ChatTestResultContent: View {
         VStack(alignment: .leading, spacing: 0) {
             if !rows.isEmpty {
                 VStack(alignment: .leading, spacing: 5 * s) {
-                    ForEach(rows.indices, id: \.self) { ChatTestFailureRow(row: rows[$0]) }
+                    ForEach(rows.indices, id: \.self) {
+                        ChatTestFailureRow(row: rows[$0], index: $0)
+                    }
                 }
                 .padding(.bottom, 7 * s)
             }
@@ -86,25 +88,30 @@ private struct ChatTestResultContent: View {
 
 private struct ChatTestFailureRow: View {
     let row: ChatViewRow
+    let index: Int
     @Environment(\.chatView) private var view
 
     var body: some View {
         let name = row.text("name", or: "")
         HStack(alignment: .top, spacing: 6 * view.scale) {
-            ChatViewMarkSign(mark: row.mark, kind: .tests)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(line(name)).chatViewText()
-                if let place = row.text("place") {
-                    Text(place)
-                        .chatViewCode(11)
-                        .foregroundStyle(view.ink.secondary.color)
+            HStack(alignment: .top, spacing: 6 * view.scale) {
+                ChatViewMarkSign(mark: row.mark, kind: .tests)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(line(name)).chatViewText()
+                    if let place = row.text("place") {
+                        Text(place)
+                            .chatViewCode(11)
+                            .foregroundStyle(view.ink.secondary.color)
+                    }
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                [name, row.mark?.word(in: .tests), row.text("message"), row.text("place")]
+                    .compactMap { $0 }.joined(separator: ", "))
+            Spacer(minLength: 0)
+            ChatViewRowQuoteButton(index: index)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            [name, row.mark?.word(in: .tests), row.text("message"), row.text("place")]
-                .compactMap { $0 }.joined(separator: ", "))
     }
 
     private func line(_ name: String) -> AttributedString {

@@ -51,6 +51,45 @@
 - A place of a mark is a row, a part and a range of letters. When the text at that place is not the same any more, the
   mark goes and the quote stays in the message.
 
+### A whole native view, or one of its rows
+
+A native view (facts, a test result, steps, changed files, a comparison, a chart, a timeline, a choice, a link) has no
+text range, so it does not use `ChatReplyFloats`: it has its own quote icon in `ChatViewContainer.swift`'s head, beside
+the source and copy icons, and `ChatViewQuoteButton.swift`'s `ChatViewRowQuoteButton` puts a small one on each row of a
+view that has rows. Both reuse `ChatSelectionBar`, `ChatCommentCard` and `ChatScreenModel.perform(_:)` through a
+`.popover` anchored on the icon, and the SAME `ChatQuotePlace` type as a run of text, with `range` only telling a whole
+view (`location: -1`) from one of its rows (`location` is the row's index) — nothing there ever has a real range of
+letters, so the model never confuses a view's place with a text run's.
+
+- `ChatViewPlainText.plainText(ofRow:)` (RafuCore) gives the text of one row with the view's title before it, from the
+  **same** lines that `plainText` (the text that Copy gives) already builds; no second per-kind text builder.
+- `ChatViewContext.quoteRow` carries that closure from `ChatViewBlockView` down to each row component through
+  `\.chatView`, the same way `openFile`/`openLink` already do. `\.chatReplyQuoting` carries the model and the spot the
+  same way it already does for a run of text (`ChatRowView.swift`), and it propagates through `JSONRenderView` to the
+  catalog's row components with no change there: SwiftUI environment values cross a `View` tree that another package
+  drew, as long as nothing resets them.
+- **A row's `.accessibilityElement(children: .ignore)` swallows a button added inside it.** Several rows
+  (`ChatTestFailureRow`, `ChatStepsRow`, the Facts and Comparison row builders) already collapsed their mark-and-text
+  content into one VoiceOver element with `.ignore` plus a hand-written label, because they had no control to lose. Add
+  a real button (the row's quote icon) inside that same collapsed group and VoiceOver, and a test's `ChatViewRig.press`,
+  never see it: `.ignore` throws every child away, button included, and keeps only the label. The fix is to move
+  `.ignore` and the label onto an **inner** group that wraps only the descriptive text, and put the new button beside
+  it, outside that group, in the row's outer container.
+- The icon's own size (14 pt in a row, smaller than `ChatViewToolButton`'s fixed 20 pt in the head) is chosen so that it
+  never raises a row's minimum height: reserve its space always (an opacity change only, as the head's tools already
+  do) and a row is only as tall as its text, never as tall as a 20 pt control that single line of text does not need.
+  `ChatViewQuoteButtonTests.rowHeightSteady` renders each row kind with, and without, `\.chatReplyQuoting` set and
+  checks the two heights are the same number.
+- The same value-equality that keeps a text mark on the wrong line of a corrected reply from showing (see "A place of a
+  mark…" above) also covers a view: `plainText`/`plainText(ofRow:)` are read again on every draw, so a view, or a row,
+  that an agent corrects gets a new `ChatQuotePlace` that does not equal the one of the old quote, and the mark goes
+  with no code of its own for views.
+- **Known gap:** the keyboard block frame of "Select in Newest Reply" (Control-Command-E) still moves only between the
+  text blocks of `ChatReplyTextView`; it does not land on a view yet. A view's quote icon is a real button, so Tab and
+  VoiceOver already reach it, and a mouse click does too — only the keys of the block frame do not. Extending the block
+  frame needs a position registry across text views (real `NSView`s, sorted by their window frame) and views (plain
+  SwiftUI, no such frame) together, which is its own spike.
+
 ### Undo in a window with fields that go away
 
 `NSWindow` sends Undo to its **own** undo manager. An undo manager that a field editor gives itself is not used. AppKit
@@ -102,11 +141,15 @@ chat when a row goes from one view to the other, and a height that comes late ca
   and about 3,000 at the steps before it), but it always had text. The rule that the column is a `VStack` stays.
 
 - `ChatQuoteTests` runs the whole chat in a window: the bar, the card, the marks, the send, Undo and two boards.
+- `ChatViewQuoteButtonTests` covers a native view and its rows: the text of each (against `plainText`/`plainText(ofRow:)`
+  directly), the mark and reopening its comment, a long view going to a file, a file row's own click still opening the
+  file and not the bar, and the row-height check above. `ChatViewPlainTextTests.rowText` (RafuCore) checks
+  `plainText(ofRow:)` against the same samples as `plainText` itself, for every kind.
 
 ## Verification
 
 ```bash
-./script/test.sh --filter "ChatReplyText|ChatQuote"
+./script/test.sh --filter "ChatReplyText|ChatQuote|ChatViewQuoteButton|ChatViewPlainText"
 RAFU_CHAT_PICTURES=<folder> ./script/test.sh --filter ChatQuotePictures
 RAFU_SELECT_PICTURES=<folder> ./script/test.sh --filter ChatReplyTextShots
 RAFU_CHAT_REPLAY=<copy of a session file> ./script/test.sh --filter ChatReplyReplayTests
@@ -117,9 +160,10 @@ Use a copy of a session file with other letters in its texts, and keep it out of
 ## Related code, ADRs, and phases
 
 - `Sources/RafuApp/EnsembleChat/Views/ChatReplyTextBuilder.swift`, `ChatReplyTextView.swift`,
-  `ChatReplySelectableText.swift`, `ChatReplySelection.swift`, `ChatReplyFloats.swift`;
-  `Sources/RafuApp/EnsembleChat/Screen/ChatQuoteViews.swift`, `ChatScreenModel+Quotes.swift`, `ChatQuoteMenu.swift`;
-  `Sources/RafuCore/EnsembleChat/ChatReplyTextRun.swift`.
+  `ChatReplySelectableText.swift`, `ChatReplySelection.swift`, `ChatReplyFloats.swift`, `ChatViewQuoteButton.swift`,
+  `ChatViewContainer.swift`, `ChatViewContext.swift`, `ChatViewBlockView.swift`, and the row builders in
+  `Views/Components/`; `Sources/RafuApp/EnsembleChat/Screen/ChatQuoteViews.swift`, `ChatScreenModel+Quotes.swift`,
+  `ChatQuoteMenu.swift`; `Sources/RafuCore/EnsembleChat/ChatReplyTextRun.swift`, `ChatViewPlainText.swift`.
 - [`chat-attachments.md`](chat-attachments.md): the quotes in the typed line and their files.
 - [`notes-textkit2-live-markdown.md`](notes-textkit2-live-markdown.md): the other TextKit 2 view with Markdown.
 - Phase: [`ensemble-canvas.md`](../plans/phases/ensemble-canvas.md).
