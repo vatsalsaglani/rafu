@@ -1,0 +1,124 @@
+import Foundation
+
+/// The body of `POST /v1/responses` for the local engine. The engine makes one
+/// at the session start and calls `body` for each request. The key is not here:
+/// it goes only into the header, in the app.
+///
+/// The instructions and the tools are the same bytes for the whole session, so
+/// OpenAI can use its cache. What changes is at the end of the input.
+public nonisolated struct VoiceResponsesRequest: Sendable {
+    public static let endpoint = "https://api.openai.com/v1/responses"
+    /// 400 was enough for a table of 12 rows; a larger view needs more.
+    public static let maximumOutputTokens = 4_000
+    static let cacheKey = "rafu-voice"
+    static let spokenStyle =
+        "You are a voice assistant. Answer in one or two short spoken sentences, with no Markdown."
+    static let maximumNames = 100
+    static let maximumNameLength = 60
+
+    public let model: String
+    public let instructions: String
+    private let tools: [Tool]
+
+    /// From the `delegation` of `VoiceLiveClientEvent.sessionStart`.
+    public init(delegation: VoiceDelegationConfig) {
+        model = delegation.model
+        instructions = delegation.instructions + "\n" + Self.spokenStyle
+        tools = delegation.tools.map(Tool.init)
+    }
+
+    /// `items` come from `VoiceTextTurnMachine.Effect.request`. `agentNames`
+    /// are the agents on the visible Ensemble now.
+    public func body(items: [VoiceTextItem], agentNames: [String]) throws -> Data {
+        let last = items.lastIndex { if case .user = $0 { true } else { false } }
+        let line = Self.namesLine(agentNames)
+        let input = items.enumerated().map { index, item in
+            if index == last, let line, case .user(let text) = item {
+                return Item(item: .user(text + "\n" + line))
+            }
+            return Item(item: item)
+        }
+        return try VoiceWire.encoder().encode(
+            Body(
+                model: model, instructions: instructions, input: input, tools: tools,
+                maxOutputTokens: Self.maximumOutputTokens, promptCacheKey: Self.cacheKey))
+    }
+
+    /// The recognition can write "Tara" for the agent Terra. The words of the
+    /// user stay as they are; this line lets the model select the agent. It
+    /// worked in 2 of 2 real requests with an action (2026-12-31).
+    static func namesLine(_ names: [String]) -> String? {
+        var clean: [String] = []
+        for name in names where clean.count < maximumNames {
+            let name = CanvasAgentText.singleLine(name, limit: maximumNameLength)
+                .trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty, !clean.contains(name) { clean.append(name) }
+        }
+        guard !clean.isEmpty else { return nil }
+        let list = clean.joined(separator: ", ")
+        return "Heard by speech recognition. Agents on this board: \(list). "
+            + "A name can be wrong, for example Tara for Terra."
+    }
+
+    private struct Body: Encodable {
+        let model: String
+        let instructions: String
+        let input: [Item]
+        let tools: [Tool]
+        let reasoning = ["effort": "none"]
+        let maxOutputTokens: Int
+        let stream = true
+        let store = false
+        let promptCacheKey: String
+
+        private enum CodingKeys: String, CodingKey {
+            case model, instructions, input, tools, reasoning, stream, store
+            case maxOutputTokens = "max_output_tokens"
+            case promptCacheKey = "prompt_cache_key"
+        }
+    }
+
+    private struct Tool: Encodable {
+        let tool: VoiceFunctionTool
+
+        init(_ tool: VoiceFunctionTool) { self.tool = tool }
+
+        private enum CodingKeys: String, CodingKey { case strict }
+
+        func encode(to encoder: any Encoder) throws {
+            try tool.encode(to: encoder)
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(false, forKey: .strict)
+        }
+    }
+
+    private struct Item: Encodable {
+        let item: VoiceTextItem
+
+        private enum CodingKeys: String, CodingKey {
+            case type, role, content, name, arguments, output
+            case callID = "call_id"
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            switch item {
+            case .user(let text):
+                try container.encode("user", forKey: .role)
+                try container.encode(text, forKey: .content)
+            case .assistant(let text):
+                try container.encode("assistant", forKey: .role)
+                try container.encode(text, forKey: .content)
+            case .call(let callID, let name, let arguments):
+                try container.encode("function_call", forKey: .type)
+                try container.encode(callID, forKey: .callID)
+                try container.encode(name, forKey: .name)
+                try container.encode(arguments, forKey: .arguments)
+            case .output(let callID, let output):
+                try container.encode("function_call_output", forKey: .type)
+                try container.encode(callID, forKey: .callID)
+                try container.encode(output, forKey: .output)
+            }
+        }
+    }
+}

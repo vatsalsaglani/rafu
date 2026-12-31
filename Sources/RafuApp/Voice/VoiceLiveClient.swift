@@ -3,7 +3,7 @@ import RafuCore
 
 /// The GPT-Live protocol over one transport. Decoding happens here, off the
 /// main actor; the session sees typed events only. Nothing here logs.
-actor VoiceLiveClient {
+actor VoiceLiveClient: VoiceEngine {
     nonisolated let events: AsyncStream<VoiceLiveServerEvent>
     private let continuation: AsyncStream<VoiceLiveServerEvent>.Continuation
     private let transport: any VoiceLiveTransport
@@ -74,6 +74,15 @@ actor VoiceLiveClient {
         resumeCloseWaiter()
         continuation.finish()
     }
+
+    /// GPT-Live hears the user by itself and needs no word about a stop.
+    func interrupt() {}
+
+    /// Nothing here is for GPT-Live.
+    func note(_ note: VoiceEngineNote) {}
+
+    /// Quit: only the socket goes, with no wait for this actor.
+    nonisolated func cancelNow() { transport.cancel() }
 
     private func waitForClosed(timeout: Duration) async {
         guard !receivedClosed else { return }

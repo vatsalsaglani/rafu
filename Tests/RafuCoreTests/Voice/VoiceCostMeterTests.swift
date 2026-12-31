@@ -52,6 +52,52 @@ struct VoiceCostMeterTests {
         #expect(decoded.monthlySeconds(month: "2026-11") == 30)
     }
 
+    @Test("Minutes and token dollars are one monthly cost")
+    func tokenDollars() throws {
+        var meter = VoiceCostMeter()
+        meter.recordUsage(sessionID: "live", seconds: 600, month: "2026-12")
+        meter.recordTokens(sessionID: "local", dollars: 0.25, month: "2026-12")
+        // Each request adds; it is no running total like the seconds.
+        meter.recordTokens(sessionID: "local", dollars: 0.25, month: "2026-12")
+        meter.recordTokens(sessionID: "local", dollars: .nan, month: "2026-12")
+        meter.recordTokens(sessionID: "local", dollars: -1, month: "2026-12")
+        #expect(abs(meter.monthlyCost(month: "2026-12") - 1) < 0.000_1)
+        #expect(meter.monthlySeconds(month: "2026-12") == 600)
+        meter.finish(sessionID: "live")
+        meter.finish(sessionID: "local")
+        meter.finish(sessionID: "local")
+        #expect(abs(meter.monthlyTokenDollars(month: "2026-12") - 0.5) < 0.000_1)
+        #expect(!meter.allowsNewSession(cap: 1, month: "2026-12"))
+        #expect(meter.allowsNewSession(cap: 1.1, month: "2026-12"))
+        #expect(meter.monthlyCost(month: "2027-01") == 0)
+        let decoded = try JSONDecoder().decode(
+            VoiceCostMeter.self, from: JSONEncoder().encode(meter))
+        #expect(decoded == meter)
+    }
+
+    @Test("Data from a Rafu with minutes only still decodes")
+    func oldData() throws {
+        let old = #"{"totals":{"2026-12":120},"open":{"a":{"month":"2026-12","seconds":60}}}"#
+        var meter = try JSONDecoder().decode(VoiceCostMeter.self, from: Data(old.utf8))
+        #expect(meter.monthlySeconds(month: "2026-12") == 180)
+        #expect(abs(meter.monthlyCost(month: "2026-12") - 0.15) < 0.000_1)
+        meter.recordTokens(sessionID: "a", dollars: 0.1, month: "2026-12")
+        meter.finish(sessionID: "a")
+        #expect(abs(meter.monthlyCost(month: "2026-12") - 0.25) < 0.000_1)
+    }
+
+    @Test("The price of the measured mix is the measured cost")
+    func price() throws {
+        let terra = try #require(VoiceTextPrice.price(for: "gpt-6.1-terra"))
+        #expect(
+            abs(terra.dollars(input: 580_617, cached: 571_149, output: 1_123) - 0.043_640)
+                < 0.000_01)
+        #expect(VoiceTextPrice.price(for: "gpt-6.1-terra-2026-12-01") == .terra)
+        #expect(VoiceTextPrice.price(for: "gpt-6-luna") == nil)
+        // Cached tokens can never be more than the input.
+        #expect(terra.dollars(input: 10, cached: 99, output: -4) == 10 * 0.05 / 1_000_000)
+    }
+
     @Test("Many open sessions are folded, not lost")
     func folding() {
         var meter = VoiceCostMeter()

@@ -29,6 +29,11 @@ nonisolated enum VoiceError: Error, Equatable, LocalizedError {
     case disconnected
     case audioUnavailable
     case refused(code: String, model: VoiceLiveModel)
+    /// The local engine only: no speech files, no start, or a problem that
+    /// ends the session.
+    case speechNotInstalled
+    case localEngineFailed
+    case localEngine(VoiceEngineProblem)
 
     var errorDescription: String? { blobReason }
 
@@ -42,6 +47,9 @@ nonisolated enum VoiceError: Error, Equatable, LocalizedError {
         case .disconnected: "Voice disconnected"
         case .audioUnavailable: "Audio is unavailable"
         case .refused(let code, let model): "\(model.title) refused the session (\(code))"
+        case .speechNotInstalled: "Speech for English is not installed. See Settings ▸ Voice."
+        case .localEngineFailed: "The voice engine of this Mac did not start"
+        case .localEngine(let problem): problem.words
         }
     }
 }
