@@ -19,6 +19,9 @@ nonisolated struct ChatReadReply: Equatable, Sendable {
     let parts: [ChatReplyPart]
     /// The files that the reply shows. Nil when it shows none.
     let files: ChatReplyFiles?
+    /// What to tell the agent about the blocks that Rafu cannot draw. Nil when there
+    /// is none.
+    let note: String?
     /// Only for a reply that names files.
     private let root: String?
 
@@ -35,6 +38,8 @@ nonisolated struct ChatReadReply: Equatable, Sendable {
         // The lines that Codex writes for its own app go before the blocks are read.
         text = ChatRowMapper.reply(text: source, program: program)?.text ?? source
         let parts = ChatReplySplitter.parts(of: text)
+        let isWrong = parts.contains { if case .notAView = $0 { true } else { false } }
+        note = isWrong ? ChatViewCheckNote.text(for: text) : nil
         root = Self.canHaveFiles(source) ? place?.root : nil
         guard let place,
             let read = ChatReplyFiles.read(

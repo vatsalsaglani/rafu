@@ -71,6 +71,17 @@ nonisolated enum SettingsRowsEnsemble {
             standard: "Empty",
             keywords: "remote pictures allow list"),
         SettingsRowInfo(
+            id: .correctViews,
+            title: "Let the agent correct a view",
+            oldPlace: "",
+            page: .ensemble,
+            section: "Views in replies",
+            details:
+                "An agent can make a mistake in a view, so that Rafu cannot draw it. With this on, Rafu tells the agent at the end of its turn which block and which line is wrong, and why. The agent writes only that block again, and Chat shows the view in the same place. Rafu asks one time for each reply. This uses a small part of the agent’s limit. It works in the terminals of an Ensemble, for Claude Code, Codex and Grok Build with activity tracking on. For Antigravity, and when the second view is wrong too, use Ask to fix below the text.",
+            standard: "On",
+            keywords: "fix repair wrong broken block hook rich chat",
+            isNew: true),
+        SettingsRowInfo(
             id: .savedViews,
             title: "Saved views",
             oldPlace: "",

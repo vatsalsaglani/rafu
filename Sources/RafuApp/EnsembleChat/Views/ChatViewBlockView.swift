@@ -19,6 +19,7 @@ import SwiftUI
 struct ChatViewBlockView: View {
     private let block: ChatViewBlock
     private let source: String
+    private let firstSource: String?
     private let look: ChatViewLook
     private let agentName: String
     private let program: ConductorCLIID?
@@ -34,6 +35,7 @@ struct ChatViewBlockView: View {
 
     /// - Parameters:
     ///   - source: the block as the agent wrote it, with its fence lines.
+    ///   - firstSource: the wrong block that the agent wrote before this one.
     ///   - look: the look to draw. The host decides between the word of the
     ///     agent (`block.look`) and the setting of the user.
     ///   - program: gives the mark and the colour of the agent. Nil for an agent
@@ -50,7 +52,8 @@ struct ChatViewBlockView: View {
     ///   - copy: gets the plain text of the view. The standard one puts it on
     ///     the clipboard.
     init(
-        _ block: ChatViewBlock, source: String, look: ChatViewLook, agentName: String,
+        _ block: ChatViewBlock, source: String, firstSource: String? = nil, look: ChatViewLook,
+        agentName: String,
         program: ConductorCLIID?, choice: ChatViewChoiceState = .open(marked: nil),
         isNew: Bool = false, openLink: ((URL) -> Void)? = nil,
         openFile: ((String) -> Void)? = nil,
@@ -59,6 +62,7 @@ struct ChatViewBlockView: View {
     ) {
         self.block = block
         self.source = source
+        self.firstSource = firstSource
         self.look = look
         self.agentName = agentName
         self.program = program
@@ -91,7 +95,7 @@ struct ChatViewBlockView: View {
                 kind: block.kind.name, isShown: block.title != nil || block.kind != .link,
                 hasFlatLine: block.kind != .link),
             look: look, agentName: agentName, program: program, source: source,
-            copy: copyPlainText,
+            firstSource: firstSource, copy: copyPlainText,
             maxWidth: ChatViewMetrics.maxWidth(of: block.kind), isNew: isNew
         ) {
             ChatViewSummary(content: block.content)

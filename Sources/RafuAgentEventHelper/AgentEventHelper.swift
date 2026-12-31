@@ -24,6 +24,11 @@ import RafuCore
 /// then writes the `PreToolUse` event with its command, only while Rafu
 /// holds the Antigravity watch lock, and exits; it never waits.
 ///
+/// At the `Stop` of Claude Code, Codex and Grok Build the helper also looks for a
+/// `rafu` view block that Rafu cannot draw, and asks the agent to write it again
+/// (`ReplyViewCheck`). It asks one time for one turn, only in a terminal of its own
+/// app, and only while the app has the switch on. It prints no text of the agent.
+///
 /// Antigravity's `Stop` entry has its own flag (`--message-note`). There the
 /// helper reads the event first and then prints one object: the fixed
 /// message note when Rafu's bridge left a marker for this terminal and this
@@ -72,6 +77,7 @@ enum AgentEventHelper {
     }
 
     static func run(arguments: [String]) {
+        _ = startTime
         if isMessageNoteMode(arguments) {
             runMessageNote(spoolArgument: arguments[2])
             return
@@ -131,6 +137,9 @@ enum AgentEventHelper {
                 let kept = ClaudeAnswerModeRequest(event: event, payload: payload)
             else { return }
             request = kept
+        }
+        if !answering, event.hookEventName == "Stop" {
+            event.continuesTurn = printViewCheck(provider: provider, spool: spool, payload: payload)
         }
         event.ancestorProcessIDs = ProcessAncestry.parentChain(
             limit: AgentHookEvent.maximumAncestors)
@@ -199,8 +208,13 @@ enum AgentEventHelper {
             for: AgentTrackingPaths.identity(forSpool: spool))
         let output = GrokMessageNote(spool: spool).stopOutput(
             payload: payload, environment: environment, entryName: entryName)
+        var continuesTurn: Bool?
         if !output.isEmpty {
             HelperAlarm.printOnce(Array(output))
+        } else {
+            // A message goes first and alone. The reply after a note of both could
+            // be more than the corrected view.
+            continuesTurn = printViewCheck(provider: .grok, spool: spool, payload: payload)
         }
         guard let payload,
             !AgentHookHelperPolicy.ignoresEvents(environment: environment),
@@ -209,8 +223,27 @@ enum AgentEventHelper {
         event.ancestorProcessIDs = ProcessAncestry.parentChain(
             limit: AgentHookEvent.maximumAncestors)
         event.agentProcessID = agentProcessID(of: .grok)
+        event.continuesTurn = continuesTurn
         try? AgentHookSpool.write(event, to: spool)
     }
+
+    /// Asks the agent to write a view again that Rafu cannot draw. Prints one
+    /// object and returns true, or prints nothing and returns nil. It must not
+    /// delay the end of the turn, so it gives up after `viewCheckLimit`.
+    private static func printViewCheck(
+        provider: AgentHookProvider, spool: URL, payload: Data?
+    ) -> Bool? {
+        let output = ReplyViewCheck(spool: spool).stopOutput(
+            provider: provider, payload: payload,
+            environment: ProcessInfo.processInfo.environment)
+        guard !output.isEmpty, startTime.duration(to: .now) < viewCheckLimit else { return nil }
+        HelperAlarm.printOnce(Array(output))
+        return true
+    }
+
+    /// The alarm comes after 1 s, and the event must still go to the spool.
+    private static let viewCheckLimit = Duration.milliseconds(600)
+    private static let startTime = ContinuousClock.now
 
     /// The PID of the nearest ancestor that is `provider`'s agent process
     /// (`AgentHookHelperPolicy.isAgentProcessName`).

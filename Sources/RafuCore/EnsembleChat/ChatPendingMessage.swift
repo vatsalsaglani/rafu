@@ -118,10 +118,21 @@ public enum ChatPendingReconciler {
         var newest: Int?
 
         for event in events {
-            guard case .userMessage(let text, _) = event.kind, !matched.contains(event.id) else {
-                continue
+            guard !matched.contains(event.id) else { continue }
+            let key: String
+            switch event.kind {
+            case .userMessage(let text, _): key = normalized(text)
+            // The line of the button "Ask to fix". The event has no text.
+            case .viewCheck(let blocks):
+                guard
+                    let same = result.indices.first(where: {
+                        (result[$0].state == .waiting || result[$0].state == .unconfirmed)
+                            && ChatViewCheckNote.blocks(in: result[$0].text) == blocks
+                    })
+                else { continue }
+                key = keys[same]
+            default: continue
             }
-            let key = normalized(text)
             func entry(_ state: ChatPendingMessage.State) -> Int? {
                 let equal = result.indices.filter {
                     result[$0].state == state && keys[$0] == key

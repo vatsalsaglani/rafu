@@ -221,7 +221,9 @@ nonisolated enum UsageRefreshTrigger {
     /// `true` for a turn-end event no older than `maximumEventAge`. A spool
     /// replayed at launch is old, so it never starts a read burst.
     static func isFreshTurnEnd(_ event: AgentHookEvent, now: Date) -> Bool {
-        guard turnEndEventNames.contains(event.hookEventName) else { return false }
+        guard turnEndEventNames.contains(event.hookEventName), event.continuesTurn != true else {
+            return false
+        }
         let age = now.timeIntervalSince(event.time)
         return age >= -5 && age <= UsageRefreshSchedule.maximumEventAge
     }

@@ -47,18 +47,32 @@ public struct ChatLastReply: Equatable, Sendable {
 
     private static func last(in data: Data, of session: ChatSessionRef) -> ChatLastReply? {
         var reader = session.program.makeLineReader()
-        var found: ChatLastReply?
+        // Only what decides the last reply: most of the time that one event.
+        var recent: [ChatEvent] = []
         for (number, line) in data.split(separator: AgentHistoryFileReader.newline).enumerated() {
             withAutoreleasePool {
                 guard let entry = AgentHistoryJSON.object(Data(line)) else { return }
                 var events = ChatLineEvents(sessionID: session.sessionID, line: UInt64(number))
                 reader.read(entry, into: &events)
                 for event in events.events {
-                    guard case .agentReply(let text) = event.kind else { continue }
-                    found = ChatLastReply(text: text, timestamp: event.timestamp)
+                    switch event.kind {
+                    case .agentReply:
+                        if case .viewCheck = recent.last?.kind {} else { recent.removeAll() }
+                        recent.append(event)
+                    case .viewCheck: recent.append(event)
+                    // The next reply is an answer to it, and no corrected view.
+                    case .userMessage, .peerMessage, .sessionBoundary:
+                        guard case .viewCheck = recent.last?.kind else { continue }
+                        recent.append(event)
+                    default: continue
+                    }
                 }
             }
         }
-        return found
+        for event in ChatViewCorrection.applied(to: recent).reversed() {
+            guard case .agentReply(let text) = event.kind else { continue }
+            return ChatLastReply(text: text, timestamp: event.timestamp)
+        }
+        return nil
     }
 }

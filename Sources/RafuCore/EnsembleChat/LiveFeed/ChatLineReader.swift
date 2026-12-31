@@ -34,6 +34,12 @@ struct ChatLineEvents {
     private mutating func append(
         _ kind: ChatEvent.Kind, at timestamp: Date?, line: UInt64, part: Int
     ) {
+        var kind = kind
+        // The same for each program: a line that Rafu typed, or the text of the
+        // `Stop` hook, is no message of the user.
+        if case .userMessage(let text, _) = kind, let blocks = ChatViewCheckNote.blocks(in: text) {
+            kind = .viewCheck(blocks: blocks)
+        }
         let isReply = if case .agentReply = kind { true } else { false }
         events.append(
             ChatEvent(

@@ -641,6 +641,22 @@ final class ChatScreenModel {
     /// Removes the old pictures of Rafu, one time for each run.
     func sweepFiles() { store.sweepOnce() }
 
+    /// Asks an agent to write the wrong views of its last reply again. The message
+    /// field keeps its text.
+    ///
+    /// - Returns: The reason when Rafu cannot send it.
+    func askToFix(
+        _ note: String, agent: CanvasCardID, board: CanvasBoardState, session: WorkspaceSession,
+        sender: any ChatMessageSending
+    ) -> String? {
+        switch sender.send(note, attachments: [], to: agent, on: board, session: session) {
+        case .sent(let message), .held(let message):
+            conversations[agent]?.addPending(message)
+            return nil
+        case .refused(let reason): return reason
+        }
+    }
+
     /// Does nothing when the message is empty, the name is ambiguous, or Rafu
     /// still looks at a file.
     @discardableResult

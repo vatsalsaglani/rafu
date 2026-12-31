@@ -53,6 +53,13 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
     var shownAbove: Set<Int> = []
     /// Where the agent worked when it wrote the reply: see `ChatEvent.folder`.
     var folder: String?
+    /// The views that the agent writes again, or wrote again.
+    var viewCheck: ChatViewCheckState?
+    /// What "Ask to fix" sends: see `ChatReadReply.note`.
+    var fixNote: String?
+    /// The line of "Ask to fix" is in the terminal, and the session file does not
+    /// have it yet.
+    var isFixAsked = false
 }
 
 extension ChatRow: ChatRedactedDescription {
@@ -222,6 +229,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
                     row.parts = reply.drawnParts
                     row.files = reply.files
                     row.shownAbove = reply.files?.blocks(shownIn: given) ?? []
+                    row.fixNote = reply.note
                 }
                 switch event.kind {
                 case .userMessage: given = []
@@ -238,7 +246,20 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         }
         appendSubagents(&subagents, to: &rows)
         append(&group, to: &rows, isDone: false)
+        if pending.contains(where: Self.isFixOnItsWay),
+            let last = rows.lastIndex(where: {
+                if case .reply = $0.content { true } else { false }
+            }), rows[last].fixNote != nil
+        {
+            rows[last].isFixAsked = true
+        }
         return rows
+    }
+
+    /// The reply says it, so it needs no row. When something goes wrong, the line
+    /// shows as each other message.
+    private static func isFixOnItsWay(_ message: ChatPendingMessage) -> Bool {
+        message.state == .waiting && ChatViewCheckNote.blocks(in: message.text) != nil
     }
 
     /// Two or more get a header. It stays open until the user closes it: the
@@ -292,9 +313,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
                         ?? Self.reply(text: text, program: program)?.text
                 else { continue }
                 visible.append(
-                    ChatEvent(
-                        id: event.id, order: event.order, timestamp: event.timestamp,
-                        kind: .agentReply(text: shown), folder: event.folder))
+                    event.with(kind: .agentReply(text: shown), viewCheck: event.viewCheck))
                 continue
             }
             if let callID = Self.callID(of: event.kind) {
@@ -357,6 +376,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         case .compaction: capabilities?.compactionRecord == .yes
         // The header shows them.
         case .usage, .settings, .title: false
+        // `ChatViewCorrection` puts it in the reply.
+        case .viewCheck: false
         }
     }
 
@@ -389,7 +410,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
     /// send. The key is the index of the event before them, or -1. The program
     /// can go on without them, so they do not stay at the end.
     private func placedMessages(among events: [ChatEvent]) -> [Int: [ChatPendingMessage]] {
-        let late = pending.filter { ChatDelivery($0.state) != nil }
+        let late = pending.filter { ChatDelivery($0.state) != nil && !Self.isFixOnItsWay($0) }
         guard !late.isEmpty else { return [:] }
         let hasTimes = events.contains { $0.timestamp != nil }
         return Dictionary(grouping: late) { message in
@@ -446,7 +467,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         }
         return ChatRow(
             id: .event(event.id), date: event.timestamp, content: content, isInGroup: isInGroup,
-            folder: event.folder)
+            folder: event.folder, viewCheck: event.viewCheck)
     }
 
     private func rowContent(_ kind: ChatEvent.Kind) -> ChatRow.Content {
@@ -469,7 +490,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
         case .sessionBoundary(let change): .separator(title: Self.title(of: change), detail: nil)
         case .notice(let text): .notice(text)
         // `isShown` removes it.
-        case .usage, .settings, .title: .notice("")
+        case .usage, .settings, .title, .viewCheck: .notice("")
         }
     }
 

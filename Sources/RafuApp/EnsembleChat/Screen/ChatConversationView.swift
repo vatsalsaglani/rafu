@@ -13,6 +13,8 @@ struct ChatConversationView: View {
     var records: ChatStartRecords = .shared
     /// The replies with views that this window read last.
     var replyCache = ChatReadReplyCache()
+    /// Nil: no button of a reply sends a message.
+    var sender: (any ChatMessageSending)?
 
     /// Moves on when the time for a start ends, so that the view looks again.
     @State private var now = Date()
@@ -116,7 +118,7 @@ struct ChatConversationView: View {
                         agent: agent, agents: agents, model: model, panel: panel, board: board,
                         work: conversation?.runningWork ?? AgentBackgroundWork(),
                         session: session, actions: actions, turn: content.turn,
-                        arrivals: arrivals
+                        arrivals: arrivals, sender: sender
                     )
                     .previewPart(.chatRows)
                     .overlay(alignment: .bottom) { ChatReplyNoticeView(actions: actions) }
@@ -191,6 +193,7 @@ private struct ChatColumn: View {
     let actions: ChatReplyActions
     let turn: ChatReplyTurn
     let arrivals: Set<ChatRow.ID>
+    let sender: (any ChatMessageSending)?
 
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var isAtEnd = true
@@ -263,7 +266,7 @@ private struct ChatColumn: View {
                     ChatRowView(
                         row: row, agent: agent, agents: agents, model: model, panel: panel,
                         board: board, session: session, actions: actions, turn: turn,
-                        isNew: arrivals.contains(row.id)
+                        isNew: arrivals.contains(row.id), sender: sender
                     )
                     .chatRise(isNew: arrivals.contains(row.id))
                 }

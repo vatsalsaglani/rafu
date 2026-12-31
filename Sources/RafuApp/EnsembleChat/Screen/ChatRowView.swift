@@ -16,6 +16,8 @@ struct ChatRowView: View {
     let actions: ChatReplyActions
     let turn: ChatReplyTurn
     var isNew = false
+    /// Nil: no button that sends.
+    var sender: (any ChatMessageSending)?
     @Environment(\.rafuDensity) private var density
     @Environment(\.rafuSidebar) private var options
     @Environment(\.openURL) private var openURL
@@ -116,7 +118,30 @@ struct ChatRowView: View {
                 }
             },
             rich: rich, files: row.files.map { files($0.shared) },
-            blocks: row.files?.blocks ?? [:], shownAbove: row.shownAbove)
+            blocks: row.files?.blocks ?? [:], shownAbove: row.shownAbove,
+            viewCheck: row.viewCheck, isWritingAgain: isWritingAgain, askToFix: askToFix)
+    }
+
+    /// The agent has the note and its turn goes on, or it gets the note now.
+    private var isWritingAgain: Bool {
+        guard !row.isFixAsked else { return true }
+        guard case .asked? = row.viewCheck else { return false }
+        return agent.status?.isInTurn == true
+    }
+
+    /// Only for the last reply: the agent corrects a block of its last reply, and a
+    /// message of the user after it has other work for the agent.
+    private var askToFix: (() -> Void)? {
+        guard let note = row.fixNote, let sender, turn.openReply == row.id, !isWritingAgain,
+            agent.status?.isInTurn != true
+        else { return nil }
+        return {
+            if let reason = model.askToFix(
+                note, agent: agent.id, board: board, session: session, sender: sender)
+            {
+                actions.show(reason)
+            }
+        }
     }
 
     private func files(_ shared: ChatSharedFiles) -> ChatSharedSource {

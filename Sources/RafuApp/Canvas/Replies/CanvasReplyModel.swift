@@ -52,6 +52,13 @@ nonisolated struct CanvasReplyItem: Identifiable, Equatable, Sendable {
         characterCount = plain.text.count
     }
 
+    /// This text in the place of `old`, the same reply with a wrong view.
+    func corrected(_ old: CanvasReplyItem) -> CanvasReplyItem {
+        var item = self
+        item.isSeen = old.isSeen
+        return item
+    }
+
     var byteCount: Int {
         // The parts are a second copy of the text.
         peers.reduce(text.utf8.count * (parts.isEmpty ? 1 : 2)) { $0 + $1.line.utf8.count }

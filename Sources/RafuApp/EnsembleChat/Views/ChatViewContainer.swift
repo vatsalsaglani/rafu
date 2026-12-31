@@ -26,6 +26,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     private let program: ConductorCLIID?
     private let source: String?
     private let sourceTitle: String?
+    private let firstSource: String?
     private let copy: (() -> Void)?
     private let reset: (() -> Void)?
     private let delete: (() -> Void)?
@@ -49,6 +50,8 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     ///   - source: the text that the agent wrote. Nil hides the source button.
     ///   - sourceTitle: the words of the source button for a long text that is not
     ///     in the reply. The text then scrolls in a box.
+    ///   - firstSource: the text before the agent corrected it. It shows below the
+    ///     source.
     ///   - copy: nil hides the copy button.
     ///   - reset: nil hides the button that puts the start values back.
     ///   - delete: nil hides the menu with "Delete This View".
@@ -59,7 +62,8 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     ///   - summary: short facts beside the title.
     init(
         heading: Heading, look: ChatViewLook, agentName: String, program: ConductorCLIID?,
-        source: String? = nil, sourceTitle: String? = nil, copy: (() -> Void)? = nil,
+        source: String? = nil, sourceTitle: String? = nil, firstSource: String? = nil,
+        copy: (() -> Void)? = nil,
         reset: (() -> Void)? = nil, delete: (() -> Void)? = nil, maxWidth: CGFloat = .infinity,
         isNew: Bool = false, showsSource: Bool = false, @ViewBuilder summary: () -> Summary,
         @ViewBuilder content: () -> Content
@@ -70,6 +74,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
         self.program = program
         self.source = source
         self.sourceTitle = sourceTitle
+        self.firstSource = firstSource
         self.copy = copy
         self.reset = reset
         self.delete = delete
@@ -94,6 +99,14 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
             if isSourceShown, let source {
                 if sourceTitle == nil {
                     ChatViewSourceText(source: source)
+                    if let firstSource {
+                        Text("First text, before \(agentName) corrected it")
+                            .chatViewText(11.5)
+                            .foregroundStyle(ink.secondary.color)
+                            .padding(.top, 4 * scale)
+                            .accessibilityAddTraits(.isHeader)
+                        ChatViewSourceText(source: firstSource)
+                    }
                 } else {
                     ChatViewSourceBox(source: source)
                 }
@@ -312,7 +325,7 @@ private struct ChatViewLookSurface: ViewModifier {
     }
 }
 
-private struct ChatViewToolButton: View {
+struct ChatViewToolButton: View {
     let title: String
     let icon: ChatViewIcon
     var isActive = false

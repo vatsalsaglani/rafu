@@ -378,9 +378,14 @@ nonisolated struct CanvasReplyBoard: Equatable, Sendable {
 
     /// - Returns: False when the reply is not new.
     private mutating func receive(_ item: CanvasReplyItem, _ context: Context) -> Bool {
-        let known = past.contains { $0.id == item.id && $0.card == item.card }
         let id = GroupID(card: item.card, kind: .reply)
-        guard !known, self[id]?.items.contains(where: { $0.id == item.id }) != true else {
+        // The agent corrected a view of a reply that is here: no new reply.
+        if let index = past.firstIndex(where: { $0.id == item.id && $0.card == item.card }) {
+            past[index] = item.corrected(past[index])
+            return false
+        }
+        if let index = self[id]?.items.firstIndex(where: { $0.id == item.id }) {
+            update(id) { $0.items[index] = item.corrected($0.items[index]) }
             return false
         }
         // The user looks at the terminal, or read it in Chat.
