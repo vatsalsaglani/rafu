@@ -45,8 +45,14 @@ public nonisolated struct VoiceResponsesRequest: Sendable {
     }
 
     /// The recognition can write "Tara" for the agent Terra. The words of the
-    /// user stay as they are; this line lets the model select the agent. It
-    /// worked in 2 of 2 real requests with an action (2026-12-31).
+    /// user stay as they are; this line lets the model select the agent.
+    /// PROVED with real requests to `gpt-6.1-terra` and all tools
+    /// (2026-12-31, the decision record about a second voice engine with
+    /// speech on the Mac, ADR 0083): exact names acted at once (6 of 6); a
+    /// misheard title that sounds near a real one asked first (4 of 4);
+    /// "anti gravity chase" acted on the right agent at once (2 of 2); and
+    /// the bracket form of the hint list acted at once (14 of 14). The
+    /// separator is "; " because a title can have a comma.
     static func namesLine(_ names: [String]) -> String? {
         var clean: [String] = []
         for name in names where clean.count < maximumNames {
@@ -55,9 +61,12 @@ public nonisolated struct VoiceResponsesRequest: Sendable {
             if !name.isEmpty, !clean.contains(name) { clean.append(name) }
         }
         guard !clean.isEmpty else { return nil }
-        let list = clean.joined(separator: ", ")
-        return "Heard by speech recognition. Agents on this board: \(list). "
-            + "A name can be wrong, for example Tara for Terra."
+        let list = clean.joined(separator: "; ")
+        return "Heard by speech recognition, so a word can be wrong and only sound like the "
+            + "right one, for example Tara for Terra. Agents on this board: \(list). When the "
+            + "user says one of these names, act at once. When the words are not one of these "
+            + "names, do not act on a guess: say the name that sounds nearest and ask for a yes "
+            + "first."
     }
 
     private struct Body: Encodable {
