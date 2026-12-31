@@ -70,6 +70,7 @@ struct EnsembleChatScreen: View {
         .chatStyled()
         .focusedSceneValue(\.chatScreen, model)
         .onChange(of: model.openAgent(in: agents)?.id) { old, new in
+            panel.media.release(window: panel.windowID)
             let item = ChatPanelFollow.item(panel.item, from: old, to: new)
             if item != panel.item { panel.item = item }
         }

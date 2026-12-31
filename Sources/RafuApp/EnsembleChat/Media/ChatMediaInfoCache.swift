@@ -10,6 +10,18 @@ nonisolated enum ChatMediaRowProblem: Error, Equatable, Sendable {
     case notPlayable
 }
 
+extension ChatMediaInfo {
+    /// What Rafu knows of the sound or the video now. Nil for each other file.
+    @MainActor
+    static func known(_ request: ChatSharedFileRequest) -> ChatMediaInfo? {
+        if case .success(let info)? = ChatMediaInfoCache.shared.cachedInfo(request) {
+            info
+        } else {
+            nil
+        }
+    }
+}
+
 /// What one row of the sound list shows, from the refusal of its path, what
 /// opening it found, whether it just failed while it played, and whether Rafu
 /// Voice or a meeting holds the app.
@@ -66,12 +78,18 @@ final class ChatMediaInfoCache {
         return last[request.file.path]
     }
 
+    /// The size and the time of the file that this read last. Nil when there is none.
+    func stamp(_ path: String) -> ChatAttachmentThumbnails.Stamp? { cached[path]?.stamp }
+
     /// Opens the file and reads its length and, for a video, its pixel size.
     /// Nil when the task was cancelled before the read finished, or when the
     /// bytes are only on a network place (M15): a row then shows the name and
     /// the play button, and a press loads it instead.
-    func info(_ request: ChatSharedFileRequest) async -> Result<ChatMediaInfo, ChatMediaRowProblem>?
-    {
+    ///
+    /// - Parameter waits: The user pressed Play, so the read may wait for a network.
+    func info(_ request: ChatSharedFileRequest, waits: Bool = false) async -> Result<
+        ChatMediaInfo, ChatMediaRowProblem
+    >? {
         guard request.refusal == nil else { return nil }
         switch await Self.open(request) {
         case .failure(let refusal):
@@ -79,7 +97,7 @@ final class ChatMediaInfoCache {
             last[request.file.path] = result
             return result
         case .success(let held):
-            guard !held.isInCloudOnly, !ChatMediaReads.waitsForNetwork(request) else {
+            guard waits || (!held.isInCloudOnly && !ChatMediaReads.waitsForNetwork(request)) else {
                 return nil
             }
             if let existing = cached[request.file.path], existing.stamp == held.stamp {

@@ -71,6 +71,7 @@ struct ChatMediaListPictures {
 
         // Reads every file's length and waveform once, as the real row does
         // the first time it shows.
+        panel.media = ChatMediaPlayback(makeEngine: { _ in FakeEngine() })
         for file in files {
             let request = ChatSharedFileRequest(file: file, places: places, isGranted: false)
             _ = await ChatMediaInfoCache.shared.info(request)
@@ -142,6 +143,7 @@ struct ChatMediaListPictures {
         let entries = files.enumerated().map { index, file in
             ChatMediaSoundList.Entry(id: index, file: file, number: index + 1)
         }
+        panel.media = ChatMediaPlayback(makeEngine: { _ in FakeEngine() })
         for file in files {
             let request = ChatSharedFileRequest(file: file, places: places, isGranted: false)
             _ = await ChatMediaInfoCache.shared.info(request)
@@ -212,7 +214,7 @@ struct ChatMediaListPictures {
         var body: some View {
             let list = ChatMediaSoundList(
                 source: source, title: "Five voices for the trial", entries: entries,
-                places: places, width: width, playback: playback
+                places: places, width: width
             )
             .padding(16)
             .background(theme.palette.appBackground)

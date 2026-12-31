@@ -31,7 +31,7 @@ enum ChatMediaRowAction {
             playback.isPlaying(key) ? playback.pause() : playback.resume()
             return
         }
-        Task { await start(request, key: key, playback: playback) }
+        playback.open(key) { await start(request, key: key, playback: playback) }
     }
 
     /// A number key: always starts this row from its beginning, even when it
@@ -40,7 +40,12 @@ enum ChatMediaRowAction {
         _ request: ChatSharedFileRequest, key: ChatMediaKey, playback: ChatMediaPlayback = .shared
     ) {
         guard state(request, key: key, playback: playback) == .ok else { return }
-        Task { await start(request, key: key, playback: playback, from: 0) }
+        if playback.current?.key == key {
+            playback.seek(0)
+            if !playback.isPlaying(key) { playback.resume() }
+            return
+        }
+        playback.open(key) { await start(request, key: key, playback: playback, from: 0) }
     }
 
     /// The Left/Right keys and a drag on the waveform: only the row that
@@ -58,13 +63,12 @@ enum ChatMediaRowAction {
         _ request: ChatSharedFileRequest, key: ChatMediaKey, playback: ChatMediaPlayback,
         from seconds: Double? = nil
     ) async {
-        guard let held = try? await ChatMediaSource.opened(request) else { return }
-        var current = ChatMediaInfoCache.shared.cachedInfo(request)
-        if case .success = current {
-        } else {
-            current = await ChatMediaInfoCache.shared.info(request)
-        }
-        guard case .success(let info) = current else { return }
+        // The press looks at the file again, and it may wait for a network place. A
+        // refusal from here shows in the row.
+        guard case .success(let info)? = await playback.look(request, waits: true),
+            let held = try? await ChatMediaSource.opened(request), !Task.isCancelled,
+            playback.current?.key != key
+        else { return }
         playback.toggle(key, held: held, length: info.length)
         if let seconds { playback.seek(seconds) }
         // A start, not a resume: VoiceOver hears the name of what began, since
@@ -73,10 +77,4 @@ enum ChatMediaRowAction {
             "Playing \(request.file.caption ?? request.file.name)"
         ).post()
     }
-}
-
-extension EnvironmentValues {
-    /// A player with an engine double, for a test or a picture. Nil is the one player
-    /// of the app.
-    @Entry var chatMediaPlayback: ChatMediaPlayback?
 }

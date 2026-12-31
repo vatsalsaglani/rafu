@@ -206,7 +206,7 @@ enum ChatSharedColors {
     static let mark = Color(red: 10 / 255, green: 12 / 255, blue: 18 / 255).opacity(0.78)
 }
 
-private struct ChatSharedPressStyle: ButtonStyle {
+struct ChatSharedPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.98 : 1)
     }

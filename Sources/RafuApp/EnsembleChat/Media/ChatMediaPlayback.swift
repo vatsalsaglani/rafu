@@ -2,13 +2,20 @@ import AVFoundation
 import Foundation
 import Observation
 
-/// One sound or video, by the window that shows it, the conversation, the row of
-/// the reply and the path. Two rows of the same file, or the same row in two
-/// windows, never share a position.
+/// One sound or video, by the window that shows it, the conversation, the place
+/// and the path. Two rows of the same file, or the same row in two windows, never
+/// share a position.
 struct ChatMediaKey: Hashable, Sendable {
+    /// A sound plays in its row of a reply. A video always plays in the side panel,
+    /// and a sound can play there too.
+    enum Place: Hashable, Sendable {
+        case row(ChatRow.ID)
+        case panel
+    }
+
     let window: UUID
     let sessionID: String
-    let row: ChatRow.ID
+    let place: Place
     let path: String
 }
 
@@ -16,7 +23,7 @@ extension ChatSharedSource {
     /// The key of `path` for this row, in this chat. `ChatPanelSelection.windowID`
     /// tells this chat apart from the same file playing in another window.
     func mediaKey(_ path: String) -> ChatMediaKey {
-        ChatMediaKey(window: panel.windowID, sessionID: sessionID, row: row, path: path)
+        ChatMediaKey(window: panel.windowID, sessionID: sessionID, place: .row(row), path: path)
     }
 }
 
@@ -34,10 +41,20 @@ protocol ChatMediaEngine: AnyObject {
     var onFail: (() -> Void)? { get set }
     /// Runs while it plays, with the new position in seconds.
     var onTick: ((Double) -> Void)? { get set }
+    /// Runs when the controls of macOS on a video pause it or play it on.
+    var onPlaying: ((Bool) -> Void)? { get set }
     func start(from seconds: Double) -> Bool
     func pause()
     func stop()
     func seek(to seconds: Double)
+}
+
+extension ChatMediaEngine {
+    /// An engine with no controls of its own.
+    var onPlaying: ((Bool) -> Void)? {
+        get { nil }
+        set {}
+    }
 }
 
 /// Owns the one sound or video that plays in the app. A sound row of the chat, a
@@ -80,6 +97,8 @@ final class ChatMediaPlayback {
     @ObservationIgnored private var keptOrder: [ChatMediaKey] = []
     @ObservationIgnored private let keptLimit = 50
     @ObservationIgnored private var isWatchingBlock = false
+    /// A file that opens now, before it plays.
+    @ObservationIgnored private var opening: (key: ChatMediaKey, task: Task<Void, Never>)?
 
     init(
         block: @escaping @MainActor () -> VoiceSampleBlock? = { VoiceSampleBlock.now },
@@ -113,6 +132,50 @@ final class ChatMediaPlayback {
     /// they show would freeze.
     func keptPosition(of key: ChatMediaKey) -> Double { kept[key] ?? 0 }
 
+    /// The player of the video at `key`, for the view that draws it. Nil when it is not
+    /// the one that plays or is paused.
+    func videoPlayer(for key: ChatMediaKey) -> AVPlayer? {
+        guard current?.key == key else { return nil }
+        return (engine as? AVPlayerMediaEngine)?.avPlayer
+    }
+
+    /// Runs `start` for `key`. A newer press, or a release of `key`, ends one that did
+    /// not come to the play yet, so that no file starts after its view is gone.
+    func open(_ key: ChatMediaKey, _ start: @escaping @MainActor () async -> Void) {
+        opening?.task.cancel()
+        opening = (key, Task { await start() })
+    }
+
+    private func cancelOpening(_ isGone: (ChatMediaKey) -> Bool) {
+        guard let opening, isGone(opening.key) else { return }
+        opening.task.cancel()
+        self.opening = nil
+    }
+
+    /// Reads what the file is now. When it is not the file of the last look, the kept
+    /// positions of its path go.
+    ///
+    /// - Parameter key: Stops when the file changed: what plays is the old file.
+    /// - Parameter waits: See `ChatMediaInfoCache.info`.
+    func look(
+        _ request: ChatSharedFileRequest, stopping key: ChatMediaKey? = nil, waits: Bool = false
+    )
+        async -> Result<ChatMediaInfo, ChatMediaRowProblem>?
+    {
+        let path = request.file.path
+        let old = ChatMediaInfoCache.shared.stamp(path)
+        let result = await ChatMediaInfoCache.shared.info(request, waits: waits)
+        let new = ChatMediaInfoCache.shared.stamp(path)
+        if let old, old != new {
+            if let key { release(key: key) }
+            for key in keptOrder where key.path == path && key != current?.key {
+                forgetPosition(of: key)
+            }
+        }
+        if old != new, failed?.path == path { failed = nil }
+        return result
+    }
+
     /// Starts from the kept position; pauses when `key` already plays; resumes
     /// when it is paused. Does nothing while `block` holds.
     func toggle(_ key: ChatMediaKey, held: ChatMediaSource.Held, length: Double) {
@@ -129,6 +192,10 @@ final class ChatMediaPlayback {
         engine.onTick = { [weak self] seconds in self?.tick(key, seconds) }
         engine.onEnd = { [weak self] in self?.ended(key) }
         engine.onFail = { [weak self] in self?.didFail(key) }
+        engine.onPlaying = { [weak self] isPlaying in
+            guard let self, current?.key == key, current?.isPlaying != isPlaying else { return }
+            current?.isPlaying = isPlaying
+        }
         guard engine.start(from: start) else { return }
         self.engine = engine
         current = Playing(key: key, isPlaying: true, length: length)
@@ -174,18 +241,28 @@ final class ChatMediaPlayback {
     /// `key` does not play here any more: another file opened, the panel closed,
     /// or the row left the window of visible rows.
     func release(key: ChatMediaKey) {
+        cancelOpening { $0 == key }
         guard current?.key == key else { return }
+        stop()
+    }
+
+    /// The side panel shows something else, or closed.
+    func releasePanel(window: UUID) {
+        cancelOpening { $0.window == window && $0.place == .panel }
+        guard let key = current?.key, key.window == window, key.place == .panel else { return }
         stop()
     }
 
     /// The window closed.
     func release(window: UUID) {
+        cancelOpening { $0.window == window }
         guard current?.key.window == window else { return }
         stop()
     }
 
     /// The user selected another conversation.
     func release(conversation sessionID: String) {
+        cancelOpening { $0.sessionID == sessionID }
         guard current?.key.sessionID == sessionID else { return }
         stop()
     }
@@ -218,6 +295,7 @@ final class ChatMediaPlayback {
         engine?.onEnd = nil
         engine?.onTick = nil
         engine?.onFail = nil
+        engine?.onPlaying = nil
         engine?.stop()
         engine = nil
     }
@@ -263,6 +341,7 @@ final class AVPlayerMediaEngine: ChatMediaEngine {
     var onEnd: (() -> Void)?
     var onFail: (() -> Void)?
     var onTick: ((Double) -> Void)?
+    var onPlaying: ((Bool) -> Void)?
     /// Kept until `stop()` releases the player item: the descriptor behind
     /// `held.asset` must stay open and point at the same file for as long as
     /// AVFoundation can still touch it.
@@ -271,6 +350,7 @@ final class AVPlayerMediaEngine: ChatMediaEngine {
     private var endObserver: NSObjectProtocol?
     private var failObserver: NSObjectProtocol?
     private var statusObservation: NSKeyValueObservation?
+    private var playingObservation: NSKeyValueObservation?
     private var timeObserver: Any?
 
     init(held: ChatMediaSource.Held) {
@@ -297,6 +377,7 @@ final class AVPlayerMediaEngine: ChatMediaEngine {
         if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
         failObserver = nil
         statusObservation = nil
+        playingObservation = nil
         player.replaceCurrentItem(with: nil)
         // Only now can nothing in AVFoundation read `/dev/fd/<n>` again, so only
         // now may the descriptor close.
@@ -340,6 +421,13 @@ final class AVPlayerMediaEngine: ChatMediaEngine {
         statusObservation = item?.observe(\.status, options: [.new]) { [weak self] item, _ in
             guard item.status == .failed else { return }
             Task { @MainActor in self?.onFail?() }
+        }
+        playingObservation = player.observe(\.timeControlStatus) { [weak self] _, _ in
+            // The state at that time, not the one of the event: two can come together.
+            Task { @MainActor in
+                guard let self, self.held != nil else { return }
+                self.onPlaying?(self.player.timeControlStatus != .paused)
+            }
         }
     }
 

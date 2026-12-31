@@ -14,7 +14,7 @@ public enum ChatSharedFilePlace: Hashable, Sendable {
     /// The folder that a program keeps for the conversation of the reply. Only for
     /// pictures.
     case conversation
-    /// In a folder whose pictures the user allowed. Only for pictures.
+    /// In a folder whose pictures the user allowed. Only for pictures, sounds and videos.
     case allowed
     case home
     /// An external or a network disk.
@@ -119,9 +119,10 @@ public struct ChatSharedFilePlaces: Hashable, Sendable {
             return found
         }
 
-        // The user allowed the pictures of the folder, and no other files.
+        // The user allowed the pictures, the sounds and the videos of the folder, and no
+        // other files.
         let isAllowed =
-            ChatAttachmentRef.kind(ofPath: path) == .image
+            (ChatAttachmentRef.kind(ofPath: path) == .image || ChatMediaKind(path: path) != nil)
             && allowed.contains { Self.relative(path, below: $0) != nil }
         if let found = at(isAllowed ? .allowed : .home, home) {
             let parts = Self.parts(found.relativePath)

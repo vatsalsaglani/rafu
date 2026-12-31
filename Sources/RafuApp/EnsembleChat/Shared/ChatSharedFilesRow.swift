@@ -25,12 +25,13 @@ struct ChatSharedSource {
         agent.cli == .antigravity ? sessionID : nil
     }
 
-    func open(_ index: Int) {
+    /// - Parameter plays: The press was on a video, so it starts.
+    func open(_ index: Int, plays: Bool = false) {
         panel.openShared(
             .init(
                 shared: shared, index: index, card: agent.id, row: row, sessionID: sessionID,
-                conversation: conversation))
-        findInWorktree(shared.files[index])
+                conversation: conversation), plays: plays)
+        findInWorktree(shared.files[index], plays: plays)
     }
 
     /// Shows a file beside the chat. A press on "Show" counts for the conversation of
@@ -47,7 +48,7 @@ struct ChatSharedSource {
     /// A row shows a relative path in the open folder, because Rafu looks into no other
     /// folder before a click. When it is not there, the click looks in the others.
     @discardableResult
-    func findInWorktree(_ file: ChatSharedFile) -> Task<Void, Never>? {
+    func findInWorktree(_ file: ChatSharedFile, plays: Bool = false) -> Task<Void, Never>? {
         let root = session.roots.first { ChatFileLink(path: file.path).isBelow($0.path) }
         guard let root else { return nil }
         let link = ChatFileLink(
@@ -66,6 +67,7 @@ struct ChatSharedSource {
                     worktree: found.worktree)
             else { return }
             panel.openFile(open)
+            if plays { panel.startMedia(found.path) }
         }
     }
 
@@ -122,7 +124,6 @@ struct ChatSharedFilesRow: View {
     @State private var isHovering = false
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
-    @Environment(\.chatMediaPlayback) private var playback
 
     private var files: ArraySlice<ChatSharedFile> {
         source.shared.files[range ?? source.shared.files.indices]
@@ -159,7 +160,7 @@ struct ChatSharedFilesRow: View {
     /// that no height changes when Rafu Voice starts.
     private var block: VoiceSampleBlock? {
         guard files.contains(where: { ChatMediaKind(path: $0.path) != nil }) else { return nil }
-        return (playback ?? .shared).block
+        return source.panel.media.block
     }
 
     private func header(_ countText: String) -> some View {
@@ -235,9 +236,9 @@ struct ChatSharedFileRows: View {
     }
 
     /// In the order of the tiles. A picture with no caption gives its name, so that
-    /// each caption stays at the place of its picture. A sound has its own words.
+    /// each caption stays at the place of its picture. A sound and a video have their own words.
     private var captions: String {
-        let files = source.shared.files[range].filter { ChatMediaKind(path: $0.path) != .sound }
+        let files = source.shared.files[range].filter { ChatMediaKind(path: $0.path) == nil }
         guard files.contains(where: { $0.caption != nil }) else { return "" }
         return files.map { $0.caption ?? $0.name }.joined(separator: " · ")
     }
@@ -276,7 +277,7 @@ private struct ChatSharedGrid: View {
 
     @FocusState private var focused: Int?
     @RafuScaled(52) private var cardHeight
-    @Environment(\.chatMediaPlayback) private var playback
+    @Environment(\.rafuTypeScale) private var textScale
 
     private var panel: ChatPanelSelection { source.panel }
     private var actions: ChatReplyActions { source.actions }
@@ -290,13 +291,15 @@ private struct ChatSharedGrid: View {
             ChatMediaKind(path: item.file.path) == .sound
                 ? ChatMediaSoundList.Entry(id: item.id, file: item.file, number: number) : nil
         }
+        let videos = items.filter { ChatMediaKind(path: $0.file.path) == .video }
         let others = items.filter {
-            $0.file.kind != .image && ChatMediaKind(path: $0.file.path) != .sound
+            $0.file.kind != .image && ChatMediaKind(path: $0.file.path) == nil
         }
         let space = ChatSharedGridSpace(
             aspects: pictures.map(\.file.aspect),
             pixelWidth: pictures.count == 1 ? pictures[0].file.width : nil,
-            soundCount: sounds.count, cardCount: others.count, cardHeight: cardHeight)
+            soundCount: sounds.count, videoCaptions: videos.map { $0.file.caption != nil },
+            textScale: textScale, cardCount: others.count, cardHeight: cardHeight)
         space {
             GeometryReader { geometry in
                 let rows = space.rows(width: geometry.size.width)
@@ -318,15 +321,17 @@ private struct ChatSharedGrid: View {
                         ChatMediaSoundList(
                             source: source, title: soundListTitle(sounds.count),
                             entries: sounds, places: places, width: geometry.size.width,
-                            isVisible: isVisible, playback: playback ?? .shared)
+                            isVisible: isVisible)
                     }
+                    ForEach(videos) { video($0, width: geometry.size.width) }
                     if !others.isEmpty { cards(others, width: geometry.size.width) }
                 }
                 .onChange(of: focusRequest, initial: true) { _, request in
                     guard let request else { return }
                     // A picture behind the "+3" has the tile with the count.
                     let shown =
-                        rows.rows.joined().map { pictures[$0.index].id } + others.map(\.id)
+                        rows.rows.joined().map { pictures[$0.index].id }
+                        + (videos + others).map(\.id)
                     focused =
                         shown.contains(request.index)
                         ? request.index : rows.rows.last?.last.map { pictures[$0.index].id }
@@ -360,6 +365,24 @@ private struct ChatSharedGrid: View {
         .focused($focused, equals: item.id)
         .onKeyPress(.leftArrow) { move(-1, from: item.id, in: line) }
         .onKeyPress(.rightArrow) { move(1, from: item.id, in: line) }
+    }
+
+    private func video(_ item: Item, width: Double) -> some View {
+        let tile = ChatMediaLayout.videoTile(width: width)
+        return ChatMediaVideoTile(
+            request: ChatSharedFileRequest(
+                file: item.file, places: places,
+                isGranted: panel.sharedGrants.contains(item.file.path, in: sessionID)),
+            size: CGSize(width: max(tile.width, 1), height: tile.height),
+            textHeight: ChatMediaLayout.videoTextHeight(
+                hasCaption: item.file.caption != nil, scale: textScale),
+            isVisible: isVisible, isSelected: selected == item.id,
+            isFocused: focused == item.id, media: panel.media,
+            open: { source.open(item.id, plays: true) },
+            show: { panel.sharedGrants.add(item.file.path, in: sessionID) },
+            notify: actions.show
+        )
+        .focused($focused, equals: item.id)
     }
 
     private func cards(_ others: [Item], width: CGFloat) -> some View {
@@ -400,6 +423,9 @@ nonisolated struct ChatSharedGridSpace: Layout {
     let aspects: [Double?]
     let pixelWidth: Int?
     let soundCount: Int
+    /// For each video, whether it has a caption.
+    let videoCaptions: [Bool]
+    let textScale: Double
     let cardCount: Int
     let cardHeight: CGFloat
 
@@ -416,6 +442,10 @@ nonisolated struct ChatSharedGridSpace: Layout {
         let cards = CGFloat(lines) * (cardHeight + gap) - (lines > 0 ? gap : 0)
         var total = pictures
         if sounds > 0 { total += (total > 0 ? gap : 0) + sounds }
+        let videos = CGFloat(
+            ChatMediaLayout.videoListHeight(
+                captions: videoCaptions, width: Double(width), scale: textScale))
+        if videos > 0 { total += (total > 0 ? gap : 0) + videos }
         if cards > 0 { total += (total > 0 ? gap : 0) + cards }
         return total
     }

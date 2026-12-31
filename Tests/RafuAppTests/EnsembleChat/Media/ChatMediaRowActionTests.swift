@@ -60,7 +60,7 @@ struct ChatMediaRowActionTests {
     }
 
     private func key(_ path: String) -> ChatMediaKey {
-        ChatMediaKey(window: UUID(), sessionID: "s", row: .pending(UUID()), path: path)
+        ChatMediaKey(window: UUID(), sessionID: "s", place: .row(.pending(UUID())), path: path)
     }
 
     @Test("A press starts the row; a second press pauses with no new engine; a third resumes")
@@ -101,6 +101,7 @@ struct ChatMediaRowActionTests {
 
         ChatMediaRowAction.playFromStart(request, key: key, playback: playback)
         try await until("it is back at the start") { playback.position(of: key) == 0 }
+        #expect(playback.isPlaying(key), "it must play on, not pause")
     }
 
     @Test("A seek on a row that is not the one playing does nothing")

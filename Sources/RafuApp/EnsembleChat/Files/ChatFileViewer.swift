@@ -41,7 +41,7 @@ struct ChatFileViewer: View {
                 hold: .init(
                     show: { selection.sharedGrants.add(open.file.path, in: open.sessionID) },
                     askAgain: ask.map { ask in { ask(.makeAgain(name: open.file.name)) } },
-                    notify: actions.show), leave: leave)
+                    notify: actions.show), leave: leave, panel: selection)
         }
         .canvasCardFill(alignment: .top)
         .environment(
@@ -84,7 +84,8 @@ struct ChatFileViewer: View {
                     .foregroundStyle(theme.palette.textPrimary)
                 Text(
                     verbatim: ChatSharedFileText.line(
-                        request, content: content, worktree: open.worktree)
+                        request, content: content, media: ChatMediaInfo.known(request),
+                        worktree: open.worktree)
                 )
                 .font(.rafu(11))
                 .foregroundStyle(theme.palette.textSecondary)
@@ -130,6 +131,9 @@ struct ChatFileButtons: View {
 
     private var content: ChatFileContent? { model.content(of: request.file) }
 
+    /// Only a file that Rafu may read goes with a message.
+    private var canAsk: Bool { content != nil || ChatMediaInfo.known(request) != nil }
+
     var body: some View {
         HStack(spacing: 2) {
             if ChatFileFormat(name: request.file.name).hasSource, content?.source != nil {
@@ -164,7 +168,7 @@ struct ChatFileButtons: View {
                     "Ask about This File", icon: "bubble.left",
                     tooltip: "Ask the open agent about this file", size: 24
                 ) { ask(.about(paths: [request.file.path])) }
-                .disabled(content == nil)
+                .disabled(!canAsk)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 2) {

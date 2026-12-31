@@ -54,21 +54,30 @@ public enum ChatMediaLayout {
         return (side, (side * 9 / 16).rounded())
     }
 
-    /// The name, the kind, the size and the caption below a video tile: one line
-    /// of each, so the row never grows when a long caption arrives.
-    public static let videoTextHeight = 36.0
-
-    /// One video tile and its two lines of text.
-    public static func videoRowHeight(width: Double) -> Double {
-        videoTile(width: width).height + 6 + videoTextHeight
+    /// The lines below a video tile: the name, and the caption when the agent wrote
+    /// one. Each is one line, so a long caption changes no height.
+    ///
+    /// - Parameter scale: The interface text size.
+    public static func videoTextHeight(hasCaption: Bool, scale: Double = 1) -> Double {
+        ((hasCaption ? 41 : 17) * scale).rounded(.up)
     }
 
-    /// The height of `count` video tiles, stacked with the shared grid's gap
-    /// between them.
-    public static func videoListHeight(count: Int, width: Double) -> Double {
-        guard count > 0 else { return 0 }
-        return videoRowHeight(width: width) * Double(count)
-            + ChatSharedFileLayout.gap * Double(count - 1)
+    /// One video tile and its lines of text.
+    public static func videoRowHeight(width: Double, hasCaption: Bool, scale: Double = 1)
+        -> Double
+    {
+        videoTile(width: width).height + 6 + videoTextHeight(hasCaption: hasCaption, scale: scale)
+    }
+
+    /// The height of video tiles below each other, with the gap of the shared grid.
+    ///
+    /// - Parameter captions: For each video, whether it has a caption.
+    public static func videoListHeight(captions: [Bool], width: Double, scale: Double = 1)
+        -> Double
+    {
+        captions.reduce(0) {
+            $0 + videoRowHeight(width: width, hasCaption: $1, scale: scale)
+        } + ChatSharedFileLayout.gap * Double(max(captions.count - 1, 0))
     }
 
     /// The number of each sound among `files`, in the order of the block; nil for

@@ -19,14 +19,11 @@ struct ChatMediaSoundList: View {
     let places: ChatSharedFilePlaces
     let width: Double
     var isVisible = true
-    /// A double, for a test or a comparison picture: production never passes
-    /// this, so every row keeps the one real player of the app.
-    var playback: ChatMediaPlayback = .shared
-
     @FocusState private var isFocused: Bool
     @State private var mark = 0
     @Environment(\.rafuTheme) private var theme
 
+    private var playback: ChatMediaPlayback { source.panel.media }
     private var isNarrow: Bool { width < ChatSharedFileLayout.narrowWidth }
     private var rowHeight: Double { ChatMediaLayout.soundRowHeight(width: width) }
     private var showNumbers: Bool { entries.count > 1 }
@@ -56,7 +53,7 @@ struct ChatMediaSoundList: View {
                     isVisible: isVisible,
                     show: {
                         source.panel.sharedGrants.add(entry.file.path, in: source.sessionID)
-                    }, playback: playback)
+                    })
             }
         }
         .padding(ChatMediaLayout.listPadding)
@@ -85,6 +82,11 @@ struct ChatMediaSoundList: View {
             act { _, key in playback.release(key: key) }
         }
         .onKeyPress { press in digit(press) }
+        // The row left the conversation, or the chat left the window: a sound with no
+        // control must not go on. A row that only scrolls away stays.
+        .onDisappear {
+            for entry in entries { playback.release(key: source.mediaKey(entry.file.path)) }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }

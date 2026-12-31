@@ -24,13 +24,12 @@ struct ChatMediaSoundRow: View {
     /// A row that nobody sees reads no file.
     var isVisible = true
     let show: () -> Void
-    /// A double, for a test or a comparison picture: production never passes
-    /// this, so every row keeps the one real player of the app.
-    var playback: ChatMediaPlayback = .shared
 
     @State private var isHovering = false
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatAskAboutFile) private var ask
+
+    private var playback: ChatMediaPlayback { source.panel.media }
 
     var request: ChatSharedFileRequest {
         ChatSharedFileRequest(file: file, places: places, isGranted: isGranted)
@@ -42,12 +41,15 @@ struct ChatMediaSoundRow: View {
         ChatMediaRowAction.state(request, key: key, playback: playback)
     }
 
-    private var length: Double {
-        if case .success(let info) = ChatMediaInfoCache.shared.cachedInfo(request) {
-            return info.length
+    private var readInfo: ChatMediaInfo? {
+        if case .success(let info)? = ChatMediaInfoCache.shared.cachedInfo(request) {
+            info
+        } else {
+            nil
         }
-        return 0
     }
+
+    private var length: Double { readInfo?.length ?? 0 }
 
     private var isSelected: Bool { playback.current?.key == key }
     private var isPlaying: Bool { playback.isPlaying(key) }
@@ -81,7 +83,7 @@ struct ChatMediaSoundRow: View {
             .accessibilityElement(children: .contain)
             .task(id: isVisible ? request : nil) {
                 guard isVisible else { return }
-                _ = await ChatMediaInfoCache.shared.info(request)
+                _ = await playback.look(request)
             }
             .task(id: isVisible ? request : nil) {
                 guard isVisible else { return }
@@ -199,7 +201,11 @@ struct ChatMediaSoundRow: View {
 
     /// What is small beside or below the name.
     private var second: String {
-        guard file.caption != nil else { return ChatSharedFileKind.line(file) }
+        guard file.caption != nil else {
+            let bytes = readInfo?.byteCount ?? file.byteCount
+            return [ChatSharedFileKind.name(file), bytes.map(ChatSharedRefusal.size)]
+                .compactMap(\.self).joined(separator: " · ")
+        }
         if isNarrow { return caption.note ?? file.name }
         return [file.name, caption.note].compactMap(\.self).joined(separator: " · ")
     }
@@ -359,10 +365,17 @@ nonisolated enum ChatMediaText {
             .units(allowed: [.hours, .minutes, .seconds], width: .wide))
     }
 
-    static func blocked(_ block: VoiceSampleBlock) -> String {
+    static func blocked(_ block: VoiceSampleBlock, noun: String = "Sounds") -> String {
         switch block {
-        case .voiceSession: "Rafu Voice is on. Sounds play when it is off."
-        case .meeting: "A meeting records. Sounds play when it stops."
+        case .voiceSession: "Rafu Voice is on. \(noun) play when it is off."
+        case .meeting: "A meeting records. \(noun) play when it stops."
         }
+    }
+
+    /// "Video · 18 MB"
+    static func videoLine(_ file: ChatSharedFile, info: ChatMediaInfo?) -> String {
+        let bytes = info?.byteCount ?? file.byteCount
+        return ["Video", bytes.map(ChatSharedRefusal.size)].compactMap(\.self)
+            .joined(separator: " · ")
     }
 }

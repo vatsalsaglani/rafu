@@ -51,11 +51,13 @@ struct ChatMediaLayoutTests {
 
     @Test("The height of n video tiles grows with the gap between them, never the caption")
     func videoListHeight() {
-        #expect(ChatMediaLayout.videoListHeight(count: 0, width: 660) == 0)
-        let one = ChatMediaLayout.videoListHeight(count: 1, width: 660)
-        let three = ChatMediaLayout.videoListHeight(count: 3, width: 660)
-        #expect(one == ChatMediaLayout.videoRowHeight(width: 660))
-        #expect(three == one * 3 + ChatSharedFileLayout.gap * 2)
+        #expect(ChatMediaLayout.videoListHeight(captions: [], width: 660) == 0)
+        let one = ChatMediaLayout.videoListHeight(captions: [true], width: 660)
+        let plain = ChatMediaLayout.videoRowHeight(width: 660, hasCaption: false)
+        #expect(one == ChatMediaLayout.videoRowHeight(width: 660, hasCaption: true) && one > plain)
+        #expect(
+            ChatMediaLayout.videoListHeight(captions: [true, false, true], width: 660)
+                == one * 2 + plain + ChatSharedFileLayout.gap * 2)
     }
 
     @Test("Numbers skip pictures, videos and other files, and keep the order of sounds")

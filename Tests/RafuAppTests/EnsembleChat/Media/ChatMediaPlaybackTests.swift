@@ -56,7 +56,7 @@ struct ChatMediaPlaybackTests {
     }
 
     private func key(_ path: String, window: UUID = UUID()) -> ChatMediaKey {
-        ChatMediaKey(window: window, sessionID: "s", row: .pending(UUID()), path: path)
+        ChatMediaKey(window: window, sessionID: "s", place: .row(.pending(UUID())), path: path)
     }
 
     private func held(_ folder: ChatSharedTestFolder, _ path: String) throws
@@ -224,7 +224,7 @@ struct ChatMediaPlaybackTests {
         let rig = Rig()
         let playing = key("a.wav")
         let other = ChatMediaKey(
-            window: UUID(), sessionID: "s", row: .event(.init(sessionID: "s", line: 9)),
+            window: UUID(), sessionID: "s", place: .row(.event(.init(sessionID: "s", line: 9))),
             path: "b.wav")
         rig.playback.toggle(playing, held: try held(folder, "Code/app/a.wav"), length: 5)
         let counts = Counts()

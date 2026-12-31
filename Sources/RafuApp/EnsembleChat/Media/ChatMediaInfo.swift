@@ -10,6 +10,7 @@ nonisolated struct ChatMediaInfo: Sendable {
     /// Nil for a sound, or when the video names no size.
     let pixelSize: CGSize?
     let hasSound: Bool
+    var byteCount: Int64 = 0
 }
 
 /// Why Rafu will not play a file whose name let it in.
@@ -61,6 +62,6 @@ nonisolated enum ChatMediaReader {
         let seconds = duration.seconds
         return ChatMediaInfo(
             length: seconds.isFinite ? max(seconds, 0) : 0, pixelSize: pixelSize,
-            hasSound: !audioTracks.isEmpty)
+            hasSound: !audioTracks.isEmpty, byteCount: held.stamp.byteCount)
     }
 }
