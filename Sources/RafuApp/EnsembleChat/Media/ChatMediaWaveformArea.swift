@@ -1,13 +1,13 @@
 import RafuCore
 import SwiftUI
 
-/// The waveform of one sound: a flat line until the real shape loads (the
-/// next change fills in the real bars), the position as a filled part and a
-/// small handle, and the control for dragging to a new position. Its width
-/// against the longest sound of its block shows a short sample as a short
-/// shape before a press.
+/// The waveform of one sound: its real shape once it loads, a flat line
+/// before that or when it could not be read, the position as an accent-
+/// coloured part of the same bars and a small handle, and the control for
+/// dragging to a new position. Its width against the longest sound of its
+/// block shows a short sample as a short shape before a press.
 struct ChatMediaWaveformArea: View {
-    /// Nil until the real peaks load.
+    /// Nil until the real peaks load, or when they could not be read.
     let peaks: [Double]?
     let length: Double
     let longest: Double
@@ -28,12 +28,12 @@ struct ChatMediaWaveformArea: View {
                     length: length, longest: longest, available: Double(geometry.size.width)),
                 1)
             ZStack(alignment: .leading) {
-                line.foregroundStyle(theme.palette.textSecondary.opacity(0.4))
+                bars(width: width, color: theme.palette.textSecondary.opacity(0.45))
                 if isSelected {
-                    line
-                        .foregroundStyle(theme.palette.accent)
-                        .frame(width: width * fraction)
-                        .clipped()
+                    bars(width: width, color: theme.palette.accent)
+                        .mask(alignment: .leading) {
+                            Rectangle().frame(width: width * fraction)
+                        }
                     Circle()
                         .fill(theme.palette.textPrimary)
                         .frame(width: 10, height: 10)
@@ -50,10 +50,25 @@ struct ChatMediaWaveformArea: View {
         .accessibilityHidden(true)
     }
 
-    /// A flat line until the real shape loads. The next change draws the real
-    /// bars here instead, with the same frame.
-    private var line: some View {
-        Capsule().frame(height: 2)
+    /// The real bars once they load; a flat line before that, or when the
+    /// file could not be read as audio.
+    @ViewBuilder
+    private func bars(width: Double, color: Color) -> some View {
+        if let peaks, !peaks.isEmpty {
+            Canvas { context, size in
+                let barWidth = size.width / Double(peaks.count)
+                for (index, peak) in peaks.enumerated() {
+                    let height = max(2, peak * size.height)
+                    let rect = CGRect(
+                        x: Double(index) * barWidth, y: (size.height - height) / 2,
+                        width: max(1, barWidth * 0.65), height: height)
+                    context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(color))
+                }
+            }
+            .frame(width: width, height: 26)
+        } else {
+            Capsule().fill(color).frame(width: width, height: 2)
+        }
     }
 
     private func drag(_ value: DragGesture.Value, width: Double) {

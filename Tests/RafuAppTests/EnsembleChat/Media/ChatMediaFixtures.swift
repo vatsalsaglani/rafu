@@ -3,12 +3,17 @@ import Foundation
 /// Small sound bytes that the tests write themselves: no file in Git.
 enum ChatMediaFixtures {
     /// A mono, 16-bit WAV of `seconds`, a quiet sine so it is not pure silence.
-    static func wav(seconds: Double = 1, sampleRate: Int = 8_000) -> Data {
+    /// `amplitude` scales each sample by its fraction through the file (0 to
+    /// 1), for a picture whose bars are not all the same height.
+    static func wav(
+        seconds: Double = 1, sampleRate: Int = 8_000, amplitude: (Double) -> Double = { _ in 1 }
+    ) -> Data {
         let frameCount = max(1, Int(seconds * Double(sampleRate)))
         var samples = Data(capacity: frameCount * 2)
         for index in 0..<frameCount {
             let angle = Double(index) / Double(sampleRate) * 2 * Double.pi * 440
-            let value = Int16((sin(angle) * 3_000).rounded())
+            let scale = amplitude(Double(index) / Double(frameCount))
+            let value = Int16((sin(angle) * 3_000 * scale).rounded())
             withUnsafeBytes(of: value.littleEndian) { samples.append(contentsOf: $0) }
         }
         let byteRate = sampleRate * 2

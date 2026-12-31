@@ -18,13 +18,14 @@ struct ChatMediaSoundRow: View {
     let isNarrow: Bool
     let isMarked: Bool
     let show: () -> Void
+    /// A double, for a test or a comparison picture: production never passes
+    /// this, so every row keeps the one real player of the app.
+    var playback: ChatMediaPlayback = .shared
 
     @State private var isHovering = false
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
     @Environment(\.chatAskAboutFile) private var ask
-
-    private var playback: ChatMediaPlayback { .shared }
 
     var request: ChatSharedFileRequest {
         ChatSharedFileRequest(file: file, places: places, isGranted: isGranted)
@@ -32,7 +33,9 @@ struct ChatMediaSoundRow: View {
 
     var key: ChatMediaKey { source.mediaKey(file.path) }
 
-    private var state: ChatMediaRowState { ChatMediaRowAction.state(request, key: key) }
+    private var state: ChatMediaRowState {
+        ChatMediaRowAction.state(request, key: key, playback: playback)
+    }
 
     private var length: Double {
         if case .success(let info) = ChatMediaInfoCache.shared.cachedInfo(request) {
@@ -69,6 +72,7 @@ struct ChatMediaSoundRow: View {
                 if let actionTitle, let action { Button(actionTitle, action: action) }
             }
             .task(id: request) { _ = await ChatMediaInfoCache.shared.info(request) }
+            .task(id: request) { _ = await ChatMediaWaveformCache.shared.peaks(request) }
     }
 
     @ViewBuilder private var content: some View {
@@ -156,14 +160,20 @@ struct ChatMediaSoundRow: View {
 
     private var waveform: some View {
         ChatMediaWaveformArea(
-            peaks: nil, length: length, longest: longest, position: position,
-            isSelected: isSelected, seek: { ChatMediaRowAction.seek($0, key: key) })
+            peaks: ChatMediaWaveformCache.shared.cachedPeaks(file.path), length: length,
+            longest: longest, position: position,
+            isSelected: isSelected,
+            seek: { ChatMediaRowAction.seek($0, key: key, playback: playback) })
     }
 
     private var timeText: some View {
-        Text(ChatMediaTime.text(isSelected ? position : length))
-            .font(.rafu(11.5).monospacedDigit())
-            .foregroundStyle(isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
+        Text(
+            isSelected
+                ? "\(ChatMediaTime.text(position)) / \(ChatMediaTime.text(length))"
+                : ChatMediaTime.text(length)
+        )
+        .font(.rafu(11.5).monospacedDigit())
+        .foregroundStyle(isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
     }
 
     /// Reserved now, so the row does not change shape when the answer button
@@ -220,7 +230,7 @@ struct ChatMediaSoundRow: View {
         return count + rest.compactMap(\.self).joined(separator: ", ")
     }
 
-    private func toggle() { ChatMediaRowAction.toggle(request, key: key) }
+    private func toggle() { ChatMediaRowAction.toggle(request, key: key, playback: playback) }
 }
 
 extension ChatMediaRowState {

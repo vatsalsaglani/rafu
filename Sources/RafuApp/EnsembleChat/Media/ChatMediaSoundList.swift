@@ -18,6 +18,9 @@ struct ChatMediaSoundList: View {
     let entries: [Entry]
     let places: ChatSharedFilePlaces
     let width: Double
+    /// A double, for a test or a comparison picture: production never passes
+    /// this, so every row keeps the one real player of the app.
+    var playback: ChatMediaPlayback = .shared
 
     @FocusState private var isFocused: Bool
     @State private var mark = 0
@@ -47,7 +50,7 @@ struct ChatMediaSoundList: View {
                     isMarked: isFocused && mark == index(of: entry),
                     show: {
                         source.panel.sharedGrants.add(entry.file.path, in: source.sessionID)
-                    })
+                    }, playback: playback)
             }
         }
         .padding(ChatMediaLayout.listPadding)
@@ -64,12 +67,12 @@ struct ChatMediaSoundList: View {
         .onKeyPress(.upArrow) { move(-1) }
         .onKeyPress(.downArrow) { move(1) }
         .onKeyPress(keys: [.space, .return]) { _ in
-            act { request, key in ChatMediaRowAction.toggle(request, key: key) }
+            act { request, key in ChatMediaRowAction.toggle(request, key: key, playback: playback) }
         }
         .onKeyPress(.leftArrow) { seek(-step) }
         .onKeyPress(.rightArrow) { seek(step) }
         .onKeyPress(.escape) {
-            act { _, key in ChatMediaPlayback.shared.release(key: key) }
+            act { _, key in playback.release(key: key) }
         }
         .onKeyPress { press in digit(press) }
         .accessibilityElement(children: .contain)
@@ -96,7 +99,7 @@ struct ChatMediaSoundList: View {
     private func seek(_ seconds: Double) -> KeyPress.Result {
         act { _, key in
             ChatMediaRowAction.seek(
-                ChatMediaPlayback.shared.position(of: key) + seconds, key: key)
+                playback.position(of: key) + seconds, key: key, playback: playback)
         }
     }
 
@@ -116,7 +119,8 @@ struct ChatMediaSoundList: View {
         else { return .ignored }
         mark = digit - 1
         let entry = entries[digit - 1]
-        ChatMediaRowAction.playFromStart(request(entry.file), key: source.mediaKey(entry.file.path))
+        ChatMediaRowAction.playFromStart(
+            request(entry.file), key: source.mediaKey(entry.file.path), playback: playback)
         return .handled
     }
 }
