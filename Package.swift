@@ -102,11 +102,15 @@ let package = Package(
         // Meetings on-device speech, linked by RafuMeetingsWorker only.
         // FluidAudio 0.18.4 (commit e0c6103bc87a88d25276cad491c86e757f58c865),
         // Apache-2.0: Nemotron English text and Nemotron 3 speakers. The
-        // Diarizer trait is required for the Nemotron 3 diarizer API.
+        // Diarizer trait is required for the Nemotron 3 diarizer API. The TTS
+        // trait adds Supertonic 3, the natural local voice (the decision
+        // record about a second voice engine with speech on the Mac, ADR
+        // 0083; BigScience OpenRAIL-M weights, downloaded only on the user's
+        // own action with the confirmation).
         .package(
             url: "https://github.com/FluidInference/FluidAudio.git",
             exact: "0.18.4",
-            traits: ["Diarizer"]
+            traits: ["Diarizer", "TTS"]
         ),
         // argmax-oss-swift 1.1.1 (commit 1bbc57cb7fe6410248a685b1c5a3c6d56adc2ed4),
         // MIT: WhisperKit text and SpeakerKit speakers.
