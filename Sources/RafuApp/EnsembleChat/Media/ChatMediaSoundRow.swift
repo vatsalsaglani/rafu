@@ -138,8 +138,10 @@ struct ChatMediaSoundRow: View {
                     why
                 }
             }
-            if canShowWave { timeText }
-            if number != nil { answerSlot }
+            if canShowWave {
+                timeText
+                if number != nil { answerSlot }
+            }
         }
         .modifier(spoken)
     }
@@ -295,12 +297,15 @@ struct ChatMediaSoundRow: View {
     /// In the place of the waveform. The icon is in the place of the play button.
     private var why: some View {
         HStack(spacing: 8) {
-            Text(sentence)
-                .font(.rafu(12))
-                .foregroundStyle(theme.palette.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(sentence)
+            // Beside the button there is not always room for the whole sentence.
+            ViewThatFits(in: .horizontal) {
+                Text(sentence).fixedSize()
+                Text(shortSentence).truncationMode(.middle)
+            }
+            .font(.rafu(12))
+            .foregroundStyle(theme.palette.textSecondary)
+            .lineLimit(1)
+            .help(sentence)
             if let actionTitle, let action {
                 Button(action: action) {
                     Text(actionTitle)
@@ -316,6 +321,14 @@ struct ChatMediaSoundRow: View {
     private var sentence: String {
         guard state == .refusal(.needsClick) else { return state.sentence }
         return "Outside the project, in \(ChatMediaText.folder(request))."
+    }
+
+    private var shortSentence: String {
+        switch state {
+        case .refusal(.needsClick): "In \(ChatMediaText.folder(request))"
+        case .refusal(.gone): "Not there now."
+        default: sentence
+        }
     }
 
     private var actionTitle: String? {
