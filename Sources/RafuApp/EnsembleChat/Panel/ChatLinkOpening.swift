@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What a click on a link in an agent's reply does. A web address opens in
 /// Rafu: in the side panel of the chat, or as a card on the board. With Command
-/// or Shift it opens in the default browser of the Mac.
+/// or Shift it opens in the default browser of the Mac. A path opens as a file.
 @MainActor
 enum ChatLinkOpening {
     /// The address for a web card. Nil: macOS opens the link.
@@ -73,6 +73,14 @@ extension View {
             \.openURL,
             OpenURLAction { url in
                 MainActor.assumeIsolated {
+                    if let link = ChatFileLink(url) {
+                        ChatFileOpening.open(
+                            link, in: session,
+                            showsInFinder: !NSEvent.modifierFlags.isDisjoint(
+                                with: [.command, .shift])
+                        ) { board.showNotice($0) }
+                        return .handled
+                    }
                     guard
                         let destination = ChatLinkOpening.destination(
                             for: url, modifiers: NSEvent.modifierFlags)

@@ -81,6 +81,79 @@ struct ChatFileOpeningTests {
         #expect(session.openDocuments.map(\.url.lastPathComponent) == ["a b.swift"])
     }
 
+    @Test(
+        "A link that an agent writes as a path is a file, with its line",
+        arguments: [
+            (".rafu/report.md", ".rafu/report.md", nil, nil),
+            ("/p/a%20b/README.md:45", "/p/a b/README.md", 45, 1),
+            ("README.md:45", "README.md", 45, 1),
+            ("Sources/a.swift:12:7", "Sources/a.swift", 12, 7),
+            ("Sources/a.swift:12-20", "Sources/a.swift", 12, 1),
+            ("Sources/a.swift#L9", "Sources/a.swift", 9, 1),
+            ("file:///p/a.md#L3C2", "/p/a.md", 3, 2),
+            ("~/notes/a.md", "/home/notes/a.md", nil, nil),
+        ] as [(String, String, Int?, Int?)])
+    func fileLink(text: String, path: String, line: Int?, column: Int?) throws {
+        let url = try #require(URL(string: text))
+        let link = try #require(ChatFileLink(url, home: "/home"))
+        #expect(link.path == path)
+        #expect(link.location?.line == line && link.location?.column == column)
+    }
+
+    @Test(
+        "Other links are not files",
+        arguments: [
+            "https://example.com/a.md", "http://localhost:3000/", "mailto:a@example.com", "#part",
+            "rafu-picture:1", "file://server/share/a.md", "//example.com/a", "localhost:3000",
+        ])
+    func otherLink(text: String) throws {
+        let url = try #require(URL(string: text))
+        #expect(ChatFileLink(url) == nil)
+    }
+
+    @Test("A click on a path opens a project file, and only shows other places in Finder")
+    func openLink() async throws {
+        let project = try Project()
+        let session = WorkspaceSession(
+            restorationStore: WorkspaceRestorationStore(
+                defaultsSuiteName: TestDefaultsSuite.name("dev.rafu.chat-file-link"),
+                bookmarkMaker: { _ in throw CancellationError() }),
+            closeSaveTracker: WorkspaceCloseSaveTracker(),
+            canvasStore: WorkspaceCanvasStore(usesDisk: false))
+        session.descriptor = WorkspaceDescriptor(
+            displayName: "Project", location: .local(.init(path: project.root.path)))
+        var shown: [String] = []
+        var refused: [String] = []
+        func click(_ text: String, finder: Bool = false) async throws {
+            let url = try #require(URL(string: text))
+            let link = try #require(ChatFileLink(url))
+            await ChatFileOpening.open(
+                link, in: session, showsInFinder: finder,
+                reveal: { shown.append($0.lastPathComponent) }, refuse: { refused.append($0) }
+            ).value
+        }
+        let folder = project.folder.path(percentEncoded: false)
+        try await click("Sources")
+        try await click("\(folder)secret.txt")
+        try await click("Sources/a%20b.swift", finder: true)
+        #expect(shown == ["Sources", "secret.txt", "a b.swift"] && refused.isEmpty)
+        #expect(session.openDocuments.isEmpty)
+
+        try await click("up/secret.txt")
+        try await click("Sources/none.swift")
+        try await click("\(folder)none.txt")
+        #expect(
+            refused == [
+                ChatFileOpening.Refusal.link.message, ChatFileOpening.Refusal.notThere.message,
+                ChatFileOpening.Refusal.missing,
+            ])
+        #expect(shown.count == 3 && session.openDocuments.isEmpty)
+
+        try await click("\(folder)project/Sources/a%20b.swift:1")
+        #expect(session.openDocuments.map(\.url.lastPathComponent) == ["a b.swift"])
+        #expect(shown.count == 3 && refused.count == 3)
+    }
+
     @Test("A refusal of the board shows in the chat, and an old notice does not")
     func links() {
         let board = CanvasBoardState(document: CanvasDocument(title: "Chat"))

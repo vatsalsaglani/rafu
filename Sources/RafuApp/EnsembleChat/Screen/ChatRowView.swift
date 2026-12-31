@@ -46,7 +46,7 @@ struct ChatRowView: View {
                 \.openURL,
                 OpenURLAction { url in
                     MainActor.assumeIsolated {
-                        if !openPicture(url) { openURL(url) }
+                        if !openPicture(url), !openFile(url) { openURL(url) }
                         return .handled
                     }
                 }
@@ -120,12 +120,18 @@ struct ChatRowView: View {
             actions: actions)
     }
 
-    /// With Command or Shift, macOS opens a picture as it opens each other file.
+    /// With Command or Shift, Finder shows a picture, as each other file.
     private func openPicture(_ url: URL) -> Bool {
         files(row.files?.shared ?? ChatSharedFiles(callID: nil, caption: nil, files: []))
             .openPicture(
                 url, root: session.rootURL?.path(percentEncoded: false),
                 isOutside: !NSEvent.modifierFlags.isDisjoint(with: [.command, .shift]))
+    }
+
+    private func openFile(_ url: URL) -> Bool {
+        actions.openFileLink(
+            url, in: session,
+            showsInFinder: !NSEvent.modifierFlags.isDisjoint(with: [.command, .shift]))
     }
 
     /// The place comes from the card of this chat and the session from the file of
