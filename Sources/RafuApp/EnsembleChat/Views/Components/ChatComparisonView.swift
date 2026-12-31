@@ -145,6 +145,7 @@ private struct ChatComparisonCards: View {
                 .foregroundStyle(view.ink.text.color)
                 .padding(.top, 4 * s)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .chatViewQuoteRow()
                 .overlay(alignment: .top) { view.ink.line.color.frame(height: 1) }
             }
         }

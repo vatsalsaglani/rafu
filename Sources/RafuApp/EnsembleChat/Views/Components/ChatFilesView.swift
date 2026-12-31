@@ -54,6 +54,7 @@ private struct ChatFilesRow: View {
             }
             ChatViewRowQuoteButton(index: index)
         }
+        .chatViewQuoteRow()
     }
 
     private func label(_ path: String) -> some View {

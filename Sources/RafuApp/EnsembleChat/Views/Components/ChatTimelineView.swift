@@ -45,6 +45,7 @@ private struct ChatTimelineContent: View {
                     Spacer(minLength: 0)
                     ChatViewRowQuoteButton(index: index)
                 }
+                .chatViewQuoteRow()
                 .padding(.vertical, 2 * s)
             }
         }

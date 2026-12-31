@@ -92,8 +92,8 @@ struct ChatViewQuoteAffordance: View {
     }
 }
 
-/// The quote icon of one row of a view: under the pointer, and also with the
-/// keyboard focus (a real button, so Tab and VoiceOver reach it as any other
+/// The quote icon of one row of a view: while the pointer is anywhere on the row
+/// (`chatViewQuoteRow()`), and also with the keyboard focus (a real button, so Tab and VoiceOver reach it as any other
 /// control does). Its space is always there, so a row never grows or moves;
 /// only its opacity changes. Nothing shows for a kind with no rows to quote, or
 /// past the last row.
@@ -101,7 +101,7 @@ struct ChatViewRowQuoteButton: View {
     let index: Int
     @Environment(\.chatReplyQuoting) private var quoting
     @Environment(\.chatView) private var view
-    @State private var isHovered = false
+    @Environment(\.isChatViewRowHovered) private var isHovered
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -111,13 +111,31 @@ struct ChatViewRowQuoteButton: View {
             ChatViewQuoteAffordance(place: place, title: "Quote Row \(index + 1)", isCompact: true)
                 .focused($isFocused)
                 .opacity(isHovered || isFocused || isQuoted ? 1 : 0.01)
-                .onHover { isHovered = $0 }
                 .chatViewQuoteFlash((quoting.model, place))
         }
     }
 }
 
+extension EnvironmentValues {
+    @Entry var isChatViewRowHovered = false
+}
+
+private struct ChatViewQuoteRowModifier: ViewModifier {
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.isChatViewRowHovered, isHovered)
+            .contentShape(.rect)
+            .onHover { isHovered = $0 }
+    }
+}
+
 extension View {
+    /// Marks the row that holds a `ChatViewRowQuoteButton`: its icon shows while
+    /// the pointer is on any part of the row.
+    func chatViewQuoteRow() -> some View { modifier(ChatViewQuoteRowModifier()) }
+
     /// Flashes once when `model.selection.hot` names the quote at `place`: the
     /// user pressed its row above the message field. Nil: the view has no quote
     /// icon, so nothing can be hot.

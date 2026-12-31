@@ -56,6 +56,7 @@ private struct ChatFactsContent: View {
                 ChatViewRowQuoteButton(index: index)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .chatViewQuoteRow()
         }
     }
 }

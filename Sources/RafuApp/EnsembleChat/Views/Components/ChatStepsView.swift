@@ -76,6 +76,7 @@ private struct ChatStepsRow: View {
                     .compactMap { $0 }.joined(separator: ", "))
             ChatViewRowQuoteButton(index: index)
         }
+        .chatViewQuoteRow()
         .padding(.vertical, 2 * s)
         .background(alignment: .topLeading) { if !isLast { ChatViewRail() } }
     }

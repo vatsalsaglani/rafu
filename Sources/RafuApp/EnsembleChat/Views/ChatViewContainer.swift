@@ -133,7 +133,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
                     .background(ink.hover.color, in: .rect(cornerRadius: 7))
                     .padding(4)
                     // At 0 the keyboard and VoiceOver would not find the buttons.
-                    .opacity(isHovered || hasFocusedTool ? 1 : 0.01)
+                    .opacity(isHovered || hasFocusedTool || isQuoted ? 1 : 0.01)
             }
         }
         .frame(maxWidth: maxWidth * scale, alignment: .leading)
@@ -160,6 +160,11 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
     private var wholeViewPlace: ChatQuotePlace? {
         guard let quoting, let quoteText else { return nil }
         return .ofView(quoting.spot, words: quoteText)
+    }
+
+    /// The number of a quote is never dim, as the icons at rest are.
+    private var isQuoted: Bool {
+        wholeViewPlace.flatMap { quoting?.model.quoteNumber(at: $0) } != nil
     }
 
     private var flashTarget: (model: ChatScreenModel, place: ChatQuotePlace)? {
@@ -200,7 +205,7 @@ struct ChatViewContainer<Summary: View, Content: View>: View {
                 }
             }
             Spacer(minLength: 0)
-            tools.opacity(isHovered || hasFocusedTool ? 1 : 0.7)
+            tools.opacity(isHovered || hasFocusedTool || isQuoted ? 1 : 0.7)
         }
         .frame(minHeight: 22 * scale)
     }

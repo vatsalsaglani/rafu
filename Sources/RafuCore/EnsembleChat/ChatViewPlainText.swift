@@ -84,13 +84,17 @@ extension ChatViewBlock {
     }
 
     /// The text of one row of the view, with the title before it so that the
-    /// agent knows the place. Nil: there is no such row (the title line, or
-    /// past the end). Only the kinds with rows have one.
+    /// agent knows the place. Nil: there is no such row (the title line, the
+    /// counts of a test run, or past the end). Only the kinds with rows have one.
     public func plainText(ofRow index: Int) -> String? {
         let lines = plainText.split(separator: "\n", omittingEmptySubsequences: false)
             .map(String.init)
-        let offset = title == nil ? 0 : 1
-        guard lines.indices.contains(index + offset) else { return nil }
+        var offset = title == nil ? 0 : 1
+        // The counts are above the failed tests here, and no row of the view.
+        if case .tests(let result) = content {
+            offset = lines.count - result.failures.count
+        }
+        guard index >= 0, lines.indices.contains(index + offset) else { return nil }
         let head = title ?? kind.name
         let row = lines[index + offset]
         return row.isEmpty ? head : "\(head): \(row)"

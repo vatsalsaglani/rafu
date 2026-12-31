@@ -112,6 +112,7 @@ private struct ChatTestFailureRow: View {
             Spacer(minLength: 0)
             ChatViewRowQuoteButton(index: index)
         }
+        .chatViewQuoteRow()
     }
 
     private func line(_ name: String) -> AttributedString {
