@@ -479,8 +479,9 @@ Window and sampling. There is no terminal content hook, so after the launch one
 task samples the visible rows (`WorkspaceTerminalController.recentOutputLines`
 with `fullViewport: true`: every viewport row, also rows below the cursor, never
 scrollback) at most four times a second for at most
-60 s (30 s until 2026-11-09). It stops at the first match or when the window
-ends. No timer runs outside that window. While Claude's folder-trust dialog is
+60 s (30 s until 2026-11-09). It stops at the first match, when the input box
+stays for 1 s (since 2026-12-31, see the last section of this note), or when the window
+ends. The sample is the last 40 rows that have text. No timer runs outside that window. While Claude's folder-trust dialog is
 on screen the window restarts at every sample, up to 600 s after the launch
 (`CanvasChannelPromptWatch.maxWindow`); Rafu never answers that Claude Code dialog
 (since 2026-11-29 the same watch, as a value `CanvasPromptKind`, also answers the
@@ -545,7 +546,7 @@ the Agent control mode and the setting at the start; launch not recorded
 because another Claude client is still bound; and why it ended — `confirmed`,
 `could not confirm` (also "Return refused"), `window elapsed, gate closed`,
 `window elapsed, no view`, `window elapsed, dialog never matched`, `no view
-after the Return`, or `cancelled`. The lines are `notice` level since
+after the Return`, `the program shows its prompt` (since 2026-12-31), or `cancelled`. The lines are `notice` level since
 2026-11-12: `info` lines are memory-only unless a log stream is open, so
 `log show` found nothing after the 2026-11-09 failure. The no-logging rule for Voice does not cover Canvas code. Read
 them with:
@@ -632,6 +633,8 @@ clears the binding, so a restart after `/exit` is accepted. A Claude that was
 killed (no `unregister`) leaves the binding for up to 15 s, and a restart within
 that time is not watched; the log says "launch not recorded". Removing the rule
 would let an agent that read the token open a watch for its own Claude.
+(Narrowed on 2026-12-31: the place is free at once when the kernel proves that the
+old Claude Code ended. See the last section of this note.)
 
 Voice. `VoiceToolExecutor` `terminal_create` makes an ordinary terminal card in
 the board and types the `claude` line into its shell (`CanvasTerminalStarter`).
@@ -1457,3 +1460,76 @@ Records of the subagents themselves:
 [`chat-subagent-records.md`](chat-subagent-records.md). Decision record: a Codex
 link recovers on its bound conversation
 ([ADR 0062](../decisions/0062-codex-link-recovers-on-its-bound-conversation.md)).
+
+## 2026-12-31: a chat message waits for the input box of Claude Code
+
+- Applies to: `ClaudePromptScreen` (`Sources/RafuCore/AgentTracking/`), `ChatTerminalReadiness`, `ChatSendQueue`,
+  `ChatWaitingLine`, `CanvasChannelPromptConfirmer`, and `noteHolder` / `releaseEndedHolder` in `CanvasLiveBridge`.
+- Last checked: 2026-12-31, the screen form of Claude Code 2.1.358. The macOS and Xcode versions were not recorded.
+
+### Rule or observed behavior
+
+The recorded form of the input box:
+
+- Near the bottom, a row that starts with `❯` is directly between two rows of `─` that start in column one.
+- Each start question takes the place of the box.
+- The name of a conversation is at the right end of the **upper** row (`──── Parser review of the week ─`, recorded
+  with `claude --name` on 2026-12-31), never in the lower row.
+- Cells that were never written read as NUL.
+
+A message of the chat goes when the box shows. It does not wait for the end of the channel warning watch. The cause of
+the old delay: the watch ended early only when Rafu itself answered the warning.
+
+The row of a message that waits says why:
+
+| Log reason | Words in the chat |
+|---|---|
+| `starting` | "Starting Claude Code…" |
+| `stopped` | "Starting Claude Code again…" |
+| `question` | "Claude Code asks something in its terminal." |
+| `approval` | "Answer Claude Code first, then Rafu sends this." |
+| `otherLine` | "Rafu types another line first, then sends this." |
+| `notResumed` | "Rafu could not resume the last conversation. Select Start New Conversation, and Rafu sends it." |
+
+The program name in the words is that of the agent. After 8 s, a row whose mark moves also shows the time.
+
+`question` shows after 2 s of a known start question (channel warning, folder question). For a screen that is not
+known it shows after 10 s, and only when the program gave a start sign (for example, it connected).
+
+The queue looks again after 0.3 s when the terminal is ready, after 0.5 s while it starts or asks, and else after 5 s.
+
+The place of a Claude Code client that ended with no `unregister` is free at once when the kernel proves it (process
+id and start time). A Claude Code that runs keeps its place. See the decision record about Ensemble live session
+links ([ADR 0026](../decisions/0026-canvas-live-session-links.md)), amendment of 2026-12-31.
+
+### Not proved
+
+- The screen of the resume question was never recorded. The message waits, and the row is expected to say "asks
+  something" after 10 s.
+- Several rows of text in the box, an open menu, `!` mode or a scrolled view hold the first message.
+- Why the channel warning was not answered by itself on a second Mac of the user. A possible cause: a taller terminal
+  where the question was above the last 40 rows. Rafu now reads the last 40 rows **with text**.
+
+### Why it matters
+
+A typed line ends with Return. In a question it answers the question, so in doubt the message waits.
+
+### Verify
+
+The log category `ChatSend` has states and seconds only:
+
+```bash
+/usr/bin/log show --last 1h --info --style compact --predicate 'subsystem == "dev.vatsalsaglani.rafu" AND category == "ChatSend"'
+```
+
+```bash
+swift test --filter ClaudePromptScreenTests
+swift test --filter ChatTerminalReadinessTests
+swift test --filter ChatSendQueueTests
+swift test --filter CanvasChannelPrompt
+```
+
+### Related
+
+`ChatWaitingLine`; the Ensemble chat phase document
+([`ensemble-chat.md`](../plans/phases/ensemble-chat.md)).

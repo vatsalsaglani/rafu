@@ -515,3 +515,10 @@ pass; the one failure is a board note-menu test that is not understood and was n
 ## Resume into a background conversation (2026-12-29, user report)
 
 The chat now follows the conversation that the terminal shows after `/resume` in Claude Code, and reads only the last 32 MB of a large session file at first; hand checks are open ([note](../../references/claude-resume-background-conversation.md), decision record about the session that a terminal shows, [ADR 0078](../../decisions/0078-one-value-for-the-session-that-a-terminal-shows.md)).
+
+## A message goes when Claude Code's input box shows (2026-12-31)
+
+Built and merged on `main`: a chat message to Claude Code goes as soon as its input box shows, and a message that waits
+says why ([note](../../references/canvas-live-sessions.md), the section of 2026-12-31; amendment of the same date to the
+decision record about Ensemble live session links, [ADR 0026](../../decisions/0026-canvas-live-session-links.md)).
+Open: the resume question was never recorded. No test result for this change is recorded here.
