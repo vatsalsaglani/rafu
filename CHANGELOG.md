@@ -11,6 +11,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - A click on a link to a file in Ensemble Chat, or in a reply on the board, showed "The application can't be opened. -50". The file now opens in the editor, at its line when the link has one. A link to a folder, or to a file outside your project, shows it in Finder. Command-click always shows the file in Finder.
 - Ensemble Chat showed some charts and choices of an agent as text, with "Not a view". A chart now takes a word as its unit, for example "81 worktrees", and an answer can have a word as its id, for example "remove".
 - A linked Codex showed "Needs approval" with only "Open terminal" while Codex's own reviewer checked a command and nobody had to answer. Rafu now shows it only when Codex asks you, and a message to that agent does not wait for a question that is not there. A question from a subagent of Codex now has its choices too, in the chat, in Up next and at the notch, with the name of the subagent when Rafu knows it.
+- Codex showed "Done" while it worked, after one of its subagents had started. Rafu took the turn of the subagent for the turn of Codex and then did not see the next steps.
 
 ## [0.1.41-beta] - 2026-12-30
 

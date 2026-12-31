@@ -244,6 +244,77 @@ struct AgentSubagentLedgerTests {
         #expect(ledger.sessions.first?.state == .working)
     }
 
+    /// The order and the ids of the events as Codex 0.180.0 sent them on
+    /// 2026-12-31: parent turn `p`, child turn `c`, one session id.
+    private func codexTurnWithSubagent() -> AgentSessionLedger {
+        var ledger = AgentSessionLedger()
+        func apply(_ name: String, _ at: TimeInterval, turn: String, child: Bool = false) {
+            ledger.apply(
+                event(name, provider: .codex, at: at, turn: turn, subagent: child ? "c1" : nil))
+        }
+        apply("UserPromptSubmit", 1, turn: "p")
+        apply("PreToolUse", 2, turn: "p")
+        apply("SubagentStart", 3, turn: "c", child: true)
+        apply("UserPromptSubmit", 4, turn: "c", child: true)
+        apply("PreToolUse", 5, turn: "c", child: true)
+        apply("PostToolUse", 6, turn: "c", child: true)
+        apply("SubagentStop", 7, turn: "c", child: true)
+        return ledger
+    }
+
+    @Test("The own turn of a Codex sub-agent does not hide the turn of its parent")
+    func codexSubagentTurn() {
+        var ledger = codexTurnWithSubagent()
+        #expect(ledger.sessions.first?.turnID == "p")
+        #expect(ledger.sessions.first?.state == .working)
+        // Codex makes its context shorter in the turn; the next step works again.
+        ledger.apply(event("SessionStart", provider: .codex, at: 8))
+        let step = ledger.apply(event("PreToolUse", provider: .codex, at: 9, turn: "p"))
+        #expect(step)
+        #expect(ledger.sessions.first?.state == .working)
+        #expect(ledger.sessions.first?.updatedAt == Date(timeIntervalSince1970: 9))
+        let stop = ledger.apply(event("Stop", provider: .codex, at: 10, turn: "p"))
+        #expect(stop)
+        #expect(ledger.sessions.first?.state == .finished)
+        #expect(ledger.sessions.first?.replyEventID != nil)
+    }
+
+    @Test("A Codex sub-agent that goes on after its parent does not make the parent work")
+    func codexSubagentAfterParent() {
+        var ledger = codexTurnWithSubagent()
+        ledger.apply(event("SubagentStart", provider: .codex, at: 8, turn: "d", subagent: "c2"))
+        ledger.apply(event("Stop", provider: .codex, at: 9, turn: "p"))
+        ledger.apply(event("PreToolUse", provider: .codex, at: 10, turn: "d", subagent: "c2"))
+        #expect(ledger.sessions.first?.state == .finished)
+        #expect(ledger.sessions.first?.subagents.map(\.id) == ["c2"])
+    }
+
+    @Test("A question of a Codex sub-agent waits; its next event gives the state back")
+    func codexSubagentQuestion() {
+        for stops in [false, true] {
+            var ledger = codexTurnWithSubagent()
+            if stops { ledger.apply(event("Stop", provider: .codex, at: 8, turn: "p")) }
+            let before = ledger.sessions.first?.state
+            ledger.apply(
+                event("PermissionRequest", provider: .codex, at: 9, turn: "d", subagent: "c2"))
+            #expect(ledger.sessions.first?.state == .waitingForPermission)
+            // Another sub-agent does not answer it.
+            ledger.apply(event("PreToolUse", provider: .codex, at: 10, turn: "e", subagent: "c3"))
+            #expect(ledger.sessions.first?.state == .waitingForPermission)
+            ledger.apply(event("PostToolUse", provider: .codex, at: 11, turn: "d", subagent: "c2"))
+            #expect(ledger.sessions.first?.state == before)
+        }
+    }
+
+    @Test("Events of a sub-agent keep a parent that waits for it current")
+    func subagentKeepsParentCurrent() {
+        var ledger = codexTurnWithSubagent()
+        ledger.apply(event("SubagentStart", provider: .codex, at: 8, turn: "d", subagent: "c2"))
+        ledger.apply(event("PreToolUse", provider: .codex, at: 900, turn: "d", subagent: "c2"))
+        #expect(ledger.sessions.first?.isStale(at: Date(timeIntervalSince1970: 1_000)) == false)
+        #expect(ledger.sessions.first?.isStale(at: Date(timeIntervalSince1970: 1_600)) == true)
+    }
+
     @Test("A sub-agent stop older than the newest event still removes it")
     func outOfOrderStop() {
         var ledger = AgentSessionLedger()
