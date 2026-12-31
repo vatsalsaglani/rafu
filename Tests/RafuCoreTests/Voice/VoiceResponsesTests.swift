@@ -173,13 +173,12 @@ struct VoiceResponsesTests {
                 $0["strict"] as? Bool == false && $0["type"] as? String == "function"
             })
         let input = try #require(body["input"] as? [[String: String]])
+        let names = try #require(VoiceResponsesRequest.namesLine(["Terra", "Codex"]))
         #expect(
             input == [
                 [
                     "role": "user",
-                    "content": "Tell Tara to run the tests\n"
-                        + "Heard by speech recognition. Agents on this board: Terra, Codex. "
-                        + "A name can be wrong, for example Tara for Terra.",
+                    "content": "Tell Tara to run the tests\n" + names,
                 ],
                 ["role": "assistant", "content": "Now."],
                 [
@@ -228,5 +227,12 @@ struct VoiceResponsesTests {
         #expect(line.contains("agent 98 "))
         #expect(!line.contains("agent 99 "))
         #expect(line.utf8.count < 8_000)
+    }
+
+    @Test("A title with a comma keeps its separator: a semicolon, not a comma")
+    func namesSeparator() throws {
+        let line = try #require(VoiceResponsesRequest.namesLine(["Release, notes", "Codex"]))
+        #expect(line.contains("Release, notes; Codex"))
+        #expect(!line.contains("Release, notes, Codex"))
     }
 }

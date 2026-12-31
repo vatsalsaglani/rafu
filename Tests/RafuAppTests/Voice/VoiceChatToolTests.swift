@@ -303,6 +303,28 @@ struct VoiceChatToolTests {
         await fixture.voice.close()
     }
 
+    @Test("A guessed name, with only one candidate, still asks and writes nothing")
+    func guessedName() async throws {
+        let fixture = try await ChatVoiceFixture()
+        let one = ChatFixtures.agent("Claude Code", cli: .claudeCode, program: .claudeCode)
+        fixture.directory.entries = [one, ChatFixtures.codex]
+        try await fixture.open()
+        // "Claude" is only a prefix of "Claude Code": the tool must ask
+        // before it writes, even though there is just one candidate.
+        let asked = await fixture.run("chat_draft_write", #"{"text":"Rebase.","to":"Claude"}"#)
+        let reply = try json(asked)
+        #expect(reply["error"] as? String == "ambiguous")
+        let candidates = try #require(reply["candidates"] as? [[String: String]])
+        #expect(candidates.map { $0["name"] } == ["Claude Code"])
+        #expect(fixture.first.model.draft.isEmpty)
+        // The exact name still writes at once.
+        #expect(
+            try json(
+                await fixture.run("chat_draft_write", #"{"text":"Rebase.","to":"Claude Code"}"#))[
+                    "placed"] as? String == "field")
+        await fixture.voice.close()
+    }
+
     @Test(
         "The clicked field gets the message; without a click the front window; a closed one falls back"
     )

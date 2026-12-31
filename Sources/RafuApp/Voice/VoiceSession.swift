@@ -576,8 +576,13 @@ final class VoiceSession {
                 guard let target = self?.composeTarget(), let board = target.board else {
                     return []
                 }
-                return ChatBoardAgentDirectory().agents(on: board, session: target.session)
-                    .map(\.name)
+                // The visible title, not the raw card name: the model never saw
+                // "Book chapter notes", only "Codex" (section 13 of the plan).
+                let effects = VoiceChatEffects.current
+                let agents = effects.model(board).titled(
+                    effects.services().directory?.agents(on: board, session: target.session)
+                        ?? [])
+                return ChatVoiceTarget.hintNames(agents)
             })
     }
 

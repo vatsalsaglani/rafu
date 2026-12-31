@@ -191,11 +191,18 @@ private struct ChatVoiceField {
             return Executor.failure(error.code, error.message)
         }
         let agents = agents
-        let matches =
-            request.to.map { ChatVoiceTarget.agents(named: $0, in: agents, board: board) }
-            ?? shownAgent(agents)
+        let resolved = request.to.map {
+            ChatVoiceTarget.resolve(named: $0, in: agents, board: board)
+        }
+        let matches = resolved?.matches ?? shownAgent(agents)
         guard !matches.isEmpty else {
             return Executor.failure("no_agent", Executor.noAgentMessage)
+        }
+        // A name heard only as a prefix or a program alias, not word for
+        // word: ask before Rafu writes to that agent, even with one
+        // candidate. Nothing goes into the field (section 13, point 4).
+        if resolved?.isExact == false, matches.count == 1 {
+            return ambiguous(matches, isInField: false, isGuess: true)
         }
         let isVisible = effects.isVisible(model)
         let place = model.write(
@@ -229,18 +236,22 @@ private struct ChatVoiceField {
         return model.openAgent(in: agents).map { [$0] } ?? []
     }
 
-    private func ambiguous(_ matches: [ChatAgentEntry], isInField: Bool) -> VoiceToolOutcome {
+    private func ambiguous(
+        _ matches: [ChatAgentEntry], isInField: Bool, isGuess: Bool = false
+    ) -> VoiceToolOutcome {
         let candidates = matches.prefix(8).map { agent -> VoiceJSON in
             .object([
                 "name": .string(ChatVoiceTarget.spokenName(agent, in: agents)),
                 "node_id": .string(agent.id.rawValue.uuidString),
             ])
         }
+        let message =
+            isGuess
+            ? "The heard name is not one of these agents word for word. Ask the user for a yes first, then write the message again with its node_id."
+            : "More than one agent has this name. Ask which one, then write the message again with its node_id."
         return VoiceToolOutcome(
             output: VoiceJSON.object([
-                "error": "ambiguous", "candidates": .array(candidates),
-                "message":
-                    "More than one agent has this name. Ask which one, then write the message again with its node_id.",
+                "error": "ambiguous", "candidates": .array(candidates), "message": .string(message),
                 "placed": .string(isInField ? "field" : "none"),
             ]).jsonString(), summary: "ambiguous")
     }
@@ -349,18 +360,29 @@ private struct ChatVoiceField {
 /// which one. Pure.
 @MainActor
 enum ChatVoiceTarget {
-    static func agents(
+    /// `matches` plus whether the name matched word for word (an id, a
+    /// pointing word, a number, or an exact title, name or mention). False
+    /// for a match found only by a prefix or a program alias, even with one
+    /// candidate: the caller must ask before it acts (section 13, point 4).
+    struct NameMatch {
+        let matches: [ChatAgentEntry]
+        let isExact: Bool
+    }
+
+    static func resolve(
         named name: String, in agents: [ChatAgentEntry], board: CanvasBoardState
-    ) -> [ChatAgentEntry] {
+    ) -> NameMatch {
         let key = name.trimmingCharacters(in: CharacterSet(charactersIn: " @")).lowercased()
-        guard !key.isEmpty else { return [] }
-        if let id = UUID(uuidString: key) { return agents.filter { $0.id.rawValue == id } }
+        guard !key.isEmpty else { return NameMatch(matches: [], isExact: true) }
+        if let id = UUID(uuidString: key) {
+            return NameMatch(matches: agents.filter { $0.id.rawValue == id }, isExact: true)
+        }
         if VoiceTargetResolver.deictic.contains(key) {
             let chosen =
                 board.selection.isEmpty
                 ? Set([board.focusedCardID].compactMap(\.self))
                 : board.selection
-            return agents.filter { chosen.contains($0.id) }
+            return NameMatch(matches: agents.filter { chosen.contains($0.id) }, isExact: true)
         }
         func names(_ agent: ChatAgentEntry) -> [String] {
             [ChatAgentText.shownName(agent), agent.name, agent.mention].map {
@@ -368,15 +390,17 @@ enum ChatVoiceTarget {
             }
         }
         let numbered = agents.filter { spokenName($0, in: agents).lowercased() == key }
-        if numbered.count == 1 { return numbered }
+        if numbered.count == 1 { return NameMatch(matches: numbered, isExact: true) }
         let exact = agents.filter { names($0).contains(key) }
-        if !exact.isEmpty { return exact }
+        if !exact.isEmpty { return NameMatch(matches: exact, isExact: true) }
         // "Claude" is the program, also when the node has a name of its own.
+        // A prefix or an alias can mean an agent the user did not say.
         let program = VoiceToolExecutor.agentAliases[key] ?? key
-        return agents.filter {
+        let fuzzy = agents.filter {
             names($0).contains { $0.hasPrefix(key) }
                 || $0.cli.displayName.lowercased() == key || $0.cli.rawValue == program
         }
+        return NameMatch(matches: fuzzy, isExact: false)
     }
 
     /// A name that only this agent has: "Claude Code 2".
@@ -389,5 +413,21 @@ enum ChatVoiceTarget {
             return name
         }
         return "\(name) \(number)"
+    }
+
+    /// The hint list for speech recognition (section 13, point 1): the
+    /// visible title of each agent, its own card name when that differs, and
+    /// a number when two agents show the same title ("Claude Code 2"). Pure.
+    static func hintNames(_ agents: [ChatAgentEntry]) -> [String] {
+        let numbers = ChatAgentText.programNumbers(agents)
+        return agents.map { agent in
+            let shown = ChatAgentText.shownName(agent)
+            let name = agent.name == shown ? shown : "\(shown), \(agent.name)"
+            let isShared = agents.contains {
+                $0.id != agent.id && ChatAgentText.shownName($0) == shown
+            }
+            guard isShared, let number = numbers[agent.id] else { return name }
+            return "\(name) \(number)"
+        }
     }
 }
