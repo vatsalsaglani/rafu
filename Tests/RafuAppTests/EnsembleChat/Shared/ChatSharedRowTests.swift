@@ -68,4 +68,14 @@ struct ChatSharedRowTests {
         #expect(words([picture, picture, other]) == "2 pictures, 1 file")
         #expect(words([other, other]) == "2 files")
     }
+
+    @Test("Sounds and videos get their own words")
+    func countWithMedia() throws {
+        let sound = try Self.file("/work/a.wav", nil, nil, kind: .file)
+        let video = try Self.file("/work/a.mp4", nil, nil, kind: .file)
+        let other = try Self.file("/work/a.pdf", nil, nil, kind: .file)
+        let shared = ChatSharedFiles(
+            callID: nil, caption: nil, files: [sound, sound, video, other])
+        #expect(shared.countText == "2 sounds, 1 video, 1 file")
+    }
 }
