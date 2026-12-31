@@ -68,4 +68,12 @@ nonisolated enum ChatMediaSource {
             asset: asset, file: request.file, kind: kind, stamp: stamp,
             isInCloudOnly: isInCloudOnly, descriptor: descriptor)
     }
+
+    /// `asset(_:)`, off the main actor: the open and the `fstat` behind it are
+    /// a file read too, so a row's play button must not call `asset(_:)`
+    /// directly from the view.
+    @concurrent
+    static func opened(_ request: ChatSharedFileRequest) async throws(ChatSharedRefusal) -> Held {
+        try asset(request)
+    }
 }

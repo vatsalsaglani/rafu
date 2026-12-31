@@ -53,6 +53,9 @@ nonisolated struct ChatSharedFocus: Equatable, Sendable {
 @Observable
 @MainActor
 final class ChatPanelSelection {
+    /// Each chat view owns one of these, so this tells apart the same sound or
+    /// video playing in this chat from the same file in another window.
+    @ObservationIgnored let windowID = UUID()
     /// Nil when the panel is closed.
     var item: ChatPanelItem? {
         didSet {

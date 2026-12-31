@@ -16,7 +16,7 @@ struct ChatMediaLayoutTests {
         #expect(ChatMediaLayout.soundListHeight(count: 0, width: 660) == 0)
         let one = ChatMediaLayout.soundListHeight(count: 1, width: 660)
         let five = ChatMediaLayout.soundListHeight(count: 5, width: 660)
-        #expect(one == ChatMediaLayout.soundRowHeight(width: 660))
+        #expect(one == ChatMediaLayout.soundRowHeight(width: 660) + ChatMediaLayout.listPadding * 2)
         #expect(five > one * 4)
     }
 

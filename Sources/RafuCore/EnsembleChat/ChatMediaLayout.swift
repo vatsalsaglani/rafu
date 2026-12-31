@@ -5,18 +5,22 @@ import Foundation
 /// itself: the chat column must know it before a waveform or a still picture
 /// loads.
 public enum ChatMediaLayout {
+    /// The border of the sound list sits this far from its first and its last
+    /// row, on every side.
+    public static let listPadding: Double = 3
+
     /// One row of the sound list: 40 pt, or 50 pt when the chat is narrow (the
     /// caption then moves above the waveform).
     public static func soundRowHeight(width: Double) -> Double {
         width < ChatSharedFileLayout.narrowWidth ? 50 : 40
     }
 
-    /// The height of a list of `count` sounds, with the gap of the shared grid
-    /// between the rows.
+    /// The height of a list of `count` sounds: the rows, the gap of the shared
+    /// grid between them, and `listPadding` above the first and below the last.
     public static func soundListHeight(count: Int, width: Double) -> Double {
         guard count > 0 else { return 0 }
         return soundRowHeight(width: width) * Double(count)
-            + ChatSharedFileLayout.gap * Double(count - 1)
+            + ChatSharedFileLayout.gap * Double(count - 1) + listPadding * 2
     }
 
     /// The width of the waveform of a sound against the longest sound of its

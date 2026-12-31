@@ -12,6 +12,14 @@ struct ChatMediaKey: Hashable, Sendable {
     let path: String
 }
 
+extension ChatSharedSource {
+    /// The key of `path` for this row, in this chat. `ChatPanelSelection.windowID`
+    /// tells this chat apart from the same file playing in another window.
+    func mediaKey(_ path: String) -> ChatMediaKey {
+        ChatMediaKey(window: panel.windowID, sessionID: sessionID, row: row, path: path)
+    }
+}
+
 /// A sound or a video that plays. The app gives `AVPlayerMediaEngine`; tests give
 /// a double, as `VoiceSampleSound` does for the voice samples of Settings. An
 /// engine that opens a file keeps the whole `ChatMediaSource.Held`, not only its
@@ -122,7 +130,10 @@ final class ChatMediaPlayback {
         watchBlock()
     }
 
-    private func resume() {
+    /// Resumes the paused file. Does nothing while `block` holds. A row calls
+    /// this once it already is the one playing, so it never has to reopen the
+    /// file only to pause or resume it.
+    func resume() {
         guard block == nil, let engine else { return }
         guard engine.start(from: position?.seconds ?? 0) else { return }
         current?.isPlaying = true

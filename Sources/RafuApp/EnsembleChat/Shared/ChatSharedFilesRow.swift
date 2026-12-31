@@ -259,11 +259,18 @@ private struct ChatSharedGrid: View {
     var body: some View {
         let items = range.map { Item(id: $0, file: source.shared.files[$0]) }
         let pictures = items.filter { $0.file.kind == .image }
-        let others = items.filter { $0.file.kind != .image }
+        let numbers = ChatMediaLayout.numbers(of: items.map(\.file))
+        let sounds = zip(items, numbers).compactMap { item, number in
+            ChatMediaKind(path: item.file.path) == .sound
+                ? ChatMediaSoundList.Entry(id: item.id, file: item.file, number: number) : nil
+        }
+        let others = items.filter {
+            $0.file.kind != .image && ChatMediaKind(path: $0.file.path) != .sound
+        }
         let space = ChatSharedGridSpace(
             aspects: pictures.map(\.file.aspect),
             pixelWidth: pictures.count == 1 ? pictures[0].file.width : nil,
-            cardCount: others.count, cardHeight: cardHeight)
+            soundCount: sounds.count, cardCount: others.count, cardHeight: cardHeight)
         space {
             GeometryReader { geometry in
                 let rows = space.rows(width: geometry.size.width)
@@ -281,6 +288,11 @@ private struct ChatSharedGrid: View {
                             }
                         }
                     }
+                    if !sounds.isEmpty {
+                        ChatMediaSoundList(
+                            source: source, title: soundListTitle(sounds.count),
+                            entries: sounds, places: places, width: geometry.size.width)
+                    }
                     if !others.isEmpty { cards(others, width: geometry.size.width) }
                 }
                 .onChange(of: focusRequest, initial: true) { _, request in
@@ -295,6 +307,11 @@ private struct ChatSharedGrid: View {
                 }
             }
         }
+    }
+
+    /// "5 sounds" for VoiceOver, before it reaches one row of the list.
+    private func soundListTitle(_ count: Int) -> String {
+        count == 1 ? "1 sound" : "\(count) sounds"
     }
 
     private func picture(
@@ -355,6 +372,7 @@ private struct ChatSharedGrid: View {
 nonisolated struct ChatSharedGridSpace: Layout {
     let aspects: [Double?]
     let pixelWidth: Int?
+    let soundCount: Int
     let cardCount: Int
     let cardHeight: CGFloat
 
@@ -365,9 +383,14 @@ nonisolated struct ChatSharedGridSpace: Layout {
     func height(width: CGFloat) -> CGFloat {
         let gap = CGFloat(ChatSharedFileLayout.gap)
         let pictures = CGFloat(rows(width: width).height)
+        let sounds = CGFloat(
+            ChatMediaLayout.soundListHeight(count: soundCount, width: Double(width)))
         let lines = ChatSharedFileLayout.cards(count: cardCount, width: Double(width)).rows
         let cards = CGFloat(lines) * (cardHeight + gap) - (lines > 0 ? gap : 0)
-        return pictures + cards + (pictures > 0 && lines > 0 ? gap : 0)
+        var total = pictures
+        if sounds > 0 { total += (total > 0 ? gap : 0) + sounds }
+        if cards > 0 { total += (total > 0 ? gap : 0) + cards }
+        return total
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
