@@ -74,6 +74,7 @@ private struct EnsembleChatLayout: View {
             )
             .clipped()
             .contentShape(.rect)
+            .overlay(alignment: .bottom) { ChatReplyNoticeView(actions: state.actions) }
         }
         .frame(
             minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top

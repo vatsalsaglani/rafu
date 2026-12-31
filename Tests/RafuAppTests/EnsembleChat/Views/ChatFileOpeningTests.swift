@@ -66,18 +66,25 @@ struct ChatFileOpeningTests {
                 bookmarkMaker: { _ in throw CancellationError() }),
             closeSaveTracker: WorkspaceCloseSaveTracker(),
             canvasStore: WorkspaceCanvasStore(usesDisk: false))
-        let actions = ChatReplyActions()
-        await actions.openFile("Sources/a b.swift", in: session).value
-        #expect(actions.notice?.message == ChatFileOpening.Refusal.noProject.message)
+        var refused: String?
+        func click(_ path: String) async {
+            refused = nil
+            await ChatFileOpening.open(
+                ChatFileLink(row: path), in: session, reveal: { _ in Issue.record("Finder") },
+                refuse: { refused = $0 }
+            ).value
+        }
+        await click("Sources/a b.swift")
+        #expect(refused == ChatFileOpening.Refusal.noProject.message)
 
         session.descriptor = WorkspaceDescriptor(
             displayName: "Project", location: .local(.init(path: project.root.path)))
-        await actions.openFile("up/secret.txt", in: session).value
-        #expect(actions.notice?.message == ChatFileOpening.Refusal.link.message)
+        await click("up/secret.txt")
+        #expect(refused == ChatFileOpening.Refusal.link.message)
         #expect(session.openDocuments.isEmpty)
 
-        await actions.openFile("Sources/a b.swift", in: session).value
-        #expect(actions.notice == nil)
+        await click("Sources/a b.swift")
+        #expect(refused == nil)
         #expect(session.openDocuments.map(\.url.lastPathComponent) == ["a b.swift"])
     }
 
@@ -98,6 +105,20 @@ struct ChatFileOpeningTests {
         let link = try #require(ChatFileLink(url, home: "/home"))
         #expect(link.path == path)
         #expect(link.location?.line == line && link.location?.column == column)
+    }
+
+    @Test(
+        "A path in a row of a view can have a line, and any other character is the name",
+        arguments: [
+            ("Sources/a b.swift", "Sources/a b.swift", nil), ("a%20b.md", "a%20b.md", nil),
+            ("docs/plan.md:12", "docs/plan.md", 12), ("docs/plan.md#L9", "docs/plan.md", 9),
+            ("/p/a.md:12-20", "/p/a.md", 12), ("~/a.md:3:4", "/home/a.md", 3),
+            ("file:///p/a%20b.md", "/p/a b.md", nil), ("a#b.md", "a#b.md", nil),
+            ("a:b", "a:b", nil),
+        ] as [(String, String, Int?)])
+    func row(text: String, path: String, line: Int?) {
+        let link = ChatFileLink(row: text, home: "/home")
+        #expect(link.path == path && link.location?.line == line)
     }
 
     @Test("A link in a file starts at the folder of that file")
@@ -181,7 +202,7 @@ struct ChatFileOpeningTests {
             await ChatFileOpening.openInPanel(
                 link, in: session, showsInFinder: isFinder,
                 reveal: { finder.append($0.lastPathComponent) }, refuse: { refused.append($0) },
-                preview: { seen.append("\($0.split(separator: "/").suffix(2)) \($1 ?? 0)") }
+                preview: { seen.append("\($0.path.split(separator: "/").suffix(2)) \($1 ?? 0)") }
             ).value
         }
         try await click("Sources/a%20b.swift")

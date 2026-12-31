@@ -43,7 +43,7 @@ struct ChatViewBlockView: View {
     ///   - isNew: true for a reply that came while the user looks. The view then
     ///     comes in one time, as the motion level permits.
     ///   - openLink: opens an `https` address. Nil: web links are not buttons.
-    ///   - openFile: gets a path relative to the project, from a link or from a
+    ///   - openFile: gets a path as the agent wrote it, from a link or from a
     ///     row of changed files. Nobody examined it: the host applies its path
     ///     rule. Nil: these rows are not buttons.
     ///   - choose: gets the answer that the user pressed. It must not send.
@@ -167,7 +167,7 @@ private struct ChatViewSummary: View {
         case .tests(let result):
             if let failed = result.failed, failed > 0 {
                 ChatViewChip(text: "\(failed.formatted()) failed", symbol: "xmark", tone: .bad)
-            } else if result.failed == 0 {
+            } else if result.failed == 0, !result.failures.contains(where: { $0.mark == .failed }) {
                 ChatViewChip(text: "All passed", symbol: "checkmark", tone: .good)
             }
         case .steps(let steps):
@@ -175,14 +175,17 @@ private struct ChatViewSummary: View {
             if steps.contains(where: { $0.mark == .failed }) {
                 ChatViewChip(text: "Stopped", symbol: "xmark", tone: .bad)
             }
-            ChatViewChip(text: "\(done) of \(steps.count)")
-                .accessibilityLabel("\(done) of \(steps.count) done")
-            ChatViewBar(
-                part: Double(done) / Double(max(steps.count, 1)), color: view.ink.good,
-                track: view.ink.track, radius: 2
-            )
-            .frame(minWidth: 24 * view.scale, maxWidth: 54 * view.scale)
-            .frame(height: 4 * view.scale)
+            // Steps with no mark say nothing about the progress.
+            if steps.contains(where: { $0.mark != nil }) {
+                ChatViewChip(text: "\(done) of \(steps.count)")
+                    .accessibilityLabel("\(done) of \(steps.count) done")
+                ChatViewBar(
+                    part: Double(done) / Double(max(steps.count, 1)), color: view.ink.good,
+                    track: view.ink.track, radius: 2
+                )
+                .frame(minWidth: 24 * view.scale, maxWidth: 54 * view.scale)
+                .frame(height: 4 * view.scale)
+            }
         case .files(let files):
             ChatViewChip(text: files.count == 1 ? "1 file" : "\(files.count) files")
             ChatViewLineCounts(

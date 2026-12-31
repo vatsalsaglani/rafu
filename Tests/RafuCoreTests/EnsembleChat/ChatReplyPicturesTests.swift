@@ -302,16 +302,24 @@ struct ChatReplyPicturesTests {
         #expect(reason(parts("/a.png", head: "show")) == nil)
         #expect(reason(parts("https://example.com/a.png")) == .badShownPath)
         #expect(reason(parts("//example.com/a.png")) == .badShownPath)
-        #expect(reason(parts("~ /a.png")) == .badPair)
-        #expect(reason(parts("~ /a.png", "~ /b.png", "~ /c.png")) == .badPair)
-        #expect(reason(parts("~ /a.png", "~ /b.pdf")) == .badPair)
-        #expect(reason(parts("+ /a.png")) == .markNotPermitted(.good, .show))
-        #expect(reason(parts("/a.png | A | B")) == .cellCount(.show, found: 3))
+        // Marks that make no pair of pictures: each file shows alone.
+        for rows in [
+            parts("~ /a.png"), parts("~ /a.png", "~ /b.png", "~ /c.png"),
+            parts("~ /a.png", "~ /b.pdf"), parts("+ /a.png"),
+        ] {
+            guard case .view(let block, _)? = rows.first, case .show(let files) = block.content
+            else {
+                Issue.record("Not a view")
+                continue
+            }
+            #expect(!files.contains(where: \.isInPair) && !block.repairs.isEmpty)
+        }
+        #expect(reason(parts("/a.png | A | B")) == nil)
         #expect(
             reason(
                 ChatReplySplitter.parts(
-                    of: "```rafu\nshow\n" + String(repeating: "/a.png\n", count: 13) + "```"))
-                == .tooManyRows(maximum: 12))
+                    of: "```rafu\nshow\n" + String(repeating: "/a.png\n", count: 25) + "```"))
+                == .tooManyRows(maximum: 24))
         let long = "/" + String(repeating: "a", count: 900) + ".png"
         #expect(reason(parts(long)) == nil)
         #expect(reason(parts(long + long)) == .cellTooLarge)

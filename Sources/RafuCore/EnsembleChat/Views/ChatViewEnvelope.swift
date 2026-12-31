@@ -60,14 +60,14 @@ public struct ChatViewEnvelope: Codable, Equatable, Sendable {
         if title.utf8.count > ChatViewLimits.titleBytes {
             return "it has more than \(ChatViewLimits.titleBytes) bytes"
         }
-        if ChatViewParser.hasForbiddenCharacter(title) { return "it has a control character" }
+        if ChatViewText.hasForbiddenCharacter(title) { return "it has a control character" }
         if ChatMentionNames.hasName(in: title) { return "it has an @name" }
         if ChatMentionNames.hasFilePath(in: title) { return "it has an @ before a path" }
         return nil
     }
 
     static func isPlainWord(_ text: String) -> Bool {
-        !text.isEmpty && text.utf8.count <= 200 && !ChatViewParser.hasForbiddenCharacter(text)
+        !text.isEmpty && text.utf8.count <= 200 && !ChatViewText.hasForbiddenCharacter(text)
     }
 
     /// The rules for a value from the disk, which is untrusted.

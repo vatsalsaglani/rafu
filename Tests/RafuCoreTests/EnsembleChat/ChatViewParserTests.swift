@@ -4,7 +4,8 @@ import Testing
 @testable import RafuCore
 
 /// The first cases are the parser cases of the prototype
-/// (`docs/plans/look-and-feel/intelligent-ui/index.html`), with the same names.
+/// (`docs/plans/look-and-feel/intelligent-ui/index.html`), with the same names. The
+/// reader repairs some of them now: `ChatViewRepairTests` has what they become.
 @Suite("The reader of one rafu block")
 struct ChatViewParserTests {
     struct Case: Sendable, CustomTestStringConvertible {
@@ -22,13 +23,13 @@ struct ChatViewParserTests {
 
     static let prototype: [Case] = [
         .init("facts ok", ["facts: A", "+ a | 1", "b | 2"]),
-        .init("facts one row", ["facts", "a | 1"], .tooFewRows(minimum: 2)),
-        .init("facts same label", ["facts", "a | 1", "a | 2"], .repeatedLabel),
-        .init("facts three cells", ["facts", "a | 1 | 2", "b | 2"], .cellCount(.facts, found: 3)),
+        .init("facts one row", ["facts", "a | 1"]),
+        .init("facts same label", ["facts", "a | 1", "a | 2"]),
+        .init("facts three cells", ["facts", "a | 1 | 2", "b | 2"]),
         .init("unknown kind", ["gantt", "a | 1", "b | 2"], .unknownKind("gantt")),
-        .init("empty line", ["facts", "a | 1", "", "b | 2"], .emptyLine),
-        .init("indent", ["facts", " a | 1", "b | 2"], .rowNotAtLeftEdge),
-        .init("empty cell", ["facts", "a | ", "b | 2"], .emptyCell),
+        .init("empty line", ["facts", "a | 1", "", "b | 2"]),
+        .init("indent", ["facts", " a | 1", "b | 2"]),
+        .init("empty cell", ["facts", "a | ", "b | 2"]),
         .init("bidi override", ["facts", "a | \u{202E}1", "b | 2"], .controlCharacter),
         .init(
             "a colon in a value",
@@ -36,26 +37,24 @@ struct ChatViewParserTests {
         .init("a bar with no spaces is text", ["facts", "a|b | 1", "c | 2"]),
         .init("tests ok", ["tests", "412 passed | 1 failed", "x A.b | msg | f.swift:1"]),
         .init(
-            "tests more names than count", ["tests", "412 passed | 0 failed", "x A.b"],
-            .moreNamedFailuresThanCount),
+            "tests more names than count", ["tests", "412 passed | 0 failed", "x A.b"]),
         .init("tests bad count", ["tests", "many passed"], .badTestCounts),
         .init(
-            "tests row with no mark", ["tests", "1 passed | 1 failed", "A.b"], .failureWithoutMark),
+            "tests row with no mark", ["tests", "1 passed | 1 failed", "A.b"]),
         .init("steps ok", ["steps", "+ a", "> b", "- c"]),
-        .init("steps no mark", ["steps", "+ a", "b"], .markMissing(.steps)),
-        .init("steps two in work", ["steps", "> a", "> b"], .secondMarkedRow(.steps)),
-        .init("steps wrong mark", ["steps", "+ a", "~ b"], .markNotPermitted(.changed, .steps)),
+        .init("steps no mark", ["steps", "+ a", "b"]),
+        .init("steps two in work", ["steps", "> a", "> b"]),
+        .init("steps wrong mark", ["steps", "+ a", "~ b"]),
         .init(
             "files ok", ["files", "~ a/b.swift | +4 -2 | note", "+ c.swift | +9", "- d.swift"]),
-        .init("files path out", ["files", "~ ../x | +1"], .pathOutsideProject),
-        .init("files absolute", ["files", "~ /etc/x | +1"], .pathOutsideProject),
+        .init("files path out", ["files", "~ ../x | +1"]),
+        .init("files absolute", ["files", "~ /etc/x | +1"]),
         .init("compare ok", ["compare", "O | A | B", "x1 | 1 | 2", "> x2 | 3 | 4"]),
         .init(
-            "compare uneven", ["compare", "O | A | B", "x1 | 1", "x2 | 3 | 4"],
-            .unevenRows(cells: 3)),
+            "compare uneven", ["compare", "O | A | B", "x1 | 1", "x2 | 3 | 4"]),
         .init("chart ok", ["chart", "a | 107 s", "b | 109 s"]),
-        .init("chart mixed unit", ["chart", "a | 107 s", "b | 2 min"], .mixedUnits),
-        .init("chart not a number", ["chart", "a | fast", "b | 2"], .badNumber),
+        .init("chart mixed unit", ["chart", "a | 107 s", "b | 2 min"]),
+        .init("chart not a number", ["chart", "a | fast", "b | 2"]),
         .init("chart label like a mark", ["chart", "+ a | 1", "x b | 2"]),
         .init("timeline ok", ["timeline", "+ 20:14 | Build", "! 20:40 | Wait | no Mac"]),
         .init("choice ok", ["choice: Q?", "a | A", "> b | B | note"]),
@@ -68,11 +67,11 @@ struct ChatViewParserTests {
         .init("link file ok", ["link", "T | docs/a.md"]),
         .init("link http", ["link", "T | http://a.example"], .badLinkTarget),
         .init("link javascript", ["link", "T | javascript:alert(1)"], .badLinkTarget),
-        .init("link file scheme", ["link", "T | file:///etc/passwd"], .badLinkTarget),
-        .init("link path out", ["link", "T | ../../x"], .badLinkTarget),
+        .init("link file scheme", ["link", "T | file:///etc/passwd"]),
+        .init("link path out", ["link", "T | ../../x"]),
         .init(
-            "too many rows", ["facts"] + (0..<13).map { "k\($0) | \($0)" },
-            .tooManyRows(maximum: 12)),
+            "too many rows", ["facts"] + (0..<49).map { "k\($0) | \($0)" },
+            .tooManyRows(maximum: 48)),
         .init(
             "too large",
             ["facts", "a | " + String(repeating: "x", count: 190)]
@@ -116,28 +115,34 @@ struct ChatViewParserTests {
     }
 
     @Test(
-        "A wrong first line stays text",
+        "A first line with no kind stays text: Rafu does not guess it",
         arguments: [
-            ("facts glass", ChatViewBlockError.unknownLook("glass")),
-            ("facts glass: A", .unknownLook("glass")),
-            ("gantt card: A", .unknownKind("gantt")),
+            ("gantt card: A", ChatViewBlockError.unknownKind("gantt")),
             ("card", .unknownKind("card")),
-            ("facts Card", .badFirstLine),
-            ("facts  card", .badFirstLine),
-            ("facts card flat", .badFirstLine),
-            ("facts ", .badFirstLine),
-            (" facts", .badFirstLine),
-            ("Facts", .badFirstLine),
-            ("facts:", .badFirstLine),
-            ("facts: ", .badFirstLine),
-            ("facts:A", .badFirstLine),
-            ("facts card:A", .badFirstLine),
-            ("facts : A", .badFirstLine),
-            ("", .noKind),
-            ("   ", .noKind),
+            ("Release state", .unknownKind("Release")),
+            ("a | 1", .unknownKind("a")),
+            (": A", .badFirstLine),
+            ("facts2: A", .badFirstLine),
+            ("+ a | 1", .badFirstLine),
         ])
     func firstLine(line: String, reason: ChatViewBlockError) {
         #expect(Self.reason([line, "a | 1", "b | 2"]) == reason)
+    }
+
+    @Test(
+        "A first line in another form is clear",
+        arguments: [
+            ("Facts", nil, nil), (" facts ", nil, nil), ("facts:", nil, nil), ("facts: ", nil, nil),
+            ("FACTS: A", nil, "A"), ("facts:A", nil, "A"), ("facts : A", nil, "A"),
+            ("facts - A", nil, "A"), ("Facts — A - B", nil, "A - B"), ("fact: A", nil, "A"),
+            ("facts Card", .card, nil), ("facts  card", .card, nil), ("facts card:A", .card, "A"),
+            ("facts glass", nil, "glass"), ("facts glass: A", nil, "glass: A"),
+            ("facts card layout", nil, "card layout"),
+        ] as [(String, ChatViewLook?, String?)])
+    func otherFirstLine(line: String, look: ChatViewLook?, title: String?) throws {
+        let block = try Self.block([line, "a | 1", "b | 2"])
+        #expect(block.kind == .facts && block.look == look && block.title == title)
+        #expect(block.repairs == [.firstLine])
     }
 
     @Test("A block with no lines names no kind")
@@ -170,9 +175,9 @@ struct ChatViewParserTests {
     @Test(
         "Each kind has its range of rows",
         arguments: [
-            (ChatViewKind.facts, 2, 12), (.tests, 1, 13), (.steps, 2, 12), (.files, 1, 24),
-            (.compare, 3, 9), (.chart, 2, 12), (.timeline, 2, 16), (.choice, 2, 6), (.link, 1, 4),
-            (.show, 1, 12), (.view, 1, 1),
+            (ChatViewKind.facts, 1, 48), (.tests, 1, 49), (.steps, 1, 48), (.files, 1, 48),
+            (.compare, 2, 48), (.chart, 1, 48), (.timeline, 1, 48), (.choice, 2, 12),
+            (.link, 1, 48), (.show, 1, 24), (.view, 1, 1),
         ])
     func rowRange(kind: ChatViewKind, minimum: Int, maximum: Int) {
         #expect(Self.reason(Self.block(of: kind, rows: minimum)) == nil)
@@ -183,7 +188,6 @@ struct ChatViewParserTests {
         #expect(
             Self.reason(Self.block(of: kind, rows: maximum + 1))
                 == .tooManyRows(maximum: maximum))
-        #expect(maximum <= ChatViewLimits.rowsPerBlock)
     }
 
     /// A files block of exactly `size` bytes.
@@ -205,40 +209,61 @@ struct ChatViewParserTests {
         #expect(Self.reason(Self.block(ofBytes: 4_097)) == .blockTooLarge)
     }
 
-    @Test("A cell can have 200 bytes of UTF-8 and not one more")
-    func cellBytes() {
-        for full in [String(repeating: "x", count: 200), String(repeating: "é", count: 100)] {
-            #expect(Self.reason(["facts", "a | \(full)", "b | 2"]) == nil)
-            #expect(Self.reason(["facts", "a | \(full)x", "b | 2"]) == .cellTooLarge)
-            #expect(Self.reason(["facts", "\(full)x | 1", "b | 2"]) == .cellTooLarge)
+    @Test("A cell of more than 200 bytes shows whole, up to 600 bytes")
+    func cellBytes() throws {
+        for (full, more) in [(200, 201), (100, 101)] {
+            let text = String(repeating: full == 200 ? "x" : "é", count: full)
+            #expect(try Self.block(["facts", "a | \(text)", "b | 2"]).repairs.isEmpty)
+            let long = String(repeating: full == 200 ? "x" : "é", count: more)
+            let block = try Self.block(["facts", "a | \(long)", "b | 2"])
+            #expect(block.repairs == [.longCell])
+            #expect(
+                block.content
+                    == .facts([
+                        .init(mark: nil, label: "a", value: long),
+                        .init(mark: nil, label: "b", value: "2"),
+                    ]))
         }
+        let most = String(repeating: "x", count: 600)
+        #expect(Self.reason(["facts", "\(most) | \(most)"]) == nil)
+        #expect(Self.reason(["facts", "a | \(most)x"]) == .cellTooLarge)
+        #expect(Self.reason(["facts", "\(most)x | 1"]) == .cellTooLarge)
     }
 
-    @Test("A title can have 80 bytes of UTF-8 and not one more")
+    @Test("A title of more than 80 bytes shows, up to 240 bytes")
     func titleBytes() throws {
-        for full in [String(repeating: "x", count: 80), String(repeating: "é", count: 40)] {
-            #expect(try Self.block(["facts card: \(full)", "a | 1", "b | 2"]).title == full)
-            #expect(Self.reason(["facts: \(full)x", "a | 1", "b | 2"]) == .titleTooLarge)
+        for (count, repairs) in [(80, []), (81, [.longTitle]), (240, [.longTitle])]
+            as [(Int, [ChatViewRepair])]
+        {
+            let title = String(repeating: "x", count: count)
+            let block = try Self.block(["facts card: \(title)", "a | 1", "b | 2"])
+            #expect(block.title == title && block.repairs == repairs)
         }
+        let long = String(repeating: "x", count: 241)
+        #expect(Self.reason(["facts: \(long)", "a | 1", "b | 2"]) == .titleTooLarge)
     }
 
     @Test("A count is limited, so that a total cannot overflow")
-    func largestCount() {
+    func largestCount() throws {
         #expect(Self.reason(["tests", "1,000,000,000 passed"]) == nil)
         #expect(Self.reason(["tests", "1,5 passed"]) == .badTestCounts)
         #expect(Self.reason(["tests", "1,000,000,001 passed"]) == .badTestCounts)
         #expect(Self.reason(["tests", "99999999999999999999 passed"]) == .badTestCounts)
         #expect(Self.reason(["files", "+ a | +1000000000 -1000000000"]) == nil)
+        // Such a number stays words.
         for counts in ["+1000000001", "-1000000001", "+1 -99999999999999999999"] {
-            #expect(Self.reason(["files", "+ a | \(counts)"]) == .badFileCounts)
-            #expect(Self.reason(["files", "+ a | \(counts) | note"]) == .badFileCounts)
+            #expect(
+                try Self.block(["files", "+ a | \(counts)"]).content
+                    == .files([
+                        .init(mark: .good, path: "a", added: nil, removed: nil, note: counts)
+                    ]))
         }
     }
 
     // MARK: - Characters
 
     static let forbidden: [UInt32] =
-        [0x00, 0x09, 0x0A, 0x0D, 0x1B, 0x7F, 0x85, 0x9F, 0x2028, 0x2029]
+        [0x00, 0x0A, 0x0D, 0x1B, 0x7F, 0x85, 0x9F, 0x2028, 0x2029]
         + Array(0x202A...0x202E) + Array(0x2066...0x2069)
 
     @Test("A control or bidi override character stays text", arguments: forbidden)
@@ -282,17 +307,6 @@ struct ChatViewParserTests {
                 ]))
     }
 
-    @Test("A bar between two spaces parts the cells")
-    func cellSeparator() throws {
-        let block = try Self.block(["facts", "a | | b", "c | d |"])
-        #expect(
-            block.content
-                == .facts([
-                    .init(mark: nil, label: "a", value: "| b"),
-                    .init(mark: nil, label: "c", value: "d |"),
-                ]))
-    }
-
     @Test("A test result holds its counts and its named tests")
     func testResult() throws {
         let block = try Self.block([
@@ -312,19 +326,15 @@ struct ChatViewParserTests {
     }
 
     @Test(
-        "A wrong first row of a test result stays text",
+        "Counts that are not clear stay text",
         arguments: [
             ("41 s", ChatViewBlockError.noPassedOrFailedCount),
             ("3 skipped", .noPassedOrFailedCount),
             ("1 passed | 2 passed", .badTestCounts),
             ("1 passed | 2 s | 3 min", .badTestCounts),
-            ("1 passed | 2. s", .badTestCounts),
-            ("1 passed | .5 s", .badTestCounts),
-            ("1 passed | -1 s", .badTestCounts),
-            ("1  passed", .badTestCounts),
-            ("١ passed", .badTestCounts),
+            ("many passed", .badTestCounts),
+            ("\u{661} passed", .badTestCounts),
             (",1 passed", .badTestCounts),
-            ("x 1 passed", .headRowHasMark(.tests)),
         ])
     func testCounts(row: String, reason: ChatViewBlockError) {
         #expect(Self.reason(["tests", row]) == reason)
@@ -344,31 +354,32 @@ struct ChatViewParserTests {
                     .init(mark: .notYet, path: "e.swift", added: nil, removed: nil, note: "gone"),
                     .init(mark: .notYet, path: "f", added: nil, removed: 3, note: nil),
                 ]))
-        #expect(Self.reason(["files", "+ a | lines | note"]) == .badFileCounts)
     }
 
     @Test(
-        "A path out of the project stays text",
-        arguments: ["/etc/passwd", "~/x", "~x", "..", "a/..", "a/../b", "../a", "file:x", "C:x"])
-    func pathOut(path: String) {
-        #expect(Self.reason(["files", "+ \(path)"]) == .pathOutsideProject)
-        #expect(Self.reason(["link", "T | \(path)"]) == .badLinkTarget)
-    }
-
-    @Test(
-        "A path in the project is a view",
-        arguments: ["a.swift", "./a", "a/b..c", "..a/b", "dir/x:y", "é/ü.md", ".github"])
-    func pathIn(path: String) {
+        "Each path on this Mac is a view: the chat examines its place at the click",
+        arguments: [
+            "a.swift", "./a", "a/b..c", "..a/b", "dir/x:y", "é/ü.md", ".github", "/etc/hosts",
+            "~/x", "../a", "a/../b", "file:///p/a.md", "a.md:12", "Sources/a.swift:12:7",
+        ])
+    func path(path: String) throws {
         #expect(Self.reason(["files", "+ \(path)"]) == nil)
-        #expect(Self.reason(["link", "T | \(path)"]) == nil)
+        guard case .link(let links) = try Self.block(["link", "T | \(path)"]).content else {
+            Issue.record("Not a link")
+            return
+        }
+        #expect(links.map(\.target) == [path] && links.map(\.destination) == [.file])
     }
 
-    @Test("A colon after a dot or digit is a place in a file row, and a scheme in a link")
-    func colonInName() {
-        for path in ["a.md:12", "x-apple.systempreferences:a"] {
-            #expect(Self.reason(["files", "+ \(path)"]) == nil)
-            #expect(Self.reason(["link", "T | \(path)"]) == .badLinkTarget)
-        }
+    @Test(
+        "Another scheme and another computer stay text",
+        arguments: [
+            "file:x", "C:x", "file://server/a", "//a.example/x", "x-apple.systempreferences:a",
+            "javascript:alert(1)",
+        ])
+    func otherScheme(path: String) {
+        #expect(Self.reason(["files", "+ \(path)"]) == .badFilePath)
+        #expect(Self.reason(["link", "T | \(path)"]) == .badLinkTarget)
     }
 
     @Test("A link is an https address or a path")
@@ -383,7 +394,7 @@ struct ChatViewParserTests {
                 ]))
         for target in [
             "https://", "HTTPS://a.example", "https://a b", "https://a\u{A0}b", "https://<a>",
-            "https://a\"b", "data:text/html,x", "a b.md",
+            "https://a\"b", "data:text/html,x", "two words",
         ] {
             #expect(Self.reason(["link", "T | \(target)"]) == .badLinkTarget, "\(target)")
         }
@@ -409,14 +420,15 @@ struct ChatViewParserTests {
     }
 
     @Test(
-        "A text that is not a number stays text",
+        "A text that is not a number is no bar: the rows are facts",
         arguments: [
             "fast", "s 1", "+1", ".5", "1  s", "12 345", "3 of 7",
             "3 a unit with far too many words", "-", "١",
             "1,5 s", "1,50", "1,", "1,,000", "1234,567", "1,5,000",
         ])
-    func notNumbers(text: String) {
-        #expect(Self.reason(["chart", "a | \(text)", "b | 2"]) == .badNumber)
+    func notNumbers(text: String) throws {
+        let block = try Self.block(["chart", "a | \(text)", "b | 2"])
+        #expect(block.kind == .facts && block.repairs == [.drawnAsFacts])
     }
 
     @Test("Agents write a word as a unit and as an id")
@@ -442,23 +454,17 @@ struct ChatViewParserTests {
         #expect(answers.map(\.id) == ["remove", "keep_all", "C-3"])
         #expect(Self.reason(["choice: Q?", "Keep | A", "keep | B"]) == .repeatedAnswerID)
         #expect(Self.reason(["choice: Q?", "keep it | A", "b | B"]) == .badAnswerID)
-        #expect(Self.reason(["chart", "a | 8 m", "b | 1 ms"]) == .mixedUnits)
+        #expect(try Self.block(["chart", "a | 8 m", "b | 1 ms"]).kind == .facts)
     }
 
-    @Test("A chart shows no number below zero")
-    func belowZero() {
-        #expect(Self.reason(["chart", "a | 1", "b | -2"]) == .numberBelowZero)
+    @Test("A chart shows no number below zero, so the rows are facts")
+    func belowZero() throws {
+        #expect(try Self.block(["chart", "a | 1", "b | -2"]).kind == .facts)
     }
 
-    @Test("One row of a comparison and of a choice can be recommended")
+    @Test("One answer of a choice can be recommended")
     func recommended() {
-        #expect(
-            Self.reason(["compare", "O | A", "> a | 1", "> b | 2"]) == .secondMarkedRow(.compare))
-        #expect(Self.reason(["compare", "> O | A", "a | 1", "b | 2"]) == .headRowHasMark(.compare))
-        #expect(Self.reason(["choice: Q?", "> a | A", "> b | B"]) == .secondMarkedRow(.choice))
-        #expect(
-            Self.reason(["compare", "O | A | B | C | D | E", "a | 1 | 2 | 3 | 4 | 5", "b | 1"])
-                == .cellCount(.compare, found: 6))
+        #expect(Self.reason(["choice: Q?", "> a | A", "> b | B"]) == .secondMarkedRow)
     }
 
     @Test("The fault has the body line that broke the rule")
@@ -472,12 +478,12 @@ struct ChatViewParserTests {
             }
         }
         #expect(line(["gantt", "a | 1"]) == 0)
-        #expect(line(["facts", "a | 1", "", "b | 2"]) == 2)
-        #expect(line(["facts", "a | 1"]) == 1)
-        #expect(line(["choice: Q?"] + (0..<7).map { "a\($0) | A" }) == 7)
-        #expect(line(["steps", "+ a", "b"]) == 2)
-        #expect(line(["facts", "a | 1", "a | 2", "c | 3"]) == 2)
-        #expect(line(["steps", "> a", "+ b", "> c"]) == 3)
+        #expect(line(["", "gantt", "a | 1"]) == 1)
+        #expect(line(["facts", "a | 1", "", "b | \u{202E}2"]) == 3)
+        #expect(line(["choice: Q?", "a | A"]) == 1)
+        #expect(line(["choice: Q?"] + (0..<13).map { "a\($0) | A" }) == 13)
+        #expect(line(["choice: Q?", "a | A", "", "a | B"]) == 3)
+        #expect(line(["link", "A | a.md", "B | http://a.example"]) == 2)
     }
 
     // MARK: - The reason in words
@@ -491,14 +497,13 @@ struct ChatViewParserTests {
             ChatViewBlockError.cellCount(.facts, found: 3).message
                 == "A row of facts has 2 cells. This row has 3.")
         #expect(
-            ChatViewBlockError.markNotPermitted(.changed, .steps).message
-                == "The mark \"~\" has no meaning in steps. Permitted: + > - x !.")
+            ChatViewBlockError.markNotPermitted(.changed, .choice).message
+                == "The mark \"~\" has no meaning in choice. Permitted: >.")
         let secret = ChatViewBlockError.unknownKind(String(repeating: "secret", count: 100))
         #expect(secret.message.count < 80)
         #expect(secret.category == "unknownKind")
         #expect("\(secret)" == "ChatViewBlockError.unknownKind")
         #expect(!String(reflecting: secret).contains("secret"))
-        #expect(!String(reflecting: ChatViewBlockError.unknownLook("secret")).contains("secret"))
     }
 
     @Test("Printing a block shows none of its text")

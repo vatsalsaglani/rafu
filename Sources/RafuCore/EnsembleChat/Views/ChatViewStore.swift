@@ -85,7 +85,7 @@ public actor ChatViewStore {
         for _ in 0..<4 {
             var view = ChatViewEnvelope(
                 name: makeName(), board: place.board, card: place.card,
-                session: session, title: ChatViewParser.trimmed(title),
+                session: session, title: ChatViewText.trimmed(title),
                 catalogVersion: catalogVersion, revision: 1, createdAt: date, changedAt: date,
                 spec: spec)
             guard view.isValid(maximumChanges: policy.changesPerView) else { throw .cannotWrite }

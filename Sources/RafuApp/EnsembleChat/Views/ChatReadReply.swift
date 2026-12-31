@@ -73,8 +73,10 @@ nonisolated struct ChatReadReply: Equatable, Sendable {
     var byteCount: Int { source.utf8.count * 2 }
 
     private static func canHaveFiles(_ text: String) -> Bool {
-        ChatReplyPictures.canHavePicture(text) || text.contains("```rafu\nshow")
-            || text.contains("```rafu\r\nshow")
+        ChatReplyPictures.canHavePicture(text)
+            // The reader permits more forms of the first line than this knows, so each
+            // block with the word counts.
+            || text.contains("```rafu") && text.localizedCaseInsensitiveContains("show")
     }
 
     /// The searches that a reply with no block and no picture costs.

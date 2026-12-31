@@ -17,6 +17,52 @@ enum ChatLinkOpening {
         return try? CanvasWebDestination(typed: url.absoluteString)
     }
 
+    /// Opens a file beside the chat, or in the editor from the board. When it does not
+    /// open, a notice says why: in the chat, because it does not show those of the board.
+    @discardableResult
+    static func open(
+        _ link: ChatFileLink, on board: CanvasBoardState, session: WorkspaceSession,
+        view: CanvasViewMode, showsInFinder: Bool = ChatFileOpening.isFinderClick
+    ) -> Task<Void, Never> {
+        guard view == .chat else {
+            return ChatFileOpening.open(link, in: session, showsInFinder: showsInFinder) {
+                board.showNotice($0)
+            }
+        }
+        // This place knows no row, so the open agent is the best that it has.
+        let state = EnsembleChatViewStates.shared.state(for: board)
+        let agent = state.screen.openCardID.flatMap { id in
+            board.cards.first { $0.id == id }.flatMap {
+                ChatBoardAgentDirectory().agent($0, on: board, session: session)
+            }
+        }
+        let shared = state.panel.item == .shared ? state.panel.shared : nil
+        let sessionID =
+            shared?.sessionID
+            ?? agent.flatMap {
+                state.screen.conversations[$0.id]?.events.last?.id.sessionID
+            }
+        return state.actions.previewFile(
+            link, from: agent?.folder(in: session), in: session, panel: state.panel,
+            sessionID: sessionID ?? "",
+            conversation: shared?.conversation
+                ?? agent.flatMap { agent in
+                    sessionID.flatMap { ChatSharedSource.conversation($0, of: agent) }
+                },
+            showsInFinder: showsInFinder)
+    }
+
+    /// Opens a web address. The chat does not show the notices of the board, so a refusal
+    /// shows there too.
+    static func follow(
+        _ destination: CanvasWebDestination, on board: CanvasBoardState,
+        session: WorkspaceSession, view: CanvasViewMode
+    ) {
+        let go = { open(destination, on: board, session: session, view: view) }
+        guard view == .chat else { return go() }
+        EnsembleChatViewStates.shared.state(for: board).actions.openLink(go, on: board)
+    }
+
     /// Shows the web card that has this address, or adds one. The click is the
     /// user action that permits the load.
     static func open(
@@ -75,29 +121,14 @@ extension View {
             OpenURLAction { url in
                 MainActor.assumeIsolated {
                     if let link = ChatFileLink(url) {
-                        let showsInFinder = ChatFileOpening.isFinderClick
-                        if view == .chat {
-                            let panel = EnsembleChatViewStates.shared.state(for: board).panel
-                            ChatFileOpening.openInPanel(
-                                link, in: session, showsInFinder: showsInFinder,
-                                refuse: { board.showNotice($0) },
-                                preview: { path, line in
-                                    if let file = ChatOpenFile(path: path, line: line) {
-                                        panel.openFile(file)
-                                    }
-                                })
-                        } else {
-                            ChatFileOpening.open(link, in: session, showsInFinder: showsInFinder) {
-                                board.showNotice($0)
-                            }
-                        }
+                        ChatLinkOpening.open(link, on: board, session: session, view: view)
                         return .handled
                     }
                     guard
                         let destination = ChatLinkOpening.destination(
                             for: url, modifiers: NSEvent.modifierFlags)
                     else { return .systemAction }
-                    ChatLinkOpening.open(destination, on: board, session: session, view: view)
+                    ChatLinkOpening.follow(destination, on: board, session: session, view: view)
                     return .handled
                 }
             })

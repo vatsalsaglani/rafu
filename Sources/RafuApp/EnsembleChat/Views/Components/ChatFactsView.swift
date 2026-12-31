@@ -48,8 +48,10 @@ private struct ChatFactsContent: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
-                ["\(label): \(value)", row.mark?.word(in: .facts)]
-                    .compactMap { $0 }.joined(separator: ", "))
+                [
+                    value.isEmpty ? label : "\(label): \(value)", row.mark?.word(in: .facts),
+                ]
+                .compactMap { $0 }.joined(separator: ", "))
         }
     }
 }

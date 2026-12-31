@@ -163,9 +163,11 @@ nonisolated enum ChatSharedFileAccess {
     static func open(_ request: ChatSharedFileRequest) throws(ChatSharedRefusal) -> Opened {
         if let refusal = request.refusal { throw refusal }
         let location = request.places.location(of: request.file.path)
-        // An agent can write in the folder of its conversation, so that folder must not
-        // be a link. The other roots are folders of the user or of macOS.
-        let noLink = location.place == .conversation ? O_NOFOLLOW_ANY : 0
+        // An agent can write in the folder of its conversation and in the files that name
+        // a worktree, so these folders must not be a link. The other roots are folders of
+        // the user or of macOS.
+        let noLink =
+            [.conversation, .worktree].contains(location.place) ? O_NOFOLLOW_ANY : 0
         let root = Darwin.open(location.root, O_RDONLY | O_DIRECTORY | O_CLOEXEC | noLink)
         guard root >= 0 else { throw refusal(errno) }
         defer { close(root) }

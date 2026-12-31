@@ -51,6 +51,8 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
     var files: ChatReplyFiles?
     /// The `show` blocks in `parts` whose files a tool gave to the user before.
     var shownAbove: Set<Int> = []
+    /// Where the agent worked when it wrote the reply: see `ChatEvent.folder`.
+    var folder: String?
 }
 
 extension ChatRow: ChatRedactedDescription {
@@ -292,7 +294,7 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
                 visible.append(
                     ChatEvent(
                         id: event.id, order: event.order, timestamp: event.timestamp,
-                        kind: .agentReply(text: shown)))
+                        kind: .agentReply(text: shown), folder: event.folder))
                 continue
             }
             if let callID = Self.callID(of: event.kind) {
@@ -443,7 +445,8 @@ nonisolated struct ChatRowMapper: Equatable, Sendable {
                 text: typed.displayText, attachments: typed.attachments, author: typed.author)
         }
         return ChatRow(
-            id: .event(event.id), date: event.timestamp, content: content, isInGroup: isInGroup)
+            id: .event(event.id), date: event.timestamp, content: content, isInGroup: isInGroup,
+            folder: event.folder)
     }
 
     private func rowContent(_ kind: ChatEvent.Kind) -> ChatRow.Content {

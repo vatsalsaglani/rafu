@@ -58,7 +58,7 @@ public enum ChatAnswerDraft {
     /// The rule for a label. The tool call must use it too.
     public static func isValidLabel(_ label: String) -> Bool {
         !label.unicodeScalars.allSatisfy(\.properties.isWhitespace)
-            && label.utf8.count <= labelBytes && !ChatViewParser.hasForbiddenCharacter(label)
+            && label.utf8.count <= labelBytes && !ChatViewText.hasForbiddenCharacter(label)
             && !ChatMentionNames.hasName(in: label)
             && !ChatMentionNames.hasFilePath(in: label)
     }
@@ -67,10 +67,10 @@ public enum ChatAnswerDraft {
     public static func text(question: String, answer: ChatViewBlock.Answer)
         throws(ChatAnswerDraftError) -> String
     {
-        let label = ChatViewParser.trimmed(answer.label)
+        let label = ChatViewText.trimmed(answer.label)
         let end = label.last == "." ? "" : "."
         let text =
-            "For \"\(ChatViewParser.trimmed(question))\" I choose \(answer.id): \(label)\(end)"
+            "For \"\(ChatViewText.trimmed(question))\" I choose \(answer.id): \(label)\(end)"
         try check(text)
         return text
     }
@@ -81,7 +81,7 @@ public enum ChatAnswerDraft {
         guard ["For \"", "My answer to \""].contains(where: text.hasPrefix) else {
             throw .badTitle
         }
-        guard !ChatViewParser.hasForbiddenCharacter(text) else { throw .controlCharacter }
+        guard !ChatViewText.hasForbiddenCharacter(text) else { throw .controlCharacter }
         // The whole text decides, because the whole text is what the chat reads.
         guard !ChatMentionNames.hasName(in: text) else { throw .namesAgent }
         guard !ChatMentionNames.hasFilePath(in: text) else { throw .namesFile }
@@ -106,7 +106,7 @@ public enum ChatAnswerDraft {
 
     /// The fixed start of the answer to a form: `My answer to "Release":`.
     static func formStart(_ title: String) -> String {
-        "My answer to \"\(ChatViewParser.trimmed(title))\":"
+        "My answer to \"\(ChatViewText.trimmed(title))\":"
     }
 
     /// The views whose form a message of the user answers. Rafu does not save the
@@ -144,7 +144,7 @@ public enum ChatAnswerDraft {
         var parts: [String] = []
         for field in fields {
             guard let value = try field.value.map(line) ?? nil else { continue }
-            parts.append("\(ChatViewParser.trimmed(field.label)): \(value)")
+            parts.append("\(ChatViewText.trimmed(field.label)): \(value)")
         }
         guard !parts.isEmpty else { throw .empty }
         let text = "\(formStart(title)) \(parts.joined(separator: "; "))."
@@ -164,16 +164,16 @@ public enum ChatAnswerDraft {
         case .text(let raw):
             let breaks: Set<Unicode.Scalar> = ["\n", "\r", "\t"]
             let text = raw.unicodeScalars.split(whereSeparator: breaks.contains)
-                .map { ChatViewParser.trimmed(String(Substring($0))) }
+                .map { ChatViewText.trimmed(String(Substring($0))) }
                 .filter { !$0.isEmpty }.joined(separator: " ")
             guard !text.isEmpty else { return nil }
-            guard !ChatViewParser.hasForbiddenCharacter(text) else { throw .controlCharacter }
+            guard !ChatViewText.hasForbiddenCharacter(text) else { throw .controlCharacter }
             guard text.utf8.count <= valueBytes else { throw .valueTooLarge }
             guard !ChatMentionNames.hasName(in: text) else { throw .namesAgent }
             guard !ChatMentionNames.hasFilePath(in: text) else { throw .namesFile }
             // Rafu ends each value itself.
             let end = text.lastIndex { $0 != "." && $0 != ";" }
-            return end.map { ChatViewParser.trimmed(String(text[...$0])) } ?? text
+            return end.map { ChatViewText.trimmed(String(text[...$0])) } ?? text
         }
     }
 }

@@ -77,7 +77,7 @@ struct ChatSharedHold: View {
                 + (ChatSharedFileText.canAskPermission(request)
                     ? " macOS can ask for permission." : "")
         case .gone:
-            "The agent named it, but it is not on this Mac now. You can ask the agent to make it again."
+            "There is no file at this path now. Perhaps the agent worked in another folder: ask it for the full path, or to make the file again."
         case .tooLarge(let bytes):
             "\(ChatSharedRefusal.size(bytes)). Chat shows \(noun)s of 25 MB at most."
         case .tooManyPixels: "Chat shows pictures of 40 million pixels at most."

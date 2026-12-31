@@ -45,19 +45,22 @@ private struct ChatTestResultContent: View {
                 }
                 .padding(.bottom, 7 * s)
             }
-            MeetingFlowLayout(spacing: 12 * s, lineSpacing: 4 * s) {
-                if let failed { count(failed, "failed", view.ink.bad) }
-                if let passed { count(passed, "passed", view.ink.good) }
-                if let skipped { count(skipped, "skipped", view.ink.text) }
-                if let time {
-                    Text(time)
-                        .font(.chatView(15, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(view.ink.text.color)
+            // An agent can name tests and give no counts.
+            if passed != nil || failed != nil || skipped != nil || time != nil {
+                MeetingFlowLayout(spacing: 12 * s, lineSpacing: 4 * s) {
+                    if let failed { count(failed, "failed", view.ink.bad) }
+                    if let passed { count(passed, "passed", view.ink.good) }
+                    if let skipped { count(skipped, "skipped", view.ink.text) }
+                    if let time {
+                        Text(time)
+                            .font(.chatView(15, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(view.ink.text.color)
+                    }
                 }
+                ChatTestBar(passed: passed ?? 0, failed: failed ?? 0, skipped: skipped ?? 0)
+                    .padding(.top, 5 * s)
+                    .padding(.bottom, 2 * s)
             }
-            ChatTestBar(passed: passed ?? 0, failed: failed ?? 0, skipped: skipped ?? 0)
-                .padding(.top, 5 * s)
-                .padding(.bottom, 2 * s)
             if hasUnnamed {
                 Text(
                     rows.isEmpty

@@ -99,7 +99,7 @@ k7m2q-9xdp4
 
 ## Blocks in a reply
 
-For less than a rich view, write a `rafu` block. No tool call is necessary. The first line is `kind: title`. Then one row for each line, with ` | ` between the cells, no empty line, and nothing before the row. A mark can start a row: `+` good or done, `x` bad, `!` warning, `>` now or recommended (one for each block), `-` not started, `~` changed. At most 6 blocks in a reply and 200 bytes in a cell. If a rule is broken, the user sees the source.
+For less than a rich view, write a `rafu` block. No tool call is necessary. A broken block costs the user the view: they see its source as text, and nobody tells you.
 
 ```rafu
 facts: Release
@@ -107,20 +107,40 @@ Version | 0.1.41
 + Tests | 8611 passed
 ```
 
-- `facts`: 2–12 rows, label | value. Marks `+`, `x`, `!`.
-- `tests`: first the counts, `212 passed | 1 failed | 0 skipped | 41 s`; then up to 12 problems with `x` or `!`: `x keepsTheTab | expected 2, got 1 | Tests/TabTests.swift:40`.
-- `steps`: 2–12 rows, text | note, each with `+`, `>`, `-`, `x` or `!`: `> Sign the app | 2 min`.
-- `files`: 1–24 rows, path | lines | note, each with `+` new, `~` changed or `-` deleted: `~ Sources/App.swift | +42 -7 | new menu`.
-- `compare`: a head row, `Option | Speed | Risk`; then 2–8 rows of the same 2–5 cells: `> SQLite | fast | low`.
-- `chart`: 2–12 rows, label | number and unit, one unit for all, no number below zero: `Debug | 32 s`.
-- `timeline`: 2–16 rows, time | title | note, a mark is optional: `x 09:14 | Tests failed | 2 of 8611`.
-- `choice`: the title is the question; 2–6 answers, id | label | note: `> a | Beta | testers only`. The answer of the user goes into the message field.
-- `link`: 1–4 rows, title | an https address or a path of the project | note: `The plan | docs/plan.md`.
-- `show`: 1–12 rows, path | caption: `/tmp/shot.png | The start page`. `~` on exactly two rows makes a pair, before and after.
+The fence lines are exactly ` ```rafu ` and ` ``` `, at the left edge: not in a list, not in a quote, nothing after `rafu`. The first line is `kind: title`. Then one row for each line, with ` | ` between the cells. A mark and a space can start a row: `+` good or done, `x` bad, `!` warning, `>` now or recommended, `-` not started, `~` changed. At most 6 blocks in a reply, 4,096 bytes in a block and 200 bytes in a cell.
+
+- `facts`: label | value. `+ Tests | 8611 passed`
+- `tests`: the first row has only the counts, `212 passed | 1 failed | 0 skipped | 41 s`. Then the problems, each with `x` or `!`: `x keepsTheTab | expected 2, got 1 | Tests/TabTests.swift:40`
+- `steps`: text | note, each row with a mark. Several can have `>`. `> Sign the app | 2 min`
+- `files`: path | lines | note, with `+` new, `~` changed or `-` deleted. `~ Sources/App.swift | +42 -7 | new menu`
+- `compare`: a head row, `Option | Speed | Risk`, then rows with the same number of cells. `> SQLite | fast | low`
+- `chart`: label | number and unit. One unit for all rows, and no number below zero. `Debug | 32 s`
+- `timeline`: time | title | note. `x 09:14 | Tests failed | 2 of 8611`
+- `choice`: the title is the question. 2 to 6 answers, id | label | note. `> a | Beta | testers only`. The answer of the user goes into the message field.
+- `link`: title | path or https address | note. `The plan | docs/plan.md`
+- `show`: path | caption. `/tmp/shot.png | The start page`. `~` on exactly two pictures makes a pair, before and after.
+
+**Paths.** A relative path starts at the folder where you started. In a Git worktree, or when the file is not below the folder where you started, write the absolute path. This holds for blocks, for links and for pictures.
+
+### Common mistakes
+
+- Wrong: `Release state` as the first line. Right: `facts: Release state`.
+- Wrong: the block in a list, with space before the fence. Right: the fence at the left edge.
+- Wrong: `tests: 136 passed, 0 failed`. Right: `tests: Unit tests`, then the row `136 passed | 0 failed`.
+- Wrong: `- a | Beta` in a `choice`. Right: `a | Beta`.
+- Wrong: `docs/plan.md` from a worktree. Right: `/Users/me/app-fix/docs/plan.md`.
+
+### Before you send
+
+1. The fence is at the left edge, and the block has an end line.
+2. The first line is one of the 10 kinds, a colon, a space and a title.
+3. Each row has ` | ` between its cells, and the cells of its kind.
+4. The marks are at the start of the row, with one space after them.
+5. Each path is right from the folder where you started, or it is absolute.
 
 ### Pictures in a reply
 
 Rafu Chat shows a local picture in your reply. One picture: a normal Markdown picture with its absolute path, `![The start page](/tmp/shot.png)`. Several pictures with captions, or a pair to compare: a `show` block. If you have a tool that sends files to the user (Claude Code: `SendUserFile`), use the tool and do not write the block too. Save pictures in the project or in a temporary folder: they show at once. Rafu shows only the name of a file in a hidden folder, and it never loads a picture from the web.
 
-[references/examples.md](references/examples.md) has one full block of each kind.
+[references/examples.md](references/examples.md) has one full block of each kind, and more mistakes.
 <!-- /rafu:reply-views -->

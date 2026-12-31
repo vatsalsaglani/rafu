@@ -38,18 +38,25 @@ private struct ChatLinkCard: View {
             Button(action: open) { label(isButton: true) }
                 .buttonStyle(ChatViewRowButtonStyle())
                 .help(
-                    row.isTrue("isFile")
-                        ? "Open \(target)"
-                        : "\(target)\nOpens in the side panel. Command-click opens the browser."
+                    longTitle
+                        + (row.isTrue("isFile")
+                            ? "Open \(target)"
+                            : "\(target)\nOpens in the side panel. Command-click opens the browser.")
                 )
                 .accessibilityLabel(spoken)
                 .accessibilityAddTraits(.isLink)
         } else {
             label(isButton: false)
-                .help(target)
+                .help(longTitle + target)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spoken)
         }
+    }
+
+    /// The card can cut it.
+    private var longTitle: String {
+        let title = row.text("title", or: "")
+        return title.utf8.count > ChatViewLimits.titleBytes ? title + "\n" : ""
     }
 
     private func action(_ target: String) -> (() -> Void)? {
@@ -81,7 +88,7 @@ private struct ChatLinkCard: View {
                 Text(row.text("title", or: ""))
                     .chatViewText(weight: .semibold)
                     .foregroundStyle(ink.text.color)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(row.text("address", or: ""))
                     .chatViewCode(11)
                     .foregroundStyle(ink.secondary.color)

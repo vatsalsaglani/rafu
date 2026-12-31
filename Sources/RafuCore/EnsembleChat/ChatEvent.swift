@@ -61,8 +61,15 @@ public struct ChatEvent: Identifiable, Equatable, Sendable {
     /// Nil when the program records no time (Grok Build).
     public let timestamp: Date?
     public let kind: Kind
+    /// Where the program worked when it wrote a reply: its relative paths start there.
+    /// Nil for each other kind, and when the program does not record it in its lines
+    /// (Antigravity and Grok Build).
+    public let folder: String?
 
-    public init(id: ID, order: UInt64, timestamp: Date?, kind: Kind) {
+    public init(
+        id: ID, order: UInt64, timestamp: Date?, kind: Kind, folder: String? = nil
+    ) {
+        self.folder = folder
         self.id = id
         self.order = order
         self.timestamp = timestamp

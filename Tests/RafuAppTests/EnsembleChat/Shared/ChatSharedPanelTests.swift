@@ -192,7 +192,7 @@ struct ChatSharedPanelTests {
         #expect(state.screen.attachments.count == 1 && !state.panel.isFullSize)
         #expect(state.screen.focusRequest == request + 1)
         state.ask(aboutFile: .makeAgain(name: "chart.png"))
-        #expect(state.screen.draft.contains("Please make chart.png again."))
+        #expect(state.screen.draft.contains("Rafu cannot find chart.png."))
     }
 
     @Test("Copy puts the file and the picture on the pasteboard; a refused file gives a sentence")

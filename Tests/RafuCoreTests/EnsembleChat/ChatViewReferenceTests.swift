@@ -86,7 +86,7 @@ struct ChatViewReferenceTests {
         #expect(Self.reason(["view: A"]) == .tooFewRows(minimum: 1))
         #expect(Self.reason(["view: A", Self.name, "x"]) == .tooManyRows(maximum: 1))
         #expect(Self.reason(["view: A", Self.name + " | x"]) == .cellCount(.view, found: 2))
-        #expect(Self.reason(["view: A", " " + Self.name]) == .rowNotAtLeftEdge)
+        #expect(Self.reason(["view: A", " " + Self.name, ""]) == nil)
         #expect(Self.reason(["view: A", "K7M2Q-9XDP4"]) == .badViewName)
         #expect(Self.reason(["view: A", "../..-a/b"]) == .badViewName)
         #expect(Self.reason(["view: A", #"{"root":"r"}"#]) == .badViewName)

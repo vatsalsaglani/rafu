@@ -28,7 +28,8 @@ struct ChatFileViewer: View {
         let request = ChatSharedFileRequest(
             file: open.file,
             places: session.sharedFilePlaces(
-                allowed: selection.sharedFolders.folders, conversation: open.conversation),
+                allowed: selection.sharedFolders.folders, conversation: open.conversation,
+                worktree: open.worktree),
             isGranted: selection.sharedGrants.contains(open.file.path, in: open.sessionID))
         return VStack(spacing: 0) {
             header(open, request)
@@ -82,7 +83,8 @@ struct ChatFileViewer: View {
                     .font(.rafu(12.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(theme.palette.textPrimary)
                 Text(
-                    verbatim: ChatSharedFileText.line(request, content: content)
+                    verbatim: ChatSharedFileText.line(
+                        request, content: content, worktree: open.worktree)
                 )
                 .font(.rafu(11))
                 .foregroundStyle(theme.palette.textSecondary)
@@ -95,7 +97,7 @@ struct ChatFileViewer: View {
             .padding(.leading, 4)
             ChatFileButtons(
                 request: request, model: model, places: selection.filePlaces, id: open.id,
-                session: session, actions: actions)
+                session: session, actions: actions, isInWorktree: open.worktree != nil)
         }
         .padding(.horizontal, 8)
         .rafuFrame(minHeight: 40)
@@ -121,6 +123,8 @@ struct ChatFileButtons: View {
     let id: ChatOpenFile.ID
     let session: WorkspaceSession
     let actions: ChatReplyActions
+    /// Of a checkout that is not the open folder itself.
+    var isInWorktree = false
     @Environment(\.chatAskAboutFile) private var ask
     @Environment(\.rafuTheme) private var theme
 
@@ -143,10 +147,17 @@ struct ChatFileButtons: View {
                 ) { ChatFileActions.openInBrowser(request, notify: actions.show) }
                 .disabled(content.source == nil)
             }
-            if canEdit {
-                RafuIconButton("Edit", icon: "pencil", tooltip: "Edit in the editor", size: 24) {
+            if canEdit || isInOtherWorktree {
+                RafuIconButton(
+                    "Edit", icon: "pencil",
+                    tooltip: canEdit
+                        ? "Edit in the editor"
+                        : "This worktree is not open in Rafu. Open its folder to edit the file.",
+                    size: 24
+                ) {
                     actions.edit(request.file, line: model.visibleLines?()?.best, in: session)
                 }
+                .disabled(!canEdit)
             }
             if let ask {
                 RafuIconButton(
@@ -185,6 +196,10 @@ struct ChatFileButtons: View {
     /// The editor opens files of the project only.
     private var canEdit: Bool {
         request.place == .project && content?.source != nil
+    }
+
+    private var isInOtherWorktree: Bool {
+        isInWorktree && content?.source != nil
     }
 
     /// The same line stays at the top.

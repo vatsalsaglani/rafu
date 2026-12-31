@@ -64,11 +64,15 @@ public enum ChatViewLimits {
     /// The lines between the two fence lines, with one byte for each line break.
     public static let blockBytes = 4_096
     /// The most rows of any kind. Each kind has its own range too.
-    public static let rowsPerBlock = 24
+    public static let rowsPerBlock = 48
+    /// The skill asks for this size. A longer cell shows whole, up to `longCellBytes`.
     public static let cellBytes = 200
+    public static let longCellBytes = 600
     /// A path of a `show` row: a temporary folder can have a long one.
     public static let pathBytes = ChatAttachmentLimits.pathBytes
+    /// The skill asks for this size. A longer title shows, up to `longTitleBytes`.
     public static let titleBytes = 80
+    public static let longTitleBytes = 240
     /// Agents write a word there, such as `worktrees` or `remove`.
     public static let unitCharacters = 24
     public static let answerIDBytes = 24
@@ -84,6 +88,8 @@ public struct ChatViewBlock: Equatable, Sendable {
     /// Nil when the block has no title. A choice always has one: its question.
     public let title: String?
     public let content: Content
+    /// What the reader repaired. Empty for a block that follows all rules.
+    public var repairs: [ChatViewRepair] = []
 
     public var kind: ChatViewKind {
         switch content {
@@ -120,16 +126,15 @@ public struct ChatViewBlock: Equatable, Sendable {
     }
 
     public struct Fact: Equatable, Sendable {
-        /// `good`, `failed`, `attention` or nil.
         public let mark: ChatViewMark?
-        /// Unique in the view.
         public let label: String
+        /// Empty for a row that is only a text.
         public let value: String
     }
 
     public struct TestResult: Equatable, Sendable {
-        /// Nil when the block does not give the count. `passed` or `failed` is
-        /// always there.
+        /// Nil when the block does not give the count. Without `passed` and `failed`,
+        /// the block names tests.
         public let passed: Int?
         public let failed: Int?
         public let skipped: Int?
@@ -145,25 +150,27 @@ public struct ChatViewBlock: Equatable, Sendable {
     }
 
     public struct TestFailure: Equatable, Sendable {
-        /// `failed` or `attention`.
-        public let mark: ChatViewMark
+        /// Nil when the agent wrote none.
+        public let mark: ChatViewMark?
         public let name: String
         public let message: String?
         public let place: String?
     }
 
     public struct Step: Equatable, Sendable {
-        /// `good` (done), `now`, `notYet`, `failed` or `attention`.
-        public let mark: ChatViewMark
+        /// Nil when the agent wrote none: the state is not known.
+        public let mark: ChatViewMark?
         public let text: String
         public let note: String?
     }
 
     public struct FileChange: Equatable, Sendable {
-        /// `good` (added), `changed` or `notYet` (removed).
-        public let mark: ChatViewMark
-        /// Relative to the project: no `..`, no scheme. The file was not
-        /// examined; a host must apply its own path rule before it opens it.
+        /// `good` (added), `changed` or `notYet` (removed). Nil when the agent wrote
+        /// none.
+        public let mark: ChatViewMark?
+        /// Absolute, from the home folder, or relative to the folder of the agent, and
+        /// a line can follow. The file was not examined; a host must apply its own
+        /// path rule before it opens it.
         public let path: String
         public let added: Int?
         public let removed: Int?
@@ -177,7 +184,6 @@ public struct ChatViewBlock: Equatable, Sendable {
     }
 
     public struct ComparisonRow: Equatable, Sendable {
-        /// At most one row of a comparison.
         public let isRecommended: Bool
         public let cells: [String]
     }
@@ -198,6 +204,7 @@ public struct ChatViewBlock: Equatable, Sendable {
 
     public struct Event: Equatable, Sendable {
         public let mark: ChatViewMark?
+        /// Empty when the row has no time.
         public let time: String
         public let title: String
         public let note: String?
@@ -214,7 +221,7 @@ public struct ChatViewBlock: Equatable, Sendable {
 
     public struct Link: Equatable, Sendable {
         public let title: String
-        /// An `https://` address, or a path relative to the project.
+        /// An `https://` address, or a path as in `FileChange`.
         public let target: String
         public let note: String?
         public let destination: Destination

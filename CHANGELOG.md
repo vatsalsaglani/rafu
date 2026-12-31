@@ -11,10 +11,14 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ### Changed
 
+- Ensemble Chat now draws a view also when the agent wrote it with a small fault: several steps in work at the same time, the counts of a test result in the title, an absolute path in a link, a bar at the end of a row, an empty line, another sign for a mark, or a chart with two units, which shows as a list. Rafu never makes up a number, and the source button shows what the agent wrote. When the meaning is not clear, and for a choice, the block stays text.
+- The rafu-view skill has shorter rules for views in a reply, the common mistakes, and a list to check before an answer. The rafu-view and rafu-ensemble skills now tell agents to write the absolute path when they work in a Git worktree. Update the skills in Settings ▸ Ensemble.
 - A chat message that is not in the terminal yet now says why, and no longer only "Held": for example "Starting Claude Code…", with the seconds after 8 seconds, or "Claude Code asks something in its terminal." with a button that opens the terminal. After Rafu types it, it says "Sent to the terminal". A message between agents that waits says for whom.
 
 ### Fixed
 
+- A click on a relative path in Ensemble Chat did not find the file when the agent worked in a Git worktree. Rafu now looks in the folder where the agent worked, in the project and then in the other worktrees of the repository, and the panel names the worktree.
+- A click on a link in a message of yours or of another agent, or in the side panel of Ensemble Chat, could do nothing at all. It now opens the file, or a notice says why not.
 - After an update or a restart, Rafu could not start an agent, and the chat showed "Rafu could not resume the last conversation". A program from a terminal of the closed Rafu still held Rafu's connection point. Rafu now replaces it, and new terminals do not get it any more.
 - A click on a link to a file in Ensemble Chat, or in a reply on the board, showed "The application can't be opened. -50". The file now opens: beside the chat, or in the editor from the board, at its line when the link has one. A link to a folder shows it in Finder. A link on the board to a file outside your project does so too. Command-click always shows the file in Finder.
 - Ensemble Chat showed some charts and choices of an agent as text, with "Not a view". A chart now takes a word as its unit, for example "81 worktrees", and an answer can have a word as its id, for example "remove".
