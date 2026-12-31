@@ -78,36 +78,16 @@ public struct ChatMessageFiles: Equatable, Sendable {
 
     /// `range`, made larger so that no end of it is inside a tag.
     public func widened(_ range: NSRange, in text: String) -> NSRange {
-        ChatAttachmentToken.places(in: text, of: attachments.tokens).reduce(range) {
-            result, place in
-            let isInside =
-                result.length == 0
-                ? result.location > place.range.location
-                    && result.location < NSMaxRange(place.range)
-                : NSIntersectionRange(result, place.range).length > 0
-            guard isInside else { return result }
-            // A text does not take the place of a tag that is not selected.
-            return result.length == 0
-                ? NSRange(location: NSMaxRange(place.range), length: 0)
-                : NSUnionRange(result, place.range)
-        }
+        ChatTagPlaces.widened(
+            range, places: ChatAttachmentToken.places(in: text, of: attachments.tokens).map(\.range)
+        )
     }
 
     /// `text` with no tag of this file, and with no double space there.
     public func removing(_ ref: ChatAttachmentRef, from text: String) -> String {
         guard let token = ref.token else { return text }
-        var result = text as NSString
-        for place in ChatAttachmentToken.places(in: text, of: [token]).reversed() {
-            var range = place.range
-            let isAfterSpace =
-                range.location == 0
-                || result.substring(to: range.location).last?.isWhitespace == true
-            if isAfterSpace, result.substring(from: NSMaxRange(range)).first == " " {
-                range.length += 1
-            }
-            result = result.replacingCharacters(in: range, with: "") as NSString
-        }
-        return result as String
+        return ChatTagPlaces.removing(
+            ChatAttachmentToken.places(in: text, of: [token]).map(\.range), from: text)
     }
 }
 

@@ -578,9 +578,12 @@ struct ChatReplyText: View {
     @Environment(\.rafuTheme) private var theme
     @Environment(\.rafuTypeScale) private var scale
     @Environment(\.rafuTextSizes) private var sizes
+    @Environment(\.chatSelectableReplies) private var isSelectable
 
     var body: some View {
-        if isOnBoard {
+        if isSelectable, !isOnBoard {
+            ChatReplySelectableText(text: text, files: files)
+        } else if isOnBoard {
             let reading = sizes.reading.size(13, body: 13)
             markdown.rafuMarkdownStyling(
                 baseSize: max(13 * scale, reading), hasBlockStyles: true)

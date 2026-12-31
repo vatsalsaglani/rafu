@@ -23,6 +23,18 @@
    gestures** when the window is not key and the app is inactive. It drives
    AppKit controls only. A test cannot prove a SwiftUI tap this way.
 5. **`NSApp.postEvent` in the test runner crashed the runner.** Do not use it.
+6. **A click with a tracking loop can stop the test runner with exit 0** (2026-12-31,
+   Swift 6.4.4, macOS 27.3). When AppKit puts an event in its own queue, it stops the
+   main `CFRunLoop`. The `async` main function of the runner then ends with `exit(0)`:
+   the log has no "Test run with N tests" line, and the script says that all is well.
+   Two things together prevent this in `ChatReplyTextViewTests`: the window
+   (`ScriptedWindow`) overrides `nextEvent(matching:until:inMode:dequeue:)` and
+   `trackEvents` and gives the events of the test, and the mouse-down runs in a nested
+   `CFRunLoopRunInMode`, so that a stop ends only the nested loop. **Always look for the
+   number of tests that ran.**
+7. **A `CGEvent` scroll event of a test does not move an `NSScrollView`** in a window
+   that never shows, also when the scroll view gets it directly. Test that the event
+   goes up to the scroll view, with a subclass that counts.
 
 ## Why it matters
 
