@@ -258,11 +258,15 @@ struct VoiceEngineSelectionTests {
         #expect(preferences.localBargeIn)
     }
 
-    @Test("With no local engine in the app, a session fails and never sends sound")
-    func noSilentChange() {
+    @Test("The local engine is the one of this Mac, and an older macOS never gets GPT-Live")
+    func noSilentChange() throws {
         let context = VoiceEngineContext(
             kind: .local, apiKey: "test-key", preferences: VoicePreferences(suiteName: "unused"),
             supportsBargeIn: { false }, agentNames: { [] })
-        #expect(throws: VoiceError.localEngineFailed) { try VoiceEngineContext.live(context) }
+        if #available(macOS 26, *) {
+            #expect(try VoiceEngineContext.live(context) is VoiceTextEngine)
+        } else {
+            #expect(throws: VoiceError.localEngineFailed) { try VoiceEngineContext.live(context) }
+        }
     }
 }
