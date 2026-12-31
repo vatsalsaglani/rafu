@@ -11,6 +11,21 @@ nonisolated struct ChatFileLink: Equatable, Sendable {
     let path: String
     var location: SourceLocation?
 
+    /// A path in a view, as it is.
+    init(path: String, location: SourceLocation? = nil) {
+        self.path = path
+        self.location = location
+    }
+
+    /// The link as it is in a file of `folder`.
+    func below(_ folder: URL) -> ChatFileLink {
+        path.hasPrefix("/")
+            ? self
+            : ChatFileLink(
+                path: folder.appending(path: path).path(percentEncoded: false),
+                location: location)
+    }
+
     /// Nil: not a link to a file.
     init?(_ url: URL, home: String = NSHomeDirectory()) {
         let text = url.absoluteString
@@ -43,6 +58,14 @@ nonisolated struct ChatFileLink: Equatable, Sendable {
         }
     }
 
+    /// The absolute path, with no `.` and `..`. Nil for a relative path with no root.
+    func absolutePath(in root: URL?) -> String? {
+        if path.hasPrefix("/") {
+            return URL(filePath: path).standardizedFileURL.path(percentEncoded: false)
+        }
+        return root?.appending(path: path).standardizedFileURL.path(percentEncoded: false)
+    }
+
     /// The path below `root`, or as it is when it is not there.
     func path(in root: URL?) -> String {
         guard path.hasPrefix("/"), let root else { return path }
@@ -73,6 +96,11 @@ nonisolated enum ChatFileOpening {
         }
     }
 
+    /// The user holds Command or Shift.
+    @MainActor static var isFinderClick: Bool {
+        !NSEvent.modifierFlags.isDisjoint(with: [.command, .shift])
+    }
+
     /// The path of a real file below `root`: the path rule of board views, and
     /// no symbolic link in any part of it.
     @concurrent static func checked(_ path: String, root: URL) async throws -> String {
@@ -98,6 +126,36 @@ nonisolated enum ChatFileOpening {
     @concurrent static func exists(_ path: String) async -> Bool {
         var info = stat()
         return lstat(path, &info) == 0
+    }
+
+    /// Follows no link.
+    @concurrent private static func isFolder(_ path: String) async -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+    }
+
+    /// A click in the chat: the side panel shows the file and says why when it cannot.
+    /// Finder shows a folder, and each file of a click with Command or Shift.
+    @MainActor @discardableResult
+    static func openInPanel(
+        _ link: ChatFileLink, in session: WorkspaceSession, showsInFinder: Bool = false,
+        reveal: @escaping @MainActor (URL) -> Void = {
+            NSWorkspace.shared.activateFileViewerSelecting([$0])
+        },
+        refuse: @escaping @MainActor (String) -> Void,
+        preview: @escaping @MainActor (_ path: String, _ line: Int?) -> Void
+    ) -> Task<Void, Never> {
+        Task {
+            guard let path = link.absolutePath(in: session.rootURL) else {
+                return refuse(Refusal.noProject.message)
+            }
+            guard !showsInFinder, await !isFolder(path) else {
+                await open(link, in: session, showsInFinder: true, reveal: reveal, refuse: refuse)
+                    .value
+                return
+            }
+            preview(path, link.location?.line)
+        }
     }
 
     /// A click on a link to a file. A file of the project opens in the editor, at its
@@ -173,14 +231,59 @@ final class ChatReplyActions {
         }
     }
 
-    /// Opens a link of the text when it names a file. False: it is another link.
-    func openFileLink(_ url: URL, in session: WorkspaceSession, showsInFinder: Bool) -> Bool {
-        guard let link = ChatFileLink(url) else { return false }
-        notice = nil
-        ChatFileOpening.open(link, in: session, showsInFinder: showsInFinder) { [weak self] in
-            self?.show($0)
+    /// Opens a file of the project in the editor, at a line.
+    @discardableResult
+    func edit(_ file: ChatSharedFile, line: Int?, in session: WorkspaceSession)
+        -> Task<Void, Never>
+    {
+        Task {
+            do {
+                for root in session.roots {
+                    let url = URL(filePath: root.path, directoryHint: .isDirectory)
+                    let path = ChatFileLink(path: file.path).path(in: url)
+                    guard !path.hasPrefix("/") else { continue }
+                    let relative = try await ChatFileOpening.checked(path, root: url)
+                    guard session.roots.contains(root) else { return }
+                    notice = nil
+                    if let line, root == session.roots.first {
+                        session.openFile(
+                            atRelativePath: relative, selecting: SourceLocation(line: line))
+                    } else {
+                        session.open(
+                            WorkspaceFileNode(
+                                url: url.appending(path: relative), relativePath: relative,
+                                isDirectory: false))
+                    }
+                    return
+                }
+                throw ChatFileOpening.Refusal.outsideProject
+            } catch {
+                show((error as? ChatFileOpening.Refusal ?? .notThere).message)
+            }
         }
-        return true
+    }
+
+    /// Shows a file beside the chat.
+    @discardableResult
+    func previewFile(
+        _ link: ChatFileLink, in session: WorkspaceSession, panel: ChatPanelSelection,
+        sessionID: String = "", conversation: String? = nil,
+        showsInFinder: Bool = ChatFileOpening.isFinderClick
+    ) -> Task<Void, Never> {
+        notice = nil
+        return ChatFileOpening.openInPanel(
+            link, in: session, showsInFinder: showsInFinder,
+            refuse: { [weak self] in self?.show($0) },
+            preview: { [weak self] path, line in
+                guard
+                    let file = ChatOpenFile(
+                        path: path, line: line, sessionID: sessionID, conversation: conversation)
+                else {
+                    self?.show("Rafu cannot show a file with this name.")
+                    return
+                }
+                panel.openFile(file)
+            })
     }
 
     /// Writes an answer in the message field, or says why it does not.

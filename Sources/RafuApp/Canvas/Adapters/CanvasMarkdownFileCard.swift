@@ -51,25 +51,11 @@ struct CanvasMarkdownFileCard: View {
     var body: some View {
         let baseURL = documentDirectory
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if let notice {
-                    Text(notice).font(.rafu(12)).foregroundStyle(
-                        theme.palette.textSecondary)
-                } else if hasLoaded, items.isEmpty {
-                    Text("This file is empty.").font(.rafu(12)).foregroundStyle(
-                        theme.palette.textMuted)
-                }
-                ForEach(items) { item in
-                    CanvasMarkdownItemView(item: item, baseURL: baseURL, root: session.rootURL)
-                        .padding(.top, item.gap)
-                }
-                if isTruncated {
-                    Text("Preview shows the first 64 KB")
-                        .font(.rafu(.caption))
-                        .foregroundStyle(theme.palette.textMuted)
-                        .padding(.top, 12)
-                }
-            }
+            CanvasMarkdownRows(
+                items: items, notice: notice, isEmpty: hasLoaded && items.isEmpty,
+                cutText: isTruncated ? "Preview shows the first 64 KB" : nil, baseURL: baseURL
+            )
+            .markdownImageProvider(CanvasNoteImageProvider(root: session.rootURL))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12).padding(.vertical, 10)
             .textSelection(.enabled)
@@ -131,6 +117,52 @@ struct CanvasMarkdownFileCard: View {
     }
 }
 
+/// The rows of a rendered Markdown file, for the file card and for the side panel of
+/// the chat. The host gives the scroll view and the provider of the pictures.
+struct CanvasMarkdownRows: View {
+    @Environment(\.rafuTheme) private var theme
+    let items: [CanvasMarkdownCard.Item]
+    var notice: String?
+    var isEmpty = false
+    /// Says that the rows are not all of the file.
+    var cutText: String?
+    /// The item that a link names, for a moment.
+    var marked: Int?
+    /// The links look like links. The file card shows them as text.
+    var showsLinks = false
+    let baseURL: URL?
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if let notice {
+                Text(notice).font(.rafu(12)).foregroundStyle(
+                    theme.palette.textSecondary)
+            } else if isEmpty {
+                Text("This file is empty.").font(.rafu(12)).foregroundStyle(
+                    theme.palette.textMuted)
+            }
+            ForEach(items) { item in
+                CanvasMarkdownItemView(item: item, baseURL: baseURL, showsLinks: showsLinks)
+                    .background {
+                        if marked == item.id {
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(theme.palette.accent.opacity(0.2))
+                                .padding(.horizontal, -6)
+                                .transition(.opacity)
+                        }
+                    }
+                    .padding(.top, item.gap)
+            }
+            if let cutText {
+                Text(cutText)
+                    .font(.rafu(.caption))
+                    .foregroundStyle(theme.palette.textMuted)
+                    .padding(.top, 12)
+            }
+        }
+    }
+}
+
 /// One row: a top-level Markdown block through the shared MarkdownUI boundary,
 /// a native Mermaid diagram, or the front-matter card. Task boxes get no
 /// `canvasNoteTasks` context, so they stay inert: a file card never edits the
@@ -138,20 +170,34 @@ struct CanvasMarkdownFileCard: View {
 private struct CanvasMarkdownItemView: View {
     let item: CanvasMarkdownCard.Item
     let baseURL: URL?
-    let root: URL?
+    let showsLinks: Bool
+    @Environment(\.rafuTheme) private var theme
 
     var body: some View {
         switch item.kind {
         case .block(let block):
-            markdown(block.text)
-                .markdownImageProvider(CanvasNoteImageProvider(root: root))
-                .rafuNoteMarkdownStyling()
+            styled(block.text)
                 .canvasNoteBlockSpace()
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .mermaid(let result):
             MermaidDiagramView(result: result)
         case .frontmatter(let result):
             MarkdownFrontmatterCard(result: result)
+        }
+    }
+
+    @ViewBuilder
+    private func styled(_ text: String) -> some View {
+        if showsLinks {
+            // Inside the note style, which has its own look for a link.
+            markdown(text)
+                .markdownTextStyle(\.link) {
+                    ForegroundColor(theme.palette.info)
+                    UnderlineStyle(.single)
+                }
+                .rafuNoteMarkdownStyling()
+        } else {
+            markdown(text).rafuNoteMarkdownStyling()
         }
     }
 

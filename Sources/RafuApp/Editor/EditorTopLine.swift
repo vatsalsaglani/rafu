@@ -2,7 +2,7 @@ import AppKit
 
 /// The line at the top of an editor, so that a new text size keeps it there.
 struct EditorTopLine {
-    private let character: Int
+    private(set) var character: Int
     /// The hidden part of that line, from 0 to 1.
     private let hiddenPart: CGFloat
 
@@ -16,6 +16,15 @@ struct EditorTopLine {
         let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         character = layout.characterIndexForGlyph(at: glyph)
         hiddenPart = line.height > 0 ? min(max((top - line.minY) / line.height, 0), 1) : 0
+    }
+
+    /// The text changed before the view draws it again. A change above the line moves
+    /// it, so that the same words stay at the top.
+    mutating func follow(replaced range: NSRange, with length: Int) {
+        guard range.location < character else { return }
+        character =
+            NSMaxRange(range) <= character
+            ? character + length - range.length : range.location
     }
 
     func restore(in textView: NSTextView, _ scrollView: NSScrollView) {

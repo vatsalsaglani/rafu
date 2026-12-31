@@ -100,6 +100,15 @@ struct ChatFileOpeningTests {
         #expect(link.location?.line == line && link.location?.column == column)
     }
 
+    @Test("A link in a file starts at the folder of that file")
+    func linkInFile() throws {
+        let folder = URL(filePath: "/p/docs", directoryHint: .isDirectory)
+        let link = try #require(URL(string: "../a.swift:9").flatMap { ChatFileLink($0) })
+        #expect(link.below(folder).absolutePath(in: nil) == "/p/a.swift")
+        #expect(link.below(folder).location?.line == 9)
+        #expect(ChatFileLink(path: "/q/a.md").below(folder).path == "/q/a.md")
+    }
+
     @Test(
         "Other links are not files",
         arguments: [
@@ -152,6 +161,74 @@ struct ChatFileOpeningTests {
         try await click("\(folder)project/Sources/a%20b.swift:1")
         #expect(session.openDocuments.map(\.url.lastPathComponent) == ["a b.swift"])
         #expect(shown.count == 3 && refused.count == 3)
+    }
+
+    @Test("In the chat a click shows a file beside it, and a folder in Finder")
+    func openInPanel() async throws {
+        let project = try Project()
+        let session = WorkspaceSession(
+            restorationStore: WorkspaceRestorationStore(
+                defaultsSuiteName: TestDefaultsSuite.name("dev.rafu.chat-file-panel"),
+                bookmarkMaker: { _ in throw CancellationError() }),
+            closeSaveTracker: WorkspaceCloseSaveTracker(),
+            canvasStore: WorkspaceCanvasStore(usesDisk: false))
+        var finder: [String] = []
+        var refused: [String] = []
+        var seen: [String] = []
+        func click(_ text: String, finder isFinder: Bool = false) async throws {
+            let url = try #require(URL(string: text))
+            let link = try #require(ChatFileLink(url))
+            await ChatFileOpening.openInPanel(
+                link, in: session, showsInFinder: isFinder,
+                reveal: { finder.append($0.lastPathComponent) }, refuse: { refused.append($0) },
+                preview: { seen.append("\($0.split(separator: "/").suffix(2)) \($1 ?? 0)") }
+            ).value
+        }
+        try await click("Sources/a%20b.swift")
+        #expect(refused == [ChatFileOpening.Refusal.noProject.message] && seen.isEmpty)
+
+        session.descriptor = WorkspaceDescriptor(
+            displayName: "Project", location: .local(.init(path: project.root.path)))
+        try await click("Sources/a%20b.swift:7")
+        // The panel says what is wrong with these.
+        try await click("Sources/none.swift")
+        try await click("up/secret.txt")
+        try await click("Sources/../../secret.txt")
+        #expect(
+            seen == [
+                #"["Sources", "a b.swift"] 7"#, #"["Sources", "none.swift"] 0"#,
+                #"["up", "secret.txt"] 0"#,
+                "[\"\(project.folder.lastPathComponent)\", \"secret.txt\"] 0",
+            ])
+        #expect(finder.isEmpty && refused.count == 1)
+        try await click("Sources")
+        try await click("Sources/a%20b.swift", finder: true)
+        #expect(finder == ["Sources", "a b.swift"] && seen.count == 4)
+        #expect(session.openDocuments.isEmpty)
+    }
+
+    @Test("Edit opens the file of the preview in the editor, and only a file of the project")
+    func edit() async throws {
+        let project = try Project()
+        let session = WorkspaceSession(
+            restorationStore: WorkspaceRestorationStore(
+                defaultsSuiteName: TestDefaultsSuite.name("dev.rafu.chat-file-edit"),
+                bookmarkMaker: { _ in throw CancellationError() }),
+            closeSaveTracker: WorkspaceCloseSaveTracker(),
+            canvasStore: WorkspaceCanvasStore(usesDisk: false))
+        session.descriptor = WorkspaceDescriptor(
+            displayName: "Project", location: .local(.init(path: project.root.path)))
+        let actions = ChatReplyActions()
+        func edit(_ url: URL) async throws {
+            let path = url.standardizedFileURL.path(percentEncoded: false)
+            let file = try #require(ChatSharedFile(path: path, kind: .file))
+            await actions.edit(file, line: 1, in: session).value
+        }
+        try await edit(project.folder.appending(path: "secret.txt"))
+        #expect(actions.notice?.message == ChatFileOpening.Refusal.outsideProject.message)
+        try await edit(project.root.appending(path: "Sources/a b.swift"))
+        #expect(actions.notice == nil)
+        #expect(session.openDocuments.map(\.url.lastPathComponent) == ["a b.swift"])
     }
 
     @Test("A refusal of the board shows in the chat, and an old notice does not")

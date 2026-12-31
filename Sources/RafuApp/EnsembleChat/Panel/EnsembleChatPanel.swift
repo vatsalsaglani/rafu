@@ -54,7 +54,7 @@ private struct ChatPanelContainer: View {
         let face = ChatPanelFace.resolve(item, card: card)
         let items = ChatPanelTabs.items(
             cards: board.cards, terminal: shownTerminal, closed: selection.closed,
-            hasShared: selection.shared != nil)
+            hasShared: selection.shared != nil, hasFile: selection.files.current != nil)
         let handOver = ChatPanelHandOver.decide(
             resources?.standing(of: presentationID) ?? .free)
         HStack(spacing: 0) {
@@ -152,6 +152,10 @@ private struct ChatPanelContainer: View {
         } else if face == .shared {
             // The shared files of a reply. They are on no board.
             ChatSharedViewer(selection: selection, session: session)
+                .opensChatLinks(on: board, session: session, view: .chat)
+        } else if face == .openFile {
+            ChatFileViewer(selection: selection, session: session) { tabsFocused = true }
+                .opensChatLinks(on: board, session: session, view: .chat)
         } else if let card, face == .frame {
             // It shows no live terminal or web page, so it needs no turn to
             // present the board.
@@ -223,6 +227,10 @@ private struct ChatPanelContainer: View {
         if item == .shared {
             return ChatPanelTabLabel(title: "Shared Files", symbol: "rectangle.stack")
         }
+        if item == .file {
+            let name = selection.files.current?.file.name ?? "File"
+            return ChatPanelTabLabel(title: name, symbol: ChatSharedFileKind.symbol(name))
+        }
         guard let id = item.cardID else {
             return ChatPanelTabLabel(title: "Message Links", symbol: "arrow.left.arrow.right")
         }
@@ -263,6 +271,7 @@ private struct ChatPanelContainer: View {
 
     private func enterContent() {
         if item == .shared { return selection.focusSharedKeys() }
+        if item == .file { return selection.focusFileKeys() }
         guard let id = item.cardID, resources?.canPresent(owner: presentationID) == true else {
             return
         }

@@ -276,7 +276,7 @@ struct ChatReplyPictureTests {
             panel: panel, session: WorkspaceSession(), actions: ChatReplyActions())
     }
 
-    @Test("A link to a picture opens the one of the reply, or that picture alone")
+    @Test("A link to a picture of the reply opens it, and no other link does")
     func links() throws {
         let files = try ["a", "b c"].map { try ChatSharedRowTests.file("/work/\($0).png") }
         let source = try source(files)
@@ -291,10 +291,10 @@ struct ChatReplyPictureTests {
         #expect(source.panel.shared?.conversation == Self.session)
         #expect(try open("a.png") && source.panel.shared?.index == 0)
         #expect(try open("rafu-shared:1") && source.panel.shared?.index == 1)
-        #expect(try open("/elsewhere/x.png"))
-        #expect(source.panel.shared?.shared.files.map(\.path) == ["/elsewhere/x.png"])
+        // The tab for opened files shows a picture that is not one of the reply.
         for other in [
-            "https://example.com/a.png", "file:///work/notes.md", "rafu-shared:7", "mailto:a@b.c",
+            "/elsewhere/x.png", "https://example.com/a.png", "file:///work/notes.md",
+            "rafu-shared:7", "mailto:a@b.c",
         ] {
             #expect(try !open(other), Comment(rawValue: other))
         }

@@ -75,7 +75,7 @@ nonisolated enum CanvasMarkdownCard {
                 if diagrams <= maxDiagrams {
                     kinds.append(.mermaid(result))
                 } else {
-                    let fence = "```mermaid\n\(raw(of: result))\n```"
+                    let fence = "```mermaid\n\(result.raw)\n```"
                     kinds.append(
                         contentsOf: CanvasNoteMarkdown.blocks(in: fence).map { .block($0) })
                 }
@@ -101,9 +101,12 @@ nonisolated enum CanvasMarkdownCard {
         if case .block(let block) = previous, case .heading = block.kind { return 6 }
         return 8
     }
+}
 
-    private static func raw(of result: MermaidParseResult) -> String {
-        switch result {
+nonisolated extension MermaidParseResult {
+    /// The text of the diagram, as it is in the file.
+    var raw: String {
+        switch self {
         case .diagram(let diagram): diagram.raw
         case .unsupported(_, let raw): raw
         case .malformed(_, let raw, _): raw

@@ -40,6 +40,8 @@ nonisolated enum ChatPanelFace: Equatable, Sendable {
     case terminal
     case links
     case shared
+    /// The file that the user opened. `file(path:)` is a card.
+    case openFile
     case frame
     /// Shown on the board only: the loose items (shapes, strokes, text, icons).
     case boardOnly
@@ -49,6 +51,7 @@ nonisolated enum ChatPanelFace: Equatable, Sendable {
     static func resolve(_ item: ChatPanelItem, card: CanvasCard?) -> ChatPanelFace {
         if item == .links { return .links }
         if item == .shared { return .shared }
+        if item == .file { return .openFile }
         guard let card else { return .missing }
         switch card.content {
         case .note: return .note
@@ -68,19 +71,20 @@ nonisolated extension ChatPanelItem {
     var cardID: CanvasCardID? {
         switch self {
         case .card(let id), .terminal(let id), .frame(let id): id
-        case .links, .shared: nil
+        case .links, .shared, .file: nil
         }
     }
 }
 
-/// The tabs of the panel: the message links, the shared files, the terminal the user opened
-/// last, then the cards of the board in board order.
+/// The tabs of the panel: the message links, the shared files, the opened file, the terminal
+/// the user opened last, then the cards of the board in board order.
 nonisolated enum ChatPanelTabs {
     static func items(
         cards: [CanvasCard], terminal: CanvasCardID?, closed: Set<CanvasCardID> = [],
-        hasShared: Bool = false
+        hasShared: Bool = false, hasFile: Bool = false
     ) -> [ChatPanelItem] {
         var items: [ChatPanelItem] = hasShared ? [.links, .shared] : [.links]
+        if hasFile { items.append(.file) }
         if let terminal, cards.contains(where: { $0.id == terminal }) {
             items.append(.terminal(terminal))
         }
@@ -163,7 +167,7 @@ nonisolated enum ChatPanelText {
     }
 
     static func held(_ count: Int) -> String? {
-        count > 0 ? "\(count) held" : nil
+        count > 0 ? "\(count) waiting" : nil
     }
 }
 

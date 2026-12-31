@@ -11,6 +11,9 @@ struct ChatSharedViewer: View {
     @State private var loader = ChatSharedPictureLoader()
     @State private var keys = ChatFrameKeyFocus()
     @State private var hasKeys = false
+    /// For a file that is no picture.
+    @State private var preview = ChatFilePreviewModel()
+    @State private var filePlaces = ChatFilePlaces()
     @State private var actions = ChatReplyActions()
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
@@ -39,9 +42,11 @@ struct ChatSharedViewer: View {
         let isComparing = view.isComparing && canCompare
         let current = request(file, places, shared)
         let shown = isComparing ? pairRequests ?? [current] : [current]
+        let open = ChatOpenFile(
+            shared: file, sessionID: shared.sessionID, conversation: shared.conversation)
         return VStack(spacing: 8) {
             header(
-                shared, current, shown: shown, pair: pair, canCompare: canCompare,
+                shared, current, shown: shown, open: open, pair: pair, canCompare: canCompare,
                 isComparing: isComparing)
             if !shared.isInConversation {
                 note("This reply is not in the conversation now.", symbol: "info.circle")
@@ -60,7 +65,7 @@ struct ChatSharedViewer: View {
                     .help(caption)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            stage(shown, isComparing: isComparing)
+            stage(shown, open: open, isComparing: isComparing)
             if shared.shared.files.count > 1, !isComparing {
                 ChatSharedStrip(
                     files: shared.shared.files, index: shared.index,
@@ -103,7 +108,7 @@ struct ChatSharedViewer: View {
 
     private func header(
         _ shared: ChatSharedSelection, _ request: ChatSharedFileRequest,
-        shown: [ChatSharedFileRequest],
+        shown: [ChatSharedFileRequest], open: ChatOpenFile,
         pair: (first: ChatSharedFile, second: ChatSharedFile)?, canCompare: Bool, isComparing: Bool
     ) -> some View {
         let count = shared.shared.files.count
@@ -120,7 +125,9 @@ struct ChatSharedViewer: View {
                 Text(
                     verbatim: isComparing
                         ? pair.map { "\($0.first.name) · \($0.second.name)" } ?? ""
-                        : ChatSharedFileText.line(request, picture: picture(request))
+                        : ChatSharedFileText.line(
+                            request, picture: picture(request),
+                            content: isPicture(request) ? nil : preview.content(of: request.file))
                 )
                 .font(.rafu(11))
                 .foregroundStyle(theme.palette.textSecondary)
@@ -157,13 +164,15 @@ struct ChatSharedViewer: View {
                 }
                 .disabled(!canCompare)
             }
-            if let ask {
+            if !isPicture(request) {
+                ChatFileButtons(
+                    request: request, model: preview, places: filePlaces, id: open.id,
+                    session: session, actions: actions)
+            } else if let ask {
                 let requests = isComparing ? shown : [request]
                 let canAsk = requests.allSatisfy(canAsk)
                 let words =
-                    isComparing
-                    ? "Ask the open agent about these pictures"
-                    : "Ask the open agent about this \(isPicture(request) ? "picture" : "file")"
+                    "Ask the open agent about \(isComparing ? "these pictures" : "this picture")"
                 Button {
                     ask(.about(paths: requests.map(\.file.path)))
                 } label: {
@@ -179,7 +188,7 @@ struct ChatSharedViewer: View {
                 .help(words)
                 .accessibilityLabel(words)
             }
-            if !isComparing {
+            if !isComparing, isPicture(request) {
                 Menu {
                     ChatSharedFileMenu(request: request, notify: actions.show)
                 } label: {
@@ -221,11 +230,20 @@ struct ChatSharedViewer: View {
 
     // MARK: Stage
 
-    private func stage(_ requests: [ChatSharedFileRequest], isComparing: Bool) -> some View {
+    private func stage(
+        _ requests: [ChatSharedFileRequest], open: ChatOpenFile, isComparing: Bool
+    ) -> some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         let pictures = requests.compactMap(picture)
         return ZStack {
-            if pictures.count == requests.count, let first = pictures.first {
+            if let request = requests.first, !isPicture(request) {
+                ChatFileFace(
+                    open: open, request: request, model: preview, places: filePlaces,
+                    session: session, keysRequest: selection.sharedKeysRequest,
+                    hold: .init(
+                        show: { show(request) }, askAgain: askAgain(request), notify: actions.show),
+                    leave: selection.focusSharedTile)
+            } else if pictures.count == requests.count, let first = pictures.first {
                 // A line between two sizes compares nothing.
                 let isSameSize = pictures.allSatisfy { $0.pixelSize == first.pixelSize }
                 let form = isComparing ? (isSameSize ? view.form : .both) : nil
@@ -293,11 +311,10 @@ struct ChatSharedViewer: View {
 
     /// The first request with no picture, and why. Nil while one is on its way.
     private func refusal(_ requests: [ChatSharedFileRequest]) -> (
-        ChatSharedFileRequest, ChatSharedRefusal?
+        ChatSharedFileRequest, ChatSharedRefusal
     )? {
         for request in requests {
             if let refusal = request.refusal { return (request, refusal) }
-            guard isPicture(request) else { return (request, nil) }
             if case .failure(let refusal)? = loader.answers[request.file] {
                 return (request, refusal)
             }
@@ -364,20 +381,24 @@ struct ChatSharedViewer: View {
 /// The words below the name of a shared file.
 nonisolated enum ChatSharedFileText {
     /// "900 × 900 · 156 KB · In the project"
+    ///
+    /// - Parameter content: What a preview read of the file.
     static func line(
-        _ request: ChatSharedFileRequest, picture: ChatSharedPictureLoader.Picture? = nil
+        _ request: ChatSharedFileRequest, picture: ChatSharedPictureLoader.Picture? = nil,
+        content: ChatFileContent? = nil
     ) -> String {
         let file = request.file
         let isPicture = file.kind == .image
         let size: (Int, Int)? =
             picture.map { (Int($0.pixelSize.width), Int($0.pixelSize.height)) }
+            ?? content?.pixels.map { (Int($0.width), Int($0.height)) }
             ?? file.width.flatMap { width in file.height.map { (width, $0) } }
+        let byteCount = picture?.byteCount ?? content?.byteCount ?? file.byteCount
         return [
             isPicture
                 ? size.map { "\($0.0.formatted()) × \($0.1.formatted())" }
-                : ChatSharedFileKind.line(file),
-            isPicture
-                ? (picture?.byteCount ?? file.byteCount).map(ChatSharedRefusal.size) : nil,
+                : ChatSharedFileKind.name(file),
+            content?.detail, byteCount.map(ChatSharedRefusal.size),
             place(request),
         ].compactMap(\.self).joined(separator: " · ")
     }
@@ -404,113 +425,6 @@ nonisolated enum ChatSharedFileText {
         let home = request.places.home
         return ["Desktop", "Documents", "Downloads"].contains {
             request.file.path.hasPrefix("\(home)/\($0)/")
-        }
-    }
-}
-
-/// The panel when it shows no picture: what the file is, why, and what the user
-/// can do.
-private struct ChatSharedHold: View {
-    let request: ChatSharedFileRequest
-    /// Nil for a file that is no picture.
-    let refusal: ChatSharedRefusal?
-    let show: () -> Void
-    let always: (String) -> Void
-    let askAgain: (() -> Void)?
-    let notify: (String) -> Void
-    @Environment(\.rafuTheme) private var theme
-
-    var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.rafu(24))
-                .foregroundStyle(theme.palette.textSecondary)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.rafu(13, weight: .semibold))
-                .foregroundStyle(theme.palette.textPrimary)
-            Text(message)
-                .font(.rafu(12))
-                .foregroundStyle(theme.palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            buttons
-        }
-        .multilineTextAlignment(.center)
-        .padding(20)
-        .frame(maxWidth: 420)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var isPicture: Bool { request.file.kind == .image }
-
-    private var symbol: String {
-        isPicture ? refusal?.symbol ?? "photo" : ChatSharedFileKind.symbol(request.file.name)
-    }
-
-    private var title: String {
-        guard isPicture, let refusal else { return request.file.name }
-        return switch refusal {
-        case .needsClick: "This picture is outside the project"
-        case .gone: "This file is gone"
-        case .tooLarge, .tooManyPixels: "Too large for Chat"
-        case .unreadable: "Rafu cannot read this file"
-        case .notAPicture: "Rafu cannot draw this file"
-        case .link: "The path goes through a link"
-        case .hidden: "A hidden folder outside the project"
-        case .library, .elsewhere, .notYours: "Rafu shows the name only"
-        case .remote: "On the remote computer"
-        }
-    }
-
-    private var message: String {
-        guard isPicture, let refusal else {
-            return "\(ChatSharedFileKind.line(request.file)). Rafu does not open this file here."
-        }
-        return switch refusal {
-        case .needsClick:
-            "It is in \(ChatSharedFileText.folder(request.file)). Rafu loads it only after your click."
-                + (ChatSharedFileText.canAskPermission(request)
-                    ? " macOS can ask for permission." : "")
-        case .gone:
-            "It was there when the agent shared it. You can ask the agent to make it again."
-        case .tooLarge(let bytes):
-            "\(ChatSharedRefusal.size(bytes)). Chat shows pictures of 25 MB at most."
-        case .tooManyPixels: "Chat shows pictures of 40 million pixels at most."
-        case .unreadable: "Your account or macOS does not permit it."
-        case .notAPicture: "It is no picture of a kind that Chat shows."
-        case .link: "Rafu does not follow a link from text of an agent."
-        case .hidden: "Rafu shows no file from such a folder."
-        case .library: "Rafu shows no file from the Library folder."
-        case .elsewhere: "Rafu shows no file from this folder."
-        case .notYours: "The file in the temporary folder is of another account."
-        case .remote: "This path is not a file on this Mac."
-        }
-    }
-
-    @ViewBuilder private var buttons: some View {
-        if isPicture, refusal == .needsClick {
-            Button(action: show) { Label("Show Picture", systemImage: "eye") }
-                .buttonStyle(RafuProminentButtonStyle())
-            ForEach(
-                ChatSharedFolders.choices(forFile: request.file.path, home: request.places.home),
-                id: \.self
-            ) { folder in
-                Button(ChatSharedFolderText.always(folder)) { always(folder) }
-                    .buttonStyle(RafuSecondaryButtonStyle())
-                    .help(ChatSharedFolderText.short(folder, home: request.places.home))
-            }
-        } else if isPicture, refusal == .gone {
-            if let askAgain {
-                Button(action: askAgain) { Label("Ask the Agent", systemImage: "bubble.left") }
-                    .buttonStyle(RafuSecondaryButtonStyle())
-            }
-        } else if refusal != .remote {
-            Button {
-                ChatSharedFileActions.showInFinder(request, notify: notify)
-            } label: {
-                Label("Show in Finder", systemImage: "folder")
-            }
-            .buttonStyle(RafuSecondaryButtonStyle())
         }
     }
 }

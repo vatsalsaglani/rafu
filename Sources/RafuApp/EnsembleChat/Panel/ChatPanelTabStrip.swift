@@ -150,7 +150,7 @@ struct ChatPanelTabStrip: View {
                     showsName: tab.item != .links
                         && (names == .all || names == .unmarked && !tab.label.hasSiteMark),
                     close: tab.item == .links ? nil : { close([tab.item]) },
-                    closeHelp: tab.item == .shared
+                    closeHelp: tab.item.cardID == nil
                         ? "Close Tab" : "Close Tab. The card stays on the board."
                 ) { choose(tab.item) }
                 .contextMenu { if tab.item != .links { tabMenu(tab.item) } }
