@@ -90,6 +90,63 @@ as other words. GPT-Live understood the same user. The standard voice of macOS s
 - The speech models of OpenAI (`tts-1`, `tts-1-hd`, `gpt-4o-mini-tts`) shut down on 2027-01-06 (guide of OpenAI, read on
   2026-12-31). Do not build on them.
 
+## Natural voice: Supertonic 3 (2026-12-31)
+
+Decision: the record about a natural voice for speech on this Mac
+([ADR 0086](../decisions/0086-a-natural-voice-for-speech-on-this-mac.md)).
+
+### Helper and wire
+
+- The helper is `RafuMeetingsWorker --mode voice --protocol 1`. FluidAudio 0.18.4, package trait `TTS`.
+- The wire is one JSON line, then binary frames: 1 byte type, 4 bytes length, at most 64 KiB. No text goes in a log.
+- The end of a session closes the input of the helper. Rafu terminates it after 10 s.
+
+### Memory and time
+
+Measured on 2026-12-31 with macOS 27.3 and Xcode 27.3, on one Mac with Apple silicon.
+
+- Peak RSS 102.7 MB, peak footprint 44.4 MB, no growth over 200 pieces.
+- First sound 58 ms when warm. A warm start takes 0.12 s. The first load after a new build takes some seconds, and
+  Apple speaks until then.
+
+### Install
+
+- Only "Agree and Download" installs: 37 files, 171,674,825 bytes, a pinned revision, each file checked by SHA-256.
+- Folder: `<app support>/Voice/Models/supertonic-3/<revision>/`. Licence BigScience Open RAIL-M, text in
+  `Resources/Licences/`.
+- The helper never downloads. It checks that each file is there before it calls the library.
+- The install code is shared: `ModelInstallJob` in `MeetingModelInstaller.swift`. A source test permits the download
+  call only there.
+
+### Fallback
+
+- One voice speaks each reply. A piece plays whole or not at all.
+- When the helper ends, it starts again one time. The text that was not made goes to the Apple voice.
+
+### Text preparation
+
+- `VoiceSpokenText` prepares numbers, money, versions and file names. Then `VoiceSpeechChunker` cuts to 70
+  characters.
+- A cut comes only after an end mark or a comma with white space after it, so "3.5" is not cut.
+
+### Sounds, and why live tags are rejected
+
+- The tags of the maker (`<laugh>`) are not given to the voice, because the voice can say the word. In 250 takes for
+  each tag alone, a check with the sound classifier of macOS and speech recognition flagged 15 (laugh), 122 (sigh) and
+  67 (breath).
+- So the text model writes the tag, Rafu takes it out and plays one of 30 checked clips (`Resources/VoiceEffects/`,
+  accepted by the user). Setting `voice.local.soundEffects`, default on.
+- Speech recognition alone is a bad check: it drops one short word at the start. The control with spoken words was
+  flagged in 149 of 150 by the two checks together.
+
+### Test with the real model
+
+Set `RAFU_VOICE_MODEL_DIR` to the folder that contains `supertonic-3/`.
+
+### Not tested
+
+Speakers and a headset by hand, a real download in the app, VoiceOver for the new rows.
+
 ## Why it matters
 
 A second `write` loses the sentence. Sound given faster than real time is

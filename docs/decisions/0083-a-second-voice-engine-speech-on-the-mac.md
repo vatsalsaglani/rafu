@@ -5,6 +5,9 @@
   live test (below).
 - Amends: the decision record about voice through GPT-Live (ADR 0035), point 1
   ("GPT-Live only"), and its monthly limit.
+- Amended by: the decision record about a natural voice for speech on this Mac
+  ([ADR 0086](0086-a-natural-voice-for-speech-on-this-mac.md)): Supertonic 3 in the helper process can speak, and the
+  Apple voice is the fallback.
 - Phase: [`../plans/phases/voice-control.md`](../plans/phases/voice-control.md)
 - Reference: [`../references/voice-engine-on-this-mac.md`](../references/voice-engine-on-this-mac.md)
 

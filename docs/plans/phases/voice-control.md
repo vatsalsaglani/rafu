@@ -114,6 +114,13 @@ Decision record about a second voice engine with speech on the Mac
 - Not proved, needs the live test of the user: a real microphone and room, echo with speakers and with a headset,
   enhanced and premium voices.
 
+## Natural voice for speech on this Mac (2026-12-31)
+
+Decision record about a natural voice for speech on this Mac
+([ADR 0086](../../decisions/0086-a-natural-voice-for-speech-on-this-mac.md)): Supertonic 3 in the helper process, the
+Apple voice as fallback, 30 sound clips. Reviewed and merged on `main`. Not tested: speakers and a headset by hand, a
+real download in the app, VoiceOver for the new rows.
+
 ## Work log
 
 **2026-12-30, real sessions with the three live models.** The coordinator found that Rafu omits the required

@@ -10,7 +10,9 @@
   ([`0046-meeting-agent-without-visible-terminal.md`](0046-meeting-agent-without-visible-terminal.md)), the decision
   about Meetings scope, app-data storage and agent access
   ([`0047-meetings-scope-app-data-storage-and-agent-access.md`](0047-meetings-scope-app-data-storage-and-agent-access.md)),
-  the Meetings phase ([`meetings.md`](../plans/phases/meetings.md)).
+  the Meetings phase ([`meetings.md`](../plans/phases/meetings.md)), and the decision record about a natural voice for
+  speech on this Mac ([`0086-a-natural-voice-for-speech-on-this-mac.md`](0086-a-natural-voice-for-speech-on-this-mac.md)),
+  which amends this record: the helper process also has a voice mode.
 
 ## Context
 
