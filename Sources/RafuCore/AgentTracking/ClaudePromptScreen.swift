@@ -4,8 +4,9 @@ import Foundation
 /// Pure, so it is tested on screen captures.
 ///
 /// The rule (a recording of Claude Code 2.1.358 at 90 columns): near the bottom
-/// a row that starts with `❯` is directly between two rows of only `─`. The box
-/// can hold text or a placeholder, and it also shows while Claude works. Each
+/// a row that starts with `❯` is directly between two rows of `─`. The upper row
+/// has the name of the conversation when it has one (`──── Parser review ─`). The
+/// box can hold text or a placeholder, and it also shows while Claude works. Each
 /// question of Claude (channel warning, folder trust, resume, approvals) takes
 /// the place of the box.
 ///
@@ -20,7 +21,7 @@ public nonisolated enum ClaudePromptScreen {
     public static func showsInputBox(_ lines: [String]) -> Bool {
         let rows = lines.map(cleaned)
         guard let bottom = rows.lastIndex(where: isRule), bottom >= 2,
-            isRule(rows[bottom - 2]), isInput(rows[bottom - 1])
+            isTopRule(rows[bottom - 2]), isInput(rows[bottom - 1])
         else { return false }
         let below = rows[(bottom + 1)...].filter { !$0.isEmpty }
         return below.count <= maximumRowsBelow && !below.contains(where: isOption)
@@ -36,6 +37,11 @@ public nonisolated enum ClaudePromptScreen {
 
     private static func isRule(_ row: String) -> Bool {
         row.count >= minimumRuleLength && row.allSatisfy { $0 == "─" }
+    }
+
+    /// A row of `─`, also with a name in it. A long name leaves few of them.
+    private static func isTopRule(_ row: String) -> Bool {
+        row.count >= minimumRuleLength && row.first == "─" && row.last == "─"
     }
 
     private static func isInput(_ row: String) -> Bool {

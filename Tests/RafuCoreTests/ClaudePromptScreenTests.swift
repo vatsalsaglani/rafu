@@ -52,6 +52,23 @@ struct ClaudePromptScreenTests {
         #expect(ClaudePromptScreen.showsInputBox(Self.box("❯", below: [])))
     }
 
+    /// Recorded with `claude --name` on 2026-12-31. The name goes to the right
+    /// end of the upper line, with one `─` after it.
+    @Test("The name of the conversation in the upper line")
+    func named() {
+        for name in ["Parser review of the week", "修正 🧶", String(repeating: "long ", count: 16)] {
+            let line = String(repeating: "─", count: 88 - name.count) + " " + name + " ─"
+            #expect(
+                ClaudePromptScreen.showsInputBox(
+                    Self.welcome + [line] + Self.box().dropFirst()))
+        }
+        // The name is never in the lower line, and text alone is no line.
+        #expect(!ClaudePromptScreen.showsInputBox([Self.rule(), "❯ ", "─── a name of a chat ─"]))
+        #expect(
+            !ClaudePromptScreen.showsInputBox(
+                ["A row of text that is long enough"] + Self.box().dropFirst()))
+    }
+
     @Test("Cells that were never written count as spaces")
     func nulCells() {
         let rows = Self.box(
