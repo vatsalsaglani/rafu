@@ -576,8 +576,8 @@ final class VoiceSession {
                 guard let target = self?.composeTarget(), let board = target.board else {
                     return []
                 }
-                // The visible title, not the raw card name: the model never saw
-                // "Book chapter notes", only "Codex" (section 13 of the plan).
+                // The visible title, not the raw card name: the model never
+                // saw the title of a chat, only the card's program name.
                 let effects = VoiceChatEffects.current
                 let agents = effects.model(board).titled(
                     effects.services().directory?.agents(on: board, session: target.session)

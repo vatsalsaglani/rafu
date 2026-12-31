@@ -198,9 +198,8 @@ private struct ChatVoiceField {
         guard !matches.isEmpty else {
             return Executor.failure("no_agent", Executor.noAgentMessage)
         }
-        // A name heard only as a prefix or a program alias, not word for
-        // word: ask before Rafu writes to that agent, even with one
-        // candidate. Nothing goes into the field (section 13, point 4).
+        // A guessed name with one candidate only: ask before Rafu writes to
+        // that agent. Nothing goes into the field.
         if resolved?.isExact == false, matches.count == 1 {
             return ambiguous(matches, isInField: false, isGuess: true)
         }
@@ -360,10 +359,12 @@ private struct ChatVoiceField {
 /// which one. Pure.
 @MainActor
 enum ChatVoiceTarget {
-    /// `matches` plus whether the name matched word for word (an id, a
-    /// pointing word, a number, or an exact title, name or mention). False
-    /// for a match found only by a prefix or a program alias, even with one
-    /// candidate: the caller must ask before it acts (section 13, point 4).
+    /// `matches` plus whether the name matched word for word: an id, a
+    /// pointing word, an exact title, name, mention or hint string, or (with
+    /// one candidate only) a program alias or name, or a prefix that ends at
+    /// a word boundary. False only for a prefix cut inside a word ("cla",
+    /// "rel") with one candidate, or for more than one candidate: the caller
+    /// must ask before it acts.
     struct NameMatch {
         let matches: [ChatAgentEntry]
         let isExact: Bool
@@ -384,23 +385,36 @@ enum ChatVoiceTarget {
                 : board.selection
             return NameMatch(matches: agents.filter { chosen.contains($0.id) }, isExact: true)
         }
+        // Each hint of `hintNames` must find its own agent word for word:
+        // the model is told these strings, and can answer with one of them.
+        let hints = Dictionary(uniqueKeysWithValues: zip(agents.map(\.id), hintNames(agents)))
         func names(_ agent: ChatAgentEntry) -> [String] {
-            [ChatAgentText.shownName(agent), agent.name, agent.mention].map {
+            [ChatAgentText.shownName(agent), agent.name, agent.mention, hints[agent.id] ?? ""].map {
                 $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "@"))
             }
         }
-        let numbered = agents.filter { spokenName($0, in: agents).lowercased() == key }
-        if numbered.count == 1 { return NameMatch(matches: numbered, isExact: true) }
         let exact = agents.filter { names($0).contains(key) }
         if !exact.isEmpty { return NameMatch(matches: exact, isExact: true) }
         // "Claude" is the program, also when the node has a name of its own.
-        // A prefix or an alias can mean an agent the user did not say.
         let program = VoiceToolExecutor.agentAliases[key] ?? key
-        let fuzzy = agents.filter {
-            names($0).contains { $0.hasPrefix(key) }
-                || $0.cli.displayName.lowercased() == key || $0.cli.rawValue == program
+        let fuzzy = agents.filter { agent in
+            names(agent).contains { $0.hasPrefix(key) }
+                || agent.cli.displayName.lowercased() == key || agent.cli.rawValue == program
         }
-        return NameMatch(matches: fuzzy, isExact: false)
+        guard fuzzy.count == 1 else { return NameMatch(matches: fuzzy, isExact: false) }
+        let agent = fuzzy[0]
+        let isProgramMatch =
+            agent.cli.displayName.lowercased() == key || agent.cli.rawValue == program
+        // A prefix that ends where a word ends ("Claude" of "Claude Code", or
+        // "Book chapter notes" of "Book chapter notes for May") is as good
+        // as the whole name, with one candidate. A prefix cut inside a word
+        // ("cla", "rel") is a guess: the caller must ask.
+        let isWordBoundary = names(agent).contains { candidate in
+            guard candidate.hasPrefix(key) else { return false }
+            let rest = candidate.dropFirst(key.count)
+            return rest.isEmpty || rest.first == " "
+        }
+        return NameMatch(matches: fuzzy, isExact: isProgramMatch || isWordBoundary)
     }
 
     /// A name that only this agent has: "Claude Code 2".
@@ -415,19 +429,25 @@ enum ChatVoiceTarget {
         return "\(name) \(number)"
     }
 
-    /// The hint list for speech recognition (section 13, point 1): the
-    /// visible title of each agent, its own card name when that differs, and
-    /// a number when two agents show the same title ("Claude Code 2"). Pure.
+    /// The hint list for speech recognition: the visible title of each
+    /// agent, with its card or program name in brackets when that differs
+    /// from the title ("Release notes (Claude Code 2)"), or that name alone
+    /// when it is the title ("Codex", "Claude Code 1"). A number goes inside
+    /// the brackets, or beside the plain name, when two agents share a
+    /// title. Pure.
     static func hintNames(_ agents: [ChatAgentEntry]) -> [String] {
         let numbers = ChatAgentText.programNumbers(agents)
         return agents.map { agent in
             let shown = ChatAgentText.shownName(agent)
-            let name = agent.name == shown ? shown : "\(shown), \(agent.name)"
             let isShared = agents.contains {
                 $0.id != agent.id && ChatAgentText.shownName($0) == shown
             }
-            guard isShared, let number = numbers[agent.id] else { return name }
-            return "\(name) \(number)"
+            let number = isShared ? numbers[agent.id] : nil
+            if agent.name == shown {
+                return number.map { "\(shown) \($0)" } ?? shown
+            }
+            let card = number.map { "\(agent.name) \($0)" } ?? agent.name
+            return "\(shown) (\(card))"
         }
     }
 }

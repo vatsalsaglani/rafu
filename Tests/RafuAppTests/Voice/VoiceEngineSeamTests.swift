@@ -133,8 +133,9 @@ struct VoiceEngineSeamTests {
         let context = try #require(rig.contexts.first)
         let names = VoiceChatEffects.$override.withValue(effects) { context.agentNames() }
         // The card's own title "Codex" never shows alone: the conversation
-        // title that the user reads comes first, and the card name follows.
-        #expect(names.contains("A quiet release note, Codex"))
+        // title that the user reads comes first, with the program name in
+        // brackets.
+        #expect(names.contains("A quiet release note (Codex)"))
         #expect(!names.contains("Codex"))
         // Two cards with the same title are told apart by number.
         #expect(names.contains("Claude Code 1"))

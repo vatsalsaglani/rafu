@@ -303,26 +303,56 @@ struct VoiceChatToolTests {
         await fixture.voice.close()
     }
 
-    @Test("A guessed name, with only one candidate, still asks and writes nothing")
+    @Test("A guess that ends at a word boundary acts at once; one cut mid-word still asks")
     func guessedName() async throws {
         let fixture = try await ChatVoiceFixture()
         let one = ChatFixtures.agent("Claude Code", cli: .claudeCode, program: .claudeCode)
-        fixture.directory.entries = [one, ChatFixtures.codex]
+        let ship = ChatFixtures.agent("Ship notes", cli: .grokBuild, program: .grokBuild)
+        fixture.directory.entries = [one, ship, ChatFixtures.codex]
         try await fixture.open()
-        // "Claude" is only a prefix of "Claude Code": the tool must ask
-        // before it writes, even though there is just one candidate.
-        let asked = await fixture.run("chat_draft_write", #"{"text":"Rebase.","to":"Claude"}"#)
+        // "Claude" ends where the word "Claude" of "Claude Code" ends: one
+        // candidate, so the tool acts at once.
+        #expect(
+            try json(await fixture.run("chat_draft_write", #"{"text":"Rebase.","to":"Claude"}"#))[
+                "placed"] as? String == "field")
+        // "Cla" is cut inside the word: the tool must ask, even with one
+        // candidate, and it writes nothing.
+        let asked = await fixture.run("chat_draft_write", #"{"text":"Go.","to":"Cla"}"#)
         let reply = try json(asked)
         #expect(reply["error"] as? String == "ambiguous")
         let candidates = try #require(reply["candidates"] as? [[String: String]])
         #expect(candidates.map { $0["name"] } == ["Claude Code"])
-        #expect(fixture.first.model.draft.isEmpty)
-        // The exact name still writes at once.
-        #expect(
-            try json(
-                await fixture.run("chat_draft_write", #"{"text":"Rebase.","to":"Claude Code"}"#))[
-                    "placed"] as? String == "field")
+        #expect(fixture.first.model.draft == "Rebase.")
+        // "Grok Build" is the program name of "Ship notes": one candidate by
+        // the program alone, so the tool acts at once, with no "ambiguous"
+        // error and no need to ask which one.
+        let shipReply = try json(
+            await fixture.run("chat_draft_write", #"{"text":"Ship it.","to":"Grok Build"}"#))
+        #expect(shipReply["status"] as? String == "ok")
+        #expect(shipReply["to"] as? String == "Ship notes")
         await fixture.voice.close()
+    }
+
+    @Test("Every string of the hint list finds its own agent, word for word")
+    func hintNamesResolveToOneAgentEach() async throws {
+        let fixture = try await ChatVoiceFixture()
+        let titled = ChatFixtures.agent("Codex", cli: .codex, program: .codex)
+        let one = ChatFixtures.agent("Claude Code", cli: .claudeCode, program: .claudeCode)
+        let two = ChatFixtures.agent("Claude Code", cli: .claudeCode, program: .claudeCode)
+        let entries = [titled, one, two]
+        fixture.directory.entries = entries
+        let conversation = ChatFixtureConversation()
+        conversation.title = "A quiet, release note"
+        fixture.first.model.updateConversations(
+            agents: entries, board: fixture.first.board.id,
+            provider: ChatFixtureConversations([titled.cardID: conversation]))
+        let agents = fixture.first.model.titled(entries)
+        let board = fixture.first.board
+        for (agent, hint) in zip(agents, ChatVoiceTarget.hintNames(agents)) {
+            let resolved = ChatVoiceTarget.resolve(named: hint, in: agents, board: board)
+            #expect(resolved.isExact, "\(hint) should match word for word")
+            #expect(resolved.matches.map(\.id) == [agent.id], "\(hint) should find only its agent")
+        }
     }
 
     @Test(
