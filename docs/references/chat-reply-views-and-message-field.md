@@ -10,8 +10,22 @@
 
 ### Limits of a block
 
-A reply over 24,000 bytes is plain text. 6 blocks in a reply (later ones stay text). 4,096 bytes and 24 rows in a
-block, 200 bytes in a cell, 80 bytes in a title. The fence lines are exactly ` ```rafu ` and ` ``` ` at column 0.
+A reply over 24,000 bytes is plain text. 6 blocks in a reply (later ones stay text). 4,096 bytes in a block. 48 rows
+for most kinds, 24 for `show`, 12 for `choice`. A cell shows up to 600 bytes, a title up to 240. The fence lines are
+exactly ` ```rafu ` and ` ``` ` at column 0.
+
+### Repair and refusal (2026-12-31)
+
+The reader (`ChatViewParser`, `ChatViewRow`, `ChatViewKindReader`, `ChatViewRepair`) repairs clear layout faults and
+lists them in `ChatViewBlock.repairs`, as cases with no text of the agent. The source button shows the original text.
+What it repairs and what it refuses is in the amendment of 2026-12-31 to the decision record about views in chat
+replies ([ADR 0079](../decisions/0079-views-in-chat-replies.md)).
+
+`ChatViewCensusTests` counts the blocks in past chats (numbers only). On the Mac of the user: 10 blocks, the old
+reader drew 9 and the new one 10. This is too few to prove a rate.
+
+A click on a link in a row that is not a reply, in the header, the composer or the side panel now shows its refusal in
+the chat. Before, the notice went to the board, which the chat does not show.
 
 ### Pictures in text of an agent
 
@@ -57,7 +71,8 @@ control that the keyboard could not reach, a lost value or an unwanted send.
 
 ## Reproduction or evidence
 
-The unit tests of the chat views and the message field, and the lane reports of 2026-12-29 and 30.
+The unit tests of the chat views (also `ChatViewRepairTests` and `ChatViewCensusTests`) and the message field, and
+the lane reports of 2026-12-29 and 30.
 
 ## Verification
 

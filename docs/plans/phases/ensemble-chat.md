@@ -534,3 +534,7 @@ about Chat showing a local picture that an agent shares
 Tests: 210 focused tests passed on the joined tree. Not checked by hand: a real click, VoiceOver, a second window,
 PDFKit's own drawing, memory. Limits: SVG shows as text; UTF-16 text shows as "other"; a table does not keep its
 scroll place on Back; with more than one folder, "Edit" goes to the line only for the first folder.
+
+Also merged (2026-12-31): the reader of `rafu` blocks repairs clear layout faults, and a relative path finds its file
+in a Git worktree. Not proved: a click in the running app, and the shell folder with a real Antigravity or Grok Build
+agent.

@@ -175,11 +175,30 @@ The same place rules as for pictures (sections 2 and 3), before each read. Two p
 folder that the user allowed, and the folder of the conversation. So another file outside the project (in the home
 folder or on another disk) needs one click, also in an allowed folder. Links are not followed.
 
+### A relative path and Git worktrees (2026-12-31)
+
+`ChatFileFinder` looks only after a click, because a look into a folder can make macOS ask the user. The order:
+
+1. The folder where the agent worked, and its checkout. Claude Code and Codex record the folder in their session
+   files. For Antigravity and Grok Build, Rafu uses the folder of the shell.
+2. The open folders, and their checkout.
+3. The other checkouts of the repository. The file that changed last wins.
+
+- `ChatWorktrees` reads the small files of Git with no process and follows no link. A worktree counts only when its
+  `.git` file and the entry of the repository name each other.
+- The panel says "In worktree <name>". "Edit" is off for a worktree outside the open folders.
+- What the finder finds is no permission. The place rules decide immediately before the read. A worktree in a hidden
+  folder outside the project, or in the Library folder, shows only its name.
+- `standardizedFileURL` removes `/private` from `/private/tmp` and `/private/var` **only when the file exists**.
+  Compare paths with one helper, `ChatFileLink.standard`.
+- Tests: `ChatWorktreesTests`, `ChatWorktreeFileTests`. **Not proved:** a click in the running app, and the folder of
+  the shell with a real Antigravity or Grok Build agent.
+
 ### Behaviour
 
 - From the Ensemble board, a link still opens in the editor.
 - A Command-click or Shift-click shows the file in Finder. A click on a folder does this too.
-- The editor is one icon away ("Edit"), for a text file of the project. With more than one folder, "Edit" goes to the
+- The editor is one icon away ("Edit"), for a text file of the open folders. With more than one folder, "Edit" goes to the
   line only for the first folder.
 - Unsaved text of an open editor wins over the disk.
 - Back and Forward keep at most 20 places, with names only and no text. A table does not keep its scroll place on
