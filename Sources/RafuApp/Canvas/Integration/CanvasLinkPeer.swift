@@ -89,6 +89,25 @@ nonisolated enum CanvasLinkPeer {
         return Conversation(id: id, process: claude.identity)
     }
 
+    /// The Claude Code process that started the helper `peer`. Nil when another
+    /// program started it.
+    @concurrent
+    static func claude(
+        of peer: ProcessIdentity, commandLineTool: URL = CLIInstaller().source,
+        processes: Processes = Processes()
+    ) async -> ProcessIdentity? {
+        guard let helper = processes.record(peer.processID), helper.identity == peer,
+            isProgram(processes.programPaths(peer.processID), commandLineTool),
+            let claude = processes.record(helper.parent),
+            TerminalForegroundClassifier.classify(processes.describe(helper.parent))
+                == .agent(.claudeCode),
+            // The reads were slow. Both must still be the same two processes.
+            processes.record(peer.processID) == helper,
+            processes.record(helper.parent)?.identity == claude.identity
+        else { return nil }
+        return claude.identity
+    }
+
     /// An update of Rafu moves or deletes the file of a helper that runs, and the
     /// kernel then gives another path or none. The path at the start stays.
     static func isProgram(_ paths: [String], _ tool: URL) -> Bool {
@@ -141,5 +160,13 @@ struct CanvasLinkPeerParts {
     }
     var conversation: @Sendable (ProcessIdentity) async -> CanvasLinkPeer.Conversation? = {
         await CanvasLinkPeer.conversation(of: $0)
+    }
+    /// The Claude Code process that started a helper.
+    var claude: @Sendable (ProcessIdentity) async -> ProcessIdentity? = {
+        await CanvasLinkPeer.claude(of: $0)
+    }
+    /// One read from the kernel. A later process with the same id does not count.
+    var isRunning: @MainActor (ProcessIdentity) -> Bool = {
+        CanvasLinkPeer.Processes.record(of: $0.processID)?.identity == $0
     }
 }

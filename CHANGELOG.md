@@ -14,6 +14,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - A chat message to a Claude Code that you started a moment ago could wait up to a minute. It now goes about 2 seconds after Claude Code shows its input box, also when you answered the question about development channels yourself, and on an Ensemble with Agent control Ask or Off.
 - A chat message no longer goes into a question that Claude Code asks at its start, for example "Resume from summary". It waits until Claude Code shows its input box.
 - Rafu now answers the question about development channels also in a tall terminal, where the question is far above the bottom.
+- When Claude Code ends hard and you start it again in the same terminal, Rafu links the new one at once. Before, it could take up to 15 seconds, and Rafu did not answer the question about development channels.
 
 ## [0.1.41-beta] - 2026-12-30
 
