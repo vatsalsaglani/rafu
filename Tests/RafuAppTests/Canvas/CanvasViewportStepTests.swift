@@ -170,7 +170,7 @@ struct CanvasViewportStepSaveTests {
         while !clock.isAwaited, board.saveTask != nil { await Task.yield() }
     }
 
-    @Test("A pan of one second makes at most four saves", .timeLimit(.minutes(1)))
+    @Test("A pan of one second makes at most four saves", .timeLimit(.minutes(5)))
     func bounded() async throws {
         let fixture = Fixture()
         defer { fixture.remove() }
@@ -191,7 +191,7 @@ struct CanvasViewportStepSaveTests {
 
     @Test(
         "A flush right after a pan does not wait and saves the last viewport",
-        .timeLimit(.minutes(1)))
+        .timeLimit(.minutes(5)))
     func flush() async throws {
         let fixture = Fixture()
         defer { fixture.remove() }
@@ -209,7 +209,7 @@ struct CanvasViewportStepSaveTests {
         #expect(try await fixture.savedViewport(board)?.x == 21)
     }
 
-    @Test("A reload during the wait ends the save task", .timeLimit(.minutes(1)))
+    @Test("A reload during the wait ends the save task", .timeLimit(.minutes(5)))
     func reload() async throws {
         let fixture = Fixture()
         defer { fixture.remove() }

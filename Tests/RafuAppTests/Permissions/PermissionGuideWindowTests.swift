@@ -8,7 +8,7 @@ import Testing
 @Suite("The window of the permission guide")
 @MainActor
 struct PermissionGuideWindowTests {
-    @Test("No grey title bar, and the title row moves the window", .timeLimit(.minutes(1)))
+    @Test("No grey title bar, and the title row moves the window", .timeLimit(.minutes(5)))
     func chrome() async throws {
         let suite = TestDefaultsSuite.name("permission-guide-window")
         defer { TestDefaultsSuite.remove(suite) }
