@@ -13,7 +13,7 @@ struct SettingsRegistryTests {
     @Test("Each row is on exactly one page, in the page's own list")
     func eachRowHasOnePage() {
         let ids = SettingsRegistry.all.map(\.id)
-        #expect(ids.count == 88)
+        #expect(ids.count == 92)
         #expect(Set(ids) == Set(SettingsRowID.allCases))
         #expect(Set(ids).count == ids.count)
         let pages: [(SettingsPane, [SettingsRowInfo])] = [
@@ -157,6 +157,20 @@ struct SettingsRegistryTests {
         #expect(found.contains(.row(.liveModel)))
         let rows = SettingsRowsVoice.all.map(\.id)
         #expect(rows.firstIndex(of: .liveModel)! + 1 == rows.firstIndex(of: .voice)!)
+    }
+
+    @Test(
+        "The engine with speech on this Mac is found by its words, also by words that Rafu avoids",
+        arguments: [
+            ("local", [SettingsRowID.voiceEngine, .speechFiles, .macVoice, .stopByVoice]),
+            ("offline voice", [.voiceEngine, .speechFiles, .macVoice, .stopByVoice]),
+            ("apple voice", [.voiceEngine, .macVoice]),
+            ("microphone", [.voiceEngine, .voiceMicrophone, .stopByVoice]),
+            ("download speech", [.speechFiles]), ("gpt-live", [.voiceEngine, .liveModel]),
+        ])
+    func localEngine(query: String, rows: [SettingsRowID]) {
+        let found = SettingsSearch.results(for: query).map(\.target)
+        for row in rows { #expect(found.contains(.row(row)), "\(query): \(row)") }
     }
 
     @Test("Each built row is found by its own new name and by its old one")

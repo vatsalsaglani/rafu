@@ -62,6 +62,8 @@ nonisolated enum SettingsRowID: String, CaseIterable, Hashable, Identifiable, Se
     case notchOrder
     case usageProviders
     // voice
+    case voiceEngine
+    case speechFiles
     case pushToTalk
     case speakUpdates
     case shareTerminalOutput
@@ -70,6 +72,8 @@ nonisolated enum SettingsRowID: String, CaseIterable, Hashable, Identifiable, Se
     case monthlyCost
     case liveModel
     case voice
+    case macVoice
+    case stopByVoice
     case voiceMicrophone
     case backendModel
     case personalization

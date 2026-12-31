@@ -20,6 +20,10 @@ struct VoiceSettingsSystem {
     var lastRefusal: () -> VoiceRefusal? = { nil }
     /// How each voice sounds.
     var samples: VoiceSamplePlayer
+    /// macOS 26 or later: the engine with speech on this Mac can run.
+    var isLocalSupported = VoicePreferences.isLocalEngineSupported
+    var speechFiles: VoiceSpeechFiles
+    var macVoices: VoiceMacVoices
 
     static let live = VoiceSettingsSystem(
         hasKey: { await VoiceKeyResolver.hasOpenAIKey() },
@@ -38,7 +42,8 @@ struct VoiceSettingsSystem {
             let costs = VoiceSession.shared.costStore
             return (costs.meter, costs.month)
         },
-        models: .shared, lastRefusal: { VoiceSession.shared.lastRefusal }, samples: .shared)
+        models: .shared, lastRefusal: { VoiceSession.shared.lastRefusal }, samples: .shared,
+        speechFiles: .shared, macVoices: .shared)
 }
 
 /// Asks OpenAI for its models now. A voice session also does it, once a day.
@@ -61,23 +66,23 @@ private struct VoiceModelCheckButton: View {
     }
 }
 
-/// Plays the recording of the selected voice, or stops it.
-private struct VoiceSampleButton: View {
+/// Plays how the selected voice sounds, or stops it.
+struct VoiceSampleButton: View {
     let samples: VoiceSamplePlayer
-    let voice: VoiceVoice
+    let isPlaying: Bool
+    let toggle: () -> Void
     @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.settingsPageIsShown) private var isShown
 
     var body: some View {
-        let isPlaying = samples.playing == voice
         let block = samples.block
         let name = isPlaying ? "Stop the voice" : "Hear the voice"
         RafuIconButton(
             name, icon: isPlaying ? "stop.fill" : "speaker.wave.2",
             tooltip: block.map(VoiceSettingsPresentation.sampleBlock) ?? name, size: 24,
             iconSize: 11
-        ) { samples.toggle(voice) }
-        // Only while the recording plays: at most 5 seconds.
+        ) { toggle() }
+        // Only while the sentence plays: some seconds.
         .symbolEffect(.pulse, options: .repeating, isActive: isPlaying && !reduceMotion)
         .disabled(block != nil)
         .onChange(of: isShown) { if !isShown { samples.stop() } }
@@ -94,6 +99,9 @@ struct VoiceSettingsSection: View {
     @State private var hasKey = true
     @State private var microphone = SystemMicrophoneAccess.notAsked
     @State private var chordConflict = false
+    @AppStorage(VoicePreferences.engineKey) private var savedEngine = VoiceEngineKind.default
+        .rawValue
+    @Environment(SettingsWindowModel.self) private var window: SettingsWindowModel?
 
     init(
         system: VoiceSettingsSystem, pathPreview: SettingsPreviewModel,
@@ -105,23 +113,31 @@ struct VoiceSettingsSection: View {
     }
 
     var body: some View {
+        let engine = VoicePreferences.engine(
+            saved: savedEngine, isLocalSupported: system.isLocalSupported)
         Group {
+            VoiceEngineSettingsSection(
+                engine: engine, isLocalSupported: system.isLocalSupported,
+                files: system.speechFiles
+            ) { savedEngine = $0.rawValue }
+            .environment(pathPreview)
             if !hasKey {
                 SettingsStateBox(
                     .needsKey, text: VoiceSettingsPresentation.needsKey,
                     button: .init("Add a Key") { SettingsPaneRouter.shared.request(.providers) })
             }
             VoiceTalkSettingsSection(
-                hasKey: hasKey, chordConflict: chordConflict,
+                engine: engine, hasKey: hasKey, chordConflict: chordConflict,
                 isGlobalHotkey: system.isGlobalHotkey(),
                 hasConnectedAgent: system.hasConnectedAgent()
             )
             .environment(pathPreview)
-            VoiceCostSettingsSection(usage: system.usage())
+            VoiceCostSettingsSection(engine: engine, usage: system.usage())
                 .environment(costPreview)
             // No picture shows these rows, thus no "Preview" mark.
             VoiceAndMicrophoneSettingsSection(
-                microphone: microphone, models: system.models, lastRefusal: system.lastRefusal(),
+                engine: engine, macVoices: system.macVoices, microphone: microphone,
+                models: system.models, lastRefusal: system.lastRefusal(),
                 samples: system.samples
             ) {
                 Task {
@@ -136,10 +152,17 @@ struct VoiceSettingsSection: View {
             chordConflict = system.hasChordConflict()
             Task { hasKey = await system.hasKey() }
         }
+        // The search also knows the rows of the other engine.
+        .onChange(of: window?.reveal, initial: true) { _, reveal in
+            guard let reveal, VoiceSettingsPresentation.hiddenRows(engine).contains(reveal.row)
+            else { return }
+            window?.show(.voice, row: .voiceEngine)
+        }
     }
 }
 
 private struct VoiceTalkSettingsSection: View {
+    let engine: VoiceEngineKind
     let hasKey: Bool
     let chordConflict: Bool
     let isGlobalHotkey: Bool
@@ -177,7 +200,7 @@ private struct VoiceTalkSettingsSection: View {
         } picture: {
             VoicePathPicture(
                 settings: .init(
-                    hasKey: hasKey, speaksUpdates: speaksAgentUpdates,
+                    engine: engine, hasKey: hasKey, speaksUpdates: speaksAgentUpdates,
                     sharesTerminals: sharesTerminalTail, readsMeetings: readsMeetings,
                     keepsOrb: keepsCompanion))
         }
@@ -185,6 +208,7 @@ private struct VoiceTalkSettingsSection: View {
 }
 
 private struct VoiceCostSettingsSection: View {
+    let engine: VoiceEngineKind
     let usage: (meter: VoiceCostMeter, month: String)
     @Environment(SettingsPreviewModel.self) private var preview: SettingsPreviewModel?
     @AppStorage(VoicePreferences.monthlyCapKey) private var monthlyCap = Int(
@@ -194,10 +218,10 @@ private struct VoiceCostSettingsSection: View {
         let limit = VoiceSettingsPresentation.limit(monthlyCap)
         SettingsSection(SettingsRowID.monthlyLimit.info.section) {
             SettingsRow(
-                .monthlyLimit, text: VoiceSettingsPresentation.monthlyLimit(limit),
+                .monthlyLimit, text: VoiceSettingsPresentation.monthlyLimit(limit, engine: engine),
                 isSpokenByControl: true
             ) {
-                VoiceLimitStepper(limit: limit) {
+                VoiceLimitStepper(limit: limit, engine: engine) {
                     monthlyCap = $0
                     preview?.changed(.monthlyLimit)
                 }
@@ -207,7 +231,8 @@ private struct VoiceCostSettingsSection: View {
                     VoiceCostDescription(meter: usage.meter, month: usage.month, limit: limit).line)
             }
         } picture: {
-            VoiceCostPicture(meter: usage.meter, month: usage.month, limit: limit)
+            VoiceCostPicture(
+                meter: usage.meter, month: usage.month, limit: limit, engine: engine)
         }
     }
 }
@@ -216,6 +241,7 @@ private struct VoiceCostSettingsSection: View {
 private struct VoiceLimitStepper: View {
     @Environment(\.rafuTheme) private var theme
     let limit: Int
+    let engine: VoiceEngineKind
     let change: (Int) -> Void
 
     var body: some View {
@@ -236,7 +262,7 @@ private struct VoiceLimitStepper: View {
         .accessibilityHint(
             SettingsRowSpeech.hint(
                 marks: SettingsRowID.monthlyLimit.info.marks(),
-                text: VoiceSettingsPresentation.monthlyLimit(limit), reason: nil)
+                text: VoiceSettingsPresentation.monthlyLimit(limit, engine: engine), reason: nil)
         )
         .accessibilityAdjustableAction { direction in
             switch direction {
@@ -262,6 +288,8 @@ private struct VoiceLimitStepper: View {
 }
 
 private struct VoiceAndMicrophoneSettingsSection: View {
+    let engine: VoiceEngineKind
+    let macVoices: VoiceMacVoices
     let microphone: SystemMicrophoneAccess
     let models: VoiceModelList
     let lastRefusal: VoiceRefusal?
@@ -282,53 +310,14 @@ private struct VoiceAndMicrophoneSettingsSection: View {
     private let profileStore = VoiceStyleProfileStore()
 
     var body: some View {
-        let liveModel = VoicePreferences.liveModel(saved: savedLiveModel)
-        let selectedVoice = VoicePreferences.voice(saved: voice)
-        let hasSample = samples.hasSample(selectedVoice)
         SettingsSection(SettingsRowID.liveModel.info.section) {
-            SettingsRow(
-                .liveModel,
-                text: VoiceSettingsPresentation.liveModel(
-                    liveModel, isNew: models.isFromOpenAI && models.models.contains(liveModel)),
-                control: {
-                    SettingsNameMenu(
-                        title: SettingsRowID.liveModel.title,
-                        items: models.models.map {
-                            .init(raw: $0.rawValue, title: $0.title)
-                        },
-                        selection: savedLiveModel, otherTitle: liveModel.title,
-                        hint: "Applies to the next voice session."
-                    ) { savedLiveModel = $0 }
-                },
-                actions: { VoiceModelCheckButton(models: models) },
-                below: {
-                    Text(VoiceSettingsPresentation.liveModelList(models))
-                        .font(.rafu(11.5))
-                        .foregroundStyle(theme.palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    ForEach(
-                        VoiceSettingsPresentation.liveModelWarnings(
-                            saved: savedLiveModel, voice: selectedVoice, refusal: lastRefusal,
-                            listed: models.isFromOpenAI ? models.models : nil),
-                        id: \.self
-                    ) { SettingsWarningLine(text: $0) }
-                })
-            SettingsRow(
-                .voice, text: hasSample ? VoiceSettingsPresentation.voiceSample : nil,
-                control: {
-                    SettingsNameMenu(
-                        title: SettingsRowID.voice.title,
-                        items: VoiceVoice.allCases.map { .init(raw: $0.rawValue, title: $0.title) },
-                        selection: selectedVoice.rawValue,
-                        hint: "Applies to the next voice session."
-                    ) {
-                        voice = $0
-                        samples.selected(VoicePreferences.voice(saved: $0))
-                    }
-                },
-                actions: {
-                    if hasSample { VoiceSampleButton(samples: samples, voice: selectedVoice) }
-                })
+            if engine == .gptLive {
+                liveModelRow
+                voiceRow
+            } else {
+                VoiceMacVoiceRow(voices: macVoices, samples: samples)
+                VoiceStopByVoiceRow()
+            }
             SettingsRow(
                 .voiceMicrophone, text: VoiceSettingsPresentation.microphone(microphone),
                 control: {
@@ -346,13 +335,20 @@ private struct VoiceAndMicrophoneSettingsSection: View {
                     }
                 })
             SettingsAdvanced([.backendModel, .personalization, .debugTranscript]) {
-                SettingsRow(.backendModel, text: VoiceSettingsPresentation.backendModel) {
-                    SettingsNameMenu(
-                        title: SettingsRowID.backendModel.title,
-                        items: VoiceBackendModel.allCases.map {
-                            .init(raw: $0.rawValue, title: $0.title)
-                        }, selection: backend, hint: VoiceSettingsPresentation.backendModel
-                    ) { backend = $0 }
+                SettingsRow(
+                    .backendModel, text: VoiceSettingsPresentation.backendModel(engine)
+                ) {
+                    if let model = VoiceSettingsPresentation.fixedBackend(engine) {
+                        SettingsValueText(model)
+                    } else {
+                        SettingsNameMenu(
+                            title: SettingsRowID.backendModel.title,
+                            items: VoiceBackendModel.allCases.map {
+                                .init(raw: $0.rawValue, title: $0.title)
+                            }, selection: backend,
+                            hint: VoiceSettingsPresentation.backendModel(engine)
+                        ) { backend = $0 }
+                    }
                 }
                 SettingsSwitchRow(
                     .personalization, isOn: $personalization,
@@ -389,6 +385,63 @@ private struct VoiceAndMicrophoneSettingsSection: View {
                 isResetPresented = false
             }
         }
+    }
+
+    private var liveModelRow: some View {
+        let liveModel = VoicePreferences.liveModel(saved: savedLiveModel)
+        return SettingsRow(
+            .liveModel,
+            text: VoiceSettingsPresentation.liveModel(
+                liveModel, isNew: models.isFromOpenAI && models.models.contains(liveModel)),
+            control: {
+                SettingsNameMenu(
+                    title: SettingsRowID.liveModel.title,
+                    items: models.models.map {
+                        .init(raw: $0.rawValue, title: $0.title)
+                    },
+                    selection: savedLiveModel, otherTitle: liveModel.title,
+                    hint: "Applies to the next voice session."
+                ) { savedLiveModel = $0 }
+            },
+            actions: { VoiceModelCheckButton(models: models) },
+            below: {
+                Text(VoiceSettingsPresentation.liveModelList(models))
+                    .font(.rafu(11.5))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(
+                    VoiceSettingsPresentation.liveModelWarnings(
+                        saved: savedLiveModel, voice: VoicePreferences.voice(saved: voice),
+                        refusal: lastRefusal,
+                        listed: models.isFromOpenAI ? models.models : nil),
+                    id: \.self
+                ) { SettingsWarningLine(text: $0) }
+            })
+    }
+
+    private var voiceRow: some View {
+        let selectedVoice = VoicePreferences.voice(saved: voice)
+        let hasSample = samples.hasSample(selectedVoice)
+        return SettingsRow(
+            .voice, text: hasSample ? VoiceSettingsPresentation.voiceSample : nil,
+            control: {
+                SettingsNameMenu(
+                    title: SettingsRowID.voice.title,
+                    items: VoiceVoice.allCases.map { .init(raw: $0.rawValue, title: $0.title) },
+                    selection: selectedVoice.rawValue,
+                    hint: "Applies to the next voice session."
+                ) {
+                    voice = $0
+                    samples.selected(VoicePreferences.voice(saved: $0))
+                }
+            },
+            actions: {
+                if hasSample {
+                    VoiceSampleButton(
+                        samples: samples, isPlaying: samples.playing == selectedVoice
+                    ) { samples.toggle(selectedVoice) }
+                }
+            })
     }
 
     /// Opens the transcript folder, or the nearest folder above it that
@@ -446,7 +499,37 @@ nonisolated extension PermissionStatusPresentation {
 
 /// The one sentence of each row, for each state.
 nonisolated enum VoiceSettingsPresentation {
-    static let needsKey = "Voice uses OpenAI GPT-Live. Add an OpenAI key in Providers & keys."
+    static let needsKey =
+        "Voice needs an OpenAI key, with each engine. Add one in Providers & keys."
+
+    static let engine = "Both need the internet and an OpenAI key."
+
+    /// The rows that the page does not show with this engine.
+    static func hiddenRows(_ engine: VoiceEngineKind) -> Set<SettingsRowID> {
+        switch engine {
+        case .gptLive: [.speechFiles, .macVoice, .stopByVoice]
+        case .local: [.liveModel, .voice]
+        }
+    }
+
+    static func speechFiles(_ state: VoiceSpeechFiles.State) -> String {
+        switch state {
+        case .checking: "Rafu looks for the files…"
+        case .installed: "macOS has the files. Rafu hears you on this Mac."
+        case .missing, .failed: "Rafu cannot hear you before macOS downloads the files."
+        case .downloading(let part): "macOS downloads the files: \(Int(part * 100))%"
+        case .systemDownloads: "macOS downloads the files now."
+        case .unsupported: "macOS cannot recognize English speech on this Mac."
+        }
+    }
+
+    static let speechFilesFailed =
+        "The download did not finish. Check your internet connection, then try again."
+
+    static let macVoice =
+        "Better voices come from System Settings ▸ Accessibility ▸ Spoken Content."
+
+    static let stopByVoice = "Needs echo removal. The key and a click always stop Rafu."
 
     static func pushToTalk(isGlobal: Bool) -> String {
         "Hold to talk, \(isGlobal ? "in any app" : "while Rafu is in front"). Or click the orb to keep the microphone open."
@@ -480,8 +563,12 @@ nonisolated enum VoiceSettingsPresentation {
         min(VoicePreferences.capRange.upperBound, max(VoicePreferences.capRange.lowerBound, stored))
     }
 
-    static func monthlyLimit(_ limit: Int) -> String {
-        "About \(VoiceCostDescription.minutes(limit)) minutes of open session each month."
+    static func monthlyLimit(_ limit: Int, engine: VoiceEngineKind = .gptLive) -> String {
+        switch engine {
+        case .gptLive:
+            "About \(VoiceCostDescription.minutes(limit)) minutes of open session each month."
+        case .local: "One limit for both engines. It counts the text of each request."
+        }
     }
 
     static func microphone(_ access: SystemMicrophoneAccess) -> String {
@@ -562,7 +649,17 @@ nonisolated enum VoiceSettingsPresentation {
         "This version of Rafu does not know the saved model “\(name)”. Rafu uses \(VoiceLiveModel.default.title) until you select a model."
     }
 
-    static let backendModel = "It reads the Ensemble and calls the tools of Rafu."
+    static func backendModel(_ engine: VoiceEngineKind) -> String {
+        "It reads the Ensemble and calls the tools of Rafu."
+            + (fixedBackend(engine) == nil ? "" : " Speech on this Mac uses only this model.")
+    }
+
+    /// The model of an engine that offers no choice.
+    static func fixedBackend(_ engine: VoiceEngineKind) -> String? {
+        let models = Set(VoiceBackendModel.allCases.map(engine.backend))
+        guard models.count == 1, let model = models.first else { return nil }
+        return model.title.replacing(" (default)", with: "")
+    }
 
     /// The profile has no effect yet: learning comes later.
     static func personalization(_ isOn: Bool) -> String {
