@@ -65,8 +65,18 @@ public enum MeetingModelVerifier {
     public static func checkCatalogPaths(
         _ entry: MeetingModelCatalogEntry
     ) throws(MeetingModelVerificationError) {
+        try checkCatalogPaths(entry.files)
+    }
+
+    /// Checks a plain file list only (no file access, and no
+    /// `MeetingModelCatalogEntry`): the path rule of each file, and no two
+    /// files sharing one local path. A catalogue outside Meetings (Voice's
+    /// Supertonic 3, for one) calls this directly.
+    public static func checkCatalogPaths(
+        _ files: [MeetingModelFile]
+    ) throws(MeetingModelVerificationError) {
         var seen: Set<String> = []
-        for file in entry.files {
+        for file in files {
             guard isSafeRelativePath(file.localPath) else {
                 throw .unsafePath(file.localPath)
             }
@@ -86,22 +96,29 @@ public enum MeetingModelVerifier {
     public static func verify(
         folder: URL, entry: MeetingModelCatalogEntry, allowRafuFiles: Bool = true
     ) throws(MeetingModelVerificationError) {
-        try checkCatalogPaths(entry)
-        let expected = Dictionary(
-            uniqueKeysWithValues: entry.files.map { ($0.localPath, $0) })
+        try verify(folder: folder, files: entry.files, allowRafuFiles: allowRafuFiles)
+    }
+
+    /// The same check as `verify(folder:entry:allowRafuFiles:)`, over a
+    /// plain file list with no `MeetingModelCatalogEntry`.
+    public static func verify(
+        folder: URL, files: [MeetingModelFile], allowRafuFiles: Bool = true
+    ) throws(MeetingModelVerificationError) {
+        try checkCatalogPaths(files)
+        let expected = Dictionary(uniqueKeysWithValues: files.map { ($0.localPath, $0) })
         let found = try regularFiles(in: folder)
 
         for path in found.keys.sorted() where expected[path] == nil {
             if allowRafuFiles, rafuFileNames.contains(path) { continue }
             throw .unexpectedFile(path)
         }
-        for file in entry.files {
+        for file in files {
             guard let size = found[file.localPath] else { throw .missingFile(file.localPath) }
             guard size == file.bytes else {
                 throw .wrongSize(file.localPath, expected: file.bytes, actual: size)
             }
         }
-        for file in entry.files {
+        for file in files {
             let url = folder.appending(path: file.localPath, directoryHint: .notDirectory)
             let digest = try sha256(of: url, path: file.localPath, limit: file.bytes)
             guard digest == file.sha256.lowercased() else {

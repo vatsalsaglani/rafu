@@ -228,4 +228,24 @@ struct MeetingModelVerifierTests {
         }
         #expect(checked > 0)
     }
+
+    @Test("The plain file-list overload accepts a correct folder, with no MeetingModelCatalogEntry")
+    func plainFileList() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let fixture = FakeModelFixture.standard
+        try fixture.write(to: folder)
+        try MeetingModelVerifier.verify(folder: folder, files: fixture.entry().files)
+        let withMissing =
+            fixture.entry().files
+            + [
+                MeetingModelFile(
+                    repository: "example/fake", revision: String(repeating: "a", count: 40),
+                    remotePath: "remote/missing-only.bin", localPath: "missing-only.bin", bytes: 1,
+                    sha256: String(repeating: "0", count: 64))
+            ]
+        #expect(throws: MeetingModelVerificationError.missingFile("missing-only.bin")) {
+            try MeetingModelVerifier.verify(folder: folder, files: withMissing)
+        }
+    }
 }
