@@ -12,11 +12,17 @@ struct ChatMediaSoundRow: View {
     let isGranted: Bool
     /// Nil when the block has only one sound: no number shows.
     let number: Int?
+    /// The sounds of the block.
+    var count = 1
     /// The longest sound of this block, for the width of the waveform.
     let longest: Double
     let height: Double
+    /// The space for the name in a wide row.
+    let nameWidth: Double
     let isNarrow: Bool
     let isMarked: Bool
+    /// A row that nobody sees reads no file.
+    var isVisible = true
     let show: () -> Void
     /// A double, for a test or a comparison picture: production never passes
     /// this, so every row keeps the one real player of the app.
@@ -24,7 +30,6 @@ struct ChatMediaSoundRow: View {
 
     @State private var isHovering = false
     @Environment(\.rafuTheme) private var theme
-    @Environment(\.chatStyle) private var style
     @Environment(\.chatAskAboutFile) private var ask
 
     var request: ChatSharedFileRequest {
@@ -74,8 +79,14 @@ struct ChatMediaSoundRow: View {
             // Two VoiceOver stops: the row (number, play, caption, time) and,
             // when it plays, the waveform as its own adjustable value.
             .accessibilityElement(children: .contain)
-            .task(id: request) { _ = await ChatMediaInfoCache.shared.info(request) }
-            .task(id: request) { _ = await ChatMediaWaveformCache.shared.peaks(request) }
+            .task(id: isVisible ? request : nil) {
+                guard isVisible else { return }
+                _ = await ChatMediaInfoCache.shared.info(request)
+            }
+            .task(id: isVisible ? request : nil) {
+                guard isVisible else { return }
+                _ = await ChatMediaWaveformCache.shared.peaks(request)
+            }
     }
 
     /// Not private: a test measures its natural height against
@@ -86,52 +97,69 @@ struct ChatMediaSoundRow: View {
 
     private var wide: some View {
         HStack(spacing: 8) {
-            numberText.frame(width: 18, alignment: .trailing)
-            playButton
-            if state == .ok {
-                caption.frame(minWidth: 84, maxWidth: 220, alignment: .leading)
+            lead
+            words.frame(width: nameWidth, alignment: .leading)
+            if canShowWave {
                 waveform().frame(maxWidth: .infinity)
-                timeText.frame(minWidth: 34, alignment: .trailing)
+                timeText
             } else {
                 why.frame(maxWidth: .infinity, alignment: .leading)
             }
-            answerSlot
+            if number != nil { answerSlot }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default) { toggle() }
-        .accessibilityActions {
-            if let actionTitle, let action { Button(actionTitle, action: action) }
-        }
+        .modifier(spoken)
     }
 
     private var narrow: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                numberText.frame(width: 18, alignment: .trailing)
-                playButton
-                if state == .ok {
-                    caption.frame(maxWidth: .infinity, alignment: .leading)
-                    timeText
-                } else {
-                    why.frame(maxWidth: .infinity, alignment: .leading)
-                }
-                answerSlot
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(label)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default) { toggle() }
-            .accessibilityActions {
-                if let actionTitle, let action { Button(actionTitle, action: action) }
-            }
-            if state == .ok {
-                HStack(spacing: 8) {
-                    Color.clear.frame(width: 18 + 28 + 8)
+        HStack(spacing: 8) {
+            lead
+            VStack(alignment: .leading, spacing: 2) {
+                words.frame(maxWidth: .infinity, alignment: .leading)
+                if canShowWave {
                     waveform(height: ChatMediaLayout.narrowWaveformHeight)
+                } else {
+                    why
                 }
             }
+            if canShowWave { timeText }
+            if number != nil { answerSlot }
+        }
+        .modifier(spoken)
+    }
+
+    @ViewBuilder private var lead: some View {
+        if number != nil { numberText.frame(width: 18, alignment: .trailing) }
+        playButton
+    }
+
+    /// Rafu Voice or a meeting turns the buttons of all rows off, and the header of
+    /// the block says why.
+    private var canShowWave: Bool {
+        switch state {
+        case .ok, .blocked: true
+        case .refusal, .notPlayable: false
+        }
+    }
+
+    private var spoken: Spoken {
+        Spoken(label: label, toggle: toggle, actionTitle: actionTitle, action: action)
+    }
+
+    private struct Spoken: ViewModifier {
+        let label: String
+        let toggle: () -> Void
+        let actionTitle: String?
+        let action: (() -> Void)?
+
+        func body(content: Content) -> some View {
+            content
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(label)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default) { toggle() }
+                .accessibilityActions {
+                    if let actionTitle, let action { Button(actionTitle, action: action) }
+                }
         }
     }
 
@@ -143,18 +171,21 @@ struct ChatMediaSoundRow: View {
     }
 
     private var playButton: some View {
-        Button(action: toggle) {
+        let isLit = state == .ok && (isSelected || isHovering)
+        return Button(action: toggle) {
             Image(systemName: state.symbol(isPlaying: isPlaying))
                 .font(.rafu(12))
                 .foregroundStyle(
-                    state == .ok && (isSelected || isHovering)
-                        ? theme.palette.onAccent : theme.palette.textPrimary
+                    isLit
+                        ? theme.palette.onAccent
+                        : state == .ok ? theme.palette.textPrimary : theme.palette.textSecondary
                 )
                 .frame(width: 28, height: 28)
-                .background(
-                    state == .ok && (isSelected || isHovering)
-                        ? theme.palette.accent : theme.palette.hover,
-                    in: Circle())
+                .background(isLit ? theme.palette.accent : theme.palette.hover, in: Circle())
+                .overlay {
+                    if !isLit { Circle().strokeBorder(theme.palette.borderSubtle) }
+                }
+                .opacity(state == .ok ? 1 : 0.5)
         }
         .buttonStyle(.plain)
         .disabled(state != .ok)
@@ -162,19 +193,35 @@ struct ChatMediaSoundRow: View {
         .accessibilityHidden(true)
     }
 
-    private var caption: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: file.caption ?? file.name)
+    private var caption: ChatMediaCaption {
+        ChatMediaCaption(caption: file.caption, name: file.name)
+    }
+
+    /// What is small beside or below the name.
+    private var second: String {
+        guard file.caption != nil else { return ChatSharedFileKind.line(file) }
+        if isNarrow { return caption.note ?? file.name }
+        return [file.name, caption.note].compactMap(\.self).joined(separator: " · ")
+    }
+
+    private var words: some View {
+        let isOff = !canShowWave
+        let layout =
+            isNarrow
+            ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+        return layout {
+            Text(verbatim: caption.title)
                 .font(.rafu(13, weight: .semibold))
-                .foregroundStyle(theme.palette.textPrimary)
-            if file.caption != nil {
-                Text(verbatim: file.name)
-                    .font(.rafu(11))
-                    .foregroundStyle(theme.palette.textMuted)
-            }
+                .foregroundStyle(isOff ? theme.palette.textSecondary : theme.palette.textPrimary)
+                .layoutPriority(1)
+            Text(verbatim: second)
+                .font(.rafu(11))
+                .foregroundStyle(theme.palette.textMuted)
         }
         .lineLimit(1)
-        .truncationMode(.middle)
+        .truncationMode(.tail)
+        .help([file.caption, file.name].compactMap(\.self).joined(separator: "\n"))
     }
 
     private func waveform(height: Double = 26) -> some View {
@@ -187,12 +234,15 @@ struct ChatMediaSoundRow: View {
 
     private var timeText: some View {
         Text(
-            isSelected
+            isSelected || position > 0
                 ? "\(ChatMediaTime.text(position)) / \(ChatMediaTime.text(length))"
                 : ChatMediaTime.text(length)
         )
         .font(.rafu(11.5).monospacedDigit())
         .foregroundStyle(isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
+        .lineLimit(1)
+        .fixedSize()
+        .frame(minWidth: 34, alignment: .trailing)
     }
 
     /// Reserved now, so the row does not change shape when the answer button
@@ -201,27 +251,30 @@ struct ChatMediaSoundRow: View {
         Color.clear.frame(width: 22, height: 22)
     }
 
-    @ViewBuilder private var why: some View {
-        HStack(spacing: 6) {
-            Image(systemName: state.whySymbol)
-                .foregroundStyle(
-                    state.isWarning ? style.mark(.warning) : theme.palette.textSecondary)
-            Text(state.sentence).lineLimit(1)
-            Spacer(minLength: 4)
-            if let actionTitle {
-                Button(actionTitle, action: action ?? {})
-                    .buttonStyle(.plain)
-                    .font(.rafu(11.5, weight: .semibold))
-                    .foregroundStyle(theme.palette.textPrimary)
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 18)
-                    .background(theme.palette.hover, in: .capsule)
-                    .overlay(Capsule().strokeBorder(theme.palette.borderStrong))
-                    .accessibilityHidden(true)
+    /// In the place of the waveform. The icon is in the place of the play button.
+    private var why: some View {
+        HStack(spacing: 8) {
+            Text(sentence)
+                .font(.rafu(12))
+                .foregroundStyle(theme.palette.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(sentence)
+            if let actionTitle, let action {
+                Button(action: action) {
+                    Text(actionTitle)
+                        .modifier(ChatMediaPill(isProminent: state == .refusal(.needsClick)))
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityHidden(true)
             }
         }
-        .font(.rafu(12))
-        .foregroundStyle(theme.palette.textSecondary)
+    }
+
+    private var sentence: String {
+        guard state == .refusal(.needsClick) else { return state.sentence }
+        return "Outside the project, in \(ChatMediaText.folder(request))."
     }
 
     private var actionTitle: String? {
@@ -241,10 +294,11 @@ struct ChatMediaSoundRow: View {
     }
 
     private var label: String {
-        let count = number.map { "Sound \($0), " } ?? "Sound, "
+        let count = number.map { "Sound \($0) of \(count), " } ?? "Sound, "
         let rest = [
             file.caption ?? file.name, file.caption != nil ? file.name : nil,
-            state == .ok ? ChatMediaTime.text(length) + " long" : state.sentence,
+            length > 0 && canShowWave ? ChatMediaText.spokenLength(length) : nil,
+            state == .ok ? nil : sentence,
         ]
         return count + rest.compactMap(\.self).joined(separator: ", ")
     }
@@ -253,39 +307,62 @@ struct ChatMediaSoundRow: View {
 }
 
 extension ChatMediaRowState {
-    fileprivate func symbol(isPlaying: Bool) -> String {
+    func symbol(isPlaying: Bool) -> String {
         switch self {
         case .ok: isPlaying ? "pause.fill" : "play.fill"
         case .refusal(let refusal): refusal.symbol
         case .notPlayable: "exclamationmark.triangle"
-        case .blocked: "waveform"
+        case .blocked: "play.fill"
         }
     }
 
-    fileprivate var whySymbol: String {
-        switch self {
-        case .refusal(let refusal): refusal.symbol
-        case .notPlayable: "exclamationmark.triangle"
-        case .blocked: "waveform"
-        case .ok: "circle"
-        }
-    }
-
-    fileprivate var isWarning: Bool {
-        switch self {
-        case .notPlayable, .blocked: true
-        case .refusal(let refusal): refusal.isProblem
-        case .ok: false
-        }
-    }
-
-    fileprivate var sentence: String {
+    /// One sentence for the user. Empty when the file can play.
+    var sentence: String {
         switch self {
         case .ok: ""
         case .refusal(let refusal): refusal.sentence
         case .notPlayable: "macOS cannot play this file."
-        case .blocked(.voiceSession): "Rafu Voice is on. Sounds play when it is off."
-        case .blocked(.meeting): "A meeting records. Sounds play when it stops."
+        case .blocked(let block): ChatMediaText.blocked(block)
+        }
+    }
+}
+
+/// The small button of a row that cannot play.
+struct ChatMediaPill: ViewModifier {
+    let isProminent: Bool
+    @Environment(\.rafuTheme) private var theme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        content
+            .font(.rafu(11.5, weight: .semibold))
+            .foregroundStyle(isProminent ? theme.palette.onAccent : theme.palette.textPrimary)
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 2)
+            .background(isProminent ? theme.palette.accent : theme.palette.hover, in: shape)
+            .overlay { if !isProminent { shape.strokeBorder(theme.palette.borderStrong) } }
+            .contentShape(shape)
+    }
+}
+
+nonisolated enum ChatMediaText {
+    /// "~/Music/takes"
+    static func folder(_ request: ChatSharedFileRequest) -> String {
+        let folder = "/" + request.file.path.split(separator: "/").dropLast().joined(separator: "/")
+        return ChatSharedFolderText.short(folder, home: request.places.home)
+    }
+
+    /// "11 seconds"
+    static func spokenLength(_ seconds: Double) -> String {
+        Duration.seconds(seconds.rounded()).formatted(
+            .units(allowed: [.hours, .minutes, .seconds], width: .wide))
+    }
+
+    static func blocked(_ block: VoiceSampleBlock) -> String {
+        switch block {
+        case .voiceSession: "Rafu Voice is on. Sounds play when it is off."
+        case .meeting: "A meeting records. Sounds play when it stops."
         }
     }
 }

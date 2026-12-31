@@ -18,6 +18,7 @@ struct ChatMediaSoundList: View {
     let entries: [Entry]
     let places: ChatSharedFilePlaces
     let width: Double
+    var isVisible = true
     /// A double, for a test or a comparison picture: production never passes
     /// this, so every row keeps the one real player of the app.
     var playback: ChatMediaPlayback = .shared
@@ -39,15 +40,20 @@ struct ChatMediaSoundList: View {
     private var longest: Double { entries.map(length).max() ?? 0 }
 
     var body: some View {
-        VStack(spacing: ChatSharedFileLayout.gap) {
+        let listWidth = showNumbers ? width : min(width, ChatMediaLayout.singleSoundWidth)
+        let longest = longest
+        VStack(spacing: ChatMediaLayout.rowGap) {
             ForEach(entries) { entry in
                 ChatMediaSoundRow(
                     source: source, file: entry.file, places: places,
                     isGranted: source.panel.sharedGrants.contains(
                         entry.file.path, in: source.sessionID),
-                    number: showNumbers ? entry.number : nil, longest: longest,
-                    height: rowHeight, isNarrow: isNarrow,
-                    isMarked: isFocused && mark == index(of: entry),
+                    number: showNumbers ? entry.number : nil, count: entries.count,
+                    longest: longest, height: rowHeight,
+                    // The rest is the padding of the list and of the row.
+                    nameWidth: ChatMediaLayout.soundNameWidth(rowWidth: listWidth - 20),
+                    isNarrow: isNarrow, isMarked: isFocused && mark == index(of: entry),
+                    isVisible: isVisible,
                     show: {
                         source.panel.sharedGrants.add(entry.file.path, in: source.sessionID)
                     }, playback: playback)
@@ -61,6 +67,7 @@ struct ChatMediaSoundList: View {
                     isFocused ? theme.palette.accent : theme.palette.borderSubtle,
                     lineWidth: isFocused ? 2 : 1)
         )
+        .frame(width: max(listWidth, 1))
         .focusable()
         .focusEffectDisabled()
         .focused($isFocused)
@@ -71,6 +78,9 @@ struct ChatMediaSoundList: View {
         }
         .onKeyPress(.leftArrow) { seek(-step) }
         .onKeyPress(.rightArrow) { seek(step) }
+        .onKeyPress(.home) {
+            act { _, key in ChatMediaRowAction.seek(0, key: key, playback: playback) }
+        }
         .onKeyPress(.escape) {
             act { _, key in playback.release(key: key) }
         }

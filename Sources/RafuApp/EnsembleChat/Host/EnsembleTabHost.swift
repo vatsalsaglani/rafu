@@ -56,6 +56,7 @@ private struct EnsembleChatLayout: View {
                         keptModel: state.screen
                     )
                     .opensChatLinks(on: board, session: session, view: .chat)
+                    .environment(\.chatAskAboutFile) { state.ask(aboutFile: $0) }
                     .frame(
                         minWidth: EnsembleChatLayoutRules.conversationMinimumWidth,
                         maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)

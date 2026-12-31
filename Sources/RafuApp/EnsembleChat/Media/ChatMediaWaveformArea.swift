@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The waveform of one sound: its real shape once it loads, a flat line
 /// before that or when it could not be read, the position as an accent-
-/// coloured part of the same bars and a small handle, and the control for
+/// coloured part of the same bars and a thin mark, and the control for
 /// dragging to a new position. Its width against the longest sound of its
 /// block shows a short sample as a short shape before a press. VoiceOver
 /// reaches it as an adjustable value, apart from the row around it.
@@ -36,11 +36,10 @@ struct ChatMediaWaveformArea: View {
                         .mask(alignment: .leading) {
                             Rectangle().frame(width: width * fraction)
                         }
-                    Circle()
+                    Capsule()
                         .fill(theme.palette.textPrimary)
-                        .frame(width: 10, height: 10)
-                        .shadow(radius: 1)
-                        .offset(x: width * fraction - 5)
+                        .frame(width: 2, height: height - 2)
+                        .offset(x: width * fraction - 1)
                 }
             }
             .frame(width: width, height: height)

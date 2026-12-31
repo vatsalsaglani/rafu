@@ -9,23 +9,33 @@ public enum ChatMediaLayout {
     /// row, on every side.
     public static let listPadding: Double = 3
 
-    /// One row of the sound list: 40 pt, or 64 pt when the chat is narrow (the
-    /// caption then moves above a shorter waveform). The narrow row has room
-    /// for the two lines of the caption at the largest interface text size.
+    /// The space between two rows of the sound list.
+    public static let rowGap: Double = 2
+
+    /// A list with one sound is not wider than this.
+    public static let singleSoundWidth: Double = 420
+
+    /// One row of the sound list: 40 pt, or 50 pt when the chat is narrow (the
+    /// name then has its own line above a shorter waveform). Both have room for
+    /// their two lines at the largest interface text size.
     public static func soundRowHeight(width: Double) -> Double {
-        width < ChatSharedFileLayout.narrowWidth ? 64 : 40
+        width < ChatSharedFileLayout.narrowWidth ? 50 : 40
     }
 
     /// The waveform of a narrow row: shorter than the wide row's, so its line
     /// of the two-line layout still fits inside `soundRowHeight`.
     public static let narrowWaveformHeight = 18.0
 
-    /// The height of a list of `count` sounds: the rows, the gap of the shared
-    /// grid between them, and `listPadding` above the first and below the last.
+    /// The space for the name in a wide row, so that all waveforms of a list start
+    /// at one place.
+    public static func soundNameWidth(rowWidth: Double) -> Double { max(84, rowWidth * 0.32) }
+
+    /// The height of a list of `count` sounds: the rows, the space between them,
+    /// and `listPadding` above the first and below the last.
     public static func soundListHeight(count: Int, width: Double) -> Double {
         guard count > 0 else { return 0 }
-        return soundRowHeight(width: width) * Double(count)
-            + ChatSharedFileLayout.gap * Double(count - 1) + listPadding * 2
+        return soundRowHeight(width: width) * Double(count) + rowGap * Double(count - 1)
+            + listPadding * 2
     }
 
     /// The width of the waveform of a sound against the longest sound of its

@@ -17,8 +17,12 @@ struct ChatMediaSourceTests {
             places: places ?? folder.places(), isGranted: isGranted)
     }
 
-    private func openDescriptorCount() -> Int {
-        (0..<256).reduce(0) { count, fd in fcntl(Int32(fd), F_GETFD) >= 0 ? count + 1 : count }
+    /// Other tests open and close files at the same time, so a count of all open
+    /// descriptors tells nothing. This asks for one descriptor and one file.
+    private func isOpen(_ descriptor: Int32, on file: stat) -> Bool {
+        var info = stat()
+        return fstat(descriptor, &info) == 0 && info.st_ino == file.st_ino
+            && info.st_dev == file.st_dev
     }
 
     @Test("A sound in the project opens, and AVFoundation reads the file that was examined")
@@ -78,13 +82,15 @@ struct ChatMediaSourceTests {
     func closesDescriptor() throws {
         let folder = try ChatSharedTestFolder()
         defer { folder.remove() }
-        try folder.write("Code/app/cedar.wav", ChatMediaFixtures.wav())
-        let before = openDescriptorCount()
+        let url = try folder.write("Code/app/cedar.wav", ChatMediaFixtures.wav())
+        var file = stat()
+        #expect(stat(url.path(percentEncoded: false), &file) == 0)
+        var descriptor: Int32 = -1
         do {
             let held = try ChatMediaSource.asset(try request(folder, "Code/app/cedar.wav"))
-            #expect(openDescriptorCount() == before + 1)
-            _ = held
+            descriptor = try #require(Int32(held.asset.url.lastPathComponent))
+            #expect(isOpen(descriptor, on: file))
         }
-        #expect(openDescriptorCount() == before)
+        #expect(!isOpen(descriptor, on: file))
     }
 }

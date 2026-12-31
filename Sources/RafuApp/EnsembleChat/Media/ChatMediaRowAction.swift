@@ -74,3 +74,9 @@ enum ChatMediaRowAction {
         ).post()
     }
 }
+
+extension EnvironmentValues {
+    /// A player with an engine double, for a test or a picture. Nil is the one player
+    /// of the app.
+    @Entry var chatMediaPlayback: ChatMediaPlayback?
+}

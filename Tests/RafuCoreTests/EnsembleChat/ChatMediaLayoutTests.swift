@@ -4,10 +4,10 @@ import Testing
 
 @Suite("Ensemble Chat: the height of the sound list and the shape of a video tile")
 struct ChatMediaLayoutTests {
-    @Test("A row is 40 pt wide, 64 pt when the chat is narrow")
+    @Test("A row is 40 pt wide, 50 pt when the chat is narrow")
     func rowHeight() {
         #expect(ChatMediaLayout.soundRowHeight(width: 660) == 40)
-        #expect(ChatMediaLayout.soundRowHeight(width: 479) == 64)
+        #expect(ChatMediaLayout.soundRowHeight(width: 479) == 50)
         #expect(ChatMediaLayout.soundRowHeight(width: 480) == 40)
     }
 
@@ -17,7 +17,19 @@ struct ChatMediaLayoutTests {
         let one = ChatMediaLayout.soundListHeight(count: 1, width: 660)
         let five = ChatMediaLayout.soundListHeight(count: 5, width: 660)
         #expect(one == ChatMediaLayout.soundRowHeight(width: 660) + ChatMediaLayout.listPadding * 2)
-        #expect(five > one * 4)
+        #expect(five == 40 * 5 + ChatMediaLayout.rowGap * 4 + ChatMediaLayout.listPadding * 2)
+    }
+
+    @Test("The caption gives the name and the note of a row, and loses no word")
+    func caption() {
+        let both = ChatMediaCaption(caption: "Cedar, low, slow", name: "cedar.wav")
+        #expect(both.title == "Cedar" && both.note == "low, slow")
+        for text in ["Cedar", ", low", "Cedar, ", "1,200 Hz"] {
+            let one = ChatMediaCaption(caption: text, name: "cedar.wav")
+            #expect(one.title == text && one.note == nil)
+        }
+        let none = ChatMediaCaption(caption: nil, name: "cedar.wav")
+        #expect(none.title == "cedar.wav" && none.note == nil)
     }
 
     @Test("The waveform width is never under 38% of the space, even for a very short sound")

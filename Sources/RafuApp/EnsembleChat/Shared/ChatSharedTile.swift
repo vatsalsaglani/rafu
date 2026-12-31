@@ -483,6 +483,7 @@ nonisolated enum ChatSharedFileKind {
         case "csv", "tsv", "xlsx", "numbers": "tablecells"
         case "md", "markdown", "txt", "rtf", "doc", "docx": "doc.text"
         case "mov", "mp4", "m4v", "webm": "film"
+        case "wav", "mp3", "m4a", "aac", "flac", "aif", "aiff": "waveform"
         case "html", "htm": "globe"
         case "svg": "photo"
         case "zip", "gz", "tar", "dmg": "doc.zipper"

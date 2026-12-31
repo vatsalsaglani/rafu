@@ -122,6 +122,7 @@ struct ChatSharedFilesRow: View {
     @State private var isHovering = false
     @Environment(\.rafuTheme) private var theme
     @Environment(\.chatStyle) private var style
+    @Environment(\.chatMediaPlayback) private var playback
 
     private var files: ArraySlice<ChatSharedFile> {
         source.shared.files[range ?? source.shared.files.indices]
@@ -147,16 +148,40 @@ struct ChatSharedFilesRow: View {
                 .joined(separator: ", "))
     }
 
+    private var symbol: String {
+        let kinds = Set(files.map { ChatMediaKind(path: $0.path) })
+        if kinds == [.sound] { return "waveform" }
+        if kinds == [.video] { return "film" }
+        return files.count > 1 ? "rectangle.stack" : "photo"
+    }
+
+    /// Why no sound of this block can play now. It takes the place of the count, so
+    /// that no height changes when Rafu Voice starts.
+    private var block: VoiceSampleBlock? {
+        guard files.contains(where: { ChatMediaKind(path: $0.path) != nil }) else { return nil }
+        return (playback ?? .shared).block
+    }
+
     private func header(_ countText: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: files.count > 1 ? "rectangle.stack" : "photo")
+        let block = block
+        return HStack(spacing: 6) {
+            Image(systemName: symbol)
                 .foregroundStyle(style.tint(source.agent.cli))
                 .accessibilityHidden(true)
             Text(verbatim: title ?? countText)
                 .fontWeight(.semibold)
                 .foregroundStyle(theme.palette.textPrimary)
                 .lineLimit(1)
-            if title != nil {
+            if let block {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(style.mark(.warning))
+                    .accessibilityHidden(true)
+                Text(ChatMediaText.blocked(block))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                    .help(ChatMediaText.blocked(block))
+            } else if title != nil {
                 Text(countText)
                     .foregroundStyle(theme.palette.textSecondary)
                     .fixedSize()
@@ -210,9 +235,9 @@ struct ChatSharedFileRows: View {
     }
 
     /// In the order of the tiles. A picture with no caption gives its name, so that
-    /// each caption stays at the place of its picture.
+    /// each caption stays at the place of its picture. A sound has its own words.
     private var captions: String {
-        let files = source.shared.files[range]
+        let files = source.shared.files[range].filter { ChatMediaKind(path: $0.path) != .sound }
         guard files.contains(where: { $0.caption != nil }) else { return "" }
         return files.map { $0.caption ?? $0.name }.joined(separator: " · ")
     }
@@ -251,6 +276,7 @@ private struct ChatSharedGrid: View {
 
     @FocusState private var focused: Int?
     @RafuScaled(52) private var cardHeight
+    @Environment(\.chatMediaPlayback) private var playback
 
     private var panel: ChatPanelSelection { source.panel }
     private var actions: ChatReplyActions { source.actions }
@@ -291,7 +317,8 @@ private struct ChatSharedGrid: View {
                     if !sounds.isEmpty {
                         ChatMediaSoundList(
                             source: source, title: soundListTitle(sounds.count),
-                            entries: sounds, places: places, width: geometry.size.width)
+                            entries: sounds, places: places, width: geometry.size.width,
+                            isVisible: isVisible, playback: playback ?? .shared)
                     }
                     if !others.isEmpty { cards(others, width: geometry.size.width) }
                 }
