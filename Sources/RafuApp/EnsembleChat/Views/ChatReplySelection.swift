@@ -25,6 +25,21 @@ extension ChatQuotePlace: ChatRedactedDescription {
     var redactedSummary: String { "ChatQuotePlace(\(range.length) characters)" }
 }
 
+extension ChatQuotePlace {
+    /// A whole native view, or one of its rows, has no range of letters: `range`
+    /// only tells the two apart, and from a run of text, so that a place never
+    /// matches one of another kind by accident.
+    ///
+    /// - Parameter rowIndex: nil for the whole view.
+    static func ofView(_ spot: ChatReplySpot, rowIndex: Int? = nil, words: String)
+        -> ChatQuotePlace
+    {
+        let range =
+            rowIndex.map { NSRange(location: $0, length: 1) } ?? NSRange(location: -1, length: 0)
+        return ChatQuotePlace(spot: spot, range: range, words: words)
+    }
+}
+
 /// The colour behind a piece of a reply: a quote of the message.
 nonisolated struct ChatQuoteMark: Equatable, Sendable {
     let number: Int
@@ -54,6 +69,9 @@ final class ChatReplySelection {
     private(set) var isBarHidden = false
     /// The block with the frame, while the user selects with the keys.
     private(set) var block: ChatQuotePlace?
+    /// The native view, or one of its rows, whose quote icon shows the bar now.
+    /// Nil once an action runs, or the card opens over it.
+    var viewBar: ChatQuotePlace?
     var card: Card?
     /// Where the quotes of the message are, by number.
     var places: [Int: ChatQuotePlace] = [:]

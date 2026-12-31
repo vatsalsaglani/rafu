@@ -33,7 +33,8 @@ private struct ChatStepsContent: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(rows.indices, id: \.self) { index in
                 ChatStepsRow(
-                    row: rows[index], isLast: index == rows.count - 1, isNarrow: isNarrow)
+                    row: rows[index], index: index, isLast: index == rows.count - 1,
+                    isNarrow: isNarrow)
             }
         }
     }
@@ -41,6 +42,7 @@ private struct ChatStepsContent: View {
 
 private struct ChatStepsRow: View {
     let row: ChatViewRow
+    let index: Int
     let isLast: Bool
     let isNarrow: Bool
     @Environment(\.chatView) private var view
@@ -52,27 +54,31 @@ private struct ChatStepsRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 8 * s))
         HStack(alignment: .top, spacing: 8 * s) {
-            ChatViewMarkSign(mark: row.mark, kind: .steps)
-            layout {
-                Text(row.text("text", or: ""))
-                    .chatViewText(weight: weight)
-                    .foregroundStyle(
-                        row.mark == .good ? view.ink.secondary.color : view.ink.text.color
-                    )
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let note = row.text("note") {
-                    Text(note)
-                        .chatViewText(11.5)
-                        .foregroundStyle(view.ink.secondary.color)
+            HStack(alignment: .top, spacing: 8 * s) {
+                ChatViewMarkSign(mark: row.mark, kind: .steps)
+                layout {
+                    Text(row.text("text", or: ""))
+                        .chatViewText(weight: weight)
+                        .foregroundStyle(
+                            row.mark == .good ? view.ink.secondary.color : view.ink.text.color
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let note = row.text("note") {
+                        Text(note)
+                            .chatViewText(11.5)
+                            .foregroundStyle(view.ink.secondary.color)
+                    }
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                [row.text("text"), row.mark?.word(in: .steps), row.text("note")]
+                    .compactMap { $0 }.joined(separator: ", "))
+            ChatViewRowQuoteButton(index: index)
         }
+        .chatViewQuoteRow()
         .padding(.vertical, 2 * s)
         .background(alignment: .topLeading) { if !isLast { ChatViewRail() } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            [row.text("text"), row.mark?.word(in: .steps), row.text("note")]
-                .compactMap { $0 }.joined(separator: ", "))
     }
 
     private var weight: Font.Weight {

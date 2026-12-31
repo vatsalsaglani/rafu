@@ -24,32 +24,37 @@ private struct ChatFilesContent: View {
     var body: some View {
         let rows = ChatViewRow.rows(items)
         VStack(alignment: .leading, spacing: 1 * view.scale) {
-            ForEach(rows.indices, id: \.self) { ChatFilesRow(row: rows[$0]) }
+            ForEach(rows.indices, id: \.self) { ChatFilesRow(row: rows[$0], index: $0) }
         }
     }
 }
 
 private struct ChatFilesRow: View {
     let row: ChatViewRow
+    let index: Int
     @Environment(\.chatView) private var view
 
     var body: some View {
         let path = row.text("path", or: "")
-        if let openFile = view.openFile {
-            Button {
-                openFile(path)
-            } label: {
-                label(path)
-            }
-            .buttonStyle(ChatFileButtonStyle())
-            .help("Open \(path)")
-            .accessibilityLabel(spoken(path))
-        } else {
-            label(path)
-                .help(path)
-                .accessibilityElement(children: .ignore)
+        HStack(spacing: 2 * view.scale) {
+            if let openFile = view.openFile {
+                Button {
+                    openFile(path)
+                } label: {
+                    label(path)
+                }
+                .buttonStyle(ChatFileButtonStyle())
+                .help("Open \(path)")
                 .accessibilityLabel(spoken(path))
+            } else {
+                label(path)
+                    .help(path)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken(path))
+            }
+            ChatViewRowQuoteButton(index: index)
         }
+        .chatViewQuoteRow()
     }
 
     private func label(_ path: String) -> some View {

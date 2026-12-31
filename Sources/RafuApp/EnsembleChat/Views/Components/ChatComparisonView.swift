@@ -119,28 +119,34 @@ private struct ChatComparisonCards: View {
         VStack(alignment: .leading, spacing: 6 * s) {
             ForEach(rows.indices, id: \.self) { index in
                 let cells = rows[index].texts("cells")
-                VStack(alignment: .leading, spacing: 2 * s) {
-                    HStack(alignment: .top, spacing: 5 * s) {
-                        if rows[index].isTrue("isRecommended") { ChatViewStar() }
-                        Text(cells.first ?? "").chatViewText(weight: .semibold)
-                    }
-                    ChatViewColumns(
-                        columns: [.fit(min: 0, part: 0.45), .share(1)], spacing: 10 * s,
-                        rowSpacing: 1 * s
-                    ) {
-                        ForEach(1..<max(1, min(cells.count, heads.count)), id: \.self) { column in
-                            Text(heads[column])
-                                .chatViewText().foregroundStyle(view.ink.secondary.color)
-                            Text(cells[column]).chatViewText()
+                HStack(alignment: .top, spacing: 6 * s) {
+                    VStack(alignment: .leading, spacing: 2 * s) {
+                        HStack(alignment: .top, spacing: 5 * s) {
+                            if rows[index].isTrue("isRecommended") { ChatViewStar() }
+                            Text(cells.first ?? "").chatViewText(weight: .semibold)
+                        }
+                        ChatViewColumns(
+                            columns: [.fit(min: 0, part: 0.45), .share(1)], spacing: 10 * s,
+                            rowSpacing: 1 * s
+                        ) {
+                            ForEach(1..<max(1, min(cells.count, heads.count)), id: \.self) {
+                                column in
+                                Text(heads[column])
+                                    .chatViewText().foregroundStyle(view.ink.secondary.color)
+                                Text(cells[column]).chatViewText()
+                            }
                         }
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(ChatComparisonContent.spoken(rows[index], heads: heads))
+                    Spacer(minLength: 0)
+                    ChatViewRowQuoteButton(index: index)
                 }
                 .foregroundStyle(view.ink.text.color)
                 .padding(.top, 4 * s)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .chatViewQuoteRow()
                 .overlay(alignment: .top) { view.ink.line.color.frame(height: 1) }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(ChatComparisonContent.spoken(rows[index], heads: heads))
             }
         }
     }

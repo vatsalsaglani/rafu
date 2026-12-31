@@ -42,16 +42,21 @@ private struct ChatFactsContent: View {
                 .foregroundStyle(view.ink.secondary.color)
                 .accessibilityHidden(true)
             HStack(alignment: .top, spacing: 5 * view.scale) {
-                if let mark = row.mark { ChatViewMarkSign(mark: mark, kind: .facts) }
-                Text(value).chatViewText().foregroundStyle(view.ink.text.color)
+                HStack(alignment: .top, spacing: 5 * view.scale) {
+                    if let mark = row.mark { ChatViewMarkSign(mark: mark, kind: .facts) }
+                    Text(value).chatViewText().foregroundStyle(view.ink.text.color)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(
+                    [
+                        value.isEmpty ? label : "\(label): \(value)", row.mark?.word(in: .facts),
+                    ]
+                    .compactMap { $0 }.joined(separator: ", "))
+                Spacer(minLength: 0)
+                ChatViewRowQuoteButton(index: index)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(
-                [
-                    value.isEmpty ? label : "\(label): \(value)", row.mark?.word(in: .facts),
-                ]
-                .compactMap { $0 }.joined(separator: ", "))
+            .chatViewQuoteRow()
         }
     }
 }
