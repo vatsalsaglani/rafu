@@ -218,6 +218,56 @@ struct LauncherIPCServerTests {
         #expect(!FileManager.default.fileExists(atPath: socketURL.path))
     }
 
+    /// After an update, a program from a terminal of the old Rafu still held
+    /// the socket. The new Rafu took it for a running one and did not listen,
+    /// so no agent started.
+    @Test("A socket that only a child of an ended owner holds is replaced")
+    func orphanedSocketIsReplaced() async throws {
+        let temporaryRoot = URL(
+            fileURLWithPath: "/tmp/rafu-ipc-orphan-\(UUID().uuidString.prefix(8))",
+            isDirectory: true
+        )
+        let socketURL = LauncherIPCSocketPath.resolve(baseDirectory: temporaryRoot)
+        defer { try? FileManager.default.removeItem(at: temporaryRoot) }
+        try FileManager.default.createDirectory(
+            at: socketURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        // The owner listens and ends. Its child keeps the socket until the
+        // test closes the pipe.
+        let owner = Process()
+        owner.executableURL = URL(filePath: "/usr/bin/perl")
+        owner.arguments = [
+            "-MSocket", "-e",
+            """
+            socket(my $s, AF_UNIX, SOCK_STREAM, 0) or exit 1;
+            bind($s, sockaddr_un($ARGV[0])) or exit 2;
+            listen($s, 16) or exit 3;
+            defined(my $child = fork) or exit 4;
+            if ($child == 0) { <STDIN>; }
+            exit 0;
+            """,
+            socketURL.path,
+        ]
+        let hold = Pipe()
+        owner.standardInput = hold
+        owner.standardOutput = FileHandle.nullDevice
+        owner.standardError = FileHandle.nullDevice
+        defer { try? hold.fileHandleForWriting.close() }
+        let (ended, end) = AsyncStream.makeStream(of: Void.self)
+        owner.terminationHandler = { _ in end.finish() }
+        try owner.run()
+        for await _ in ended {}
+        try #require(owner.terminationStatus == 0)
+        // The old socket still accepts a connection, but nobody answers.
+        Darwin.close(try connectSocket(at: socketURL))
+
+        let server = LauncherIPCServer(socketURL: socketURL)
+        try await server.startListening()
+        #expect(await server.listenerClosesOnExecForTesting)
+        await server.stopListening()
+        #expect(!FileManager.default.fileExists(atPath: socketURL.path))
+    }
+
     @Test("A stuck client that sends a partial header is closed after the read timeout")
     func timedOutConnectionIsClosedWithMalformedRejection() async throws {
         // A short injected timeout keeps this test fast; production uses

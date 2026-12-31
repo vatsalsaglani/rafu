@@ -86,7 +86,8 @@ actor LauncherIPCServer {
             do {
                 try await startListening()
             } catch LauncherIPCServerError.alreadyRunning {
-                Self.logger.info("Listener start rejected: already running")
+                // Without the listener no agent can start, so the log keeps this.
+                Self.logger.error("Listener start rejected: already running")
             } catch {
                 Self.logger.error("Listener start rejected")
             }
@@ -117,6 +118,7 @@ actor LauncherIPCServer {
         try prepareSocketPath()
         let listener = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard listener >= 0 else { throw Self.systemCallError("socket") }
+        Self.closeOnExec(listener)
 
         do {
             var address = try LauncherSocketAddress.make(path: socketURL.path)
@@ -207,6 +209,12 @@ actor LauncherIPCServer {
     /// fixed sleep.
     var liveConnectionCountForTesting: Int { connections.count }
 
+    /// Test-only: a program that Rafu starts does not get the listener.
+    var listenerClosesOnExecForTesting: Bool {
+        guard let listenerFileDescriptor else { return false }
+        return fcntl(listenerFileDescriptor, F_GETFD) & FD_CLOEXEC != 0
+    }
+
     /// Starts the one accept thread. A blocking `accept` on the cooperative
     /// pool would hold one of its few threads for the whole app session, so
     /// it runs on a thread of its own.
@@ -262,6 +270,7 @@ actor LauncherIPCServer {
             Darwin.close(fileDescriptor)
             return
         }
+        Self.closeOnExec(fileDescriptor)
         Self.configureConnection(timeout: connectionTimeout, fileDescriptor: fileDescriptor)
         let id = UUID()
         let expectedUID = getuid()
@@ -420,6 +429,7 @@ actor LauncherIPCServer {
 
         let probe = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard probe >= 0 else { throw Self.systemCallError("socket-probe") }
+        Self.closeOnExec(probe)
         defer { Darwin.close(probe) }
 
         var address = try LauncherSocketAddress.make(path: socketURL.path)
@@ -432,14 +442,35 @@ actor LauncherIPCServer {
                 )
             }
         }
-        if result == 0 { throw LauncherIPCServerError.alreadyRunning }
         let code = errno
-        guard code == ECONNREFUSED || code == ENOENT else {
-            throw LauncherIPCServerError.systemCall(name: "connect-probe", code: code)
+        if result == 0 {
+            guard Self.isOrphan(probe) else { throw LauncherIPCServerError.alreadyRunning }
+            Self.logger.notice("Socket of an ended Rafu replaced")
+        } else {
+            guard code == ECONNREFUSED || code == ENOENT else {
+                throw LauncherIPCServerError.systemCall(name: "connect-probe", code: code)
+            }
         }
         guard Darwin.unlink(socketURL.path) == 0 || errno == ENOENT else {
             throw Self.systemCallError("unlink-stale")
         }
+    }
+
+    /// True when the process that listens on the other side of `probe` ended.
+    /// A program that it started can still hold the socket (Rafu up to 0.1.41
+    /// gave it to each terminal): a connection then works, and nobody answers.
+    private nonisolated static func isOrphan(_ probe: Int32) -> Bool {
+        var owner = pid_t(0)
+        var length = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(probe, SOL_LOCAL, LOCAL_PEERPID, &owner, &length) == 0, owner > 0
+        else { return false }
+        return Darwin.kill(owner, 0) == -1 && errno == ESRCH
+    }
+
+    /// A terminal starts its shell with `forkpty`, which passes on each open
+    /// descriptor that does not have this flag.
+    private nonisolated static func closeOnExec(_ descriptor: Int32) {
+        _ = fcntl(descriptor, F_SETFD, FD_CLOEXEC)
     }
 
     private func unlinkOwnedSocket() {

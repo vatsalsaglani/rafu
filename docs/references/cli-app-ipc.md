@@ -249,3 +249,26 @@ swift test --no-parallel
 - `Tests/RafuAppTests/WorkspaceGotoLocationTests.swift`
 - `docs/plans/phases/cli-app-ipc.md`
 - ADR 0009 (authored by I6)
+
+## 2026-12-31: A terminal program kept the socket of an ended Rafu
+
+- **Applies to:** `Sources/RafuApp/Launcher/LauncherIPCServer.swift` and each descriptor that Rafu keeps open
+  while it starts a terminal.
+- **Last verified:** 2026-12-31, macOS 27.3, Rafu 0.1.41-beta (the fault) and the test below (the correction).
+- **Observation.** `forkpty` gives a shell every open descriptor that does not have `FD_CLOEXEC`. The listening
+  socket did not have it, so `lsof -nU` showed `ipc/v1.sock` in the shell and in Claude Code. When Rafu ended and a
+  program of an old terminal lived on, a connection to the socket still worked. The start check of the next Rafu
+  took that for a running Rafu and did not listen. The agent launcher then got no answer, printed "Rafu did not
+  answer" and ended with 127, and the chat showed "Rafu could not resume the last conversation".
+- **Rule.** Set `FD_CLOEXEC` on each socket that Rafu makes or accepts (macOS has no `SOCK_CLOEXEC`). When the
+  start check can connect, read `LOCAL_PEERPID` on that connection: macOS names the process that called `listen`,
+  also after it ended. When that process does not exist (`kill(pid, 0)` gives `ESRCH`), replace the socket. A
+  refused start is an error in the log, not an info line, because info lines are not kept.
+- **Which program held it.** Not recorded. The background service of Claude Code is a likely one: it ran through the
+  restart and ended a few seconds before the next, good start.
+- **Still open.** A terminal also inherits other descriptors, for example `/dev/ptmx` of another terminal and
+  Metal cache files.
+- **Evidence:** the log of the first start after the update has no "Channel prompt watch started" line for two
+  starts of Claude Code; the next start has it after 0.3 s. Test: "A socket that only a child of an ended owner
+  holds is replaced" in `Tests/RafuAppTests/LauncherRequestRouterTests.swift`.
+- **Check:** `lsof -nU | grep ipc/v1.sock` must list only Rafu.

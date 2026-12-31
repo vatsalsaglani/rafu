@@ -5,6 +5,10 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+### Fixed
+
+- After an update or a restart, Rafu could not start an agent, and the chat showed "Rafu could not resume the last conversation". A program from a terminal of the closed Rafu still held Rafu's connection point. Rafu now replaces it, and new terminals do not get it any more.
+
 ## [0.1.41-beta] - 2026-12-30
 
 ### Added
