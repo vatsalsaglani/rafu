@@ -2,22 +2,18 @@ import Foundation
 
 // The binary frames of the voice worker wire (see `VoiceWorkerProtocol.swift`
 // for the line-1 request and the limits). Each frame on the wire is 1 byte
-// type, 4 bytes little-endian payload length, then the payload. This file
-// only codes the frame types of merge 1 (the voice: `T C R S E U M`); the
-// frame types of merge 2 (the ears: `O A F X P L H`) are coded and tested
-// here too, so the framing never changes between merges, but nothing in the
-// app or the helper sends or reads them yet.
+// type, 4 bytes little-endian payload length, then the payload.
 
 /// One binary frame, decoded from its payload. `Equatable` and `Sendable` so
 /// tests can compare a round trip with no process.
 public enum VoiceWorkerMessage: Equatable, Sendable {
-    // To the helper, merge 1.
+    // To the helper: the voice.
     /// `T`: UInt32 id, UTF-8 text (at most `maximumSpeakCharacters`).
     case speak(id: UInt32, text: String)
     /// `C`: UInt32 id.
     case cancelSpeak(id: UInt32)
 
-    // To the helper, merge 2 (coded, not yet sent).
+    // To the helper: the ears.
     /// `O`: UInt32 id.
     case openUtterance(id: UInt32)
     /// `A`: UInt32 id, Int16 little-endian samples at 16 kHz, raw bytes.
@@ -27,7 +23,7 @@ public enum VoiceWorkerMessage: Equatable, Sendable {
     /// `X`: UInt32 id.
     case dropUtterance(id: UInt32)
 
-    // From the helper, merge 1.
+    // From the helper: the voice, and what is common.
     /// `R`: which part, its load time and its warm-up time, in milliseconds.
     case ready(part: Part, loadMilliseconds: UInt32, warmUpMilliseconds: UInt32)
     /// `S`: UInt32 id, Float32 little-endian samples at 44,100 Hz, raw bytes.
@@ -37,7 +33,7 @@ public enum VoiceWorkerMessage: Equatable, Sendable {
     /// `M`: the peak memory footprint in bytes (`ledger_phys_footprint_peak`).
     case memory(peakFootprintBytes: UInt64)
 
-    // From the helper, merge 2 (coded, not yet read).
+    // From the helper: the ears.
     /// `P`: UInt32 id, the whole text of the utterance so far.
     case partialText(id: UInt32, text: String)
     /// `L`: UInt32 id, the final text.

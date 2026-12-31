@@ -136,7 +136,7 @@ struct VoiceWorkerProtocolTests {
         return folder
     }
 
-    @Test("A folder with every catalog file present validates; `hear`'s own check is merge 2")
+    @Test("A folder with every catalog file present validates")
     func validateWithAllFiles() throws {
         let folder = try makeCatalogFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -158,6 +158,34 @@ struct VoiceWorkerProtocolTests {
         #expect(throws: VoiceWorkerRequestError.modelMissing) {
             try request.validate()
         }
+    }
+
+    @Test("A part with no usable files goes, and the other part stays")
+    func validateOnePart() throws {
+        let voice = try makeCatalogFolder()
+        let ears = try makeRoot("rafu-voice-ears-\(UUID().uuidString)")
+        defer {
+            try? FileManager.default.removeItem(at: voice)
+            try? FileManager.default.removeItem(at: ears)
+        }
+        let speak = VoiceWorkerSpeakRequest(modelFolder: voice.path, voice: "F1")
+        let hear = VoiceWorkerHearRequest(modelFolder: ears.path)
+        let both = VoiceWorkerRequest(speak: speak, hear: hear)
+        #expect(try both.validate() == VoiceWorkerRequest(speak: speak))
+        #expect(throws: VoiceWorkerRequestError.modelMissing) {
+            try VoiceWorkerRequest(hear: hear).validate()
+        }
+        for entry in MeetingWorkerModelLayout.requiredEntries(for: .nemotronEnglish) {
+            try FileManager.default.createDirectory(
+                at: ears.appending(path: entry), withIntermediateDirectories: true)
+        }
+        #expect(try both.validate() == both)
+        try FileManager.default.removeItem(at: voice)
+        #expect(try both.validate() == VoiceWorkerRequest(hear: hear))
+        // A bad shape is a fault of the app, so nothing starts.
+        var bad = both
+        bad.hear?.chunkMilliseconds = 560
+        #expect(throws: VoiceWorkerRequestError.badChunkMilliseconds) { try bad.validate() }
     }
 
     @Test("A model folder that does not exist is refused")

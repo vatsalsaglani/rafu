@@ -39,7 +39,7 @@ struct MeetingModelRow: View {
 }
 
 /// "Licence: MIT", with a link.
-private struct MeetingModelLicence: View {
+struct MeetingModelLicence: View {
     let entry: MeetingModelCatalogEntry
 
     var body: some View {
@@ -63,8 +63,8 @@ struct MeetingModelSettingsRow: View {
     @Environment(\.rafuTheme) private var theme
     let model: MeetingModelID
     let settings: MeetingsSettingsModel
-    /// False while a recording or a processing job runs (Remove is not active).
-    let canRemove: Bool
+    /// Why Remove is not active now, or nil.
+    let removeBlock: String?
     @State private var showsDetails = false
 
     var body: some View {
@@ -89,7 +89,7 @@ struct MeetingModelSettingsRow: View {
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 8)
-                MeetingModelButton(model: model, settings: settings, canRemove: canRemove)
+                MeetingModelButton(model: model, settings: settings, removeBlock: removeBlock)
                     .buttonStyle(RafuSecondaryButtonStyle(compact: true))
                 RafuIconButton(
                     "Licence of \(entry.displayName)", icon: "info.circle",
@@ -123,7 +123,7 @@ struct MeetingModelSettingsRow: View {
 private struct MeetingModelButton: View {
     let model: MeetingModelID
     let settings: MeetingsSettingsModel
-    var canRemove = true
+    var removeBlock: String?
 
     private var entry: MeetingModelCatalogEntry { MeetingModelCatalog.entry(for: model) }
 
@@ -144,12 +144,9 @@ private struct MeetingModelButton: View {
                 .accessibilityLabel("Cancel the download of \(entry.displayName)")
         case .remove:
             Button(button.title) { settings.pendingRemoval = model }
-                .disabled(!canRemove)
-                .help(
-                    canRemove
-                        ? "Remove \(entry.displayName) from this Mac"
-                        : "Rafu cannot remove a model while a recording or processing runs."
-                )
+                .disabled(removeBlock != nil)
+                .help(removeBlock ?? "Remove \(entry.displayName) from this Mac")
+                .accessibilityHint(removeBlock ?? "")
                 .accessibilityLabel("Remove \(entry.displayName)")
         }
     }

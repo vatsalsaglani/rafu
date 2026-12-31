@@ -104,6 +104,38 @@ struct VoiceAndMeetingsPictures {
         }
     }
 
+    /// The recognition. Before: the page has no such row.
+    @Test("Draws the recognition", .enabled(if: SettingsPictures.isOn))
+    func recognition() async throws {
+        _ = SettingsPictures()
+        let installed = MeetingModelInstallState.installed(revision: "test")
+        for (name, choice, state, files, health) in [
+            ("automatic", "automatic", nil, VoiceSpeechFiles.State.installed, nil),
+            ("missing", "nemotron", nil, .installed, nil),
+            ("downloading", "nemotron", .downloading(fraction: 0.43), .installed, nil),
+            ("checking", "nemotron", .verifying, .installed, nil),
+            ("failed", "nemotron", .failed(.downloadFailed), .installed, nil),
+            ("installed", "nemotron", installed, .installed, nil),
+            ("preparing", "nemotron", installed, .installed, .preparing),
+            ("stopped", "nemotron", installed, .installed, .stopped),
+            ("alone", "nemotron", installed, .missing, nil),
+            ("apple", "apple", nil, .installed, nil),
+        ]
+            as [(
+                String, String, MeetingModelInstallState?, VoiceSpeechFiles.State,
+                VoiceWorkerSession.Health?
+            )]
+        {
+            try await drawVoice(
+                "voice-ears-\(name)", height: 900, files: files, nemotron: state,
+                hearingHealth: health
+            ) { _, _, stored in
+                stored.set("local", forKey: VoicePreferences.engineKey)
+                stored.set(choice, forKey: VoicePreferences.localHearingKey)
+            }
+        }
+    }
+
     @Test("Draws the Meetings page", .enabled(if: SettingsPictures.isOn))
     func meetings() async throws {
         _ = SettingsPictures()
@@ -146,6 +178,8 @@ struct VoiceAndMeetingsPictures {
         textCost: Double = 0, files: VoiceSpeechFiles.State = .installed,
         natural: VoiceNaturalVoiceFiles.State = .notInstalled,
         isLocalSupported: Bool = true,
+        nemotron: MeetingModelInstallState? = nil,
+        hearingHealth: VoiceWorkerSession.Health? = nil,
         prepare: @MainActor (SettingsPreviewModel, SettingsPreviewModel, UserDefaults) -> Void = {
             _, _, _ in
         }
@@ -176,7 +210,9 @@ struct VoiceAndMeetingsPictures {
                     ], "Samantha"
                 )
             },
-            naturalVoice: await Self.natural(natural))
+            naturalVoice: await Self.natural(natural),
+            nemotron: await Self.nemotron(nemotron))
+        system.nemotron.health = hearingHealth
         defer { system.naturalVoice.cancelDownload() }
         for (suffix, width) in Self.widths {
             let suite = TestDefaultsSuite.name("voice-picture")
@@ -249,6 +285,15 @@ struct VoiceAndMeetingsPictures {
         case .downloading, .preparing: try? await until("\(state)") { files.state == state }
         default: await task.value
         }
+        return files
+    }
+
+    /// Nemotron English in one state. Invented.
+    private static func nemotron(_ state: MeetingModelInstallState?) async -> VoiceNemotronFiles {
+        let installer = FakeSettingsInstaller(
+            states: state.map { [VoiceNemotronFiles.model: $0] } ?? [:])
+        let files = VoiceNemotronFiles { installer }
+        await files.follow()
         return files
     }
 

@@ -8,6 +8,7 @@ struct VoiceEngineSettingsSection: View {
     let engine: VoiceEngineKind
     let isLocalSupported: Bool
     let files: VoiceSpeechFiles
+    let nemotron: VoiceNemotronFiles
     let select: (VoiceEngineKind) -> Void
 
     var body: some View {
@@ -23,7 +24,8 @@ struct VoiceEngineSettingsSection: View {
                     }
                 })
             if engine == .local {
-                VoiceSpeechFilesRow(files: files)
+                VoiceHearingRow(files: nemotron, speechFiles: files)
+                VoiceSpeechFilesRow(files: files, nemotron: nemotron)
                     .onSettingsPageActive { Task { await files.refresh() } }
             }
         }
@@ -238,10 +240,15 @@ private nonisolated struct VoiceEngineArrow: Shape {
 /// The state of the speech files, and the one button that downloads them.
 private struct VoiceSpeechFilesRow: View {
     let files: VoiceSpeechFiles
+    let nemotron: VoiceNemotronFiles
+    @AppStorage(VoicePreferences.localHearingKey) private var hearing = ""
 
     var body: some View {
         let state = files.state
-        let words = VoiceSettingsPresentation.speechFiles(state)
+        let listener = VoiceHearingChoice(saved: hearing)
+            .listener(isNemotronInstalled: nemotron.isInstalled)
+        let words = VoiceSettingsPresentation.speechFiles(
+            state, hasNemotron: listener == .nemotron)
         SettingsRow(
             .speechFiles, text: words, moreMarks: state == .missing ? [.needsDownload] : [],
             control: { control(state) }, actions: { EmptyView() },

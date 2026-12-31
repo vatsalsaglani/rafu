@@ -38,8 +38,9 @@ if VoiceWorkerArguments.isVoiceMode(workerArguments) {
     let parentWatch = exitWhenParentEnds()
     guard let requestInput = readRequestLine() else { exitWorker(.badRequest) }
     let voiceRequest: VoiceWorkerRequest
+    let decoded: VoiceWorkerRequest
     do {
-        let decoded = try JSONDecoder().decode(VoiceWorkerRequest.self, from: requestInput.line)
+        decoded = try JSONDecoder().decode(VoiceWorkerRequest.self, from: requestInput.line)
         voiceRequest = try decoded.validate()
     } catch let error as VoiceWorkerRequestError {
         exitWorker(error.exitCode)
@@ -47,6 +48,13 @@ if VoiceWorkerArguments.isVoiceMode(workerArguments) {
         exitWorker(.badRequest)
     }
     let voiceOutput = VoiceWorkerOutput()
+    // The part with no usable files, while the other one works.
+    if decoded.speak != nil, voiceRequest.speak == nil {
+        voiceOutput.send(.partUnavailable(part: .voice, reason: .modelMissing))
+    }
+    if decoded.hear != nil, voiceRequest.hear == nil {
+        voiceOutput.send(.partUnavailable(part: .ears, reason: .modelMissing))
+    }
     let exitCode = await runVoice(voiceRequest, leftover: requestInput.rest, output: voiceOutput)
     withExtendedLifetime(parentWatch) {}
     exitWorker(exitCode)

@@ -1,8 +1,8 @@
 import Foundation
 import RafuCore
 
-/// The engine of this Mac: Apple speech recognition, a text model of OpenAI and
-/// an Apple voice, with the events of GPT-Live. No sound leaves the Mac.
+/// The engine of this Mac: a speech recognition of this Mac, a text model of
+/// OpenAI and a voice of this Mac, with the events of GPT-Live. No sound leaves the Mac.
 ///
 /// The rules are in `VoiceTextTurnMachine`; this actor gives it the events with
 /// their time and does what it says. All state is here, and each event is done
@@ -157,8 +157,11 @@ actor VoiceTextEngine: VoiceEngine {
         warmUp?.cancel()
         warmUp = nil
         // Not only when the engine is gone: a helper holds memory.
-        let speaker = services.speaker
-        Task { await speaker.close() }
+        let (speaker, hearing) = (services.speaker, services.hearing)
+        Task {
+            await speaker.close()
+            await hearing.close()
+        }
         timer?.task.cancel()
         timer = nil
         recentFrames = []
@@ -279,9 +282,15 @@ actor VoiceTextEngine: VoiceEngine {
         hearings[id] = Hearing(
             frames: input,
             task: Task(priority: .userInitiated) {
-                let text = try? await hearing.hear(frames) { await self.heard($0, in: id) }
+                let text = try? await hearing.hear(
+                    frames, isStepped: { await self.hears(id, isStepped: $0) },
+                    partial: { await self.heard($0, in: id) })
                 self.heardAll(text, in: id)
             })
+    }
+
+    private func hears(_ id: Int, isStepped: Bool) {
+        handle(.hearing(utterance: id, isStepped: isStepped))
     }
 
     private func heard(_ text: String, in id: Int) {

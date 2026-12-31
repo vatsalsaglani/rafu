@@ -25,6 +25,7 @@ struct VoiceSettingsSystem {
     var speechFiles: VoiceSpeechFiles
     var macVoices: VoiceMacVoices
     var naturalVoice: VoiceNaturalVoiceFiles
+    var nemotron: VoiceNemotronFiles
 
     static let live = VoiceSettingsSystem(
         hasKey: { await VoiceKeyResolver.hasOpenAIKey() },
@@ -44,7 +45,8 @@ struct VoiceSettingsSystem {
             return (costs.meter, costs.month)
         },
         models: .shared, lastRefusal: { VoiceSession.shared.lastRefusal }, samples: .shared,
-        speechFiles: .shared, macVoices: .shared, naturalVoice: .shared)
+        speechFiles: .shared, macVoices: .shared, naturalVoice: .shared,
+        nemotron: .shared)
 }
 
 /// Asks OpenAI for its models now. A voice session also does it, once a day.
@@ -119,7 +121,7 @@ struct VoiceSettingsSection: View {
         Group {
             VoiceEngineSettingsSection(
                 engine: engine, isLocalSupported: system.isLocalSupported,
-                files: system.speechFiles
+                files: system.speechFiles, nemotron: system.nemotron
             ) { savedEngine = $0.rawValue }
             .environment(pathPreview)
             if !hasKey {
@@ -512,15 +514,23 @@ nonisolated enum VoiceSettingsPresentation {
     /// The rows that the page does not show with this engine.
     static func hiddenRows(_ engine: VoiceEngineKind) -> Set<SettingsRowID> {
         switch engine {
-        case .gptLive: [.speechFiles, .macVoice, .naturalVoice, .soundEffects, .stopByVoice]
+        case .gptLive:
+            [
+                .localHearing, .speechFiles, .macVoice, .naturalVoice, .soundEffects, .stopByVoice,
+            ]
         case .local: [.liveModel, .voice]
         }
     }
 
-    static func speechFiles(_ state: VoiceSpeechFiles.State) -> String {
+    /// - Parameter hasNemotron: another recognition is selected and installed.
+    static func speechFiles(
+        _ state: VoiceSpeechFiles.State, hasNemotron: Bool = false
+    ) -> String {
         switch state {
         case .checking: "Rafu looks for the files…"
         case .installed: "macOS has the files. Rafu hears you on this Mac."
+        case .missing where hasNemotron, .failed where hasNemotron:
+            "Without the files, Rafu hears you only with Nemotron English."
         case .missing, .failed: "Rafu cannot hear you before macOS downloads the files."
         case .downloading(let part): "macOS downloads the files: \(Int(part * 100))%"
         case .systemDownloads: "macOS downloads the files now."

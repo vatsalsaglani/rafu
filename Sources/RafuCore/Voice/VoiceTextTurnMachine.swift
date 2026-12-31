@@ -20,6 +20,10 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         case microphone(VoiceMicMode)
         /// One microphone frame of 20 ms. Loud: `VoiceAudioFormat.localSpeechRMS`.
         case frame(isLoud: Bool)
+        /// Which recognition hears this utterance. Stepped: its text comes about
+        /// one second late. Without this event it does not. The recognition can
+        /// change in an utterance.
+        case hearing(utterance: Int, isStepped: Bool)
         /// The whole text of an utterance until now, each time it changes.
         case partial(utterance: Int, text: String)
         /// The answer to `finishHearing`, one time, also when it is empty.
@@ -121,9 +125,13 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         var text = ""
         var rawText = ""
         var textChangedAt: Duration
+        /// The newest words can still be missing in the text.
+        var isStepped = false
         /// The microphone closed: nothing can follow.
         var isReleased = false
         var finishedAt: Duration?
+
+        var isWordless: Bool { !beganHeld && text.isEmpty }
     }
 
     private struct Sentence {
@@ -223,6 +231,10 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         switch event {
         case .microphone(let mode): microphone(mode)
         case .frame(let isLoud): frame(isLoud)
+        case .hearing(let id, let isStepped):
+            if let index = utterances.firstIndex(where: { $0.id == id }) {
+                utterances[index].isStepped = isStepped
+            }
         case .partial(let id, let text): partial(id, text)
         case .final(let id, let text): final(id, text)
         case .response(let request, let event): response(request, event)
@@ -355,11 +367,17 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         effects.append(.finishHearing(utterance: utterances[index].id))
     }
 
+    /// The utterances with no word. A stepped one can have a word that did not
+    /// show yet: it ends here, and its final text decides.
     private mutating func dropLatchedUtterances() {
-        for utterance in utterances where !utterance.beganHeld && utterance.text.isEmpty {
+        for index in utterances.indices
+        where utterances[index].isWordless && utterances[index].isStepped {
+            finishHearing(index)
+        }
+        for utterance in utterances where utterance.isWordless && !utterance.isStepped {
             effects.append(.dropHearing(utterance: utterance.id))
         }
-        utterances.removeAll { !$0.beganHeld && $0.text.isEmpty }
+        utterances.removeAll { $0.isWordless && !$0.isStepped }
     }
 
     // MARK: Words
@@ -769,7 +787,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         let pause =
             VoiceTextPause.end(
                 lastLoud: utterance.lastLoud, textChanged: utterance.textChangedAt,
-                text: utterance.rawText, joins: turn?.isCommitted == false ? turn?.joins ?? 0 : 0)
+                text: utterance.rawText, joins: turn?.isCommitted == false ? turn?.joins ?? 0 : 0,
+                isStepped: utterance.isStepped)
             ?? utterance.lastLoud + Self.wordlessEnd
         return min(pause, utterance.startedAt + Self.longestUtterance)
     }

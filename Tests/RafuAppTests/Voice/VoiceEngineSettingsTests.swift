@@ -64,7 +64,10 @@ struct VoiceEngineSettingsTests {
         let page = Set(SettingsRowsVoice.all.map(\.id))
         let live = Words.hiddenRows(.gptLive)
         let local = Words.hiddenRows(.local)
-        #expect(live == [.speechFiles, .macVoice, .naturalVoice, .soundEffects, .stopByVoice])
+        #expect(
+            live == [
+                .localHearing, .speechFiles, .macVoice, .naturalVoice, .soundEffects, .stopByVoice,
+            ])
         #expect(local == [.liveModel, .voice])
         #expect(live.isSubset(of: page) && local.isSubset(of: page))
         #expect(Words.fixedBackend(.gptLive) == nil)
@@ -92,6 +95,8 @@ struct VoiceEngineSettingsTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.set(engine, forKey: VoicePreferences.engineKey)
         var (looks, installs) = (0, 0)
+        let nemotron = FakeSettingsInstaller()
+        defer { #expect(nemotron.installCount == 0) }
         let system = VoiceSettingsSystem(
             hasKey: { true }, microphone: { .allowed }, requestMicrophone: {},
             hasChordConflict: { false }, isGlobalHotkey: { true }, hasConnectedAgent: { true },
@@ -109,7 +114,8 @@ struct VoiceEngineSettingsTests {
             naturalVoice: VoiceNaturalVoiceFiles(
                 install: .init(modelsRoot: URL(filePath: "/dev/null")),
                 transport: FakeModelTransport(behaviours: [:]), suiteName: suite,
-                warmUp: { _ in false }))
+                warmUp: { _ in false }),
+            nemotron: VoiceNemotronFiles { nemotron })
         let window = SettingsWindowModel(pane: .voice)
         let view = NSHostingView(
             rootView: SettingsWindowFrame(window: window) { _ in VoiceSettingsPage(system: system) }
@@ -122,6 +128,7 @@ struct VoiceEngineSettingsTests {
         // The page alone writes nothing.
         #expect(defaults.string(forKey: VoicePreferences.engineKey) == engine)
         #expect(defaults.object(forKey: VoicePreferences.localVoiceIDKey) == nil)
+        #expect(defaults.object(forKey: VoicePreferences.localHearingKey) == nil)
         return (window.reveal?.row, looks, installs)
     }
 

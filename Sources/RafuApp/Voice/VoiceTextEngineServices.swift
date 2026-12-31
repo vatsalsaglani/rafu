@@ -1,7 +1,8 @@
 import Foundation
 import RafuCore
 
-/// Speech recognition for `VoiceTextEngine`. The app uses `VoiceAppleHearing`.
+/// Speech recognition for `VoiceTextEngine`. The app uses `VoiceAppleHearing`, or
+/// `VoiceFallbackHearing` with Nemotron English.
 nonisolated protocol VoiceUtteranceHearing: Sendable {
     /// Throws a `VoiceError` when English cannot be recognized now. It never
     /// downloads anything.
@@ -14,6 +15,27 @@ nonisolated protocol VoiceUtteranceHearing: Sendable {
     func hear(
         _ frames: AsyncStream<Data>, partial: @escaping @Sendable (String) async -> Void
     ) async throws -> String
+
+    /// The same. `isStepped` says before the first text if the text comes in
+    /// steps of about one second, and again when that changes.
+    func hear(
+        _ frames: AsyncStream<Data>, isStepped: @escaping @Sendable (Bool) async -> Void,
+        partial: @escaping @Sendable (String) async -> Void
+    ) async throws -> String
+
+    /// The session is over. Ends each process of the recognition.
+    func close() async
+}
+
+nonisolated extension VoiceUtteranceHearing {
+    func hear(
+        _ frames: AsyncStream<Data>, isStepped: @escaping @Sendable (Bool) async -> Void,
+        partial: @escaping @Sendable (String) async -> Void
+    ) async throws -> String {
+        try await hear(frames, partial: partial)
+    }
+
+    func close() async {}
 }
 
 /// One piece of an answer for the voice.
@@ -83,39 +105,71 @@ nonisolated struct VoiceTextEngineServices: Sendable {
 
     @available(macOS 26, *)
     static func live(_ context: VoiceEngineContext) -> VoiceTextEngineServices {
-        let speaker = speaker(
+        let (hearing, speaker) = parts(
             voiceID: context.preferences.localVoiceID,
-            modelFolder: VoiceNaturalVoiceInstall.live.folder,
+            voiceFolder: VoiceNaturalVoiceInstall.live.folder,
+            hearing: context.preferences.localHearing,
+            hearingFolder: VoiceNemotronFiles.installedFolder(),
             helperURL: MeetingWorkerProcess.bundledHelperURL(),
-            onHealth: { health in
-                Task { @MainActor in VoiceNaturalVoiceFiles.shared.health = health }
+            onHealth: { part, health in
+                Task { @MainActor in
+                    switch part {
+                    case .voice:
+                        if let health { VoiceNaturalVoiceFiles.shared.health = health }
+                    case .ears: VoiceNemotronFiles.shared.health = health
+                    }
+                }
             })
         return VoiceTextEngineServices(
-            hearing: VoiceAppleHearing(), speaker: speaker,
+            hearing: hearing, speaker: speaker,
             responses: VoiceResponsesClient(apiKey: context.apiKey),
             hasSoundEffects: speaker is VoiceFallbackSpeaker
                 && context.preferences.localSoundEffects)
     }
 
-    /// The voice that the user selected. A natural voice needs its files and
-    /// the helper of the app; without them the standard voice of macOS speaks,
-    /// and the setting stays.
-    /// - Parameter modelFolder: `nil` when the files are not installed.
-    static func speaker(
-        voiceID: String?, modelFolder: URL?, helperURL: URL?,
-        launcher: any MeetingWorkerLaunching = MeetingWorkerProcessLauncher(),
-        onHealth: @escaping @Sendable (VoiceNaturalSpeaker.Health) -> Void = { _ in }
-    ) -> any VoiceTextSpeaking {
-        guard let natural = VoiceNaturalVoiceCatalog.voice(savedID: voiceID) else {
-            return VoiceAppleSpeaker(
-                voiceID: VoiceNaturalVoiceCatalog.isNatural(savedID: voiceID) ? nil : voiceID)
+    /// The recognition and the voice that the user selected, with one helper for
+    /// both. Each needs its files and the helper of the app; without them macOS
+    /// hears or speaks, and the setting stays.
+    /// - Parameters:
+    ///   - voiceFolder: `nil` when the files are not installed.
+    ///   - hearingFolder: the same.
+    @available(macOS 26, *)
+    static func parts(
+        voiceID: String?, voiceFolder: URL?, hearing: VoiceHearingChoice, hearingFolder: URL?,
+        helperURL: URL?, launcher: any MeetingWorkerLaunching = MeetingWorkerProcessLauncher(),
+        onHealth:
+            @escaping @Sendable (VoiceWorkerSession.Part, VoiceWorkerSession.Health?) -> Void =
+            { _, _ in }
+    ) -> (hearing: any VoiceUtteranceHearing, speaker: any VoiceTextSpeaking) {
+        let voice = VoiceNaturalVoiceCatalog.voice(savedID: voiceID)
+        let speak = voice.flatMap { voice in
+            voiceFolder.map {
+                VoiceWorkerSpeakRequest(
+                    modelFolder: $0.path(percentEncoded: false), voice: voice.id)
+            }
         }
-        let apple = VoiceAppleSpeaker(voiceID: nil)
-        guard let modelFolder, let helperURL else { return apple }
-        return VoiceFallbackSpeaker(
-            apple: apple,
-            natural: VoiceNaturalSpeaker(
-                modelFolder: modelFolder.path(percentEncoded: false), voiceID: natural.id,
-                helperURL: helperURL, launcher: launcher, onHealth: onHealth))
+        let hear =
+            hearing.listener(isNemotronInstalled: hearingFolder != nil) == .nemotron
+            ? hearingFolder.map {
+                VoiceWorkerHearRequest(modelFolder: $0.path(percentEncoded: false))
+            } : nil
+        let macVoice = VoiceAppleSpeaker(
+            voiceID: VoiceNaturalVoiceCatalog.isNatural(savedID: voiceID) ? nil : voiceID)
+        guard let helperURL, speak != nil || hear != nil else {
+            return (VoiceAppleHearing(), macVoice)
+        }
+        let session = VoiceWorkerSession(
+            request: VoiceWorkerRequest(speak: speak, hear: hear), helperURL: helperURL,
+            launcher: launcher, onHealth: onHealth)
+        return (
+            hear == nil
+                ? VoiceAppleHearing()
+                : VoiceFallbackHearing(apple: VoiceAppleHearing(), session: session),
+            speak.map {
+                VoiceFallbackSpeaker(
+                    apple: macVoice,
+                    natural: VoiceNaturalSpeaker(session: session, voiceID: $0.voice))
+            } ?? macVoice
+        )
     }
 }

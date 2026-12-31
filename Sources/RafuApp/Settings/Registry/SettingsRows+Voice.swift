@@ -19,6 +19,19 @@ nonisolated enum SettingsRowsVoice {
                 "local offline voice apple speech recognition private sound microphone gpt-live openai cheaper",
             isNew: true),
         SettingsRowInfo(
+            id: .localHearing,
+            title: "Recognition",
+            oldPlace: "",
+            page: .voice,
+            section: "Engine",
+            applies: "Next voice session",
+            details:
+                "What changes your speech into text with the engine of this Mac. No sound leaves the Mac. Automatic is Apple speech for now. Nemotron English runs in a helper only while a voice session is open. While it loads, or when it fails, Apple speech listens, and no word is lost. Meetings uses the same files, and you remove them in Settings ▸ Meetings.",
+            standard: "Automatic",
+            keywords:
+                "nemotron apple speech recognition hear listen microphone accent names model download local",
+            isNew: true),
+        SettingsRowInfo(
             id: .speechFiles,
             title: "Speech for English",
             oldPlace: "",
