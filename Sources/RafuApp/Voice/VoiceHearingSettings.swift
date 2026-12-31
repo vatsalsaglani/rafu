@@ -102,6 +102,9 @@ nonisolated extension VoiceSettingsPresentation {
         default: break
         }
         guard choice.listener(isNemotronInstalled: state?.isInstalled == true) == .apple else {
+            if health == .stopped {
+                return "Rafu tries Nemotron English again in the next voice session."
+            }
             if isAppleMissing {
                 return
                     "Nemotron English listens. Speech for English is not installed, so there is no second recognition."
@@ -132,6 +135,6 @@ nonisolated extension VoiceSettingsPresentation {
         guard choice.wantsNemotron else { return nil }
         if let failure = state?.failure { return failure.message }
         return state?.isInstalled == true && health == .stopped
-            ? "Nemotron English stopped. Apple speech listened." : nil
+            ? "Nemotron English stopped in the last voice session." : nil
     }
 }

@@ -429,6 +429,7 @@ struct VoiceNemotronHearingTests {
         #expect(text(.nemotron, installed, .preparing).contains("Until then, Apple speech"))
         #expect(
             text(.nemotron, installed, isAppleMissing: true).contains("no second recognition"))
+        #expect(text(.nemotron, installed, .stopped).contains("again in the next voice session"))
         #expect(text(.nemotron, .downloading(fraction: 0.43)).hasPrefix("Downloading. 43%"))
         #expect(Words.offersHearingDownload(.nemotron, state: missing))
         #expect(Words.offersHearingDownload(.nemotron, state: .failed(.downloadFailed)))
