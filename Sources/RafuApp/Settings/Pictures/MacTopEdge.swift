@@ -39,6 +39,7 @@ nonisolated struct MacTopEdge: Equatable, Sendable {
         var companion = true
         var position = UsageGlancePosition.belowIsland
         var mascot = true
+        var yarn = RafuMascotYarnLook.theme
         var opensOnHover = true
         var floatingPill = false
         /// A missing section is on.
@@ -54,6 +55,7 @@ nonisolated struct MacTopEdge: Equatable, Sendable {
     let presence: CompanionPresence
     /// The mascot, or the plain mark. The item in the menu bar has neither.
     let showsMascot: Bool
+    let yarn: RafuMascotYarnLook
     let hoverState: CompanionHoverState
     /// The panel or the card that is open.
     let host: CompanionHost?
@@ -78,6 +80,7 @@ nonisolated struct MacTopEdge: Equatable, Sendable {
         self.mac = mac
         self.moment = moment
         showsMascot = settings.mascot
+        yarn = settings.yarn
         nowPlayingAnyApp = settings.nowPlayingAnyApp
         presence = CompanionPresence.resolve(
             surface: mac, position: settings.position, isEnabled: settings.companion,
@@ -405,7 +408,7 @@ nonisolated extension MacTopEdge {
     /// The part that a row changes.
     static func moment(of row: SettingsRowID) -> Moment? {
         switch row {
-        case .companion, .companionPosition, .mascot, .floatingPill: .rest
+        case .companion, .companionPosition, .mascot, .mascotYarn, .floatingPill: .rest
         case .openOnHover: .hover
         case .panelAgents, .panelUpNext, .panelNowPlaying, .panelUsage, .panelMeetings,
             .nowPlayingAnyApp:
@@ -465,6 +468,7 @@ extension MacTopEdge.Settings {
         next.companion = preview.flag(.companion, companion)
         next.position = preview.choice(.companionPosition, position)
         next.mascot = preview.flag(.mascot, mascot)
+        next.yarn = preview.choice(.mascotYarn, yarn)
         next.opensOnHover = preview.flag(.openOnHover, opensOnHover)
         next.floatingPill = preview.flag(.floatingPill, floatingPill)
         for section in NotchSection.settingsRows {

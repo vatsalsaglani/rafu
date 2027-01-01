@@ -465,6 +465,26 @@ one core for breathing and work; 6 % for Needs you; 0.0 % at rest, with the
 motion gate closed, under Reduce Motion, at the motion levels Calm and Off, and
 with a locked screen.
 
+### Mascot: the evolutions of the yarn (2027-01-01)
+
+Written on Linux without a Swift compiler, from `34307392`. NOT checked there: the
+build, the tests, the app. Put the result of the first full run here.
+
+- `RafuMascotYarnLook` (`NotchMascotEvolution.swift`): `theme`, `dipDyed`,
+  `spaceDyed`, `threeYarns`. Stored under `mascotYarnLook`; the row is Settings ▸
+  Notch & Island ▸ "Yarn of the mascot".
+- The user picks any look freely (user direction, 2027-01-01). Nothing has to be earned.
+  `theme` is the standard, so nothing changes for a user who changes nothing.
+- The gradient begins with the accent and has two more colours from the code colours of
+  the same theme, about 55 and 115 degrees round the colour wheel. The accent turned on
+  the wheel fills in where a theme has none. It is mixed in OKLab.
+- `dye.png` and `dye-small.png` give each strand its place on the gradient. The layers
+  are painted once for each theme and look, as with plain yarn, so a frame costs the same.
+- When a dye map is missing or has another size, the yarn has the colour of the theme.
+- The Live Activity (committed pictures) and Increase Contrast have no evolution.
+- Contrast from the Python copy, ten themes and three looks, board and strip: yarn 3.71
+  or more, eyes on yarn 3.27 or more, antenna 3.32 or more.
+
 ## Companion chrome: glow border, open outline, tabs, cards (2026-11-15)
 
 Last verified: Swift 6.4.2, Xcode with macOS 27.2 SDK (26B118), Darwin 27.2.0,

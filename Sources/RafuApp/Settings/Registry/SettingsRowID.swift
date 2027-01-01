@@ -17,6 +17,7 @@ nonisolated enum SettingsRowID: String, CaseIterable, Hashable, Identifiable, Se
     case companion
     case companionPosition
     case mascot
+    case mascotYarn
     case openOnHover
     case floatingPill
     case panelAgents

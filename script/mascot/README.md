@@ -20,6 +20,7 @@ uv pip install --python /tmp/rafu-mascot/bin/python bpy==5.3.1 numpy pillow
 | `moves.py` | Every move, as numbers: idle, walk, jump, duck, roll, shake, nap, work in one place, needs you, reply ready |
 | `studio.py` | Lights and camera; renders one face to a picture |
 | `render_layers.py` | Renders the still layers, and writes `layers.json` and `moves.json` |
+| `dye.py` | The three colours and the gradient of an evolution; prints the three colours for each theme |
 | `preview_layers.py` | Draws the moves from the layers the way the app does, without a Mac |
 | `export_models.py` | Writes a `.blend`, one USDZ for each move, and one GLB with all the moves |
 
@@ -54,6 +55,24 @@ To compare distances first, make a copy of `Resources/Mascot/3D` for each one,
 with the number as its name, and render into it with `--small NUMBER`. Then
 `RAFU_YARN_CANDIDATES=<folder of the copies>` with `RAFU_YARN_PICS` (below) and
 `--filter NotchMascotSmall` writes `yarn-small-candidates.png`.
+
+## The evolutions
+
+The yarn can have a gradient of three theme colours in place of one colour
+(`RafuMascotYarnLook`): dip-dyed, space-dyed and three yarns. `dye.png` and
+`dye-small.png` say where on the gradient each strand is: red for dip-dyed, green
+for space-dyed, blue for three yarns. They hold numbers, not colours, and have the
+size of `ball.png` and `ball-small.png`, pixel for pixel. The full render and
+`--small` write them too. To change only the way to dye, edit `dye_at` in
+`build_mascot.py` and render the two maps:
+
+```bash
+/tmp/rafu-mascot/bin/python script/mascot/render_layers.py "$PWD/Resources/Mascot/3D" --dye
+/tmp/rafu-mascot/bin/python script/mascot/preview_layers.py /tmp/rafu-moves.png indigo dipDyed
+```
+
+The colours are in `dye.py` and, the same, in `NotchMascotEvolution.swift`. After a
+change, put the output of `dye.py` in `NotchMascotEvolutionTests`.
 
 ## Pictures
 

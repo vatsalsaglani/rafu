@@ -78,7 +78,7 @@ nonisolated enum RafuMascotYarnDetail: Sendable {
 }
 
 /// What is behind the yarn. The colours are made for the black notch.
-nonisolated enum RafuMascotSurface: Equatable, Sendable {
+nonisolated enum RafuMascotSurface: Hashable, Sendable {
     case notch
     /// A light surface with this relative luminance.
     case paper(Double)
@@ -152,7 +152,10 @@ nonisolated enum RafuMascotLight {
 
     /// A theme colour in the brightest light of the render.
     static func lit(_ color: Color) -> Color.Resolved {
-        let plain = color.resolve(in: EnvironmentValues())
+        lit(color.resolve(in: EnvironmentValues()))
+    }
+
+    static func lit(_ plain: Color.Resolved) -> Color.Resolved {
         let peak = max(plain.linearRed, plain.linearGreen, plain.linearBlue)
         let boost = Float(gain(peak: Double(peak)))
         return Color.Resolved(
@@ -224,26 +227,51 @@ nonisolated enum RafuMascotLight {
 
     /// A grey layer in a colour. The result keeps the transparency.
     static func tinted(_ image: CGImage, _ color: Color.Resolved) -> CGImage? {
+        let factor = SIMD3(color.red, color.green, color.blue)
+            .clamped(lowerBound: .zero, upperBound: .one)
+        return recolored(image) { _, _ in factor }
+    }
+
+    /// A grey layer with a colour for each pixel, 0 to 1 in sRGB. The first row is
+    /// the top one. The result keeps the transparency.
+    static func recolored(
+        _ image: CGImage, _ color: (_ column: Int, _ row: Int) -> SIMD3<Float>
+    ) -> CGImage? {
+        guard let context = bitmap(image), let data = context.data else { return nil }
         let width = image.width
-        let height = image.height
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8,
-                bytesPerRow: width * 4, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let data = context.data else { return nil }
-        let count = width * height * 4
+        let count = width * image.height * 4
         let bytes = data.bindMemory(to: UInt8.self, capacity: count)
-        let factors = [color.red, color.green, color.blue]
-        for pixel in stride(from: 0, to: count, by: 4) {
-            for channel in 0..<3 {
-                let value = Float(bytes[pixel + channel]) * min(max(factors[channel], 0), 1)
-                bytes[pixel + channel] = UInt8(value.rounded())
+        for row in 0..<image.height {
+            for column in 0..<width {
+                let pixel = (row * width + column) * 4
+                let factors = color(column, row)
+                for channel in 0..<3 {
+                    let value = Float(bytes[pixel + channel]) * factors[channel]
+                    bytes[pixel + channel] = UInt8(value.rounded())
+                }
             }
         }
         return context.makeImage()
+    }
+
+    /// One channel (0 to 2) of an opaque picture that holds numbers.
+    static func channel(_ index: Int, of image: CGImage) -> [UInt8]? {
+        guard let context = bitmap(image), let data = context.data else { return nil }
+        let count = image.width * image.height
+        let bytes = data.bindMemory(to: UInt8.self, capacity: count * 4)
+        return (0..<count).map { bytes[$0 * 4 + index] }
+    }
+
+    /// The pixels of a picture: sRGB, premultiplied, 4 bytes each.
+    private static func bitmap(_ image: CGImage) -> CGContext? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context
     }
 }
 
@@ -254,6 +282,10 @@ struct RafuMascotYarnAssets {
     let layout: RafuMascotLayout
     let moves: RafuMascotMoveTable
     private let pictures: [RafuMascotLayer: CGImage]
+    /// Where each strand of a ball is on the gradient of an evolution, pixel for
+    /// pixel (`dye_maps` in `script/mascot/render_layers.py`). Empty when one is
+    /// missing or has another size: the yarn then has the colour of the theme.
+    private let dyes: [RafuMascotLayer: CGImage]
 
     static let shared: RafuMascotYarnAssets? = load()
 
@@ -277,7 +309,18 @@ struct RafuMascotYarnAssets {
             else { return nil }
             pictures[layer] = picture
         }
-        return RafuMascotYarnAssets(layout: layout, moves: moves, pictures: pictures)
+        var dyes: [RafuMascotLayer: CGImage] = [:]
+        for (layer, name) in [(RafuMascotLayer.ball, "dye"), (.ballSmall, "dye-small")] {
+            guard let ball = pictures[layer], let png = data(name, "png"),
+                let map = NSBitmapImageRep(data: png)?.cgImage,
+                map.width == ball.width, map.height == ball.height
+            else {
+                dyes = [:]
+                break
+            }
+            dyes[layer] = map
+        }
+        return RafuMascotYarnAssets(layout: layout, moves: moves, pictures: pictures, dyes: dyes)
     }
 
     /// The bundled file, or the checkout's file when the app does not run from
@@ -293,9 +336,14 @@ struct RafuMascotYarnAssets {
     /// Every layer in the colours of a theme.
     func painted(_ tints: RafuMascotTints) -> [RafuMascotLayer: Image] {
         var painted: [RafuMascotLayer: Image] = [:]
+        let dye = dyes.isEmpty ? nil : tints.dye.map { (yarn: $0, ramps: $0.ramps()) }
         for (layer, picture) in pictures {
             var result = picture
-            if let tint = layer.tint {
+            if let dye,
+                let dyed = dye.yarn.painted(layer, picture, map: dyes[layer], ramps: dye.ramps)
+            {
+                result = dyed
+            } else if let tint = layer.tint {
                 let color =
                     switch tint {
                     case .body: tints.body
@@ -320,8 +368,15 @@ struct RafuMascotTints: Hashable {
     let thread: Color.Resolved
     let rim: Color.Resolved
     let blush: Color.Resolved
+    /// The gradient of an evolution. It takes the place of the other colours, but
+    /// not of the blush.
+    let dye: RafuMascotDye?
 
-    init(_ colors: RafuMascotColors, on surface: RafuMascotSurface = .notch) {
+    init(
+        _ colors: RafuMascotColors, on surface: RafuMascotSurface = .notch,
+        dye: RafuMascotDye? = nil
+    ) {
+        self.dye = dye
         let lit = (
             body: RafuMascotLight.lit(colors.body), thread: RafuMascotLight.lit(colors.thread),
             rim: RafuMascotLight.lit(colors.rim)
@@ -360,9 +415,9 @@ final class RafuMascotYarnPaint {
 
     func images(
         _ assets: RafuMascotYarnAssets, _ colors: RafuMascotColors,
-        on surface: RafuMascotSurface = .notch
+        on surface: RafuMascotSurface = .notch, dye: RafuMascotDye? = nil
     ) -> [RafuMascotLayer: Image] {
-        let tints = RafuMascotTints(colors, on: surface)
+        let tints = RafuMascotTints(colors, on: surface, dye: dye)
         if let index = entries.firstIndex(where: { $0.tints == tints }) {
             let entry = entries.remove(at: index)
             entries.append(entry)
@@ -372,6 +427,17 @@ final class RafuMascotYarnPaint {
         entries.append((tints, images))
         if entries.count > Self.capacity { entries.removeFirst() }
         return images
+    }
+
+    /// The layers for a theme, with its yarn dyed as the user chose.
+    func images(
+        _ assets: RafuMascotYarnAssets, _ theme: RafuTheme, look: RafuMascotYarnLook,
+        on surface: RafuMascotSurface = .notch
+    ) -> [RafuMascotLayer: Image] {
+        let colors = RafuMascotColors(theme: theme)
+        return images(
+            assets, colors, on: surface,
+            dye: RafuMascotDye(look, base: colors.body, theme: theme, on: surface))
     }
 }
 
@@ -705,6 +771,7 @@ struct RafuMascotYarnFigure: View {
     /// this many times larger and made smaller again.
     var pixelRoom: CGFloat = 1
     private static let headroom: CGFloat = 0.1
+    private let yarn = RafuMascotYarnChoice()
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.rafuTheme) private var theme
 
@@ -713,7 +780,7 @@ struct RafuMascotYarnFigure: View {
             let renderer = RafuMascotYarnRenderer(
                 pose: Self.pose(still, assets.moves), mood: mood, layout: assets.layout,
                 images: RafuMascotYarnPaint.shared.images(
-                    assets, RafuMascotColors(theme: theme), on: .board(theme)),
+                    assets, theme, look: yarn.look, on: .board(theme)),
                 size: size * pixelRoom, detail: detail)
             Canvas { context, canvas in
                 renderer.draw(in: &context, canvas: canvas)
@@ -774,6 +841,7 @@ struct RafuMascotYarnView: View {
     var strip: RafuMascotStrip?
     /// The time of the motion. A test gives a clock that it moves by hand.
     var clock: any Clock<Duration> = ContinuousClock()
+    private let yarn = RafuMascotYarnChoice()
     @Environment(\.rafuReduceMotion) private var reduceMotion
     @Environment(\.rafuMotionAllowed) private var motionAllowed
     @Environment(\.colorSchemeContrast) private var contrast
@@ -785,7 +853,7 @@ struct RafuMascotYarnView: View {
             // of the motion does not come here: the pose is in the stage.
             RafuMascotYarnStage(
                 state: state, size: size, assets: assets,
-                images: RafuMascotYarnPaint.shared.images(assets, RafuMascotColors(theme: theme)),
+                images: RafuMascotYarnPaint.shared.images(assets, theme, look: yarn.look),
                 animates: motionAllowed && !reduceMotion, strip: strip, clock: clock)
         } else {
             RafuMascotView(

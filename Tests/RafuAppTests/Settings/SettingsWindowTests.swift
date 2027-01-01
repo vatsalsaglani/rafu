@@ -264,6 +264,7 @@ struct SettingsStoredKeyTests {
             StoredKey(WindowSurfacePreference.frostContentKey, "windowSurfaceFrostContent"),
             StoredKey(NotchCompanionPreferenceStore.defaultsKey, "notchCompanionEnabled"),
             StoredKey(NotchDisplayPreferenceStore.mascotKey, "notchMascotEnabled"),
+            StoredKey(RafuMascotYarnLook.key, "mascotYarnLook"),
             StoredKey(NotchDisplayPreferenceStore.openOnHoverKey, "notchOpenOnHover"),
             StoredKey(NotchDisplayPreferenceStore.plainDisplayPillKey, "notchPillOnPlainDisplays"),
             StoredKey(

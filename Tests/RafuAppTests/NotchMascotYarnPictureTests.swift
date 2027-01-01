@@ -100,11 +100,14 @@ final class YarnRig {
     /// then the lightest twentieth on a light board.
     func contrast(
         _ theme: RafuTheme, board: Bool = false, corrected: Bool = true,
-        detail: RafuMascotYarnDetail? = nil
+        detail: RafuMascotYarnDetail? = nil, look: RafuMascotYarnLook = .theme
     ) async throws -> Contrast {
         let surface = board && corrected ? RafuMascotSurface.board(theme) : .notch
+        let colors = RafuMascotColors(theme: theme)
         let images = assets.painted(
-            RafuMascotTints(RafuMascotColors(theme: theme), on: surface))
+            RafuMascotTints(
+                colors, on: surface,
+                dye: RafuMascotDye(look, base: colors.body, theme: theme, on: surface)))
         let detail = detail ?? (board ? .small : .fine)
         let behind =
             board
