@@ -105,7 +105,7 @@ struct AntigravityAdapterTests {
             currentPath: "", cachedExecutableURL: empty.executable)
         #expect(await emptyAdapter.discoverModels() == emptyAdapter.curatedModels())
 
-        let hanging = try makeExecutable(body: "while :; do :; done")
+        let hanging = try makeExecutable(body: "while [ $SECONDS -lt 60 ]; do :; done")
         defer { try? FileManager.default.removeItem(at: hanging.directory) }
         let hangingAdapter = AntigravityAdapter(
             currentPath: "",

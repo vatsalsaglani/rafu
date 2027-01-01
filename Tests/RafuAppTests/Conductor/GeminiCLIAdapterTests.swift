@@ -181,7 +181,7 @@ struct GeminiCLIAdapterTests {
         let fixtureDirectory = try makeExecutable(
             named: "gemini",
             body: """
-                while :; do :; done
+                while [ $SECONDS -lt 60 ]; do :; done
                 """)
         defer { try? FileManager.default.removeItem(at: fixtureDirectory.directory) }
         let adapter = GeminiCLIAdapter(
