@@ -208,22 +208,26 @@ struct VoiceRealBargeInTests {
         let room = try await room(echo)
         // Echo that is this loud can begin the hold before the second voice.
         let isLoudEcho = echo > -20
-        var (holds, decisions, long, wrong, count) = ([Int](), [Int](), [Int](), 0, 0)
-        for voice in ["Samantha", "Daniel", "Karen", "Rishi"] {
+        let voices = ["Samantha", "Daniel", "Karen", "Rishi"]
+        var (holds, decisions, long) = ([Int](), [Int](), [Int]())
+        var (wrong, resumed, count) = (0, 0, 0)
+        for voice in isLoudEcho ? voices + voices + voices : voices {
             for (index, phrase) in ["stop", "wait", "other"].enumerated() {
                 count += 1
                 try await speak(Self.sentences[index], in: room, for: .milliseconds(900))
                 let begin = room.now
                 let loud = room.say(try RealEars.frames("iaf-\(phrase)-\(voice)"))
-                try await room.listen(.seconds(4)) { !room.facts(since: begin).isEmpty }
-                let facts = room.facts(since: begin).first
+                // A decision before the phrase was about the echo.
+                try await room.listen(.seconds(4)) { !room.facts(since: loud).isEmpty }
+                let facts = room.facts(since: loud).first
                 if let held = room.first(.outputHeld, since: begin) {
                     holds.append(RealEars.milliseconds(held - loud))
                 }
-                if let cleared = room.first(.outputCleared, since: begin) {
+                if let cleared = room.first(.outputCleared, since: loud) {
                     let time = RealEars.milliseconds(cleared - loud)
                     if phrase == "other" { long.append(time) } else { decisions.append(time) }
                 }
+                if [.resumedOwnVoice, .resumedNoSound].contains(facts?.decision) { resumed += 1 }
                 if facts?.decision != .userWords {
                     wrong += 1
                     RealEars.report(
@@ -239,6 +243,8 @@ struct VoiceRealBargeInTests {
         // Its own length is more than one second.
         RealEars.report("ROOM", echo, "dB stop after it, four words:", RealEars.summary(long))
         RealEars.report("ROOM", echo, "dB not heard as words:", wrong, "of", count)
+        RealEars.report("ROOM", echo, "dB Rafu went on over the user:", resumed, "of", count)
+        #expect(resumed == 0)
         #expect(decisions.count + long.count == count && (isLoudEcho || holds.count == count))
         await room.engine.close(timeout: nil)
     }
@@ -282,6 +288,55 @@ struct VoiceRealBargeInTests {
                     return withUnsafeBytes(of: value.littleEndian, Array.init)
                 })
         }
+    }
+
+    /// Each recording is an utterance of its own, as when it ends a sound of the
+    /// wait. At -10 dB only a part of them is loud enough for that.
+    @Test(
+        "A sound of the wait as echo is no word of the user", .enabled(if: isThere),
+        arguments: [0.0, -10])
+    func fills(echo: Double) async throws {
+        guard #available(macOS 26, *) else { return }
+        let session = VoiceWorkerSession(
+            request: VoiceWorkerRequest(
+                hear: VoiceWorkerHearRequest(modelFolder: try #require(RealEars.folder))),
+            helperURL: RealEars.helper)
+        let hearing = VoiceFallbackHearing(apple: VoiceAppleHearing(), session: session)
+        try await hearing.prepare()
+        #expect(await session.waitUntilReady(.ears))
+        let clips = VoiceEffectClips.bundled
+        var counts: [String: [String: Int]] = [:]
+        for fill in clips.fills() {
+            for voice in VoiceNaturalVoiceCatalog.voices {
+                let clip = try #require(clips.sound(fill, voiceID: voice.id))
+                let gain = pow(10, echo / 20)
+                let sound =
+                    Data(count: 9_600) + VoiceSpeechPacer.scaled(clip, from: gain, to: gain)
+                    + Data(count: 24_000)
+                let (frames, input) = AsyncStream.makeStream(of: Data.self)
+                let size = VoiceAudioFormat.inputFrameBytes
+                for start in stride(from: 0, to: sound.count, by: size) {
+                    input.yield(Data(sound.dropFirst(start).prefix(size)))
+                }
+                input.finish()
+                let heard = try await hearing.hear(
+                    frames, isStepped: { _ in }, partial: { _ in })
+                let isOwn =
+                    VoiceTextWords.words(heard.text).isEmpty
+                    || fill.texts.contains {
+                        VoiceOwnVoiceFilter.userText(
+                            heard: heard.text, played: [$0], sound: .noHold
+                        ).isEmpty
+                    }
+                counts[fill.id, default: [:]][
+                    heard.text.isEmpty ? "nothing" : isOwn ? "own" : "user", default: 0] += 1
+            }
+        }
+        for (id, count) in counts.sorted(by: { $0.key < $1.key }) {
+            RealEars.report("ROOM fill", id, echo, "dB:", count)
+        }
+        #expect(counts.values.allSatisfy { $0["user"] == nil })
+        await session.close()
     }
 
     @Test(

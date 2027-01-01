@@ -46,6 +46,8 @@ struct VoiceTextTurnBench {
     private var cancelled: Set<Int> = []
     private var voiceFreeAt: Duration = .zero
     private var requests = 0
+    private var fillIDs: Set<Int> = []
+    static let fillLength: Duration = .milliseconds(500)
     /// The events of the sentences wait here while Rafu is silent.
     private var held: (at: Duration, events: [(at: Duration, event: VoiceTextTurnMachine.Event)])?
 
@@ -177,6 +179,17 @@ struct VoiceTextTurnBench {
             if let toolTime {
                 at(now + toolTime, .toolOutput(callID: callID, output: "{\"status\":\"ok\"}"))
             }
+        case .fill(let id, _):
+            fillIDs.insert(id)
+            at(now, .sentenceStarted(id))
+            at(now + Self.fillLength, .sentenceEnded(id))
+        case .dropFills:
+            queue.removeAll {
+                switch $0.event {
+                case .sentenceStarted(let id), .sentenceEnded(let id): fillIDs.contains(id)
+                default: false
+                }
+            }
         case .emit, .soundEffect: break
         }
     }
@@ -227,6 +240,11 @@ struct VoiceTextTurnBench {
 
     var said: [(at: Duration, text: String)] {
         log.compactMap { if case .speak(_, let text) = $0.effect { ($0.at, text) } else { nil } }
+    }
+
+    /// The sounds of the wait, with the instants.
+    var filled: [(at: Duration, id: String)] {
+        log.compactMap { if case .fill(_, let fill) = $0.effect { ($0.at, fill.id) } else { nil } }
     }
 
     var errors: [String] {

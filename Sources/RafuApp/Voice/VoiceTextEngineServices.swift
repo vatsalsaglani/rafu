@@ -64,8 +64,15 @@ nonisolated protocol VoiceTextSpeaking: Sendable {
     /// piece.
     func speak(_ sentence: VoiceSentence, piece: @escaping @Sendable (Data) async -> Void) async
 
+    /// A short sound for the wait, whole, in this voice. Nil: it has none.
+    func sound(of fill: VoiceFill) async -> Data?
+
     /// The session is over. Ends each process of the voice.
     func close() async
+}
+
+nonisolated extension VoiceTextSpeaking {
+    func sound(of fill: VoiceFill) async -> Data? { nil }
 }
 
 /// The text requests of `VoiceTextEngine`. The app uses `VoiceResponsesClient`.
@@ -102,6 +109,8 @@ nonisolated struct VoiceTextEngineServices: Sendable {
     var clock = VoiceEngineClock.continuous()
     /// The text model may ask for a laugh, a sigh or a breath.
     var hasSoundEffects = false
+    /// The sounds for the wait. None without `hasSoundEffects`.
+    var fills: [VoiceFill] = []
 
     @available(macOS 26, *)
     static func live(_ context: VoiceEngineContext) -> VoiceTextEngineServices {
@@ -120,11 +129,13 @@ nonisolated struct VoiceTextEngineServices: Sendable {
                     }
                 }
             })
+        let hasSoundEffects =
+            speaker is VoiceFallbackSpeaker && context.preferences.localSoundEffects
         return VoiceTextEngineServices(
             hearing: hearing, speaker: speaker,
             responses: VoiceResponsesClient(apiKey: context.apiKey),
-            hasSoundEffects: speaker is VoiceFallbackSpeaker
-                && context.preferences.localSoundEffects)
+            hasSoundEffects: hasSoundEffects,
+            fills: hasSoundEffects ? VoiceEffectClips.bundled.fills() : [])
     }
 
     /// The recognition and the voice that the user selected, with one helper for

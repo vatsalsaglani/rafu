@@ -363,7 +363,8 @@ struct VoiceNaturalSpeakerTests {
         let clips = VoiceEffectClips.bundled
         let levels: [VoiceSoundEffect: Double] = [.laugh: 0.45, .sigh: 0.3, .breath: 0.18]
         let names = try FileManager.default.contentsOfDirectory(atPath: clips.folder.path)
-        #expect(names.filter { $0.hasSuffix(".wav") }.count == 30)
+        // Three effects and six sounds for the wait.
+        #expect(names.filter { $0.hasSuffix(".wav") }.count == 90)
         for voice in VoiceNaturalVoiceCatalog.voices {
             let speech = try #require(VoiceEffectClips.speechPeaks[voice.id])
             for (effect, level) in levels {
@@ -383,6 +384,59 @@ struct VoiceNaturalSpeakerTests {
         }
         let pcm = Data([1, 0, 2, 0])
         #expect(VoiceEffectClips.samples(wave: VoiceMacSampleSound.wave(pcm)) == pcm)
+    }
+
+    @Test("The list of the sounds for the wait: each has a clip in each voice")
+    func fills() throws {
+        let clips = VoiceEffectClips.bundled
+        let fills = clips.fills()
+        #expect(
+            fills.filter { $0.kind == .thinking }.map(\.id) == ["breath", "hmm", "uh"])
+        #expect(
+            fills.filter { $0.kind == .tool }.map(\.id) == ["okay", "see", "check", "moment"])
+        #expect(fills.filter(\.soundsLikeYes).map(\.id) == ["okay"])
+        for fill in fills {
+            for voice in VoiceNaturalVoiceCatalog.voices {
+                let speech = try #require(VoiceEffectClips.speechPeaks[voice.id])
+                let sound = try #require(clips.sound(fill, voiceID: voice.id))
+                let seconds = Double(sound.count / 2) / VoiceAudioFormat.sampleRate
+                #expect((0.2...1.0).contains(seconds), "\(fill.id) \(voice.id)")
+                #expect(Self.peak(sound) <= speech * fill.level, "\(fill.id) \(voice.id)")
+            }
+        }
+    }
+
+    @Test("The list is data: a line less needs no code, and no list means no sound")
+    func fillsAreData() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "rafu-fills-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let list = folder.appending(path: "fills.json")
+        let clips = VoiceEffectClips(folder: folder)
+        #expect(clips.fills().isEmpty)
+        let text = try String(
+            contentsOf: VoiceEffectClips.bundled.folder.appending(path: "fills.json"),
+            encoding: .utf8)
+        let lines = text.split(separator: "\n").filter { !$0.contains("\"uh\", \"kind\"") }
+        try lines.joined(separator: "\n").write(to: list, atomically: true, encoding: .utf8)
+        #expect(
+            clips.fills().map(\.id) == ["breath", "hmm", "okay", "see", "check", "moment"])
+        try Data("[{}]".utf8).write(to: list)
+        #expect(clips.fills().isEmpty)
+    }
+
+    @Test("Only the natural voice makes a sound for the wait")
+    func fillVoice() async throws {
+        let rig = NaturalRig()
+        let speaker = rig.fallback()
+        let fill = try #require(VoiceEffectClips.bundled.fills().first { $0.id == "see" })
+        #expect(await speaker.sound(of: fill) == nil)
+        _ = try await rig.ready(speaker)
+        #expect(
+            await speaker.sound(of: fill) == VoiceEffectClips.bundled.sound(fill, voiceID: "M2"))
+        #expect(await rig.apple.sound(of: fill) == nil)
+        await speaker.close()
     }
 
     @Test("The clip comes before the words, and not in two answers that follow each other")

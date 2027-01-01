@@ -181,6 +181,23 @@ struct VoiceEngineSeamTests {
         await voice.close()
     }
 
+    @Test("A sound for the wait plays, and the session still waits for the reply")
+    func outputFill() async throws {
+        let rig = LocalEngineRig()
+        try await rig.openLatched()
+        rig.engine.emit(.delegationCreated(id: "local_turn_1", target: nil))
+        try await until("thinking") { rig.voice.blobState == .thinking }
+        let count = rig.audio.enqueued
+        rig.engine.emit(.outputFill(LocalEngineRig.loud(1_920)))
+        try await until("the sound") { rig.audio.enqueued == count + 1 }
+        #expect(rig.voice.blobState == .thinking && rig.voice.liveCaption == nil)
+        // The user talks over it.
+        rig.engine.emit(.outputHeld)
+        try await until("flushed") { rig.audio.flushes == 1 }
+        #expect(rig.voice.blobState == .thinking)
+        await rig.voice.close()
+    }
+
     @Test("A hold empties the sound and keeps the reply, also for longer than a pause")
     func outputHeld() async throws {
         let rig = LocalEngineRig()

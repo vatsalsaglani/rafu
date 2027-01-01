@@ -137,6 +137,9 @@ public nonisolated enum VoiceLiveServerEvent: Decodable, Equatable, Sendable {
     /// The local engine is silent while it looks who talks: sound that did not
     /// play yet goes, and the reply is not over. Never decoded from GPT-Live.
     case outputHeld
+    /// A short sound of the local engine in the wait for an answer. It is no
+    /// reply, so the state of the session stays. Never decoded from GPT-Live.
+    case outputFill(Data)
     /// Numbers of the local engine for the debug transcript, and no words.
     /// Never decoded from GPT-Live.
     case hearingFacts(VoiceHearingFacts)
@@ -322,6 +325,7 @@ public nonisolated enum VoiceLiveServerEvent: Decodable, Equatable, Sendable {
         case .tokenUsage: "local.token_usage"
         case .outputCleared: "local.output_cleared"
         case .outputHeld: "local.output_held"
+        case .outputFill: "local.output_fill"
         case .hearingFacts: "local.hearing_facts"
         case .other(let type): type
         }

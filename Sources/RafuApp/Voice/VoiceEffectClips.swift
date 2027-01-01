@@ -1,7 +1,8 @@
 import Foundation
 import RafuCore
 
-/// The checked recordings of `Resources/VoiceEffects/`, `<effect>-<voice>.wav`.
+/// The checked recordings of `Resources/VoiceEffects/`, `<effect>-<voice>.wav`,
+/// and the list of the sounds for the wait, `fills.json`.
 /// In the app bundle, or in the checkout for `swift run` and `swift test`.
 nonisolated struct VoiceEffectClips: Sendable {
     let folder: URL
@@ -27,12 +28,28 @@ nonisolated struct VoiceEffectClips: Sendable {
     /// 24 kHz mono PCM16 at the level of the voice, with the pause after it.
     /// Nil when there is no good file: the effect is only a decoration.
     func sound(_ effect: VoiceSoundEffect, voiceID: String) -> Data? {
-        guard let level = Self.speechPeaks[voiceID],
-            let file = try? Data(
-                contentsOf: folder.appending(path: "\(effect.rawValue)-\(voiceID).wav")),
+        samples(file: effect.rawValue, voiceID: voiceID, level: 1).map { $0 + Self.pause }
+    }
+
+    /// The same with no pause: nothing waits for its end.
+    func sound(_ fill: VoiceFill, voiceID: String) -> Data? {
+        samples(file: fill.file, voiceID: voiceID, level: fill.level)
+    }
+
+    /// The sounds of the wait. None when the list cannot be read.
+    func fills() -> [VoiceFill] {
+        guard let file = try? Data(contentsOf: folder.appending(path: "fills.json")) else {
+            return []
+        }
+        return (try? JSONDecoder().decode([VoiceFill].self, from: file)) ?? []
+    }
+
+    private func samples(file name: String, voiceID: String, level: Double) -> Data? {
+        guard let speech = Self.speechPeaks[voiceID],
+            let file = try? Data(contentsOf: folder.appending(path: "\(name)-\(voiceID).wav")),
             let sound = Self.samples(wave: file)
         else { return nil }
-        return VoiceSpeechPacer.scaled(sound, from: level, to: level) + Self.pause
+        return VoiceSpeechPacer.scaled(sound, from: speech * level, to: speech * level)
     }
 
     /// The samples of a WAV file in the one format of these clips.

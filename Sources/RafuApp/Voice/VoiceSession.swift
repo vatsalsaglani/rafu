@@ -1055,6 +1055,10 @@ final class VoiceSession {
             playback?.flush()
             setOutputLevel(0)
             isOutputHeld = lastAudibleAt != nil
+        case .outputFill(let pcm):
+            guard resumeEngineIfSuspended() else { return }
+            playback?.enqueue(pcm)
+            noteEngineUse()
         case .hearingFacts(let facts):
             transcript?.record(facts.isBargeIn ? .bargeIn(facts) : .utteranceDropped(facts))
         case .sessionUpdated, .other:

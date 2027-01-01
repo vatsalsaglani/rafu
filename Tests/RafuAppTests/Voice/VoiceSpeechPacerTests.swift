@@ -191,6 +191,73 @@ struct VoiceSpeechPacerTests {
         #expect(pacer.next(at: .seconds(11)) == .sound(Self.sound(100)))
     }
 
+    private static func fills(_ log: [(at: Duration, output: Output)]) -> [(Duration, Data)] {
+        log.compactMap { if case .fill(let data) = $0.output { ($0.at, data) } else { nil } }
+    }
+
+    @Test("A sound for the wait goes out at most 80 ms ahead, and no silence follows it")
+    func fill() {
+        var pacer = VoiceSpeechPacer()
+        pacer.addFill(1)
+        pacer.add(sound: Self.ramp(500), to: 1)
+        pacer.complete(1)
+        let log = Self.run(&pacer, until: .seconds(5))
+        let fills = Self.fills(log)
+        #expect(Self.blocks(log).isEmpty && fills.reduce(Data()) { $0 + $1.1 } == Self.ramp(500))
+        #expect(fills.prefix(4).map(\.0) == [0, 0, 40, 80].map { Duration.milliseconds($0) })
+        #expect(Self.time(log, .started(1)) == .zero)
+        #expect(Self.time(log, .ended(1)) == .milliseconds(500))
+        #expect(pacer.nextDeadline == nil)
+    }
+
+    @Test("The answer waits 120 ms at most for the end of the sound, which fades out")
+    func fillThenAnswer() {
+        for ready in stride(from: 0, through: 480, by: 17) {
+            var pacer = VoiceSpeechPacer()
+            for id in [1, 2] {
+                pacer.addFill(id)
+                pacer.add(sound: Self.ramp(500), to: id)
+                pacer.complete(id)
+            }
+            // The sentence is known before its sound is there.
+            pacer.add(3)
+            let now = Duration.milliseconds(ready)
+            let before = Self.run(&pacer, until: now)
+            pacer.add(sound: Self.sound(1_000), to: 3)
+            let log = Self.run(&pacer, from: now, until: .seconds(5))
+            let start = Self.time(log, .started(3)) ?? .seconds(9)
+            #expect(start - now <= .milliseconds(120), "at \(ready) ms")
+            #expect(Self.time(log, .ended(1)) ?? .zero <= start)
+            // After that the first sound is completely out.
+            guard ready < 420 else { continue }
+            // One step more, down to nothing.
+            let fade = Self.fills(log)
+            #expect(fade.count == 1 && fade[0].1.suffix(2) == Data([0, 0]))
+            #expect(Self.time(before + log, .started(2)) == nil)
+        }
+        // With the switch off the answer starts at once.
+        var pacer = VoiceSpeechPacer()
+        pacer.add(3)
+        pacer.add(sound: Self.sound(1_000), to: 3)
+        #expect(Self.time(Self.run(&pacer, until: .zero), .started(3)) == .zero)
+    }
+
+    @Test("The user ends the sound with a flush, and a sound that has no recording goes")
+    func fillDropped() {
+        var pacer = VoiceSpeechPacer()
+        pacer.addFill(1)
+        pacer.add(sound: Self.ramp(500), to: 1)
+        _ = Self.run(&pacer, until: .milliseconds(100))
+        pacer.dropFills(isFlushed: true)
+        #expect(pacer.next(at: .milliseconds(110)) == nil && pacer.nextDeadline == nil)
+        pacer.addFill(2)
+        pacer.remove(2)
+        pacer.add(3)
+        pacer.add(sound: Self.sound(200), to: 3)
+        #expect(pacer.next(at: .milliseconds(120)) == .sound(Self.sound(100)))
+        #expect(pacer.next(at: .milliseconds(120)) == .started(3))
+    }
+
     @Test("A new level moves over the whole block, and the loudest sample stays in its range")
     func scaled() {
         let full = VoiceAudioLevel.rms(pcm16: Self.sound(100))

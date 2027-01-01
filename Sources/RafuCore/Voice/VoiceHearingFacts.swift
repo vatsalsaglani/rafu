@@ -52,6 +52,8 @@ public nonisolated struct VoiceHearingFacts: Equatable, Sendable {
         case stoppedUnclear = "stopped_unclear"
         /// The key, a click or the end came before the decision.
         case stoppedByHand = "stopped_by_hand"
+        /// Over a sound of the wait: that is only dropped, with no decision.
+        case fillDropped = "fill_dropped"
         // An utterance that gave no request, and no barge-in.
         case noText = "no_text"
         case ownVoice = "own_voice"

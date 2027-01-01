@@ -1,0 +1,9 @@
+[
+  {"id": "breath", "kind": "thinking", "file": "breath", "texts": [], "level": 1, "soundsLikeYes": false},
+  {"id": "hmm", "kind": "thinking", "file": "hmm", "texts": ["hmm", "hm", "mm", "mhm", "um"], "level": 0.6, "soundsLikeYes": false},
+  {"id": "uh", "kind": "thinking", "file": "uh", "texts": ["uh", "um", "ah", "oh", "er"], "level": 0.6, "soundsLikeYes": false},
+  {"id": "okay", "kind": "tool", "file": "okay", "texts": ["okay", "ok"], "level": 1, "soundsLikeYes": true},
+  {"id": "see", "kind": "tool", "file": "see", "texts": ["let me see"], "level": 1, "soundsLikeYes": false},
+  {"id": "check", "kind": "tool", "file": "check", "texts": ["let me check"], "level": 1, "soundsLikeYes": false},
+  {"id": "moment", "kind": "tool", "file": "moment", "texts": ["one moment", "1 moment"], "level": 1, "soundsLikeYes": false}
+]

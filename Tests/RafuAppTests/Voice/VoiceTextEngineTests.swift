@@ -10,7 +10,7 @@ import Testing
 private final class EngineRig: Sendable {
     let clock = VoiceStepClock()
     let hearing: ScriptedHearing
-    let speaker = ScriptedSpeaker()
+    let speaker: ScriptedSpeaker
     let responses = ScriptedResponses()
     let engine: VoiceTextEngine
     private let log = Mutex<[VoiceLiveServerEvent]>([])
@@ -24,8 +24,9 @@ private final class EngineRig: Sendable {
 
     init(
         problem: VoiceError? = nil, bargeIn: Bool = false, removesEcho: Bool = true,
-        effects: Bool = false
+        effects: Bool = false, fills: [VoiceFill] = [], fillSound: Data? = nil
     ) {
+        speaker = ScriptedSpeaker(fillSound: fillSound)
         hearing = ScriptedHearing(problem: problem)
         UserDefaults(suiteName: suite)?.set(bargeIn, forKey: VoicePreferences.localBargeInKey)
         engine = VoiceTextEngine(
@@ -34,7 +35,7 @@ private final class EngineRig: Sendable {
                 supportsBargeIn: { removesEcho }, agentNames: { ["Terra", "Codex"] }),
             services: VoiceTextEngineServices(
                 hearing: hearing, speaker: speaker, responses: responses, clock: clock.clock,
-                hasSoundEffects: effects))
+                hasSoundEffects: effects, fills: fills))
     }
 
     deinit {
@@ -107,6 +108,10 @@ private final class EngineRig: Sendable {
 
     var sounds: [Data] {
         events.compactMap { if case .outputAudioDelta(let data) = $0 { data } else { nil } }
+    }
+
+    var fills: [Data] {
+        events.compactMap { if case .outputFill(let data) = $0 { data } else { nil } }
     }
 
     var spoken: String {
@@ -385,6 +390,40 @@ struct VoiceTextEngineTests {
         let audible = rig.sounds.filter { VoiceAudioLevel.rms(pcm16: $0) > 0 }
         #expect(audible.reduce(0) { $0 + $1.count } == (2_000 + before * 100 - 600) * 48)
         #expect(rig.spoken == words)
+    }
+
+    @Test("A sound for the wait: no reply by itself, and the answer ends it")
+    func fill() async throws {
+        let sound = ScriptedSpeaker.loud(milliseconds: 600)
+        let fill = VoiceFill(id: "hmm", kind: .thinking, file: "hmm", texts: ["hmm"])
+        for hasSound in [true, false] {
+            let rig = EngineRig(fills: [fill], fillSound: hasSound ? sound : nil)
+            try await rig.open(.held)
+            rig.hearing.next("How many agents are there?")
+            try await rig.engine.send(.inputAudioMute)
+            try await rig.request(1)
+            try await rig.pass(.milliseconds(400))
+            try await until("the sound") { rig.speaker.fills == ["hmm"] }
+            guard hasSound else {
+                // A voice with no sounds: silence, and nothing waits for it.
+                rig.responses.say("There are four agents.")
+                try await rig.wait("speech") { _ in !rig.sounds.isEmpty }
+                #expect(rig.fills.isEmpty)
+                continue
+            }
+            try await rig.wait("the sound") { _ in rig.fills.count == 2 }
+            try await rig.pass(.milliseconds(100))
+            try await rig.wait("its steps") { _ in rig.fills.count == 4 }
+            #expect(rig.sounds.isEmpty && rig.spoken.isEmpty)
+            rig.responses.say("There are four agents.")
+            try await rig.wait("speech") { _ in !rig.sounds.isEmpty }
+            // The rest of the sound is one step that fades out.
+            #expect(rig.fills.count == 5)
+            try await rig.pass(.seconds(2))
+            #expect(rig.fills.count == 5 && rig.spoken == "There are four agents.")
+            #expect(!rig.events.contains(.outputHeld) && !rig.events.contains(.outputCleared))
+            #expect(await rig.engine.nextTimer == nil)
+        }
     }
 
     @Test("When the recognition fails, the last partial text counts")
