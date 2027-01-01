@@ -99,6 +99,7 @@ final class ScriptedSpeaker: VoiceTextSpeaking {
         var sentences: [VoiceSentence] = []
         var pieces: [@Sendable (Data) async -> Void] = []
         var closes = 0
+        var fills: [String] = []
     }
     private let state = Mutex(State())
 
@@ -113,6 +114,17 @@ final class ScriptedSpeaker: VoiceTextSpeaking {
     /// Sound that comes after the sentence was stopped.
     func lateSound() async {
         for piece in state.withLock({ $0.pieces }) { await piece(Self.loud(milliseconds: 500)) }
+    }
+
+    /// Nil: a voice with no sounds for the wait.
+    let fillSound: Data?
+    var fills: [String] { state.withLock { $0.fills } }
+
+    init(fillSound: Data? = nil) { self.fillSound = fillSound }
+
+    func sound(of fill: VoiceFill) async -> Data? {
+        state.withLock { $0.fills.append(fill.id) }
+        return fillSound
     }
 
     func prepare() async {}

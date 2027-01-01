@@ -241,7 +241,8 @@ nonisolated extension VoiceSettingsPresentation {
     }
 
     static let naturalVoiceStopped = "The natural voice stopped. Rafu used the voice of macOS."
-    static let soundEffects = "Lets the voice laugh, sigh or breathe at fitting moments."
+    static let soundEffects =
+        "Lets the voice laugh, sigh or breathe, and make a short sound while it thinks."
     static let needsNaturalVoice = "Select a natural voice first."
     static let naturalVoiceInUse = "End the voice session first."
     static let removeNaturalVoice =

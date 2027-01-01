@@ -22,7 +22,7 @@ actor VoiceTextEngine: VoiceEngine {
     private struct Hearing {
         let frames: AsyncStream<Data>.Continuation
         let task: Task<Void, Never>
-        var text = ""
+        var heard = VoiceHeard(recognizer: .none)
         var isFinished = false
         /// The recognition ended by itself, before the pause.
         var didEnd = false
@@ -51,6 +51,8 @@ actor VoiceTextEngine: VoiceEngine {
     /// The effect of the next sentence.
     private var nextEffect: VoiceSoundEffect?
     private var synthesis: (id: Int, task: Task<Void, Never>)?
+    /// The recordings that are read now.
+    private var fills: [Int: Task<Void, Never>] = [:]
     private var warmUp: Task<Void, Never>?
     private var timer: (at: Duration, task: Task<Void, Never>)?
 
@@ -62,6 +64,7 @@ actor VoiceTextEngine: VoiceEngine {
         self.services = services
         (events, continuation) = AsyncStream.makeStream(of: VoiceLiveServerEvent.self)
         machine.playsEffects = services.hasSoundEffects
+        machine.fills = services.fills
     }
 
     private func makeRequest(_ delegation: VoiceDelegationConfig) -> VoiceResponsesRequest {
@@ -71,7 +74,7 @@ actor VoiceTextEngine: VoiceEngine {
     /// Tests read it: a closed engine holds nothing.
     var isIdle: Bool {
         hearings.isEmpty && requests.isEmpty && texts.isEmpty && synthesis == nil
-            && timer == nil && warmUp == nil && recentFrames.isEmpty
+            && timer == nil && warmUp == nil && recentFrames.isEmpty && fills.isEmpty
     }
 
     /// Tests read it: the engine knows of the Confirm card.
@@ -191,6 +194,7 @@ actor VoiceTextEngine: VoiceEngine {
         while let output = pacer.next(at: services.clock.now()) {
             switch output {
             case .sound(let pcm): continuation.yield(.outputAudioDelta(pcm))
+            case .fill(let pcm): continuation.yield(.outputFill(pcm))
             case .started(let id): return .sentenceStarted(id)
             case .ended(let id): return .sentenceEnded(id)
             }
@@ -218,7 +222,17 @@ actor VoiceTextEngine: VoiceEngine {
             texts = []
             synthesis?.task.cancel()
             synthesis = nil
-        case .soundLevel(let level): pacer.level = level
+            cancelFills()
+        case .fill(let id, let fill): startFill(id, fill)
+        case .dropFills(let isFlushed):
+            cancelFills()
+            pacer.dropFills(isFlushed: isFlushed)
+            // It empties the ring and ends no reply.
+            if isFlushed { continuation.yield(.outputHeld) }
+        case .holdSpeaking:
+            pacer.hold(at: services.clock.now())
+            continuation.yield(.outputHeld)
+        case .resumeSpeaking: pacer.resume(at: services.clock.now())
         case .emit(let event): continuation.yield(event)
         }
     }
@@ -269,8 +283,8 @@ actor VoiceTextEngine: VoiceEngine {
         recentFrames.append(frame)
         if recentFrames.count > Self.earlierFrames { recentFrames.removeFirst() }
         for hearing in hearings.values where !hearing.isFinished { hearing.frames.yield(frame) }
-        handle(
-            .frame(isLoud: VoiceAudioLevel.rms(pcm16: frame) >= VoiceAudioFormat.localSpeechRMS))
+        let rms = VoiceAudioLevel.rms(pcm16: frame)
+        handle(.frame(isLoud: rms >= VoiceAudioFormat.localSpeechRMS, level: Int(rms)))
     }
 
     private func startHearing(_ id: Int, earlier: Duration) {
@@ -282,10 +296,10 @@ actor VoiceTextEngine: VoiceEngine {
         hearings[id] = Hearing(
             frames: input,
             task: Task(priority: .userInitiated) {
-                let text = try? await hearing.hear(
+                let heard = try? await hearing.hear(
                     frames, isStepped: { await self.hears(id, isStepped: $0) },
                     partial: { await self.heard($0, in: id) })
-                self.heardAll(text, in: id)
+                self.heardAll(heard, in: id)
             })
     }
 
@@ -295,15 +309,15 @@ actor VoiceTextEngine: VoiceEngine {
 
     private func heard(_ text: String, in id: Int) {
         guard hearings[id] != nil else { return }
-        hearings[id]?.text = text
+        hearings[id]?.heard.text = text
         handle(.partial(utterance: id, text: text))
     }
 
-    /// `text` is nil when the recognition failed: then the last partial text
+    /// `heard` is nil when the recognition failed: then the last partial text
     /// counts. The machine takes the end only as the answer to `finishHearing`.
-    private func heardAll(_ text: String?, in id: Int) {
+    private func heardAll(_ heard: VoiceHeard?, in id: Int) {
         guard hearings[id] != nil else { return }
-        if let text { hearings[id]?.text = text }
+        if let heard { hearings[id]?.heard = heard }
         hearings[id]?.didEnd = true
         sendFinal(id)
     }
@@ -317,7 +331,7 @@ actor VoiceTextEngine: VoiceEngine {
     private func sendFinal(_ id: Int) {
         guard let hearing = hearings[id], hearing.didEnd, hearing.isFinished else { return }
         hearings[id] = nil
-        handle(.final(utterance: id, text: hearing.text))
+        handle(.final(utterance: id, hearing.heard))
     }
 
     // MARK: Requests
@@ -357,6 +371,31 @@ actor VoiceTextEngine: VoiceEngine {
     }
 
     // MARK: Speech
+
+    private func startFill(_ id: Int, _ fill: VoiceFill) {
+        pacer.addFill(id)
+        let speaker = services.speaker
+        fills[id] = Task(priority: .userInitiated) {
+            let sound = await speaker.sound(of: fill)
+            self.filled(id, with: sound)
+        }
+    }
+
+    private func filled(_ id: Int, with sound: Data?) {
+        guard fills.removeValue(forKey: id) != nil else { return }
+        guard let sound else {
+            pacer.remove(id)
+            return handle(.sentenceEnded(id))
+        }
+        pacer.add(sound: sound, to: id)
+        pacer.complete(id)
+        handle(.tick)
+    }
+
+    private func cancelFills() {
+        for task in fills.values { task.cancel() }
+        fills = [:]
+    }
 
     /// One sentence at a time, and not more than `soundAhead` before its turn.
     private func makeSound() {

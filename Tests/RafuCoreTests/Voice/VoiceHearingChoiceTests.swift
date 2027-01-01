@@ -107,15 +107,21 @@ struct VoiceTextTurnSteppedTests {
         #expect(!effects.contains(.dropHearing(utterance: 1)))
         #expect(effects.contains { if case .speak = $0 { true } else { false } })
         // There was a word in the last step: Rafu stops and asks.
-        effects = machine.handle(.final(utterance: 1, text: "Wait"), at: .milliseconds(2_840))
+        effects = machine.handle(.final(utterance: 1, VoiceHeard("Wait")), at: .milliseconds(2_840))
         #expect(effects.contains(.stopSpeaking))
         #expect(
             effects.contains {
                 if case .request(_, let items) = $0 { items.last == .user("Wait") } else { false }
             })
-        // There was none: nothing happens.
+        // There was none: only the numbers of it.
         machine = Self.soundWithNoWord(isStepped: true).machine
-        #expect(machine.handle(.final(utterance: 1, text: ""), at: .milliseconds(2_840)).isEmpty)
+        effects = machine.handle(.final(utterance: 1, VoiceHeard("")), at: .milliseconds(2_840))
+        #expect(effects.count == 1)
+        guard case .emit(.hearingFacts(let facts)) = effects.first else {
+            Issue.record("no numbers")
+            return
+        }
+        #expect(facts.decision == .noText && !facts.isBargeIn && facts.loudMS == 2_800)
     }
 
     @Test("Back to Apple speech in an utterance: a change of the text counts again")

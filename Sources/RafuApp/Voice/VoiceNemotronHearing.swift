@@ -62,19 +62,24 @@ nonisolated struct VoiceNemotronHearing: Sendable {
 
 /// Nemotron English, with Apple speech for each utterance that it cannot hear:
 /// while it loads, when all its recognizers are busy, when its helper ends or
-/// hangs in an utterance, and when it finds no word: it can miss a short "No". Then Apple gets the whole sound of that utterance
-/// from its first frame, so no word is lost. The recognition changes only
-/// between utterances, or after such a failure.
+/// hangs in an utterance, and when it finds no word: it can miss a short "No".
+/// Then Apple gets the whole sound of that utterance from its first frame, so no
+/// word is lost. The recognition changes only between utterances, or after such
+/// a failure. Apple also looks a second time at a short utterance in which
+/// Nemotron found words (`VoiceSecondLook`).
 actor VoiceFallbackHearing: VoiceUtteranceHearing {
     private let apple: any VoiceUtteranceHearing
     private let nemotron: VoiceNemotronHearing
+    /// For the second look by Apple speech.
+    private let lookLimit: Duration
     private var canAppleHear = false
 
     init(
         apple: any VoiceUtteranceHearing, session: VoiceWorkerSession,
-        finalLimit: Duration = .seconds(1)
+        finalLimit: Duration = .seconds(1), lookLimit: Duration = .seconds(1)
     ) {
         self.apple = apple
+        self.lookLimit = lookLimit
         nemotron = VoiceNemotronHearing(session: session, finalLimit: finalLimit)
     }
 
@@ -93,16 +98,17 @@ actor VoiceFallbackHearing: VoiceUtteranceHearing {
     func hear(
         _ frames: AsyncStream<Data>, partial: @escaping @Sendable (String) async -> Void
     ) async throws -> String {
-        try await hear(frames, isStepped: { _ in }, partial: partial)
+        try await hear(frames, isStepped: { _ in }, partial: partial).text
     }
 
     func hear(
         _ frames: AsyncStream<Data>, isStepped: @escaping @Sendable (Bool) async -> Void,
         partial: @escaping @Sendable (String) async -> Void
-    ) async throws -> String {
+    ) async throws -> VoiceHeard {
         let kept = VoiceKeptFrames()
         let keeping = Task { await kept.keep(frames) }
         defer { keeping.cancel() }
+        var foundNoWord = false
         // With no second recognition, the helper that starts again hears it.
         for _ in 0..<(canAppleHear ? 1 : 2) {
             let session = nemotron.session
@@ -111,14 +117,38 @@ actor VoiceFallbackHearing: VoiceUtteranceHearing {
                 ? await session.isReady(.ears) : await session.waitUntilReady(.ears)
             guard canHear else { break }
             await isStepped(true)
-            if let text = try await nemotron.hear(kept.stream(), partial: partial),
-                !text.isEmpty || !canAppleHear
-            {
-                return text
+            if let text = try await nemotron.hear(kept.stream(), partial: partial) {
+                if text.isEmpty, canAppleHear {
+                    foundNoWord = true
+                    break
+                }
+                guard canAppleHear,
+                    VoiceSecondLook.isNeeded(after: text, loudSound: kept.loudSound)
+                else { return VoiceHeard(text, recognizer: .nemotron) }
+                return VoiceSecondLook.choose(nemotron: text, apple: try await lookAgain(kept))
             }
         }
         await isStepped(false)
-        return try await apple.hear(kept.stream(), partial: partial)
+        return VoiceHeard(
+            try await apple.hear(kept.stream(), partial: partial),
+            recognizer: foundNoWord ? .both : .apple)
+    }
+
+    /// The frames are over, so this takes about 25 ms. The text of Nemotron does
+    /// not wait for a recognition that hangs: then this is "".
+    private func lookAgain(_ kept: VoiceKeptFrames) async throws -> String {
+        let (apple, lookLimit) = (apple, lookLimit)
+        let text = await withTaskGroup(of: String?.self) { group in
+            group.addTask { try? await apple.hear(kept.stream(), partial: { _ in }) }
+            group.addTask {
+                try? await Task.sleep(for: lookLimit)
+                return nil
+            }
+            defer { group.cancelAll() }
+            return await group.next() ?? nil
+        }
+        try Task.checkCancellation()
+        return text ?? ""
     }
 
     func close() async { await nemotron.session.close() }
@@ -136,8 +166,19 @@ nonisolated final class VoiceKeptFrames: Sendable {
         var sound = Data()
         var next: AsyncStream<Data>.Continuation?
         var isOver = false
+        /// All sound that came, also when it is not kept any more.
+        var bytes = 0
+        /// Where the first loud frame begins and the last one ends.
+        var loud: Range<Int>?
     }
     private let state = Mutex(State())
+
+    /// From the first to the last loud frame. Nil: no frame was loud.
+    var loudSound: Duration? {
+        state.withLock { $0.loud }.map {
+            .seconds(Double($0.count) / Double(Self.bytesPerSecond))
+        }
+    }
 
     /// Returns when the frames end.
     func keep(_ frames: AsyncStream<Data>) async {
@@ -149,7 +190,11 @@ nonisolated final class VoiceKeptFrames: Sendable {
     }
 
     func add(_ frame: Data) {
+        let isLoud = VoiceAudioLevel.rms(pcm16: frame) >= VoiceAudioFormat.localSpeechRMS
         state.withLock { state in
+            let start = state.bytes
+            state.bytes += frame.count
+            if isLoud { state.loud = (state.loud?.lowerBound ?? start)..<state.bytes }
             state.sound.append(frame)
             // A minute at a time: it copies the sound.
             if state.sound.count > Self.maximumBytes + 60 * Self.bytesPerSecond {

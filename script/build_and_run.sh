@@ -1079,6 +1079,7 @@ done
 for clip in "$ROOT_DIR"/Resources/VoiceEffects/*.wav; do
   test -s "$APP_RESOURCES/VoiceEffects/$(basename "$clip")"
 done
+test -s "$APP_RESOURCES/VoiceEffects/fills.json"
 # The licence of the natural voice (`VoiceNaturalVoiceLicence`): the user reads
 # it before the download, with no network.
 test -s "$APP_RESOURCES/Licences/BigScience-Open-RAIL-M.txt"

@@ -9,6 +9,8 @@ import Testing
 private final class RecordingHearing: VoiceUtteranceHearing {
     let sound = Mutex([Data]())
     let isMissing: Bool
+    /// Nil: it hangs until it is cancelled.
+    let answer = Mutex<String?>("apple")
 
     init(isMissing: Bool = false) { self.isMissing = isMissing }
 
@@ -24,8 +26,12 @@ private final class RecordingHearing: VoiceUtteranceHearing {
         for await frame in frames { sound.withLock { $0[index].append(frame) } }
         try Task.checkCancellation()
         if isMissing { throw VoiceError.speechNotInstalled }
-        await partial("apple")
-        return "apple"
+        guard let text = answer.withLock({ $0 }) else {
+            try await Task.sleep(for: TestPolling.deadline)
+            return ""
+        }
+        await partial(text)
+        return text
     }
 
     var sounds: [Data] { sound.withLock { $0 } }
@@ -48,8 +54,11 @@ private final class EarsRig: Sendable {
             onHealth: { [self] _, value in health.withLock { $0.append(value) } })
     }
 
-    func hearing(finalLimit: Duration = TestPolling.deadline) -> VoiceFallbackHearing {
-        VoiceFallbackHearing(apple: apple, session: session(), finalLimit: finalLimit)
+    func hearing(
+        finalLimit: Duration = TestPolling.deadline, lookLimit: Duration = TestPolling.deadline
+    ) -> VoiceFallbackHearing {
+        VoiceFallbackHearing(
+            apple: apple, session: session(), finalLimit: finalLimit, lookLimit: lookLimit)
     }
 
     func helper(_ index: Int = 0) async -> FakeWorkerConnection {
@@ -69,7 +78,7 @@ private final class EarsRig: Sendable {
 
     /// One utterance in a task, and where its frames go in.
     func hear(_ hearing: VoiceFallbackHearing) -> (
-        text: Task<String, any Error>, input: AsyncStream<Data>.Continuation
+        text: Task<VoiceHeard, any Error>, input: AsyncStream<Data>.Continuation
     ) {
         let (frames, input) = AsyncStream.makeStream(of: Data.self)
         let task = Task {
@@ -86,6 +95,9 @@ private final class EarsRig: Sendable {
             (0..<480).flatMap { _ in withUnsafeBytes(of: Int16(index + 1).littleEndian, Array.init)
             })
     }
+
+    /// 20 ms that count as loud.
+    static let loud = Data((0..<480).flatMap { _ in [UInt8(0x00), 0x20] })
 
     static func sound(_ frames: Range<Int>) -> Data { frames.reduce(Data()) { $0 + frame($1) } }
 }
@@ -144,7 +156,7 @@ struct VoiceNemotronHearingTests {
         }
         #expect(levels == levels.sorted() && levels.last! > 9_000)
         helper.send([.finalText(id: 1, text: "open the board")])
-        #expect(try await text.value == "open the board")
+        #expect(try await text.value.text == "open the board")
         #expect(rig.steps.withLock { $0 } == [true] && rig.apple.sounds.isEmpty)
         #expect(!helper.has(.dropUtterance(id: 1)))
         await hearing.close()
@@ -169,8 +181,8 @@ struct VoiceNemotronHearingTests {
             helper.has(.finishUtterance(id: 1)) && helper.has(.finishUtterance(id: 2))
         }
         helper.send([.finalText(id: 2, text: "two"), .finalText(id: 1, text: "one")])
-        #expect(try await first.text.value == "one")
-        #expect(try await second.text.value == "two")
+        #expect(try await first.text.value.text == "one")
+        #expect(try await second.text.value.text == "two")
     }
 
     @Test("A cancelled utterance tells the helper, and nobody hears it again")
@@ -203,7 +215,7 @@ struct VoiceNemotronHearingTests {
         try await until("ready") { rig.health.withLock { $0.last } == .ready }
         input.yield(EarsRig.frame(1))
         input.finish()
-        #expect(try await text.value == "apple")
+        #expect(try await text.value.text == "apple")
         #expect(rig.apple.sounds == [EarsRig.sound(0..<2)] && helper.opened.isEmpty)
         #expect(rig.steps.withLock { $0 } == [false])
         let next = rig.hear(hearing)
@@ -225,7 +237,7 @@ struct VoiceNemotronHearingTests {
         try await until("apple") { rig.apple.sounds.first?.count == 96_000 }
         for index in 100..<120 { input.yield(EarsRig.frame(index)) }
         input.finish()
-        #expect(try await text.value == "apple")
+        #expect(try await text.value.text == "apple")
         #expect(rig.apple.sounds == [EarsRig.sound(0..<120)])
         #expect(rig.steps.withLock { $0 } == [true, false])
         // The next utterance: the second helper, when it is ready.
@@ -238,7 +250,7 @@ struct VoiceNemotronHearingTests {
         try await until("nemotron") { second.opened.count == 1 }
         second.end(.exited(70))
         next.input.finish()
-        #expect(try await next.text.value == "apple")
+        #expect(try await next.text.value.text == "apple")
         try await until("stopped") { rig.health.withLock { $0.last } == .stopped }
         #expect(rig.launcher.specs.count == 2)
     }
@@ -255,7 +267,7 @@ struct VoiceNemotronHearingTests {
             try await until("open") { helper.opened.count == 1 }
             if !hangs { helper.send([.utteranceFailed(id: 1, reason: .noFreeRecognizer)]) }
             input.finish()
-            #expect(try await text.value == "apple")
+            #expect(try await text.value.text == "apple")
             #expect(rig.apple.sounds == [EarsRig.sound(0..<2)])
             #expect(rig.launcher.specs.count == 1 && !helper.wasTerminated)
         }
@@ -276,8 +288,68 @@ struct VoiceNemotronHearingTests {
             input.finish()
             try await until("finish") { helper.has(.finishUtterance(id: 1)) }
             helper.send([.finalText(id: 1, text: "")])
-            #expect(try await text.value == (isAppleMissing ? "" : "apple"))
+            #expect(try await text.value.text == (isAppleMissing ? "" : "apple"))
             #expect(rig.apple.sounds == (isAppleMissing ? [] : [EarsRig.sound(0..<1)]))
+        }
+    }
+
+    /// One utterance of `frames`, in which Nemotron hears `text`.
+    private func short(
+        _ rig: EarsRig, _ hearing: VoiceFallbackHearing, _ helper: FakeWorkerConnection,
+        frames: [Data], text: String
+    ) async throws -> VoiceHeard {
+        let id = UInt32(helper.opened.count + 1)
+        let (heard, input) = rig.hear(hearing)
+        for frame in frames { input.yield(frame) }
+        input.finish()
+        try await until("finish") { helper.has(.finishUtterance(id: id)) }
+        helper.send([.finalText(id: id, text: text)])
+        return try await heard.value
+    }
+
+    @Test("A short utterance: Apple hears it too, and a long one only when it is a yes")
+    func secondLook() async throws {
+        let rig = EarsRig()
+        rig.apple.answer.withLock { $0 = "Send it." }
+        let hearing = rig.hearing()
+        let helper = try await rig.ready(hearing)
+        // Silence before and after the sound does not count.
+        let quiet = Array(repeating: EarsRig.frame(0), count: 20)
+        func sound(_ milliseconds: Int) -> [Data] {
+            var loud = Array(repeating: EarsRig.loud, count: milliseconds / 20)
+            loud[loud.count / 2] = EarsRig.frame(1)
+            return quiet + loud + quiet
+        }
+        var heard = try await short(rig, hearing, helper, frames: sound(700), text: "Send")
+        #expect(heard.text == "Send it." && heard.other == "Send")
+        #expect(heard.secondLook == .longer && heard.recognizer == .both)
+        // All of the sound, and its words are no partial text of the utterance.
+        #expect(rig.apple.sounds == [sound(700).reduce(Data(), +)])
+        #expect(rig.texts.withLock { $0.isEmpty } && rig.steps.withLock { $0 } == [true])
+
+        heard = try await short(rig, hearing, helper, frames: sound(900), text: "Send")
+        #expect(heard == VoiceHeard("Send", recognizer: .nemotron))
+        #expect(rig.apple.sounds.count == 1)
+
+        heard = try await short(rig, hearing, helper, frames: sound(900), text: "Yes, go ahead")
+        #expect(heard.secondLook == .differs && rig.apple.sounds.count == 2)
+    }
+
+    @Test("With no Apple speech, or when it hangs, the text of Nemotron counts")
+    func noSecondLook() async throws {
+        for isAppleMissing in [false, true] {
+            let rig = EarsRig(isAppleMissing: isAppleMissing)
+            rig.apple.answer.withLock { $0 = nil }
+            let hearing = rig.hearing(lookLimit: isAppleMissing ? TestPolling.deadline : .zero)
+            let start = Task { try await hearing.prepare() }
+            let helper = await rig.helper()
+            helper.send([.ears])
+            try await start.value
+            try await until("ready") { rig.health.withLock { $0.last } == .ready }
+            let heard = try await short(
+                rig, hearing, helper, frames: Array(repeating: EarsRig.loud, count: 20),
+                text: "Stop")
+            #expect(heard == VoiceHeard("Stop", recognizer: .nemotron))
         }
     }
 
@@ -300,7 +372,7 @@ struct VoiceNemotronHearingTests {
         try await until("again") { second.has(.finishUtterance(id: 2)) }
         #expect(abs(second.sound(2).count - 6_400) < 200)
         second.send([.finalText(id: 2, text: "all of it")])
-        #expect(try await text.value == "all of it")
+        #expect(try await text.value.text == "all of it")
 
         let broken = EarsRig(isAppleMissing: true)
         let deaf = broken.hearing()

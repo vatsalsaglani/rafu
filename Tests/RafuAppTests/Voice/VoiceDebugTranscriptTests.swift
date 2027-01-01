@@ -1,4 +1,5 @@
 import Foundation
+import RafuCore
 import Testing
 
 @testable import RafuApp
@@ -62,6 +63,34 @@ struct VoiceDebugTranscriptTests {
         let text = try String(contentsOf: transcript.fileURL, encoding: .utf8)
         #expect(!text.contains("parser"))
         #expect(text.contains(VoiceDebugTranscript.omittedDraft))
+    }
+
+    @Test("A barge-in and a dropped utterance leave numbers and fixed words only")
+    func hearingFacts() async throws {
+        let folder = TranscriptFolder()
+        let transcript = VoiceDebugTranscript(directory: folder.url)
+        var facts = VoiceHearingFacts(decision: .stoppedUnclear)
+        facts.isBargeIn = true
+        (facts.loudMS, facts.loudAfterHoldMS, facts.maxRMS) = (900, 400, 2_100)
+        (facts.holdAfterMS, facts.decidedAfterMS) = (180, 1_020)
+        (facts.words, facts.ownWords, facts.recognizer) = (3, 2, .both)
+        transcript.record(.bargeIn(facts))
+        transcript.record(.utteranceDropped(VoiceHearingFacts(decision: .timedOut)))
+        transcript.finish()
+        await transcript.drained()
+        let lines = try Self.lines(transcript.fileURL)
+        #expect(lines.map { $0["type"] as? String } == ["barge_in", "utterance_dropped"])
+        let line = try #require(lines.first)
+        #expect(line["decision"] as? String == "stopped_unclear")
+        #expect(line["recognizer"] as? String == "both")
+        #expect(line["own_share"] as? Double == 0.67)
+        #expect(line["decided_after_ms"] as? Int == 1_020)
+        #expect(lines[1]["decision"] as? String == "timed_out")
+        #expect(lines[1]["hold_after_ms"] as? Int == -1)
+        for line in lines {
+            let words = line.filter { $0.value is String }.keys.sorted()
+            #expect(words == ["decision", "recognizer", "second_look", "t", "type"])
+        }
     }
 
     @Test("An oversized field is cut with a marker")

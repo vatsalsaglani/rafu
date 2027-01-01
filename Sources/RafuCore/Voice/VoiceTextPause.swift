@@ -38,13 +38,15 @@ public nonisolated enum VoiceTextPause {
 
 /// Words for a comparison: lowercase, no punctuation, "don't" as two words.
 nonisolated enum VoiceTextWords {
-    static func words(_ text: String) -> [String] {
-        text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
-            .split { !($0.isLetter || $0.isNumber || $0 == "'") }
-            .flatMap { part -> [String] in
-                let word = part.replacingOccurrences(of: "'", with: "")
-                if word.isEmpty { return [] }
-                return word == "dont" ? ["do", "not"] : [word]
-            }
+    static func words(_ text: String) -> [String] { parts(text).flatMap(\.words) }
+
+    /// The same words, with the place at which each ends in `text`.
+    static func parts(_ text: String) -> [(words: [String], end: String.Index)] {
+        func isMark(_ character: Character) -> Bool { "'\u{2019}".contains(character) }
+        return text.split { !($0.isLetter || $0.isNumber || isMark($0)) }.compactMap { part in
+            let word = part.lowercased().filter { !isMark($0) }
+            guard !word.isEmpty else { return nil }
+            return (word == "dont" ? ["do", "not"] : [word], part.endIndex)
+        }
     }
 }

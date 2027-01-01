@@ -165,7 +165,9 @@ struct VoiceResponsesTests {
         #expect(body["stream"] as? Bool == true)
         #expect(body["store"] as? Bool == false)
         #expect(body["reasoning"] as? [String: String] == ["effort": "none"])
-        #expect((body["instructions"] as? String)?.hasSuffix("with no Markdown.") == true)
+        let instructions = try #require(body["instructions"] as? String)
+        #expect(instructions.contains("with no Markdown."))
+        #expect(instructions.hasSuffix(VoiceResponsesRequest.notes))
         let tools = try #require(body["tools"] as? [[String: Any]])
         #expect(tools.count == VoiceToolSchema.tools(for: .rafu).count)
         #expect(

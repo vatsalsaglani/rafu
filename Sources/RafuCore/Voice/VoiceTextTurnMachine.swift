@@ -19,7 +19,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         /// `inputAudioMute`, and from a new mode while the microphone is open.
         case microphone(VoiceMicMode)
         /// One microphone frame of 20 ms. Loud: `VoiceAudioFormat.localSpeechRMS`.
-        case frame(isLoud: Bool)
+        /// The level is only for the numbers.
+        case frame(isLoud: Bool, level: Int = 0)
         /// Which recognition hears this utterance. Stepped: its text comes about
         /// one second late. Without this event it does not. The recognition can
         /// change in an utterance.
@@ -27,7 +28,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         /// The whole text of an utterance until now, each time it changes.
         case partial(utterance: Int, text: String)
         /// The answer to `finishHearing`, one time, also when it is empty.
-        case final(utterance: Int, text: String)
+        case final(utterance: Int, VoiceHeard)
         case response(request: Int, VoiceResponsesEvent)
         /// From `responseItemCreateFunctionOutput`. The engine does nothing for
         /// `responseCreate`: the next request starts when all results are here.
@@ -62,9 +63,17 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         case soundEffect(sentence: Int, VoiceSoundEffect)
         /// Drop all sentences. Send no more events for them.
         case stopSpeaking
-        /// 1, or less while the user may be talking over Rafu. For the sound
-        /// that did not go out yet.
-        case soundLevel(Double)
+        /// The user may be talking over Rafu: no more sound now, also not what
+        /// went out and did not play. Keep it, and send no event for a sentence.
+        case holdSpeaking
+        /// Nobody talked: go on from the place of the hold.
+        case resumeSpeaking
+        /// A short sound while the model works. It waits for nothing, and the
+        /// first sentence that is ready ends it. Its events are those of a
+        /// sentence; when there is no sound for it, only `.sentenceEnded`.
+        case fill(id: Int, VoiceFill)
+        /// No more of these sounds. Flushed: also not what went out already.
+        case dropFills(isFlushed: Bool)
         case emit(VoiceLiveServerEvent)
     }
 
@@ -89,11 +98,25 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     static let firstEventLimit: Duration = .seconds(10)
     static let roundLimit: Duration = .seconds(30)
     public static let maximumRounds = 8
-    static let quietLevel = 0.3
+    /// A hold ends the utterance this long after the last loud frame, also with
+    /// no word yet, and not later than `holdLimit` after the hold.
+    static let holdEnd: Duration = .milliseconds(500)
+    static let holdLimit: Duration = .milliseconds(2_500)
+    /// The last sound of Rafu can come back for this long after the hold.
+    static let holdEcho: Duration = .milliseconds(150)
+    /// More loud sound than this after the echo, and no words: somebody or
+    /// something goes on, so Rafu stops and stays silent. With less it was a
+    /// click, a door or one cough, and Rafu goes on.
+    static let unclearSound: Duration = .milliseconds(300)
     /// 200 ms of loud frames in 300 ms.
     static let bargeInFrames = 10
     static let bargeInWindow: UInt32 = 1 << 15 - 1
     static let maximumCommentary = 4
+    /// The first sound of the wait comes this long after the commit point, when
+    /// the model has no word yet.
+    static let fillWait: Duration = .milliseconds(400)
+    /// A tool can open a Confirm card at once. Then no sound comes before it.
+    static let toolFillWait: Duration = .milliseconds(150)
     static let roundsText = "I stopped after eight steps. Tell me if I shall go on."
 
     /// Stop by voice: the setting is on and echo removal runs. The engine sets
@@ -104,6 +127,12 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     /// The request asked the model for the tags of `VoiceSoundEffect`. Off: a
     /// tag is still taken out of the words, and no effect comes.
     public var playsEffects = false
+
+    /// The sounds of the wait. Empty: none, as with the voices of macOS.
+    public var fills: [VoiceFill] {
+        get { picker.fills }
+        set { picker.fills = newValue }
+    }
 
     /// Counts the answers and the single sentences that Rafu speaks. Each
     /// `.speak` effect is a part of the newest one, so that one answer keeps
@@ -124,9 +153,20 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         /// Words of the user only; the voice of Rafu is out.
         var text = ""
         var rawText = ""
+        /// The final text, and the second one.
+        var heard = VoiceHeard()
         var textChangedAt: Duration
         /// The newest words can still be missing in the text.
         var isStepped = false
+        var loudFrames = 0
+        var maxLevel = 0
+        /// It is the reason for a hold, or came in it: its text decides.
+        var isInHold = false
+        /// Of the hold that is over.
+        var sound = VoiceOwnVoiceFilter.Sound.noHold
+        /// It began in a sound of the wait or directly after it, so it can be
+        /// the echo of that. Then it must not hold the answer back for long.
+        var isNearFill = false
         /// The microphone closed: nothing can follow.
         var isReleased = false
         var finishedAt: Duration?
@@ -146,6 +186,9 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     private struct Turn {
         var text: String
         var commitAt: Duration
+        /// For the text model, before the text.
+        var notes: [String] = []
+        var interruption: String?
         var joins = 0
         /// The user went on: the text needs a new request.
         var needsAsk = true
@@ -160,6 +203,14 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         var items: [VoiceTextItem] = []
         var openCalls: Set<String> = []
         var responseHadCalls = false
+        var committedAt: Duration = .zero
+        /// The model wrote something to say.
+        var hasText = false
+        var firstCallAt: Duration?
+        var hadThinkingFill = false
+        var hadToolFill = false
+        /// An error, or Stop Speaking while a card waits.
+        var isQuiet = false
         var replyItem: Int?
         var splitter = VoiceSentenceSplitter()
         /// For the whole answer, so also over a tool call.
@@ -174,8 +225,33 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         }
     }
 
+    /// Rafu is silent until it knows if the user talks. No sentence starts or
+    /// ends in this time.
+    private struct Hold {
+        let since: Duration
+        /// From the first loud frame to the hold.
+        let after: Duration
+        var loudFrames: Int
+        var maxLevel: Int
+        var loudAfterEcho: Duration = .zero
+        var hasOwnWords = false
+        /// A recognition that finds short words looked at all of it.
+        var isSure = true
+        var recognizer = VoiceHeard.Recognizer.none
+        var words = 0
+        var ownWords = 0
+        var secondLook = VoiceHeard.SecondLook.none
+
+        var sound: VoiceOwnVoiceFilter.Sound {
+            loudAfterEcho > .zero ? .wentOnAfterHold : .hold
+        }
+    }
+
     private struct CardAnswer {
         var text: String
+        /// What the second recognition heard.
+        var other: String
+        var canApprove: Bool
         var answer: VoiceSpokenAnswer
         var commitAt: Duration
     }
@@ -186,6 +262,10 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     private var loudRun = 0
     private var loudRunStart: Duration = .zero
     private var loudWindow: UInt32 = 0
+    private var maxLevel = 0
+    /// The newest utterance ended in the middle of a sound.
+    private var cutAt: Duration?
+    private var hold: Hold?
     private var utterances: [Utterance] = []
     private var turn: Turn?
     private var history = VoiceTextHistory()
@@ -194,11 +274,20 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     private var localCalls: Set<String> = []
     private var commentary: [String] = []
     /// Sentences that play or wait for their sound.
-    private var speaking: [(id: Int, text: String)] = []
+    private var speaking: [(id: Int, text: String, isStarted: Bool)] = []
     /// What Rafu said a moment ago, for the filter.
-    private var spoken: [(text: String, endedAt: Duration)] = []
+    private var spoken: [(texts: [String], endedAt: Duration)] = []
+    /// Sounds of the wait that play or wait for their sound.
+    private var playingFills: [(id: Int, texts: [String], isStarted: Bool)] = []
+    private var picker = VoiceFillPicker()
+    private var lastSentence = ""
+    private var fillEndedAt: Duration?
+    /// Counts the committed turns.
+    private var turnNumber = 0
+    private var lastThinkingTurn = -1
+    private var lastCardTurn = -2
+    private var speechStartedAt: Duration?
     private var speechEndedAt: Duration?
-    private var isQuieter = false
     private var lastID = 0
     private var effects: [Effect] = []
 
@@ -230,18 +319,22 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         effects = []
         switch event {
         case .microphone(let mode): microphone(mode)
-        case .frame(let isLoud): frame(isLoud)
+        case .frame(let isLoud, let level): frame(isLoud, level)
         case .hearing(let id, let isStepped):
             if let index = utterances.firstIndex(where: { $0.id == id }) {
                 utterances[index].isStepped = isStepped
             }
         case .partial(let id, let text): partial(id, text)
-        case .final(let id, let text): final(id, text)
+        case .final(let id, let heard): final(id, heard)
         case .response(let request, let event): response(request, event)
         case .toolOutput(let callID, let output): toolOutput(callID, output)
         case .confirmCard(let isWaiting):
             cardSince = isWaiting ? instant : nil
             cardAnswer = nil
+            if isWaiting {
+                lastCardTurn = turnNumber
+                dropFills()
+            }
         case .commentary(let text):
             commentary.append(text)
             if commentary.count > Self.maximumCommentary { commentary.removeFirst() }
@@ -268,14 +361,16 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     private mutating func close() {
         if let request = turn?.request { effects.append(.cancelRequest(id: request)) }
         effects += utterances.map { .dropHearing(utterance: $0.id) }
-        if isSpeaking { effects.append(.stopSpeaking) }
+        if isSpeaking || !playingFills.isEmpty { effects.append(.stopSpeaking) }
         utterances = []
         turn = nil
         speaking = []
         spoken = []
+        playingFills = []
         commentary = []
         cardSince = nil
         cardAnswer = nil
+        hold = nil
         history = VoiceTextHistory()
         isClosed = true
     }
@@ -286,6 +381,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         guard mode != mic else { return }
         let old = mic
         mic = mode
+        // With no stop by voice an open microphone would hear it.
+        if mode == .latched, !stopsByVoice { dropFills() }
         switch mode {
         case .off:
             resetLoudness()
@@ -314,29 +411,51 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     private mutating func resetLoudness() {
         loudRun = 0
         loudWindow = 0
+        maxLevel = 0
     }
 
     private var openUtterance: Int? { utterances.firstIndex { $0.finishedAt == nil } }
 
-    private mutating func frame(_ isLoud: Bool) {
+    private mutating func frame(_ isLoud: Bool, _ level: Int) {
         guard mic != .off else { return }
-        if mic == .latched, !stopsByVoice, isSpeaking || isDeaf {
+        // In a hold Rafu is silent, so there is nothing to be deaf for.
+        if mic == .latched, !stopsByVoice, (isSpeaking && hold == nil) || isDeaf {
             return resetLoudness()
         }
+        if loudWindow == 0 { maxLevel = 0 }
         if isLoud {
             if loudRun == 0 { loudRunStart = instant }
             loudRun += 1
-            if let index = openUtterance { utterances[index].lastLoud = instant }
+            maxLevel = max(maxLevel, level)
+            if let index = openUtterance {
+                utterances[index].lastLoud = instant
+                utterances[index].loudFrames += 1
+                utterances[index].maxLevel = max(utterances[index].maxLevel, level)
+            }
+            if var hold {
+                hold.loudFrames += 1
+                hold.maxLevel = max(hold.maxLevel, level)
+                if instant >= hold.since + Self.holdEcho {
+                    hold.loudAfterEcho += .milliseconds(20)
+                }
+                self.hold = hold
+            }
         } else {
             loudRun = 0
         }
         loudWindow = (loudWindow << 1 | (isLoud ? 1 : 0)) & Self.bargeInWindow
         guard mic == .latched, openUtterance == nil else { return }
-        if isSpeaking {
+        let isFilling = playingFills.contains(where: \.isStarted)
+        if hold == nil, isSpeaking || isFilling {
             guard loudWindow.nonzeroBitCount >= Self.bargeInFrames else { return }
             startHearing(at: instant - .milliseconds(20 * 15), earlier: Self.earlierFrames)
-            isQuieter = true
-            effects.append(.soundLevel(Self.quietLevel))
+            guard isSpeaking else { return fillEndedByUser() }
+            // A fan from long before the speech: words in it can stop Rafu, but
+            // it is no reason to be silent.
+            let isFan =
+                loudRun > 0
+                && speechStartedAt.map { loudRunStart + Self.wordlessHold <= $0 } ?? false
+            if !isFan { holdSpeech() }
         } else if loudRun >= VoiceAudioFormat.localSpeechFrames {
             startHearing(at: loudRunStart, earlier: earlierNow)
         }
@@ -346,10 +465,12 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         speechEndedAt.map { instant < $0 + Self.deafAfterSpeech } ?? false
     }
 
-    /// Not so far back that Rafu's own voice is in it.
+    /// Not so far back that Rafu's own voice is in it, or a sound that the
+    /// utterance before has already.
     private var earlierNow: Duration {
-        guard !stopsByVoice, let speechEndedAt else { return Self.earlierFrames }
-        return min(Self.earlierFrames, instant - speechEndedAt - Self.deafAfterSpeech)
+        let earlier = cutAt.map { min(Self.earlierFrames, instant - $0) } ?? Self.earlierFrames
+        guard !stopsByVoice, let speechEndedAt else { return earlier }
+        return min(earlier, instant - speechEndedAt - Self.deafAfterSpeech)
     }
 
     private mutating func startHearing(at start: Duration, earlier: Duration) {
@@ -357,13 +478,17 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         utterances.append(
             Utterance(
                 id: id, beganHeld: mic == .held, startedAt: start, isForCard: cardSince != nil,
-                isHeld: mic == .held, lastLoud: instant, textChangedAt: instant))
+                isHeld: mic == .held, lastLoud: instant, textChangedAt: instant,
+                loudFrames: loudWindow.nonzeroBitCount, maxLevel: maxLevel,
+                isInHold: hold.map { instant < $0.since + Self.holdLimit } ?? false,
+                isNearFill: fillEndedAt.map { instant < $0 + Self.deafAfterSpeech } ?? false))
         effects.append(.startHearing(utterance: id, earlier: earlier))
     }
 
     private mutating func finishHearing(_ index: Int) {
         guard utterances[index].finishedAt == nil else { return }
         utterances[index].finishedAt = instant
+        cutAt = loudRun > 0 ? instant : nil
         effects.append(.finishHearing(utterance: utterances[index].id))
     }
 
@@ -376,6 +501,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         }
         for utterance in utterances where utterance.isWordless && !utterance.isStepped {
             effects.append(.dropHearing(utterance: utterance.id))
+            reportDropped(utterance, .noText)
         }
         utterances.removeAll { $0.isWordless && !$0.isStepped }
     }
@@ -389,14 +515,26 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             utterances[index].textChangedAt = instant
         }
         utterances[index].text = userWords(text, utterances[index])
-        if !utterances[index].text.isEmpty { userSpoke(utterances[index]) }
+        guard !utterances[index].text.isEmpty else { return }
+        let recognizer = utterances[index].isStepped ? .nemotron : VoiceHeard.Recognizer.apple
+        noteHeard(VoiceHeard(text, recognizer: recognizer), utterances[index])
+        userSpoke(utterances[index])
     }
 
-    private mutating func final(_ id: Int, _ text: String) {
+    private mutating func final(_ id: Int, _ heard: VoiceHeard, isTimedOut: Bool = false) {
         guard let index = utterances.firstIndex(where: { $0.id == id }) else { return }
         var utterance = utterances.remove(at: index)
-        utterance.text = userWords(text, utterance)
+        utterance.rawText = heard.text
+        utterance.heard = heard
+        utterance.text = userWords(heard, utterance)
+        noteHeard(heard, utterance)
         guard !utterance.text.isEmpty else {
+            let hasWords = !VoiceTextWords.words(heard.text).isEmpty
+            if hold == nil || !utterance.isInHold {
+                reportDropped(
+                    utterance, isTimedOut ? .timedOut : hasWords ? .ownVoice : .noText,
+                    heard.recognizer)
+            }
             if utterance.beganHeld, utterance.isReleased, turn == nil, cardSince == nil {
                 emit(.error(code: VoiceEngineProblem.noWords.rawValue, message: nil))
             }
@@ -405,23 +543,166 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             if let turn, turn.needsAsk, !turn.isCommitted, !isTalking { ask() }
             return
         }
-        if isLateAnswer(utterance) { return }
         userSpoke(utterance)
+        if isLateAnswer(utterance) { return }
         if cardSince != nil { answerCard(utterance) } else { addWords(utterance) }
+    }
+
+    /// The same for a final text, with what the second recognition heard.
+    private func userWords(_ heard: VoiceHeard, _ utterance: Utterance) -> String {
+        let text = userWords(heard.text, utterance)
+        guard let other = heard.other, !utterance.beganHeld else { return text }
+        let otherText = userWords(other, utterance)
+        switch sound(of: utterance) {
+        case .noHold: return text
+        // To stop Rafu, one recognition is enough.
+        case .wentOnAfterHold: return text.isEmpty ? otherText : text
+        // The sound ended with the echo. When one of the two heard only Rafu, it
+        // was Rafu, unless the other one heard a command.
+        case .hold:
+            let found = [text, otherText].filter { !$0.isEmpty }
+            return found.count == 2
+                ? text
+                : found.first { VoiceOwnVoiceFilter.hasCommand(VoiceTextWords.words($0)) } ?? ""
+        }
+    }
+
+    private func sound(of utterance: Utterance) -> VoiceOwnVoiceFilter.Sound {
+        utterance.isInHold ? hold?.sound ?? utterance.sound : utterance.sound
     }
 
     /// The heard text, or "" when it has no word or is the voice of Rafu.
     private func userWords(_ text: String, _ utterance: Utterance) -> String {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !VoiceTextWords.words(text).isEmpty else { return "" }
-        guard !utterance.beganHeld else { return text }
-        let own =
-            spoken.filter {
-                // Said a moment ago, or still in the air when the sound began.
-                instant <= $0.endedAt + Self.ownVoiceWindow
-                    || utterance.startedAt <= $0.endedAt + Self.answerAfterSpeech
-            }.map(\.text) + speaking.map(\.text)
-        return VoiceOwnVoiceFilter.isOwnVoice(heard: text, spoken: own) ? "" : text
+        guard !utterance.beganHeld else {
+            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return VoiceTextWords.words(text).isEmpty ? "" : text
+        }
+        let played = playedTexts(utterance)
+        // A sound such as "uh" can be heard as one of several words.
+        return (0..<max(1, played.map(\.count).max() ?? 1)).map { index in
+            VoiceOwnVoiceFilter.userText(
+                heard: text,
+                played: played.compactMap { $0.isEmpty ? nil : $0[min(index, $0.count - 1)] },
+                sound: sound(of: utterance))
+        }.min { $0.count < $1.count } ?? text
+    }
+
+    /// What Rafu said and the microphone can have heard in this utterance. Not a
+    /// sentence that waits: its sound is made up to 10 s early. Each part has one
+    /// text, or several for a sound of the wait.
+    private func playedTexts(_ utterance: Utterance) -> [[String]] {
+        spoken.filter {
+            // Said a moment ago, or still in the air when the sound began.
+            instant <= $0.endedAt + Self.ownVoiceWindow
+                || utterance.startedAt <= $0.endedAt + Self.answerAfterSpeech
+        }.map(\.texts) + playingFills.filter(\.isStarted).map(\.texts)
+            + speaking.filter(\.isStarted).map { [$0.text] }
+    }
+
+    /// Heard words, and how many of them Rafu said.
+    private func ownCounts(_ utterance: Utterance) -> (words: Int, own: Int) {
+        let words = VoiceTextWords.words(utterance.rawText).count
+        guard !utterance.text.isEmpty else { return (words, words) }
+        let user = VoiceTextWords.words(userWords(utterance.rawText, utterance)).count
+        return (words, words - user)
+    }
+
+    // MARK: Hold
+
+    /// Loud sound over a sound of the wait. There is nothing to go on with, so
+    /// there is no hold.
+    private mutating func fillEndedByUser() {
+        dropFills(isFlushed: true)
+        utterances[utterances.count - 1].isNearFill = true
+        var facts = VoiceHearingFacts(decision: .fillDropped)
+        facts.isBargeIn = true
+        facts.loudMS = loudWindow.nonzeroBitCount * 20
+        facts.maxRMS = maxLevel
+        facts.holdAfterMS = loudWindowAge
+        emit(.hearingFacts(facts))
+    }
+
+    /// From the first loud frame of the window until now.
+    private var loudWindowAge: Int {
+        20 * (UInt32.bitWidth - 1 - loudWindow.leadingZeroBitCount)
+    }
+
+    /// Loud sound over Rafu: not one sample more, and then look who it was.
+    private mutating func holdSpeech() {
+        dropFills(isFlushed: true)
+        hold = Hold(
+            since: instant, after: .milliseconds(loudWindowAge),
+            loudFrames: loudWindow.nonzeroBitCount, maxLevel: maxLevel)
+        utterances[utterances.count - 1].isInHold = true
+        effects.append(.holdSpeaking)
+    }
+
+    /// What a recognition found in a sound of the hold.
+    private mutating func noteHeard(_ heard: VoiceHeard, _ utterance: Utterance) {
+        guard var hold, utterance.isInHold else { return }
+        let counts = ownCounts(utterance)
+        hold.words += counts.words
+        hold.ownWords += counts.own
+        hold.recognizer = heard.recognizer
+        hold.secondLook = heard.secondLook
+        if counts.words > 0 { hold.hasOwnWords = true }
+        // An empty text of Nemotron, or the words of a recognition that failed.
+        if heard.recognizer == .none || counts.words == 0 && !heard.recognizer.findsShortWords {
+            hold.isSure = false
+        }
+        self.hold = hold
+    }
+
+    /// No word of the user in the sounds of the hold. Rafu goes on by itself only
+    /// when it is sure that nobody spoke. Else it stops and stays silent: to talk
+    /// over the user is the worse error, and "go on" brings the answer back.
+    private mutating func decideHold() {
+        guard let hold, !utterances.contains(where: \.isInHold) else { return }
+        let isUnclear = !hold.isSure || hold.loudAfterEcho > Self.unclearSound
+        // A new sound can become words.
+        guard isUnclear || (loudRun == 0 && openUtterance == nil) else { return }
+        if isUnclear {
+            endHold(.stoppedUnclear)
+            interruptForUser()
+        } else {
+            endHold(hold.hasOwnWords ? .resumedOwnVoice : .resumedNoSound)
+            effects.append(.resumeSpeaking)
+        }
+    }
+
+    /// The caller stops or resumes the speech.
+    private mutating func endHold(_ decision: VoiceHearingFacts.Decision) {
+        guard let hold else { return }
+        self.hold = nil
+        for index in utterances.indices where utterances[index].isInHold {
+            utterances[index].isInHold = false
+            utterances[index].sound = hold.sound
+        }
+        var facts = VoiceHearingFacts(decision: decision)
+        facts.isBargeIn = true
+        facts.loudMS = hold.loudFrames * 20
+        facts.loudAfterHoldMS = Self.milliseconds(hold.loudAfterEcho)
+        facts.maxRMS = hold.maxLevel
+        facts.holdAfterMS = Self.milliseconds(hold.after)
+        facts.decidedAfterMS = Self.milliseconds(instant - hold.since)
+        facts.recognizer = hold.recognizer
+        facts.words = hold.words
+        facts.ownWords = hold.ownWords
+        facts.secondLook = hold.secondLook
+        emit(.hearingFacts(facts))
+    }
+
+    private mutating func reportDropped(
+        _ utterance: Utterance, _ decision: VoiceHearingFacts.Decision,
+        _ recognizer: VoiceHeard.Recognizer = .none
+    ) {
+        var facts = VoiceHearingFacts(decision: decision)
+        facts.loudMS = utterance.loudFrames * 20
+        facts.maxRMS = utterance.maxLevel
+        facts.recognizer = recognizer
+        facts.secondLook = utterance.heard.secondLook
+        (facts.words, facts.ownWords) = ownCounts(utterance)
+        emit(.hearingFacts(facts))
     }
 
     /// "Yes" that ends after the click on the card: the click was the answer.
@@ -431,7 +712,13 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
 
     /// Real words arrived. Called again for each change of them.
     private mutating func userSpoke(_ utterance: Utterance) {
-        if isLateAnswer(utterance) { return }
+        let isHeld = hold != nil
+        endHold(.userWords)
+        if isLateAnswer(utterance) {
+            // Only the voice: the click answered the card, and the turn goes on.
+            if isHeld, stopSpeech() { emit(.outputCleared) }
+            return
+        }
         if cardSince == nil, var turn, !turn.isCommitted {
             // The user goes on before the commit point. Nothing ran yet.
             if let request = turn.request { effects.append(.cancelRequest(id: request)) }
@@ -447,14 +734,18 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
 
     private mutating func addWords(_ utterance: Utterance) {
         let commitAt = commitInstant(utterance)
+        let note = [VoiceTextNotes.doubt(utterance.heard)].compactMap(\.self)
         if var turn, !turn.isCommitted {
             turn.text += " " + utterance.text
+            turn.notes += note
             turn.joins += 1
             turn.commitAt = commitAt
             self.turn = turn
             heard(" " + utterance.text, utterance)
         } else {
-            turn = Turn(text: utterance.text, commitAt: commitAt)
+            turn = Turn(
+                text: utterance.text, commitAt: commitAt, notes: note,
+                interruption: history.takeInterruption())
             heard(utterance.text, utterance)
         }
         ask()
@@ -478,10 +769,19 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     // MARK: Card
 
     private mutating func answerCard(_ utterance: Utterance) {
-        let text = [cardAnswer?.text, utterance.text].compactMap { $0 }.joined(separator: " ")
+        let before = cardAnswer
+        func joined(_ old: String?, _ new: String) -> String {
+            [old, new].compactMap(\.self).joined(separator: " ")
+        }
+        let text = joined(before?.text, utterance.text)
+        let other = joined(before?.other, utterance.heard.other ?? utterance.text)
+        let canApprove = (before?.canApprove ?? true) && utterance.heard.canApprove
         heard(utterance.text, utterance)
         cardAnswer = nil
-        let answer = VoiceSpokenAnswer(text)
+        // One no is enough. A yes needs both recognitions.
+        let answers = [VoiceSpokenAnswer(text), VoiceSpokenAnswer(other)]
+        let isYes = canApprove && answers.allSatisfy { $0 == .yes }
+        let answer = answers.contains(.no) ? VoiceSpokenAnswer.no : isYes ? .yes : nil
         // A no is always safe. A yes must be about this card, and it must not
         // be the voice of Rafu.
         let isTooEarly =
@@ -492,7 +792,9 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         guard let answer, answer == .no || !isTooEarly else {
             return emit(.error(code: VoiceEngineProblem.answerCard.rawValue, message: nil))
         }
-        cardAnswer = CardAnswer(text: text, answer: answer, commitAt: commitInstant(utterance))
+        cardAnswer = CardAnswer(
+            text: text, other: other, canApprove: canApprove, answer: answer,
+            commitAt: commitInstant(utterance))
     }
 
     private mutating func sendCardAnswer(_ answer: VoiceSpokenAnswer) {
@@ -511,7 +813,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
 
     private mutating func ask() {
         guard var turn else { return }
-        turn.items = [.user(turn.text)]
+        let notes = [turn.interruption].compactMap(\.self) + turn.notes
+        turn.items = [.user((notes + [turn.text]).joined(separator: " "))]
         turn.needsAsk = false
         turn.rounds = 0
         self.turn = turn
@@ -556,6 +859,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         switch event {
         case .textDelta(let delta):
             guard var turn else { return }
+            turn.hasText = true
             let item = turn.replyItem ?? turn.items.count
             if turn.replyItem == nil {
                 turn.items.append(.assistant(""))
@@ -575,12 +879,14 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             let arguments = playsEffects ? VoiceEffectTags.removed(from: text) : text
             guard turn?.openCalls.insert(callID).inserted == true else { return }
             turn?.responseHadCalls = true
+            if turn?.firstCallAt == nil { turn?.firstCallAt = instant }
             turn?.items.append(.call(callID: callID, name: name, argumentsJSON: arguments))
             emit(.functionCall(callID: callID, name: name, argumentsJSON: arguments))
         case .completed(let usage):
             endResponse(usage)
         case .incomplete(let usage):
             endResponse(usage)
+            turn?.isQuiet = true
             emit(.error(code: VoiceEngineProblem.answerCut.rawValue, message: nil))
         case .failed(let problem):
             emit(.error(code: problem.rawValue, message: nil))
@@ -619,8 +925,13 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     // MARK: Speech
 
     private mutating func sentenceStarted(_ id: Int) {
-        guard let sentence = speaking.first(where: { $0.id == id }) else { return }
-        var text = sentence.text
+        if let index = playingFills.firstIndex(where: { $0.id == id }) {
+            playingFills[index].isStarted = true
+        }
+        guard let index = speaking.firstIndex(where: { $0.id == id }) else { return }
+        speaking[index].isStarted = true
+        var text = speaking[index].text
+        lastSentence = text
         if let index = turn?.sentences.firstIndex(where: { $0.id == id }) {
             turn?.sentences[index].isStarted = true
             if index > 0 { text = " " + text }
@@ -631,30 +942,79 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     }
 
     private mutating func sentenceEnded(_ id: Int) {
+        if let index = playingFills.firstIndex(where: { $0.id == id }) {
+            let fill = playingFills.remove(at: index)
+            if fill.isStarted { fillEnded([fill.texts]) }
+        }
         guard let index = speaking.firstIndex(where: { $0.id == id }) else { return }
         let sentence = speaking.remove(at: index)
         if let index = turn?.sentences.firstIndex(where: { $0.id == id }) {
             turn?.sentences[index].isStarted = true
             turn?.sentences[index].isEnded = true
         }
-        remember([sentence.text])
+        remember([[sentence.text]])
         if speaking.isEmpty { speechEnded() }
     }
 
-    private mutating func remember(_ texts: [String]) {
+    // MARK: Sounds of the wait
+
+    /// At most one of each kind in a turn, and only when nobody talks and no
+    /// word of the answer is there.
+    private mutating func fillTheWait() {
+        guard let turn, let due = fillDue(turn), instant >= due.at, canFill else { return }
+        let question = lastSentence.last { !"\"')]”’ ".contains($0) } == "?"
+        let mayAnswer = !question && turnNumber - lastCardTurn > 1
+        switch due.kind {
+        case .thinking: self.turn?.hadThinkingFill = true
+        case .tool: self.turn?.hadToolFill = true
+        }
+        guard let fill = picker.next(due.kind, mayAnswer: mayAnswer) else { return }
+        if due.kind == .thinking { lastThinkingTurn = turnNumber }
+        let id = newID()
+        playingFills.append((id, fill.texts, false))
+        effects.append(.fill(id: id, fill))
+    }
+
+    private func fillDue(_ turn: Turn) -> (kind: VoiceFill.Kind, at: Duration)? {
+        guard !picker.fills.isEmpty, turn.isCommitted, !turn.hasText, !turn.isQuiet,
+            turn.sentences.isEmpty, turn.unspoken.isEmpty
+        else { return nil }
+        if let firstCallAt = turn.firstCallAt {
+            return turn.hadToolFill ? nil : (.tool, firstCallAt + Self.toolFillWait)
+        }
+        guard !turn.hadThinkingFill, lastThinkingTurn != turnNumber - 1 else { return nil }
+        return (.thinking, turn.committedAt + Self.fillWait)
+    }
+
+    /// A latched microphone with no stop by voice would hear the sound.
+    private var canFill: Bool {
+        cardSince == nil && !isSpeaking && utterances.isEmpty && loudRun == 0 && mic != .held
+            && (mic == .off || stopsByVoice)
+    }
+
+    private mutating func dropFills(isFlushed: Bool = false) {
+        guard !playingFills.isEmpty else { return }
+        effects.append(.dropFills(isFlushed: isFlushed))
+        let started = playingFills.filter(\.isStarted).map(\.texts)
+        playingFills = []
+        if !started.isEmpty { fillEnded(started) }
+    }
+
+    /// It is a sound of Rafu, so a yes directly after it does not count.
+    private mutating func fillEnded(_ texts: [[String]]) {
+        remember(texts)
+        fillEndedAt = instant
+        if !isSpeaking { speechEndedAt = instant }
+    }
+
+    private mutating func remember(_ texts: [[String]]) {
         spoken.removeAll { instant > $0.endedAt + Self.longestUtterance }
         spoken += texts.map { ($0, instant) }
     }
 
     private mutating func speechEnded() {
         speechEndedAt = instant
-        fullLevel()
-    }
-
-    private mutating func fullLevel() {
-        guard isQuieter else { return }
-        isQuieter = false
-        effects.append(.soundLevel(1))
+        speechStartedAt = nil
     }
 
     private mutating func speak(_ text: String, effect: VoiceSoundEffect? = nil) -> Int {
@@ -664,7 +1024,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             dropLatchedUtterances()
             resetLoudness()
         }
-        speaking.append((id, text))
+        if !isSpeaking { speechStartedAt = instant }
+        speaking.append((id, text, false))
         if let effect { effects.append(.soundEffect(sentence: id, effect)) }
         effects.append(.speak(sentence: id, text: text))
         return id
@@ -673,8 +1034,9 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     /// True when speech started.
     private mutating func stopSpeech() -> Bool {
         guard isSpeaking else { return false }
+        endHold(.stoppedByHand)
         effects.append(.stopSpeaking)
-        remember(speaking.map(\.text))
+        remember(speaking.filter(\.isStarted).map { [$0.text] })
         for index in (turn?.sentences ?? []).indices { turn?.sentences[index].isEnded = true }
         speaking = []
         speechEnded()
@@ -686,22 +1048,33 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     /// The key went down, or words came. A card keeps its turn: only the voice
     /// stops, because the words can be the answer.
     private mutating func interruptForUser() {
+        dropFills(isFlushed: true)
         if cardSince != nil {
+            turn?.isQuiet = true
             if stopSpeech() { emit(.outputCleared) }
         } else if turn?.isCommitted != false {
             interrupt()
+        } else if stopSpeech() {
+            emit(.outputCleared)
         }
     }
 
     /// Stops the voice and the answer. A tool that runs is not cancelled.
     private mutating func interrupt() {
+        dropFills(isFlushed: true)
+        let heard = turn?.sentences.filter(\.isStarted) ?? []
+        let texts = turn == nil ? speaking.filter(\.isStarted).map(\.text) : heard.map(\.text)
+        // Between two sentences the voice can be quiet, and the answer goes on.
+        let isCut = isSpeaking || turn?.request != nil || turn?.unspoken.isEmpty == false
         var didStop = stopSpeech()
+        if cardSince == nil, isCut, !texts.isEmpty { history.interrupted(after: texts) }
         if cardSince == nil, let turn {
             if let request = turn.request { effects.append(.cancelRequest(id: request)) }
             archive(playedItems(of: turn))
             didStop = true
         } else {
             turn?.unspoken = []
+            turn?.isQuiet = true
         }
         if didStop { emit(.outputCleared) }
     }
@@ -724,11 +1097,13 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         if turn.items.count > 1 {
             archive(playedItems(of: turn))
         } else {
-            self.turn = nil
+            archive([])
         }
     }
 
     private mutating func archive(_ items: [VoiceTextItem]) {
+        // The request goes, and the next one still has to know it.
+        if items.isEmpty { history.keep(interruption: turn?.interruption) }
         turn = nil
         history.add(turn: items)
     }
@@ -738,6 +1113,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     /// Everything that is due now, in one pass.
     private mutating func advance() {
         endUtterances()
+        decideHold()
         if let answer = cardAnswer, instant >= answer.commitAt, !isUserTalking {
             sendCardAnswer(answer.answer)
         }
@@ -747,18 +1123,19 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             !isUserTalking
         {
             self.turn?.isCommitted = true
+            self.turn?.committedAt = instant
+            turnNumber += 1
             self.turn?.held = []
             for event in turn.held { release(event) }
         }
         endSlowRequest()
         speakWhatWaits()
         continueTurn()
+        fillTheWait()
         if turn == nil, !isSpeaking, cardSince == nil, !isUserTalking, !commentary.isEmpty {
             reply += 1
             _ = speak(commentary.removeFirst())
         }
-        // The loud frames were no words of the user.
-        if isQuieter, utterances.isEmpty { fullLevel() }
     }
 
     /// An utterance that can still change the turn. Sound with no word counts
@@ -778,18 +1155,21 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             utterance.finishedAt.map { instant >= $0 + Self.finalLimit } ?? false
         }) {
             effects.append(.dropHearing(utterance: late.id))
-            final(late.id, late.rawText)
+            final(late.id, VoiceHeard(late.rawText, recognizer: .none), isTimedOut: true)
         }
     }
 
     private func pauseEnd(_ utterance: Utterance) -> Duration? {
         guard !utterance.isHeld else { return nil }
+        if let hold, utterance.isInHold {
+            return min(utterance.lastLoud + Self.holdEnd, hold.since + Self.holdLimit)
+        }
         let pause =
             VoiceTextPause.end(
                 lastLoud: utterance.lastLoud, textChanged: utterance.textChangedAt,
                 text: utterance.rawText, joins: turn?.isCommitted == false ? turn?.joins ?? 0 : 0,
                 isStepped: utterance.isStepped)
-            ?? utterance.lastLoud + Self.wordlessEnd
+            ?? utterance.lastLoud + (utterance.isNearFill ? Self.holdEnd : Self.wordlessEnd)
         return min(pause, utterance.startedAt + Self.longestUtterance)
     }
 
@@ -853,6 +1233,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         if let turn {
             if !turn.isCommitted { times.append(turn.commitAt) }
             if let limit = requestLimit(turn) { times.append(limit) }
+            if let fill = fillDue(turn) { times.append(fill.at) }
         }
         return times.filter { $0 > instant }.min()
     }

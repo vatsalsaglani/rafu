@@ -10,7 +10,7 @@ import Testing
 private final class EngineRig: Sendable {
     let clock = VoiceStepClock()
     let hearing: ScriptedHearing
-    let speaker = ScriptedSpeaker()
+    let speaker: ScriptedSpeaker
     let responses = ScriptedResponses()
     let engine: VoiceTextEngine
     private let log = Mutex<[VoiceLiveServerEvent]>([])
@@ -24,8 +24,9 @@ private final class EngineRig: Sendable {
 
     init(
         problem: VoiceError? = nil, bargeIn: Bool = false, removesEcho: Bool = true,
-        effects: Bool = false
+        effects: Bool = false, fills: [VoiceFill] = [], fillSound: Data? = nil
     ) {
+        speaker = ScriptedSpeaker(fillSound: fillSound)
         hearing = ScriptedHearing(problem: problem)
         UserDefaults(suiteName: suite)?.set(bargeIn, forKey: VoicePreferences.localBargeInKey)
         engine = VoiceTextEngine(
@@ -34,7 +35,7 @@ private final class EngineRig: Sendable {
                 supportsBargeIn: { removesEcho }, agentNames: { ["Terra", "Codex"] }),
             services: VoiceTextEngineServices(
                 hearing: hearing, speaker: speaker, responses: responses, clock: clock.clock,
-                hasSoundEffects: effects))
+                hasSoundEffects: effects, fills: fills))
     }
 
     deinit {
@@ -107,6 +108,10 @@ private final class EngineRig: Sendable {
 
     var sounds: [Data] {
         events.compactMap { if case .outputAudioDelta(let data) = $0 { data } else { nil } }
+    }
+
+    var fills: [Data] {
+        events.compactMap { if case .outputFill(let data) = $0 { data } else { nil } }
     }
 
     var spoken: String {
@@ -330,17 +335,94 @@ struct VoiceTextEngineTests {
                 continue
             }
             try await until("hearing") { rig.hearing.frames.count == 1 }
-            // Loud frames alone only make Rafu quieter.
+            // After ten loud frames Rafu is silent, and the reply is not over.
+            try await rig.wait("held") { $0.contains(.outputHeld) }
             #expect(!rig.events.contains(.outputCleared))
-            let full = VoiceAudioLevel.rms(pcm16: try #require(rig.sounds.first))
-            try await until("a quieter voice") {
-                rig.sounds.last.map { VoiceAudioLevel.rms(pcm16: $0) < 0.5 * full } ?? false
-            }
+            let heldAt = try #require(rig.events.firstIndex(of: .outputHeld))
+            #expect(
+                !rig.events[heldAt...].contains {
+                    if case .outputAudioDelta = $0 { true } else { false }
+                })
             // Rafu hears itself, and then the user.
             await rig.hearing.partial("word word")
             #expect(!rig.events.contains(.outputCleared))
             await rig.hearing.partial("word stop please now")
             try await rig.wait("cleared") { $0.last == .outputCleared }
+        }
+    }
+
+    @Test("A short noise: no sound in the hold, and then the rest of the sentence")
+    func noiseOverSpeech() async throws {
+        let rig = EngineRig(bargeIn: true)
+        try await rig.open()
+        let words = Array(repeating: "word", count: 20).joined(separator: " ") + "."
+        try await rig.engine.send(.commentaryAppend(delegationID: nil, words))
+        try await until("sound") {
+            let isMaking = await rig.engine.isMakingSound
+            return rig.sounds.count == 4 && !isMaking
+        }
+        try await rig.frames(EngineRig.quiet, 20)
+        rig.hearing.next("")
+        try await rig.frames(EngineRig.loud, 10)
+        try await until("hearing") { rig.hearing.frames.count == 1 }
+        try await rig.wait("held") { $0.last == .outputHeld }
+        // 600 ms played, and the ring had 300 to 400 ms more.
+        let before = rig.sounds.count
+        #expect(before == 9 || before == 10)
+        try await rig.frames(EngineRig.quiet, 24)
+        #expect(rig.events.last == .outputHeld && rig.hearing.ended == 0)
+        try await rig.frames(EngineRig.quiet, 1)
+        try await rig.wait("numbers") {
+            $0.contains {
+                if case .hearingFacts(let facts) = $0 {
+                    facts.decision == .resumedNoSound && facts.isBargeIn && facts.maxRMS == 8_192
+                } else {
+                    false
+                }
+            }
+        }
+        try await rig.pass(.seconds(4))
+        try await rig.wait("silence") { _ in
+            rig.sounds.filter { VoiceAudioLevel.rms(pcm16: $0) == 0 }.count == 7
+        }
+        #expect(!rig.events.contains(.outputCleared) && rig.responses.count == 0)
+        // 2 s of words, and what was in the ring comes a second time.
+        let audible = rig.sounds.filter { VoiceAudioLevel.rms(pcm16: $0) > 0 }
+        #expect(audible.reduce(0) { $0 + $1.count } == (2_000 + before * 100 - 600) * 48)
+        #expect(rig.spoken == words)
+    }
+
+    @Test("A sound for the wait: no reply by itself, and the answer ends it")
+    func fill() async throws {
+        let sound = ScriptedSpeaker.loud(milliseconds: 600)
+        let fill = VoiceFill(id: "hmm", kind: .thinking, file: "hmm", texts: ["hmm"])
+        for hasSound in [true, false] {
+            let rig = EngineRig(fills: [fill], fillSound: hasSound ? sound : nil)
+            try await rig.open(.held)
+            rig.hearing.next("How many agents are there?")
+            try await rig.engine.send(.inputAudioMute)
+            try await rig.request(1)
+            try await rig.pass(.milliseconds(400))
+            try await until("the sound") { rig.speaker.fills == ["hmm"] }
+            guard hasSound else {
+                // A voice with no sounds: silence, and nothing waits for it.
+                rig.responses.say("There are four agents.")
+                try await rig.wait("speech") { _ in !rig.sounds.isEmpty }
+                #expect(rig.fills.isEmpty)
+                continue
+            }
+            try await rig.wait("the sound") { _ in rig.fills.count == 2 }
+            try await rig.pass(.milliseconds(100))
+            try await rig.wait("its steps") { _ in rig.fills.count == 4 }
+            #expect(rig.sounds.isEmpty && rig.spoken.isEmpty)
+            rig.responses.say("There are four agents.")
+            try await rig.wait("speech") { _ in !rig.sounds.isEmpty }
+            // The rest of the sound is one step that fades out.
+            #expect(rig.fills.count == 5)
+            try await rig.pass(.seconds(2))
+            #expect(rig.fills.count == 5 && rig.spoken == "There are four agents.")
+            #expect(!rig.events.contains(.outputHeld) && !rig.events.contains(.outputCleared))
+            #expect(await rig.engine.nextTimer == nil)
         }
     }
 

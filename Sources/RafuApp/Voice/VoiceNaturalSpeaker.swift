@@ -78,6 +78,13 @@ actor VoiceNaturalSpeaker {
         return sound
     }
 
+    /// The recording of a sound for the wait. Nil while another voice speaks: a
+    /// mix of two voices is worse than silence.
+    func sound(of fill: VoiceFill) async -> Data? {
+        guard await isReady else { return nil }
+        return clips.sound(fill, voiceID: voiceID)
+    }
+
     /// 44.1 kHz Float32 of the model to the 24 kHz PCM16 of a session.
     private static func voiceSound(_ samples: Data) -> Data? {
         guard !samples.isEmpty else { return Data() }
@@ -126,6 +133,8 @@ actor VoiceFallbackSpeaker: VoiceTextSpeaking {
         choice = (sentence.reply, false)
         await apple.speak(VoiceSentence(rest, reply: sentence.reply), piece: piece)
     }
+
+    func sound(of fill: VoiceFill) async -> Data? { await natural.sound(of: fill) }
 
     func close() async {
         await natural.close()

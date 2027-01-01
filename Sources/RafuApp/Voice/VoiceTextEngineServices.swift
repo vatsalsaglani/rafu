@@ -16,12 +16,12 @@ nonisolated protocol VoiceUtteranceHearing: Sendable {
         _ frames: AsyncStream<Data>, partial: @escaping @Sendable (String) async -> Void
     ) async throws -> String
 
-    /// The same. `isStepped` says before the first text if the text comes in
-    /// steps of about one second, and again when that changes.
+    /// The same, and who found the text. `isStepped` says before the first text
+    /// if it comes in steps of about one second, and again when that changes.
     func hear(
         _ frames: AsyncStream<Data>, isStepped: @escaping @Sendable (Bool) async -> Void,
         partial: @escaping @Sendable (String) async -> Void
-    ) async throws -> String
+    ) async throws -> VoiceHeard
 
     /// The session is over. Ends each process of the recognition.
     func close() async
@@ -31,8 +31,8 @@ nonisolated extension VoiceUtteranceHearing {
     func hear(
         _ frames: AsyncStream<Data>, isStepped: @escaping @Sendable (Bool) async -> Void,
         partial: @escaping @Sendable (String) async -> Void
-    ) async throws -> String {
-        try await hear(frames, partial: partial)
+    ) async throws -> VoiceHeard {
+        VoiceHeard(try await hear(frames, partial: partial), recognizer: .apple)
     }
 
     func close() async {}
@@ -64,8 +64,15 @@ nonisolated protocol VoiceTextSpeaking: Sendable {
     /// piece.
     func speak(_ sentence: VoiceSentence, piece: @escaping @Sendable (Data) async -> Void) async
 
+    /// A short sound for the wait, whole, in this voice. Nil: it has none.
+    func sound(of fill: VoiceFill) async -> Data?
+
     /// The session is over. Ends each process of the voice.
     func close() async
+}
+
+nonisolated extension VoiceTextSpeaking {
+    func sound(of fill: VoiceFill) async -> Data? { nil }
 }
 
 /// The text requests of `VoiceTextEngine`. The app uses `VoiceResponsesClient`.
@@ -102,6 +109,8 @@ nonisolated struct VoiceTextEngineServices: Sendable {
     var clock = VoiceEngineClock.continuous()
     /// The text model may ask for a laugh, a sigh or a breath.
     var hasSoundEffects = false
+    /// The sounds for the wait. None without `hasSoundEffects`.
+    var fills: [VoiceFill] = []
 
     @available(macOS 26, *)
     static func live(_ context: VoiceEngineContext) -> VoiceTextEngineServices {
@@ -120,11 +129,13 @@ nonisolated struct VoiceTextEngineServices: Sendable {
                     }
                 }
             })
+        let hasSoundEffects =
+            speaker is VoiceFallbackSpeaker && context.preferences.localSoundEffects
         return VoiceTextEngineServices(
             hearing: hearing, speaker: speaker,
             responses: VoiceResponsesClient(apiKey: context.apiKey),
-            hasSoundEffects: speaker is VoiceFallbackSpeaker
-                && context.preferences.localSoundEffects)
+            hasSoundEffects: hasSoundEffects,
+            fills: hasSoundEffects ? VoiceEffectClips.bundled.fills() : [])
     }
 
     /// The recognition and the voice that the user selected, with one helper for
