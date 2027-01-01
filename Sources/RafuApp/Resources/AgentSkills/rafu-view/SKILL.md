@@ -1,6 +1,6 @@
 ---
 name: rafu-view
-description: Show native views (tables, charts, stats, checklists, file links) on a Rafu Ensemble with the view_render and view_update tools, or by voice with show_view. Use with the json-render-swift-use skill for the spec language and charts.
+description: Show the user things as native views in Rafu. Use it without being asked whenever a chat reply shows or compares pictures, screenshots, sounds, videos, changed files, test results, steps, options or numbers, and for tables, charts, stats, checklists and file links on a Rafu Ensemble (the view_render and view_update tools) or by voice (show_view). Use with the json-render-swift-use skill for the spec language and charts.
 ---
 
 # Views on a Rafu Ensemble

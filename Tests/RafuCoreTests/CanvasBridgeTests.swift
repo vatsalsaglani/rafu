@@ -129,6 +129,9 @@ private func canvasRPC(_ method: String, params: [String: Any] = [:], id: Int? =
     #expect(instructions.contains("1,024 bytes"))
     #expect(instructions.contains("8000 by 8000"))
     #expect(instructions.contains("Never run it hidden (codex exec"))
+    // An agent reads the skill only when this names what the user gets to see.
+    #expect(instructions.contains("pictures, sounds, videos"))
+    #expect(instructions.contains("rafu-view skill"))
     // The text goes to every agent on every session: keep it short.
     #expect(instructions.utf8.count < 4_000)
 }

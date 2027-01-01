@@ -85,7 +85,7 @@ struct CanvasAgentReplyViewToolTests {
         #expect(text.contains("view_render") && text.contains("view_update patches it"))
         #expect(text.contains("rafu-view skill"))
         let sentence = CanvasBridgeMCPServer.viewGuidance(offersReplyViews: isOn)
-        #expect(sentence.utf8.count == (isOn ? 114 : 116))
+        #expect(sentence.utf8.count == (isOn ? 162 : 116))
     }
 
     @Test("Voice never sees the tool")
