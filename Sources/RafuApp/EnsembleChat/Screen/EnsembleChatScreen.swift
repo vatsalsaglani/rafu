@@ -144,10 +144,11 @@ private struct ChatDock: View {
     private var question: ChatTerminalQuestion? {
         guard agent.status == .needsYou(.approval) else { return nil }
         let conversation = model.conversations[agent.id]
-        return ChatTerminalQuestion(
-            agentName: agent.name, cli: agent.cli,
-            step: ChatTerminalQuestion.openStep(
-                in: conversation?.events ?? [], capabilities: conversation?.capabilities))
+        let controller = session.terminal.sessions.first { $0.id == agent.controllerID }
+        return .make(
+            agentName: agent.name, cli: agent.cli, status: controller?.antigravityStatus?.status,
+            answersOn: AgentActivityStore.shared.antigravityAnswersEnabled,
+            events: conversation?.events ?? [], capabilities: conversation?.capabilities)
     }
 
     var body: some View {

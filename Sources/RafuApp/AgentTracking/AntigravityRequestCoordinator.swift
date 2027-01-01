@@ -345,7 +345,7 @@ final class AntigravityRequestCoordinator {
         if book.entry(for: controllerID) == nil {
             // A notice only for a terminal that shows nothing else.
             guard requests.requests(for: controllerID).isEmpty else { return }
-            let notice = Self.notice(text: snapshot.status.message ?? Self.noticeFallbackText)
+            let notice = Self.notice(for: snapshot.status)
             guard open(notice, controllerID: controllerID) else { return }
             book.set(
                 .init(
@@ -514,6 +514,14 @@ final class AntigravityRequestCoordinator {
         let decisions = request.options.map(\.decision)
         guard decisions.contains(.accept), decisions.contains(.decline) else { return nil }
         return request
+    }
+
+    /// Why there are no buttons, then the words of the agent. The sentence is
+    /// first, because a long text shows only its first rows.
+    static func notice(for status: AntigravityTerminalStatus) -> CanvasAgentRequest {
+        notice(
+            text: AntigravityTerminalOnly(status: status).sentence + "\n"
+                + (status.message ?? noticeFallbackText))
     }
 
     static func notice(text: String) -> CanvasAgentRequest {

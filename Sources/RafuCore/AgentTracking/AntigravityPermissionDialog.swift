@@ -477,10 +477,13 @@ public nonisolated struct AntigravityPermissionMatch: Equatable, Sendable {
         return ["Approve \(label)", "Approve \(label): \(command)"]
     }
 
+    /// The brief form of the status message for a command.
+    public static let briefMessage = "Approve Bash"
+
     /// The command that the default form of the status message names, or
     /// `nil` for the brief form and any other message.
     public static func command(inStatusMessage message: String) -> String? {
-        let head = "Approve Bash: "
+        let head = briefMessage + ": "
         guard message.hasPrefix(head), message.count > head.count else { return nil }
         return String(message.dropFirst(head.count))
     }

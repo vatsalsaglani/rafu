@@ -309,7 +309,10 @@ struct AntigravityRequestCoordinatorTests {
         let notice = try #require(harness.current)
         #expect(notice.kind == .notice)
         #expect(notice.reason == "Permission request")
-        #expect(notice.text == "Approve Bash: mkdir b")
+        #expect(
+            notice.text
+                == "Rafu cannot check this request, so you answer it in the terminal.\n"
+                + "Approve Bash: mkdir b")
         #expect(notice.options.isEmpty)
     }
 
@@ -655,6 +658,31 @@ struct AntigravityRequestCoordinatorTests {
             #expect(harness.digits.isEmpty)
             #expect(harness.current?.text == "Could not answer. Open the terminal.")
         }
+    }
+
+    @Test("A question that only the terminal can answer says why")
+    func terminalOnlySentence() throws {
+        for (message, sentence) in [
+            (Self.cutCommand, "This command is too long to check here."),
+            ("echo hi", "Rafu cannot check this request"),
+        ] {
+            let harness = Harness()
+            defer { harness.tearDown() }
+            harness.openWithoutHook(message, lines: ["> "])
+            let request = try #require(harness.current)
+            #expect(request.kind == .notice)
+            #expect(request.text?.hasPrefix(sentence) == true)
+            #expect(request.text?.hasSuffix("Approve Bash: \(message)") == true)
+        }
+        func reason(_ message: String?, exact: Bool = true) -> AntigravityTerminalOnly {
+            AntigravityTerminalOnly(
+                status: .init(
+                    state: .blocked, kind: .permission, message: message, messageIsExact: exact))
+        }
+        #expect(reason("Approve Bash") == .cannotCheck)
+        #expect(reason("Approve Edit: a.txt") == .otherQuestion)
+        #expect(reason("Approve Bash: ls", exact: false) == .tooLong)
+        #expect(reason(nil) == .otherQuestion)
     }
 
     @Test("The process in front: the agent itself, or a group that Rafu described as it")
