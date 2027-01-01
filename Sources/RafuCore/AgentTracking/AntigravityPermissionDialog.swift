@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Antigravity (`agy` 1.5.20) command permission dialog, read from the
+/// The Antigravity (`agy` 1.5.20 and 1.6.7) command permission dialog, read from the
 /// visible rows of a terminal. Pure: it reads lines and never touches a
 /// terminal.
 ///
@@ -30,6 +30,17 @@ import Foundation
 /// to `settings.json`, 4 = no. Exact column spacing is not known, so rows
 /// are compared trimmed, with runs of spaces collapsed; a wrapped option
 /// row is joined to its row with one space. NUL cells count as spaces.
+///
+/// `agy` 1.6.7 draws the same dialog with three differences (recordings at
+/// 48, 100 and 120 columns, `docs/references/antigravity-cli.md`):
+///
+/// - up to some rows of `Reason: …` between the rule and the request row;
+/// - the footer in small letters, on one row or on two;
+/// - the mode, the model and `⚑ 1 needs you · alt+[ agents` on the row of
+///   "esc to cancel".
+///
+/// It wraps at the width less six columns, also after a hyphen, so the
+/// fixed part and the prefix of rows 2 and 3 are compared with no spaces.
 ///
 /// Only this dialog is known. A file-edit or tool-server dialog was not
 /// captured, so `read` returns `nil` for it, and Up next shows "Open
@@ -67,7 +78,20 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
     static let persistHead = "Yes, and always allow for commands that start with '"
     static let persistTail = "' (Persist to settings.json)"
     static let navigationFooter = "↑/↓ Navigate · tab Amend · ctrl+g edit/expand command"
+    /// The footer rows before "esc to cancel", in each known form.
+    static let navigationFooters: [[String]] = [
+        [navigationFooter],
+        ["↑/↓ navigate · tab amend · ctrl+g edit/expand command"],
+        ["↑/↓ navigate · tab amend", "ctrl+g edit/expand command"],
+    ]
     static let cancelFooter = "esc to cancel"
+    /// The end of the last row in 1.6.7. Any other count is another state:
+    /// more than one question waits, and the screen shows only one.
+    static let oneWaits = "⚑ 1 needs you · alt+[ agents"
+    static let reasonPrefix = "Reason: "
+    static let maximumReasonRows = 8
+    /// `agy` 1.6.7 wraps the text of the dialog this far before the edge.
+    static let wrapMargin = 6
     /// The most rows the command may take between the two fixed lines.
     static let maximumCommandRows = 16
     /// Marks a terminal UI draws before the selected row. The capture shows
@@ -87,6 +111,12 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
     /// The command rows as shown: the indent and trailing spaces trimmed,
     /// inner spaces kept exactly.
     public let shownCommandRows: [String]
+    /// The command rows as one text for the person, when the status message
+    /// does not give the whole command. A row break is one space; where it is
+    /// not certain that a space was there, the break stays. `nil` when a row
+    /// break can be a line break of the command (the next word did fit, so
+    /// `agy` had no reason to wrap), or when a row ends with `...` or `…`.
+    public let shownCommand: String?
 
     public func row(number: Int) -> Row? { rows.first { $0.number == number } }
 
@@ -94,15 +124,16 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
         rows.first { $0.optionClass == optionClass }
     }
 
-    /// Whether the dialog shows exactly `command`, and the quoted prefix
-    /// starts it. Each command row (its indent trimmed) must appear in the
+    /// Whether the dialog shows exactly `command`, and the quoted prefix is a
+    /// part of it (`agy` 1.6.7 quotes the second command of `a; b`). Each command row (its indent trimmed) must appear in the
     /// command exactly, spaces included, in order; only at a row join may
     /// the command hold a run of white space (the wrap point or a line
     /// break) that the screen does not show. Nothing may be left over. A
     /// command that `agy` cut with `...` therefore never matches: the row
     /// is then "Open terminal" only.
     public func shows(command: String) -> Bool {
-        guard command.hasPrefix(commandPrefix), !shownCommandRows.isEmpty else { return false }
+        guard Self.packed(command).contains(Self.packed(commandPrefix)), !shownCommandRows.isEmpty
+        else { return false }
         var rest = Substring(command).drop(while: \.isWhitespace)
         for (index, row) in shownCommandRows.enumerated() {
             if index > 0 { rest = rest.drop(while: \.isWhitespace) }
@@ -112,22 +143,42 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
         return rest.allSatisfy(\.isWhitespace)
     }
 
+    /// Whether the command rows start with `start` and go on after it, with
+    /// the row joins of `shows(command:)`.
+    func showsCommand(startingWith start: String) -> Bool {
+        var rest = Substring(start)
+        for (index, row) in shownCommandRows.enumerated() {
+            if index > 0 { rest = rest.drop(while: \.isWhitespace) }
+            if rest.count <= row.count {
+                return row.hasPrefix(rest)
+                    && (rest.count < row.count || index + 1 < shownCommandRows.count)
+            }
+            guard rest.hasPrefix(row) else { return false }
+            rest = rest.dropFirst(row.count)
+        }
+        return false
+    }
+
     /// The dialog in `lines` (the full viewport), or `nil` unless every part
     /// is there exactly:
     ///
     /// - no code fence in view (text in a fence is a quotation);
-    /// - "Command", an optional rule row, "Requesting permission for:", one
-    ///   to `maximumCommandRows` command rows, "Run this command?";
+    /// - "Command", an optional rule row, an optional Reason (only after a
+    ///   rule row), "Requesting permission for:", one to
+    ///   `maximumCommandRows` command rows, "Run this command?";
     /// - then exactly the four option rows of the table, numbered 1 to 4, of
     ///   which exactly one carries the selection mark, and rows 2 and 3 name
     ///   the same prefix;
     /// - then only the footer rows, at most one status row (`auto · Gemini
     ///   … · high`) and blank rows: the dialog is the tail of the screen.
+    ///   When the last row counts the questions, the count is 1.
     ///
     /// The dialog block must be unique: between the title and "Run this
     /// command?" there is exactly one "Requesting permission for:" row, no
     /// second "Command" row and no rule row other than the one under the
-    /// title, and the rows just above the title hold no second request row.
+    /// title, and the rows just above the title hold no second request row,
+    /// no Reason and no second title with its rule. A Reason row is never
+    /// one of the fixed rows and never looks like an option.
     /// So a command whose text imitates those rows (`Command`, a rule,
     /// `Requesting permission for:`, `echo safe`) gives no dialog.
     public static func read(_ lines: [String]) -> AntigravityPermissionDialog? {
@@ -142,23 +193,20 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
         guard let request = rows[window].firstIndex(of: requestLine) else { return nil }
         let commandRows = (request + 1..<question).map { exact[$0] }.filter { !$0.isEmpty }
         guard !commandRows.isEmpty else { return nil }
-        // Above the request row: an optional rule, then the title.
-        let above = (0..<request).reversed().filter { !rows[$0].isEmpty }
-        guard var titleIndex = above.first else { return nil }
-        if isRule(rows[titleIndex]) {
-            guard above.count > 1 else { return nil }
-            titleIndex = above[1]
-        }
-        guard rows[titleIndex] == title else { return nil }
+        guard let header = header(above: request, in: rows) else { return nil }
         // One dialog only: no imitated rows inside the block or just above it.
         let inside = rows[(request + 1)..<question]
         guard
             !inside.contains(where: {
                 $0 == requestLine || $0 == title || $0 == questionLine || isRule($0)
             }),
-            !rows[max(0, titleIndex - maximumCommandRows - 2)..<titleIndex].contains(requestLine)
+            !holdsAnotherDialog(
+                rows[max(0, header.title - maximumCommandRows - 2)..<header.title])
         else { return nil }
-        return options(after: rows[(question + 1)...], commandRows: commandRows)
+        return options(
+            after: rows[(question + 1)...], commandRows: commandRows,
+            shownCommand: joinedCommand(
+                lines[(request + 1)..<question], width: header.width))
     }
 
     // MARK: Private
@@ -171,10 +219,75 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
         var closed = false
     }
 
-    /// The four options and the tail after them.
-    private static func options(after rest: ArraySlice<String>, commandRows: [String])
-        -> AntigravityPermissionDialog?
+    /// The title row above the request row, and the width of the rule under
+    /// it. Between the rule and the request row there may be one Reason.
+    private static func header(above request: Int, in rows: [String])
+        -> (title: Int, width: Int?)?
     {
+        let above = (0..<request).reversed().filter { !rows[$0].isEmpty }
+        guard let nearest = above.first else { return nil }
+        if rows[nearest] == title { return (nearest, nil) }
+        guard
+            let rule = above.prefix(maximumReasonRows + 1).firstIndex(where: { isRule(rows[$0]) }),
+            above.indices.contains(rule + 1), rows[above[rule + 1]] == title
+        else { return nil }
+        // Bottom to top.
+        let reason = above[..<rule].map { rows[$0] }
+        if let first = reason.last {
+            guard first.hasPrefix(reasonPrefix),
+                !reason.contains(where: {
+                    $0 == title || $0 == requestLine || $0 == questionLine || option($0) != nil
+                })
+            else { return nil }
+        }
+        return (above[rule + 1], rows[above[rule]].count)
+    }
+
+    /// Rows that can only be the top of a dialog: then the title below them
+    /// is an imitation.
+    private static func holdsAnotherDialog(_ rows: ArraySlice<String>) -> Bool {
+        let content = rows.filter { !$0.isEmpty }
+        return content.contains { $0 == requestLine || $0.hasPrefix(reasonPrefix) }
+            || zip(content, content.dropFirst()).contains { $0 == title && isRule($1) }
+    }
+
+    /// See `shownCommand`. `lines` are the command rows as drawn.
+    private static func joinedCommand(_ lines: ArraySlice<String>, width: Int?) -> String? {
+        let rows = lines.map { line in
+            var row = Substring(line.map { $0 == "\u{0}" ? " " : $0 })
+            while row.last?.isWhitespace == true { row.removeLast() }
+            return row
+        }.filter { !$0.isEmpty }
+        guard let first = rows.first,
+            !rows.contains(where: { $0.hasSuffix("...") || $0.hasSuffix("…") })
+        else { return nil }
+        var text = String(first.drop(while: \.isWhitespace))
+        guard rows.count > 1 else { return text }
+        guard let width else { return nil }
+        for (row, next) in zip(rows, rows.dropFirst()) {
+            let body = next.drop(while: \.isWhitespace)
+            let word = body.prefix { !$0.isWhitespace }
+            // `agy` also breaks after a hyphen, with no space there.
+            let part = word.firstIndex(of: "-").map { word[...$0] } ?? word
+            let space = row.last == "-" ? 0 : 1
+            guard row.count + space + part.count > width - wrapMargin else { return nil }
+            // After a hyphen, or in a word that fills the row, a space is
+            // not certain.
+            let isCertain = row.last != "-" && row.count < width - wrapMargin
+            text += (isCertain ? " " : "\n") + body
+        }
+        return text
+    }
+
+    /// `text` with no white space at all.
+    private static func packed(_ text: String) -> String {
+        text.filter { !$0.isWhitespace }
+    }
+
+    /// The four options and the tail after them.
+    private static func options(
+        after rest: ArraySlice<String>, commandRows: [String], shownCommand: String?
+    ) -> AntigravityPermissionDialog? {
         var raw: [RawOption] = []
         var index = rest.startIndex
         while index < rest.endIndex {
@@ -205,14 +318,17 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
         guard texts[0] == allowOnceText, texts[3] == denyOnceText,
             let conversation = quoted(texts[1], head: conversationHead, tail: conversationTail),
             let persist = quoted(texts[2], head: persistHead, tail: persistTail),
-            conversation == persist
+            packed(conversation) == packed(persist)
         else { return nil }
         let classes: [OptionClass] = [.allowOnce, .conversation, .persist, .denyOnce]
         return AntigravityPermissionDialog(
             rows: zip(raw, zip(texts, classes)).map {
                 Row(number: $0.number, text: $1.0, optionClass: $1.1)
             },
-            selectedNumber: selected, commandPrefix: conversation, shownCommandRows: commandRows)
+            selectedNumber: selected,
+            // A break after a hyphen joined with a space: keep the other one.
+            commandPrefix: conversation.count <= persist.count ? conversation : persist,
+            shownCommandRows: commandRows, shownCommand: shownCommand)
     }
 
     /// `> 1. Yes, run command` or `2. …`: an optional mark, a number, a dot,
@@ -233,20 +349,33 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
         return RawOption(marked: marked, number: number, text: body)
     }
 
-    /// The text between `head` and `tail`, when `text` is exactly that.
+    /// The text between the quotes of `head` and `tail`, when `text` is
+    /// exactly that; a row break can add or hide a space.
     private static func quoted(_ text: String, head: String, tail: String) -> String? {
-        guard text.hasPrefix(head), text.hasSuffix(tail),
-            text.count > head.count + tail.count
+        let parts = text.split(separator: "'", omittingEmptySubsequences: false)
+        guard parts.count == 3, packed(String(parts[0]) + "'") == packed(head),
+            packed("'" + String(parts[2])) == packed(tail), !packed(String(parts[1])).isEmpty
         else { return nil }
-        let inner = text.dropFirst(head.count).dropLast(tail.count)
-        guard !inner.contains("'") else { return nil }
-        return String(inner)
+        return String(parts[1])
     }
 
     private static func isFooter(_ row: String) -> Bool {
         let text = normalized(row)
-        return text == navigationFooter || text == cancelFooter
-            || text == navigationFooter + " · " + cancelFooter
+        return navigationFooters.contains { $0.first == text }
+            || text == navigationFooter + " · " + cancelFooter || isCancelRow(text)
+    }
+
+    /// "esc to cancel", then (1.6.7) the mode, model and effort, then the
+    /// count of the questions.
+    private static func isCancelRow(_ text: String) -> Bool {
+        guard text.hasPrefix(cancelFooter) else { return false }
+        var rest = text.dropFirst(cancelFooter.count)
+        guard !rest.isEmpty else { return true }
+        guard rest.first == " " else { return false }
+        rest = rest.dropFirst()
+        if rest == oneWaits { return true }
+        if rest.hasSuffix(" · " + oneWaits) { rest = rest.dropLast(oneWaits.count + 3) }
+        return !rest.contains("⚑") && isStatusLine(String(rest))
     }
 
     /// After the options: the footer rows in order, then at most one status
@@ -256,8 +385,10 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
         if content.first == navigationFooter + " · " + cancelFooter {
             content = content.dropFirst()
         } else {
-            if content.first == navigationFooter { content = content.dropFirst() }
-            if content.first == cancelFooter { content = content.dropFirst() }
+            if let footer = navigationFooters.first(where: { content.starts(with: $0) }) {
+                content = content.dropFirst(footer.count)
+            }
+            if let next = content.first, isCancelRow(next) { content = content.dropFirst() }
         }
         if let next = content.first, isStatusLine(next) { content = content.dropFirst() }
         return content.isEmpty
@@ -270,7 +401,7 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
             omittingEmptySubsequences: false, whereSeparator: { $0 == "·" || $0 == "•" }
         ).map { $0.trimmingCharacters(in: .whitespaces) }
         guard (2...4).contains(segments.count), let mode = segments.first,
-            modes.contains(mode.lowercased())
+            modes.contains(mode.lowercased()), !text.contains("⚑")
         else { return false }
         return segments.allSatisfy { !$0.isEmpty && $0.count <= 48 }
     }
@@ -290,8 +421,23 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
     }
 }
 
+/// How many independent signals Rafu needs before it may press a key for
+/// Antigravity. The decision record about answering agent requests from the
+/// Up next row (ADR 0042, amendment of 2027-01-01) holds the risk.
+public nonisolated enum AntigravityAnswerPolicy {
+    /// `true`: with no answer hook, the terminal status and the screen are
+    /// enough. Both come through the output of one terminal. `false`: the
+    /// answer hook is necessary, as before 2027-01-01. A connected hook is
+    /// always necessary for the match, with either value.
+    public static let allowsTwoSignals = true
+    /// `agy` 1.6.7 cuts a longer command in the status message after this
+    /// many characters and adds "…" (recording of a 690-character command;
+    /// the screen showed all of it).
+    public static let cutCommandLength = 79
+}
+
 /// One Antigravity permission question that Up next may answer: the terminal
-/// status, the hook event and the screen agree. Pure.
+/// status, the screen and, when it is connected, the hook event agree. Pure.
 public nonisolated struct AntigravityPermissionMatch: Equatable, Sendable {
     /// The label `agy` puts in the status message for a tool (`Approve
     /// <label>: <detail>`), by `toolCall.name`. Only the checked pair: the
@@ -300,8 +446,14 @@ public nonisolated struct AntigravityPermissionMatch: Equatable, Sendable {
         AgentPermissionRequestSummary.antigravityCommandToolName: "Bash"
     ]
 
-    /// The command from the hook (never from the screen).
+    /// The command from the hook or the status. Only when the status is cut
+    /// and there is no hook, it is the text on the screen: see `screenRows`.
     public let command: String
+    /// Set only when `command` came from the screen: its rows as shown. That
+    /// text is for the card and for the same check at the click, and for
+    /// nothing else: no rule, no log.
+    public let screenRows: [String]?
+    public var isFromScreen: Bool { screenRows != nil }
     public let allow: AntigravityPermissionDialog.Row
     public let deny: AntigravityPermissionDialog.Row
     /// "… always allow in this conversation …". Modelled, never offered
@@ -325,7 +477,59 @@ public nonisolated struct AntigravityPermissionMatch: Equatable, Sendable {
         return ["Approve \(label)", "Approve \(label): \(command)"]
     }
 
-    /// The match, or `nil` unless all of these hold:
+    /// The command that the default form of the status message names, or
+    /// `nil` for the brief form and any other message.
+    public static func command(inStatusMessage message: String) -> String? {
+        let head = "Approve Bash: "
+        guard message.hasPrefix(head), message.count > head.count else { return nil }
+        return String(message.dropFirst(head.count))
+    }
+
+    /// The match with no hook event, or `nil` unless the status is a
+    /// permission question of Antigravity with an exact message "Approve
+    /// Bash: <command>", and the screen shows the command dialog with no cut
+    /// row and no row break that can be a line break (`shownCommand`), and:
+    ///
+    /// - the message holds the whole command, and the screen shows exactly
+    ///   that command; or
+    /// - the message is cut, and the part before the "…" starts the command
+    ///   on the screen. The command is then the text on the screen.
+    public static func match(
+        status: AntigravityTerminalStatus, dialog: AntigravityPermissionDialog?
+    ) -> AntigravityPermissionMatch? {
+        guard status.app == .antigravity, status.isPermission, status.messageIsExact,
+            let named = status.message.flatMap(command(inStatusMessage:)),
+            !named.contains(where: \.isNewline),
+            let dialog, let shown = dialog.shownCommand
+        else { return nil }
+        guard isCut(named) else {
+            return AntigravityPermissionMatch(command: named, dialog: dialog)
+        }
+        let start = String(named.dropLast())
+        guard start.count == AntigravityAnswerPolicy.cutCommandLength,
+            dialog.showsCommand(startingWith: start)
+        else { return nil }
+        return AntigravityPermissionMatch(
+            command: shown, dialog: dialog, screenRows: dialog.shownCommandRows)
+    }
+
+    /// Whether the command of a status message ends with the cut mark.
+    public static func isCut(_ command: String) -> Bool { command.hasSuffix("…") }
+
+    private init?(
+        command: String, dialog: AntigravityPermissionDialog?, screenRows: [String]? = nil
+    ) {
+        guard let dialog, dialog.shows(command: command),
+            let allow = dialog.row(.allowOnce), let deny = dialog.row(.denyOnce)
+        else { return nil }
+        self.command = command
+        self.screenRows = screenRows
+        self.allow = allow
+        self.deny = deny
+        conversation = dialog.row(.conversation)
+    }
+
+    /// The match with the hook event, or `nil` unless all of these hold:
     ///
     /// - the status is a permission question with an exact message;
     /// - the hook event is an Antigravity `PreToolUse` of `run_command` with
@@ -345,11 +549,8 @@ public nonisolated struct AntigravityPermissionMatch: Equatable, Sendable {
             let toolName = event.toolName, let summary = event.requestSummary,
             summary.classification == .command, summary.isComplete,
             let command = summary.command,
-            statusMessages(toolName: toolName, command: command).contains(message),
-            let dialog, dialog.shows(command: command),
-            let allow = dialog.row(.allowOnce), let deny = dialog.row(.denyOnce)
+            statusMessages(toolName: toolName, command: command).contains(message)
         else { return nil }
-        return AntigravityPermissionMatch(
-            command: command, allow: allow, deny: deny, conversation: dialog.row(.conversation))
+        return AntigravityPermissionMatch(command: command, dialog: dialog)
     }
 }

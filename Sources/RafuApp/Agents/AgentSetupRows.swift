@@ -140,7 +140,15 @@ nonisolated enum AgentSetupPresentation {
     static let answersHelp =
         "When this is on and the answer hook is connected, Rafu can allow or deny a tool for Claude Code from Up next. Claude Code still shows its own dialog in the terminal, and an answer there works as before. The hook waits for your answer only while Rafu runs and this switch is on."
 
+    /// The signals that Rafu needs decide the words.
     static let antigravityAnswersHelp =
+        AntigravityAnswerPolicy.allowsTwoSignals
+        ? antigravityTwoSignalHelp : antigravityHookHelp
+
+    private static let antigravityTwoSignalHelp =
+        "When this is on, Rafu can allow or deny a command for Antigravity from Up next and the chat. Rafu then presses one number key in that terminal, only when the terminal status and the screen show the same command. Antigravity shortens a long command in its status: the card then shows the text from the screen and says so. Options that save a rule are never offered."
+
+    private static let antigravityHookHelp =
         "When this is on and the answer hook is connected, Rafu can allow or deny a tool for Antigravity from Up next. Rafu then presses one number key in that terminal, only when the terminal, the hook and the screen show the same request. Antigravity has no other way to take an answer. Options that save a rule are never offered."
 
     static let grokAnswersHelp =

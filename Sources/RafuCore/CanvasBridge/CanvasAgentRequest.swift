@@ -359,6 +359,10 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
     /// The name of that subagent, when it is known. Display only.
     public let subagentName: String?
     public let receivedAt: Date
+    /// `command` is the text on the terminal screen, because the agent gave
+    /// no whole text (a long Antigravity command). The title says so. In
+    /// memory only: it is not coded, and no peer can set it.
+    public var isCommandFromScreen = false
 
     /// Builds a sanitized approval. Text over a bound is cut; control
     /// characters (other than line breaks and tabs in long text) and format

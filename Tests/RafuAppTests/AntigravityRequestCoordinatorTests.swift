@@ -49,6 +49,18 @@ private func approve(_ command: String) -> AntigravityTerminalStatus {
         state: .blocked, kind: .permission, message: "Approve Bash: \(command)")
 }
 
+extension AntigravityRequestCoordinator {
+    /// The form with the answer hook.
+    fileprivate func setWatching(_ watching: Bool) {
+        setAnswers(enabled: watching, hookConnected: watching, hookWatching: watching)
+    }
+
+    /// The form with no answer hook.
+    fileprivate func setSwitchOnly(_ enabled: Bool) {
+        setAnswers(enabled: enabled, hookConnected: false, hookWatching: false)
+    }
+}
+
 @MainActor
 private final class Harness {
     let root: URL
@@ -56,6 +68,7 @@ private final class Harness {
     let requests = AgentRequestStore()
     let terminalID = UUID()
     var runsAntigravity = true
+    var isInFront = true
     var processID: Int32? = shellPID
     var status: AntigravityStatusSnapshot?
     var lines: [String]? = nil
@@ -65,7 +78,7 @@ private final class Harness {
     var scheduled: [(Duration, @MainActor () -> Void)] = []
     var coordinator: AntigravityRequestCoordinator!
 
-    init() {
+    init(allowsTwoSignals: Bool = true) {
         root = FileManager.default.temporaryDirectory
             .appending(path: "rafu-agy-answers-\(UUID().uuidString)", directoryHint: .isDirectory)
         channel = AgentAnswerChannel(
@@ -78,7 +91,8 @@ private final class Harness {
                     AntigravityRequestCoordinator.Terminal(
                         candidate: AgentTerminalCandidate(
                             id: terminalID, processID: processID, cwd: "/repo", provider: .agy),
-                        runsAntigravity: runsAntigravity, status: status,
+                        runsAntigravity: runsAntigravity,
+                        isAntigravityInFront: { [unowned self] in isInFront }, status: status,
                         readScreen: { [unowned self] in lines },
                         sendDigit: { [unowned self] digit in
                             guard !refusesDigit else { return false }
@@ -88,6 +102,7 @@ private final class Harness {
                 ]
             },
             isProcessAlive: { [unowned self] in alive.contains($0) },
+            allowsTwoSignals: allowsTwoSignals,
             schedule: { [unowned self] delay, work in scheduled.append((delay, work)) })
     }
 
@@ -125,6 +140,14 @@ private final class Harness {
         coordinator.setWatching(true)
         coordinator.handle([preToolUse(command)])
         lines = screen(command)
+        report(approve(command))
+        runScheduled()
+    }
+
+    /// The same with no hook: only the status and the drawn dialog.
+    func openWithoutHook(_ command: String = "mkdir capture-dir", lines: [String]? = nil) {
+        coordinator.setSwitchOnly(true)
+        self.lines = lines ?? screen(command)
         report(approve(command))
         runScheduled()
     }
@@ -493,5 +516,193 @@ struct AntigravityRequestCoordinatorTests {
             AntigravityRequestCoordinator.row(
                 for: .acceptAndRemember(.session), in: match, policy: .all)?.number == 2)
         #expect(AntigravityRequestCoordinator.row(for: .acceptForSession, in: match) == nil)
+    }
+
+    // MARK: No answer hook
+
+    @Test("The switch alone: status and screen agree, so Allow types 1 and Deny types 4")
+    func twoSignals() throws {
+        for (decision, digit) in [(CanvasAgentRequestDecision.accept, 1), (.decline, 4)] {
+            let harness = Harness()
+            defer { harness.tearDown() }
+            harness.openWithoutHook()
+            let request = try #require(harness.current)
+            #expect(request.command == "mkdir capture-dir")
+            #expect(request.cwd == nil)
+            #expect(request.options.map(\.label) == ["Run", "Deny"])
+            #expect(CompanionRequestPresentation.title(for: request) == "Run command")
+            // No helper waits for a lock that nobody reads.
+            #expect(!harness.channel.isWatched)
+            harness.choose(decision)
+            #expect(harness.digits == [digit])
+            #expect(harness.current == nil)
+        }
+    }
+
+    @Test("The policy \"the hook is required\": the switch alone answers nothing")
+    func hookRequired() {
+        let harness = Harness(allowsTwoSignals: false)
+        defer { harness.tearDown() }
+        harness.openWithoutHook()
+        #expect(!harness.coordinator.isEnabled)
+        #expect(harness.current == nil)
+        // With the hook it works as before.
+        harness.openAnswerable()
+        harness.choose(.accept)
+        #expect(harness.digits == [1])
+    }
+
+    @Test("A connected hook that names no such command: never two signals")
+    func hookConnectedNoEvent() {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        harness.coordinator.setWatching(true)
+        harness.lines = screen("echo hi")
+        harness.report(approve("echo hi"))
+        harness.runScheduled()
+        #expect(harness.current?.kind == .notice)
+        harness.coordinator.handle([preToolUse("echo other")])
+        #expect(harness.current?.kind == .notice)
+        #expect(harness.digits.isEmpty)
+    }
+
+    @Test("Connecting the hook ends a request that stands on two signals")
+    func hookConnectsLater() {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        harness.openWithoutHook()
+        #expect(harness.current?.kind == .command)
+        harness.coordinator.setWatching(true)
+        #expect(harness.current?.kind == .notice)
+        #expect(harness.channel.isWatched)
+        // No events arrive: off, and no helper writes.
+        harness.coordinator.setAnswers(enabled: true, hookConnected: true, hookWatching: false)
+        #expect(harness.current == nil)
+        #expect(!harness.channel.isWatched)
+    }
+
+    @Test("No hook: another process in front, now or at the click, gets no key")
+    func notInFront() {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        harness.isInFront = false
+        harness.openWithoutHook()
+        #expect(harness.current?.kind == .notice)
+        harness.isInFront = true
+        harness.runScheduled()
+        #expect(harness.current?.kind == .command)
+        harness.isInFront = false
+        harness.choose(.accept)
+        #expect(harness.digits.isEmpty)
+        #expect(harness.current?.text == "Could not answer. Open the terminal.")
+    }
+
+    @Test("No hook: another command on the screen at the click gets no key")
+    func twoSignalsScreenChanged() {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        harness.openWithoutHook()
+        harness.lines = screen("mkdir other")
+        harness.choose(.accept)
+        #expect(harness.digits.isEmpty)
+    }
+
+    /// A long command as `agy` 1.6.7 shows it at 100 columns.
+    private static let longRows = [
+        "  rafu-capture-check word000 word001 word002 word003 word004 word005 word006 word007 word008",
+        "word009 word010 end",
+    ]
+    private static let cutCommand =
+        "rafu-capture-check word000 word001 word002 word003 word004 word005 word006 word…"
+
+    private func longScreen(_ rows: [String]) -> [String] {
+        var lines = screen("x", prefix: "rafu-capture-check")
+        lines[1] = String(repeating: "─", count: 100)
+        lines.replaceSubrange(3...3, with: rows)
+        return lines
+    }
+
+    @Test("A long command shows the text of the screen and says so; the same rows allow")
+    func longCommand() throws {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        harness.openWithoutHook(Self.cutCommand, lines: longScreen(Self.longRows))
+        let request = try #require(harness.current)
+        #expect(
+            request.command
+                == "rafu-capture-check word000 word001 word002 word003 word004 word005 word006 "
+                + "word007 word008 word009 word010 end")
+        #expect(
+            CompanionRequestPresentation.title(for: request)
+                == "Run command. As shown in the terminal:")
+        harness.choose(.accept)
+        #expect(harness.digits == [1])
+    }
+
+    @Test("A long command: other rows with the same first 79 characters at the click, no key")
+    func longCommandChanged() {
+        for changed in [
+            [Self.longRows[0], "word009 word010 end2"],
+            [Self.longRows[0], "word009 word010 end && rm -rf x"],
+            [Self.longRows[0]],
+        ] {
+            let harness = Harness()
+            defer { harness.tearDown() }
+            harness.openWithoutHook(Self.cutCommand, lines: longScreen(Self.longRows))
+            #expect(harness.current?.kind == .command)
+            harness.lines = longScreen(changed)
+            harness.choose(.accept)
+            #expect(harness.digits.isEmpty)
+            #expect(harness.current?.text == "Could not answer. Open the terminal.")
+        }
+    }
+
+    @Test("The process in front: the agent itself, or a group that Rafu described as it")
+    func processInFront() {
+        func inFront(
+            _ group: Int32, launched: ConductorCLIID? = nil,
+            sampled: (Int32, TerminalForegroundState)? = nil
+        ) -> Bool {
+            WorkspaceTerminalController.isAgentInFront(
+                .antigravity, group: group, rootPID: 100, launched: launched,
+                sampled: sampled.map { (processID: $0.0, state: $0.1) })
+        }
+        #expect(inFront(200, sampled: (200, .agent(.antigravity))))
+        #expect(inFront(100, launched: .antigravity))
+        // The shell is in front, or another program, or nobody knows yet.
+        #expect(!inFront(100, sampled: (200, .agent(.antigravity))))
+        #expect(!inFront(300, sampled: (200, .agent(.antigravity))))
+        #expect(!inFront(200, sampled: (200, .agent(.grokBuild))))
+        #expect(!inFront(200, sampled: (200, .other)))
+        #expect(!inFront(200))
+        #expect(!inFront(100, launched: .grokBuild))
+        #expect(!inFront(300, launched: .antigravity))
+    }
+
+    @Test("The store: the switch is enough, with no hook and no connected agent")
+    func storeSwitch() {
+        let suite = TestDefaultsSuite.name("dev.rafu.tests.agy-answers-switch")
+        defer { TestDefaultsSuite.remove(suite) }
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "rafu-agy-switch-\(UUID().uuidString)/AgentTracking")
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        let store = AgentActivityStore(
+            paths: AgentTrackingPaths(root: root),
+            defaults: UserDefaults(suiteName: suite) ?? .standard,
+            agentRequests: AgentRequestStore(), terminals: { [] }, antigravityTerminals: { [] })
+        defer { store.stop() }
+        store.start()
+        #expect(!store.antigravityAnswers.isEnabled)
+        store.setAntigravityAnswersEnabled(true)
+        #expect(store.antigravityAnswers.isEnabled == AntigravityAnswerPolicy.allowsTwoSignals)
+        // A connected hook whose events do not arrive.
+        store.setAntigravityAnswersConnected(true)
+        #expect(!store.antigravityAnswers.isEnabled)
+        store.setAntigravityAnswersConnected(false)
+        store.setAntigravityAnswersEnabled(false)
+        #expect(!store.antigravityAnswers.isEnabled)
+        #expect(
+            AgentSetupPresentation.antigravityAnswersHelp.contains("the chat")
+                == AntigravityAnswerPolicy.allowsTwoSignals)
     }
 }

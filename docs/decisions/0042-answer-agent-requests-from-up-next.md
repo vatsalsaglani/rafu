@@ -1,6 +1,9 @@
 # ADR 0042: Answer agent requests from the Up next row
 
-- **Status:** Amended 2026-12-07 (Grok Build answers by a checked key press: the second exception to decision 2; built on
+- **Status:** Amended 2027-01-01 (Antigravity answers with two signals, and the answer hook is optional; built on
+  branch `agy-answers`; the user's acceptance of the risk was asked on 2027-01-01 and is not yet given; see the last
+  amendment).
+  Amended 2026-12-07 (Grok Build answers by a checked key press: the second exception to decision 2; built on
   branch `grok-integration`, hand checks open; see the last amendment).
   Amended 2026-11-30 (the Antigravity key-press answers are built; see "Built form" in that amendment).
   Amended 2026-11-29 (Antigravity answers by a checked key press, and answers by voice; both accepted; voice is
@@ -621,3 +624,52 @@ request was already answered."); keyboard use of the row buttons on a pinned pan
 and the island card; contrast of the badge and the row; a second window (the request of window B shows and answers
 from the row, "Show this agent in its window" opens B); island card expansion and the return to Usage; the Settings
 switch and the Connect review for the Answer hook, including Disconnect.
+
+## Amendment: Antigravity answers with two signals; the hook is optional (2027-01-01)
+
+On the user's request ("AGY still ask Open Terminal"): Allow and Deny must work in the chat card and in Up next with
+no extra setup. **The user's acceptance of the risk below: asked on 2027-01-01, not yet given.** One constant holds
+the decision: `AntigravityAnswerPolicy.allowsTwoSignals`. With `false`, the answer hook is necessary as before. Claude
+Code, Codex and Grok Build do not change. Session and lasting grants stay off.
+
+This amendment changes the amendment "Antigravity requests answer from Up next by a checked key press" (2026-11-29):
+its item 1 ("three sources"), its item 9 ("Connect is a trust transition") and "When a key is typed" in its built
+form.
+
+1. **Two signals are enough when the answer hook is not connected.** They are the status message
+   `Approve Bash: <command>` (exact, not changed by cleaning), and a fresh read of the screen that shows the known
+   dialog for that command. Both are checked again at the click, in the same main-actor turn as the key.
+2. **A connected hook stays necessary.** Then a matching hook event must be there (three signals). Rafu never goes
+   back to two signals when the hook is connected and names no such command.
+3. **The process check.** With no hook event there is no process id of `agy`. In its place, Rafu asks the terminal at
+   that moment which process group is in front. It must be the `agy` that Rafu started or last described.
+4. **A long command.** `agy` 1.6.7 cuts a longer command in the status after 79 characters and adds "…". The part
+   before the "…" must start the command on the screen. **For a long command the text on the card comes from the
+   screen**, and the card says "As shown in the terminal:". So after the first 79 characters only one signal names
+   the command. At the click the screen must show exactly the same rows, or no key is typed. That text is used for
+   the card and for this check, and for nothing else: no rule and no log.
+5. **These stay "Open terminal":** a command row that ends in `...` or `…`; more rows than the reader permits; a row
+   break where the next word did fit, because that can be a line break that the status does not show; a Reason that
+   imitates a row of the dialog; any count other than "1 needs you"; the brief status form; and every other kind of
+   question.
+6. **The switch "Answers from Up next" is the trust transition.** It is still off by default. After it is on, Rafu
+   can approve a command for Antigravity by a key press. Connect adds the second check.
+
+Risks of the two-signal form (the risks of the amendment of 2026-11-29 stay):
+
+- **Both signals come through one channel, the output of the terminal.** A program that can write to that terminal
+  can forge both. The hook was the only independent witness. Such a program can also deceive a person who reads the
+  terminal, so the card is then as safe as the terminal, not safer. Not checked: whether a sandboxed Antigravity
+  command can write to the terminal (`/dev/tty`).
+- A line break of a command can look like a wrap when the next word would not have fitted. The card then shows a space
+  in its place. Both parts of the command are on the card.
+- The process check uses the last description of the process group. If it is wrong, the worst case is one digit, with
+  no Return, at a shell prompt.
+
+The rejected alternative "screen read only, no hook" of the amendment of 2026-11-29 is corrected: its reason was that
+a long command wraps or is cut on the screen. In `agy` 1.6.7 the status gives the whole short command, and the screen
+showed a command of 690 characters with no cut.
+
+Evidence: recordings of `agy` 1.6.7 on 2027-01-01 at 48, 100 and 120 columns, and two recordings of a typed digit: 1
+ran the command, 4 refused it, both with no Return. Detail: [`antigravity-cli.md`](../references/antigravity-cli.md),
+section "Antigravity 1.6.7 dialog".
