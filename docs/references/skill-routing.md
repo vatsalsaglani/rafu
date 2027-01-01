@@ -83,6 +83,15 @@ synthesize. This skill is design-only: do not implement while running its
 workflow. It is especially useful for `WorkspaceFileSystem`, editor command,
 remote protocol, Git client, AI-provider, and launcher IPC boundaries.
 
+### `rafu-product-manager`
+
+Source: [`.agents/skills/rafu-product-manager/SKILL.md`](../../.agents/skills/rafu-product-manager/SKILL.md)
+
+Use for the Product Manager of Rafu: the list of open work, the next versions,
+specs and priorities. It leads helpers that research and plan, and it writes no
+app code. It does not replace `plan-fanout`, which splits accepted work into
+parallel worktrees.
+
 ### `improve-animations`
 
 Source: [`.agents/skills/improve-animations/SKILL.md`](../../.agents/skills/improve-animations/SKILL.md)
