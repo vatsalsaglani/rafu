@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import RafuCore
 import SwiftUI
@@ -10,6 +11,10 @@ struct VoiceSettingsSystem {
     var microphone: () -> SystemMicrophoneAccess
     /// macOS shows its question. Only a click calls it.
     var requestMicrophone: () async -> Void
+    /// Nil: the line does not show.
+    var microphoneMode: () -> VoiceMicrophoneMode? = { nil }
+    /// The panel of macOS. An app cannot set the mode.
+    var showMicrophoneModes: () -> Void = {}
     var hasChordConflict: () -> Bool
     var isGlobalHotkey: () -> Bool
     var hasConnectedAgent: () -> Bool
@@ -37,6 +42,12 @@ struct VoiceSettingsSystem {
             }
         },
         requestMicrophone: { _ = await VoiceMicrophonePermission.request() },
+        microphoneMode: {
+            // With no voice processing, macOS has no mode for the microphone.
+            VoiceSession.shared.hasVoiceProcessing == false
+                ? nil : VoiceMicrophoneMode(AVCaptureDevice.preferredMicrophoneMode)
+        },
+        showMicrophoneModes: { AVCaptureDevice.showSystemUserInterface(.microphoneModes) },
         hasChordConflict: { VoiceHotkeyConflict.isActive() },
         isGlobalHotkey: { VoiceHotkey.shared.isGlobal },
         hasConnectedAgent: { !AgentActivityStore.shared.connectedProviders.isEmpty },
@@ -101,6 +112,7 @@ struct VoiceSettingsSection: View {
     @State private var costPreview: SettingsPreviewModel
     @State private var hasKey = true
     @State private var microphone = SystemMicrophoneAccess.notAsked
+    @State private var microphoneMode: VoiceMicrophoneMode?
     @State private var chordConflict = false
     @AppStorage(VoicePreferences.engineKey) private var savedEngine = VoiceEngineKind.default
         .rawValue
@@ -140,7 +152,9 @@ struct VoiceSettingsSection: View {
             // No picture shows these rows, thus no "Preview" mark.
             VoiceAndMicrophoneSettingsSection(
                 engine: engine, macVoices: system.macVoices, naturalVoice: system.naturalVoice,
-                microphone: microphone,
+                microphone: microphone, microphoneMode: microphoneMode,
+                showMicrophoneModes: system.showMicrophoneModes,
+                readMicrophoneMode: { microphoneMode = system.microphoneMode() },
                 models: system.models, lastRefusal: system.lastRefusal(),
                 samples: system.samples
             ) {
@@ -153,6 +167,7 @@ struct VoiceSettingsSection: View {
         }
         .onSettingsPageActive {
             microphone = system.microphone()
+            microphoneMode = system.microphoneMode()
             chordConflict = system.hasChordConflict()
             Task { hasKey = await system.hasKey() }
         }
@@ -296,6 +311,9 @@ private struct VoiceAndMicrophoneSettingsSection: View {
     let macVoices: VoiceMacVoices
     let naturalVoice: VoiceNaturalVoiceFiles
     let microphone: SystemMicrophoneAccess
+    let microphoneMode: VoiceMicrophoneMode?
+    let showMicrophoneModes: () -> Void
+    let readMicrophoneMode: () -> Void
     let models: VoiceModelList
     let lastRefusal: VoiceRefusal?
     let samples: VoiceSamplePlayer
@@ -339,6 +357,13 @@ private struct VoiceAndMicrophoneSettingsSection: View {
                     ) {
                         SettingsPaneRouter.shared.request(
                             .permissions, row: .microphonePermission)
+                    }
+                },
+                below: {
+                    if microphone == .allowed, let microphoneMode {
+                        VoiceMicrophoneModeLine(mode: microphoneMode, change: showMicrophoneModes)
+                            // macOS changed it in a panel of its own.
+                            .onHover { _ in readMicrophoneMode() }
                     }
                 })
             SettingsAdvanced([.backendModel, .personalization, .debugTranscript]) {

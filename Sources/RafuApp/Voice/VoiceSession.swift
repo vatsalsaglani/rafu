@@ -82,7 +82,7 @@ final class VoiceSession {
                 openAIKey: { try await VoiceKeyResolver.openAIKey() },
                 requestMicrophone: { await VoiceMicrophonePermission.request() },
                 makeAudio: {
-                    let audio = VoiceAudioIO()
+                    let audio = VoiceAudioIO(isAGCOff: VoicePreferences().isLocalAGCOff)
                     return (audio, audio)
                 },
                 preferences: VoicePreferences(), costSuiteName: nil,
@@ -121,6 +121,9 @@ final class VoiceSession {
     /// Moves by one each time a delegation finishes with at least one done
     /// call, so the orb shows its Done face for a moment.
     private(set) var completedTasks = 0
+    /// The newest audio engine has the voice processing of macOS, so the
+    /// microphone mode works. Nil: no session since the start of Rafu.
+    private(set) var hasVoiceProcessing: Bool?
     let costStore: VoiceCostStore
 
     static let silentTurnHint = "Hold ⌃⌥Space while you talk, or choose Start Listening."
@@ -129,6 +132,9 @@ final class VoiceSession {
     /// the microphone off, and the card says so.
     static let connectedPausedHint =
         "Connected. The mic is off. Click Rafu, or hold ⌃⌥Space while you talk."
+
+    static let otherVoiceHint = "Rafu hears another voice. Hold ⌃⌥Space while you talk."
+    static let otherVoiceSymbol = "person.wave.2"
 
     var blobState: VoiceBlobState { machine.state }
     var isMicOpen: Bool { machine.isMicOpen }
@@ -216,6 +222,9 @@ final class VoiceSession {
     @ObservationIgnored private var lastEngineUse: Duration = .zero
     @ObservationIgnored private var speechFrames = 0
     @ObservationIgnored private var levelFrames = 0
+    /// Sound below it is not the user, says the local engine. 0: not known.
+    @ObservationIgnored private var inputGate = 0
+    @ObservationIgnored private var otherVoice = VoiceOtherVoiceHint()
     @ObservationIgnored private var youRow: String?
     @ObservationIgnored private var replyRow: String?
     @ObservationIgnored private var replyCharacters = 0
@@ -710,6 +719,8 @@ final class VoiceSession {
         agentLine = nil
         isClosing = false
         hint = nil
+        inputGate = 0
+        otherVoice = VoiceOtherVoiceHint()
         currentTurn = nil
         serverEventCount = 0
         thinkingSince = nil
@@ -821,8 +832,9 @@ final class VoiceSession {
     }
 
     private func recordEngine() {
-        guard let transcript, let capture else { return }
-        transcript.record(.audioEngine(capture.lastEngineFacts))
+        guard let facts = capture?.lastEngineFacts else { return }
+        hasVoiceProcessing = facts.voiceProcessing
+        transcript?.record(.audioEngine(facts))
     }
 
     /// One sender per capture stream, chained so the order on the socket is
@@ -914,7 +926,11 @@ final class VoiceSession {
     private func handleFrame(_ frame: Data) -> Double {
         let rms = VoiceAudioLevel.rms(pcm16: frame)
         levelFrames += 1
-        if levelFrames % 3 == 0 { inputLevel = VoiceAudioLevel.meterLevel(rms: rms) }
+        if levelFrames % 3 == 0 {
+            // The orb does not move for a TV.
+            let isOther = machine.mic == .latched && rms < Double(inputGate)
+            inputLevel = isOther ? 0 : VoiceAudioLevel.meterLevel(rms: rms)
+        }
         speechFrames = rms >= VoiceAudioFormat.localSpeechRMS ? speechFrames + 1 : 0
         guard speechFrames >= VoiceAudioFormat.localSpeechFrames else { return rms }
         // With no echo cancellation, this can be the voice of Rafu. It is no
@@ -1060,9 +1076,21 @@ final class VoiceSession {
             playback?.enqueue(pcm)
             noteEngineUse()
         case .hearingFacts(let facts):
-            transcript?.record(facts.isBargeIn ? .bargeIn(facts) : .utteranceDropped(facts))
+            transcript?.record(VoiceDebugTranscript.Entry(facts))
+            noteHearing(facts)
         case .sessionUpdated, .other:
             break
+        }
+    }
+
+    /// Only the local engine sends facts.
+    private func noteHearing(_ facts: VoiceHearingFacts) {
+        inputGate = facts.gate
+        let canShow = blobState == .listeningLatched && hint == nil
+        if otherVoice.note(facts.decision, at: elapsed(), canShow: canShow) {
+            hint = Self.otherVoiceHint
+        } else if facts.decision == .heard, hint == Self.otherVoiceHint {
+            hint = nil
         }
     }
 

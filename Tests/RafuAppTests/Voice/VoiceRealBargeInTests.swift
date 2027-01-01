@@ -15,13 +15,13 @@ import Testing
 /// "Wait." and "No, the other one.", made with `say -o`. The prints are only numbers.
 ///
 /// Limit: mixed echo is not the rest that the echo removal of macOS leaves.
-private final class Room: Sendable {
+final class VoiceRealRoom: Sendable {
     /// What the microphone hears besides Rafu, in frames of 20 ms from the start.
     private struct State {
         /// Waits in the "speaker", and what it played.
         var ring = Data()
         var played: [Data] = []
-        var others: [(start: Int, frames: [Data])] = []
+        var others: [(start: Int, frames: [Data], gain: Double)] = []
         var frame = 0
         var events: [(at: Duration, event: VoiceLiveServerEvent)] = []
     }
@@ -73,6 +73,12 @@ private final class Room: Sendable {
         try await engine.send(.inputAudioUnmute)
     }
 
+    /// The engine goes quiet and the helper stays, for the next room.
+    func leave() async throws {
+        await engine.interrupt()
+        try await engine.send(.inputAudioMute)
+    }
+
     private func take(_ event: VoiceLiveServerEvent) {
         let now = now
         state.withLock { state in
@@ -87,12 +93,12 @@ private final class Room: Sendable {
     }
 
     /// Starts now. Returns the instant of its first loud frame.
-    func say(_ frames: [Data]) -> Duration {
+    func say(_ frames: [Data], gain: Double = 1) -> Duration {
         let first =
             frames.firstIndex {
                 VoiceAudioLevel.rms(pcm16: $0) >= VoiceAudioFormat.localSpeechRMS
             } ?? 0
-        state.withLock { $0.others.append(($0.frame, frames)) }
+        state.withLock { $0.others.append(($0.frame, frames, gain)) }
         return now + .milliseconds(20 * (first + 1))
     }
 
@@ -119,7 +125,8 @@ private final class Room: Sendable {
             Self.add(echo, times: gain, to: &samples)
             for other in state.others where other.frames.indices.contains(state.frame - other.start)
             {
-                Self.add(other.frames[state.frame - other.start], times: 1, to: &samples)
+                Self.add(
+                    other.frames[state.frame - other.start], times: other.gain, to: &samples)
             }
             state.frame += 1
             return Data(
@@ -153,7 +160,7 @@ private final class Room: Sendable {
 
 @Suite("The real room: echo and a second voice", .serialized, .timeLimit(.minutes(20)))
 struct VoiceRealBargeInTests {
-    private static var isThere: Bool {
+    static var isThere: Bool {
         RealEars.isThere && RealEars.voiceFolder != nil
             && (try? RealEars.frames("iaf-stop-Daniel")) != nil
     }
@@ -167,21 +174,31 @@ struct VoiceRealBargeInTests {
     ]
 
     @available(macOS 26, *)
-    private func room(_ echo: Double, voice: String = "M4") async throws -> Room {
+    static func helper(voice: String = "M4") async throws -> VoiceWorkerSession {
         let request = VoiceWorkerRequest(
             speak: VoiceWorkerSpeakRequest(
                 modelFolder: try #require(RealEars.voiceFolder), voice: voice),
             hear: VoiceWorkerHearRequest(modelFolder: try #require(RealEars.folder)))
         let session = VoiceWorkerSession(request: request, helperURL: RealEars.helper)
-        let room = Room(echoDecibels: echo, session: session, voiceID: voice)
-        try await room.open()
+        await session.start()
         #expect(await session.waitUntilReady(.ears))
         #expect(await session.waitUntilReady(.voice))
+        return session
+    }
+
+    /// - Parameter session: of `helper`, when more than one room needs it.
+    @available(macOS 26, *)
+    static func room(
+        _ echo: Double, voice: String = "M4", session: VoiceWorkerSession? = nil
+    ) async throws -> VoiceRealRoom {
+        let helper = if let session { session } else { try await helper(voice: voice) }
+        let room = VoiceRealRoom(echoDecibels: echo, session: helper, voiceID: voice)
+        try await room.open()
         return room
     }
 
     /// Rafu starts to speak, and `time` of it plays.
-    private func speak(_ text: String, in room: Room, for time: Duration) async throws {
+    private func speak(_ text: String, in room: VoiceRealRoom, for time: Duration) async throws {
         try await room.engine.send(.commentaryAppend(delegationID: nil, text))
         let since = room.now
         try await room.listen(.seconds(5)) {
@@ -193,7 +210,7 @@ struct VoiceRealBargeInTests {
     }
 
     /// Until Rafu is quiet and everything is decided.
-    private func finish(_ room: Room) async throws {
+    private func finish(_ room: VoiceRealRoom) async throws {
         try await room.listen(.seconds(1))
         try await room.listen(.seconds(12)) { room.isSilent }
         try await room.listen(.milliseconds(1_800))
@@ -205,7 +222,7 @@ struct VoiceRealBargeInTests {
         .enabled(if: isThere), arguments: [-30.0, -20, -10])
     func commands(echo: Double) async throws {
         guard #available(macOS 26, *) else { return }
-        let room = try await room(echo)
+        let room = try await Self.room(echo)
         // Echo that is this loud can begin the hold before the second voice.
         let isLoudEcho = echo > -20
         let voices = ["Samantha", "Daniel", "Karen", "Rishi"]
@@ -252,7 +269,7 @@ struct VoiceRealBargeInTests {
     @Test("Echo alone never stops Rafu", .enabled(if: isThere), arguments: [-30.0, -20, -10])
     func echoAlone(echo: Double) async throws {
         guard #available(macOS 26, *) else { return }
-        let room = try await room(echo)
+        let room = try await Self.room(echo)
         var decisions: [String: Int] = [:]
         for run in 0..<30 {
             let begin = room.now
@@ -344,7 +361,7 @@ struct VoiceRealBargeInTests {
         .enabled(if: isThere))
     func noises() async throws {
         guard #available(macOS 26, *) else { return }
-        let room = try await room(-20)
+        let room = try await Self.room(-20)
         var resumed = 0
         for run in 0..<5 {
             try await speak(Self.sentences[run], in: room, for: .milliseconds(800))

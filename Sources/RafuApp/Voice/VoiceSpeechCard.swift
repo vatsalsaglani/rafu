@@ -99,7 +99,10 @@ struct VoiceSpeechCard: View {
         case .caption(let speaker, let words):
             guard session.liveCaption?.endsSentence == true else { return }
             text = speaker == .you ? "You: \(words)" : words
-        case .status, .none:
+        case .status(let words):
+            // The other words are also the state of the orb.
+            text = words == VoiceSession.otherVoiceHint ? words : nil
+        case .none:
             text = nil
         }
         announced = next
@@ -168,6 +171,11 @@ private struct VoiceSpeechCardBody: View {
         case .none:
             EmptyView()
         case .status(let text):
+            if text == VoiceSession.otherVoiceHint {
+                Image(systemName: VoiceSession.otherVoiceSymbol)
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .accessibilityHidden(true)
+            }
             Text(text).foregroundStyle(theme.palette.textSecondary)
         case .caption(let speaker, let words):
             if speaker == .you {

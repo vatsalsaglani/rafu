@@ -17,6 +17,7 @@ nonisolated struct VoicePreferences: Sendable {
     static let localBargeInKey = "voice.local.bargeIn"
     static let localHearingKey = "voice.local.hearing"
     static let localSoundEffectsKey = "voice.local.soundEffects"
+    static let localAGCOffKey = "voice.local.agcOff"
 
     static let capRange = 1...50
 
@@ -62,6 +63,10 @@ nonisolated struct VoicePreferences: Sendable {
     /// Default off: with the local engine the user stops Rafu by key or by a
     /// click. On: also by voice, when echo removal runs.
     var localBargeIn: Bool { defaults.bool(forKey: Self.localBargeInKey) }
+
+    /// Hidden, default off: no automatic gain control for the local engine. Only
+    /// to compare in a real room; no switch shows it.
+    var isLocalAGCOff: Bool { engine == .local && defaults.bool(forKey: Self.localAGCOffKey) }
 
     /// Default on: a natural voice can laugh, sigh or breathe. Read when a
     /// session opens.

@@ -136,6 +136,32 @@ struct VoiceAndMeetingsPictures {
         }
     }
 
+    /// The card, and the same words in the timeline.
+    @Test("Draws the hint about another voice", .enabled(if: SettingsPictures.isOn))
+    func otherVoice() async throws {
+        _ = SettingsPictures()
+        let rig = LocalEngineRig()
+        try await rig.openLatched()
+        for _ in 0..<3 {
+            rig.engine.emit(.hearingFacts(VoiceHearingFacts(decision: .quietSound)))
+        }
+        try await until("hint") { rig.voice.hint != nil }
+        try await SettingsPictures.drawView("voice-other-voice-hint", width: 720, height: 430) {
+            OtherVoicePicture(session: rig.voice)
+        }
+        await rig.voice.close()
+        for (name, mode) in [
+            ("mode", VoiceMicrophoneMode.standard), ("mode-isolation", .voiceIsolation),
+        ] {
+            try await drawVoice(
+                "voice-other-voice-\(name)", height: 1_340, microphone: .allowed,
+                microphoneMode: mode
+            ) { _, _, stored in
+                stored.set("local", forKey: VoicePreferences.engineKey)
+            }
+        }
+    }
+
     @Test("Draws the Meetings page", .enabled(if: SettingsPictures.isOn))
     func meetings() async throws {
         _ = SettingsPictures()
@@ -171,7 +197,8 @@ struct VoiceAndMeetingsPictures {
     private func drawVoice(
         _ name: String, height: CGFloat = 960, hasKey: Bool = true, hasAgent: Bool = true,
         conflict: Bool = false,
-        microphone: SystemMicrophoneAccess = .notAsked, showsAdvanced: Bool = false,
+        microphone: SystemMicrophoneAccess = .notAsked,
+        microphoneMode: VoiceMicrophoneMode? = .standard, showsAdvanced: Bool = false,
         refusal: VoiceRefusal? = nil, samplePlays: VoiceVoice? = nil,
         sampleBlock: VoiceSampleBlock? = nil, hasSamples: Bool = true,
         answer: Result<[VoiceLiveModel], VoiceModelListFailure>? = nil, isChecking: Bool = false,
@@ -194,6 +221,7 @@ struct VoiceAndMeetingsPictures {
         if answer != nil { await models.check()?.value }
         let system = VoiceSettingsSystem(
             hasKey: { hasKey }, microphone: { microphone }, requestMicrophone: {},
+            microphoneMode: { microphoneMode },
             hasChordConflict: { conflict }, isGlobalHotkey: { true },
             hasConnectedAgent: { hasAgent }, usage: { (meter, "2026-12") },
             models: models, lastRefusal: { refusal },
@@ -400,6 +428,21 @@ private nonisolated struct PictureTransport: MeetingModelTransport {
         case .failed: throw MeetingModelTransportError.transferFailed
         default: try Data(count: 100).write(to: destination)
         }
+    }
+}
+
+private struct OtherVoicePicture: View {
+    let session: VoiceSession
+    @Environment(\.rafuTheme) private var theme
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 24) {
+            VoiceSpeechCard(session: session) { _ in }
+            VoiceTimelinePopover(session: session)
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(theme.palette.editorBackground)
     }
 }
 

@@ -56,6 +56,8 @@ struct VoiceTimelinePopover: View {
             Rectangle().fill(theme.palette.borderSubtle).frame(height: 1)
             if session.blobState == .paused {
                 VoiceTimelineMicBanner(session: session)
+            } else if session.hint == VoiceSession.otherVoiceHint {
+                VoiceTimelineHint(text: VoiceSession.otherVoiceHint)
             }
             if events.isEmpty {
                 VoiceTimelineEmptyState(session: session)
@@ -215,6 +217,31 @@ private struct VoiceTimelineMicBanner: View {
             Rectangle().fill(theme.palette.borderSubtle).frame(height: 1)
         }
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// A tip while the microphone is on.
+private struct VoiceTimelineHint: View {
+    let text: String
+    @Environment(\.rafuTheme) private var theme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: VoiceSession.otherVoiceSymbol)
+                .foregroundStyle(theme.palette.textSecondary)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.rafu(.callout))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(theme.palette.textPrimary)
+        .padding(12)
+        .background(theme.palette.chipBackground)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(theme.palette.borderSubtle).frame(height: 1)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
