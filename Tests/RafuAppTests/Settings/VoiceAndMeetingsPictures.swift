@@ -239,6 +239,24 @@ struct VoiceAndMeetingsPictures {
         }
     }
 
+    /// The engine "Speech on this Mac" with each file installed. Invented.
+    static func installedOnThisMac() async -> VoiceSettingsSystem {
+        VoiceSettingsSystem(
+            hasKey: { true }, microphone: { .allowed }, requestMicrophone: {},
+            hasChordConflict: { false }, isGlobalHotkey: { true }, hasConnectedAgent: { true },
+            usage: { (VoiceCostMeter(), "2026-12") },
+            models: VoiceModelList(
+                suiteName: TestDefaultsSuite.name("voice-picture-installed"),
+                client: PictureModelClient(answer: nil), key: { "" }),
+            samples: VoiceSamplePlayer(
+                assets: .bundled, block: { nil }, isVoiceOverOn: { false },
+                makeSound: { _ in PictureSound() }),
+            isLocalSupported: true, speechFiles: await files(.installed),
+            macVoices: VoiceMacVoices(center: NotificationCenter()) { ([], "Samantha") },
+            naturalVoice: await natural(.installed),
+            nemotron: await nemotron(.installed(revision: "test")))
+    }
+
     /// Speech files that stay in one state.
     private static func files(_ state: VoiceSpeechFiles.State) async -> VoiceSpeechFiles {
         let files = VoiceSpeechFiles(

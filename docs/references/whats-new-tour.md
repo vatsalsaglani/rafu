@@ -51,9 +51,13 @@
   app's own views with sample data.
 - **The first time, do not run the still writer together with the content test** ("Each version in the app is
   complete"): the test reads the files that the writer is making.
-- The writer selects the set of stills by the folder name (`0.1.41-beta` has its own set; each other name writes the
-  set of 0.1.39-beta). A new version with stills needs its own branch in `writeStills`. The writer does not create
-  `indigo/` and `khadi/`.
+- The writer selects the set of stills by the folder name (`0.1.42-beta` and `0.1.41-beta` have their own sets; each
+  other name writes the set of 0.1.39-beta). A new version with stills needs its own branch in `writeStills`. The writer
+  does not create `indigo/` and `khadi/`.
+- Ten stills in two themes are larger than the limit at the normal JPEG quality (0.62: 2,163,041 bytes). With 0.42 they
+  are about 1,420,000 bytes, and the text is still sharp (0.1.42-beta).
+- A selection is grey in a window that is not active. `Stage.mount(_:looksActive:)` uses `ScriptedWindow`, which is far
+  off the screen.
 - **`cacheDisplay` leaves a web view empty.** Take the page with `WKWebView.takeSnapshot` and draw it over the view
   picture at the web view's place (`WhatsNewChatStills.link`). See also
   [`offscreen-view-pictures.md`](offscreen-view-pictures.md).
