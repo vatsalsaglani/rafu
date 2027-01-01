@@ -114,6 +114,20 @@ struct VoiceTextTurnOtherVoiceTests {
         #expect(bench.machine.userLevel == 1_500)
     }
 
+    @Test("The key sets the level of the user, not of the TV that talks before it")
+    func keyOverOtherVoice() {
+        var bench = Self.room()
+        bench.talk(from: .seconds(1), to: .seconds(4), level: 9_000)
+        bench.run(until: .seconds(3))
+        bench.words = []
+        bench.microphone(.held)
+        bench.say("Show me Terra", at: .milliseconds(3_200), level: 4_000)
+        bench.run(until: .milliseconds(4_300))
+        bench.microphone(.off)
+        bench.run(until: .seconds(5))
+        #expect(bench.machine.userLevel == 4_000)
+    }
+
     @Test("A quiet TV that makes the first request lifts nothing for the user")
     func requestOfQuietVoice() {
         var bench = Self.room()
@@ -175,5 +189,155 @@ struct VoiceTextTurnOtherVoiceTests {
         let quiet = bench.facts.dropFirst()
         #expect(quiet.count == 3 && quiet.allSatisfy { $0.decision == .quietSound })
         #expect(quiet.allSatisfy { $0.level == Self.far && $0.loudMS == 1_000 })
+    }
+
+    // MARK: Over an answer
+
+    private static let longText =
+        "The first agent is Codex and it runs the tests now. Terra waits for you."
+
+    /// The user said "Hey" at 1 s, and Rafu speaks from about 2.7 s.
+    private static func answering(user: Int = user) -> Bench {
+        var bench = room(longText)
+        bench.say("Hey", at: .seconds(1), level: user)
+        return bench
+    }
+
+    @Test("A TV 10 dB below the user changes nothing in the answer that Rafu owes or speaks")
+    func otherVoiceOverAnswer() {
+        var bench = Self.answering()
+        bench.talk(from: .milliseconds(2_000), to: .seconds(12), level: Self.near)
+        bench.run(until: .seconds(16))
+        #expect(bench.requestItems.count == 1 && bench.cancelledRequests == 0)
+        #expect(bench.count(.holdSpeaking) == 0 && bench.count(.stopSpeaking) == 0)
+        #expect(bench.said.map(\.text).last == "Terra waits for you.")
+        #expect(bench.facts.contains { $0.decision == .otherVoice && $0.words > 0 })
+        #expect(bench.facts.allSatisfy { $0.decision != .otherVoice || $0.ownWords == 0 })
+        #expect(bench.machine.phase == .quiet && bench.machine.userLevel == Self.user)
+    }
+
+    @Test(
+        "A TV 10 dB below the user does not keep the request open", arguments: [true, false])
+    func otherVoiceEndsNothing(isBefore: Bool) throws {
+        var bench = Self.answering()
+        if isBefore { bench.talk(from: .milliseconds(100), to: .seconds(1), level: Self.near) }
+        bench.talk(from: .milliseconds(1_300), to: .seconds(14), level: Self.near)
+        bench.run(until: .seconds(16))
+        let end = try #require(
+            bench.log.first { if case .finishHearing = $0.effect { true } else { false } })
+        // 1.2 s after "Hey" and the 100 ms of its level.
+        #expect(end.at >= .milliseconds(2_500) && end.at <= .milliseconds(2_600))
+        #expect(bench.requestItems.count == 1 && bench.cancelledRequests == 0)
+        let first = try #require(bench.said.first)
+        #expect(first.at <= .milliseconds(3_700))
+        #expect(bench.count(.holdSpeaking) == 0 && bench.count(.stopSpeaking) == 0)
+        #expect(bench.said.map(\.text).last == "Terra waits for you.")
+    }
+
+    @Test("A user who gets softer in one request is heard to the end")
+    func softEnd() {
+        var bench = Self.room()
+        bench.say("Tell Codex", at: .seconds(1), level: Self.user)
+        bench.say("to run all of the tests again", at: .milliseconds(1_600), level: 4_200)
+        // After a pause that ended the utterance.
+        bench.say("and the build", at: .milliseconds(4_400), level: 4_200)
+        bench.run(until: .seconds(10))
+        #expect(bench.lastWords == "Tell Codex to run all of the tests again and the build")
+        #expect(bench.said.count == 1)
+    }
+
+    @Test("A voice at 43 % of the user stops Rafu, but not a TV that talked before the answer")
+    func stopBelowHalf() {
+        var tv = Self.answering()
+        tv.talk(from: .milliseconds(1_300), to: .seconds(14), level: 3_440)
+        tv.run(until: .seconds(16))
+        #expect(tv.requestItems.count == 1 && tv.cancelledRequests == 0)
+        #expect(tv.count(.holdSpeaking) == 0 && tv.count(.stopSpeaking) == 0)
+        var stop = Self.answering()
+        stop.say("Stop", at: .milliseconds(4_200), level: 3_440)
+        stop.run(until: .seconds(7))
+        #expect(stop.count(.holdSpeaking) == 1 && stop.count(.stopSpeaking) == 1)
+    }
+
+    @Test("The same TV does not delay the first word")
+    func otherVoiceDelaysNothing() throws {
+        var alone = Self.answering()
+        alone.run(until: .seconds(8))
+        var bench = Self.answering()
+        // It begins each time after a pause, so each sound could wait for 2.5 s.
+        for start in [2_000, 3_400, 4_800] {
+            bench.say("other", at: .milliseconds(start), level: Self.near)
+        }
+        bench.run(until: .seconds(8))
+        #expect(try #require(bench.said.first).at == #require(alone.said.first).at)
+        #expect(bench.requestItems.count == 1)
+    }
+
+    @Test("The user still stops Rafu at once, also while the TV goes on", arguments: [0, 2_530])
+    func stopOverOtherVoice(tv: Int) throws {
+        var bench = Self.answering()
+        if tv > 0 { bench.talk(from: .milliseconds(2_000), to: .seconds(12), level: tv) }
+        bench.say("Stop", at: .seconds(4), level: Self.user)
+        bench.run(until: .seconds(5))
+        let held = try #require(bench.first(.holdSpeaking))
+        #expect(held >= .seconds(4) && held <= .milliseconds(4_200))
+        bench.run(until: .seconds(14))
+        #expect(bench.count(.stopSpeaking) == 1 && bench.count(.resumeSpeaking) == 0)
+        #expect(bench.facts.contains { $0.decision == .userWords && $0.isBargeIn })
+    }
+
+    @Test("A voice far below the user does not stop Rafu; the key does")
+    func softStop() {
+        var bench = Self.answering()
+        bench.say("Stop", at: .seconds(4), level: 3_000)
+        bench.run(until: .seconds(5))
+        #expect(bench.count(.holdSpeaking) == 0 && bench.count(.stopSpeaking) == 0)
+        bench.microphone(.held)
+        #expect(bench.count(.stopSpeaking) == 1)
+    }
+
+    @Test("Who asks softly after a loud word can stop that answer just as softly")
+    func softUserStops() {
+        var bench = Self.answering()
+        bench.say("Show me Terra", at: .seconds(12), level: 2_500)
+        bench.run(until: .seconds(16))
+        #expect(bench.requestItems.count == 2 && bench.machine.userLevel == 6_625)
+        bench.say("Stop", at: .milliseconds(16_200), level: 2_500)
+        bench.run(until: .seconds(20))
+        #expect(bench.count(.stopSpeaking) == 1)
+        #expect(bench.requestItems.count == 3 && bench.lastWords == "Stop")
+    }
+
+    @Test("After a request of a loud TV the user can stop the answer to a request of his own")
+    func stopAfterLoudVoice() {
+        var bench = Self.afterLoudVoice()
+        bench.answer = { _ in Bench.text(Self.longText) }
+        bench.say("Show me Terra", at: .seconds(10), level: 4_000)
+        bench.say("Stop", at: .milliseconds(14_200), level: 4_000)
+        bench.run(until: .seconds(18))
+        #expect(bench.count(.stopSpeaking) == 1 && bench.lastWords == "Stop")
+    }
+
+    @Test("A cough as loud as the user is still no stop")
+    func cough() {
+        var bench = Self.answering()
+        bench.noises = [.seconds(4)..<Duration.milliseconds(4_200)]
+        bench.noiseLevel = Self.user
+        bench.run(until: .seconds(12))
+        #expect(bench.facts.map(\.decision) == [.heard, .resumedNoSound])
+        #expect(bench.count(.stopSpeaking) == 0)
+    }
+
+    @Test("A Confirm card keeps its rules: a soft no is a no")
+    func card() {
+        var bench = Self.room()
+        bench.toolTime = nil
+        bench.answer = { _ in Bench.call("terminal_send", id: "call_1") }
+        bench.say("Stop Codex", at: .seconds(1), level: Self.user)
+        bench.run(until: .seconds(4))
+        bench.send(.confirmCard(isWaiting: true))
+        bench.say("No", at: .milliseconds(4_200), level: Self.near)
+        bench.run(until: .seconds(8))
+        #expect(bench.calls.map(\.name) == ["terminal_send", "voice_cancel"])
     }
 }

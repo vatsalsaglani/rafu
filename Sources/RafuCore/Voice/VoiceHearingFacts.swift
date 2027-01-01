@@ -58,6 +58,8 @@ public nonisolated struct VoiceHearingFacts: Equatable, Sendable {
         case noText = "no_text"
         case ownVoice = "own_voice"
         case timedOut = "timed_out"
+        /// Words of a voice that is not as loud as the user, over an answer.
+        case otherVoice = "other_voice"
         // An utterance with words of the user.
         case heard
         /// Sound below a fifth of the level of the user. It did nothing.

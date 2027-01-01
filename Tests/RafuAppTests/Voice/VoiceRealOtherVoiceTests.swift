@@ -57,10 +57,14 @@ struct VoiceRealOtherVoiceTests {
         return levels.reduce(0, +) / Double(max(1, levels.count))
     }
 
-    /// - Parameter tv: dB against the phrase of the user, or nil for no TV.
+    /// - Parameters:
+    ///   - tv: dB against the phrase of the user, or nil for no TV.
+    ///   - stopDecibels: how loud the user says "Stop" in the answer, against the
+    ///     recording. Nil: the user says nothing in it.
     @available(macOS 26, *)
     private static func run(
-        _ index: Int, tv: Double?, start: Start, saysStop: Bool, session: VoiceWorkerSession
+        _ index: Int, tv: Double?, start: Start, stopDecibels: Double?,
+        session: VoiceWorkerSession
     ) async throws -> Run {
         let voice = voices[index % voices.count]
         let phrase = try RealEars.frames((index % 2 == 0 ? "hey-" : "ask-") + voice)
@@ -117,13 +121,13 @@ struct VoiceRealOtherVoiceTests {
             return run
         }
         run.delay = RealEars.milliseconds(spokenAt - end)
-        if saysStop {
+        if let stopDecibels {
             try await room.listen(.milliseconds(900)) {
                 think()
                 return false
             }
             let begin = room.now
-            let loudStop = room.say(stop)
+            let loudStop = room.say(stop, gain: pow(10, stopDecibels / 20))
             try await room.listen(.seconds(4)) {
                 think()
                 return room.first(.outputCleared, since: begin) != nil
@@ -151,7 +155,7 @@ struct VoiceRealOtherVoiceTests {
     /// Two rooms at a time, each with one helper for all its runs.
     @available(macOS 26, *)
     private static func runs(
-        _ count: Int, tv: Double?, start: Start, saysStop: Bool
+        _ count: Int, tv: Double?, start: Start, stopDecibels: Double? = nil
     ) async throws -> [Run] {
         try await withThrowingTaskGroup(of: [Run].self) { group in
             for lane in 0..<2 {
@@ -161,7 +165,8 @@ struct VoiceRealOtherVoiceTests {
                     for index in stride(from: lane, to: count, by: 2) {
                         runs.append(
                             try await run(
-                                index, tv: tv, start: start, saysStop: saysStop, session: session))
+                                index, tv: tv, start: start, stopDecibels: stopDecibels,
+                                session: session))
                     }
                     await session.close()
                     return runs
@@ -176,7 +181,7 @@ struct VoiceRealOtherVoiceTests {
         arguments: Start.allCases, levels)
     func answers(start: Start, tv: Double?) async throws {
         guard #available(macOS 26, *) else { return }
-        let runs = try await Self.runs(10, tv: tv, start: start, saysStop: false)
+        let runs = try await Self.runs(10, tv: tv, start: start)
         let name = "\(start) " + (tv.map { "\($0) dB" } ?? "off")
         RealEars.report("TV", name, "requests:", runs.map(\.requests))
         RealEars.report("TV", name, "of them replaced:", runs.map(\.cancelled))
@@ -198,13 +203,28 @@ struct VoiceRealOtherVoiceTests {
         arguments: levels)
     func stops(tv: Double?) async throws {
         guard #available(macOS 26, *) else { return }
-        let runs = try await Self.runs(10, tv: tv, start: .after, saysStop: true)
-        let name = tv.map { "\($0) dB" } ?? "off"
+        try await stops("\(tv.map { "\($0) dB" } ?? "off")", tv: tv, decibels: 0)
+    }
+
+    /// Echo removal can lower the voice of the user while Rafu speaks.
+    @Test(
+        "A \"Stop\" that is softer than the request", .enabled(if: isThere),
+        arguments: [-3.0, -6, -9])
+    func softStops(decibels: Double) async throws {
+        guard #available(macOS 26, *) else { return }
+        try await stops("off, stop at \(decibels) dB", tv: nil, decibels: decibels)
+    }
+
+    @available(macOS 26, *)
+    private func stops(_ name: String, tv: Double?, decibels: Double) async throws {
+        let runs = try await Self.runs(10, tv: tv, start: .after, stopDecibels: decibels)
         RealEars.report("TV", name, "silent after:", RealEars.summary(runs.compactMap(\.silence)))
         RealEars.report("TV", name, "stop after:", RealEars.summary(runs.compactMap(\.stop)))
         RealEars.report(
             "TV", name, "stopped:", runs.count { $0.stop != nil }, "of",
             runs.count { $0.delay != nil })
+        let stopped = runs.count { $0.stop != nil }
+        #expect(decibels < -3 || stopped == runs.count)
     }
 
     @Test("With no TV, a request at -10 dB is heard", .enabled(if: isThere))
