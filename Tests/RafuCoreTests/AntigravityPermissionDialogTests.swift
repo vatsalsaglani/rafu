@@ -456,6 +456,30 @@ struct AntigravityRecordedDialogTests {
         #expect(AntigravityPermissionDialog.read(other) == nil)
     }
 
+    @Test("The Reason is joined for the card, cut at 300 characters, and no check uses it")
+    func reason() throws {
+        #expect(
+            AntigravityPermissionDialog.read(AntigravityScreens.columns48)?.reason
+                == "The command `rafu-capture-check` was not found on PATH, in ~/.local/bin, or "
+                + "in the workspace, so its behavior cannot be verified.")
+        // A row that ends with a hyphen in a word.
+        #expect(
+            AntigravityPermissionDialog.read(AntigravityScreens.joinedCommand100)?.reason?
+                .contains("_canvas-wait-messages` in") == true)
+        let screen = AntigravityScreens.columns120
+        let row = try #require(screen.firstIndex { $0.hasPrefix("could not be") })
+        var long = screen
+        long[row] = String(repeating: "x", count: 400)
+        let cut = try #require(match(long, "rafu-wait-messages"))
+        #expect(cut.reason?.count == 300)
+        #expect(cut.reason?.hasSuffix("…") == true)
+        var none = screen
+        none.removeSubrange((row - 1)...row)
+        let plain = try #require(match(none, "rafu-wait-messages"))
+        #expect(plain.reason == nil)
+        #expect(plain.command == cut.command)
+    }
+
     @Test("More than one waiting question gives no dialog")
     func otherCount() {
         for screen in [AntigravityScreens.columns48, AntigravityScreens.columns120] {

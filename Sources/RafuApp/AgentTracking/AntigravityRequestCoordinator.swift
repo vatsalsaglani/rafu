@@ -180,6 +180,7 @@ final class AntigravityRequestCoordinator {
     /// Looks at the screen for one question before the row stays a notice.
     static let maximumLooks = 8
 
+    static let reasonLabel = "Antigravity says (not checked by Rafu):"
     static let noticeReason = "Permission request"
     static let noticeFallbackText = "Antigravity asks for permission."
     static let failedText = "Could not answer. Open the terminal."
@@ -532,6 +533,7 @@ final class AntigravityRequestCoordinator {
         var request = CanvasAgentRequest(
             kind: .command, command: match.command,
             cwd: event.flatMap { $0.cwd.isEmpty ? nil : $0.cwd },
+            reason: match.reason.map { reasonLabel + "\n" + $0 },
             persistChoices: remember, offersSessionAllow: false, offersCancel: false,
             receivedAt: event?.time ?? askedAt)
         request.isCommandFromScreen = match.isFromScreen

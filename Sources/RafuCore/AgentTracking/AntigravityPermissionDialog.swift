@@ -90,6 +90,7 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
     static let oneWaits = "⚑ 1 needs you · alt+[ agents"
     static let reasonPrefix = "Reason: "
     static let maximumReasonRows = 8
+    static let maximumReasonLength = 300
     /// `agy` 1.6.7 wraps the text of the dialog this far before the edge.
     static let wrapMargin = 6
     /// The most rows the command may take between the two fixed lines.
@@ -117,6 +118,9 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
     /// break can be a line break of the command (the next word did fit, so
     /// `agy` had no reason to wrap), or when a row ends with `...` or `…`.
     public let shownCommand: String?
+    /// The text after "Reason: ", at most `maximumReasonLength` characters.
+    /// The model writes it: it is only for the person, never for a check.
+    public let reason: String?
 
     public func row(number: Int) -> Row? { rows.first { $0.number == number } }
 
@@ -206,7 +210,7 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
         return options(
             after: rows[(question + 1)...], commandRows: commandRows,
             shownCommand: joinedCommand(
-                lines[(request + 1)..<question], width: header.width))
+                lines[(request + 1)..<question], width: header.width), reason: header.reason)
     }
 
     // MARK: Private
@@ -222,11 +226,11 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
     /// The title row above the request row, and the width of the rule under
     /// it. Between the rule and the request row there may be one Reason.
     private static func header(above request: Int, in rows: [String])
-        -> (title: Int, width: Int?)?
+        -> (title: Int, width: Int?, reason: String?)?
     {
         let above = (0..<request).reversed().filter { !rows[$0].isEmpty }
         guard let nearest = above.first else { return nil }
-        if rows[nearest] == title { return (nearest, nil) }
+        if rows[nearest] == title { return (nearest, nil, nil) }
         guard
             let rule = above.prefix(maximumReasonRows + 1).firstIndex(where: { isRule(rows[$0]) }),
             above.indices.contains(rule + 1), rows[above[rule + 1]] == title
@@ -240,7 +244,21 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
                 })
             else { return nil }
         }
-        return (above[rule + 1], rows[above[rule]].count)
+        return (above[rule + 1], rows[above[rule]].count, joinedReason(reason.reversed()))
+    }
+
+    /// The Reason rows as one text. A row that ends in the middle of a word
+    /// with a hyphen gets no space after it.
+    private static func joinedReason(_ rows: [String]) -> String? {
+        guard !rows.isEmpty else { return nil }
+        var text = ""
+        for row in rows {
+            let inWord = text.hasSuffix("-") && !text.hasSuffix(" -")
+            text += (text.isEmpty || inWord ? "" : " ") + row
+        }
+        text = String(text.dropFirst(reasonPrefix.count))
+        return text.count > maximumReasonLength
+            ? text.prefix(maximumReasonLength - 1) + "…" : text
     }
 
     /// Rows that can only be the top of a dialog: then the title below them
@@ -286,7 +304,8 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
 
     /// The four options and the tail after them.
     private static func options(
-        after rest: ArraySlice<String>, commandRows: [String], shownCommand: String?
+        after rest: ArraySlice<String>, commandRows: [String], shownCommand: String?,
+        reason: String?
     ) -> AntigravityPermissionDialog? {
         var raw: [RawOption] = []
         var index = rest.startIndex
@@ -328,7 +347,7 @@ public nonisolated struct AntigravityPermissionDialog: Equatable, Sendable {
             selectedNumber: selected,
             // A break after a hyphen joined with a space: keep the other one.
             commandPrefix: conversation.count <= persist.count ? conversation : persist,
-            shownCommandRows: commandRows, shownCommand: shownCommand)
+            shownCommandRows: commandRows, shownCommand: shownCommand, reason: reason)
     }
 
     /// `> 1. Yes, run command` or `2. …`: an optional mark, a number, a dot,
@@ -453,6 +472,8 @@ public nonisolated struct AntigravityPermissionMatch: Equatable, Sendable {
     /// text is for the card and for the same check at the click, and for
     /// nothing else: no rule, no log.
     public let screenRows: [String]?
+    /// `AntigravityPermissionDialog.reason`. Only for the card; no log.
+    public let reason: String?
     public var isFromScreen: Bool { screenRows != nil }
     public let allow: AntigravityPermissionDialog.Row
     public let deny: AntigravityPermissionDialog.Row
@@ -532,6 +553,7 @@ public nonisolated struct AntigravityPermissionMatch: Equatable, Sendable {
         else { return nil }
         self.command = command
         self.screenRows = screenRows
+        reason = dialog.reason
         self.allow = allow
         self.deny = deny
         conversation = dialog.row(.conversation)

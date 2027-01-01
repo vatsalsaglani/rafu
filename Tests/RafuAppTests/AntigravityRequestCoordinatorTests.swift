@@ -671,6 +671,24 @@ struct AntigravityRequestCoordinatorTests {
         #expect(harness.digits.isEmpty)
     }
 
+    @Test("The Reason is on the card with its label, and another Reason at the click is no problem")
+    func reasonLabel() throws {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        func lines(_ reason: String) -> [String] {
+            var lines = screen("mkdir capture-dir")
+            lines.insert("Reason: \(reason)", at: 2)
+            return lines
+        }
+        harness.openWithoutHook(lines: lines("It makes a **folder**."))
+        #expect(
+            harness.current?.reason
+                == "Antigravity says (not checked by Rafu):\nIt makes a **folder**.")
+        harness.lines = lines("Other words.")
+        harness.choose(.accept)
+        #expect(harness.digits == [1])
+    }
+
     /// A long command as `agy` 1.6.7 shows it at 100 columns.
     private static let longRows = [
         "  rafu-capture-check word000 word001 word002 word003 word004 word005 word006 word007 word008",

@@ -654,7 +654,9 @@ form.
    break where the next word did fit, because that can be a line break that the status does not show; a Reason that
    imitates a row of the dialog; any count other than "1 needs you"; the brief status form; and every other kind of
    question.
-6. **The switch "Answers from Up next" is the trust transition.** It is still off by default. After it is on, Rafu
+6. **The Reason is shown, not used.** The card shows the "Reason:" text of the dialog, at most 300 characters, as plain
+   text under "Antigravity says (not checked by Rafu):". The model writes that text. It is no part of a match.
+7. **The switch "Answers from Up next" is the trust transition.** It is still off by default. After it is on, Rafu
    can approve a command for Antigravity by a key press. Connect adds the second check.
 
 Risks of the two-signal form (the risks of the amendment of 2026-11-29 stay):
