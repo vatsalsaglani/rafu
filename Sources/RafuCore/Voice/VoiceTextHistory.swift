@@ -21,6 +21,8 @@ public nonisolated struct VoiceTextHistory: Equatable, Sendable {
         #"{"message":"The action still runs. Do not start it again.","status":"running"}"#
 
     private(set) var turns: [[VoiceTextItem]] = []
+    /// For the next request: the user talked over the last answer.
+    private var interruption: String?
 
     public init() {}
 
@@ -45,6 +47,21 @@ public nonisolated struct VoiceTextHistory: Equatable, Sendable {
         if turns.isEmpty { turns.append([]) }
         turns[turns.count - 1].append(.assistant(text))
     }
+
+    /// The voice stopped before the end. The newest one counts.
+    /// - Parameter heard: the sentences that started.
+    public mutating func interrupted(after heard: [String]) {
+        interruption = VoiceTextNotes.interruption(after: heard)
+    }
+
+    /// For one request. When that request goes with no answer, `keep` brings the
+    /// note back.
+    mutating func takeInterruption() -> String? {
+        defer { interruption = nil }
+        return interruption
+    }
+
+    mutating func keep(interruption note: String?) { interruption = interruption ?? note }
 
     /// The input for a request: the earlier turns, then `current` unchanged.
     public func items(with current: [VoiceTextItem]) -> [VoiceTextItem] {

@@ -416,7 +416,8 @@ struct VoiceTextTurnMachineTests {
         #expect(
             bench.requestItems.last == [
                 .user("Who works"), .assistant("The first agent is Codex and it runs the tests"),
-                .user("Go on please"),
+                Bench.user(
+                    "Go on please", afterHearing: "The first agent is Codex and it runs the tests"),
             ])
         // Nothing to stop: nothing happens.
         var quiet = VoiceTextTurnMachine()
@@ -476,7 +477,7 @@ struct VoiceTextTurnMachineTests {
         // The first partial text comes 1.1 s after the first sound.
         #expect(bench.first(.stopSpeaking) == .milliseconds(4_300))
         #expect(bench.count(.resumeSpeaking) == 0)
-        #expect(bench.requestItems.last?.last == .user("Wait show me Terra"))
+        #expect(bench.lastWords == "Wait show me Terra")
         #expect(bench.said.last?.text == "Here is Terra.")
         #expect(bench.facts.map(\.decision) == [.userWords])
         #expect(bench.facts.first?.holdAfterMS == 180)
@@ -499,7 +500,7 @@ struct VoiceTextTurnMachineTests {
         #expect(bench.first(.stopSpeaking) == .milliseconds(4_120))
         #expect(bench.first(.emit(.outputCleared)) == .milliseconds(4_120))
         #expect(bench.count(.resumeSpeaking) == 0)
-        #expect(bench.requestItems.last?.last == .user("Stop"))
+        #expect(bench.lastWords == "Stop")
         #expect(
             bench.said.map(\.text) == [
                 "The first agent is Codex and it runs the tests", "now.", "Terra waits for you.",
@@ -582,7 +583,7 @@ struct VoiceTextTurnMachineTests {
         bench.run(until: .seconds(8))
         #expect(bench.count(.holdSpeaking) == 1 && bench.count(.resumeSpeaking) == 0)
         #expect(bench.facts.map(\.decision) == [.userWords])
-        #expect(bench.requestItems.last?.last == .user("Wait"))
+        #expect(bench.lastWords == "Wait")
     }
 
     @Test("Stop by voice: more words after the stop join the request")
@@ -593,7 +594,7 @@ struct VoiceTextTurnMachineTests {
         bench.answer = { _ in Bench.text("Here is Terra.") }
         bench.run(until: .seconds(10))
         #expect(bench.count(.stopSpeaking) == 1)
-        #expect(bench.requestItems.last?.last == .user("Stop show me Terra"))
+        #expect(bench.lastWords == "Stop show me Terra")
         #expect(bench.said.map(\.text).filter { $0 == "Here is Terra." }.count == 1)
     }
 
@@ -661,7 +662,7 @@ struct VoiceTextTurnMachineTests {
         bench.say("Can you stop", at: .milliseconds(3_200))
         bench.run(until: .seconds(8))
         #expect(bench.facts.map(\.decision) == [.userWords])
-        #expect(bench.requestItems.last?.last == .user("Can you stop"))
+        #expect(bench.lastWords == "Can you stop")
     }
 
     @Test("Stop by voice: an echo and then a command of the user leave the command")
@@ -669,7 +670,7 @@ struct VoiceTextTurnMachineTests {
         var bench = Self.speaking(stopsByVoice: true)
         bench.say("the tests stop please", at: .milliseconds(3_200))
         bench.run(until: .seconds(8))
-        #expect(bench.requestItems.last?.last == .user("stop please"))
+        #expect(bench.lastWords == "stop please")
     }
 
     @Test("Stop by voice: a command that Rafu also said is the user, in each text of it")
@@ -679,7 +680,80 @@ struct VoiceTextTurnMachineTests {
         bench.say("Stop", at: .milliseconds(3_200))
         bench.run(until: .seconds(8))
         #expect(bench.facts.map(\.decision) == [.userWords])
-        #expect(bench.requestItems.last?.last == .user("Stop"))
+        #expect(bench.lastWords == "Stop")
+    }
+
+    // MARK: The note of an interruption
+
+    private static let firstPiece = "The first agent is Codex and it runs the tests"
+
+    @Test("The next request says what the user heard, one time")
+    func interruptionNote() throws {
+        var bench = Self.speaking(stopsByVoice: true)
+        bench.say("Stop now", at: .milliseconds(3_200))
+        bench.answer = { _ in Bench.text("All right.") }
+        // The user goes on before the commit point, so the request goes again.
+        bench.say("show Terra", at: .milliseconds(4_750))
+        bench.run(until: .seconds(10))
+        let asked = bench.requestItems.dropFirst()
+        #expect(asked.count == 2)
+        #expect(asked.first?.last == Bench.user("Stop now", afterHearing: Self.firstPiece))
+        #expect(
+            asked.last == [
+                .user("Who works"), .assistant(Self.firstPiece),
+                Bench.user("Stop now show Terra", afterHearing: Self.firstPiece),
+            ])
+        bench.say("Thanks", at: .seconds(10))
+        bench.run(until: .seconds(13))
+        #expect(bench.requestItems.last?.last == .user("Thanks"))
+    }
+
+    @Test("An unclear sound keeps the note for the next request, also when that one fails")
+    func interruptionNoteWaits() {
+        var bench = Self.speaking(stopsByVoice: true)
+        bench.noises = [.milliseconds(3_200)..<Duration.milliseconds(4_400)]
+        bench.run(until: .seconds(8))
+        #expect(bench.facts.map(\.decision) == [.stoppedUnclear])
+        #expect(bench.requestItems.count == 1)
+        bench.answer = {
+            $0 == 1 ? [(.milliseconds(50), .failed(.rateLimited))] : Bench.text("Done.")
+        }
+        for start in [8, 12] {
+            bench.say("Go on", at: .seconds(start))
+            bench.run(until: .seconds(start + 4))
+            #expect(
+                bench.requestItems.last?.last
+                    == Bench.user("Go on", afterHearing: Self.firstPiece))
+        }
+        #expect(bench.errors == ["rate_limited"])
+    }
+
+    @Test("An interrupted update has a note too, and a stop before the first word has none")
+    func interruptionNoteCases() {
+        var bench = Bench()
+        bench.answer = { _ in Bench.text("Here it is.") }
+        bench.send(.commentary("Codex finished the work."))
+        bench.run(until: .milliseconds(600))
+        bench.microphone(.held)
+        bench.say("Show it", at: .milliseconds(600))
+        bench.run(until: .seconds(2))
+        bench.microphone(.off)
+        bench.run(until: .milliseconds(2_500))
+        #expect(
+            bench.requestItems == [
+                [
+                    .assistant("Codex finished the work."),
+                    Bench.user("Show it", afterHearing: "Codex finished the work."),
+                ]
+            ])
+        // Nothing of the answer was heard yet.
+        bench.send(.interrupt)
+        bench.microphone(.held)
+        bench.say("No, wait", at: .milliseconds(2_500))
+        bench.run(until: .seconds(4))
+        bench.microphone(.off)
+        bench.run(until: .seconds(5))
+        #expect(bench.requestItems.last?.last == .user("No, wait"))
     }
 
     // MARK: Commentary

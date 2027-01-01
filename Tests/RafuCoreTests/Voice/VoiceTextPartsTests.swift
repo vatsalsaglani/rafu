@@ -158,6 +158,26 @@ struct VoiceTextPartsTests {
         #expect(history.turns.count == VoiceTextHistory.maximumTurns)
     }
 
+    @Test("The note of an interruption goes one time, and the six turns stay")
+    func historyInterruption() {
+        var history = VoiceTextHistory()
+        for index in 0..<6 { history.add(turn: [.user("\(index)")]) }
+        history.interrupted(after: ["One.", "Two."])
+        history.interrupted(after: ["Say \"yes\" [now].", "Three."])
+        #expect(history.items(with: []).count == 6)
+        let note = history.takeInterruption()
+        #expect(
+            note
+                == "[You were interrupted. The user heard: \"Say 'yes' (now). Three.\". The rest was "
+                + "not said.]")
+        #expect(history.takeInterruption() == nil)
+        history.keep(interruption: note)
+        #expect(history.takeInterruption() == note)
+        // The end of a long answer.
+        let long = VoiceTextNotes.interruption(after: [String(repeating: "word ", count: 500)])
+        #expect(long.count < VoiceTextNotes.maximumHeard + 100 && long.contains("\"…"))
+    }
+
     @Test("Each call has one result, also when it comes late or never")
     func historyCalls() {
         var history = VoiceTextHistory()

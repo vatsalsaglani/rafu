@@ -209,6 +209,18 @@ struct VoiceTextTurnBench {
         log.compactMap { if case .request(_, let items) = $0.effect { items } else { nil } }
     }
 
+    /// What the model gets after an interruption.
+    static func user(_ text: String, afterHearing heard: String) -> VoiceTextItem {
+        .user(
+            "[You were interrupted. The user heard: \"\(heard)\". The rest was not said.] \(text)")
+    }
+
+    /// The words of the newest request, with no note.
+    var lastWords: String? {
+        guard case .user(let text)? = requestItems.last?.last else { return nil }
+        return text.split(separator: "] ").last.map(String.init)
+    }
+
     var cancelledRequests: Int {
         log.filter { if case .cancelRequest = $0.effect { true } else { false } }.count
     }

@@ -16,7 +16,8 @@ public nonisolated struct VoiceResponsesRequest: Sendable {
     /// See `VoiceTextNotes`.
     static let notes =
         "A text in square brackets at the start of a user message is a note from Rafu, not words "
-        + "of the user. Follow it and never speak it."
+        + "of the user. Follow it and never speak it. When it says that you were interrupted, do "
+        + "not say the rest of the old answer, unless the user asks you to go on."
     static let maximumNames = 100
     static let maximumNameLength = 60
 

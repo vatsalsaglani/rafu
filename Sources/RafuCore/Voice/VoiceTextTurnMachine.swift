@@ -168,6 +168,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         var commitAt: Duration
         /// For the text model, before the text.
         var notes: [String] = []
+        var interruption: String?
         var joins = 0
         /// The user went on: the text needs a new request.
         var needsAsk = true
@@ -670,7 +671,9 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             self.turn = turn
             heard(" " + utterance.text, utterance)
         } else {
-            turn = Turn(text: utterance.text, commitAt: commitAt, notes: note)
+            turn = Turn(
+                text: utterance.text, commitAt: commitAt, notes: note,
+                interruption: history.takeInterruption())
             heard(utterance.text, utterance)
         }
         ask()
@@ -738,7 +741,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
 
     private mutating func ask() {
         guard var turn else { return }
-        turn.items = [.user((turn.notes + [turn.text]).joined(separator: " "))]
+        let notes = [turn.interruption].compactMap(\.self) + turn.notes
+        turn.items = [.user((notes + [turn.text]).joined(separator: " "))]
         turn.needsAsk = false
         turn.rounds = 0
         self.turn = turn
@@ -921,7 +925,12 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
 
     /// Stops the voice and the answer. A tool that runs is not cancelled.
     private mutating func interrupt() {
+        let heard = turn?.sentences.filter(\.isStarted) ?? []
+        let texts = turn == nil ? speaking.filter(\.isStarted).map(\.text) : heard.map(\.text)
+        // Between two sentences the voice can be quiet, and the answer goes on.
+        let isCut = isSpeaking || turn?.request != nil || turn?.unspoken.isEmpty == false
         var didStop = stopSpeech()
+        if cardSince == nil, isCut, !texts.isEmpty { history.interrupted(after: texts) }
         if cardSince == nil, let turn {
             if let request = turn.request { effects.append(.cancelRequest(id: request)) }
             archive(playedItems(of: turn))
@@ -950,11 +959,13 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         if turn.items.count > 1 {
             archive(playedItems(of: turn))
         } else {
-            self.turn = nil
+            archive([])
         }
     }
 
     private mutating func archive(_ items: [VoiceTextItem]) {
+        // The request goes, and the next one still has to know it.
+        if items.isEmpty { history.keep(interruption: turn?.interruption) }
         turn = nil
         history.add(turn: items)
     }

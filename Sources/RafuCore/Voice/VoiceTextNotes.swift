@@ -10,6 +10,16 @@ nonisolated enum VoiceTextNotes {
             + "\(quoted(other)). Ask the user which one is right before any action.]"
     }
 
+    /// - Parameter heard: the sentences that started, in order. Only the end of a
+    ///   long answer: the whole answer is in the history.
+    static func interruption(after heard: [String]) -> String {
+        var text = heard.joined(separator: " ")
+        if text.count > maximumHeard { text = "…" + text.suffix(maximumHeard) }
+        return "[You were interrupted. The user heard: \(quoted(text)). The rest was not said.]"
+    }
+
+    static let maximumHeard = 300
+
     /// One line, and no mark that could end the note.
     static func quoted(_ text: String) -> String {
         let clean = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")

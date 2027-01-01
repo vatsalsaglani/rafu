@@ -177,7 +177,8 @@ struct VoiceSecondLookTests {
             #expect(
                 effects.contains {
                     if case .request(_, let items) = $0, case .user(let text)? = items.last {
-                        text.hasPrefix("[Speech recognition is not sure.")
+                        text.hasPrefix("[You were interrupted.")
+                            && text.contains(" [Speech recognition is not sure.")
                     } else {
                         false
                     }
