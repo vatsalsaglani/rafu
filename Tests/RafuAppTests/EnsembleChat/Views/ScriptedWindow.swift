@@ -20,6 +20,12 @@ final class ScriptedWindow: NSWindow {
         view.layoutSubtreeIfNeeded()
     }
 
+    /// AppKit moves a window with a title bar back to the display when it is ordered in.
+    /// Then it covers the work of the user.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
+
     override var canBecomeKey: Bool { true }
     override var isKeyWindow: Bool { looksActive || super.isKeyWindow }
     @objc var hasKeyAppearance: Bool { looksActive }

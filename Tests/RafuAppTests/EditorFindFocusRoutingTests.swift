@@ -223,13 +223,15 @@ private final class FindFocusRuntimeFixture {
             .rafuTheme(RafuThemeCatalog.indigo)
             .frame(width: 840, height: 520)
         let host = NSHostingView(rootView: content)
-        let window = NSWindow(
+        let window = FindFocusOffscreenWindow(
             contentRect: NSRect(x: 0, y: 0, width: 840, height: 520),
             styleMask: [.titled],
             backing: .buffered,
             defer: false)
         window.animationBehavior = .none
         window.contentView = host
+        // AppKit changes the place of the initializer.
+        window.setFrameOrigin(CGPoint(x: -20_000, y: 0))
         window.makeKeyAndOrderFront(nil)
         FindFocusWindowRetainer.retain(window)
         return FindFocusHostedWindow(window: window, host: host)
@@ -237,6 +239,14 @@ private final class FindFocusRuntimeFixture {
 
     func remove() {
         try? FileManager.default.removeItem(at: directory)
+    }
+}
+
+/// It stays far from each display, so it does not cover the work of the user. AppKit
+/// would move a window with a title bar back.
+private final class FindFocusOffscreenWindow: NSWindow {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
     }
 }
 
