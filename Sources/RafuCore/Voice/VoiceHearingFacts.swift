@@ -41,7 +41,7 @@ public nonisolated struct VoiceHeard: Equatable, Sendable {
     }
 }
 
-/// The numbers of one barge-in, or of one utterance with no words of the user,
+/// The numbers of one barge-in, of one utterance, or of sound that is no utterance,
 /// for the debug transcript. Never a word that somebody said.
 public nonisolated struct VoiceHearingFacts: Equatable, Sendable {
     public enum Decision: String, Sendable {
@@ -58,6 +58,10 @@ public nonisolated struct VoiceHearingFacts: Equatable, Sendable {
         case noText = "no_text"
         case ownVoice = "own_voice"
         case timedOut = "timed_out"
+        // An utterance with words of the user.
+        case heard
+        /// Sound below a fifth of the level of the user. It did nothing.
+        case quietSound = "quiet_sound"
     }
 
     public var decision: Decision
@@ -67,6 +71,11 @@ public nonisolated struct VoiceHearingFacts: Equatable, Sendable {
     /// Loud frames after the hold and its echo. -1: there was no hold.
     public var loudAfterHoldMS = -1
     public var maxRMS = 0
+    /// The loudest 100 ms of the sound, and of the user until now. 0: not known.
+    public var level = 0
+    public var userLevel = 0
+    /// A frame below it was not the user.
+    public var gate = 0
     /// From the first loud frame to the hold. -1: there was no hold.
     public var holdAfterMS = -1
     /// From the hold to the decision. -1: there was no hold.

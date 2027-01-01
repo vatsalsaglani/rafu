@@ -93,6 +93,34 @@ struct VoiceDebugTranscriptTests {
         }
     }
 
+    @Test("How loud the user and another voice were: numbers and fixed words only")
+    func levels() async throws {
+        let folder = TranscriptFolder()
+        let transcript = VoiceDebugTranscript(directory: folder.url)
+        var held = VoiceHearingFacts(decision: .userWords)
+        held.isBargeIn = true
+        for var facts in [
+            VoiceHearingFacts(decision: .heard), VoiceHearingFacts(decision: .quietSound), held,
+            VoiceHearingFacts(decision: .noText),
+        ] {
+            (facts.level, facts.userLevel, facts.gate) = (4_000, 8_000, 1_600)
+            transcript.record(VoiceDebugTranscript.Entry(facts))
+        }
+        transcript.finish()
+        await transcript.drained()
+        let lines = try Self.lines(transcript.fileURL)
+        #expect(
+            lines.map { $0["type"] as? String } == [
+                "utterance_heard", "quiet_sound", "barge_in", "utterance_dropped",
+            ])
+        for line in lines {
+            #expect(line["level"] as? Int == 4_000 && line["user_level"] as? Int == 8_000)
+            #expect(line["gate"] as? Int == 1_600)
+            let words = line.filter { $0.value is String }.keys.sorted()
+            #expect(words == ["decision", "recognizer", "second_look", "t", "type"])
+        }
+    }
+
     @Test("An oversized field is cut with a marker")
     func fieldTruncation() async throws {
         let folder = TranscriptFolder()
@@ -188,7 +216,7 @@ struct VoiceDebugTranscriptTests {
             .audioEngine(
                 VoiceEngineFacts(
                     voiceProcessing: true, fallbackUsed: false, startMS: 812, inputChannels: 9,
-                    sampleRate: 48_000)))
+                    sampleRate: 48_000, agc: true, preferredMicMode: 2, activeMicMode: 2)))
         transcript.record(
             .turnAudio(
                 VoiceDebugTranscript.TurnAudio(
@@ -210,6 +238,9 @@ struct VoiceDebugTranscriptTests {
         #expect(engine["start_ms"] as? Int == 812)
         #expect(engine["input_channels"] as? Int == 9)
         #expect(engine["sample_rate"] as? Int == 48_000)
+        #expect(engine["agc"] as? Bool == true)
+        #expect(engine["mic_mode_preferred"] as? Int == 2)
+        #expect(engine["mic_mode_active"] as? Int == 2)
         let turn = lines[1]
         #expect(turn["held"] as? Bool == true)
         #expect(turn["frames"] as? Int == 150)

@@ -29,6 +29,12 @@ nonisolated struct VoiceEngineFacts: Equatable, Sendable {
     var startMS = 0
     var inputChannels = 0
     var sampleRate = 0
+    /// Automatic gain control: it can lift a quiet TV while the user is silent.
+    var agc = false
+    /// `AVCaptureDevice.MicrophoneMode`: 0 standard, 1 wide spectrum, 2 voice
+    /// isolation. Only the user can change it.
+    var preferredMicMode = 0
+    var activeMicMode = 0
 }
 
 /// Capture frame counts: for the opt-in debug transcript only.
@@ -107,7 +113,10 @@ final class VoiceAudioIO: VoiceAudioCapturing, VoiceAudioPlaying {
         lastEngineFacts = VoiceEngineFacts(
             voiceProcessing: voiceProcessingEnabled, fallbackUsed: fallbackUsed,
             startMS: Int(time.seconds * 1_000 + time.attoseconds / 1_000_000_000_000_000),
-            inputChannels: Int(input?.channelCount ?? 0), sampleRate: Int(input?.sampleRate ?? 0))
+            inputChannels: Int(input?.channelCount ?? 0), sampleRate: Int(input?.sampleRate ?? 0),
+            agc: voiceProcessingEnabled && engine?.inputNode.isVoiceProcessingAGCEnabled == true,
+            preferredMicMode: AVCaptureDevice.preferredMicrophoneMode.rawValue,
+            activeMicMode: AVCaptureDevice.activeMicrophoneMode.rawValue)
     }
 
     private func startEngine(voiceProcessing: Bool) throws {

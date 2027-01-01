@@ -10,6 +10,8 @@ struct VoiceTextTurnBench {
         let text: String
         let start: Duration
         let end: Duration
+        /// Of each frame. 0: the machine gets no level.
+        var level = 0
     }
 
     static let frame: Duration = .milliseconds(20)
@@ -24,6 +26,7 @@ struct VoiceTextTurnBench {
     var words: [Word] = []
     /// Loud frames that are no words: a cough, a key.
     var noises: [Range<Duration>] = []
+    var noiseLevel = 0
     /// What the network answers to the request with this number, from 0. The
     /// time counts from the request.
     var answer: (Int) -> [(after: Duration, event: VoiceResponsesEvent)] = { _ in [] }
@@ -53,13 +56,21 @@ struct VoiceTextTurnBench {
 
     /// Adds words that follow each other, 300 ms each, and returns their end.
     @discardableResult
-    mutating func say(_ text: String, at start: Duration) -> Duration {
+    mutating func say(_ text: String, at start: Duration, level: Int = 0) -> Duration {
         var time = start
         for word in text.split(separator: " ") {
-            words.append(Word(text: String(word), start: time, end: time + .milliseconds(300)))
+            words.append(
+                Word(
+                    text: String(word), start: time, end: time + .milliseconds(300), level: level))
             time += .milliseconds(300)
         }
         return time
+    }
+
+    /// Another voice that talks with no pause. Its words are numbers of their own.
+    mutating func talk(from start: Duration, to end: Duration, level: Int) {
+        let count = Int((end - start) / .milliseconds(300))
+        say((0..<count).map { "other\($0)" }.joined(separator: " "), at: start, level: level)
     }
 
     mutating func at(_ time: Duration, _ event: VoiceTextTurnMachine.Event) {
@@ -95,7 +106,7 @@ struct VoiceTextTurnBench {
     }
 
     private mutating func hearFrame() {
-        send(.frame(isLoud: isLoud))
+        send(.frame(isLoud: isLoud, level: level))
         for id in hearing.keys.sorted() {
             guard let open = hearing[id], open.to == nil else { continue }
             if let textSteps {
@@ -119,9 +130,17 @@ struct VoiceTextTurnBench {
         words.contains { $0.start < now && now <= $0.end } || noises.contains { $0.contains(now) }
     }
 
+    /// The loudest sound of now.
+    private var level: Int {
+        max(
+            words.filter { $0.start < now && now <= $0.end }.map(\.level).max() ?? 0,
+            noises.contains { $0.contains(now) } ? noiseLevel : 0)
+    }
+
+    /// The recognition hears each voice.
     private func heard(from: Duration, to: Duration) -> String {
-        words.filter { $0.start >= from - .milliseconds(40) && $0.end <= to }.map(\.text)
-            .joined(separator: " ")
+        words.filter { $0.start >= from - .milliseconds(40) && $0.end <= to }
+            .sorted { $0.start < $1.start }.map(\.text).joined(separator: " ")
     }
 
     mutating func send(_ event: VoiceTextTurnMachine.Event) {
@@ -257,6 +276,11 @@ struct VoiceTextTurnBench {
 
     func count(_ effect: VoiceTextTurnMachine.Effect) -> Int {
         log.filter { $0.effect == effect }.count
+    }
+
+    /// How many recognitions started.
+    var hearings: Int {
+        log.filter { if case .startHearing = $0.effect { true } else { false } }.count
     }
 
     func first(_ effect: VoiceTextTurnMachine.Effect) -> Duration? {

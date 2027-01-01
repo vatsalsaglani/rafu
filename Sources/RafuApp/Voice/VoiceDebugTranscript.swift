@@ -39,6 +39,19 @@ nonisolated struct VoiceDebugTranscript: Sendable {
         case bargeIn(VoiceHearingFacts)
         /// A sound that gave no words of the user.
         case utteranceDropped(VoiceHearingFacts)
+        /// A sound that gave words of the user: how loud it was.
+        case utteranceHeard(VoiceHearingFacts)
+        /// Sound that is too quiet to be the user.
+        case quietSound(VoiceHearingFacts)
+
+        init(_ facts: VoiceHearingFacts) {
+            self =
+                switch facts.decision {
+                case .heard: .utteranceHeard(facts)
+                case .quietSound: .quietSound(facts)
+                default: facts.isBargeIn ? .bargeIn(facts) : .utteranceDropped(facts)
+                }
+        }
     }
 
     /// One capture stream as its sender saw it. Offsets are milliseconds
@@ -278,6 +291,8 @@ nonisolated struct VoiceDebugTranscript: Sendable {
                 "type": "audio_engine", "voice_processing": facts.voiceProcessing,
                 "fallback": facts.fallbackUsed, "start_ms": facts.startMS,
                 "input_channels": facts.inputChannels, "sample_rate": facts.sampleRate,
+                "agc": facts.agc, "mic_mode_preferred": facts.preferredMicMode,
+                "mic_mode_active": facts.activeMicMode,
             ]
         case .turnAudio(let turn):
             object = [
@@ -303,6 +318,12 @@ nonisolated struct VoiceDebugTranscript: Sendable {
         case .utteranceDropped(let facts):
             object = numbers(of: facts)
             object["type"] = "utterance_dropped"
+        case .utteranceHeard(let facts):
+            object = numbers(of: facts)
+            object["type"] = "utterance_heard"
+        case .quietSound(let facts):
+            object = numbers(of: facts)
+            object["type"] = "quiet_sound"
         }
         return object
     }
@@ -312,7 +333,8 @@ nonisolated struct VoiceDebugTranscript: Sendable {
             "decision": facts.decision.rawValue, "recognizer": facts.recognizer.rawValue,
             "second_look": facts.secondLook.rawValue,
             "loud_ms": facts.loudMS, "loud_after_hold_ms": facts.loudAfterHoldMS,
-            "max_rms": facts.maxRMS, "hold_after_ms": facts.holdAfterMS,
+            "max_rms": facts.maxRMS, "level": facts.level, "user_level": facts.userLevel,
+            "gate": facts.gate, "hold_after_ms": facts.holdAfterMS,
             "decided_after_ms": facts.decidedAfterMS, "words": facts.words,
             "own_words": facts.ownWords, "own_share": (facts.ownShare * 100).rounded() / 100,
         ]

@@ -1060,7 +1060,7 @@ final class VoiceSession {
             playback?.enqueue(pcm)
             noteEngineUse()
         case .hearingFacts(let facts):
-            transcript?.record(facts.isBargeIn ? .bargeIn(facts) : .utteranceDropped(facts))
+            transcript?.record(VoiceDebugTranscript.Entry(facts))
         case .sessionUpdated, .other:
             break
         }

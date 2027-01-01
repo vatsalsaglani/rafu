@@ -19,7 +19,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         /// `inputAudioMute`, and from a new mode while the microphone is open.
         case microphone(VoiceMicMode)
         /// One microphone frame of 20 ms. Loud: `VoiceAudioFormat.localSpeechRMS`.
-        /// The level is only for the numbers.
+        /// A latched microphone also asks `gate`. Level 0: no level is known.
         case frame(isLoud: Bool, level: Int = 0)
         /// Which recognition hears this utterance. Stepped: its text comes about
         /// one second late. Without this event it does not. The recognition can
@@ -110,8 +110,19 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     static let unclearSound: Duration = .milliseconds(300)
     /// 200 ms of loud frames in 300 ms.
     static let bargeInFrames = 10
-    static let bargeInWindow: UInt32 = 1 << 15 - 1
+    static let bargeInWindowFrames = 15
+    static let bargeInWindow: UInt32 = 1 << bargeInWindowFrames - 1
     static let maximumCommentary = 4
+    /// The level of a sound is its loudest 100 ms, so one click does not set it.
+    static let levelFrames = 5
+    /// A sound below a fifth of the user (-14 dB) is not the user: a TV, people
+    /// far away. First value (2027-01-01), not proved in a real room.
+    static let gateShare = 5
+    /// One report for 1 s of such sound in 5 s.
+    static let quietSoundFrames = 50
+    static let quietSoundWindow: Duration = .seconds(5)
+    /// A word of the user ends in such sound, but not for 200 ms.
+    static let otherSoundFrames = 10
     /// A sound of thinking comes this long after the commit point, when the model
     /// has no word yet. 400 ms was too early: the user heard a hum as the answer
     /// to "Hey" (2027-01-01).
@@ -163,6 +174,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         var isStepped = false
         var loudFrames = 0
         var maxLevel = 0
+        /// Its loudest 100 ms.
+        var level = 0
         /// It is the reason for a hold, or came in it: its text decides.
         var isInHold = false
         /// Of the hold that is over.
@@ -236,6 +249,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         let after: Duration
         var loudFrames: Int
         var maxLevel: Int
+        var level: Int
         var loudAfterEcho: Duration = .zero
         var hasOwnWords = false
         /// A recognition that finds short words looked at all of it.
@@ -266,6 +280,16 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     private var loudRunStart: Duration = .zero
     private var loudWindow: UInt32 = 0
     private var maxLevel = 0
+    /// Of the last `bargeInWindowFrames`.
+    private var levels: [Int] = []
+    /// The level of the voice of the user, from the utterances with words. Up at
+    /// once, down by a quarter of the difference; the key sets it. 0: not known.
+    public private(set) var userLevel = 0
+    private var quietFrames = 0
+    private var quietLevel = 0
+    private var quietSince: Duration = .zero
+    /// Frames below the gate since the last loud one.
+    private var quietRun = 0
     /// The newest utterance ended in the middle of a sound.
     private var cutAt: Duration?
     private var hold: Hold?
@@ -417,6 +441,62 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         loudRun = 0
         loudWindow = 0
         maxLevel = 0
+        levels = []
+    }
+
+    // MARK: The level of the user
+
+    /// A quieter frame is not the user. 0 when no level is known.
+    public var gate: Int {
+        max(userLevel, openUtterance.map { utterances[$0].level } ?? 0) / Self.gateShare
+    }
+
+    /// The loudest 100 ms of the last 300 ms.
+    private var soundLevel: Int {
+        guard levels.count > Self.levelFrames else { return newestLevel }
+        return (0...levels.count - Self.levelFrames).map {
+            levels[$0..<$0 + Self.levelFrames].reduce(0, +) / Self.levelFrames
+        }.max() ?? 0
+    }
+
+    private var newestLevel: Int { levels.suffix(Self.levelFrames).reduce(0, +) / Self.levelFrames }
+
+    /// Sound below the gate starts nothing and holds nothing open. Only for the
+    /// numbers, it is counted.
+    private mutating func noteQuietSound(_ level: Int) {
+        if quietFrames == 0 || instant >= quietSince + Self.quietSoundWindow {
+            quietFrames = 0
+            quietLevel = 0
+            quietSince = instant
+        }
+        quietRun += 1
+        quietFrames += 1
+        quietLevel = max(quietLevel, level)
+        guard quietFrames == Self.quietSoundFrames else { return }
+        var facts = VoiceHearingFacts(decision: .quietSound)
+        facts.loudMS = quietFrames * 20
+        facts.maxRMS = quietLevel
+        facts.level = soundLevel
+        emit(facts)
+    }
+
+    /// With the key down it is surely the user. Else it can be a loud TV, so one
+    /// loud request does not count for long.
+    private mutating func learnLevel(_ utterance: Utterance) {
+        guard utterance.level > 0 else { return }
+        if utterance.beganHeld || utterance.level > userLevel {
+            userLevel = utterance.level
+        } else {
+            userLevel -= (userLevel - utterance.level) / 4
+        }
+    }
+
+    /// Facts that belong to the level of the user of now.
+    private mutating func emit(_ facts: VoiceHearingFacts) {
+        var facts = facts
+        facts.userLevel = userLevel
+        facts.gate = gate
+        emit(.hearingFacts(facts))
     }
 
     private var openUtterance: Int? { utterances.firstIndex { $0.finishedAt == nil } }
@@ -427,19 +507,28 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         if mic == .latched, !stopsByVoice, (isSpeaking && hold == nil) || isDeaf {
             return resetLoudness()
         }
+        levels.append(level)
+        if levels.count > Self.bargeInWindowFrames { levels.removeFirst() }
+        // The key says that it is the user.
+        let isUser = level == 0 || level >= gate || mic == .held
+        if isLoud, !isUser { noteQuietSound(level) }
+        let isLoud = isLoud && isUser
         if loudWindow == 0 { maxLevel = 0 }
         if isLoud {
             if loudRun == 0 { loudRunStart = instant }
             loudRun += 1
+            quietRun = 0
             maxLevel = max(maxLevel, level)
             if let index = openUtterance {
                 utterances[index].lastLoud = instant
                 utterances[index].loudFrames += 1
                 utterances[index].maxLevel = max(utterances[index].maxLevel, level)
+                utterances[index].level = max(utterances[index].level, newestLevel)
             }
             if var hold {
                 hold.loudFrames += 1
                 hold.maxLevel = max(hold.maxLevel, level)
+                hold.level = max(hold.level, newestLevel)
                 if instant >= hold.since + Self.holdEcho {
                     hold.loudAfterEcho += .milliseconds(20)
                 }
@@ -453,7 +542,9 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         let isFilling = playingFills.contains(where: \.isStarted)
         if hold == nil, isSpeaking || isFilling {
             guard loudWindow.nonzeroBitCount >= Self.bargeInFrames else { return }
-            startHearing(at: instant - .milliseconds(20 * 15), earlier: Self.earlierFrames)
+            startHearing(
+                at: instant - .milliseconds(20 * Self.bargeInWindowFrames),
+                earlier: Self.earlierFrames)
             guard isSpeaking else { return fillEndedByUser() }
             // A fan from long before the speech: words in it can stop Rafu, but
             // it is no reason to be silent.
@@ -484,7 +575,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             Utterance(
                 id: id, beganHeld: mic == .held, startedAt: start, isForCard: cardSince != nil,
                 isHeld: mic == .held, lastLoud: instant, textChangedAt: instant,
-                loudFrames: loudWindow.nonzeroBitCount, maxLevel: maxLevel,
+                loudFrames: loudWindow.nonzeroBitCount, maxLevel: maxLevel, level: soundLevel,
                 isInHold: hold.map { instant < $0.since + Self.holdLimit } ?? false,
                 isNearFill: fillEndedAt.map { instant < $0 + Self.deafAfterSpeech } ?? false))
         effects.append(.startHearing(utterance: id, earlier: earlier))
@@ -506,7 +597,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         }
         for utterance in utterances where utterance.isWordless && !utterance.isStepped {
             effects.append(.dropHearing(utterance: utterance.id))
-            reportDropped(utterance, .noText)
+            report(utterance, .noText)
         }
         utterances.removeAll { $0.isWordless && !$0.isStepped }
     }
@@ -517,7 +608,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         guard let index = utterances.firstIndex(where: { $0.id == id }) else { return }
         if text != utterances[index].rawText {
             utterances[index].rawText = text
-            utterances[index].textChangedAt = instant
+            // New words of another voice must not keep the turn of the user open.
+            if quietRun < Self.otherSoundFrames { utterances[index].textChangedAt = instant }
         }
         utterances[index].text = userWords(text, utterances[index])
         guard !utterances[index].text.isEmpty else { return }
@@ -536,7 +628,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         guard !utterance.text.isEmpty else {
             let hasWords = !VoiceTextWords.words(heard.text).isEmpty
             if hold == nil || !utterance.isInHold {
-                reportDropped(
+                report(
                     utterance, isTimedOut ? .timedOut : hasWords ? .ownVoice : .noText,
                     heard.recognizer)
             }
@@ -548,6 +640,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
             if let turn, turn.needsAsk, !turn.isCommitted, !isTalking { ask() }
             return
         }
+        learnLevel(utterance)
+        reportHeard(utterance)
         userSpoke(utterance)
         if isLateAnswer(utterance) { return }
         if cardSince != nil { answerCard(utterance) } else { addWords(utterance) }
@@ -623,8 +717,9 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         facts.isBargeIn = true
         facts.loudMS = loudWindow.nonzeroBitCount * 20
         facts.maxRMS = maxLevel
+        facts.level = soundLevel
         facts.holdAfterMS = loudWindowAge
-        emit(.hearingFacts(facts))
+        emit(facts)
     }
 
     /// From the first loud frame of the window until now.
@@ -637,7 +732,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         dropFills(isFlushed: true)
         hold = Hold(
             since: instant, after: .milliseconds(loudWindowAge),
-            loudFrames: loudWindow.nonzeroBitCount, maxLevel: maxLevel)
+            loudFrames: loudWindow.nonzeroBitCount, maxLevel: maxLevel, level: soundLevel)
         utterances[utterances.count - 1].isInHold = true
         effects.append(.holdSpeaking)
     }
@@ -688,26 +783,34 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         facts.loudMS = hold.loudFrames * 20
         facts.loudAfterHoldMS = Self.milliseconds(hold.loudAfterEcho)
         facts.maxRMS = hold.maxLevel
+        facts.level = hold.level
         facts.holdAfterMS = Self.milliseconds(hold.after)
         facts.decidedAfterMS = Self.milliseconds(instant - hold.since)
         facts.recognizer = hold.recognizer
         facts.words = hold.words
         facts.ownWords = hold.ownWords
         facts.secondLook = hold.secondLook
-        emit(.hearingFacts(facts))
+        emit(facts)
     }
 
-    private mutating func reportDropped(
+    private mutating func report(
         _ utterance: Utterance, _ decision: VoiceHearingFacts.Decision,
         _ recognizer: VoiceHeard.Recognizer = .none
     ) {
         var facts = VoiceHearingFacts(decision: decision)
         facts.loudMS = utterance.loudFrames * 20
         facts.maxRMS = utterance.maxLevel
+        facts.level = utterance.level
         facts.recognizer = recognizer
         facts.secondLook = utterance.heard.secondLook
         (facts.words, facts.ownWords) = ownCounts(utterance)
-        emit(.hearingFacts(facts))
+        emit(facts)
+    }
+
+    /// Words of the user: how loud they were.
+    private mutating func reportHeard(_ utterance: Utterance) {
+        guard utterance.level > 0 else { return }
+        report(utterance, .heard, utterance.heard.recognizer)
     }
 
     /// "Yes" that ends after the click on the card: the click was the answer.
