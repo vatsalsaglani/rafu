@@ -25,6 +25,9 @@ agent does not know it. The user wants the agent to correct the view, with no ad
    its `Stop` hook has no reply text.
 5. The switch "Let the agent correct a view" (Settings ▸ Ensemble ▸ Views in replies) is on as the standard.
 
+Hand check of the user in Rafu Lightning, 2027-01-01, with a block that was wrong on purpose: the agents corrected their
+own view, also Grok Build; Antigravity did not, as planned, and "Ask to fix" worked there.
+
 ## Safety rules
 
 - Only a terminal of this app: the canvas token is present, and the canvas socket is in the folder of this app. Rafu and
