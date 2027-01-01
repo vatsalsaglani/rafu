@@ -93,16 +93,17 @@ actor VoiceFallbackHearing: VoiceUtteranceHearing {
     func hear(
         _ frames: AsyncStream<Data>, partial: @escaping @Sendable (String) async -> Void
     ) async throws -> String {
-        try await hear(frames, isStepped: { _ in }, partial: partial)
+        try await hear(frames, isStepped: { _ in }, partial: partial).text
     }
 
     func hear(
         _ frames: AsyncStream<Data>, isStepped: @escaping @Sendable (Bool) async -> Void,
         partial: @escaping @Sendable (String) async -> Void
-    ) async throws -> String {
+    ) async throws -> VoiceHeard {
         let kept = VoiceKeptFrames()
         let keeping = Task { await kept.keep(frames) }
         defer { keeping.cancel() }
+        var foundNoWord = false
         // With no second recognition, the helper that starts again hears it.
         for _ in 0..<(canAppleHear ? 1 : 2) {
             let session = nemotron.session
@@ -111,14 +112,17 @@ actor VoiceFallbackHearing: VoiceUtteranceHearing {
                 ? await session.isReady(.ears) : await session.waitUntilReady(.ears)
             guard canHear else { break }
             await isStepped(true)
-            if let text = try await nemotron.hear(kept.stream(), partial: partial),
-                !text.isEmpty || !canAppleHear
-            {
-                return text
+            if let text = try await nemotron.hear(kept.stream(), partial: partial) {
+                if !text.isEmpty || !canAppleHear {
+                    return VoiceHeard(text, recognizer: .nemotron)
+                }
+                foundNoWord = true
             }
         }
         await isStepped(false)
-        return try await apple.hear(kept.stream(), partial: partial)
+        return VoiceHeard(
+            try await apple.hear(kept.stream(), partial: partial),
+            recognizer: foundNoWord ? .both : .apple)
     }
 
     func close() async { await nemotron.session.close() }

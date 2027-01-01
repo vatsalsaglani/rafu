@@ -330,18 +330,61 @@ struct VoiceTextEngineTests {
                 continue
             }
             try await until("hearing") { rig.hearing.frames.count == 1 }
-            // Loud frames alone only make Rafu quieter.
+            // After ten loud frames Rafu is silent, and the reply is not over.
+            try await rig.wait("held") { $0.contains(.outputHeld) }
             #expect(!rig.events.contains(.outputCleared))
-            let full = VoiceAudioLevel.rms(pcm16: try #require(rig.sounds.first))
-            try await until("a quieter voice") {
-                rig.sounds.last.map { VoiceAudioLevel.rms(pcm16: $0) < 0.5 * full } ?? false
-            }
+            let heldAt = try #require(rig.events.firstIndex(of: .outputHeld))
+            #expect(
+                !rig.events[heldAt...].contains {
+                    if case .outputAudioDelta = $0 { true } else { false }
+                })
             // Rafu hears itself, and then the user.
             await rig.hearing.partial("word word")
             #expect(!rig.events.contains(.outputCleared))
             await rig.hearing.partial("word stop please now")
             try await rig.wait("cleared") { $0.last == .outputCleared }
         }
+    }
+
+    @Test("A short noise: no sound in the hold, and then the rest of the sentence")
+    func noiseOverSpeech() async throws {
+        let rig = EngineRig(bargeIn: true)
+        try await rig.open()
+        let words = Array(repeating: "word", count: 20).joined(separator: " ") + "."
+        try await rig.engine.send(.commentaryAppend(delegationID: nil, words))
+        try await until("sound") {
+            let isMaking = await rig.engine.isMakingSound
+            return rig.sounds.count == 4 && !isMaking
+        }
+        try await rig.frames(EngineRig.quiet, 20)
+        rig.hearing.next("")
+        try await rig.frames(EngineRig.loud, 10)
+        try await until("hearing") { rig.hearing.frames.count == 1 }
+        try await rig.wait("held") { $0.last == .outputHeld }
+        // 600 ms played, and the ring had 300 to 400 ms more.
+        let before = rig.sounds.count
+        #expect(before == 9 || before == 10)
+        try await rig.frames(EngineRig.quiet, 24)
+        #expect(rig.events.last == .outputHeld && rig.hearing.ended == 0)
+        try await rig.frames(EngineRig.quiet, 1)
+        try await rig.wait("numbers") {
+            $0.contains {
+                if case .hearingFacts(let facts) = $0 {
+                    facts.decision == .resumedNoSound && facts.isBargeIn && facts.maxRMS == 8_192
+                } else {
+                    false
+                }
+            }
+        }
+        try await rig.pass(.seconds(4))
+        try await rig.wait("silence") { _ in
+            rig.sounds.filter { VoiceAudioLevel.rms(pcm16: $0) == 0 }.count == 7
+        }
+        #expect(!rig.events.contains(.outputCleared) && rig.responses.count == 0)
+        // 2 s of words, and what was in the ring comes a second time.
+        let audible = rig.sounds.filter { VoiceAudioLevel.rms(pcm16: $0) > 0 }
+        #expect(audible.reduce(0) { $0 + $1.count } == (2_000 + before * 100 - 600) * 48)
+        #expect(rig.spoken == words)
     }
 
     @Test("When the recognition fails, the last partial text counts")

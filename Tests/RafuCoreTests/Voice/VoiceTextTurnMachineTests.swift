@@ -213,7 +213,7 @@ struct VoiceTextTurnMachineTests {
         #expect(effects.first == .dropHearing(utterance: 1))
         #expect(effects.contains(.request(id: 3, items: [.user("Fit everything")])))
         // The real one comes too late.
-        #expect(machine.handle(.final(utterance: 1, text: "Fit it"), at: .seconds(6)).isEmpty)
+        #expect(machine.handle(.final(utterance: 1, VoiceHeard("Fit it")), at: .seconds(6)).isEmpty)
     }
 
     // MARK: Tools and rounds
@@ -465,40 +465,192 @@ struct VoiceTextTurnMachineTests {
         #expect(starts.first?.1 == .startHearing(utterance: 2, earlier: .milliseconds(40)))
     }
 
-    @Test("Stop by voice: loudness makes Rafu quieter, words stop it")
+    @Test("Stop by voice: Rafu is silent after ten loud frames, and words stop it")
     func bargeIn() throws {
         var bench = Self.speaking(stopsByVoice: true)
         bench.say("Wait show me Terra", at: .milliseconds(3_200))
         bench.answer = { _ in Bench.text("Here is Terra.") }
         bench.run(until: .seconds(10))
-        let quieter = try #require(bench.first(.soundLevel(VoiceTextTurnMachine.quietLevel)))
-        let stopped = try #require(bench.first(.stopSpeaking))
-        #expect(quieter >= .milliseconds(3_400) && quieter <= .milliseconds(3_440))
-        // The first partial text comes about 1.1 s after the first sound.
-        #expect(stopped > quieter && stopped <= .milliseconds(4_500))
+        // The first loud frame is at 3,220 ms.
+        #expect(bench.first(.holdSpeaking) == .milliseconds(3_400))
+        // The first partial text comes 1.1 s after the first sound.
+        #expect(bench.first(.stopSpeaking) == .milliseconds(4_300))
+        #expect(bench.count(.resumeSpeaking) == 0)
         #expect(bench.requestItems.last?.last == .user("Wait show me Terra"))
         #expect(bench.said.last?.text == "Here is Terra.")
+        #expect(bench.facts.map(\.decision) == [.userWords])
+        #expect(bench.facts.first?.holdAfterMS == 180)
+        #expect(bench.facts.first?.decidedAfterMS == 900)
     }
 
-    @Test("Stop by voice: a cough makes Rafu quieter for a moment only")
-    func bargeInCough() throws {
+    @Test("Stop by voice: a short word stops Rafu within one second, and it does not go on")
+    func bargeInStop() throws {
+        // No text before the end of the sound, and the final one 20 ms after it.
         var bench = Self.speaking(stopsByVoice: true)
-        bench.noises = [.milliseconds(3_200)..<Duration.milliseconds(3_500)]
-        bench.run(until: .seconds(12))
-        #expect(bench.count(.soundLevel(VoiceTextTurnMachine.quietLevel)) == 1)
-        #expect(bench.count(.soundLevel(1)) == 1)
-        #expect(bench.count(.stopSpeaking) == 0)
+        bench.textSteps = .seconds(3)
+        bench.finalDelay = .milliseconds(20)
+        bench.recognizer = .nemotron
+        bench.words.append(
+            .init(text: "Stop", start: .milliseconds(3_200), end: .milliseconds(3_600)))
+        bench.answer = { _ in Bench.text("All right.") }
+        bench.run(until: .seconds(10))
+        #expect(bench.first(.holdSpeaking) == .milliseconds(3_400))
+        // 500 ms after the last loud frame, and the time of the final text.
+        #expect(bench.first(.stopSpeaking) == .milliseconds(4_120))
+        #expect(bench.first(.emit(.outputCleared)) == .milliseconds(4_120))
+        #expect(bench.count(.resumeSpeaking) == 0)
+        #expect(bench.requestItems.last?.last == .user("Stop"))
+        #expect(
+            bench.said.map(\.text) == [
+                "The first agent is Codex and it runs the tests", "now.", "Terra waits for you.",
+                "All right.",
+            ])
+    }
+
+    @Test("Stop by voice: after a short noise that both recognitions find empty, Rafu goes on")
+    func bargeInNoise() throws {
+        var bench = Self.speaking(stopsByVoice: true)
+        bench.recognizer = .both
+        bench.noises = [.milliseconds(3_200)..<Duration.milliseconds(3_400)]
+        bench.run(until: .seconds(14))
+        #expect(bench.first(.holdSpeaking) == .milliseconds(3_380))
+        // The last loud frame is at 3,380 ms.
+        #expect(bench.first(.resumeSpeaking) == .milliseconds(3_880) + Bench.finalDelay)
+        #expect(bench.count(.stopSpeaking) == 0 && bench.count(.emit(.outputCleared)) == 0)
         #expect(bench.requestItems.count == 1)
         #expect(bench.machine.phase == .quiet)
+        let facts = try #require(bench.facts.first)
+        #expect(bench.facts.count == 1 && facts.isBargeIn)
+        #expect(facts.decision == .resumedNoSound && facts.recognizer == .both)
+        #expect(facts.loudMS == 200 && facts.loudAfterHoldMS == 0)
+        #expect(facts.decidedAfterMS == 554 && facts.words == 0)
+    }
+
+    @Test("Stop by voice: sound that goes on with no words stops Rafu, and it stays silent")
+    func bargeInUnclear() throws {
+        var bench = Self.speaking(stopsByVoice: true)
+        bench.recognizer = .both
+        bench.noises = [.milliseconds(3_200)..<Duration.milliseconds(4_400)]
+        bench.run(until: .seconds(14))
+        #expect(bench.first(.stopSpeaking) == .milliseconds(4_880) + Bench.finalDelay)
+        #expect(bench.count(.emit(.outputCleared)) == 1)
+        #expect(bench.count(.resumeSpeaking) == 0)
+        #expect(bench.requestItems.count == 1)
+        #expect(bench.said.count == 3 && bench.machine.phase == .quiet)
+        #expect(bench.facts.map(\.decision) == [.stoppedUnclear])
+        // The limit is 300 ms after the 150 ms of the echo.
+        for (end, decision) in [
+            (3_840, VoiceHearingFacts.Decision.resumedNoSound), (3_860, .stoppedUnclear),
+        ] {
+            var bench = Self.speaking(stopsByVoice: true)
+            bench.noises = [.milliseconds(3_200)..<Duration.milliseconds(end)]
+            bench.run(until: .seconds(6))
+            #expect(bench.facts.map(\.decision) == [decision])
+        }
+    }
+
+    @Test("Stop by voice: with Nemotron alone, no text is no proof, so Rafu stays silent")
+    func bargeInOneRecognizer() {
+        for recognizer in [VoiceHeard.Recognizer.nemotron, .none] {
+            var bench = Self.speaking(stopsByVoice: true)
+            bench.recognizer = recognizer
+            bench.noises = [.milliseconds(3_200)..<Duration.milliseconds(3_400)]
+            bench.run(until: .seconds(6))
+            #expect(bench.facts.map(\.decision) == [.stoppedUnclear])
+            #expect(bench.count(.resumeSpeaking) == 0 && bench.count(.stopSpeaking) == 1)
+        }
+    }
+
+    @Test("Stop by voice: a sound that does not end is decided 2.5 s after the hold")
+    func bargeInNoEnd() {
+        var bench = Self.speaking("word " + Self.longText + Self.longText, stopsByVoice: true)
+        bench.noises = [.milliseconds(3_200)..<Duration.seconds(12)]
+        bench.run(until: .seconds(8))
+        #expect(bench.first(.holdSpeaking) == .milliseconds(3_380))
+        #expect(bench.first(.stopSpeaking) == .milliseconds(5_880) + Bench.finalDelay)
+        #expect(bench.count(.resumeSpeaking) == 0 && bench.count(.holdSpeaking) == 1)
+    }
+
+    @Test("Stop by voice: a second sound before the decision is a part of it")
+    func bargeInSecondSound() {
+        // A click, and a word that begins before the text of the click is here.
+        var bench = Self.speaking(stopsByVoice: true)
+        bench.finalDelay = .milliseconds(300)
+        bench.noises = [.milliseconds(3_200)..<Duration.milliseconds(3_400)]
+        bench.words.append(
+            .init(text: "Wait", start: .milliseconds(3_940), end: .milliseconds(4_240)))
+        bench.run(until: .seconds(8))
+        #expect(bench.count(.holdSpeaking) == 1 && bench.count(.resumeSpeaking) == 0)
+        #expect(bench.facts.map(\.decision) == [.userWords])
+        #expect(bench.requestItems.last?.last == .user("Wait"))
+    }
+
+    @Test("Stop by voice: more words after the stop join the request")
+    func bargeInLongRequest() {
+        var bench = Self.speaking(stopsByVoice: true)
+        bench.say("Stop", at: .milliseconds(3_200))
+        bench.say("show me Terra", at: .milliseconds(4_150))
+        bench.answer = { _ in Bench.text("Here is Terra.") }
+        bench.run(until: .seconds(10))
+        #expect(bench.count(.stopSpeaking) == 1)
+        #expect(bench.requestItems.last?.last == .user("Stop show me Terra"))
+        #expect(bench.said.map(\.text).filter { $0 == "Here is Terra." }.count == 1)
+    }
+
+    @Test("Stop by voice: a fan from before the speech makes no hold")
+    func bargeInFan() {
+        var bench = Bench()
+        bench.machine.stopsByVoice = true
+        bench.answer = { _ in Bench.text(Self.longText) }
+        let end = bench.say("How many notes", at: .milliseconds(100))
+        bench.noises = [end + .milliseconds(1_000)..<Duration.seconds(90)]
+        bench.microphone(.latched)
+        // The utterance of the fan ends after one minute, and a new one starts.
+        bench.run(until: .seconds(62))
+        bench.send(.commentary("Codex finished the work and it waits for you now."))
+        bench.run(until: .seconds(80))
+        #expect(bench.said.count == 4)
+        #expect(bench.count(.holdSpeaking) == 0 && bench.count(.stopSpeaking) == 0)
+    }
+
+    @Test("The key and Stop Speaking end a hold at once")
+    func holdByHand() {
+        for event in [VoiceTextTurnMachine.Event.interrupt, .microphone(.held)] {
+            var bench = Self.speaking(stopsByVoice: true)
+            bench.noises = [.milliseconds(3_200)..<Duration.milliseconds(3_400)]
+            bench.run(until: .milliseconds(3_500))
+            #expect(bench.count(.holdSpeaking) == 1)
+            bench.send(event)
+            #expect(bench.first(.stopSpeaking) == .milliseconds(3_500))
+            #expect(bench.facts.map(\.decision) == [.stoppedByHand])
+            bench.send(.interrupt)
+            bench.run(until: .seconds(8))
+            #expect(bench.count(.resumeSpeaking) == 0)
+        }
     }
 
     @Test("Stop by voice: the echo of Rafu's own words stops nothing and asks nothing")
-    func ownVoice() {
+    func ownVoice() throws {
+        // "tests" ends 90 ms after the hold: Rafu is silent from then on.
         var bench = Self.speaking(stopsByVoice: true)
-        bench.say("codex and it runs the test", at: .milliseconds(3_200))
+        bench.words = [
+            .init(text: "the", start: .milliseconds(3_200), end: .milliseconds(3_340)),
+            .init(text: "tests", start: .milliseconds(3_340), end: .milliseconds(3_490)),
+        ]
         bench.run(until: .seconds(12))
-        #expect(bench.count(.stopSpeaking) == 0)
+        #expect(bench.count(.stopSpeaking) == 0 && bench.count(.resumeSpeaking) == 1)
         #expect(bench.requestItems.count == 1)
+        let facts = try #require(bench.facts.last)
+        #expect(facts.decision == .resumedOwnVoice && facts.words == 2 && facts.ownWords == 2)
+    }
+
+    @Test("Stop by voice: own words, and then sound that goes on, are not surely Rafu")
+    func ownVoiceAndMore() {
+        var bench = Self.speaking(stopsByVoice: true)
+        bench.say("codex and it runs the tests", at: .milliseconds(3_200))
+        bench.run(until: .seconds(12))
+        #expect(bench.facts.map(\.decision) == [.stoppedUnclear])
+        #expect(bench.count(.resumeSpeaking) == 0 && bench.requestItems.count == 1)
     }
 
     // MARK: Commentary
@@ -618,12 +770,12 @@ struct VoiceTextTurnMachineTests {
         _ = machine.handle(.microphone(.held), at: .seconds(1))
         _ = machine.handle(.confirmCard(isWaiting: true), at: .milliseconds(1_500))
         _ = machine.handle(.microphone(.off), at: .seconds(2))
-        var effects = machine.handle(.final(utterance: 1, text: "Yes."), at: .seconds(2))
+        var effects = machine.handle(.final(utterance: 1, VoiceHeard("Yes.")), at: .seconds(2))
         #expect(effects.contains(.emit(.error(code: "answer_card", message: nil))))
         // A no is safe at any time.
         _ = machine.handle(.microphone(.held), at: .seconds(3))
         _ = machine.handle(.microphone(.off), at: .seconds(4))
-        effects = machine.handle(.final(utterance: 2, text: "No."), at: .seconds(4))
+        effects = machine.handle(.final(utterance: 2, VoiceHeard("No.")), at: .seconds(4))
         #expect(
             effects.contains {
                 if case .emit(.functionCall(_, "voice_cancel", _)) = $0 { true } else { false }
@@ -643,7 +795,7 @@ struct VoiceTextTurnMachineTests {
             _ = machine.handle(.partial(utterance: 2, text: "Yes"), at: .milliseconds(2_500))
             _ = machine.handle(.tick, at: .milliseconds(3_200))
             let effects = machine.handle(
-                .final(utterance: 2, text: "Yes"), at: .milliseconds(3_250))
+                .final(utterance: 2, VoiceHeard("Yes")), at: .milliseconds(3_250))
             let isAnswer = effects.contains {
                 if case .emit(.functionCall(_, "voice_confirm", _)) = $0 { true } else { false }
             }
@@ -691,6 +843,43 @@ struct VoiceTextTurnMachineTests {
         bench.run(until: .seconds(8))
         #expect(bench.said.last?.text == "It is done.")
         #expect(bench.machine.phase == .quiet)
+    }
+
+    @Test("A sound over the question of a card keeps the turn, and no yes counts in it")
+    func holdWithCard() {
+        for words in ["", "yes"] {
+            var bench = Bench()
+            bench.machine.stopsByVoice = true
+            bench.toolTime = nil
+            bench.answer = { request in
+                guard request == 0 else { return Bench.text("It is done.") }
+                return [
+                    (.milliseconds(1_000), .textDelta("I send it to the agent Codex now. ")),
+                    (
+                        .milliseconds(1_020),
+                        .call(callID: "c", name: "agent_send", argumentsJSON: "{}")
+                    ),
+                    (.milliseconds(1_040), .completed(Bench.usage)),
+                ]
+            }
+            bench.say("Ask Codex", at: .milliseconds(100))
+            bench.microphone(.latched)
+            bench.run(until: .milliseconds(3_400))
+            bench.send(.confirmCard(isWaiting: true))
+            if words.isEmpty {
+                bench.noises = [.milliseconds(3_500)..<Duration.milliseconds(4_800)]
+            } else {
+                bench.say(words, at: .milliseconds(3_500))
+            }
+            bench.run(until: .seconds(8))
+            #expect(bench.count(.holdSpeaking) == 1 && bench.count(.stopSpeaking) == 1)
+            #expect(bench.calls.map(\.name) == ["agent_send"], "no answer to the card")
+            #expect(bench.errors == (words.isEmpty ? [] : ["answer_card"]))
+            bench.send(.confirmCard(isWaiting: false))
+            bench.send(.toolOutput(callID: "c", output: "sent"))
+            bench.run(until: .seconds(13))
+            #expect(bench.said.last?.text == "It is done.")
+        }
     }
 
     // MARK: Close

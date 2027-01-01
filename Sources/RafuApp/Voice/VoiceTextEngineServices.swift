@@ -16,12 +16,12 @@ nonisolated protocol VoiceUtteranceHearing: Sendable {
         _ frames: AsyncStream<Data>, partial: @escaping @Sendable (String) async -> Void
     ) async throws -> String
 
-    /// The same. `isStepped` says before the first text if the text comes in
-    /// steps of about one second, and again when that changes.
+    /// The same, and who found the text. `isStepped` says before the first text
+    /// if it comes in steps of about one second, and again when that changes.
     func hear(
         _ frames: AsyncStream<Data>, isStepped: @escaping @Sendable (Bool) async -> Void,
         partial: @escaping @Sendable (String) async -> Void
-    ) async throws -> String
+    ) async throws -> VoiceHeard
 
     /// The session is over. Ends each process of the recognition.
     func close() async
@@ -31,8 +31,8 @@ nonisolated extension VoiceUtteranceHearing {
     func hear(
         _ frames: AsyncStream<Data>, isStepped: @escaping @Sendable (Bool) async -> Void,
         partial: @escaping @Sendable (String) async -> Void
-    ) async throws -> String {
-        try await hear(frames, partial: partial)
+    ) async throws -> VoiceHeard {
+        VoiceHeard(try await hear(frames, partial: partial), recognizer: .apple)
     }
 
     func close() async {}

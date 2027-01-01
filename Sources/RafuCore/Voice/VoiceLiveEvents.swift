@@ -134,6 +134,12 @@ public nonisolated enum VoiceLiveServerEvent: Decodable, Equatable, Sendable {
     /// The local engine stopped its voice: sound that did not play yet goes.
     /// Never decoded from GPT-Live.
     case outputCleared
+    /// The local engine is silent while it looks who talks: sound that did not
+    /// play yet goes, and the reply is not over. Never decoded from GPT-Live.
+    case outputHeld
+    /// Numbers of the local engine for the debug transcript, and no words.
+    /// Never decoded from GPT-Live.
+    case hearingFacts(VoiceHearingFacts)
     case other(String)
 
     private enum Keys: String, CodingKey {
@@ -315,6 +321,8 @@ public nonisolated enum VoiceLiveServerEvent: Decodable, Equatable, Sendable {
         case .error: "error"
         case .tokenUsage: "local.token_usage"
         case .outputCleared: "local.output_cleared"
+        case .outputHeld: "local.output_held"
+        case .hearingFacts: "local.hearing_facts"
         case .other(let type): type
         }
     }

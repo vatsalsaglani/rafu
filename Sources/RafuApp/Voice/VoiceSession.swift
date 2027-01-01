@@ -208,6 +208,9 @@ final class VoiceSession {
     @ObservationIgnored private var outputsAwaitingCreate = 0
     @ObservationIgnored private var completedWhileInFlight = false
     @ObservationIgnored private var lastAudibleAt: Duration?
+    /// The local engine is silent and decides if the user talks. The reply is
+    /// not over, also when this takes longer than a pause.
+    @ObservationIgnored private var isOutputHeld = false
     /// The engine was stopped after a quiet spell (`engineIdleAfter`).
     @ObservationIgnored private(set) var isEngineSuspended = false
     @ObservationIgnored private var lastEngineUse: Duration = .zero
@@ -695,6 +698,7 @@ final class VoiceSession {
         outputsAwaitingCreate = 0
         completedWhileInFlight = false
         lastAudibleAt = nil
+        isOutputHeld = false
         checkInPending = false
         youRow = nil
         replyRow = nil
@@ -1047,6 +1051,12 @@ final class VoiceSession {
             endReply()
             cancelOrphanViewStreams()
             outputsAwaitingCreate = 0
+        case .outputHeld:
+            playback?.flush()
+            setOutputLevel(0)
+            isOutputHeld = lastAudibleAt != nil
+        case .hearingFacts(let facts):
+            transcript?.record(facts.isBargeIn ? .bargeIn(facts) : .utteranceDropped(facts))
         case .sessionUpdated, .other:
             break
         }
@@ -1073,6 +1083,11 @@ final class VoiceSession {
         let now = elapsed()
         let rms = VoiceAudioLevel.rms(pcm16: pcm)
         let audible = rms > VoiceAudioFormat.audibleOutputRMS
+        if isOutputHeld {
+            // The reply goes on. Its pauses count from here.
+            isOutputHeld = false
+            lastAudibleAt = now
+        }
         // The server streams silence while the session is open; a stopped
         // engine skips it and restarts on the first audible delta.
         if isEngineSuspended {
@@ -1113,6 +1128,7 @@ final class VoiceSession {
 
     private func endReply() {
         lastAudibleAt = nil
+        isOutputHeld = false
         updateAudioUntil = nil
         setOutputLevel(0)
         if let replyRow {
@@ -1520,9 +1536,9 @@ final class VoiceSession {
     /// end a reply. The local engine sends only 700 ms of it: when the main
     /// thread was busy for that long, all of it came at one instant.
     private func endSilentReply(at now: Duration) {
-        guard sessionKind == .local, let last = lastAudibleAt, now - last > .seconds(1) else {
-            return
-        }
+        guard sessionKind == .local, !isOutputHeld, let last = lastAudibleAt,
+            now - last > .seconds(1)
+        else { return }
         endReply()
     }
 

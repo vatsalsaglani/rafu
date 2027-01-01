@@ -18,7 +18,7 @@ nonisolated struct VoiceSpeechPacer {
     static let block: Duration = .milliseconds(100)
     static let blockBytes = Int(VoiceAudioFormat.sampleRate / 10) * 2
     /// How far the sound goes ahead of the ear, so that a busy main thread
-    /// makes no gap. It is also how late a quieter level comes.
+    /// makes no gap. A hold takes back what did not play.
     static let lead: Duration = .milliseconds(300)
     /// `VoiceSession` ends a reply when a silent block comes 600 ms after the
     /// last sound: 700 ms of silence.
@@ -31,16 +31,19 @@ nonisolated struct VoiceSpeechPacer {
         var isStarted = false
     }
 
-    /// 1, or less while the user may be talking. For the blocks to come.
-    var level = 1.0
-
     private var sentences: [Sentence] = []
     /// `started` and `ended`, at the instant at which the user hears it.
     private var marks: [(at: Duration, output: Output)] = []
     /// When the sound that went out has played.
     private var playedAt: Duration = .zero
     private var silenceLeft = 0
-    private var lastLevel = 1.0
+    /// The sound that went out and did not play yet, with its instants.
+    private var sent: [(at: Duration, sound: Data)] = []
+    private var heldAt: Duration?
+    /// The next block comes after a hold, in the middle of a word.
+    private var fadesIn = false
+    /// What a hold took back. It goes out at once after the hold.
+    private var replay: [(at: Duration, sound: Data)] = []
 
     /// The sound that is made and did not go out.
     var waiting: Duration {
@@ -68,9 +71,44 @@ nonisolated struct VoiceSpeechPacer {
         marks = []
         playedAt = .zero
         silenceLeft = 0
+        sent = []
+        heldAt = nil
+        fadesIn = false
+        replay = []
+    }
+
+    /// Nothing comes out from now on: no sound, and no mark either. The caller
+    /// also empties the ring of the session, so what did not play goes back.
+    mutating func hold(at now: Duration) {
+        guard heldAt == nil else { return }
+        heldAt = now
+        sent = sent.compactMap { at, sound in
+            guard at < now else { return (at, sound) }
+            let played =
+                Int(((now - at) / .seconds(1) * VoiceAudioFormat.sampleRate).rounded()) * 2
+            return played < sound.count ? (now, Data(sound.dropFirst(played))) : nil
+        }
+    }
+
+    /// Goes on from the sample at which `hold` came, with the marks that are
+    /// later than it. The first block fades in.
+    mutating func resume(at now: Duration) {
+        guard let heldAt else { return }
+        self.heldAt = nil
+        let wait = now - heldAt
+        marks = marks.map { ($0.at + wait, $0.output) }
+        fadesIn = true
+        replay = sent.map { ($0.at + wait, $0.sound) }
+        sent = []
+        playedAt = max(playedAt, heldAt) + wait
     }
 
     mutating func next(at now: Duration) -> Output? {
+        guard heldAt == nil else { return nil }
+        if !replay.isEmpty {
+            let block = replay.removeFirst()
+            return .sound(goOut(block.sound, at: block.at))
+        }
         // A sentence with no sound left ends when its last block has played.
         while let first = sentences.first, first.isComplete, first.sound.isEmpty {
             let end = max(playedAt, now)
@@ -93,6 +131,7 @@ nonisolated struct VoiceSpeechPacer {
 
     /// Always later than `now`, when `next(at: now)` gave nothing.
     var nextDeadline: Duration? {
+        guard heldAt == nil else { return nil }
         var times = marks.prefix(1).map(\.at)
         if hasBlock {
             times.append(playedAt - Self.lead)
@@ -116,10 +155,18 @@ nonisolated struct VoiceSpeechPacer {
         let block = Data(sentences[0].sound.prefix(Self.blockBytes))
         // A new value: `removeFirst` would keep the whole old storage.
         sentences[0].sound = Data(sentences[0].sound.dropFirst(Self.blockBytes))
-        playedAt = start + Self.duration(bytes: block.count)
         silenceLeft = Self.silentBlocks
-        defer { lastLevel = level }
-        return level == 1 && lastLevel == 1 ? block : Self.scaled(block, from: lastLevel, to: level)
+        playedAt = start + Self.duration(bytes: block.count)
+        return goOut(block, at: start)
+    }
+
+    /// Keeps the block: a hold can take it back.
+    private mutating func goOut(_ block: Data, at start: Duration) -> Data {
+        sent.append((start, block))
+        // More than the lead and one block is never in the ring.
+        if sent.count > 8 { sent.removeFirst() }
+        defer { fadesIn = false }
+        return fadesIn ? Self.scaled(block, from: 0, to: 1) : block
     }
 
     private static func duration(bytes: Int) -> Duration {

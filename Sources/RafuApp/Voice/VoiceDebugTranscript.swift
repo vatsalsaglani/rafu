@@ -35,6 +35,10 @@ nonisolated struct VoiceDebugTranscript: Sendable {
         case silentTurn(frames: Int, maxRMS: Int, heldMS: Int)
         case noResponse(afterMS: Int, hadDelegation: Bool)
         case captureFailed(domain: String, code: Int)
+        /// The user, or a noise, over the voice of Rafu.
+        case bargeIn(VoiceHearingFacts)
+        /// A sound that gave no words of the user.
+        case utteranceDropped(VoiceHearingFacts)
     }
 
     /// One capture stream as its sender saw it. Offsets are milliseconds
@@ -293,8 +297,24 @@ nonisolated struct VoiceDebugTranscript: Sendable {
             ]
         case .captureFailed(let domain, let code):
             object = ["type": "capture_failed", "domain": clean(domain), "code": code]
+        case .bargeIn(let facts):
+            object = numbers(of: facts)
+            object["type"] = "barge_in"
+        case .utteranceDropped(let facts):
+            object = numbers(of: facts)
+            object["type"] = "utterance_dropped"
         }
         return object
+    }
+
+    private static func numbers(of facts: VoiceHearingFacts) -> [String: Any] {
+        [
+            "decision": facts.decision.rawValue, "recognizer": facts.recognizer.rawValue,
+            "loud_ms": facts.loudMS, "loud_after_hold_ms": facts.loudAfterHoldMS,
+            "max_rms": facts.maxRMS, "hold_after_ms": facts.holdAfterMS,
+            "decided_after_ms": facts.decidedAfterMS, "words": facts.words,
+            "own_words": facts.ownWords, "own_share": (facts.ownShare * 100).rounded() / 100,
+        ]
     }
 
     /// Secret shapes become `[redacted]`; then the field is cut to

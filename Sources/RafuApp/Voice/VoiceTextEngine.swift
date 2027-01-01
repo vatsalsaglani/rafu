@@ -22,7 +22,7 @@ actor VoiceTextEngine: VoiceEngine {
     private struct Hearing {
         let frames: AsyncStream<Data>.Continuation
         let task: Task<Void, Never>
-        var text = ""
+        var heard = VoiceHeard(recognizer: .none)
         var isFinished = false
         /// The recognition ended by itself, before the pause.
         var didEnd = false
@@ -218,7 +218,10 @@ actor VoiceTextEngine: VoiceEngine {
             texts = []
             synthesis?.task.cancel()
             synthesis = nil
-        case .soundLevel(let level): pacer.level = level
+        case .holdSpeaking:
+            pacer.hold(at: services.clock.now())
+            continuation.yield(.outputHeld)
+        case .resumeSpeaking: pacer.resume(at: services.clock.now())
         case .emit(let event): continuation.yield(event)
         }
     }
@@ -269,8 +272,8 @@ actor VoiceTextEngine: VoiceEngine {
         recentFrames.append(frame)
         if recentFrames.count > Self.earlierFrames { recentFrames.removeFirst() }
         for hearing in hearings.values where !hearing.isFinished { hearing.frames.yield(frame) }
-        handle(
-            .frame(isLoud: VoiceAudioLevel.rms(pcm16: frame) >= VoiceAudioFormat.localSpeechRMS))
+        let rms = VoiceAudioLevel.rms(pcm16: frame)
+        handle(.frame(isLoud: rms >= VoiceAudioFormat.localSpeechRMS, level: Int(rms)))
     }
 
     private func startHearing(_ id: Int, earlier: Duration) {
@@ -282,10 +285,10 @@ actor VoiceTextEngine: VoiceEngine {
         hearings[id] = Hearing(
             frames: input,
             task: Task(priority: .userInitiated) {
-                let text = try? await hearing.hear(
+                let heard = try? await hearing.hear(
                     frames, isStepped: { await self.hears(id, isStepped: $0) },
                     partial: { await self.heard($0, in: id) })
-                self.heardAll(text, in: id)
+                self.heardAll(heard, in: id)
             })
     }
 
@@ -295,15 +298,15 @@ actor VoiceTextEngine: VoiceEngine {
 
     private func heard(_ text: String, in id: Int) {
         guard hearings[id] != nil else { return }
-        hearings[id]?.text = text
+        hearings[id]?.heard.text = text
         handle(.partial(utterance: id, text: text))
     }
 
-    /// `text` is nil when the recognition failed: then the last partial text
+    /// `heard` is nil when the recognition failed: then the last partial text
     /// counts. The machine takes the end only as the answer to `finishHearing`.
-    private func heardAll(_ text: String?, in id: Int) {
+    private func heardAll(_ heard: VoiceHeard?, in id: Int) {
         guard hearings[id] != nil else { return }
-        if let text { hearings[id]?.text = text }
+        if let heard { hearings[id]?.heard = heard }
         hearings[id]?.didEnd = true
         sendFinal(id)
     }
@@ -317,7 +320,7 @@ actor VoiceTextEngine: VoiceEngine {
     private func sendFinal(_ id: Int) {
         guard let hearing = hearings[id], hearing.didEnd, hearing.isFinished else { return }
         hearings[id] = nil
-        handle(.final(utterance: id, text: hearing.text))
+        handle(.final(utterance: id, hearing.heard))
     }
 
     // MARK: Requests

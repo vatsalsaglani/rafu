@@ -215,7 +215,7 @@ struct VoiceRealEarsTests {
         }
         input.finish()
         let ended = ContinuousClock.now
-        let score = RealEars.wrongWords(try RealEars.prompts()[5], try await task.value)
+        let score = RealEars.wrongWords(try RealEars.prompts()[5], try await task.value.text)
         RealEars.report(
             "EARS killed: wrong words", score.wrong, "of", score.all, "after",
             RealEars.milliseconds(ContinuousClock.now - ended), "ms")

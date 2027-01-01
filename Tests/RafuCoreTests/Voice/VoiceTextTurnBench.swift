@@ -35,6 +35,9 @@ struct VoiceTextTurnBench {
     /// The steps of the text, for a recognition that hears whole chunks. The
     /// first chunk begins 400 ms before the utterance.
     var textSteps: Duration?
+    /// Who gives the final texts.
+    var recognizer = VoiceHeard.Recognizer.apple
+    var finalDelay = Self.finalDelay
 
     private var queue: [(at: Duration, event: VoiceTextTurnMachine.Event)] = []
     private var mic = VoiceMicMode.off
@@ -43,6 +46,8 @@ struct VoiceTextTurnBench {
     private var cancelled: Set<Int> = []
     private var voiceFreeAt: Duration = .zero
     private var requests = 0
+    /// The events of the sentences wait here while Rafu is silent.
+    private var held: (at: Duration, events: [(at: Duration, event: VoiceTextTurnMachine.Event)])?
 
     /// Adds words that follow each other, 300 ms each, and returns their end.
     @discardableResult
@@ -136,7 +141,11 @@ struct VoiceTextTurnBench {
         case .finishHearing(let id):
             guard let open = hearing[id] else { return }
             hearing[id]?.to = now
-            at(now + Self.finalDelay, .final(utterance: id, text: heard(from: open.from, to: now)))
+            at(
+                now + finalDelay,
+                .final(
+                    utterance: id,
+                    VoiceHeard(heard(from: open.from, to: now), recognizer: recognizer)))
         case .dropHearing(let id):
             hearing[id] = nil
             queue.removeAll { if case .final(id, _) = $0.event { true } else { false } }
@@ -152,20 +161,35 @@ struct VoiceTextTurnBench {
             voiceFreeAt = start + spokenWord * text.split(separator: " ").count
             at(start, .sentenceStarted(id))
             at(voiceFreeAt, .sentenceEnded(id))
+            if let held { self.held = (held.at, held.events + takeSpeech()) }
+        case .holdSpeaking:
+            held = (now, takeSpeech())
+        case .resumeSpeaking:
+            guard let held else { return }
+            self.held = nil
+            voiceFreeAt += now - held.at
+            for (time, event) in held.events { at(time + (now - held.at), event) }
         case .stopSpeaking:
             voiceFreeAt = now
-            queue.removeAll {
-                switch $0.event {
-                case .sentenceStarted, .sentenceEnded: true
-                default: false
-                }
-            }
+            held = nil
+            _ = takeSpeech()
         case .emit(.functionCall(let callID, _, _)):
             if let toolTime {
                 at(now + toolTime, .toolOutput(callID: callID, output: "{\"status\":\"ok\"}"))
             }
-        case .emit, .soundLevel, .soundEffect: break
+        case .emit, .soundEffect: break
         }
+    }
+
+    private mutating func takeSpeech() -> [(at: Duration, event: VoiceTextTurnMachine.Event)] {
+        func isSpeech(_ event: VoiceTextTurnMachine.Event) -> Bool {
+            switch event {
+            case .sentenceStarted, .sentenceEnded: true
+            default: false
+            }
+        }
+        defer { queue.removeAll { isSpeech($0.event) } }
+        return queue.filter { isSpeech($0.event) }
     }
 
     // MARK: Reading the log
@@ -195,6 +219,10 @@ struct VoiceTextTurnBench {
 
     var errors: [String] {
         emitted.compactMap { if case .error(let code, _) = $0 { code } else { nil } }
+    }
+
+    var facts: [VoiceHearingFacts] {
+        emitted.compactMap { if case .hearingFacts(let facts) = $0 { facts } else { nil } }
     }
 
     func count(_ effect: VoiceTextTurnMachine.Effect) -> Int {

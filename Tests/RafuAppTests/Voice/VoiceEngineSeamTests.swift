@@ -181,6 +181,32 @@ struct VoiceEngineSeamTests {
         await voice.close()
     }
 
+    @Test("A hold empties the sound and keeps the reply, also for longer than a pause")
+    func outputHeld() async throws {
+        let rig = LocalEngineRig()
+        let voice = rig.voice
+        try await rig.openLatched()
+        try await rig.speak()
+        rig.engine.emit(.outputHeld)
+        try await until("held") { rig.audio.flushes == 1 }
+        voice.tick(at: voice.sessionElapsed + .seconds(2))
+        #expect(voice.blobState == .speaking)
+        // A block of silence in the middle of the sentence comes first.
+        let count = rig.audio.enqueued
+        rig.engine.emit(.outputAudioDelta(Data(count: 4_800)))
+        try await until("the reply goes on") { rig.audio.enqueued == count + 1 }
+        #expect(voice.blobState == .speaking)
+        rig.engine.emit(.outputCleared)
+        try await until("cleared") { voice.blobState == .listeningLatched }
+        // With no reply there is nothing to keep.
+        rig.engine.emit(.outputHeld)
+        try await until("flushed") { rig.audio.flushes == 3 }
+        try await rig.speak()
+        voice.tick(at: voice.sessionElapsed + .seconds(2))
+        #expect(voice.blobState == .listeningLatched)
+        await voice.close()
+    }
+
     @Test("Stop Speaking empties the sound at once and interrupts the engine")
     func stopSpeaking() async throws {
         let rig = LocalEngineRig()
