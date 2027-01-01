@@ -84,6 +84,31 @@ struct VoiceEngineSettingsTests {
         #expect(Words.stopByVoice.contains("echo removal"))
     }
 
+    @Test("The gain control is a hidden setting of this engine, and it stays on")
+    func gainControl() throws {
+        let suite = TestDefaultsSuite.name("dev.rafu.voice-agc")
+        defer { TestDefaultsSuite.remove(suite) }
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let preferences = VoicePreferences(suiteName: suite)
+        #expect(VoicePreferences.localAGCOffKey == "voice.local.agcOff")
+        defaults.set(VoiceEngineKind.local.rawValue, forKey: VoicePreferences.engineKey)
+        #expect(!preferences.isLocalAGCOff)
+        defaults.set(true, forKey: VoicePreferences.localAGCOffKey)
+        #expect(preferences.isLocalAGCOff == VoicePreferences.isLocalEngineSupported)
+        defaults.set(VoiceEngineKind.gptLive.rawValue, forKey: VoicePreferences.engineKey)
+        #expect(!preferences.isLocalAGCOff)
+    }
+
+    @Test("The line with the microphone mode has the names of macOS")
+    func microphoneMode() {
+        #expect(VoiceMicrophoneMode(.standard) == .standard)
+        #expect(VoiceMicrophoneMode(.voiceIsolation) == .voiceIsolation)
+        #expect(
+            VoiceMicrophoneMode.standard.text
+                == "Microphone mode: Standard. Voice Isolation removes other voices.")
+        #expect(VoiceMicrophoneMode.voiceIsolation.text == "Microphone mode: Voice Isolation.")
+    }
+
     // MARK: The page
 
     /// The page with invented answers, and how often it looked for the files.

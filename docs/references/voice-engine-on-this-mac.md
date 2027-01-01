@@ -3,7 +3,7 @@
 - Applies to: the second voice engine (`Sources/RafuApp/Voice/VoiceTextEngine*.swift`,
   `VoiceApple*.swift`, `VoiceSpeechPacer.swift`, `VoiceResponsesClient.swift`,
   and the `VoiceText*` and `VoiceResponses*` files in `Sources/RafuCore/Voice/`).
-- Last verified: macOS 27.3, Xcode 27.3 (27C47), 2026-12-31.
+- Last verified: macOS 27.3, Xcode 27.3 (27C47), 2027-01-01.
 
 ## Rule or observed behavior
 
@@ -281,6 +281,86 @@ while it runs. A cough: Rafu goes on in 5 of 5. A fan louder than the echo stopp
 Not proved: a real room, because mixed echo is not what the echo removal of macOS leaves. The debug transcript shows
 it after a session of the user: the lines `barge_in` and `utterance_dropped` hold numbers and decision names only, no
 text.
+
+## Other voices: a TV goes on (2027-01-01)
+
+The user said "Hey" with a TV on. The TV kept the request open and changed it. Code: `VoiceTextTurnMachine`,
+`VoiceHearingFacts` and `VoiceOtherVoiceHint` in `Sources/RafuCore/Voice/`, `VoiceMicrophoneMode`, `VoiceSession` and
+`VoiceAudioIO` in `Sources/RafuApp/Voice/`. Loudness is the only sign; there is no voice print.
+
+### The level of the user
+
+- The level of a sound is its loudest 100 ms (`levelFrames`), so one click does not set it.
+- `userLevel` goes up at once with a louder request and down by a quarter with a softer one. A request with the key
+  held sets it exactly.
+- A loud TV that makes a request of its own sets the level too: 12,000 comes down to 10,000, 8,500 and 7,375 with
+  requests at 4,000. The user is heard while he is not more than 14 dB below the TV. Below that only the key helps,
+  and the key also sets the level right.
+
+### The rules
+
+| Constant | First value | Rule |
+|---|---|---|
+| `gateShare` | 1/5 (-14 dB) | A quieter frame than that part of the user starts nothing and holds nothing open |
+| `requestShare` | 1/2 (-6 dB) | While the user asks or waits, a quieter voice is another voice |
+| `answerShare` | 0.4 (-8 dB) | The same while Rafu speaks, if no other voice went on before the answer |
+| `levelWait` | 200 ms | The level of a new sound is clear after this |
+| `otherVoiceWait` | 1,200 ms | Only another voice for this long ends the utterance of the user |
+
+- All values are first values of 2027-01-01, made with `say` voices.
+- Another voice never stops an answer, delays it or adds words to it. The voice that asked can always stop its own
+  answer, also when it is softer than an earlier request.
+- The key and a click always stop Rafu. A "Stop" below the share does not.
+- A Confirm card keeps its own rules: a no of anybody is safe, a yes needs both recognitions.
+- While a TV keeps an utterance open, a near voice can start a hold on the same utterance, with no new recognition.
+- One share for all was wrong both ways. With 1/2 while Rafu speaks, a made "Stop" had a margin of 1.2 dB. With 0.4
+  while the user waits, a TV at -10 dB has peaks at -7 dB, and 2 of 10 requests got no answer.
+
+### Measurements with the real models
+
+`VoiceRealOtherVoiceTests`: Nemotron and Apple speech, four voices, "Hey" and a question, a news text of two other
+voices. The dB value compares the mean loud frames of TV and user. The TV starts after the phrase. n = 10 for each cell.
+
+| Measure | No TV | -30 dB | -20 dB | -10 dB |
+|---|---|---|---|---|
+| Exactly one request | 10 | 10 | 10 | 10 |
+| First word after "Hey" | 1.77-1.81 s | 1.74-1.78 s | 1.72-1.79 s | 2.23-2.34 s |
+| First word after a question | 2.72-2.78 s | 2.70-2.79 s | 1.78-2.62 s | 2.23-2.34 s |
+| The answer played to its end | 10 | 10 | 10 | 10 |
+| "Stop" stopped Rafu | 10 | 10 | 10 | 10 |
+| Silent after the start of "Stop", maximum | 245 ms | 243 ms | 241 ms | 224 ms |
+
+The text model is a double that answers after one second.
+
+- TV on for 3 s before the first words of the user: the answer played to its end in 10 of 10 at each level. At -20 dB
+  the TV made one or two requests of its own in 8 of 10, because no level of the user is known yet.
+- "Stop" softer than the recording, no TV: -3 dB 10 of 10, -6 dB 7 of 10, -9 dB 0 of 10.
+- No TV, a second request at -10 dB: heard in 10 of 10.
+- The tests of the stop from above, with these rules: same times for the hold and the decision, Rafu went on over the
+  user in 0 of 60. Echo alone stopped Rafu in 0 of 60 at -30 and -20 dB. At -10 dB it was 27 of 120, and 15 of 90 with
+  the rules off on the same day. That is too few runs to say whether the rules make it worse.
+
+### The hint, the microphone mode and the gain control
+
+- Three sounds of another voice in 60 s, while Rafu listens with a latched microphone, show one time in a session:
+  "Rafu hears another voice. Hold ⌃⌥Space while you talk."
+- Settings ▸ Voice shows the microphone mode of macOS. Only the user can change it, in the panel of macOS:
+  `AVCaptureDevice.showSystemUserInterface(.microphoneModes)`. Rafu reads the mode again when the page becomes active.
+- `defaults write <bundle id> voice.local.agcOff -bool YES` turns the automatic gain control of the voice processing
+  off for this engine. It has no switch. The debug transcript has `agc`, `mic_mode_preferred` and `mic_mode_active`.
+- The lines `utterance_heard` and `quiet_sound` have `level`, `user_level` and `gate`, numbers only.
+
+### Limits, and what is not proved
+
+- A real room with a TV, a microphone and the echo removal of macOS. The gain control can make a quiet TV louder in a
+  pause, and it can move the level of the user.
+- That Voice Isolation works with `AVAudioEngine` and voice processing on each Mac.
+- A TV as loud as the user is the user. Its words can also get into the text of the user, because the recognition
+  hears all sound: "Hey" with a TV at -10 dB became "Hey, good evening".
+- The first request of a session has no level, so a TV can make it.
+- A Mac that sleeps in a run makes the times wrong. `caffeinate -i` does not stop a sleep from a dark wake.
+- After a build of the helper, Core ML compiled the models again, for 3 to 6 minutes. `waitUntilReady` can end
+  before that, and the first test of a run then reports an issue. Run `softRequest` first.
 
 ## Why it matters
 

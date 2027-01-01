@@ -178,6 +178,7 @@ struct ChatVoiceNote: View {
     private struct Note: Equatable {
         let text: String
         var isWarning = false
+        var symbol = "sparkle"
         var pane: SettingsPane?
     }
 
@@ -190,6 +191,9 @@ struct ChatVoiceNote: View {
         guard let hint = voice.session.hint else { return nil }
         if hint == VoiceSession.silentTurnHint {
             return Note(text: Self.silentText)
+        }
+        if hint == VoiceSession.otherVoiceHint {
+            return Note(text: hint, symbol: VoiceSession.otherVoiceSymbol)
         }
         return Note(text: hint, isWarning: voice.isBlocked)
     }
@@ -213,7 +217,7 @@ struct ChatVoiceNote: View {
         Group {
             if let note {
                 HStack(spacing: 6) {
-                    Image(systemName: note.isWarning ? "exclamationmark.triangle" : "sparkle")
+                    Image(systemName: note.isWarning ? "exclamationmark.triangle" : note.symbol)
                         .foregroundStyle(
                             note.isWarning ? style.mark(.warning) : theme.palette.textSecondary
                         )

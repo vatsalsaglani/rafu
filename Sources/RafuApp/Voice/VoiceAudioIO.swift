@@ -87,7 +87,9 @@ final class VoiceAudioIO: VoiceAudioCapturing, VoiceAudioPlaying {
 
     private(set) var lastEngineFacts = VoiceEngineFacts()
 
-    init() {}
+    private let isAGCOff: Bool
+
+    init(isAGCOff: Bool = false) { self.isAGCOff = isAGCOff }
 
     /// Builds and starts the engine with echo cancellation; when that engine
     /// does not start, builds a new one without it. Order matters: voice
@@ -136,6 +138,7 @@ final class VoiceAudioIO: VoiceAudioCapturing, VoiceAudioPlaying {
         if voiceProcessing {
             do {
                 try engine.inputNode.setVoiceProcessingEnabled(true)
+                if isAGCOff { engine.inputNode.isVoiceProcessingAGCEnabled = false }
                 processing = true
             } catch {
                 processing = false

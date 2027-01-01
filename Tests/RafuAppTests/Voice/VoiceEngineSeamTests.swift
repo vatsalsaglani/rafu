@@ -6,7 +6,7 @@ import Testing
 
 /// A session with the local engine selected and a double in its place.
 @MainActor
-private final class LocalEngineRig {
+final class LocalEngineRig {
     let engine: FakeVoiceEngine
     let audio = FakeVoiceAudio()
     let confirm = ConfirmProbe()
@@ -74,6 +74,32 @@ private final class LocalEngineRig {
     .enabled(if: VoicePreferences.isLocalEngineSupported, "The local engine needs macOS 26"))
 @MainActor
 struct VoiceEngineSeamTests {
+    @Test("Another voice: the card names the key one time, and the level does not move")
+    func otherVoice() async throws {
+        let rig = LocalEngineRig()
+        try await rig.openLatched()
+        var quiet = VoiceHearingFacts(decision: .quietSound)
+        quiet.gate = 1_600
+        for _ in 0..<3 { rig.engine.emit(.hearingFacts(quiet)) }
+        try await until("hint") { rig.voice.hint == VoiceSession.otherVoiceHint }
+        #expect(rig.voice.blobState == .listeningLatched)
+        // 1,024 is below the gate, 8,192 is the user.
+        let soft = Data((0..<480).flatMap { _ in [UInt8(0x00), 0x04] })
+        for _ in 0..<3 { rig.audio.push(Self.userFrame) }
+        try await until("user") { rig.voice.inputLevel > 0 }
+        for _ in 0..<3 { rig.audio.push(soft) }
+        try await until("quiet") { rig.voice.inputLevel == 0 }
+        rig.engine.emit(.hearingFacts(VoiceHearingFacts(decision: .heard)))
+        try await until("no hint") { rig.voice.hint == nil }
+        for _ in 0..<4 { rig.engine.emit(.hearingFacts(quiet)) }
+        rig.engine.emit(.inputTranscriptDelta("Hey", startMS: 0, endMS: 300))
+        try await until("words") { rig.voice.liveCaption != nil }
+        #expect(rig.voice.hint == nil)
+        await rig.voice.close()
+    }
+
+    private static let userFrame = LocalEngineRig.loud(960)
+
     @Test("The start names Terra and asks for no list of live models")
     func start() async throws {
         let rig = LocalEngineRig()
