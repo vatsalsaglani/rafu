@@ -1,7 +1,7 @@
 # ADR 0042: Answer agent requests from the Up next row
 
 - **Status:** Amended 2027-01-01 (Antigravity answers with two signals, and the answer hook is optional; built on
-  branch `agy-answers`; the user's acceptance of the risk was asked on 2027-01-01 and is not yet given; see the last
+  branch `agy-answers`; the user accepted the risk on 2027-01-01; see the last
   amendment).
   Amended 2026-12-07 (Grok Build answers by a checked key press: the second exception to decision 2; built on
   branch `grok-integration`, hand checks open; see the last amendment).
@@ -628,9 +628,10 @@ switch and the Connect review for the Answer hook, including Disconnect.
 ## Amendment: Antigravity answers with two signals; the hook is optional (2027-01-01)
 
 On the user's request ("AGY still ask Open Terminal"): Allow and Deny must work in the chat card and in Up next with
-no extra setup. **The user's acceptance of the risk below: asked on 2027-01-01, not yet given.** One constant holds
-the decision: `AntigravityAnswerPolicy.allowsTwoSignals`. With `false`, the answer hook is necessary as before. Claude
-Code, Codex and Grok Build do not change. Session and lasting grants stay off.
+no extra setup. **The user accepted the risk below on 2027-01-01** ("Yes" to: may Rafu answer with the status message
+and the terminal screen alone, when the hook is not connected). One constant holds the decision:
+`AntigravityAnswerPolicy.allowsTwoSignals`. With `false`, the answer hook is necessary as before. Claude Code, Codex
+and Grok Build do not change. Session and lasting grants stay off.
 
 This amendment changes the amendment "Antigravity requests answer from Up next by a checked key press" (2026-11-29):
 its item 1 ("three sources"), its item 9 ("Connect is a trust transition") and "When a key is typed" in its built
