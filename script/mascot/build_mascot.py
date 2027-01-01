@@ -347,15 +347,35 @@ TWIST = 15.0            # length of one turn of the ply
 SMALL_STRAND = 28.0
 
 
+# The yarn that evolved has a gradient of three theme colours. `dye_at` says where
+# on it (0 to 1) a point of a strand is, for each way to dye: dipped from the
+# feet up, in colours that change along the strand, and one colour for each
+# winding. The order is that of RafuMascotEvolution.
+WINDING_COLOR = (0, .5, 1, .5, 0, 1)
+
+
+def dye_at(point, band=0, strand=0, along=0.0, uneven=0.0):
+    """`point` is on a ball of radius 1, `along` is in turns of the large ball."""
+    dipped = .5 - .56 * (.40 * point.x + .92 * point.z) + .05 * uneven
+    spaced = 1 - abs((along + .09 * strand + .31 * band + .03 * uneven) % 1 * 2 - 1)
+    return tuple(min(max(value, 0), 1) for value in (dipped, spaced, WINDING_COLOR[band]))
+
+
+def write_dye(mesh, dyes):
+    """`render_layers.py --dye` renders this attribute."""
+    layer = mesh.attributes.new("dye", "FLOAT_COLOR", "POINT")
+    layer.data.foreach_set("color", [value for dye in dyes for value in (*dye, 1)])
+
+
 def wind(bands, radius, strand=STRAND, segments=72, seed=1, squash=(1, 1, 1), thick=.59):
     """Winds yarn round a ball. A band is (axis, first, last, height): strands on
     parallel circles round `axis`, from offset `first` to `last` (in strands),
     `height` points above the ball. `thick` is the radius of a strand, in strands.
-    Only the outer half of a strand is made."""
-    rnd = np.random.default_rng(seed)
-    verts, faces, uvs = [], [], []
+    Only the outer half of a strand is made. The last list is `dye_at` of each point."""
+    rnd, vat = np.random.default_rng(seed), np.random.default_rng(5)
+    verts, faces, uvs, dyes = [], [], [], []
     arc = [math.radians(a) for a in (-105, -55, -18, 18, 55, 105)]
-    for axis, first, last, height in bands:
+    for band, (axis, first, last, height) in enumerate(bands):
         n = Vector(axis).normalized()
         u = n.orthogonal().normalized()
         v = n.cross(u)
@@ -370,6 +390,7 @@ def wind(bands, radius, strand=STRAND, segments=72, seed=1, squash=(1, 1, 1), th
             segs = max(int(segments * r / base), 14)
             start = len(verts)
             turns = max(round(2 * math.pi * r / TWIST), 3)
+            uneven = vat.uniform(-1, 1)
             for i in range(segs + 1):
                 a = 2 * math.pi * i / segs
                 off = d + sway * math.sin(2 * a + phase[0])
@@ -382,23 +403,25 @@ def wind(bands, radius, strand=STRAND, segments=72, seed=1, squash=(1, 1, 1), th
                     p = c + (up * math.cos(b) + side * math.sin(b)) * w
                     verts.append(Vector((p.x * squash[0], p.y * squash[1], p.z * squash[2])) * S)
                     uvs.append((turns * i / segs, j / (len(arc) - 1)))
+                    dyes.append(dye_at(p / radius, band, k, a / (2 * math.pi) * r / R, uneven))
             m = len(arc)
             for i in range(segs):
                 for j in range(m - 1):
                     a0 = start + i * m + j
                     faces.append((a0, a0 + 1, a0 + m + 1, a0 + m))
-    return verts, faces, uvs
+    return verts, faces, uvs, dyes
 
 
 def yarn_object(name, wound, mat, parent, at=(0, 0, 0)):
     """`wound` is in the space of an object that sits at `at` under `parent`."""
-    verts, faces, uvs = wound
+    verts, faces, uvs, dyes = wound
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], faces)
     me.materials.append(mat)
     layer = me.uv_layers.new(name="UVMap")
     for loop in me.loops:
         layer.data[loop.index].uv = uvs[loop.vertex_index]
+    write_dye(me, dyes)
     me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
     me.update()
     o = bpy.data.objects.new(name, me)

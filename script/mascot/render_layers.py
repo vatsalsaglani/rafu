@@ -2,11 +2,16 @@
 
     python render_layers.py OUTPUT_FOLDER
     python render_layers.py OUTPUT_FOLDER --small [STRAND]
+    python render_layers.py OUTPUT_FOLDER --dye
 
 The second form renders only the layers for 18 to 44 points: `ball-small`, the
 ball with thick strands, and the three `mouth-...-small`. It leaves the other
 files as they are. STRAND is for a comparison;
 the value in use is SMALL_STRAND in build_mascot.py.
+
+The third form renders only `dye` and `dye-small`, the maps for the yarn that
+evolved. They have the edges of `ball` and `ball-small`, pixel for pixel. Red,
+green and blue are `dye_at` in build_mascot.py, not colours.
 
 Each layer is a front view of one part of the round ball, cut to its edges.
 layers.json gives the place of each picture in ball space: design points from
@@ -132,10 +137,48 @@ def write_layout(out, data):
         f.write("\n")
 
 
-def main(out, only_small=False, strand=m.SMALL_STRAND):
+def dye_maps(sc, out, boxes):
+    """Where each strand is on the gradient, in the edges of the two balls."""
+    from PIL import Image, PngImagePlugin
+    mat = bpy.data.materials.new("Dye")
+    mat.use_nodes = True
+    tree = mat.node_tree
+    tree.nodes.clear()
+    dye = tree.nodes.new("ShaderNodeAttribute")
+    dye.attribute_name = "dye"
+    glow = tree.nodes.new("ShaderNodeEmission")
+    end = tree.nodes.new("ShaderNodeOutputMaterial")
+    tree.links.new(dye.outputs["Color"], glow.inputs["Color"])
+    tree.links.new(glow.outputs["Emission"], end.inputs["Surface"])
+    for core in ("BallCore", "SmallCore"):
+        mesh = bpy.data.objects[core].data
+        m.write_dye(mesh, [m.dye_at(v.co / (m.R * m.S)) for v in mesh.vertices])
+    for name, ball, yarn in (("dye", "ball", ["BallCore", "BallYarn", "BallThread"]),
+                             ("dye-small", "ball-small", ["SmallCore", "SmallYarn"])):
+        for o in objs(yarn):
+            o.data.materials.clear()
+            o.data.materials.append(mat)
+        place, a = straight(shoot(sc, yarn, even=True))
+        # Opaque, with the middle of the gradient where there is no yarn: the app
+        # reads numbers, and the edge of the ball comes from the ball.
+        place = np.where(a > .02, place, .5)
+        box = boxes[ball]
+        x, y = (round((box[k] + SPAN / 2) * SCALE) for k in "xy")
+        w, h = (round(box[k] * SCALE) for k in ("width", "height"))
+        px = np.round(np.clip(place[y:y + h, x:x + w], 0, 1) * 255).astype(np.uint8)
+        info = PngImagePlugin.PngInfo()
+        info.add(b"sRGB", b"\0")
+        Image.fromarray(px, "RGB").save(f"{out}/{name}.png", optimize=True, pnginfo=info)
+
+
+def main(out, only_small=False, strand=m.SMALL_STRAND, only_dye=False):
     from PIL import Image, PngImagePlugin
     os.makedirs(out, exist_ok=True)
     sc = setup(strand)
+    if only_dye:
+        with open(f"{out}/layers.json") as f:
+            dye_maps(sc, out, json.load(f)["layers"])
+        return
     places = {}
 
     def save(name, px, at=(0, 0)):
@@ -192,6 +235,7 @@ def main(out, only_small=False, strand=m.SMALL_STRAND):
             data = json.load(f)
         data["layers"].update(places)
         write_layout(out, data)
+        dye_maps(sc, out, data["layers"])
         return
     wound("ball", ["BallCore", "BallYarn", "BallThread"])
     paint(.8)
@@ -245,8 +289,10 @@ def main(out, only_small=False, strand=m.SMALL_STRAND):
             "hub": round(o["Ball"].location.z / m.S, 2), "rest": [m.REST_SCALE[0], m.REST_SCALE[2]]}
     write_layout(out, data)
     moves.write(f"{out}/moves.json")
+    dye_maps(sc, out, places)                  # last: it changes the yarn's material
 
 
 if __name__ == "__main__":
     small = "--small" in sys.argv
-    main(os.path.abspath(sys.argv[1]), small, float(sys.argv[3]) if len(sys.argv) > 3 else m.SMALL_STRAND)
+    main(os.path.abspath(sys.argv[1]), small, float(sys.argv[3]) if len(sys.argv) > 3 else m.SMALL_STRAND,
+         "--dye" in sys.argv)

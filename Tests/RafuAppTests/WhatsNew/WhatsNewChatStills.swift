@@ -116,7 +116,9 @@ enum WhatsNewChatStills {
                 .rafuTheme(theme)
                 .rafuTypeScope()
                 .environment(\.rafuMotionAllowed, false)
-                .environment(\.colorScheme, theme.colorScheme))
+                .environment(\.colorScheme, theme.colorScheme)
+                // Plain yarn, whatever this Mac has in its settings.
+                .environment(\.rafuMascotYarnLook, .theme))
             hosting.frame = CGRect(origin: .zero, size: size)
             if looksActive {
                 let active = ScriptedWindow(hosting)

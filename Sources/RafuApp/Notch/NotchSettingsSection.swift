@@ -7,6 +7,7 @@ struct NotchStoredSettings: DynamicProperty {
     @AppStorage(NotchDisplayPreferenceStore.usageGlancePositionKey)
     var position: UsageGlancePosition = .belowIsland
     @AppStorage(NotchDisplayPreferenceStore.mascotKey) var mascot = true
+    @AppStorage(RafuMascotYarnLook.key) var yarn = RafuMascotYarnLook.theme
     @AppStorage(NotchDisplayPreferenceStore.openOnHoverKey) var opensOnHover = true
     @AppStorage(NotchDisplayPreferenceStore.plainDisplayPillKey) var floatingPill = false
     @AppStorage(NotchSection.ensembles.defaultsKey) var showsAgents = true
@@ -33,6 +34,7 @@ struct NotchStoredSettings: DynamicProperty {
         values.companion = companion
         values.position = position
         values.mascot = mascot
+        values.yarn = yarn
         values.opensOnHover = opensOnHover
         values.floatingPill = floatingPill
         values.sections = [
@@ -70,6 +72,16 @@ struct NotchCompanionSettingsSection: View {
             SettingsSwitchRow(
                 .mascot, isOn: stored.$mascot, text: NotchSettingsPresentation.mascot(values),
                 reason: stored.companion ? nil : NotchSettingsPresentation.companionOff)
+            // The mascot of a board has this yarn too, so the row is never off.
+            SettingsChoiceRow(
+                .mascotYarn,
+                choices: RafuMascotYarnLook.allCases.map {
+                    CustomizeSegment(id: $0.rawValue, title: $0.title)
+                },
+                selection: values.yarn.rawValue
+            ) { raw in
+                if let look = RafuMascotYarnLook(rawValue: raw) { stored.yarn = look }
+            }
             SettingsSwitchRow(
                 .openOnHover, isOn: stored.$opensOnHover,
                 text: stored.opensOnHover ? nil : "A click opens the panel.",

@@ -13,7 +13,7 @@ struct SettingsRegistryTests {
     @Test("Each row is on exactly one page, in the page's own list")
     func eachRowHasOnePage() {
         let ids = SettingsRegistry.all.map(\.id)
-        #expect(ids.count == 95)
+        #expect(ids.count == 96)
         #expect(Set(ids) == Set(SettingsRowID.allCases))
         #expect(Set(ids).count == ids.count)
         let pages: [(SettingsPane, [SettingsRowInfo])] = [

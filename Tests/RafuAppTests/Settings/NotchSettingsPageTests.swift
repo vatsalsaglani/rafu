@@ -182,6 +182,9 @@ struct MacTopEdgeTests {
         #expect(isDifferent(.rest) { $0.companion = false })
         #expect(isDifferent(.rest) { $0.position = .menuBar })
         #expect(isDifferent(.rest) { $0.mascot = false })
+        for look in RafuMascotYarnLook.allCases where look != .theme {
+            #expect(isDifferent(.rest) { $0.yarn = look })
+        }
         #expect(isDifferent(.rest, mac: .pill) { $0.floatingPill = true })
         #expect(isDifferent(.hover) { $0.opensOnHover = false })
         for section in NotchSection.allCases {
@@ -323,6 +326,7 @@ struct NotchSettingsPreviewTests {
         #expect(!shown(.companion, .flag(false)).companion)
         #expect(shown(.companionPosition, .choice("menuBar")).position == .menuBar)
         #expect(!shown(.mascot, .flag(false)).mascot)
+        #expect(shown(.mascotYarn, .choice("dipDyed")).yarn == .dipDyed)
         #expect(!shown(.openOnHover, .flag(false)).opensOnHover)
         #expect(shown(.floatingPill, .flag(true)).floatingPill)
         for section in NotchSection.settingsRows {

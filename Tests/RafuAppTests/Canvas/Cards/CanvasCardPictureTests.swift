@@ -198,7 +198,7 @@ struct CanvasCardPictureTests {
         let folder = URL(filePath: try #require(Self.folder))
         let mounted = try await MountedCardBoard(
             .init(cards: .stateEdge, focus: .glow, unfocused: glass), count: 7, theme: theme,
-            size: CGSize(width: 1360, height: 1000))
+            size: CGSize(width: 1360, height: 1000), yarn: pictureYarnLook)
         defer { mounted.close() }
         let board = mounted.board
         let names = [

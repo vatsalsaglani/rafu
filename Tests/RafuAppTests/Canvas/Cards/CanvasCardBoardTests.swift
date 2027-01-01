@@ -21,7 +21,7 @@ final class MountedCardBoard {
 
     init(
         _ appearance: CanvasCardAppearance, count: Int, theme: String = "indigo",
-        size: CGSize = CGSize(width: 1400, height: 900)
+        size: CGSize = CGSize(width: 1400, height: 900), yarn: RafuMascotYarnLook? = nil
     ) async throws {
         folder = FileManager.default.temporaryDirectory.appending(
             path: "card-board-\(UUID().uuidString)")
@@ -60,6 +60,7 @@ final class MountedCardBoard {
         window.contentView = NSHostingView(
             rootView: WorkspaceCanvasView(board: board, session: session)
                 .environment(\.canvasCardAppearance, appearance)
+                .environment(\.rafuMascotYarnLook, yarn)
                 .allowsGlassInTests()
                 .rafuTheme(resolved)
                 .rafuTypeScope()

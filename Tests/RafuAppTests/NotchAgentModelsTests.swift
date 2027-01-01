@@ -381,8 +381,10 @@ func mascotYarnMoveTable() throws {
 func mascotYarnResources() throws {
     let files = try FileManager.default.contentsOfDirectory(atPath: yarnFolder.path)
         .filter { $0 != ".DS_Store" }
+    // The two dye maps hold the places on the gradient of an evolution.
     let used =
-        RafuMascotLayer.allCases.map { $0.rawValue + ".png" } + ["layers.json", "moves.json"]
+        RafuMascotLayer.allCases.map { $0.rawValue + ".png" }
+        + ["dye.png", "dye-small.png", "layers.json", "moves.json"]
     #expect(Set(files) == Set(used))
 
     // `export_models.py` writes models of many megabytes. The bundle copies

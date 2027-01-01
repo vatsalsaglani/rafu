@@ -336,7 +336,9 @@ struct WhatsNewPictures {
         let hosting = NSHostingView(
             rootView: view.frame(width: size.width, height: size.height)
                 .rafuTheme(theme)
-                .environment(\.colorScheme, theme.colorScheme))
+                .environment(\.colorScheme, theme.colorScheme)
+                // Plain yarn, whatever this Mac has in its settings.
+                .environment(\.rafuMascotYarnLook, .theme))
         hosting.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(
             contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
