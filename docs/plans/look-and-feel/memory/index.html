@@ -1,0 +1,645 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Rafu: a memory that all agents share - prototype</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;--serif:"New York","Iowan Old Style",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,monospace;--ease:cubic-bezier(.32,.72,0,1);--out:cubic-bezier(.23,1,.32,1)}
+body[data-theme=indigo]{--app:#090B10;--editor:#181D29;--elev:#1E2432;--selbg:#242C3C;--hover:#202735;--border:#262E3E;--bstrong:#6A748D;--text:#E7EAF2;--text2:#9AA3B8;--muted:#8E97AC;--accent:#E3A857;--onaccent:#201709;--err:#E17079;--warn:#E8894A;--info:#82A7F0;--ok:#7CC08A;--violet:#A99BEE;--shadow:.3;--c-claude:#E08A63;--c-codex:#5CC8A8;--c-agy:#82A7F0;--c-grok:#C9CEDA;--scrim:rgba(4,6,10,.62)}
+body[data-theme=khadi]{--app:#EBE5D8;--editor:#FAF7F0;--elev:#FFFFFF;--selbg:#DDD3BE;--hover:#EEE8DA;--border:#E3DCCB;--bstrong:#5D6474;--text:#2B2F3A;--text2:#494E5B;--muted:#565C6A;--accent:#7A5417;--onaccent:#FFF9EE;--err:#A7322B;--warn:#944513;--info:#3455B4;--ok:#26683A;--violet:#5B3FB5;--shadow:.09;--c-claude:#B5532F;--c-codex:#0B7D61;--c-agy:#3455B4;--c-grok:#494E5B;--scrim:rgba(60,52,36,.42)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:13px/1.4 var(--ui);color:var(--text);background:var(--app);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+svg.ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+svg.mark{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;flex:none;display:block}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[hidden]{display:none!important}
+.el{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+h2{font:600 13px var(--ui);margin:0 0 6px}
+p{margin:0 0 6px}
+code{font:11.5px var(--mono);background:var(--hover);border-radius:4px;padding:0 4px}
+
+/* prototype bar */
+.pbar{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:6px 10px;background:var(--app);border-bottom:1px dashed var(--bstrong)}
+.tag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px dashed var(--bstrong);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.pg{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.pg>span{font-size:11px;color:var(--muted)}
+.seg{display:flex;background:var(--editor);border:1px solid var(--border);border-radius:7px;padding:1px;flex-wrap:wrap}
+.seg button{font-size:11px;padding:3px 8px;border-radius:5px;color:var(--text2);white-space:nowrap;display:flex;align-items:center;gap:4px}
+.seg button[aria-pressed=true]{background:var(--selbg);color:var(--text);font-weight:600}
+.pbtn{font:11px var(--ui);color:var(--text);background:var(--editor);border:1px solid var(--border);border-radius:6px;padding:3px 8px}
+.pbtn[aria-pressed=true]{background:var(--selbg);font-weight:600}
+
+.page{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;padding:14px;max-width:1480px;margin:0 auto;align-items:start}
+.below{max-width:1480px;margin:0 auto;padding:0 14px 30px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:1080px){.page{grid-template-columns:minmax(0,1fr);padding:10px}.below{grid-template-columns:minmax(0,1fr);padding:0 10px 24px}}
+.card{border:1px solid var(--border);border-radius:12px;background:var(--editor);padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}
+.card ul{margin:0 0 6px;padding-left:16px}.card li{margin-bottom:3px}
+.card .sub{color:var(--text2);font-size:12px;margin-bottom:8px}
+.notes{display:flex;flex-direction:column;gap:12px;min-width:0}
+.rec{display:inline-block;font-size:10.5px;font-weight:700;color:var(--onaccent);background:var(--accent);border-radius:4px;padding:0 5px;margin-left:4px}
+.vf{font-size:10.5px;font-weight:600;border-radius:4px;padding:0 5px;white-space:nowrap;display:inline-block}
+.vf.y{color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}.vf.a{color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}.vf.n{color:var(--text2);box-shadow:inset 0 0 0 1px var(--bstrong)}
+table.t{border-collapse:collapse;width:100%;font-size:12px}
+table.t th,table.t td{text-align:left;vertical-align:top;padding:5px 8px 5px 0;border-top:1px solid var(--border)}
+table.t th{color:var(--text2);font-weight:600;border-top:0}
+.tw{overflow-x:auto}
+.termm{font:11px/1.55 var(--mono);background:var(--app);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--text);white-space:pre-wrap;word-break:break-word;margin:0 0 6px;min-width:0}
+.termm i{font-style:normal;color:var(--muted)}
+
+/* the window */
+.stage{min-width:0;display:flex;justify-content:center}
+.win{border:1px solid var(--border);border-radius:12px;background:var(--editor);overflow:hidden;display:flex;flex-direction:column;height:780px;position:relative;box-shadow:0 10px 30px rgba(0,0,0,calc(var(--shadow)*.8));min-width:0;width:100%}
+.wbar{flex:none;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--border);background:var(--app)}
+.wbar .dots{display:flex;gap:6px}.wbar .dots i{width:10px;height:10px;border-radius:50%;background:var(--bstrong);opacity:.5}
+.wbar .wt{font-size:12px;font-weight:600;color:var(--text2);flex:1}
+.wbody{flex:1;min-height:0;display:flex;position:relative}
+.sbar{flex:none;height:24px;display:flex;align-items:center;gap:8px;padding:0 10px;border-top:1px solid var(--border);background:var(--app);font-size:11px;color:var(--text2)}
+.sbar .sp{flex:1}.sbar svg{width:11px;height:11px}
+.ib{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--text2);flex:none}
+.ib:hover{background:var(--hover);color:var(--text)}
+.ib[aria-pressed=true]{background:var(--selbg);color:var(--text)}
+.ib.pri{background:var(--accent);color:var(--onaccent)}
+.ib:active,.btn:active{transform:scale(.98)}
+.btn{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 12px;border-radius:7px;font-weight:600;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--bstrong);white-space:nowrap}
+.btn.pri{background:var(--accent);color:var(--onaccent);box-shadow:none}
+.btn svg{width:12px;height:12px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--pc) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pc) 45%,transparent);color:var(--text);--pc:var(--info)}
+.pill.ok{--pc:var(--ok)}.pill.wn{--pc:var(--warn)}.pill.mu{--pc:var(--bstrong)}
+.pill svg{color:var(--pc);width:12px;height:12px;stroke-width:1.9}
+.av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--ag) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 45%,transparent);color:var(--ag);--ag:var(--accent)}
+.av.s{width:16px;height:16px}.av.s svg{width:9px;height:9px}
+.av.l{width:36px;height:36px}.av.l svg{width:18px;height:18px}
+.k{font-size:10.5px;padding:0 6px;border-radius:99px;box-shadow:inset 0 0 0 1px var(--border);color:var(--text2);white-space:nowrap;display:inline-flex;align-items:center;gap:3px;height:17px}
+.k svg{width:10px;height:10px}
+.k.w{color:var(--warn);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 55%,transparent)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes fadein{from{opacity:0}}
+@keyframes flash{from{background:color-mix(in srgb,var(--info) 26%,transparent)}}
+
+/* memory view (option A) */
+.src{width:216px;flex:none;border-right:1px solid var(--border);padding:12px 8px;display:flex;flex-direction:column;gap:1px;overflow:auto;background:var(--app)}
+.src h1{font:400 22px/1.15 var(--serif);margin:0 6px 6px}
+.gl{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:12px 6px 3px}
+.sr{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:6px;font-size:12.5px;min-width:0;width:100%}
+.sr:hover{background:var(--hover)}
+.sr[aria-current=true]{background:var(--selbg);font-weight:600}
+.sr>svg.ic{color:var(--text2)}
+.sr .tx{min-width:0;flex:1}
+.sr .tx small{display:block;font-size:10.5px;color:var(--muted);font-weight:400}
+.sr .n{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sr .n.w{color:var(--onaccent);background:var(--accent);border-radius:99px;padding:0 6px;font-weight:700}
+.lst{flex:1;min-width:0;display:flex;flex-direction:column;border-right:1px solid var(--border)}
+.lh{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--border)}
+.find{flex:1;display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:7px;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border);color:var(--muted);font-size:12.5px;min-width:0}
+.lb{flex:1;min-height:0;overflow:auto}
+.mr{display:flex;gap:9px;padding:9px 12px;border-bottom:1px solid var(--border);width:100%;align-items:flex-start}
+.mr:hover{background:var(--hover)}
+.mr[aria-current=true]{background:var(--selbg)}
+.mr .tx{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.mr b{font-weight:600;font-size:13px;line-height:1.3}
+.mr .ml{display:flex;gap:5px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.det{width:372px;flex:none;display:flex;flex-direction:column;gap:10px;overflow:auto;padding:14px}
+@media(max-width:1280px){.det{width:320px}.src{width:186px}}
+.det h3{font:400 19px/1.25 var(--serif);margin:0}
+.det .by{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text2);flex-wrap:wrap}
+.det .body{font-size:14px;line-height:1.5;padding:10px 12px;border-radius:9px;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border)}
+.det .body mark{background:color-mix(in srgb,var(--ok) 26%,transparent);color:inherit;border-radius:3px;padding:0 2px}
+.det .body del{background:color-mix(in srgb,var(--err) 22%,transparent);color:var(--text2);border-radius:3px;padding:0 2px}
+.dl{display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+.dl .r{display:flex;gap:8px;align-items:flex-start}
+.dl .r>svg{margin-top:2px;color:var(--muted)}
+.dl .r span{color:var(--text2)}
+.dh{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+.tl{display:flex;flex-direction:column;gap:0;position:relative;padding-left:4px}
+.tl .e{display:flex;gap:9px;padding:4px 0;font-size:12.5px;position:relative}
+.tl .e:not(:last-child)::before{content:"";position:absolute;left:7.5px;top:22px;bottom:-2px;width:1px;background:var(--border)}
+.tl .e span{color:var(--muted);font-size:11px;display:block}
+.acts{display:flex;gap:2px;align-items:center;padding-top:6px;border-top:1px solid var(--border);margin-top:auto}
+.acts .sp{flex:1}
+.ban{border-radius:9px;padding:9px 11px;font-size:12.5px;display:flex;flex-direction:column;gap:7px;background:color-mix(in srgb,var(--bc) 10%,var(--editor));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bc) 45%,transparent);--bc:var(--info)}
+.ban.wn{--bc:var(--warn)}
+.ban .hd{display:flex;gap:7px;align-items:flex-start;font-weight:600}
+.ban .hd svg{color:var(--bc);margin-top:2px}
+.ban .row{display:flex;gap:6px;flex-wrap:wrap}
+.vs{display:grid;grid-template-columns:1fr;gap:7px}
+.vs .v{border-radius:8px;padding:8px 10px;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border);display:flex;flex-direction:column;gap:5px;font-size:13px}
+.vs .v .vh{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--text2)}
+.vs .v button{align-self:flex-start}
+.rd{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--text2)}
+.rd span{display:inline-flex;gap:4px;align-items:center}
+.nat{padding:14px;display:flex;flex-direction:column;gap:10px;overflow:auto;flex:1;min-width:0}
+.nat h3{font:400 19px/1.25 var(--serif);margin:0;display:flex;gap:9px;align-items:center}
+.fr{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border);font-size:12.5px;min-width:0;width:100%}
+.fr:hover{box-shadow:inset 0 0 0 1px var(--bstrong)}
+.fr .tx{min-width:0;flex:1}.fr .tx b{font:600 12px var(--mono)}.fr .tx small{display:block;color:var(--muted);font-size:11px}
+.hold{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;color:var(--text2);padding:24px;min-width:0}
+.hold>svg.big{width:30px;height:30px;color:var(--muted);stroke-width:1.2}
+.hold b.t{color:var(--text);font:400 20px var(--serif)}
+.hold p{max-width:520px;font-size:13px;line-height:1.5}
+.hold table{max-width:640px;text-align:left}
+.pic{width:min(100%,520px);border-radius:10px;background:var(--app);box-shadow:inset 0 0 0 1px var(--border);padding:10px}
+.pic svg{display:block;width:100%;height:auto;fill:none;stroke:var(--bstrong);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.pic text{fill:var(--text2);stroke:none;font:11px var(--ui)}
+.pic .a1{stroke:var(--c-claude)}.pic .a2{stroke:var(--c-codex)}.pic .a3{stroke:var(--c-agy)}.pic .a4{stroke:var(--c-grok)}.pic .ac{stroke:var(--accent)}.pic .okc{stroke:var(--ok)}
+.sw{width:30px;height:18px;border-radius:99px;background:var(--hover);box-shadow:inset 0 0 0 1px var(--bstrong);position:relative;flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--text2);transition:transform .15s var(--ease)}
+.sw[aria-checked=true]{background:var(--accent);box-shadow:none}
+.sw[aria-checked=true]::after{transform:translateX(12px);background:var(--onaccent)}
+.tg{display:flex;align-items:center;gap:9px;padding:6px 0;border-top:1px solid var(--border);font-size:12.5px;text-align:left}
+.tg:first-child{border-top:0}
+.tg .tx{flex:1;min-width:0}.tg .tx small{display:block;color:var(--muted);font-size:11px}
+
+/* chat */
+.rail{width:48px;flex:none;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 0;background:var(--app)}
+.rail .av{width:30px;height:30px}.rail .av svg{width:15px;height:15px}
+.rail .av.on{box-shadow:inset 0 0 0 2px var(--ag)}
+.rail .av.off{opacity:.45}
+.col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;padding:0 18px 12px}
+.hdr{flex:none;display:flex;align-items:center;gap:10px;padding:12px 0 8px}
+.hdr .hn{font:400 22px/1.15 var(--serif)}
+.hdr .hs{font-size:12px;color:var(--muted)}
+.feed{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:6px 0 12px;scrollbar-width:thin}
+.feed>:first-child{margin-top:auto}
+.am{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:640px}
+.am p{font-size:14px;line-height:1.5;margin:0}
+.um{align-self:flex-end;max-width:min(480px,90%)}
+.um .bub{background:color-mix(in srgb,var(--accent) 14%,var(--editor));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:12px;padding:6px 11px;font-size:14px;line-height:1.45}
+.stp{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text2);background:var(--hover);border-radius:99px;padding:2px 10px;align-self:flex-start;max-width:100%}
+.stp svg{width:11px;height:11px;color:var(--muted);stroke-width:1.8}
+.stp.w svg{color:var(--warn)}
+.ask{border-radius:11px;box-shadow:inset 0 0 0 1px var(--border);background:var(--elev);padding:10px 12px;display:flex;flex-direction:column;gap:8px;animation:rise .24s var(--ease)}
+.ask .ah{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text2);flex-wrap:wrap}
+.ask .ah svg.ic{width:11px;height:11px}
+.ask .ln{display:flex;gap:8px;font-size:13.5px;line-height:1.45}
+.ask .ln .av{margin-top:1px}
+.ask .ans{border-top:1px dashed var(--border);padding-top:8px}
+.ask .nt{font-size:11px;color:var(--muted);display:flex;gap:5px;align-items:center}
+.ask .nt svg{width:10px;height:10px}
+.keep{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-radius:10px;padding:7px 10px;background:color-mix(in srgb,var(--accent) 9%,var(--editor));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent);font-size:12.5px;animation:rise .24s var(--ease)}
+.keep .tx{flex:1;min-width:180px}.keep .tx small{display:block;color:var(--text2);font-size:11.5px}
+.hit{display:flex;gap:8px;align-items:flex-start;border-radius:9px;padding:7px 10px;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border);font-size:13px}
+.hit small{display:block;color:var(--muted);font-size:11px}
+.cmp{flex:none;background:var(--elev);border-radius:12px;padding:9px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:inset 0 0 0 1px var(--border)}
+.cmp .rl{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.achip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:99px;background:color-mix(in srgb,var(--ag) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 35%,transparent);color:var(--text);font-weight:500;white-space:nowrap}
+.achip svg{color:var(--ag);width:11px;height:11px}
+.cmp .fl{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+.cmp .fl .sp{flex:1}
+.send{width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--onaccent);display:grid;place-items:center;flex:none}
+
+/* board */
+.brd{flex:1;min-width:0;position:relative;overflow:auto;background-color:var(--app);background-image:radial-gradient(color-mix(in srgb,var(--bstrong) 45%,transparent) 1px,transparent 1.4px);background-size:22px 22px;display:grid;grid-template-columns:236px minmax(0,1fr);gap:28px;padding:18px;align-items:stretch}
+.brd.one{grid-template-columns:minmax(0,1fr)}
+.tcs{display:flex;flex-direction:column;gap:14px;min-width:0}
+.tc{border-radius:10px;background:var(--editor);box-shadow:inset 0 0 0 1px var(--border),0 6px 18px rgba(0,0,0,calc(var(--shadow)*.7));display:flex;flex-direction:column;position:relative;flex:1;min-height:0;--ag:var(--c-codex)}
+.tc::after{content:"";position:absolute;left:100%;top:50%;width:28px;height:2px;background:color-mix(in srgb,var(--ag) 70%,transparent)}
+.tc.nol::after{display:none}
+.tc .th{height:28px;flex:none;display:flex;align-items:center;gap:6px;padding:0 9px;font-size:12px;font-weight:600;border-bottom:1px solid var(--border)}
+.tc .th svg.mark{color:var(--ag);width:12px;height:12px}
+.tc .th .st{margin-left:auto;font-weight:400;font-size:10.5px;color:var(--text2);display:flex;align-items:center;gap:4px}
+.tc pre{margin:0;padding:8px 10px;font:10.5px/1.55 var(--mono);color:var(--text2);white-space:pre-wrap;overflow:hidden;flex:1}
+.tc pre b{color:var(--text);font-weight:500}
+.arc{width:9px;height:9px;border-radius:50%;border:1.6px solid var(--info);border-right-color:transparent;flex:none;animation:spin 1.1s linear 6;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.gp{border-radius:12px;background:var(--editor);box-shadow:inset 0 0 0 1px var(--border),0 8px 24px rgba(0,0,0,calc(var(--shadow)*.8));display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;overflow:hidden}
+.gph{flex:none;display:flex;align-items:center;gap:9px;padding:10px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.gph .gt{font:400 19px/1.2 var(--serif);min-width:0}
+.gph .sp{flex:1}
+.gpb{flex:1;min-height:0;overflow:auto;padding:12px 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;align-content:start}
+@media(max-width:1180px){.gpb{grid-template-columns:minmax(0,1fr)}}
+.sec{min-width:0;display:flex;flex-direction:column;gap:5px}
+.sec.w2{grid-column:1/-1}
+.sec h4{margin:0;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;display:flex;gap:6px;align-items:center}
+.sec h4 svg{width:11px;height:11px}
+.sec .goal{font:400 15px/1.45 var(--serif)}
+.en{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.4;padding:4px 6px;border-radius:7px;margin:0 -6px}
+.en.new{animation:rise .3s var(--ease),flash 1.6s var(--out)}
+.en .av{margin-top:1px}
+.en small{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:auto;padding-left:8px}
+.en .bx{width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1.4px var(--bstrong);flex:none;margin-top:3px;display:grid;place-items:center}
+.en .bx.on{background:var(--ok);box-shadow:none;color:var(--app)}
+.en .bx svg{width:9px;height:9px;stroke-width:2.4}
+.en.dn>span{color:var(--muted);text-decoration:line-through}
+.en .cl{font-size:11px;color:var(--text2);white-space:nowrap}
+.toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:30;max-width:92%;background:var(--elev);border:1px solid var(--bstrong);border-radius:10px;padding:7px 11px;box-shadow:0 8px 22px rgba(0,0,0,calc(var(--shadow)*1.4));font-size:12.5px;display:flex;gap:7px;align-items:flex-start;animation:rise .2s var(--ease)}
+.toast svg{color:var(--ok);margin-top:2px}.toast.no svg{color:var(--warn)}
+.sheet{position:absolute;inset:0;z-index:40;background:var(--scrim);display:grid;place-items:center;padding:20px;animation:fadein .14s ease-out}
+.sheet .sh{width:min(100%,470px);background:var(--elev);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.4),inset 0 0 0 1px var(--border);padding:16px;display:flex;flex-direction:column;gap:9px;animation:rise .22s var(--ease)}
+.sheet h3{font:400 19px var(--serif);margin:0}
+.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:5px 0;border-top:1px solid var(--border);width:100%}
+.ck .bx{width:15px;height:15px;border-radius:4px;box-shadow:inset 0 0 0 1.4px var(--bstrong);flex:none;margin-top:2px;display:grid;place-items:center}
+.ck[aria-checked=true] .bx{background:var(--accent);box-shadow:none;color:var(--onaccent)}
+.ck .bx svg{width:10px;height:10px;stroke-width:2.4;visibility:hidden}
+.ck[aria-checked=true] .bx svg{visibility:visible}
+.frame{border:1.5px dashed var(--bstrong);border-radius:14px;padding:30px 12px 12px;position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px;align-content:start;min-width:0}
+.frame>.ft{position:absolute;left:12px;top:7px;font-size:11.5px;font-weight:600;color:var(--text2);display:flex;gap:6px;align-items:center}
+.nc{border-radius:9px;background:var(--editor);box-shadow:inset 0 0 0 1px var(--border),0 4px 12px rgba(0,0,0,calc(var(--shadow)*.5));padding:8px 10px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.35;min-height:88px;width:100%}
+.nc[aria-current=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+.nc .nh{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--muted)}
+.slips{display:flex;flex-direction:column;gap:8px;min-width:0;align-content:start}
+.slip{display:flex;gap:8px;align-items:flex-start;border-radius:10px;padding:7px 10px;background:var(--editor);box-shadow:inset 0 0 0 1px var(--border);font-size:12.5px;line-height:1.4;max-width:560px}
+.slip small{display:block;color:var(--muted);font-size:11px}
+.cols4{flex:1;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:auto}
+@media(max-width:1180px){.cols4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.c4{border-right:1px solid var(--border);padding:12px 10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.c4:last-child{border-right:0}
+.c4 .ch{display:flex;gap:8px;align-items:center;font-weight:600;font-size:13px}
+.c4 .ch small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.c4 .st{font-size:12px;color:var(--text2);line-height:1.45}
+.c4 .st svg{display:inline-block;vertical-align:-2px;margin-right:3px}
+.c4 .sp{flex:1}
+.c4 .aq{display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;border-radius:8px;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border);color:var(--muted);font-size:12px}
+.c4 .aq.off{border:1px dashed var(--bstrong);box-shadow:none;background:transparent}
+
+/* settings */
+.set{flex:1;display:flex;min-width:0}
+.sside{width:180px;flex:none;border-right:1px solid var(--border);padding:10px 8px;background:var(--app);display:flex;flex-direction:column;gap:1px}
+.sbody{flex:1;min-width:0;overflow:auto;padding:16px 22px;display:flex;flex-direction:column;gap:14px}
+.sbody h1{font:400 22px var(--serif);margin:0}
+.grp{border-radius:10px;background:var(--elev);box-shadow:inset 0 0 0 1px var(--border);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.grp>h4{margin:0 0 2px;font-size:12.5px;font-weight:600}
+.grp>.sub{font-size:12px;color:var(--text2)}
+.opt{display:flex;gap:9px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--border);font-size:12.5px;width:100%}
+.opt .rad{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1.4px var(--bstrong);flex:none;margin-top:2px;display:grid;place-items:center}
+.opt[aria-checked=true] .rad{box-shadow:inset 0 0 0 4.5px var(--accent)}
+.opt .tx{flex:1;min-width:0}.opt .tx small{display:block;color:var(--muted);font-size:11px}
+.pth{display:inline-flex;align-items:center;gap:6px;font:11.5px var(--mono);background:var(--hover);border-radius:6px;padding:2px 8px;max-width:100%}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chips button{font-size:11.5px;padding:2px 9px;border-radius:99px;box-shadow:inset 0 0 0 1px var(--border);color:var(--text2);display:inline-flex;gap:5px;align-items:center}
+.chips button svg{width:11px;height:11px}
+.chips button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--text);font-weight:600}
+.steps{display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+.steps div{display:flex;gap:8px;align-items:flex-start}
+.steps i{font-style:normal;width:17px;height:17px;border-radius:50%;background:var(--hover);box-shadow:inset 0 0 0 1px var(--border);display:grid;place-items:center;font-size:10.5px;font-weight:700;flex:none}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+@media(max-width:1180px){.two{grid-template-columns:minmax(0,1fr)}}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body[data-rm="1"] *,body[data-rm="1"] *::before,body[data-rm="1"] *::after{animation:none!important;transition:none!important}
+</style></head>
+<body data-theme="indigo">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-claude" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4"/></symbol>
+<symbol id="i-codex" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M5.8 8h4.4"/></symbol>
+<symbol id="i-agy" viewBox="0 0 16 16"><path d="M8 3l5.2 10H2.8z"/></symbol>
+<symbol id="i-grok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M5 11l6-6"/></symbol>
+<symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.6" r="2.6"/><path d="M3 13.5c.6-2.6 2.6-3.8 5-3.8s4.4 1.2 5 3.8"/></symbol>
+<symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8"/></symbol>
+<symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+<symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2z"/><path d="M8 6.5v3M8 11.2v.2"/></symbol>
+<symbol id="i-up" viewBox="0 0 16 16"><path d="M8 12.5v-9M4.2 7.2L8 3.4l3.8 3.8"/></symbol>
+<symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/></symbol>
+<symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5h4l1.4 1.6H14v6.4H2z"/></symbol>
+<symbol id="i-finder" viewBox="0 0 16 16"><path d="M2 4.5h4l1.4 1.6H14v6.4H2z"/><circle cx="8.6" cy="9.2" r="1.5"/><path d="M9.8 10.4l1.2 1.2"/></symbol>
+<symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3.5 10.5h-1v-8h8v1"/></symbol>
+<symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
+<symbol id="i-board" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4.5" rx="1"/><rect x="2" y="9" width="5" height="4.5" rx="1"/><rect x="9" y="2.5" width="5" height="4.5" rx="1"/><path d="M11.5 9.3v4M9.5 11.3h4"/></symbol>
+<symbol id="i-ask" viewBox="0 0 16 16"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/><path d="M6.6 6.2a1.5 1.5 0 112 1.4c-.4.2-.6.4-.6.8"/></symbol>
+<symbol id="i-link" viewBox="0 0 16 16"><path d="M6.8 9.2a2.5 2.5 0 003.5 0l2-2a2.5 2.5 0 00-3.5-3.5l-.8.8M9.2 6.8a2.5 2.5 0 00-3.5 0l-2 2a2.5 2.5 0 003.5 3.5l.8-.8"/></symbol>
+<symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5.2a2.5 2.5 0 015 0V7"/></symbol>
+<symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.5 12.5a3 3 0 01-.4-6 4 4 0 017.7 1 2.6 2.6 0 01-.3 5z"/></symbol>
+<symbol id="i-edit" viewBox="0 0 16 16"><path d="M3 13l.6-2.8 7.2-7.2 2.2 2.2-7.2 7.2z"/></symbol>
+<symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.7"/></symbol>
+<symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2l3.3 3.3"/></symbol>
+<symbol id="i-trash" viewBox="0 0 16 16"><path d="M3 4.5h10M6.2 4.5V3h3.6v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></symbol>
+<symbol id="i-box" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="3.2" rx=".8"/><path d="M3 6.2v6.8h10V6.2M6.5 9h3"/></symbol>
+<symbol id="i-flag" viewBox="0 0 16 16"><path d="M4 14V2.5M4 3h8l-1.8 2.8L12 8.6H4"/></symbol>
+<symbol id="i-target" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.4"/><path d="M8 8h.1" stroke-width="2"/></symbol>
+<symbol id="i-mem" viewBox="0 0 16 16"><path d="M3.5 2.5h9v11l-4.5-2.6-4.5 2.6z"/><path d="M6 5.5h4M6 8h2.5"/></symbol>
+<symbol id="i-mac" viewBox="0 0 16 16"><rect x="3" y="3.5" width="10" height="6.8" rx="1"/><path d="M1.5 12.5h13"/></symbol>
+<symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M3.8 12.2l1.1-1.1M11.1 4.9l1.1-1.1"/></symbol>
+<symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3l8 5-8 5z"/></symbol>
+<symbol id="i-pin" viewBox="0 0 16 16"><path d="M6 2.5h4l-.6 4.2 2.1 2.3H4.5l2.1-2.3zM8 9v4.5"/></symbol>
+<symbol id="i-list" viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.1M2.5 8h.1M2.5 12h.1" stroke-width="1.6"/></symbol>
+<symbol id="i-two" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M6.5 8h3M6.5 10.5h3"/><path d="M1.5 5v9.5h7" opacity=".6"/></symbol>
+</svg>
+
+<div class="pbar">
+  <span class="tag">Prototype · invented data</span>
+  <div class="pg"><span>Place of memory</span><div class="seg" id="optseg">
+    <button data-opt="a">A · Pages in a folder <span class="rec">recommended</span></button>
+    <button data-opt="b">B · Notes on the board</button>
+    <button data-opt="c">C · Bridge only</button></div></div>
+  <div class="pg"><span>Situation</span><div class="seg" id="scseg"></div></div>
+  <div class="pg" id="subpg"></div>
+  <div class="pg"><div class="seg" id="thseg"><button data-th="indigo">Indigo</button><button data-th="khadi">Khadi</button></div>
+  <button class="pbtn" id="rm" aria-pressed="false">Reduce motion</button></div>
+</div>
+
+<div class="page">
+  <div class="stage"><div class="win" id="win"></div></div>
+  <aside class="notes" id="notes"></aside>
+</div>
+
+<div class="below">
+  <div class="card wide"><h2>Three places for the memory</h2>
+  <p class="sub">The switch "Place of memory" at the top shows each one in the seven situations. The recommendation is A, with the board card of B for a goal and the question of C for what only one agent knows.</p>
+  <div class="tw"><table class="t"><tr><th></th><th>A · Pages in a folder <span class="rec">recommended</span></th><th>B · Notes on the board</th><th>C · Bridge only</th></tr>
+  <tr><td>Where the text is</td><td>One small Markdown file for each memory, in a folder that Rafu owns. The user can move the folder.</td><td>Notes in a "Memory" frame of one Ensemble.</td><td>Only in the store of each agent. Rafu keeps nothing.</td></tr>
+  <tr><td>The other agent is stopped</td><td><span class="vf y">works</span> The memory is in the folder.</td><td><span class="vf y">works</span> But only in that Ensemble.</td><td><span class="vf n">no answer</span> The agent must run.</td></tr>
+  <tr><td>About the user, in all projects</td><td><span class="vf y">yes</span> Scope "About you".</td><td><span class="vf n">no</span> A board is one place.</td><td><span class="vf a">in part</span> Each agent has its own, some not readable.</td></tr>
+  <tr><td>Who wrote it, when, history</td><td><span class="vf y">yes</span> In each file, with all versions.</td><td><span class="vf n">no</span> A note saves no author, no time and no history.</td><td><span class="vf a">in part</span> Only what each agent shows.</td></tr>
+  <tr><td>Second Mac</td><td><span class="vf y">yes</span> The user puts the folder in a drive.</td><td><span class="vf a">in part</span> The board file of one project, through Git.</td><td><span class="vf n">no</span> Each agent decides.</td></tr>
+  <tr><td>Work on one goal</td><td><span class="vf y">yes</span> A goal page, shown as a card on the board.</td><td><span class="vf a">in part</span> A note: when two agents replace the text, the last write wins.</td><td><span class="vf n">no</span> Messages only, no single page.</td></tr>
+  <tr><td>New work in Rafu</td><td>Medium: a store, eight tools, one view.</td><td>Small: a frame and a skill text.</td><td>Smallest: a view and a skill text.</td></tr>
+  </table></div></div>
+
+  <div class="card"><h2>How one agent gets what another agent knows</h2>
+  <div class="tw"><table class="t"><tr><th>Way</th><th>Best for</th><th>The other agent does not run</th></tr>
+  <tr><td><b>Shared store</b> that all read</td><td>Facts that last: checks, formats, decisions, preferences of the user.</td><td>Works. This is the first step, always.</td></tr>
+  <tr><td><b>Question</b> over a message link</td><td>What is only in the conversation of that agent: why it did something, what it found one hour ago.</td><td>No answer. Rafu says so and shows what that agent wrote to the shared store. The user can start it. Rafu does not start it.</td></tr>
+  <tr><td><b>Copy</b> from the store of an agent</td><td>The first fill. The user looks at the files of an agent and copies a memory, one at a time.</td><td>Works for files on the Mac (Grok Build; Claude Code when it keeps files). Not for Codex and Antigravity today.</td></tr>
+  </table></div>
+  <p class="sub" style="margin-top:8px">Order for an agent: search the shared store, then ask, then offer to keep the answer.</p></div>
+
+  <div class="card"><h2>One memory is one file</h2>
+  <pre class="termm"><i>Memory/projects/tidewatch/run-all-checks.md</i>
+---
+id: 01JGK7Q2M4
+title: Run all checks with make check
+scope: project          <i># you | project | goal</i>
+kind: pitfall           <i># fact | preference | decision | pitfall | pointer</i>
+author: codex           <i># claude | codex | agy | grok | user</i>
+author_name: Sol
+created: 2026-12-28T10:12:00Z
+state: kept             <i># proposed | kept | retired</i>
+kept_by: user
+for_agents: true        <i># false = only the user reads it</i>
+source: conversation "Slow checks"
+rev: 2
+---
+make test runs only the unit tests. make check also
+runs the map tests and the lint. CI uses make check.</pre>
+  <p class="sub">Old versions are files that never change, in <code>Memory/.history/</code>. The search index is in the app data of Rafu, not in the folder, so a drive has nothing to break.</p></div>
+
+  <div class="card"><h2>Safety: a memory is data, not an order</h2><ul>
+  <li>An agent gets a memory only when it asks with a tool. Rafu puts no memory text into the start of a session.</li>
+  <li>Each result says who wrote the text and if the user kept it. The skill tells the agent: a text of another agent is a claim to check.</li>
+  <li>With "Ask" (the default), a memory of an agent waits for the user. Other agents do not see it before.</li>
+  <li>Rafu refuses text that looks like a key, a token or a password, and does not write that text to a log.</li>
+  <li>"Not for agents" keeps a memory for the user only. Memories about the user are off for agents at first.</li>
+  <li>For each agent there is a switch, with the name of the company that gets what the agent reads.</li>
+  <li>Only the user deletes. An agent can ask to retire a memory.</li></ul></div>
+
+  <div class="card"><h2>More than one Mac</h2>
+  <div class="tw"><table class="t"><tr><th>Way</th><th>For</th><th>Against</th></tr>
+  <tr><td><b>A folder that the user chooses</b> <span class="rec">recommended</span></td><td>No account in Rafu, no network code, no secret. iCloud Drive, Google Drive, OneDrive, Dropbox and a Git repository all work. The user sees the files.</td><td>The drive decides when files arrive. Rafu must handle two versions and files that are not complete.</td></tr>
+  <tr><td>Connectors (Google Drive, Microsoft 365)</td><td>No drive app on the Mac.</td><td>Rafu then holds a sign-in for each service and does the sync itself. The connectors that the user has today belong to an agent, not to Rafu.</td></tr>
+  <tr><td>An iCloud database of Rafu</td><td>No setup for the user.</td><td>Apple only, a closed store, and the user cannot read the files. More signing work.</td></tr>
+  </table></div></div>
+
+  <div class="card wide"><h2>What each agent keeps today</h2>
+  <p class="sub">Checked on 2027-01-01 from official documents, help text and file names. No memory text was opened.</p>
+  <div class="tw"><table class="t"><tr><th>Agent</th><th>Where</th><th>Rafu can show it</th><th>State</th></tr>
+  <tr><td>Grok Build</td><td><code>~/.grok/memory-v2/</code>: <code>global/</code> and one folder for each repository, Markdown files in <code>topics/</code>. The user may change them.</td><td>Yes, read-only at first.</td><td><span class="vf y">proved</span> guide of Grok Build, file names</td></tr>
+  <tr><td>Claude Code</td><td>Files in <code>~/.claude/projects/&lt;project&gt;/memory/</code> (Markdown with an index), or on the servers of Anthropic. Also <code>CLAUDE.md</code> files.</td><td>Files: yes. Server: no; the user asks Claude Code.</td><td><span class="vf y">proved</span> documents; no files on this Mac</td></tr>
+  <tr><td>Codex</td><td><code>~/.codex/memories/</code> or <code>memories_v2/</code>. Off at first. Codex calls the files "generated state".</td><td>Not in version 1. The file form is not known.</td><td><span class="vf y">proved</span> place, off, import from Claude Code · <span class="vf a">not proved</span> file form</td></tr>
+  <tr><td>Antigravity</td><td>Rules files: <code>AGENTS.md</code>, <code>GEMINI.md</code>, <code>~/.gemini/</code>. No lasting memory in the documents of the command-line tool.</td><td>Rules files only.</td><td><span class="vf y">proved</span> rules files · <span class="vf a">not proved</span> a memory store</td></tr>
+  </table></div></div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const ic=(n,c)=>`<svg class="${c||'ic'}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const av=(a,c)=>a==='user'?`<span class="av ${c||''}">${ic('user','mark')}</span>`:`<span class="av ${c||''}" style="--ag:var(--c-${a})">${ic(a,'mark')}</span>`;
+const AG={claude:{n:'Claude Code',k:'Fable',p:'Anthropic'},codex:{n:'Codex',k:'Sol',p:'OpenAI'},agy:{n:'Antigravity',k:'Neon',p:'Google'},grok:{n:'Grok Build',k:'Vega',p:'xAI'},user:{n:'You',k:'You'}};
+const who=a=>a==='user'?'You':`${AG[a].k} · ${AG[a].n}`;
+const SC=[['view','Memory view'],['one','One memory'],['ask','An agent asks'],['goal','Goal page'],['empty','First start'],['mac2','Second Mac'],['conflict','Two versions']];
+const S={th:'indigo',opt:'a',sc:'view',src:'all',sel:'m1',askSt:'run',kept:false,goalPlay:false,goalSheet:false,goalDone:false,on:false,sync:'ok',place:'folder',drive:'iCloud Drive',res:null,agOn:{claude:true,codex:true,agy:false,grok:true},aboutYou:false,natSel:'g1',picks:{d2:true,f1:true}};
+
+const MEM=[
+{id:'m8',t:'Harbour names keep the local spelling',sc:'proj',kind:'Decision',by:'codex',when:'today 09:58',st:'prop',body:'Write Porthaven, not Port Haven. The list of harbours in the app is the source.',src:'Conversation "Harbour search", today',hist:[['codex','Sol wants to keep this','today 09:58']],reads:{}},
+{id:'m1',t:'Run all checks with make check',sc:'proj',kind:'Pitfall',by:'codex',when:'28 Dec',st:'kept',body:'<code>make test</code> runs only the unit tests. <code>make check</code> also runs the map tests and the lint. <mark>CI uses make check.</mark>',src:'Conversation "Slow checks", 28 Dec',hist:[['user','You kept the change','30 Dec 16:05'],['claude','Fable added one sentence: "CI uses make check."','30 Dec 16:02'],['user','You kept it','28 Dec 10:13'],['codex','Sol wanted to keep this','28 Dec 10:12']],reads:{claude:4,agy:2,grok:1}},
+{id:'m2',t:'The tide service gives heights in centimetres',sc:'proj',kind:'Fact',by:'grok',when:'30 Dec',st:'kept',body:'The field <code>height</code> is a whole number of centimetres above the chart level. The app shows metres with one decimal.',src:'Goal page "Offline tide tables"',hist:[['user','You kept it when you finished the goal','30 Dec 18:40'],['grok','Vega wrote it on the goal page','30 Dec 10:02']],reads:{claude:2,codex:3}},
+{id:'m3',t:'A release is a tag on main after CI is green',sc:'proj',kind:'Decision',by:'claude',when:'21 Dec',st:'kept',body:'A release is a tag on main after CI is green.',src:'Conversation "Release 2.4", 21 Dec',hist:[['user','You kept it','21 Dec 11:30'],['claude','Fable wanted to keep this','21 Dec 11:29']],reads:{codex:5,grok:1}},
+{id:'m4',t:'The map tile store has a limit of 200 MB',sc:'proj',kind:'Fact',by:'agy',when:'19 Dec',st:'kept',body:'When the store is full, the app removes the oldest tiles first. The limit is in <code>TileStore.limit</code>.',src:'Conversation "Map is slow", 19 Dec',hist:[['user','You kept it','19 Dec 15:12'],['agy','Neon wanted to keep this','19 Dec 15:10']],reads:{claude:1}},
+{id:'m5',t:'Reports: the result first, then the details',sc:'you',kind:'Preference',by:'user',when:'12 Dec',st:'kept',body:'Start a report with the result in one sentence. Then give the details. No long start.',src:'You wrote it in Rafu',hist:[['user','You wrote it','12 Dec 09:20']],reads:{claude:9,codex:7,grok:3}},
+{id:'m6',t:'Dates in documents: 4 January 2027',sc:'you',kind:'Preference',by:'claude',when:'12 Dec',st:'kept',body:'Day, month as a word, year. Times in UTC with the letter Z.',src:'Conversation "Release notes", 12 Dec',hist:[['user','You kept it','12 Dec 14:02'],['claude','Fable wanted to keep this','12 Dec 14:01']],reads:{codex:2}},
+{id:'m7',t:'My home harbour is Porthaven',sc:'you',kind:'Fact',by:'user',when:'2 Dec',st:'kept',lock:true,body:'Use it for examples only when I ask.',src:'You wrote it in Rafu',hist:[['user','You set "Not for agents"','2 Dec 08:11'],['user','You wrote it','2 Dec 08:10']],reads:{}}
+];
+const NAT={
+grok:{st:'3 topics on this Mac',ic:'doc',head:'Grok Build keeps Markdown files on this Mac. Rafu shows them and does not change them.',path:'~/.grok/memory-v2/workspaces/tidewatch-4f2a91c0/topics/',files:[['g1','build-and-checks.md','2.1 KB · changed 29 Dec'],['g2','tide-service.md','1.4 KB · changed 30 Dec'],['g3','release-steps.md','0.9 KB · changed 21 Dec']],extra:'For all projects (<code>global/topics/</code>): no topics.'},
+claude:{st:'No memory files on this Mac',ic:'cloud',head:'Rafu found no memory files of Claude Code for this project on this Mac. Claude Code can also keep memories on the servers of Anthropic; Rafu cannot see that.',askable:true,files:[['c1','CLAUDE.md','instructions of the project · you wrote it'],['c2','~/.claude/CLAUDE.md','instructions for all projects · you wrote it']],extra:'On a Mac where Claude Code keeps memory files (<code>~/.claude/projects/…/memory/</code>), Rafu shows them here.'},
+codex:{st:'Memories are off',ic:'x',head:'Memories are off in Codex on this Mac. Codex can keep memories after a chat when you turn them on in Codex.',files:[['x1','AGENTS.md','instructions of the project · you wrote it']],extra:'Rafu does not turn on a setting of Codex.'},
+agy:{st:'Rules files only',ic:'doc',head:'The documents of Antigravity show no lasting memory for the command-line tool. It reads rules files.',files:[['a1','AGENTS.md','instructions of the project · you wrote it'],['a2','~/.gemini/AGENTS.md','rules for all projects · not on this Mac']],extra:''}
+};
+const NATTXT={g1:'The project has two check commands. The full one takes four minutes.\nThe map tests need the tile fixtures.',g2:'Heights are whole centimetres. Times are UTC.\nThe service allows 60 requests in one minute.',g3:'Tag on main after CI is green. Notes go in CHANGES.md.'};
+const mem=id=>MEM.find(m=>m.id===id);
+const kindIc={Fact:'doc',Preference:'user',Decision:'flag',Pitfall:'warn'};
+
+/* ---------- pieces ---------- */
+function stChip(m){
+  if(S.sc==='conflict'&&m.id==='m3'&&!S.res)return `<span class="k w">${ic('two')}Two versions</span>`;
+  if(m.st==='prop')return `<span class="k w">${ic('clock')}Waits for you</span>`;
+  if(m.lock)return `<span class="k">${ic('lock')}Not for agents</span>`;
+  return '';
+}
+function row(m){return `<button class="mr" data-sel="${m.id}" aria-current="${S.sel===m.id}">${av(m.by)}<span class="tx"><b>${m.t}</b><span class="ml"><span class="k">${ic(kindIc[m.kind])}${m.kind}</span>${stChip(m)}<span>${m.by==='user'?'You':AG[m.by].k} · ${m.when}</span></span></span></button>`}
+function readers(m){const r=Object.entries(m.reads);if(m.lock)return `<div class="rd"><span>${ic('lock')}No agent can read this.</span></div>`;if(m.st==='prop')return `<div class="rd"><span>${ic('eye')}No other agent sees it before you keep it.</span></div>`;return `<div class="rd">${r.length?r.map(([a,n])=>`<span title="${AG[a].n} read it ${n} times. The text went to ${AG[a].p}.">${av(a,'s')}${n}×</span>`).join(''):'<span>No agent read it yet.</span>'}</div>`}
+function detail(m,lite){
+  const conf=S.sc==='conflict'&&m.id==='m3';
+  let top='';
+  if(m.st==='prop')top=`<div class="ban"><div class="hd">${ic('clock')}<span>${AG[m.by].k} wants to keep this for all agents.</span></div><div class="row"><button class="btn pri" data-act="keepm">${ic('check')}Keep</button><button class="ib" title="Change the text" aria-label="Change the text">${ic('edit')}</button><button class="ib" title="Discard" aria-label="Discard" data-act="dropm">${ic('x')}</button></div></div>`;
+  if(conf&&!S.res)top=`<div class="ban wn"><div class="hd">${ic('two')}<span>Two Macs changed this memory before the drive moved the files.</span></div>
+   <div class="vs"><div class="v"><div class="vh">${ic('mac')}<b>This Mac</b>${av('claude','s')}Fable · today 10:12</div>A release is a tag on main after CI is green.<button class="btn" data-res="this">${ic('check')}Keep this</button></div>
+   <div class="v"><div class="vh">${ic('mac')}<b>Studio Mac</b>${av('codex','s')}Sol · today 10:14</div><span>A release is a tag on <mark style="background:color-mix(in srgb,var(--warn) 28%,transparent);color:inherit;border-radius:3px">the release branch</mark> after CI is green.</span><button class="btn" data-res="that">${ic('check')}Keep this</button></div></div>
+   <div class="row"><button class="btn" data-res="both">${ic('copy')}Keep both as two memories</button></div>
+   <span style="color:var(--text2)">Until you choose, agents do not get this memory.</span></div>`;
+  let body=m.body,hist=m.hist;
+  if(conf&&S.res){const t={this:'You chose the version of this Mac',that:'You chose the version of Studio Mac',both:'You kept both. The version of Studio Mac is a new memory'}[S.res];hist=[['user',t,'today 10:31']].concat(hist);if(S.res==='that')body='A release is a tag on the release branch after CI is green.';}
+  return `<h3>${m.t}</h3>
+  <div class="by">${lite?`${ic('doc')}<span>A note does not save who wrote it or when.</span>`:`${av(m.by)}<span><b style="color:var(--text)">${who(m.by)}</b> · ${m.when}</span>`}<span class="k">${ic(kindIc[m.kind])}${m.kind}</span><span class="k">${m.sc==='you'?'About you':'Tidewatch'}</span></div>
+  ${top}
+  <div class="body">${body}</div>
+  <div class="dl"><div class="r">${ic('link')}<div><span>Source</span><br>${lite?'The note does not keep a source.':m.src}</div></div></div>
+  <div class="dh">Read by</div>${lite?'<div class="rd"><span>Each agent on this board can read the note. Rafu does not count it.</span></div>':readers(m)}
+  <div class="dh">History</div>${lite?'<div class="rd"><span>A note is one text. Undo works while the board is open. No lasting history.</span></div>':`<div class="tl">${hist.map(h=>`<div class="e">${av(h[0],'s')}<div>${h[1]}<span>${h[2]}</span></div></div>`).join('')}</div>`}
+  <div class="acts"><button class="ib" title="Change the text" aria-label="Change the text">${ic('edit')}</button><button class="ib" title="Not for agents" aria-label="Not for agents" aria-pressed="${!!m.lock}">${ic('lock')}</button><button class="ib" title="Retire: keep the file, do not give it to agents" aria-label="Retire">${ic('box')}</button><span class="sp"></span>${lite?'':`<button class="ib" title="Show the file in Finder" aria-label="Show the file in Finder">${ic('finder')}</button>`}<button class="ib" title="Delete" aria-label="Delete">${ic('trash')}</button></div>`;
+}
+function srcList(empty){
+  const c=f=>empty?0:MEM.filter(f).length, sr=(id,i,l,n,w)=>`<button class="sr" data-src="${id}" aria-current="${S.src===id}">${ic(i)}<span class="tx">${l}</span>${n?`<span class="n ${w||''}">${n}</span>`:''}</button>`;
+  return `<div class="src"><h1>Memory</h1>
+  <div class="gl">Shared by all agents</div>
+  ${sr('all','mem','All',c(()=>1))}${sr('you','user','About you',c(m=>m.sc==='you'))}${sr('proj','folder','Tidewatch',c(m=>m.sc==='proj'))}${sr('goals','target','Goal pages',empty?0:2)}${empty?'':sr('wait','clock','Waiting for you',c(m=>m.st==='prop'),'w')}
+  <div class="gl">What each agent keeps</div>
+  ${['claude','codex','agy','grok'].map(a=>`<button class="sr" data-src="${a}" aria-current="${S.src===a}">${av(a,'s')}<span class="tx">${AG[a].n}<small>${empty&&a==='grok'?'3 topics on this Mac':NAT[a].st}</small></span></button>`).join('')}</div>`;
+}
+function native(a){
+  const n=NAT[a];
+  return `<div class="nat"><h3>${av(a)}What ${AG[a].n} keeps</h3>
+  <div class="ban"><div class="hd">${ic(n.ic)}<span>${n.head}</span></div>${n.askable?`<div class="row"><button class="btn" data-sc="ask">${ic('ask')}Ask ${AG[a].n} what it remembers</button></div>`:''}</div>
+  ${n.path?`<span class="pth">${ic('folder')}${n.path}</span>`:''}
+  ${n.files.map(f=>`<div class="fr">${ic('doc')}<span class="tx"><b>${f[1]}</b><small>${f[2]}</small></span>${a==='grok'?`<button class="ib" title="Copy one memory from this file to the shared memory" aria-label="Copy to the shared memory">${ic('copy')}</button>`:''}<button class="ib" title="Open the file" aria-label="Open the file">${ic('eye')}</button></div>`).join('')}
+  ${n.extra?`<p style="color:var(--text2);font-size:12px">${n.extra}</p>`:''}
+  <p style="color:var(--muted);font-size:11.5px;margin-top:auto">Rafu reads these files for you only. It gives them to no other agent. "Copy" makes a shared memory that you keep.</p></div>`;
+}
+function lib(){
+  const nat=NAT[S.src];
+  let list=MEM.filter(m=>S.src==='all'||(S.src==='wait'?m.st==='prop':m.sc===S.src));
+  if(S.src==='goals')return srcList()+`<div class="lst"><div class="lh"><div class="find">${ic('search')}Find a goal page</div></div><div class="lb">
+   <button class="mr" data-sc="goal">${ic('target')}<span class="tx"><b>Offline tide tables</b><span class="ml"><span class="k">${ic('play')}Open</span>${av('claude','s')}${av('codex','s')}${av('grok','s')}<span>3 agents · changed today 10:09</span></span></span></button>
+   <button class="mr">${ic('target')}<span class="tx"><b>Faster map at first start</b><span class="ml"><span class="k">${ic('check')}Finished</span>${av('agy','s')}${av('codex','s')}<span>2 memories kept · 19 Dec</span></span></span></button></div></div><div class="det"><div class="hold" style="padding:8px"><svg class="ic big"><use href="#i-target"/></svg><p>A goal page is the work memory of one goal. It is a file in the same folder. When you finish the goal, you choose what stays as a memory.</p></div></div>`;
+  if(nat)return srcList()+native(S.src);
+  const m=mem(S.sel)&&list.includes(mem(S.sel))?mem(S.sel):list[0];
+  return srcList()+`<div class="lst"><div class="lh"><div class="find">${ic('search')}Find a memory</div><button class="ib" title="Write a memory" aria-label="Write a memory">${ic('plus')}</button></div><div class="lb">${list.map(row).join('')}</div></div><div class="det">${m?detail(m):''}</div>`;
+}
+function hold(i,t,p,extra){return `<div class="hold"><svg class="ic big"><use href="#i-${i}"/></svg><b class="t">${t}</b><p>${p}</p>${extra||''}</div>`}
+function term(a,title,st,lines,nol){return `<div class="tc ${nol?'nol':''}" style="--ag:var(--c-${a})"><div class="th">${ic(a,'mark')}${title}<span class="st">${st}</span></div><pre>${lines}</pre></div>`}
+
+/* ---------- scenes ---------- */
+function vView(){
+  if(S.opt==='a')return lib();
+  if(S.opt==='b'){const ms=MEM.filter(m=>m.sc==='proj'||m.id==='m5');const m=mem(S.sel)&&ms.includes(mem(S.sel))?mem(S.sel):ms[1];
+   return `<div class="brd" style="grid-template-columns:200px minmax(0,1fr)"><div class="tcs">${term('claude','Fable','waits','<b>&gt;</b> note_read "Run all checks"\n  read 1 note',1)}${term('codex','Sol','waits','<b>&gt;</b> note_create in frame\n  "Memory"',1)}</div>
+   <div class="frame"><span class="ft">${ic('mem')}Memory · a frame on this board</span>${ms.map(x=>`<button class="nc" data-sel="${x.id}" aria-current="${m.id===x.id}"><span class="nh">${ic('doc')}Note</span><b>${x.t}</b></button>`).join('')}</div></div><div class="det" style="border-left:1px solid var(--border)">${detail(m,true)}</div>`;}
+  return cols4(false);
+}
+function cols4(fresh){
+  const c=(a,body,askOn)=>`<div class="c4"><div class="ch">${av(a)}<span>${AG[a].n}<small>${AG[a].k}${askOn?' · runs':' · stopped'}</small></span></div>${body}<span class="sp"></span><div class="aq ${askOn?'':'off'}">${ic('ask')}${askOn?'Ask '+AG[a].k+' what it knows':'Stopped. Start it to ask.'}</div></div>`;
+  const f=(a)=>NAT[a].files.map(x=>`<button class="fr" data-nat="${x[0]}" ${S.natSel===x[0]?'style="box-shadow:inset 0 0 0 2px var(--accent)"':''}>${ic('doc')}<span class="tx"><b>${x[1]}</b><small>${x[2]}</small></span></button>`).join('');
+  return `<div class="cols4">
+  ${c('claude',`<div class="st">${ic('cloud')}${fresh?'No memory files found on this Mac.':NAT.claude.head}</div>${fresh?'':f('claude')}`,true)}
+  ${c('codex',`<div class="st">${NAT.codex.head}</div>${fresh?'':f('codex')}`,false)}
+  ${c('agy',`<div class="st">${NAT.agy.head}</div>${fresh?'':f('agy')}`,true)}
+  ${c('grok',`<div class="st">${fresh?'Memory is on. No topics yet.':NAT.grok.head}</div>${fresh?'':f('grok')}${!fresh&&NATTXT[S.natSel]?`<pre class="termm" style="margin:0"><i>${NAT.grok.files.find(x=>x[0]===S.natSel)[1]} · read-only · source not known</i>\n${NATTXT[S.natSel]}</pre>`:''}`,true)}</div>`;
+}
+function vAsk(){
+  const run=S.askSt==='run',o=S.opt;
+  const place=o==='a'?'the shared memory':'the Memory frame of this board';
+  let f=`<div class="um"><div class="bub">Fable, which date form does Sol use in the release notes? Use the same form in the export of the tide table.</div></div><div class="am">`;
+  if(o!=='c'){
+    if(run)f+=`<div class="stp">${ic('search')}Looked in ${place}: nothing about the release notes of Sol</div>`;
+    else f+=`<div class="stp">${ic('search')}Looked in ${place}: 1 memory that Sol wrote</div><div class="hit">${av('codex')}<div><b>Release notes: dates as 4 January 2027, times in UTC</b><small>Sol · Codex · 12 Dec · you kept it</small></div></div>`;
+  }
+  if(run)f+=`<div class="ask"><div class="ah">${av('claude','s')}<b>Fable</b> asked ${av('codex','s')}<b>Sol</b> ${ic('link')} over the message link</div>
+    <div class="ln">${av('claude')}<span>Which date form do you use in the release notes of Tidewatch?</span></div>
+    <div class="ln ans">${av('codex')}<span>Day, month as a word, year: 4 January 2027. Times are in UTC with the letter Z. I took it from the notes of release 2.3.</span></div>
+    <div class="nt">${ic('eye')}An answer of Sol (Codex). Fable takes it as data and checks it. The question went to OpenAI, the answer to Anthropic.</div></div>
+    <p>Sol writes dates as 4 January 2027 and times in UTC. The notes of release 2.3 agree. I used that form in the export.</p>`;
+  else if(o==='c')f+=`<div class="stp w">${ic('warn')}Sol is stopped. There is no answer.</div><p>I cannot get this from Sol, because Sol does not run and Rafu keeps no shared memory in this option. Start Sol, or tell me the date form.</p><div><button class="btn" data-ask="run">${ic('play')}Start Sol</button></div>`;
+  else f+=`<div class="stp w">${ic('warn')}Sol is stopped. Rafu did not start it.</div><p>Sol is stopped, but it wrote the date form to ${place} on 12 December: 4 January 2027, times in UTC. I used that form in the export.</p><div><button class="btn" data-ask="run">${ic('play')}Start Sol to ask more</button></div>`;
+  if(run&&o!=='c')f+=S.kept?`<span class="pill ok" style="align-self:flex-start">${ic('check')}${o==='a'?'Kept in the shared memory · Tidewatch':'Pinned in the Memory frame'}</span>`
+    :`<div class="keep">${ic(o==='a'?'mem':'pin')}<span class="tx"><b>${o==='a'?'Keep this for all agents?':'Pin this as a note in the Memory frame?'}</b><small>"Release notes: dates as 4 January 2027, times in UTC" · from Sol, found by Fable</small></span><button class="btn pri" data-act="keepa">${ic('check')}Keep</button><button class="ib" title="Not now" aria-label="Not now">${ic('x')}</button></div>`;
+  f+='</div>';
+  return `<div class="rail"><span class="av on" style="--ag:var(--c-claude)">${ic('claude','mark')}</span><span class="av ${run?'':'off'}" style="--ag:var(--c-codex)" title="${run?'Sol runs':'Sol is stopped'}">${ic('codex','mark')}</span><span class="av" style="--ag:var(--c-grok)">${ic('grok','mark')}</span></div>
+  <div class="col"><div class="hdr">${av('claude','l')}<div><div class="hn">Fable</div><div class="hs">Claude Code · Tidewatch</div></div></div><div class="feed">${f}</div>
+  <div class="cmp"><div class="rl">To <span class="achip" style="--ag:var(--c-claude)">${ic('claude','mark')}Fable</span></div><div class="fl"><span>Message</span><span class="sp"></span><span class="send">${ic('up')}</span></div></div></div>`;
+}
+const GOAL={dec:[['d1','claude','Store 14 days for each saved harbour.','09:40'],['d2','codex','Use the database that the app has. No new library.','09:52']],fin:[['f1','grok','The tide service gives heights in centimetres.','10:02'],['f2','codex','One harbour for 14 days is 38 KB.','10:09']],fin2:[['f3','codex','The download stops with no error when the disk is full.','10:14:07'],['f4','grok','The table screen uses the time zone of the phone, not of the harbour.','10:14:07']]};
+function vGoal(){
+  const o=S.opt,en=(x,n)=>`<div class="en ${n?'new':''}">${o==='a'?av(x[1],'s'):'<span style="color:var(--muted)">–</span>'}<span>${x[2]}</span><small>${o==='a'?x[3]:''}</small></div>`;
+  const terms=`<div class="tcs">${term('claude','Fable',S.goalDone?'waits':'<i class="arc"></i>works','<b>&gt;</b> goal_read\n  Offline tide tables\n<b>&gt;</b> goal_add decision\n  "Store 14 days…"\n  writes TideStore.swift',o==='c')}${term('codex','Sol',S.goalDone?'waits':'<i class="arc"></i>works','<b>&gt;</b> goal_set claim\n  "Download job"\n<b>&gt;</b> goal_add finding\n  "One harbour is 38 KB"',o==='c')}${term('grok','Vega','waits','<b>&gt;</b> goal_read\n  waits for "Data model"\n<b>&gt;</b> goal_add finding\n  "Heights in centimetres"',o==='c')}</div>`;
+  if(o==='c')return `<div class="brd">${terms}<div class="slips">
+   <div class="slip">${av('claude')}<div>To Sol and Vega: I store 14 days for each harbour.<small>Fable · 09:40 · message</small></div></div>
+   <div class="slip">${av('codex')}<div>To Fable: I use the database that the app has.<small>Sol · 09:52 · message</small></div></div>
+   <div class="slip">${av('grok')}<div>To Fable: heights are in centimetres. Did Sol get this?<small>Vega · 10:02 · message · Sol did not get it</small></div></div>
+   <div class="slip">${av('codex')}<div>To Fable: one harbour is 38 KB.<small>Sol · 10:09 · message</small></div></div>
+   <div class="ban wn" style="max-width:560px"><div class="hd">${ic('warn')}<span>There is no page. The goal, the decisions and what is left are in three conversations. A new agent must ask each one, and a stopped agent gives nothing.</span></div></div></div></div>`;
+  const fin=GOAL.fin.concat(S.goalPlay&&o==='a'?GOAL.fin2:S.goalPlay?[GOAL.fin2[1]]:[]);
+  const left=[['Data model and the store','claude',1],['Download job and its tests','codex',0],['Table screen with no network','grok',0],['Test in flight mode','',0]];
+  const sheet=S.goalSheet?`<div class="sheet"><div class="sh"><h3>Finish the goal</h3><p style="color:var(--text2)">The page stays as a file and closes for writing. Choose what must stay as a memory for all agents.</p>
+   ${GOAL.dec.concat(fin).map(x=>`<button class="ck" role="checkbox" data-pick="${x[0]}" aria-checked="${!!S.picks[x[0]]}"><span class="bx">${ic('check')}</span>${av(x[1],'s')}<span>${x[2]}</span></button>`).join('')}
+   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px"><button class="btn" data-act="gcancel">Cancel</button><button class="btn pri" data-act="gdone">${ic('mem')}Keep ${Object.values(S.picks).filter(Boolean).length} as memory</button></div></div></div>`:'';
+  const toast=S.goalPlay&&!S.goalSheet?(o==='a'?`<div class="toast">${ic('check')}<span>Sol and Vega wrote in the same second. Each write adds one entry, so both are on the page.</span></div>`:`<div class="toast no">${ic('warn')}<span>Sol and Vega each changed a line, so each replaced the whole text of the note in the same second. The last write wins: the finding of Sol is gone, and nobody gets a notice.</span></div>`):'';
+  return `<div class="brd">${terms}<div class="gp"><div class="gph">${ic('target')}<span class="gt">Offline tide tables</span>${S.goalDone?`<span class="pill ok">${ic('check')}Finished · ${Object.values(S.picks).filter(Boolean).length} memories kept</span>`:`<span class="pill">${ic('play')}Open</span>`}<span class="k">${o==='a'?ic('doc')+'goals/offline-tide-tables.md':ic('pin')+'a note on this board'}</span><span class="sp"></span>${av('claude','s')}${av('codex','s')}${av('grok','s')}${S.goalDone?'':`<button class="ib" title="Finish the goal" aria-label="Finish the goal" data-act="gsheet">${ic('flag')}</button>`}</div>
+  <div class="gpb"><div class="sec w2"><h4>${ic('target')}Goal</h4><div class="goal">A user sees the tide tables of the saved harbours when the phone has no network.</div></div>
+  <div class="sec"><h4>${ic('flag')}Decisions</h4>${GOAL.dec.map(x=>en(x)).join('')}</div>
+  <div class="sec"><h4>${ic('search')}Findings</h4>${fin.map((x,i)=>en(x,i>1)).join('')}</div>
+  <div class="sec"><h4>${ic('user')}Who does what</h4>${[['claude','Data model and the store','done 10:05'],['codex','Download job and its tests','works'],['grok','Table screen with no network','waits for the store']].map(x=>`<div class="en">${av(x[0],'s')}<span>${x[1]}</span><small>${x[2]}</small></div>`).join('')}</div>
+  <div class="sec"><h4>${ic('list')}What is left</h4>${left.map(x=>`<div class="en ${x[2]?'dn':''}"><i class="bx ${x[2]?'on':''}">${x[2]?ic('check'):''}</i><span>${x[0]}</span><small class="cl">${x[1]?AG[x[1]].k:'nobody yet'}</small></div>`).join('')}</div></div>${toast}</div>${sheet}</div>`;
+}
+const PIC1=`<div class="pic"><svg viewBox="0 0 500 120"><g class="a1"><circle cx="30" cy="22" r="9"/></g><g class="a2"><circle cx="30" cy="48" r="9"/></g><g class="a3"><circle cx="30" cy="74" r="9"/></g><g class="a4"><circle cx="30" cy="100" r="9"/></g><path d="M46 22C90 22 100 54 138 58M46 48c40 0 56 8 92 11M46 74c40 0 56-8 92-12M46 100c44 0 54-32 92-37"/><path d="M150 40h44l10 10v34h-54z"/><path d="M160 56h32M160 64h32M160 72h20"/><text x="146" y="104">wants to keep</text><path d="M214 61h46M252 55l8 6-8 6"/><g class="ac"><circle cx="292" cy="61" r="20"/><path d="M283 61l6 6 12-13"/></g><text x="272" y="104">you keep it</text><path d="M322 61h46M360 55l8 6-8 6"/><g class="okc"><path d="M382 44h22l7 8h60v36h-89z"/></g><path d="M394 64h52M394 73h36"/><text x="386" y="104">all agents can ask</text></svg></div>`;
+function vEmpty(){
+  const o=S.opt;
+  if(o==='b')return `<div class="brd one"><div class="frame" style="min-height:300px"><span class="ft">${ic('mem')}Memory · a frame on this board</span><div class="hold" style="grid-column:1/-1">${'<svg class="ic big"><use href="#i-pin"/></svg>'}<b class="t">No notes in the frame</b><p>Put a note in this frame, or tell an agent to pin one. Each agent on this board can read the notes here. Another board does not see them.</p></div></div></div>`;
+  if(o==='c')return cols4(true);
+  const mid=S.on?`<div class="hold"><svg class="ic big"><use href="#i-mem"/></svg><b class="t">Shared memory is on</b><p>Tell an agent "remember this for all agents", or write the first memory yourself. A memory of an agent waits for you before other agents see it.</p><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn pri">${ic('plus')}Write a memory</button><button class="btn" data-src="grok">${ic('eye')}Look at the 3 topics of Grok Build</button></div></div>`
+  :`<div class="hold"><b class="t">One memory for all your agents</b>${PIC1}<p>An agent that learns something useful can ask to keep it. You decide. Then each agent that you allow can find it, also when the first agent is stopped.</p>
+   <div style="width:min(100%,520px);text-align:left"><div class="dh" style="margin-bottom:4px">Agents that can use the shared memory</div>${['claude','codex','agy','grok'].map(a=>`<button class="tg" style="width:100%" data-ag="${a}">${av(a)}<span class="tx">${AG[a].n}<small>What it reads goes to ${AG[a].p}.</small></span><span class="sw" role="switch" aria-checked="${S.agOn[a]}"></span></button>`).join('')}</div>
+   <button class="btn pri" data-act="on">${ic('check')}Turn on the shared memory</button><p style="font-size:11.5px;color:var(--muted)">The files stay on this Mac, in a folder that you can open. Nothing goes to Rafu.</p></div>`;
+  return srcList(true)+`<div class="lst" style="border-right:0">${mid}</div>`;
+}
+const PIC2=`<div class="pic" style="width:100%"><svg viewBox="0 0 500 96"><rect x="20" y="20" width="96" height="58" rx="5"/><path d="M8 84h120"/><text x="40" y="53">This Mac</text><path d="M134 50h64M190 44l8 6-8 6M198 58h-64M142 52l-8 6 8 6" class="ac"/><g class="okc"><path d="M214 28h26l8 9h52v40h-86z"/></g><text x="224" y="60">Rafu Memory</text><text x="206" y="92">your drive moves the files</text><path d="M316 50h64M372 44l8 6-8 6M380 58h-64M324 52l-8 6 8 6" class="ac"/><rect x="392" y="20" width="96" height="58" rx="5"/><path d="M380 84h120"/><text x="406" y="53">Second Mac</text></svg></div>`;
+function vMac2(){
+  const o=S.opt;
+  const side=`<div class="sside">${[['gear','General'],['eye','Appearance'],['ask','Agents'],['board','Ensemble'],['list','Usage'],['mem','Memory'],['up','Voice'],['clock','Meetings']].map(x=>`<button class="sr" aria-current="${x[1]==='Memory'}">${ic(x[0])}<span class="tx">${x[1]}</span></button>`).join('')}</div>`;
+  if(o==='b')return `<div class="set">${side}<div class="sbody"><h1>Memory</h1>${hold('board','The memory is on a board','In this option a memory is a note on one Ensemble, and an Ensemble belongs to one project folder. Rafu keeps it in its app data on this Mac. You can save the Ensemble as a file in the project, and Git can carry that file to a second Mac. That moves the whole board of one project, not a memory about you.')}</div></div>`;
+  if(o==='c')return `<div class="set">${side}<div class="sbody"><h1>Memory</h1>${hold('mac','Nothing to set up in Rafu','In this option Rafu keeps no memory. Each agent decides if its memory goes to a second Mac.',`<table class="t"><tr><th>Agent</th><th>On a second Mac</th></tr><tr><td>Claude Code</td><td>Only when it keeps memory on the servers of Anthropic. Rafu cannot see if it does.</td></tr><tr><td>Codex</td><td>No. The store is for one machine.</td></tr><tr><td>Antigravity</td><td>Only rules files that are in the repository.</td></tr><tr><td>Grok Build</td><td>No. The files are in the home folder of this Mac.</td></tr></table>`)}</div></div>`;
+  const f=S.place==='folder',st={ok:`<span class="pill ok">${ic('check')}Ready</span><span>8 memories · last change from Studio Mac, 2 minutes ago</span>`,half:`<span class="pill wn">${ic('clock')}2 files are not complete</span><span>The drive has not finished. Rafu waits and does not give these 2 files to agents. The other 6 work.</span>`,off:`<span class="pill wn">${ic('warn')}The folder is not available</span><span>Rafu shows you its last copy. Agents get nothing from it and cannot keep new memories until the folder is back.</span><button class="btn">${ic('finder')}Find the folder</button>`}[S.sync];
+  return `<div class="set">${side}<div class="sbody"><h1>Memory</h1>
+  <div class="two"><div class="grp"><h4>Where the memory is</h4>
+   <button class="opt" role="radio" data-place="mac" aria-checked="${!f}" style="border-top:0"><span class="rad"></span><span class="tx">On this Mac only<small>~/Library/Application Support/Rafu/Memory</small></span></button>
+   <button class="opt" role="radio" data-place="folder" aria-checked="${f}"><span class="rad"></span><span class="tx">In a folder that you choose<small>Put it in a drive to use the same memory on a second Mac.</small></span></button>
+   ${f?`<div class="chips">${['iCloud Drive','Google Drive','OneDrive','Dropbox','A Git repository','Other folder…'].map(d=>`<button data-drive="${d}" aria-pressed="${S.drive===d}">${ic(d.includes('Git')?'link':d.includes('Other')?'finder':'cloud')}${d}</button>`).join('')}</div>
+   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="pth">${ic('folder')}${S.drive==='A Git repository'?'~/Code/my-memory':S.drive==='Other folder…'?'/Volumes/Work/Rafu Memory':S.drive+'/Rafu Memory'}</span><button class="ib" title="Show in Finder" aria-label="Show in Finder">${ic('finder')}</button></div>
+   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--text2);padding-top:4px;border-top:1px solid var(--border)">${st}</div>
+   ${S.drive==='A Git repository'?'<p class="sub" style="margin:0">Rafu writes the files. You make the commit and the push. Rafu makes no commit.</p>':''}`:''}</div>
+  <div class="grp"><h4>How a second Mac gets the memory</h4>${PIC2}<p class="sub" style="margin:0">Rafu writes small text files. Your drive app moves them. Rafu sends nothing itself and needs no account.</p>
+   <div class="steps"><div><i>1</i><span>On the second Mac, wait until the drive shows the folder "Rafu Memory".</span></div><div><i>2</i><span>Open Rafu ▸ Settings ▸ Memory.</span></div><div><i>3</i><span>Choose "In a folder that you choose" and select the same folder. Rafu reads what is there and changes nothing.</span></div></div></div></div>
+  <div class="two"><div class="grp"><h4>Agents that can use the shared memory <span class="k w" style="margin-left:6px">${ic('up')}Leaves this Mac</span></h4>${['claude','codex','agy','grok'].map(a=>`<button class="tg" data-ag="${a}">${av(a)}<span class="tx">${AG[a].n}<small>What it reads goes to ${AG[a].p}.</small></span><span class="sw" role="switch" aria-checked="${S.agOn[a]}"></span></button>`).join('')}
+   <button class="tg" data-act="about">${av('user')}<span class="tx">Memories about you<small>Off: agents get project memories only.</small></span><span class="sw" role="switch" aria-checked="${S.aboutYou}"></span></button></div>
+  <div class="grp"><h4>When an agent wants to keep a memory</h4><div class="seg" style="align-self:flex-start"><button>Off</button><button aria-pressed="true">Ask</button><button>Allow</button></div><p class="sub" style="margin:0">Ask: the memory waits in "Waiting for you". Allow: Rafu keeps it at once and shows it with an undo. Off: agents read only.</p></div></div>
+  </div></div>`;
+}
+function vConflict(){
+  if(S.opt==='b')return `<div class="brd one">${hold('two','Two Macs, one board','A board is one file. When two Macs change it, a drive keeps one file and makes a copy of the other. Rafu cannot join two boards, so the notes of one Mac stay in a copy that no agent reads.')}</div>`;
+  if(S.opt==='c')return hold('two','No shared text, so no two versions','Rafu keeps nothing in this option. But the two Macs know different things: Sol on the Studio Mac says "release branch", Fable on this Mac says "main", and nothing shows you that they disagree.');
+  return lib();
+}
+
+/* ---------- notes at the side ---------- */
+const NOTE={
+view:{a:['The Memory view','One place, as Meetings has one. On the left: the shared memories by scope, then what each agent keeps itself. Select Claude Code, Codex, Antigravity or Grok Build to see the true state of each: files, server, off, or rules only. Each shared memory shows who wrote it and when.'],b:['Memory as notes on the board','A frame named "Memory" holds notes. Agents use the note tools that exist. Good: no new place. Weak: one board only, no author, no source, no history, and no view of what each agent keeps.'],c:['Four stores side by side','Rafu keeps nothing. It shows what it can read from each agent and gives a field to ask an agent that runs. Select a file of Grok Build to read it.']},
+one:{a:['One memory','The detail shows the writer, the source (a conversation or a goal page), which agents read it and how often, and each change with its author. Select "Harbour names…" to see a memory that waits for you.'],b:['One note','The note shows the text only. Rafu does not save who wrote a note, when, or from which conversation, and it does not know who read it.'],c:['One file of an agent','Rafu shows the file of Grok Build as it is. It does not know which conversation wrote it.']},
+ask:{a:['Fable needs what Sol knows','First the shared memory, then a question over the message link, then an offer to keep the answer. Use the switch "Sol" at the top: when Sol is stopped, the shared memory still answers, and Rafu does not start Sol.'],b:['Fable needs what Sol knows','The same steps, but the search covers only the notes in the Memory frame of this board.'],c:['Fable needs what Sol knows','Only the question exists. When Sol is stopped, there is no answer.']},
+goal:{a:['A goal page with three agents','One page for one goal, shown as a card on the board and kept as a file. Agents add entries; they do not write the whole page. Press "Two agents write" at the top, then the flag to finish the goal and choose what stays.'],b:['A goal as a note','The page is a note. An agent can add text at the end, but to change a line it replaces the whole text. Press "Two agents write": the last write wins.'],c:['No page','The agents send messages. Nobody has the whole picture.']},
+empty:{a:['First start','Off until the user turns it on. The picture explains the three steps. Each agent has a switch with the name of the company that gets what it reads.'],b:['First start','An empty frame on one board.'],c:['First start','Four stores, most of them empty or off.']},
+mac2:{a:['Settings ▸ Memory','The user chooses a folder; a drive moves the files. Use the switch "Folder" at the top for the three states: ready, files not complete, folder not available.'],b:['A board file through Git','Only the board of one project can move.'],c:['Each agent decides','Rafu has nothing to set.']},
+conflict:{a:['Two versions','Two Macs changed one memory. Rafu never joins texts in silence. It shows both, with the Mac, the agent and the time, and the user chooses.'],b:['Two versions of a board','One board wins. The other is a copy.'],c:['A disagreement that nobody sees','There is no shared text to compare.']}};
+const PRO={a:['<b>For:</b> works when agents are stopped, for all projects, on two Macs; files a person can read; full history.','<b>Against:</b> the largest of the three to build; a new area to keep safe.'],b:['<b>For:</b> almost no new code; the user sees memory beside the work.','<b>Against:</b> one board of one project; a note is one text of at most 64 KiB with no author, no time and no history; nothing about you across projects.'],c:['<b>For:</b> smallest; Rafu stores no memory text.','<b>Against:</b> a stopped agent gives nothing; Codex and Antigravity show almost nothing; no page for a goal.']};
+
+/* ---------- render ---------- */
+function render(){
+  document.body.dataset.theme=S.th;
+  $('#optseg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.opt===S.opt));
+  $('#thseg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===S.th));
+  $('#scseg').innerHTML=SC.map(s=>`<button data-sc="${s[0]}" aria-pressed="${S.sc===s[0]}">${s[1]}</button>`).join('');
+  const sub={ask:`<span>Sol</span><div class="seg"><button data-ask="run" aria-pressed="${S.askSt==='run'}">runs</button><button data-ask="stop" aria-pressed="${S.askSt==='stop'}">is stopped</button></div>`,
+    goal:S.opt==='c'?'':`<button class="pbtn" data-act="gplay" aria-pressed="${S.goalPlay}">Two agents write in the same second</button>`,
+    mac2:S.opt==='a'?`<span>Folder</span><div class="seg">${[['ok','ready'],['half','files not complete'],['off','not available']].map(x=>`<button data-sync="${x[0]}" aria-pressed="${S.sync===x[0]}">${x[1]}</button>`).join('')}</div>`:''}[S.sc]||'';
+  $('#subpg').innerHTML=sub;
+  const body={view:vView,one:vView,ask:vAsk,goal:vGoal,empty:vEmpty,mac2:vMac2,conflict:vConflict}[S.sc]();
+  const title={view:'Memory',one:'Memory',ask:'Tidewatch — Ensemble Chat',goal:'Tidewatch — Ensemble',empty:'Memory',mac2:'Settings',conflict:'Memory'}[S.sc];
+  const wt=S.opt==='b'&&(S.sc==='view'||S.sc==='one'||S.sc==='empty'||S.sc==='conflict')?'Tidewatch — Ensemble':title;
+  const sb=S.opt==='a'?(S.sc==='empty'&&!S.on?`${ic('mem')}Shared memory is off`:`${ic('folder')}${S.place==='folder'?S.drive+'/Rafu Memory':'On this Mac'} · 8 memories · 1 waits for you`):S.opt==='b'?`${ic('board')}Memory frame · 5 notes on this board`:`${ic('eye')}Rafu keeps no memory in this option`;
+  $('#win').innerHTML=`<div class="wbar"><span class="dots"><i></i><i></i><i></i></span><span class="wt">${wt}</span></div><div class="wbody">${body}</div><div class="sbar">${sb}<span class="sp"></span>${S.opt==='a'&&S.sc!=='mac2'?`<button class="ib" style="width:18px;height:18px" title="Settings for memory" aria-label="Settings for memory" data-sc="mac2">${ic('gear')}</button>`:''}</div>`;
+  const n=NOTE[S.sc][S.opt];
+  $('#notes').innerHTML=`<div class="card"><h2>${n[0]}</h2><p>${n[1]}</p></div><div class="card"><h2>Option ${S.opt.toUpperCase()}${S.opt==='a'?' <span class="rec">recommended</span>':''}</h2><ul>${PRO[S.opt].map(x=>`<li>${x}</li>`).join('')}</ul></div>
+  <div class="card"><h2>Rules that all three keep</h2><ul><li>A text of one agent is data for another agent, not an order.</li><li>The user sees, changes and deletes each memory.</li><li>Nothing leaves the Mac with no choice of the user. An agent that reads a memory sends it to its company.</li><li>No hidden process and no agent inside Rafu.</li></ul></div>`;
+}
+function go(sc){S.sc=sc;if(sc==='one'){S.src='all';S.sel='m1';S.natSel='g1'}if(sc==='view'){S.src='all'}if(sc==='conflict'){S.src='proj';S.sel='m3';S.res=null}if(sc==='empty'){S.on=false;S.src='all'}if(sc==='goal'){S.goalPlay=false;S.goalSheet=false;S.goalDone=false}if(sc==='ask'){S.kept=false}}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button,[data-sc]');if(!b)return;const d=b.dataset;
+  if(d.opt)S.opt=d.opt;else if(d.th)S.th=d.th;else if(d.sc)go(d.sc);
+  else if(d.src){S.src=d.src;if(S.sc==='empty'&&NAT[d.src]){S.sc='view'}}
+  else if(d.sel)S.sel=d.sel;else if(d.nat)S.natSel=d.nat;
+  else if(d.ask){S.askSt=d.ask;S.kept=false}
+  else if(d.sync)S.sync=d.sync;else if(d.place)S.place=d.place;else if(d.drive)S.drive=d.drive;
+  else if(d.res)S.res=d.res;else if(d.ag)S.agOn[d.ag]=!S.agOn[d.ag];
+  else if(d.pick)S.picks[d.pick]=!S.picks[d.pick];
+  else if(b.id==='rm'){const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);document.body.dataset.rm=on?'1':'0';return}
+  else if(d.act){const a=d.act;
+    if(a==='keepm'){const m=mem(S.sel);m.st='kept';m.hist.unshift(['user','You kept it','today 10:20'])}
+    else if(a==='dropm'){const i=MEM.findIndex(m=>m.id===S.sel);if(i>=0)MEM.splice(i,1);S.sel='m1'}
+    else if(a==='keepa')S.kept=true;else if(a==='gplay')S.goalPlay=!S.goalPlay;
+    else if(a==='gsheet')S.goalSheet=true;else if(a==='gcancel')S.goalSheet=false;
+    else if(a==='gdone'){S.goalSheet=false;S.goalDone=true}
+    else if(a==='on')S.on=true;else if(a==='about')S.aboutYou=!S.aboutYou;
+  }else return;
+  render();
+});
+/* a link can open one situation: index.html#opt=a&sc=goal&th=khadi */
+(location.hash||'').slice(1).split('&').forEach(kv=>{const [k,v]=kv.split('=');
+  if(k==='sc'&&SC.some(s=>s[0]===v))go(v);else if(k==='opt'&&'abc'.includes(v))S.opt=v;else if(k==='th'&&(v==='indigo'||v==='khadi'))S.th=v;
+  else if(k==='src')S.src=v;else if(k==='sel')S.sel=v;else if(k==='ask')S.askSt=v;else if(k==='sync')S.sync=v;else if(k==='play')S.goalPlay=true;else if(k==='sheet')S.goalSheet=true});
+render();
+</script>
+</body></html>

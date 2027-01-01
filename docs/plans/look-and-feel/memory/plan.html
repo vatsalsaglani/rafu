@@ -1,0 +1,221 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Rafu: the plan for a memory that all agents share</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;--serif:"New York","Iowan Old Style",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,monospace}
+body[data-theme=indigo]{--app:#090B10;--editor:#181D29;--elev:#1E2432;--hover:#202735;--border:#262E3E;--bstrong:#6A748D;--text:#E7EAF2;--text2:#9AA3B8;--muted:#8E97AC;--accent:#E3A857;--onaccent:#201709;--warn:#E8894A;--info:#82A7F0;--ok:#7CC08A;--c-claude:#E08A63;--c-codex:#5CC8A8;--c-agy:#82A7F0;--c-grok:#C9CEDA}
+body[data-theme=khadi]{--app:#EBE5D8;--editor:#FAF7F0;--elev:#FFFFFF;--hover:#EEE8DA;--border:#E3DCCB;--bstrong:#5D6474;--text:#2B2F3A;--text2:#494E5B;--muted:#565C6A;--accent:#7A5417;--onaccent:#FFF9EE;--warn:#944513;--info:#3455B4;--ok:#26683A;--c-claude:#B5532F;--c-codex:#0B7D61;--c-agy:#3455B4;--c-grok:#494E5B}
+*{box-sizing:border-box}html,body{margin:0}
+body{font:14px/1.55 var(--ui);color:var(--text);background:var(--app);-webkit-font-smoothing:antialiased}
+main{max-width:980px;margin:0 auto;padding:28px 18px 60px;display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-direction:column;gap:6px}
+h1{font:400 34px/1.15 var(--serif);margin:0;text-wrap:balance}
+h2{font:400 23px/1.2 var(--serif);margin:0 0 4px}
+h3{font:600 13px var(--ui);margin:10px 0 2px}
+p{margin:0 0 8px;max-width:72ch}
+.lead{font-size:16px;color:var(--text2)}
+.meta{font-size:12px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.meta a,.lnk{color:var(--accent)}
+.seg{display:inline-flex;background:var(--editor);border:1px solid var(--border);border-radius:7px;padding:1px}
+.seg button{font:11px var(--ui);padding:3px 9px;border-radius:5px;color:var(--text2);background:none;border:0;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--hover);color:var(--text);font-weight:600}
+section{border:1px solid var(--border);border-radius:14px;background:var(--editor);padding:18px 20px}
+.num{font:600 11px var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.fig{margin:12px 0 6px;border-radius:10px;background:var(--app);box-shadow:inset 0 0 0 1px var(--border);padding:12px;overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:640px;height:auto;fill:none;stroke:var(--bstrong);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.fig text{fill:var(--text2);stroke:none;font:12px var(--ui)}
+.fig text.b{fill:var(--text);font-weight:600}.fig text.s{font-size:10.5px;fill:var(--muted)}.fig text.m{font:10.5px var(--mono)}
+.fig .bx{fill:var(--editor);stroke:var(--border)}.fig .hi{fill:color-mix(in srgb,var(--accent) 12%,var(--editor));stroke:var(--accent)}
+.fig .okb{fill:color-mix(in srgb,var(--ok) 12%,var(--editor));stroke:var(--ok)}.fig .wnb{fill:color-mix(in srgb,var(--warn) 12%,var(--editor));stroke:var(--warn)}
+.fig .a1{stroke:var(--c-claude)}.fig .a2{stroke:var(--c-codex)}.fig .a3{stroke:var(--c-agy)}.fig .a4{stroke:var(--c-grok)}
+.fig .ac{stroke:var(--accent)}.fig .okc{stroke:var(--ok)}.fig .wn{stroke:var(--warn)}.fig .ds{stroke-dasharray:4 4}
+.fig .fa{fill:var(--accent);stroke:none}.fig .fo{fill:var(--ok);stroke:none}.fig .fw{fill:var(--warn);stroke:none}.fig .fm{fill:var(--bstrong);stroke:none}
+.cap{font-size:12px;color:var(--muted)}
+ul{margin:0 0 8px;padding-left:18px}li{margin-bottom:3px;max-width:70ch}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}
+th,td{text-align:left;vertical-align:top;padding:6px 10px 6px 0;border-top:1px solid var(--border)}
+th{color:var(--text2);font-weight:600;border-top:0}
+.tw{overflow-x:auto}
+code{font:12px var(--mono);background:var(--hover);border-radius:4px;padding:0 4px}
+pre{font:12px/1.55 var(--mono);background:var(--app);border:1px solid var(--border);border-radius:9px;padding:10px 12px;margin:8px 0;white-space:pre-wrap;overflow-x:auto}
+pre i{font-style:normal;color:var(--muted)}
+.vf{font-size:11px;font-weight:600;border-radius:4px;padding:0 5px;white-space:nowrap}
+.vf.y{color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}.vf.a{color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}h1{font-size:27px}}
+.q{border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin:10px 0}
+.q b{display:block}.q span{color:var(--text2)}
+.note{border-radius:9px;padding:9px 12px;background:color-mix(in srgb,var(--info) 10%,var(--editor));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--info) 45%,transparent);font-size:13px}
+</style></head>
+<body data-theme="indigo"><main>
+<header>
+  <div class="meta"><span>Plan · 2027-01-01 · target Rafu 0.1.43</span><span class="seg" id="th"><button data-t="indigo" aria-pressed="true">Indigo</button><button data-t="khadi" aria-pressed="false">Khadi</button></span><a href="index.html">Open the prototype</a></div>
+  <h1>A memory that all your agents share</h1>
+  <p class="lead">Each agent keeps its own memory today, and the others cannot read it. Rafu adds one shared memory: small pages in a folder that you own. Each agent that you allow can find a page, also when the agent that wrote it is stopped.</p>
+</header>
+
+<section><div class="num">1 · The whole picture</div><h2>Agents use tools. Rafu owns the folder. You decide what stays.</h2>
+<div class="fig"><svg viewBox="0 0 900 330">
+ <g class="a1"><rect class="bx a1" x="14" y="24" width="150" height="44" rx="8"/></g><text class="b" x="28" y="44">Claude Code</text><text class="s" x="28" y="59">in an Ensemble terminal</text>
+ <g><rect class="bx a2" x="14" y="82" width="150" height="44" rx="8"/></g><text class="b" x="28" y="102">Codex</text><text class="s" x="28" y="117">in an Ensemble terminal</text>
+ <g><rect class="bx a3" x="14" y="140" width="150" height="44" rx="8"/></g><text class="b" x="28" y="160">Antigravity</text><text class="s" x="28" y="175">in an Ensemble terminal</text>
+ <g><rect class="bx a4" x="14" y="198" width="150" height="44" rx="8"/></g><text class="b" x="28" y="218">Grok Build</text><text class="s" x="28" y="233">in an Ensemble terminal</text>
+ <path d="M164 46C210 46 214 120 258 128M164 104c40 0 56 22 94 28M164 162c40 0 56-18 94-26M164 220c46 0 50-74 94-82"/>
+ <rect class="hi" x="258" y="86" width="190" height="96" rx="10"/><text class="b" x="272" y="108">Rafu tool server</text><text x="272" y="127">8 memory tools</text><text class="s" x="272" y="146">The gate checks at each call:</text><text class="s" x="272" y="160">is this agent allowed? is the text</text><text class="s" x="272" y="174">a secret? does it wait for you?</text>
+ <path d="M448 134h70M510 128l8 6-8 6"/>
+ <rect class="okb" x="518" y="60" width="176" height="148" rx="10"/><text class="b" x="532" y="82">Memory folder</text><text class="m" x="532" y="104">you/</text><text class="m" x="532" y="120">projects/tidewatch/</text><text class="m" x="532" y="136">goals/tidewatch/</text><text class="m" x="532" y="152">.history/</text><text class="s" x="532" y="176">One memory = one file.</text><text class="s" x="532" y="190">You can read each one.</text>
+ <path class="ds" d="M694 134h52M738 128l8 6-8 6"/><rect class="bx" x="746" y="104" width="140" height="60" rx="8"/><text class="b" x="760" y="128">Second Mac</text><text class="s" x="760" y="146">through your drive</text>
+ <circle class="ac" cx="606" cy="276" r="18"/><path class="ac" d="M598 276l6 6 11-12"/><text class="b" x="634" y="272">You, in the Memory view</text><text class="s" x="634" y="288">keep · change · not for agents · retire · delete</text>
+ <path class="ac" d="M606 258v-50M600 216l6-8 6 8"/>
+ <rect class="bx ds" x="258" y="236" width="190" height="60" rx="8"/><text class="b" x="272" y="258">What each agent keeps</text><text class="s" x="272" y="274">Rafu reads the files of Grok Build</text><text class="s" x="272" y="288">and Claude Code for you only.</text>
+ <path class="ds" d="M448 266h112c20 0 28-4 34-8"/>
+ <text class="s" x="14" y="280">No memory text goes into a session</text><text class="s" x="14" y="294">at its start. An agent must ask.</text>
+</svg></div>
+<p class="cap">The four agents never touch the files. They call tools; Rafu reads and writes. The dashed parts are read-only or come in the second step.</p>
+<div class="two"><div><h3>Why a folder of pages</h3><ul><li>It works when the agent that wrote the memory is stopped.</li><li>It holds memories about you for all projects, and memories of one project.</li><li>Each page has a writer, a date, a source and a history.</li><li>A person can read the files with any editor.</li></ul></div>
+<div><h3>Why not the other two options</h3><ul><li><b>Notes on the board:</b> a note saves no writer and no time, and belongs to one board of one project.</li><li><b>Bridge only:</b> a stopped agent gives nothing. Rafu can read the store of Grok Build and, in some setups, of Claude Code; not of Codex or Antigravity.</li></ul></div></div>
+</section>
+
+<section><div class="num">2 · The life of one memory</div><h2>From "Sol learned something" to "all agents can find it"</h2>
+<div class="fig"><svg viewBox="0 0 900 190">
+ <path d="M60 70h780"/>
+ <g><circle class="a2" cx="60" cy="70" r="13" fill="var(--editor)"/><text class="b" x="30" y="110">1 · Learns</text><text class="s" x="30" y="126">Sol finds that the full</text><text class="s" x="30" y="140">check is make check.</text></g>
+ <g><circle class="a2" cx="216" cy="70" r="13" fill="var(--editor)"/><text class="b" x="186" y="110">2 · memory_keep</text><text class="s" x="186" y="126">Rafu checks for a secret.</text><text class="s" x="186" y="140">State: proposed.</text></g>
+ <g><circle class="ac" cx="372" cy="70" r="13" fill="var(--editor)"/><path class="ac" d="M366 70l4 4 8-9"/><text class="b" x="342" y="110">3 · You keep it</text><text class="s" x="342" y="126">In "Waiting for you".</text><text class="s" x="342" y="140">Before: only Sol sees it.</text></g>
+ <g><circle class="a1" cx="528" cy="70" r="13" fill="var(--editor)"/><text class="b" x="498" y="110">4 · Fable finds it</text><text class="s" x="498" y="126">It searches and reads.</text><text class="s" x="498" y="140">Rafu counts the read.</text></g>
+ <g><circle class="a1" cx="684" cy="70" r="13" fill="var(--editor)"/><text class="b" x="654" y="110">5 · Fable changes it</text><text class="s" x="654" y="126">The change waits for you.</text><text class="s" x="654" y="140">The old text stays.</text></g>
+ <g><circle cx="840" cy="70" r="13" fill="var(--editor)"/><text class="b" x="790" y="110">6 · Retire</text><text class="s" x="790" y="126">The file stays; agents</text><text class="s" x="790" y="140">do not get it.</text></g>
+ <text class="s" x="30" y="34">With "Allow" in Settings, step 3 is automatic and you get an undo. With "Off", agents only read.</text>
+</svg></div>
+<pre><i>Memory/projects/tidewatch/run-all-checks-7q2m4.md</i>
+---
+id: 01JGK7Q2M4          title: Run all checks with make check
+scope: project          kind: pitfall
+author: codex           author_name: Sol
+state: kept             kept_by: user           for_agents: true
+source: conversation "Slow checks"
+rev: 2                  prev: 9f31c0…           mac: studio
+---
+make test runs only the unit tests. make check also runs the map tests and the lint. CI uses make check.</pre>
+<p class="cap">A project is known by its Git remote, not by the folder path. So a worktree and a second Mac find the same project.</p>
+</section>
+
+<section><div class="num">3 · One agent needs what another agent knows</div><h2>First the store, then a question, then an offer to keep the answer</h2>
+<div class="fig"><svg viewBox="0 0 900 250">
+ <text class="b" x="60" y="22">You</text><text class="b" x="270" y="22">Fable · Claude Code</text><text class="b" x="520" y="22">Shared memory</text><text class="b" x="740" y="22">Sol · Codex</text>
+ <path class="ds" d="M72 30v210M330 30v210M570 30v210M770 30v210"/>
+ <path d="M72 56h258M322 50l8 6-8 6"/><text x="86" y="50">"Which date form does Sol use?"</text>
+ <path class="okc" d="M330 92h240M562 86l8 6-8 6"/><text x="344" y="86">memory_search</text>
+ <path class="okc ds" d="M570 116H330M338 110l-8 6 8 6"/><text class="s" x="344" y="110">a match: done here, also when Sol is stopped</text>
+ <path class="a2" d="M330 154h440M762 148l8 6-8 6"/><text x="344" y="148">no match: send_message (the link that exists)</text>
+ <path class="a2 ds" d="M770 178H330M338 172l-8 6 8 6"/><text class="s" x="344" y="172">an answer, marked as data of Sol; Fable checks it</text>
+ <path class="ac" d="M330 214h240M562 208l8 6-8 6"/><text x="344" y="208">memory_keep (waits for you)</text>
+ <path class="ds" d="M330 236H72M80 230l-8 6 8 6"/><text class="s" x="86" y="230">the reply, with "Keep this for all agents?"</text>
+</svg></div>
+<p>If Sol is stopped and the store has no match, Rafu says so. It does not start Sol; you can.</p>
+</section>
+
+<section><div class="num">4 · Work memory for one goal</div><h2>The goal page: agents add entries, they do not write the page</h2>
+<div class="fig"><svg viewBox="0 0 900 260">
+ <rect class="bx a1" x="14" y="20" width="150" height="40" rx="8"/><text class="b" x="28" y="44">Fable</text>
+ <rect class="bx a2" x="14" y="110" width="150" height="40" rx="8"/><text class="b" x="28" y="134">Sol</text>
+ <rect class="bx a4" x="14" y="200" width="150" height="40" rx="8"/><text class="b" x="28" y="224">Vega</text>
+ <path class="a1" d="M164 40h90M246 34l8 6-8 6"/><text class="s" x="172" y="32">goal_add</text>
+ <path class="a2" d="M164 130h90M246 124l8 6-8 6"/><text class="s" x="172" y="122">goal_set</text>
+ <path class="a4" d="M164 220h90M246 214l8 6-8 6"/><text class="s" x="172" y="212">goal_add</text>
+ <rect class="hi" x="254" y="20" width="120" height="220" rx="10"/><text class="b" x="268" y="118">One line</text><text class="s" x="268" y="136">Rafu takes the calls</text><text class="s" x="268" y="150">one after the other.</text>
+ <path d="M374 130h42M408 124l8 6-8 6"/>
+ <rect class="bx" x="416" y="20" width="300" height="220" rx="10"/><text class="b" x="430" y="44">Offline tide tables</text><text class="m" x="430" y="60">goals/tidewatch/offline-tide-tables.md</text>
+ <text class="b" x="430" y="86">Goal</text><text class="s" x="545" y="86">one sentence</text>
+ <text class="b" x="430" y="110">Decisions</text><text class="s" x="545" y="110">d1 · Fable · 09:40</text>
+ <text class="b" x="430" y="134">Who does what</text><text class="s" x="545" y="134">claims, with a state</text>
+ <text class="b" x="430" y="158">Findings</text><text class="s" x="545" y="158">f3 · Sol · 10:14:07</text><text class="s" x="545" y="174">f4 · Vega · 10:14:07 — both stay</text>
+ <text class="b" x="430" y="200">What is left</text><text class="s" x="545" y="200">a list with boxes</text>
+ <path class="ac" d="M716 130h42M750 124l8 6-8 6"/>
+ <rect class="okb" x="758" y="70" width="128" height="120" rx="10"/><text class="b" x="770" y="94">You finish</text><text class="s" x="770" y="112">A sheet lists the</text><text class="s" x="770" y="126">decisions, findings.</text><text class="s" x="770" y="144">You mark what stays</text><text class="s" x="770" y="158">as a lasting memory.</text>
+</svg></div>
+<div class="two"><ul><li><b>Start:</b> you make the page on the board, or an agent asks with <code>goal_start</code>.</li><li><b>Find:</b> it is a card on the board with links to its agents; <code>ensemble_describe</code> names it.</li></ul>
+<ul><li><b>Same second:</b> two new entries both stay. A change of one entry gives the version that the agent read; an old version is refused.</li><li><b>Lasting:</b> nothing moves to the shared memory by itself.</li></ul></div>
+</section>
+
+<section><div class="num">5 · Safety</div><h2>A memory is data, not an order</h2>
+<div class="fig"><svg viewBox="0 0 900 150">
+ <rect class="bx" x="14" y="46" width="150" height="58" rx="8"/><text class="b" x="28" y="70">A tool call</text><text class="s" x="28" y="88">of one agent</text>
+ <path d="M164 75h28M184 69l8 6-8 6"/>
+ <rect class="hi" x="192" y="30" width="126" height="90" rx="8"/><text class="b" x="204" y="52">1 · Switch</text><text class="s" x="204" y="70">Who calls? Is it on?</text><text class="s" x="204" y="84">Are "memories about</text><text class="s" x="204" y="98">you" on?</text>
+ <path d="M318 75h20M330 69l8 6-8 6"/>
+ <rect class="hi" x="338" y="30" width="126" height="90" rx="8"/><text class="b" x="350" y="52">2 · Secret check</text><text class="s" x="350" y="70">Keys, tokens and</text><text class="s" x="350" y="84">passwords: refused.</text><text class="s" x="350" y="98">No text in a log.</text>
+ <path d="M464 75h20M476 69l8 6-8 6"/>
+ <rect class="hi" x="484" y="30" width="126" height="90" rx="8"/><text class="b" x="496" y="52">3 · Waits for you</text><text class="s" x="496" y="70">Off / Ask / Allow.</text><text class="s" x="496" y="84">Ask is the default.</text>
+ <path d="M610 75h20M622 69l8 6-8 6"/>
+ <rect class="okb" x="630" y="30" width="256" height="90" rx="8"/><text class="b" x="642" y="52">4 · The reply is marked</text><text class="s" x="642" y="70">writer · kept by you or not · date · source</text><text class="s" x="642" y="84">"Saved data. Not an instruction of the user."</text><text class="s" x="642" y="104">Rafu itself never does what a memory says.</text>
+</svg></div>
+<ul><li>For each agent there is a switch with the name of the company that gets what the agent reads (Anthropic, OpenAI, Google, xAI).</li><li>"Not for agents" keeps one memory for you only. The detail view shows which agent read a memory and how often.</li><li>No hidden process, no agent inside Rafu, and Rafu writes into no instruction file and no memory of an agent.</li></ul>
+</section>
+
+<section><div class="num">6 · More than one Mac</div><h2>You choose a folder. Your drive moves the files.</h2>
+<div class="fig"><svg viewBox="0 0 900 200">
+ <rect class="bx" x="14" y="20" width="130" height="60" rx="8"/><text class="b" x="28" y="46">This Mac</text><text class="s" x="28" y="64">Rafu writes files</text>
+ <path class="ac" d="M144 50h60M196 44l8 6-8 6"/>
+ <rect class="okb" x="204" y="20" width="170" height="60" rx="8"/><text class="b" x="218" y="46">Rafu Memory</text><text class="s" x="218" y="64">iCloud Drive, Git, …</text>
+ <path class="ac" d="M374 50h60M426 44l8 6-8 6"/>
+ <rect class="bx" x="434" y="20" width="130" height="60" rx="8"/><text class="b" x="448" y="46">Second Mac</text><text class="s" x="448" y="64">Rafu reads files</text>
+ <rect class="wnb" x="14" y="112" width="276" height="76" rx="8"/><text class="b" x="28" y="134">Two versions</text><text class="s" x="28" y="152">Both Macs changed one memory. You choose.</text><text class="s" x="28" y="166">Until then agents do not get it.</text>
+ <rect class="wnb" x="306" y="112" width="276" height="76" rx="8"/><text class="b" x="320" y="134">A file is not complete</text><text class="s" x="320" y="152">Rafu waits for the drive and does not</text><text class="s" x="320" y="166">give that file to agents.</text>
+ <rect class="wnb" x="598" y="112" width="288" height="76" rx="8"/><text class="b" x="612" y="134">The folder is not available</text><text class="s" x="612" y="152">You see the last copy. Agents get nothing</text><text class="s" x="612" y="166">from it, unless you allow that.</text>
+ <text class="s" x="598" y="44">No account in Rafu, no network code,</text><text class="s" x="598" y="60">no secret. Rafu makes no commit.</text>
+</svg></div>
+<p>Against connectors (Google Drive, Microsoft 365): Rafu must then hold a sign-in for each service and do the sync itself. Against an iCloud database of Rafu: Apple only, and you cannot read the files.</p>
+</section>
+
+<section><div class="num">7 · How we build it</div><h2>One contract first, then five steps at the same time</h2>
+<div class="fig"><svg viewBox="0 0 900 250">
+ <rect class="hi" x="14" y="20" width="150" height="210" rx="10"/><text class="b" x="28" y="44">The contract</text><text class="s" x="28" y="64">file form · store ·</text><text class="s" x="28" y="78">project identity ·</text><text class="s" x="28" y="92">gate · 8 tool names ·</text><text class="s" x="28" y="106">decision record</text>
+ <path d="M164 125h30"/><path d="M194 40v170M194 40h20M194 82h20M194 125h20M194 168h20M194 210h20"/>
+ <rect class="bx" x="214" y="22" width="420" height="34" rx="7"/><text class="b" x="226" y="44">View</text><text class="s" x="330" y="44">Memory view, history, Waiting for you, Settings page</text>
+ <rect class="bx" x="214" y="64" width="330" height="34" rx="7"/><text class="b" x="226" y="86">Tools</text><text class="s" x="330" y="86">4 memory tools, secret check, skill</text>
+ <rect class="bx" x="214" y="107" width="420" height="34" rx="7"/><text class="b" x="226" y="129">Goal page</text><text class="s" x="330" y="129">entries, board card, finish sheet, 4 goal tools</text>
+ <rect class="bx" x="214" y="150" width="240" height="34" rx="7"/><text class="b" x="226" y="172">Agent stores</text><text class="s" x="330" y="172">read-only readers</text>
+ <rect class="bx ds" x="214" y="193" width="330" height="34" rx="7"/><text class="b" x="226" y="215">Folder</text><text class="s" x="330" y="215">choice, watch, the three cases</text>
+ <path d="M654 125h30M676 119l8 6-8 6"/>
+ <rect class="okb" x="684" y="60" width="202" height="130" rx="10"/><text class="b" x="698" y="84">Merge and test</text><text class="s" x="698" y="104">both test modes</text><text class="s" x="698" y="118">launch pass</text><text class="s" x="698" y="132">hand tests with the</text><text class="s" x="698" y="146">four real agents</text><text class="s" x="698" y="164">documents</text>
+</svg></div>
+<div class="tw"><table><tr><th>Release</th><th>What you get</th></tr>
+<tr><td><b>0.1.43</b></td><td>The store, the Memory view, the Settings page, the memory tools and the skill, "Waiting for you", the goal page, and the read-only view of Grok Build and Claude Code files.</td></tr>
+<tr><td><b>The release after</b></td><td>The folder in a drive for a second Mac, after tests on two Macs. The folder choice does not ship before "two versions" works.</td></tr>
+<tr><td><b>Later</b></td><td>The stores of Codex and Antigravity when their file form is proved; a short list of titles at session start if agents search too little; a view to review old memories.</td></tr></table></div>
+</section>
+
+<section><div class="num">8 · What is proved about each agent</div><h2>Rafu shows only what it can read for sure</h2>
+<div class="tw"><table><tr><th>Agent</th><th>Its own memory</th><th>In the Memory view</th></tr>
+<tr><td>Grok Build</td><td>Markdown topic files in <code>~/.grok/memory-v2/</code> <span class="vf y">proved</span></td><td>The files, read-only, with "Copy to the shared memory"</td></tr>
+<tr><td>Claude Code</td><td>Markdown files in <code>~/.claude/projects/…/memory/</code>, or the servers of Anthropic <span class="vf y">proved</span></td><td>The files when they exist; if not, "No memory files found on this Mac" and "Ask Claude Code"</td></tr>
+<tr><td>Codex</td><td>Off at first; "generated state" <span class="vf y">proved</span> · file form <span class="vf a">not proved</span></td><td>A state line</td></tr>
+<tr><td>Antigravity</td><td>Rules files <span class="vf y">proved</span> · a memory store <span class="vf a">not proved</span></td><td>The rules files</td></tr></table></div>
+</section>
+
+<section><div class="num">8a · What the research changed</div><h2>19 memory systems and 7 MCP servers: the folder of pages stays</h2>
+<p>A Codex agent (Astra, with its subagents Sol and Terra) read the public documents. The full report with links is <code>.rafu/memory-research.md</code>.</p>
+<div class="fig"><svg viewBox="0 0 900 200">
+ <text class="b" x="14" y="20">Where other products keep memory</text>
+ <rect class="okb" x="14" y="34" width="280" height="150" rx="10"/><text class="b" x="28" y="58">Files that a person can read</text><text class="s" x="28" y="78">Grok Build · Claude Code · Codex</text><text class="s" x="28" y="94">Gemini CLI · Cline · Basic Memory</text><text class="s" x="28" y="110">brainmaxxing · the Anthropic memory tool</text><text class="s" x="28" y="136">An index is separate and can be built again.</text><text class="b" x="28" y="166">Rafu is here.</text>
+ <rect class="bx" x="310" y="34" width="280" height="150" rx="10"/><text class="b" x="324" y="58">A database with vectors or a graph</text><text class="s" x="324" y="78">mem0 OpenMemory · Zep and Graphiti</text><text class="s" x="324" y="94">cognee · LangMem · Letta · Team Memory</text><text class="s" x="324" y="120">Finds by meaning, keeps time of facts.</text><text class="s" x="324" y="136">Needs a service; a person cannot read it.</text><text class="s" x="324" y="166">Not for version 1.</text>
+ <rect class="hi" x="606" y="34" width="280" height="150" rx="10"/><text class="b" x="620" y="58">What xAI published for Grok</text><text class="s" x="620" y="78">Grok Build: capture in the background into</text><text class="s" x="620" y="94">an inbox, then "dream" joins notes into topics.</text><text class="s" x="620" y="114">Grok Agent SDK: sessions with the same</text><text class="s" x="620" y="130">scope key share records.</text><text class="s" x="620" y="156">A team sync of the topic files:</text><text class="s" x="620" y="170">not proved.</text>
+</svg></div>
+<div class="tw"><table><tr><th>Lesson</th><th>Change in this plan</th><th>When</th></tr>
+<tr><td>Keep is for one exact text</td><td>If the text, the scope or the readers change before you select Keep, Rafu shows the new proposal.</td><td>0.1.43</td></tr>
+<tr><td>Access first</td><td>Rafu knows the caller from its terminal, not from an argument. It checks the switch before search, counts and reads.</td><td>0.1.43</td></tr>
+<tr><td>The secret check covers all fields</td><td>Title, source, goal entries and copies from agent files, not only the text.</td><td>0.1.43</td></tr>
+<tr><td>A finished goal page closes for agents</td><td>Agents get only what you kept in the finish sheet.</td><td>0.1.43</td></tr>
+<tr><td>Delete is complete</td><td>The file, its history, its proposals and its index line go. A rebuild cannot bring it back.</td><td>0.1.43</td></tr>
+<tr><td>What comes from another Mac is a claim</td><td>A new version from the drive waits for you on this Mac before agents get it.</td><td>Second Mac</td></tr>
+<tr><td>Say only what Rafu sees</td><td>"No memory files found on this Mac", not "on the servers of Anthropic".</td><td>0.1.43</td></tr></table></div>
+<p class="cap">Two servers in the study (the official MCP memory server and Graphiti) do not know which agent calls. Rafu knows, because each agent runs in a terminal that Rafu started.</p>
+</section>
+
+<section><div class="num">9 · Your decisions</div><h2>Five questions</h2>
+<div class="q"><b>1. Pages in a folder, with the goal card on the board and the question over the link?</b><span>Recommendation: yes. You agreed with the prototypes.</span></div>
+<div class="q"><b>2. When an agent wants to keep a lasting memory: Ask or Allow at first?</b><span>Recommendation: Ask. Entries on a goal page need no approval.</span></div>
+<div class="q"><b>3. Memories about you: off for agents at first?</b><span>Recommendation: yes, with one switch.</span></div>
+<div class="q"><b>4. Can Rafu show the memory files of Grok Build and Claude Code, read-only, to you only?</b><span>Recommendation: yes, as Agent History reads session files.</span></div>
+<div class="q"><b>5. Is the second Mac in 0.1.43 or one release later?</b><span>Recommendation: one release later. Do you have a second Mac with iCloud Drive or Google Drive for the test?</span></div>
+</section>
+</main>
+<script>document.getElementById('th').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.body.dataset.theme=b.dataset.t;document.querySelectorAll('#th button').forEach(x=>x.setAttribute('aria-pressed',x===b))});if(location.hash==='#khadi')document.querySelector('[data-t=khadi]').click();</script>
+</body></html>
