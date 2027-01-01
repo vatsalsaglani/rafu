@@ -272,6 +272,53 @@ struct AntigravityRequestCoordinatorTests {
         }
     }
 
+    @Test("Parallel calls: each question in turn gets its own answer")
+    func parallelQuestions() {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        harness.coordinator.setWatching(true)
+        harness.coordinator.handle([
+            preToolUse("mkdir one", at: 1), preToolUse("mkdir two", at: 1.1),
+        ])
+        // `agy` reports that it works after the hooks and before it asks.
+        harness.report(.init(state: .working), at: 1.5)
+        harness.lines = screen("mkdir one")
+        harness.report(approve("mkdir one"), at: 2)
+        harness.runScheduled()
+        #expect(harness.current?.command == "mkdir one")
+        harness.choose(.accept)
+        harness.report(.init(state: .working), at: 3)
+        harness.lines = screen("mkdir two")
+        harness.report(approve("mkdir two"), at: 4)
+        harness.runScheduled()
+        #expect(harness.current?.command == "mkdir two")
+        harness.choose(.decline)
+        #expect(harness.digits == [1, 4])
+        harness.report(.init(state: .working), at: 5)
+        // The first command once more, with no new event.
+        harness.lines = screen("mkdir one")
+        harness.report(approve("mkdir one"), at: 6)
+        harness.runScheduled()
+        #expect(harness.current?.kind == .notice)
+        #expect(harness.digits == [1, 4])
+    }
+
+    @Test("The brief message ends the events of all earlier commands")
+    func briefQuestionEnds() {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        harness.coordinator.setWatching(true)
+        harness.coordinator.handle([
+            preToolUse("mkdir one", at: 1), preToolUse("mkdir two", at: 1.1),
+        ])
+        harness.report(.init(state: .blocked, kind: .permission, message: "Approve Bash"), at: 2)
+        harness.report(.init(state: .working), at: 3)
+        harness.lines = screen("mkdir two")
+        harness.report(approve("mkdir two"), at: 4)
+        harness.runScheduled()
+        #expect(harness.current?.kind == .notice)
+    }
+
     @Test("The event is not in the book any more at the click: no key")
     func eventGone() {
         let harness = Harness()
@@ -406,12 +453,13 @@ struct AntigravityRequestCoordinatorTests {
         #expect(harness.current?.kind == .command)
     }
 
-    @Test("An event from before the last question ended never matches")
+    @Test("The event of a question that ended never matches the same command again")
     func staleEvent() {
         let harness = Harness()
         defer { harness.tearDown() }
         harness.coordinator.setWatching(true)
         harness.coordinator.handle([preToolUse("ls", at: 1)])
+        harness.report(approve("ls"), at: 2)
         harness.report(.init(state: .working), at: 5)
         harness.lines = screen("ls")
         harness.report(approve("ls"), at: 6)

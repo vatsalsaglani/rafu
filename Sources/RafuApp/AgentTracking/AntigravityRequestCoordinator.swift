@@ -81,28 +81,56 @@ nonisolated struct AntigravityRequestBook: Equatable, Sendable {
         }
     }
 
-    /// When each terminal last left a permission question (a status that is
-    /// not one). The hook runs before `agy` asks, so a `PreToolUse` from
-    /// before that moment belongs to an earlier question.
-    private(set) var questionEndedAt: [UUID: Date] = [:]
+    /// A question that ended: the status message it had, and when.
+    private struct EndedQuestion: Equatable, Sendable {
+        let message: String?
+        let date: Date
 
-    mutating func noteQuestionEnded(controllerID: UUID, at date: Date) {
-        questionEndedAt[controllerID] = date
+        /// The hook runs before `agy` asks, so an older `PreToolUse` that
+        /// this message can name belongs to this question. Another command of
+        /// the same parallel calls does not: its question comes next. The
+        /// brief message can name each command, so it ends them all.
+        func used(_ event: AgentHookEvent) -> Bool {
+            guard event.time <= date else { return false }
+            guard let message, let tool = event.toolName,
+                let command = event.requestSummary?.command
+            else { return true }
+            return AntigravityPermissionMatch.statusMessages(toolName: tool, command: command)
+                .contains(message)
+        }
+    }
+
+    private var endedQuestions: [UUID: [EndedQuestion]] = [:]
+    /// The status message of the question that each terminal shows now.
+    private var openQuestions: [UUID: String?] = [:]
+
+    /// A terminal's status: a question, or the end of the one before.
+    mutating func noteStatus(
+        _ status: AntigravityTerminalStatus, of controllerID: UUID, at date: Date
+    ) {
+        if status.isPermission {
+            openQuestions.updateValue(status.message, forKey: controllerID)
+        } else if let message = openQuestions.removeValue(forKey: controllerID) {
+            endedQuestions[controllerID, default: []].append(.init(message: message, date: date))
+            endedQuestions[controllerID] = endedQuestions[controllerID]?.suffix(Self.eventLimit)
+        }
     }
 
     mutating func forget(controllerID: UUID) {
-        questionEndedAt.removeValue(forKey: controllerID)
+        endedQuestions.removeValue(forKey: controllerID)
+        openQuestions.removeValue(forKey: controllerID)
     }
 
     /// The command events of the sessions whose helper ran below the
-    /// terminal's process (its shell or agent), written after the terminal's
-    /// last question ended, newest first. The process chain only: never the
-    /// folder rule.
+    /// terminal's process (its shell or agent), with no question of their own
+    /// that ended, newest first. The process chain only: never the folder rule.
     func events(for terminal: AgentTerminalCandidate) -> [AgentHookEvent] {
         guard let processID = terminal.processID, processID > 1 else { return [] }
-        let after = questionEndedAt[terminal.id] ?? .distantPast
+        let ended = endedQuestions[terminal.id] ?? []
         return sessions.values.flatMap(\.events)
-            .filter { $0.ancestorProcessIDs.contains(processID) && $0.time > after }
+            .filter { event in
+                event.ancestorProcessIDs.contains(processID) && !ended.contains { $0.used(event) }
+            }
             .sorted { $0.time == $1.time ? $0.id.uuidString > $1.id.uuidString : $0.time > $1.time }
     }
 
@@ -133,9 +161,9 @@ nonisolated struct AntigravityRequestBook: Equatable, Sendable {
 /// 2. a fresh read of the full viewport shows the known command dialog for
 ///    that command (`AntigravityPermissionDialog`);
 /// 3. only when the answer hook is connected: an answer-mode `PreToolUse`
-///    event, since the last question ended, of the session that the process
-///    chain puts in that terminal is the command the message names
-///    ("Approve Bash: <command>"). Parallel calls have more than one.
+///    event of the session that the process chain puts in that terminal is
+///    the command the message names ("Approve Bash: <command>"), and its own
+///    question did not end yet. Parallel calls have more than one.
 ///
 /// With no answer hook, `AntigravityAnswerPolicy` says if two signals are
 /// enough. Then the process in front of the terminal must be `agy` at that
@@ -260,9 +288,7 @@ final class AntigravityRequestCoordinator {
     func statusChanged(controllerID: UUID) {
         let terminal = terminals().first { $0.candidate.id == controllerID }
         if let snapshot = terminal?.status {
-            if !snapshot.status.isPermission {
-                book.noteQuestionEnded(controllerID: controllerID, at: snapshot.receivedAt)
-            }
+            book.noteStatus(snapshot.status, of: controllerID, at: snapshot.receivedAt)
         } else {
             // The process ended or restarted: the next `agy` starts afresh.
             book.forget(controllerID: controllerID)

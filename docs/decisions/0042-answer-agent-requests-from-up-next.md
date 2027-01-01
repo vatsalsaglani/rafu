@@ -641,8 +641,11 @@ form.
    dialog for that command. Both are checked again at the click, in the same main-actor turn as the key.
 2. **A connected hook stays necessary.** Then a matching hook event must be there (three signals). Rafu never goes
    back to two signals when the hook is connected and names no such command. With parallel tool calls more than one
-   hook event is open: Rafu keeps up to 8 commands of each session since the last question ended, and takes the one
-   that the status and the screen name. Before, a later event of a parallel call took the place of the right one.
+   hook event is open: Rafu keeps up to 8 commands of each session, and takes the one that the status and the screen
+   name. Before, a later event of a parallel call took the place of the right one. An event is used up when the
+   question that names its command ends, not when any question ends, so the second of two parallel questions can be
+   answered too. The brief status form names no command, so the end of such a question uses up all earlier events.
+   The hook form is proved by tests only, not with a live `agy` 1.6.7.
 3. **The process check.** With no hook event there is no process id of `agy`. In its place, Rafu asks the terminal at
    that moment which process group is in front. It must be the `agy` that Rafu started or last described.
 4. **A long command.** `agy` 1.6.7 cuts a longer command in the status after 79 characters and adds "…". The part

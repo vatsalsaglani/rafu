@@ -495,7 +495,7 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
 
     /// This request as one of a subagent.
     func askedBySubagent(name: String?) -> CanvasAgentRequest {
-        CanvasAgentRequest(
+        var request = CanvasAgentRequest(
             key: key, kind: kind, isHumanCheckpoint: isHumanCheckpoint, command: command, cwd: cwd,
             reason: reason, grantRoot: grantRoot, permissions: permissions,
             fileChanges: fileChanges, questions: questions, text: text, textIsCut: textIsCut,
@@ -503,6 +503,8 @@ public nonisolated struct CanvasAgentRequest: Codable, Hashable, Sendable {
             terminalOnly: terminalOnly, offersSessionAllow: offersSessionAllow,
             offersCancel: offersCancel, offersDecline: offersDecline, fromSubagent: true,
             subagentName: name, receivedAt: receivedAt)
+        request.isCommandFromScreen = isCommandFromScreen
+        return request
     }
 
     // MARK: Options and decisions
