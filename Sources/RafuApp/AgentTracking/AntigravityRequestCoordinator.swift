@@ -3,7 +3,7 @@ import Observation
 import RafuCore
 
 /// What the Antigravity coordinator remembers: the newest answer-mode hook
-/// event of each `agy` session, and the request it opened for each terminal.
+/// events of each `agy` session, and the request it opened for each terminal.
 /// A value type with no I/O, so tests drive it directly.
 nonisolated struct AntigravityRequestBook: Equatable, Sendable {
     /// What a terminal's open entry is.
@@ -36,27 +36,48 @@ nonisolated struct AntigravityRequestBook: Equatable, Sendable {
         "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionStart", "SessionEnd",
     ]
 
-    /// The newest answer-mode `PreToolUse` of each session, by session id.
-    /// Removed by a later boundary event of the same session.
-    private(set) var newestEvents: [String: AgentHookEvent] = [:]
+    /// At most this many commands of one session are remembered.
+    static let eventLimit = 8
+
+    /// One session: its answer-mode command events since its last boundary
+    /// event, oldest first. Parallel calls send their events before the first
+    /// question, so more than one is open.
+    struct Session: Equatable, Sendable {
+        var events: [AgentHookEvent] = []
+        var boundary = Date.distantPast
+        var lastTime: Date { max(boundary, events.last?.time ?? .distantPast) }
+    }
+
+    private(set) var sessions: [String: Session] = [:]
     private(set) var entries: [UUID: Entry] = [:]
 
-    /// Records one drained event. Only Antigravity events count.
+    /// Records one drained event. Only the command events and the boundary
+    /// events of Antigravity count.
     mutating func record(_ event: AgentHookEvent) {
         guard event.provider == .agy else { return }
-        let current = newestEvents[event.sessionID]
-        if let current, event.time < current.time { return }
+        var session = sessions[event.sessionID] ?? Session()
         if event.hookEventName == AgentHookAntigravityInput.answerEventName,
-            event.requestSummary != nil
+            event.requestSummary != nil,
+            event.toolName.flatMap({ AntigravityPermissionMatch.toolLabels[$0] }) != nil
         {
-            newestEvents[event.sessionID] = event
-            if newestEvents.count > Self.sessionLimit,
-                let oldest = newestEvents.min(by: { $0.value.time < $1.value.time })?.key
-            {
-                newestEvents.removeValue(forKey: oldest)
-            }
+            guard event.time > session.boundary,
+                !session.events.contains(where: { $0.id == event.id })
+            else { return }
+            let place =
+                session.events.firstIndex { $0.time > event.time } ?? session.events.endIndex
+            session.events.insert(event, at: place)
+            session.events = session.events.suffix(Self.eventLimit)
         } else if Self.boundaryEvents.contains(event.hookEventName) {
-            newestEvents.removeValue(forKey: event.sessionID)
+            session.boundary = max(session.boundary, event.time)
+            session.events.removeAll { $0.time <= event.time }
+        } else {
+            return
+        }
+        sessions[event.sessionID] = session
+        if sessions.count > Self.sessionLimit,
+            let oldest = sessions.min(by: { $0.value.lastTime < $1.value.lastTime })?.key
+        {
+            sessions.removeValue(forKey: oldest)
         }
     }
 
@@ -73,19 +94,16 @@ nonisolated struct AntigravityRequestBook: Equatable, Sendable {
         questionEndedAt.removeValue(forKey: controllerID)
     }
 
-    /// The newest answer-mode event of a session whose helper ran below the
+    /// The command events of the sessions whose helper ran below the
     /// terminal's process (its shell or agent), written after the terminal's
-    /// last question ended. The process chain only: never the folder rule.
-    func newestEvent(for terminal: AgentTerminalCandidate) -> AgentHookEvent? {
-        guard let processID = terminal.processID, processID > 1 else { return nil }
+    /// last question ended, newest first. The process chain only: never the
+    /// folder rule.
+    func events(for terminal: AgentTerminalCandidate) -> [AgentHookEvent] {
+        guard let processID = terminal.processID, processID > 1 else { return [] }
         let after = questionEndedAt[terminal.id] ?? .distantPast
-        return newestEvents.values
+        return sessions.values.flatMap(\.events)
             .filter { $0.ancestorProcessIDs.contains(processID) && $0.time > after }
-            .max { $0.time == $1.time ? $0.id.uuidString < $1.id.uuidString : $0.time < $1.time }
-    }
-
-    func isNewest(_ eventID: UUID, sessionID: String) -> Bool {
-        newestEvents[sessionID]?.id == eventID
+            .sorted { $0.time == $1.time ? $0.id.uuidString > $1.id.uuidString : $0.time > $1.time }
     }
 
     func entry(for controllerID: UUID) -> Entry? { entries[controllerID] }
@@ -114,9 +132,10 @@ nonisolated struct AntigravityRequestBook: Equatable, Sendable {
 ///    exact message, while `agy` is the terminal's agent;
 /// 2. a fresh read of the full viewport shows the known command dialog for
 ///    that command (`AntigravityPermissionDialog`);
-/// 3. only when the answer hook is connected: the newest answer-mode `PreToolUse` event of the session that the
-///    process chain puts in that terminal is the command the message names
-///    ("Approve Bash: <command>"), and no later event replaced it.
+/// 3. only when the answer hook is connected: an answer-mode `PreToolUse`
+///    event, since the last question ended, of the session that the process
+///    chain puts in that terminal is the command the message names
+///    ("Approve Bash: <command>"). Parallel calls have more than one.
 ///
 /// With no answer hook, `AntigravityAnswerPolicy` says if two signals are
 /// enough. Then the process in front of the terminal must be `agy` at that
@@ -400,10 +419,14 @@ final class AntigravityRequestCoordinator {
             return AntigravityPermissionMatch.match(status: snapshot.status, dialog: dialog)
                 .map { ($0, nil) }
         }
-        guard let event = book.newestEvent(for: terminal.candidate) else { return nil }
-        return AntigravityPermissionMatch.match(
-            status: snapshot.status, event: event, dialog: dialog
-        ).map { ($0, event) }
+        for event in book.events(for: terminal.candidate) {
+            if let match = AntigravityPermissionMatch.match(
+                status: snapshot.status, event: event, dialog: dialog)
+            {
+                return (match, event)
+            }
+        }
+        return nil
     }
 
     /// Checks the signals again and types one digit, in this one
@@ -461,14 +484,15 @@ final class AntigravityRequestCoordinator {
         guard isEnabled, terminal.runsAntigravity, let snapshot = terminal.status,
             snapshot.sequence == sequence,
             let (fresh, event) = self.match(terminal, snapshot: snapshot),
-            event?.id == eventID, fresh.command == match.command,
+            (event == nil) == (eventID == nil), fresh.command == match.command,
             // A command from the screen: exactly the rows of the card.
             fresh.screenRows == match.screenRows
         else { return false }
         if let event {
             // The `agy` that asked still runs: a dead `agy` never gets a
             // digit typed at the shell prompt.
-            guard book.isNewest(event.id, sessionID: event.sessionID),
+            guard let eventID,
+                book.events(for: terminal.candidate).contains(where: { $0.id == eventID }),
                 let agentProcessID = event.agentProcessID, isProcessAlive(agentProcessID)
             else { return false }
         }

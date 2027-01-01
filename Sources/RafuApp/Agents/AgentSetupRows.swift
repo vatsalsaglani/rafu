@@ -124,6 +124,17 @@ nonisolated enum AgentSetupPresentation {
         }
     }
 
+    /// Under the answers row of Antigravity, which answers with no hook too.
+    static func hookIsOptionalLine(
+        provider: AgentHookProvider, enabled: Bool, status: AgentHookSetupModel.Status
+    ) -> String? {
+        guard AntigravityAnswerPolicy.allowsTwoSignals, provider == .agy, enabled,
+            case .notConnected = status
+        else { return nil }
+        return
+            "Answer hook not connected. Rafu compares the terminal status and the screen. Connect adds another check."
+    }
+
     static let answersNeedsActivity = "Connect Activity first."
 
     // MARK: Rafu tools for Claude Code and Codex
@@ -380,6 +391,8 @@ private struct AgentAnswersSetupRow: View {
         let showsConnect = enabled || status == .connected
         let needsActivity = !canConnect && status != .connected
         let lines = [
+            AgentSetupPresentation.hookIsOptionalLine(
+                provider: provider, enabled: enabled, status: status),
             showsConnect && needsActivity ? AgentSetupPresentation.answersNeedsActivity : nil,
             integration.answersMessage(for: provider),
         ].compactMap { $0 }

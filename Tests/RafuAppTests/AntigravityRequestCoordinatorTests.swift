@@ -252,15 +252,76 @@ struct AntigravityRequestCoordinatorTests {
         #expect(notice.options.isEmpty)
     }
 
-    @Test("A newer hook event before the answer: no key")
-    func newerEvent() {
+    @Test("Parallel calls: the event of the command that the status names is used")
+    func parallelEvents() {
+        for asked in ["mkdir one", "mkdir two"] {
+            let harness = Harness()
+            defer { harness.tearDown() }
+            harness.coordinator.setWatching(true)
+            harness.coordinator.handle([
+                preToolUse("mkdir one", at: 1), preToolUse("mkdir two", at: 1.1),
+            ])
+            harness.lines = screen(asked)
+            harness.report(approve(asked))
+            harness.runScheduled()
+            #expect(harness.current?.command == asked)
+            // One more call starts while the question waits.
+            harness.coordinator.handle([preToolUse("mkdir three", at: 2.5)])
+            harness.choose(.accept)
+            #expect(harness.digits == [1])
+        }
+    }
+
+    @Test("The event is not in the book any more at the click: no key")
+    func eventGone() {
         let harness = Harness()
         defer { harness.tearDown() }
         harness.openAnswerable()
-        harness.coordinator.handle([preToolUse("mkdir capture-dir", at: 1.5)])
+        harness.coordinator.handle([
+            AgentHookEvent(
+                provider: .agy, sessionID: "c1", hookEventName: "UserPromptSubmit",
+                time: start.addingTimeInterval(3)),
+            preToolUse("mkdir capture-dir", at: 4),
+        ])
         harness.choose(.accept)
         #expect(harness.digits.isEmpty)
         #expect(harness.current?.text == "Could not answer. Open the terminal.")
+    }
+
+    @Test("The book keeps the last 8 commands of a session, in the order of time")
+    func bookLimit() {
+        var book = AntigravityRequestBook()
+        let candidate = AgentTerminalCandidate(
+            id: UUID(), processID: shellPID, cwd: "/repo", provider: .agy)
+        for second in [2, 1] + Array(3...10) {
+            book.record(preToolUse("echo \(second)", at: Double(second)))
+        }
+        #expect(
+            book.events(for: candidate).map { $0.requestSummary?.command }
+                == (3...10).reversed().map { "echo \($0)" })
+        // An older boundary that arrives late removes only what is older.
+        book.record(
+            AgentHookEvent(
+                provider: .agy, sessionID: "c1", hookEventName: "Stop",
+                time: start.addingTimeInterval(5)))
+        book.record(preToolUse("echo late", at: 4))
+        #expect(book.events(for: candidate).count == 5)
+    }
+
+    @Test("Settings says that the hook is optional, only for Antigravity")
+    func hookLine() {
+        func line(
+            _ provider: AgentHookProvider, _ enabled: Bool, _ status: AgentHookSetupModel.Status
+        ) -> String? {
+            AgentSetupPresentation.hookIsOptionalLine(
+                provider: provider, enabled: enabled, status: status)
+        }
+        #expect(
+            (line(.agy, true, .notConnected) != nil) == AntigravityAnswerPolicy.allowsTwoSignals)
+        #expect(line(.agy, false, .notConnected) == nil)
+        #expect(line(.agy, true, .connected) == nil)
+        #expect(line(.grok, true, .notConnected) == nil)
+        #expect(line(.claude, true, .notConnected) == nil)
     }
 
     @Test("The agy process that asked is gone: no key at the shell prompt")
@@ -447,12 +508,12 @@ struct AntigravityRequestCoordinatorTests {
         book.record(preToolUse("echo hi", at: 1))
         let candidate = AgentTerminalCandidate(
             id: UUID(), processID: shellPID, cwd: "/repo", provider: .agy)
-        #expect(book.newestEvent(for: candidate) != nil)
+        #expect(book.events(for: candidate).count == 1)
         book.record(
             AgentHookEvent(
                 provider: .agy, sessionID: "c1", hookEventName: "Stop",
                 time: start.addingTimeInterval(2)))
-        #expect(book.newestEvent(for: candidate) == nil)
+        #expect(book.events(for: candidate).isEmpty)
     }
 
     @Test("Setup: the Antigravity answer hook and switch are separate from Claude Code's")

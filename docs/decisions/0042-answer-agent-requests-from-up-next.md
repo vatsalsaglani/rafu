@@ -640,7 +640,9 @@ form.
    `Approve Bash: <command>` (exact, not changed by cleaning), and a fresh read of the screen that shows the known
    dialog for that command. Both are checked again at the click, in the same main-actor turn as the key.
 2. **A connected hook stays necessary.** Then a matching hook event must be there (three signals). Rafu never goes
-   back to two signals when the hook is connected and names no such command.
+   back to two signals when the hook is connected and names no such command. With parallel tool calls more than one
+   hook event is open: Rafu keeps up to 8 commands of each session since the last question ended, and takes the one
+   that the status and the screen name. Before, a later event of a parallel call took the place of the right one.
 3. **The process check.** With no hook event there is no process id of `agy`. In its place, Rafu asks the terminal at
    that moment which process group is in front. It must be the `agy` that Rafu started or last described.
 4. **A long command.** `agy` 1.6.7 cuts a longer command in the status after 79 characters and adds "…". The part

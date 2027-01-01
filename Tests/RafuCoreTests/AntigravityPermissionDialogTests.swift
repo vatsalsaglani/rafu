@@ -369,6 +369,21 @@ struct AntigravityRecordedDialogTests {
         #expect(match.allow.number == 1 && match.deny.number == 4)
     }
 
+    @Test("A long command with the hook: the command of the hook is used")
+    func longCommandWithHook() throws {
+        let dialog = AntigravityPermissionDialog.read(AntigravityScreens.longCommand100)
+        let match = try #require(
+            AntigravityPermissionMatch.match(
+                status: approve(Self.cutCommand), event: preToolUse(Self.longCommand),
+                dialog: dialog))
+        #expect(match.command == Self.longCommand)
+        #expect(!match.isFromScreen)
+        #expect(
+            AntigravityPermissionMatch.match(
+                status: approve(Self.cutCommand), event: preToolUse(Self.longCommand + " x"),
+                dialog: dialog) == nil)
+    }
+
     @Test("A cut status that does not fit the screen gives no match")
     func longCommandRefusals() throws {
         let screen = AntigravityScreens.longCommand100

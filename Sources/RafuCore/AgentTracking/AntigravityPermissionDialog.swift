@@ -469,12 +469,17 @@ public nonisolated struct AntigravityPermissionMatch: Equatable, Sendable {
     /// - "Approve Bash: <command>", the default form, which the `agy`
     ///   changelog says carries "details such as the pending command"
     ///   (live capture with only `AGY_CLI_OSC7501=on`: "Approve Bash: date
-    ///   > b.txt").
+    ///   > b.txt");
+    /// - the default form of a long command, which `agy` 1.6.7 cuts
+    ///   (`AntigravityAnswerPolicy.cutCommandLength`).
     ///
     /// A detailed message that names another command never matches.
     public static func statusMessages(toolName: String, command: String) -> [String] {
         guard let label = toolLabels[toolName] else { return [] }
+        let limit = AntigravityAnswerPolicy.cutCommandLength
+        let named = command.count > limit + 1 ? command.prefix(limit) + "…" : command
         return ["Approve \(label)", "Approve \(label): \(command)"]
+            + (named == command ? [] : ["Approve \(label): \(named)"])
     }
 
     /// The brief form of the status message for a command.
