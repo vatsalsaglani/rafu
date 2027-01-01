@@ -64,7 +64,7 @@ enum WhatsNewChatStills {
                 let conversation = ChatFixtureConversation(
                     events: index == 0 ? ChatFixtures.events(events) + Self.events(work) : [],
                     capabilities: .verified(for: .claudeCode),
-                    settings: index == 0
+                    settings: index == 0 && agent.program == .claudeCode
                         ? ChatAgentSettings(
                             program: .claudeCode, model: "claude-opus-5-6", effort: "high") : nil)
                 conversation.title = title
@@ -103,7 +103,8 @@ enum WhatsNewChatStills {
             }
         }
 
-        func mount(_ size: CGSize) throws {
+        /// - Parameter looksActive: for a selection (`ScriptedWindow`).
+        func mount(_ size: CGSize, looksActive: Bool = false) throws {
             let modes = CanvasViewModeStore(
                 defaults: try #require(UserDefaults(suiteName: suite)))
             modes.set(.chat, for: board.id)
@@ -117,12 +118,19 @@ enum WhatsNewChatStills {
                 .environment(\.rafuMotionAllowed, false)
                 .environment(\.colorScheme, theme.colorScheme))
             hosting.frame = CGRect(origin: .zero, size: size)
-            window = NSWindow(
-                contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: true)
-            window.isReleasedWhenClosed = false
-            window.animationBehavior = .none
+            if looksActive {
+                let active = ScriptedWindow(hosting)
+                active.looksActive = true
+                window = active
+            } else {
+                window = NSWindow(
+                    contentRect: hosting.frame, styleMask: [.titled], backing: .buffered,
+                    defer: true)
+                window.isReleasedWhenClosed = false
+                window.animationBehavior = .none
+                window.contentView = hosting
+            }
             window.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
-            window.contentView = hosting
         }
 
         func rest(_ turns: Int = 40) async throws {
@@ -156,7 +164,7 @@ enum WhatsNewChatStills {
         }
     }
 
-    private static func agent(
+    static func agent(
         _ name: String, _ cli: ConductorCLIID, _ program: ChatProgram,
         _ status: AgentCardStatus? = .done
     ) -> ChatAgentEntry {

@@ -36,6 +36,12 @@ struct WhatsNewPictures {
                 try data.write(
                     to: root.appending(path: "\(theme.name.lowercased())/\(name).jpg"))
             }
+            if root.lastPathComponent == "0.1.42-beta" {
+                for name in WhatsNewReplyStills.names {
+                    try save(name, await WhatsNewReplyStills.draw(name, theme), quality: 0.42)
+                }
+                continue
+            }
             if root.lastPathComponent == "0.1.41-beta" {
                 for name in WhatsNewChatStills.names {
                     // All pictures of a version have one limit for their bytes.
@@ -55,7 +61,10 @@ struct WhatsNewPictures {
 
     /// The pixels of the stage on a 2x display, so the files stay small.
     private static func shrunk(_ image: NSBitmapImageRep) -> NSBitmapImageRep {
-        let size = CGSize(width: image.size.width * 380 / image.size.height, height: 380)
+        let scale = min(380 / image.size.height, 800 / image.size.width)
+        let size = CGSize(
+            width: (image.size.width * scale).rounded(),
+            height: (image.size.height * scale).rounded())
         let result = bitmap(size, scale: 2)
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
@@ -227,8 +236,8 @@ struct WhatsNewPictures {
     @Test("The new pages, and the combined tour", .enabled(if: tourFolder != nil))
     func tours() async throws {
         let folder = URL(filePath: try #require(Self.tourFolder))
-        let both = try Self.tour(of: ["0.1.39-beta", "0.1.41-beta"])
-        let most = try Self.longest()
+        let both = try Self.tour(of: ["0.1.41-beta", "0.1.42-beta"])
+        let most = try Self.tour(of: ["0.1.39-beta", "0.1.41-beta", "0.1.42-beta"])
         #expect(most.pages.count == WhatsNewTour.maximumPages)
         let first = both.pages.firstIndex(where: \.startsVersion) ?? 0
         let small = WhatsNewWindow.minimumSize
@@ -254,10 +263,13 @@ struct WhatsNewPictures {
                     size: size, theme: theme, turns: 60)
                 try #require(image.representation(using: .png, properties: [:])).write(
                     to: folder.appending(
-                        path: "whats-new-0141-\(name)-\(theme.name.lowercased()).png"))
+                        path: "whats-new-0142-\(name)-\(theme.name.lowercased()).png"))
             }
             for (index, page) in both.pages.prefix(first).enumerated() {
                 try await save(page.id, both, index)
+                try await save("tour-720-\(page.id)", both, index, size: small)
+                try await save(
+                    "tour-720-larger-\(page.id)", both, index, size: small, isLarger: true)
                 if case .stills(let names) = page.feature.media {
                     for step in names.indices.dropFirst() {
                         try await save("\(page.id)-\(step + 1)", both, index, step: step)
@@ -265,26 +277,11 @@ struct WhatsNewPictures {
                 }
             }
             try await save("tour-older-version", both, first)
-            try await save("tour-720", both, 0, size: small)
             try await save("tour-720-older-version", both, first, size: small)
-            try await save("tour-720-larger", both, 1, size: small, isLarger: true)
             try await save(
                 "tour-720-larger-older-version", both, first, size: small, isLarger: true)
             try await save("limit-12-pages-720-larger", most, 3, size: small, isLarger: true)
         }
-    }
-
-    /// Twelve pages of three versions: the most that a tour can have, with two
-    /// lines between the icons. The third version is the first one with other ids.
-    private static func longest() throws -> WhatsNewTour {
-        let assets = WhatsNewAssets.bundled
-        let versions = ["0.1.41-beta", "0.1.39-beta"]
-        let file = assets.folder.appending(path: "\(versions[1])/\(WhatsNewContent.fileName)")
-        let text = try String(contentsOf: file, encoding: .utf8)
-            .replacing("\"id\": \"", with: "\"id\": \"old-")
-        var releases = try contents(of: versions)
-        releases.append(("0.1.38-beta", try WhatsNewContent.decode(Data(text.utf8))))
-        return try #require(WhatsNewTour(releases: releases))
     }
 
     /// The system buttons, which a hidden window does not draw.
@@ -333,7 +330,7 @@ struct WhatsNewPictures {
     // MARK: Drawing
 
     /// Draws a view in a window that never shows (`offscreen-view-pictures.md`).
-    private static func draw(
+    static func draw(
         _ view: some View, size: CGSize, theme: RafuTheme, turns: Int = 40
     ) async throws -> NSBitmapImageRep {
         let hosting = NSHostingView(

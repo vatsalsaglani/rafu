@@ -173,7 +173,7 @@ struct ChatMediaListPictures {
     }
 
     /// A small board with six agents, as in the design.
-    private nonisolated static func tour(_ context: CGContext, _ size: CGSize, _ time: Double) {
+    nonisolated static func tour(_ context: CGContext, _ size: CGSize, _ time: Double) {
         func fill(_ hex: Int, _ rect: CGRect) {
             context.setFillColor(
                 red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255,

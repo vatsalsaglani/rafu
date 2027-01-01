@@ -1,0 +1,57 @@
+{
+  "also": "Also in the basket: a message that waits says why, agents start again after an update, and the terminal shortcut opens a new terminal.",
+  "features": [
+    {
+      "id": "local-voice",
+      "symbol": "waveform",
+      "name": "Voice on this Mac",
+      "title": "Ten voices moved in",
+      "text": "Mira, Zoe, Leo and seven more speak on your Mac, and Nemotron can listen there too. No sound leaves it: only text goes to OpenAI. Turn on “Stop when I speak”, and they stop when you talk.",
+      "footnote": "Needs macOS 26 and an OpenAI key. English only. Settings ▸ Voice ▸ Voice engine.",
+      "stills": ["voice-engine", "voice-natural"],
+      "picture": "Settings, Voice, with the engine Speech on this Mac, and then with the natural voice Mira",
+      "buttons": [{ "title": "Meet the voices", "action": "voiceSettings", "main": true }]
+    },
+    {
+      "id": "quote-comment",
+      "symbol": "quote.bubble",
+      "name": "Quote and comment",
+      "title": "Notes in the margin",
+      "text": "Select text in a reply, also over paragraphs and code. Add it to your message, ask about it, or leave a comment. Several comments go in one message, and only when you send it.",
+      "stills": ["quote-select", "quote-comment"],
+      "picture": "A reply in Ensemble Chat with selected text and three buttons, and then a comment with the tag Quote 1 in the message field",
+      "buttons": [{ "title": "Open Chat", "action": "openChat", "main": true }]
+    },
+    {
+      "id": "players",
+      "symbol": "play.circle",
+      "name": "Sounds and videos",
+      "title": "Press play in the reply",
+      "text": "Ask an agent for a sound or a video and play it in Chat. Several sounds get numbers, so you can answer with number 3. Nothing starts before you press Play.",
+      "stills": ["sounds", "video"],
+      "picture": "A reply in Ensemble Chat with a numbered list of four sounds and their waveforms, and then a video beside the chat",
+      "buttons": [{ "title": "Open Chat", "action": "openChat", "main": true }]
+    },
+    {
+      "id": "file-preview",
+      "symbol": "doc.text.magnifyingglass",
+      "name": "Files beside the chat",
+      "title": "Open it. Stay here.",
+      "text": "Click a file in a reply and it opens beside the chat: Markdown as a page, code at its line, a CSV as a table, a PDF too. It follows along while the agent changes it.",
+      "stills": ["file-code", "file-table"],
+      "picture": "Ensemble Chat with a source file at line 42 in the side panel, and then with a CSV file as a table",
+      "buttons": [{ "title": "Open Chat", "action": "openChat", "main": true }]
+    },
+    {
+      "id": "view-mends",
+      "symbol": "bandage",
+      "name": "Views that mend",
+      "title": "Dropped a stitch? Mended.",
+      "text": "When an agent writes a view that Rafu cannot draw, Rafu tells it which line is wrong, and it writes the view again in the same place. For Antigravity, click Ask to fix.",
+      "footnote": "Needs activity tracking. Settings ▸ Agents turns it on, and shows Update if the Rafu skills are old.",
+      "stills": ["view-broken", "view-mended"],
+      "picture": "A block in Ensemble Chat that is not a view, with the reason and the button Ask to fix, and then the same block as a list of steps",
+      "buttons": [{ "title": "Open Chat", "action": "openChat", "main": true }]
+    }
+  ]
+}
