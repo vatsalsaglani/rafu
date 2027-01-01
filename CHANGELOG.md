@@ -5,6 +5,8 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 
 ## [Unreleased]
 
+## [0.1.42-beta] - 2027-01-01
+
 ### Added
 
 - Ensemble Chat now plays a sound or a video that an agent shares. A sound gets a small player in the reply, with its waveform; several sounds make a numbered list, and the keys 1 to 9 let you compare them. The button "Answer with number 3", or the key A, puts the number in your message. A video shows a still picture and plays beside the chat. Nothing starts before you press Play, only one sound plays at a time, and no sound plays while Rafu Voice is on or a meeting records. Rafu plays only files on this Mac, with the same rules for folders as for pictures.
@@ -22,7 +24,7 @@ The format follows Keep a Changelog. Older versions are on the GitHub Releases p
 - The Dynamic Island / Live Activity feature needs macOS 27.3 or later.
 - Agents now show pictures, sounds, videos and results in their reply without being asked. Update the Rafu skills in Settings ▸ Agents, and start a new agent, to get this.
 - Ensemble Chat now draws a view also when the agent wrote it with a small fault: several steps in work at the same time, the counts of a test result in the title, an absolute path in a link, a bar at the end of a row, an empty line, another sign for a mark, or a chart with two units, which shows as a list. Rafu never makes up a number, and the source button shows what the agent wrote. When the meaning is not clear, and for a choice, the block stays text.
-- The rafu-view skill has shorter rules for views in a reply, the common mistakes, and a list to check before an answer. The rafu-view and rafu-ensemble skills now tell agents to write the absolute path when they work in a Git worktree. Update the skills in Settings ▸ Ensemble.
+- The rafu-view skill has shorter rules for views in a reply, the common mistakes, and a list to check before an answer. The rafu-view and rafu-ensemble skills now tell agents to write the absolute path when they work in a Git worktree. Update the skills in Settings ▸ Agents.
 - A chat message that is not in the terminal yet now says why, and no longer only "Held": for example "Starting Claude Code…", with the seconds after 8 seconds, or "Claude Code asks something in its terminal." with a button that opens the terminal. After Rafu types it, it says "Sent to the terminal". A message between agents that waits says for whom.
 
 ### Fixed
