@@ -310,6 +310,7 @@ nonisolated struct VoiceDebugTranscript: Sendable {
     private static func numbers(of facts: VoiceHearingFacts) -> [String: Any] {
         [
             "decision": facts.decision.rawValue, "recognizer": facts.recognizer.rawValue,
+            "second_look": facts.secondLook.rawValue,
             "loud_ms": facts.loudMS, "loud_after_hold_ms": facts.loudAfterHoldMS,
             "max_rms": facts.maxRMS, "hold_after_ms": facts.holdAfterMS,
             "decided_after_ms": facts.decidedAfterMS, "words": facts.words,

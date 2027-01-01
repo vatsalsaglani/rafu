@@ -13,6 +13,10 @@ public nonisolated struct VoiceResponsesRequest: Sendable {
     static let cacheKey = "rafu-voice"
     static let spokenStyle =
         "You are a voice assistant. Answer in one or two short spoken sentences, with no Markdown."
+    /// See `VoiceTextNotes`.
+    static let notes =
+        "A text in square brackets at the start of a user message is a note from Rafu, not words "
+        + "of the user. Follow it and never speak it."
     static let maximumNames = 100
     static let maximumNameLength = 60
 
@@ -26,7 +30,7 @@ public nonisolated struct VoiceResponsesRequest: Sendable {
     public init(delegation: VoiceDelegationConfig, soundEffects: Bool = false) {
         model = delegation.model
         instructions =
-            delegation.instructions + "\n" + Self.spokenStyle
+            delegation.instructions + "\n" + Self.spokenStyle + "\n" + Self.notes
             + (soundEffects ? "\n" + VoiceSoundEffect.instruction : "")
         tools = delegation.tools.map(Tool.init)
     }

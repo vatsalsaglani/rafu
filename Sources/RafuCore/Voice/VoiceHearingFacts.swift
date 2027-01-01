@@ -11,8 +11,29 @@ public nonisolated struct VoiceHeard: Equatable, Sendable {
         var findsShortWords: Bool { self == .apple || self == .both }
     }
 
+    /// What the second look by Apple speech said about the text of Nemotron.
+    public enum SecondLook: String, Sendable {
+        /// Nobody looked, or Apple speech found no word.
+        case none
+        case same
+        /// One text is the start of the other one.
+        case longer
+        case differs
+    }
+
     public var text: String
+    /// The text of the other recognition, when it has other words.
+    public var other: String?
     public var recognizer: Recognizer
+    public var secondLook = SecondLook.none
+
+    /// The two recognitions heard other words. To stop Rafu that is enough; for
+    /// an action it is not.
+    var isDoubtful: Bool { secondLook == .differs }
+
+    /// A spoken yes needs two recognitions when there are two. Apple speech
+    /// alone is the engine of a user with no Nemotron, or its helper ended.
+    var canApprove: Bool { secondLook != .none || recognizer == .apple }
 
     public init(_ text: String = "", recognizer: Recognizer = .apple) {
         self.text = text
@@ -51,6 +72,7 @@ public nonisolated struct VoiceHearingFacts: Equatable, Sendable {
     public var recognizer = VoiceHeard.Recognizer.none
     public var words = 0
     public var ownWords = 0
+    public var secondLook = VoiceHeard.SecondLook.none
 
     public init(decision: Decision) { self.decision = decision }
 

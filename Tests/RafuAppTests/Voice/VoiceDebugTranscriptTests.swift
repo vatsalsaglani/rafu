@@ -89,7 +89,7 @@ struct VoiceDebugTranscriptTests {
         #expect(lines[1]["hold_after_ms"] as? Int == -1)
         for line in lines {
             let words = line.filter { $0.value is String }.keys.sorted()
-            #expect(words == ["decision", "recognizer", "t", "type"])
+            #expect(words == ["decision", "recognizer", "second_look", "t", "type"])
         }
     }
 

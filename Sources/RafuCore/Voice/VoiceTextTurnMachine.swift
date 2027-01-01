@@ -136,6 +136,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         /// Words of the user only; the voice of Rafu is out.
         var text = ""
         var rawText = ""
+        /// The final text, and the second one.
+        var heard = VoiceHeard()
         var textChangedAt: Duration
         /// The newest words can still be missing in the text.
         var isStepped = false
@@ -162,6 +164,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     private struct Turn {
         var text: String
         var commitAt: Duration
+        /// For the text model, before the text.
+        var notes: [String] = []
         var joins = 0
         /// The user went on: the text needs a new request.
         var needsAsk = true
@@ -205,10 +209,14 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         var recognizer = VoiceHeard.Recognizer.none
         var words = 0
         var ownWords = 0
+        var secondLook = VoiceHeard.SecondLook.none
     }
 
     private struct CardAnswer {
         var text: String
+        /// What the second recognition heard.
+        var other: String
+        var canApprove: Bool
         var answer: VoiceSpokenAnswer
         var commitAt: Duration
     }
@@ -463,7 +471,12 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         guard let index = utterances.firstIndex(where: { $0.id == id }) else { return }
         var utterance = utterances.remove(at: index)
         utterance.rawText = heard.text
+        utterance.heard = heard
         utterance.text = userWords(heard.text, utterance)
+        if utterance.text.isEmpty, utterance.isInHold, let other = heard.other {
+            // To stop Rafu, one recognition is enough.
+            utterance.text = userWords(other, utterance)
+        }
         noteHeard(heard, utterance)
         guard !utterance.text.isEmpty else {
             let hasWords = !VoiceTextWords.words(heard.text).isEmpty
@@ -528,9 +541,10 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         hold.words += counts.words
         hold.ownWords += counts.own
         hold.recognizer = heard.recognizer
-        if counts.words > 0 {
-            hold.hasOwnWords = true
-        } else if !heard.recognizer.findsShortWords {
+        hold.secondLook = heard.secondLook
+        if counts.words > 0 { hold.hasOwnWords = true }
+        // An empty text of Nemotron, or the words of a recognition that failed.
+        if heard.recognizer == .none || counts.words == 0 && !heard.recognizer.findsShortWords {
             hold.isSure = false
         }
         self.hold = hold
@@ -568,6 +582,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         facts.recognizer = hold.recognizer
         facts.words = hold.words
         facts.ownWords = hold.ownWords
+        facts.secondLook = hold.secondLook
         emit(.hearingFacts(facts))
     }
 
@@ -579,6 +594,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         facts.loudMS = utterance.loudFrames * 20
         facts.maxRMS = utterance.maxLevel
         facts.recognizer = recognizer
+        facts.secondLook = utterance.heard.secondLook
         (facts.words, facts.ownWords) = ownCounts(utterance)
         emit(.hearingFacts(facts))
     }
@@ -612,14 +628,16 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
 
     private mutating func addWords(_ utterance: Utterance) {
         let commitAt = commitInstant(utterance)
+        let note = [VoiceTextNotes.doubt(utterance.heard)].compactMap(\.self)
         if var turn, !turn.isCommitted {
             turn.text += " " + utterance.text
+            turn.notes += note
             turn.joins += 1
             turn.commitAt = commitAt
             self.turn = turn
             heard(" " + utterance.text, utterance)
         } else {
-            turn = Turn(text: utterance.text, commitAt: commitAt)
+            turn = Turn(text: utterance.text, commitAt: commitAt, notes: note)
             heard(utterance.text, utterance)
         }
         ask()
@@ -643,10 +661,19 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     // MARK: Card
 
     private mutating func answerCard(_ utterance: Utterance) {
-        let text = [cardAnswer?.text, utterance.text].compactMap { $0 }.joined(separator: " ")
+        let before = cardAnswer
+        func joined(_ old: String?, _ new: String) -> String {
+            [old, new].compactMap(\.self).joined(separator: " ")
+        }
+        let text = joined(before?.text, utterance.text)
+        let other = joined(before?.other, utterance.heard.other ?? utterance.text)
+        let canApprove = (before?.canApprove ?? true) && utterance.heard.canApprove
         heard(utterance.text, utterance)
         cardAnswer = nil
-        let answer = VoiceSpokenAnswer(text)
+        // One no is enough. A yes needs both recognitions.
+        let answers = [VoiceSpokenAnswer(text), VoiceSpokenAnswer(other)]
+        let isYes = canApprove && answers.allSatisfy { $0 == .yes }
+        let answer = answers.contains(.no) ? VoiceSpokenAnswer.no : isYes ? .yes : nil
         // A no is always safe. A yes must be about this card, and it must not
         // be the voice of Rafu.
         let isTooEarly =
@@ -657,7 +684,9 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
         guard let answer, answer == .no || !isTooEarly else {
             return emit(.error(code: VoiceEngineProblem.answerCard.rawValue, message: nil))
         }
-        cardAnswer = CardAnswer(text: text, answer: answer, commitAt: commitInstant(utterance))
+        cardAnswer = CardAnswer(
+            text: text, other: other, canApprove: canApprove, answer: answer,
+            commitAt: commitInstant(utterance))
     }
 
     private mutating func sendCardAnswer(_ answer: VoiceSpokenAnswer) {
@@ -676,7 +705,7 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
 
     private mutating func ask() {
         guard var turn else { return }
-        turn.items = [.user(turn.text)]
+        turn.items = [.user((turn.notes + [turn.text]).joined(separator: " "))]
         turn.needsAsk = false
         turn.rounds = 0
         self.turn = turn
