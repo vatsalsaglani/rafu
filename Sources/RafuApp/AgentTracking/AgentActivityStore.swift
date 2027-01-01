@@ -60,9 +60,11 @@ final class AgentActivityStore {
     private(set) var claudeAnswersEnabled: Bool
     /// The answer entry is in Claude Code's settings (a separate Connect).
     private(set) var claudeAnswersConnected: Bool
-    /// The Antigravity switch. Off by default; on its own it installs nothing.
+    /// The Antigravity switch. Off by default; it installs nothing, and it is
+    /// enough for an answer (`AntigravityAnswerPolicy`).
     private(set) var antigravityAnswersEnabled: Bool
     /// Antigravity's answer hook is in its hooks file (a separate Connect).
+    /// Then each answer needs an event of it too.
     private(set) var antigravityAnswersConnected: Bool
     /// The Grok Build switch. Off by default; on its own it installs nothing.
     private(set) var grokAnswersEnabled: Bool
@@ -108,8 +110,8 @@ final class AgentActivityStore {
     /// lock only while `wantsAnswerWatch` is true.
     @ObservationIgnored let claudeAnswers: ClaudePermissionAnswerCoordinator
     /// Answers Antigravity permission questions from Up next by one checked
-    /// key press. Holds its own watch lock only while `wantsAnswerWatch` is
-    /// true for Antigravity.
+    /// key press. The switch alone is enough; it holds its own watch lock
+    /// only while the answer hook is connected and events arrive.
     @ObservationIgnored let antigravityAnswers: AntigravityRequestCoordinator
     /// Answers Grok Build permission questions and single-choice questions
     /// from Up next by one checked key press. Holds its own watch lock only
@@ -199,13 +201,17 @@ final class AgentActivityStore {
     }
 
     /// Every live terminal, as the Antigravity coordinator reads it. The
-    /// screen is read and a digit is typed only through these closures.
+    /// process in front is checked, the screen is read and a digit is typed
+    /// only through these closures.
     static func liveAntigravityTerminals() -> [AntigravityRequestCoordinator.Terminal] {
         liveControllers().map { controller in
             AntigravityRequestCoordinator.Terminal(
                 candidate: candidate(controller),
                 runsAntigravity: controller.hasLiveProcess
                     && controller.observedAgentProvider == .antigravity,
+                isAntigravityInFront: { [weak controller] in
+                    controller?.isAgentInFront(.antigravity) ?? false
+                },
                 status: controller.antigravityStatus,
                 readScreen: { [weak controller] in
                     controller?.recentOutputLines(maxLines: 1_000, fullViewport: true)
@@ -250,6 +256,8 @@ final class AgentActivityStore {
     /// nothing and changes no agent configuration.
     func start() {
         isStarted = true
+        // Antigravity answers need no hook.
+        updateAnswerWatch()
         guard !connectedProviders.isEmpty, watcher == nil, !isOpeningWatcher else { return }
         isOpeningWatcher = true
         let spool = paths.spool
@@ -320,7 +328,8 @@ final class AgentActivityStore {
         updateAnswerWatch()
     }
 
-    /// The Antigravity switch.
+    /// The Antigravity switch: the trust transition. After it, Rafu may
+    /// press a key that approves a command.
     func setAntigravityAnswersEnabled(_ enabled: Bool) {
         antigravityAnswersEnabled = enabled
         defaults.set(enabled, forKey: Self.antigravityAnswersEnabledKey)
@@ -356,13 +365,10 @@ final class AgentActivityStore {
                 enabled: claudeAnswersEnabled,
                 answerEntryConnected: claudeAnswersConnected,
                 claudeConnected: connectedProviders.contains(.claude)))
-        // The same rule; the last flag is Antigravity's activity hooks.
-        antigravityAnswers.setWatching(
-            Self.wantsAnswerWatch(
-                watching: watching,
-                enabled: antigravityAnswersEnabled,
-                answerEntryConnected: antigravityAnswersConnected,
-                claudeConnected: connectedProviders.contains(.agy)))
+        antigravityAnswers.setAnswers(
+            enabled: isStarted && antigravityAnswersEnabled,
+            hookConnected: antigravityAnswersConnected,
+            hookWatching: watching && connectedProviders.contains(.agy))
         grokAnswers.setWatching(
             Self.wantsAnswerWatch(
                 watching: watching,

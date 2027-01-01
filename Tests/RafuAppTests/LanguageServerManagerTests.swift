@@ -502,9 +502,11 @@ private func nextStatus(
     return nil
 }
 
+// The limit catches a hang only. The whole parallel run takes about 3 minutes,
+// and this test can wait for its turn longer than one minute there.
 @Test(
     "A server that stays alive past the stability threshold restarts its crash count fresh",
-    .timeLimit(.minutes(1)))
+    .timeLimit(.minutes(5)))
 func stableUptimeResetsCrashCount() async {
     let spawner = TestLanguageServerSpawner()
     let resolver = TestLanguageServerResolver(entries: [

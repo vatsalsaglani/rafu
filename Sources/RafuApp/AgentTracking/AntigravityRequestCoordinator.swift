@@ -3,7 +3,7 @@ import Observation
 import RafuCore
 
 /// What the Antigravity coordinator remembers: the newest answer-mode hook
-/// event of each `agy` session, and the request it opened for each terminal.
+/// events of each `agy` session, and the request it opened for each terminal.
 /// A value type with no I/O, so tests drive it directly.
 nonisolated struct AntigravityRequestBook: Equatable, Sendable {
     /// What a terminal's open entry is.
@@ -12,7 +12,8 @@ nonisolated struct AntigravityRequestBook: Equatable, Sendable {
         /// `attempts` counts the looks at the screen for this question.
         case notice(attempts: Int)
         /// Allow and Deny rows that may become one key press.
-        case answerable(AntigravityPermissionMatch, eventID: UUID)
+        /// `eventID` is `nil` for an answer with two signals (no hook).
+        case answerable(AntigravityPermissionMatch, eventID: UUID?)
         /// A digit was typed. No row; the watchdog looks once more.
         case sent
         /// "Could not answer. Open the terminal." until the question ends.
@@ -35,56 +36,102 @@ nonisolated struct AntigravityRequestBook: Equatable, Sendable {
         "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionStart", "SessionEnd",
     ]
 
-    /// The newest answer-mode `PreToolUse` of each session, by session id.
-    /// Removed by a later boundary event of the same session.
-    private(set) var newestEvents: [String: AgentHookEvent] = [:]
+    /// At most this many commands of one session are remembered.
+    static let eventLimit = 8
+
+    /// One session: its answer-mode command events since its last boundary
+    /// event, oldest first. Parallel calls send their events before the first
+    /// question, so more than one is open.
+    struct Session: Equatable, Sendable {
+        var events: [AgentHookEvent] = []
+        var boundary = Date.distantPast
+        var lastTime: Date { max(boundary, events.last?.time ?? .distantPast) }
+    }
+
+    private(set) var sessions: [String: Session] = [:]
     private(set) var entries: [UUID: Entry] = [:]
 
-    /// Records one drained event. Only Antigravity events count.
+    /// Records one drained event. Only the command events and the boundary
+    /// events of Antigravity count.
     mutating func record(_ event: AgentHookEvent) {
         guard event.provider == .agy else { return }
-        let current = newestEvents[event.sessionID]
-        if let current, event.time < current.time { return }
+        var session = sessions[event.sessionID] ?? Session()
         if event.hookEventName == AgentHookAntigravityInput.answerEventName,
-            event.requestSummary != nil
+            event.requestSummary != nil,
+            event.toolName.flatMap({ AntigravityPermissionMatch.toolLabels[$0] }) != nil
         {
-            newestEvents[event.sessionID] = event
-            if newestEvents.count > Self.sessionLimit,
-                let oldest = newestEvents.min(by: { $0.value.time < $1.value.time })?.key
-            {
-                newestEvents.removeValue(forKey: oldest)
-            }
+            guard event.time > session.boundary,
+                !session.events.contains(where: { $0.id == event.id })
+            else { return }
+            let place =
+                session.events.firstIndex { $0.time > event.time } ?? session.events.endIndex
+            session.events.insert(event, at: place)
+            session.events = session.events.suffix(Self.eventLimit)
         } else if Self.boundaryEvents.contains(event.hookEventName) {
-            newestEvents.removeValue(forKey: event.sessionID)
+            session.boundary = max(session.boundary, event.time)
+            session.events.removeAll { $0.time <= event.time }
+        } else {
+            return
+        }
+        sessions[event.sessionID] = session
+        if sessions.count > Self.sessionLimit,
+            let oldest = sessions.min(by: { $0.value.lastTime < $1.value.lastTime })?.key
+        {
+            sessions.removeValue(forKey: oldest)
         }
     }
 
-    /// When each terminal last left a permission question (a status that is
-    /// not one). The hook runs before `agy` asks, so a `PreToolUse` from
-    /// before that moment belongs to an earlier question.
-    private(set) var questionEndedAt: [UUID: Date] = [:]
+    /// A question that ended: the status message it had, and when.
+    private struct EndedQuestion: Equatable, Sendable {
+        let message: String?
+        let date: Date
 
-    mutating func noteQuestionEnded(controllerID: UUID, at date: Date) {
-        questionEndedAt[controllerID] = date
+        /// The hook runs before `agy` asks, so an older `PreToolUse` that
+        /// this message can name belongs to this question. Another command of
+        /// the same parallel calls does not: its question comes next. The
+        /// brief message can name each command, so it ends them all.
+        func used(_ event: AgentHookEvent) -> Bool {
+            guard event.time <= date else { return false }
+            guard let message, let tool = event.toolName,
+                let command = event.requestSummary?.command
+            else { return true }
+            return AntigravityPermissionMatch.statusMessages(toolName: tool, command: command)
+                .contains(message)
+        }
+    }
+
+    private var endedQuestions: [UUID: [EndedQuestion]] = [:]
+    /// The status message of the question that each terminal shows now.
+    private var openQuestions: [UUID: String?] = [:]
+
+    /// A terminal's status: a question, or the end of the one before.
+    mutating func noteStatus(
+        _ status: AntigravityTerminalStatus, of controllerID: UUID, at date: Date
+    ) {
+        if status.isPermission {
+            openQuestions.updateValue(status.message, forKey: controllerID)
+        } else if let message = openQuestions.removeValue(forKey: controllerID) {
+            endedQuestions[controllerID, default: []].append(.init(message: message, date: date))
+            endedQuestions[controllerID] = endedQuestions[controllerID]?.suffix(Self.eventLimit)
+        }
     }
 
     mutating func forget(controllerID: UUID) {
-        questionEndedAt.removeValue(forKey: controllerID)
+        endedQuestions.removeValue(forKey: controllerID)
+        openQuestions.removeValue(forKey: controllerID)
     }
 
-    /// The newest answer-mode event of a session whose helper ran below the
-    /// terminal's process (its shell or agent), written after the terminal's
-    /// last question ended. The process chain only: never the folder rule.
-    func newestEvent(for terminal: AgentTerminalCandidate) -> AgentHookEvent? {
-        guard let processID = terminal.processID, processID > 1 else { return nil }
-        let after = questionEndedAt[terminal.id] ?? .distantPast
-        return newestEvents.values
-            .filter { $0.ancestorProcessIDs.contains(processID) && $0.time > after }
-            .max { $0.time == $1.time ? $0.id.uuidString < $1.id.uuidString : $0.time < $1.time }
-    }
-
-    func isNewest(_ eventID: UUID, sessionID: String) -> Bool {
-        newestEvents[sessionID]?.id == eventID
+    /// The command events of the sessions whose helper ran below the
+    /// terminal's process (its shell or agent), with no question of their own
+    /// that ended, newest first. The process chain only: never the folder rule.
+    func events(for terminal: AgentTerminalCandidate) -> [AgentHookEvent] {
+        guard let processID = terminal.processID, processID > 1 else { return [] }
+        let ended = endedQuestions[terminal.id] ?? []
+        return sessions.values.flatMap(\.events)
+            .filter { event in
+                event.ancestorProcessIDs.contains(processID) && !ended.contains { $0.used(event) }
+            }
+            .sorted { $0.time == $1.time ? $0.id.uuidString > $1.id.uuidString : $0.time > $1.time }
     }
 
     func entry(for controllerID: UUID) -> Entry? { entries[controllerID] }
@@ -106,16 +153,24 @@ nonisolated struct AntigravityRequestBook: Equatable, Sendable {
 /// agent's own channel" (the decision record about answering agent requests
 /// from Up next, amendment for Antigravity).
 ///
-/// Three signals must agree before a row offers Allow and Deny, and again,
+/// These signals must agree before a row offers Allow and Deny, and again,
 /// in one main-actor turn with no suspension, before a digit is typed:
 ///
 /// 1. the terminal's status (OSC 7501) is `blocked:kind=permission` with an
 ///    exact message, while `agy` is the terminal's agent;
-/// 2. the newest answer-mode `PreToolUse` event of the session that the
-///    process chain puts in that terminal is the command the message names
-///    ("Approve Bash: <command>"), and no later event replaced it;
-/// 3. a fresh read of the full viewport shows the known command dialog for
-///    that command (`AntigravityPermissionDialog`).
+/// 2. a fresh read of the full viewport shows the known command dialog for
+///    that command (`AntigravityPermissionDialog`);
+/// 3. only when the answer hook is connected: an answer-mode `PreToolUse`
+///    event of the session that the process chain puts in that terminal is
+///    the command the message names ("Approve Bash: <command>"), and its own
+///    question did not end yet. Parallel calls have more than one.
+///
+/// With no answer hook, `AntigravityAnswerPolicy` says if two signals are
+/// enough. Then the process in front of the terminal must be `agy` at that
+/// moment. `agy` cuts a long command in the status: then the card shows the
+/// command rows of the screen, and the same rows must be there at the click.
+/// Rafu never falls back to two signals when the hook is connected and names
+/// no such command.
 ///
 /// Any other case is a read-only notice ("Open terminal"). Allow types the
 /// allow-once digit, Deny the deny-once digit; a session or lasting grant
@@ -130,6 +185,9 @@ final class AntigravityRequestCoordinator {
         let candidate: AgentTerminalCandidate
         /// A live process, and `agy` is the terminal's agent.
         let runsAntigravity: Bool
+        /// A fresh check that the process in front of the terminal is `agy`.
+        /// It takes the place of the process id in the hook event.
+        let isAntigravityInFront: @MainActor () -> Bool
         let status: AntigravityStatusSnapshot?
         /// The full viewport, or `nil` when no view is mounted.
         let readScreen: @MainActor () -> [String]?
@@ -150,6 +208,7 @@ final class AntigravityRequestCoordinator {
     /// Looks at the screen for one question before the row stays a notice.
     static let maximumLooks = 8
 
+    static let reasonLabel = "Antigravity says (not checked by Rafu):"
     static let noticeReason = "Permission request"
     static let noticeFallbackText = "Antigravity asks for permission."
     static let failedText = "Could not answer. Open the terminal."
@@ -161,6 +220,10 @@ final class AntigravityRequestCoordinator {
     /// Whether the `agy` process of the event still runs. A test seam; the
     /// default is one `kill(pid, 0)`.
     private let isProcessAlive: (Int32) -> Bool
+    private let allowsTwoSignals: Bool
+    /// The switch is on, and Rafu has the signals that it needs.
+    private(set) var isEnabled = false
+    private var isHookConnected = false
     private var lock: AgentAnswerWatchLock?
     private(set) var book = AntigravityRequestBook()
     private var isObserving = false
@@ -172,12 +235,14 @@ final class AntigravityRequestCoordinator {
         requests: AgentRequestStore,
         terminals: @escaping Terminals,
         isProcessAlive: @escaping (Int32) -> Bool = AgentActivityStore.processExists,
+        allowsTwoSignals: Bool = AntigravityAnswerPolicy.allowsTwoSignals,
         schedule: Schedule? = nil
     ) {
         self.channel = channel
         self.requests = requests
         self.terminals = terminals
         self.isProcessAlive = isProcessAlive
+        self.allowsTwoSignals = allowsTwoSignals
         self.schedule =
             schedule ?? { delay, work in
                 Task { @MainActor in
@@ -187,26 +252,30 @@ final class AntigravityRequestCoordinator {
             }
     }
 
-    /// True while Rafu holds the Antigravity watch lock: the switch is on,
-    /// both hooks are connected and the spool is watched.
-    var isWatching: Bool { lock != nil }
-
-    /// Takes or releases the watch lock. Releasing it ends every request.
-    func setWatching(_ watching: Bool) {
-        if watching {
-            guard lock == nil else { return }
+    /// Starts or stops the answers. `hookWatching` says that hook events
+    /// arrive now; it counts only with a connected answer hook. The watch
+    /// lock is held only then: with no hook, no helper reads it, and with no
+    /// reader of the events each helper would write for nothing. A change
+    /// ends the open requests: they stand on the signals of before.
+    func setAnswers(enabled: Bool, hookConnected: Bool, hookWatching: Bool) {
+        let wanted = enabled && (hookConnected ? hookWatching : allowsTwoSignals)
+        guard wanted != isEnabled || (wanted && hookConnected != isHookConnected) else { return }
+        lock?.release()
+        lock = nil
+        closeAll()
+        isHookConnected = hookConnected
+        isEnabled = wanted
+        guard wanted else { return }
+        if hookConnected {
             lock = AgentAnswerWatchLock(channel: channel)
-            if lock != nil { evaluateAll() }
-        } else {
-            guard let held = lock else { return }
-            held.release()
-            lock = nil
-            closeAll()
+            // No lock, no hook events, so nothing could match.
+            isEnabled = lock != nil
         }
+        evaluateAll()
     }
 
     /// App quit.
-    func stop() { setWatching(false) }
+    func stop() { setAnswers(enabled: false, hookConnected: false, hookWatching: false) }
 
     /// Folds drained events, then looks at every terminal again. Runs after
     /// each drain and each 30 s tick of the activity store.
@@ -219,14 +288,12 @@ final class AntigravityRequestCoordinator {
     func statusChanged(controllerID: UUID) {
         let terminal = terminals().first { $0.candidate.id == controllerID }
         if let snapshot = terminal?.status {
-            if !snapshot.status.isPermission {
-                book.noteQuestionEnded(controllerID: controllerID, at: snapshot.receivedAt)
-            }
+            book.noteStatus(snapshot.status, of: controllerID, at: snapshot.receivedAt)
         } else {
             // The process ended or restarted: the next `agy` starts afresh.
             book.forget(controllerID: controllerID)
         }
-        guard isWatching else { return }
+        guard isEnabled else { return }
         // A question that ended closes at once; a new one waits for its rows.
         if let entry = book.entry(for: controllerID),
             terminal?.status?.sequence != entry.sequence
@@ -265,7 +332,7 @@ final class AntigravityRequestCoordinator {
     // MARK: Opening and closing
 
     private func evaluateAll() {
-        guard isWatching else { return }
+        guard isEnabled else { return }
         let all = terminals()
         let ids = Set(all.map(\.candidate.id))
         for controllerID in book.entries.keys where !ids.contains(controllerID) {
@@ -287,7 +354,7 @@ final class AntigravityRequestCoordinator {
     /// Opens, upgrades, keeps or closes the request of one terminal.
     private func evaluate(_ terminal: Terminal) {
         let controllerID = terminal.candidate.id
-        guard isWatching, terminal.runsAntigravity, let snapshot = terminal.status,
+        guard isEnabled, terminal.runsAntigravity, let snapshot = terminal.status,
             snapshot.status.isPermission
         else {
             close(controllerID)
@@ -305,11 +372,8 @@ final class AntigravityRequestCoordinator {
             case .notice(let attempts): looks = attempts
             }
         }
-        if let event = book.newestEvent(for: terminal.candidate),
-            let match = AntigravityPermissionMatch.match(
-                status: snapshot.status, event: event,
-                dialog: terminal.readScreen().flatMap(AntigravityPermissionDialog.read)),
-            let request = Self.request(for: match, event: event),
+        if let (match, event) = match(terminal, snapshot: snapshot),
+            let request = Self.request(for: match, event: event, askedAt: snapshot.receivedAt),
             !request.terminalOnly
         {
             close(controllerID)
@@ -318,7 +382,7 @@ final class AntigravityRequestCoordinator {
                 book.set(
                     .init(
                         key: request.key, sequence: snapshot.sequence,
-                        phase: .answerable(match, eventID: event.id)),
+                        phase: .answerable(match, eventID: event?.id)),
                     for: controllerID)
             }
             return
@@ -327,7 +391,7 @@ final class AntigravityRequestCoordinator {
         if book.entry(for: controllerID) == nil {
             // A notice only for a terminal that shows nothing else.
             guard requests.requests(for: controllerID).isEmpty else { return }
-            let notice = Self.notice(text: snapshot.status.message ?? Self.noticeFallbackText)
+            let notice = Self.notice(for: snapshot.status)
             guard open(notice, controllerID: controllerID) else { return }
             book.set(
                 .init(
@@ -369,7 +433,30 @@ final class AntigravityRequestCoordinator {
 
     // MARK: Answering
 
-    /// Checks the three signals again and types one digit, in this one
+    /// The match of the signals now, with a fresh read of the screen; the
+    /// event is `nil` only when the answer hook is not connected.
+    private func match(_ terminal: Terminal, snapshot: AntigravityStatusSnapshot)
+        -> (match: AntigravityPermissionMatch, event: AgentHookEvent?)?
+    {
+        guard let dialog = terminal.readScreen().flatMap(AntigravityPermissionDialog.read) else {
+            return nil
+        }
+        guard isHookConnected else {
+            guard allowsTwoSignals, terminal.isAntigravityInFront() else { return nil }
+            return AntigravityPermissionMatch.match(status: snapshot.status, dialog: dialog)
+                .map { ($0, nil) }
+        }
+        for event in book.events(for: terminal.candidate) {
+            if let match = AntigravityPermissionMatch.match(
+                status: snapshot.status, event: event, dialog: dialog)
+            {
+                return (match, event)
+            }
+        }
+        return nil
+    }
+
+    /// Checks the signals again and types one digit, in this one
     /// main-actor turn. Any failed check types nothing and shows the
     /// "Could not answer" notice.
     private func answer(
@@ -418,22 +505,24 @@ final class AntigravityRequestCoordinator {
 
     /// Everything that must still hold when the person answers.
     private func verify(
-        _ terminal: Terminal, sequence: Int, eventID: UUID,
+        _ terminal: Terminal, sequence: Int, eventID: UUID?,
         match: AntigravityPermissionMatch, row: AntigravityPermissionDialog.Row
     ) -> Bool {
-        guard isWatching, terminal.runsAntigravity, let snapshot = terminal.status,
+        guard isEnabled, terminal.runsAntigravity, let snapshot = terminal.status,
             snapshot.sequence == sequence,
-            let event = book.newestEvent(for: terminal.candidate),
-            event.id == eventID, book.isNewest(eventID, sessionID: event.sessionID),
+            let (fresh, event) = self.match(terminal, snapshot: snapshot),
+            (event == nil) == (eventID == nil), fresh.command == match.command,
+            // A command from the screen: exactly the rows of the card.
+            fresh.screenRows == match.screenRows
+        else { return false }
+        if let event {
             // The `agy` that asked still runs: a dead `agy` never gets a
             // digit typed at the shell prompt.
-            let agentProcessID = event.agentProcessID, isProcessAlive(agentProcessID),
-            let screen = terminal.readScreen(),
-            let fresh = AntigravityPermissionMatch.match(
-                status: snapshot.status, event: event,
-                dialog: AntigravityPermissionDialog.read(screen)),
-            fresh.command == match.command
-        else { return false }
+            guard let eventID,
+                book.events(for: terminal.candidate).contains(where: { $0.id == eventID }),
+                let agentProcessID = event.agentProcessID, isProcessAlive(agentProcessID)
+            else { return false }
+        }
         let freshRow =
             [fresh.allow, fresh.deny, fresh.conversation].compactMap { $0 }
             .first { $0.number == row.number }
@@ -456,23 +545,35 @@ final class AntigravityRequestCoordinator {
 
     // MARK: Requests
 
-    /// Allow and Deny for the hook's command. The conversation row is a
+    /// Allow and Deny for the command of the match. The folder is known only
+    /// from the hook. The conversation row is a
     /// remember choice that `PersistPolicy.current` keeps hidden; the
     /// persist row is never a choice.
-    static func request(for match: AntigravityPermissionMatch, event: AgentHookEvent)
-        -> CanvasAgentRequest?
-    {
+    static func request(
+        for match: AntigravityPermissionMatch, event: AgentHookEvent?, askedAt: Date
+    ) -> CanvasAgentRequest? {
         let remember =
             match.conversation.map {
                 [CanvasAgentRequest.PersistChoice(kind: .session, line: $0.text)]
             } ?? []
-        let request = CanvasAgentRequest(
-            kind: .command, command: match.command, cwd: event.cwd.isEmpty ? nil : event.cwd,
+        var request = CanvasAgentRequest(
+            kind: .command, command: match.command,
+            cwd: event.flatMap { $0.cwd.isEmpty ? nil : $0.cwd },
+            reason: match.reason.map { reasonLabel + "\n" + $0 },
             persistChoices: remember, offersSessionAllow: false, offersCancel: false,
-            receivedAt: event.time)
+            receivedAt: event?.time ?? askedAt)
+        request.isCommandFromScreen = match.isFromScreen
         let decisions = request.options.map(\.decision)
         guard decisions.contains(.accept), decisions.contains(.decline) else { return nil }
         return request
+    }
+
+    /// Why there are no buttons, then the words of the agent. The sentence is
+    /// first, because a long text shows only its first rows.
+    static func notice(for status: AntigravityTerminalStatus) -> CanvasAgentRequest {
+        notice(
+            text: AntigravityTerminalOnly(status: status).sentence + "\n"
+                + (status.message ?? noticeFallbackText))
     }
 
     static func notice(text: String) -> CanvasAgentRequest {

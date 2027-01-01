@@ -103,6 +103,40 @@ struct ChatApprovalTests {
             ).question == nil)
     }
 
+    @Test("The card of Antigravity shows the words of its status, never a guessed step")
+    func terminalQuestionWords() {
+        // Two parallel calls: the newest one is not the one that asks.
+        let events = ChatFixtures.events([
+            .step(ChatStep(callID: "1", toolName: "run_command", summary: "rafu-wait-messages")),
+            .step(ChatStep(callID: "2", toolName: "read_file", summary: "README.md")),
+        ])
+        func make(
+            _ message: String?, cli: ConductorCLIID = .antigravity, on: Bool = true,
+            exact: Bool = true
+        ) -> ChatTerminalQuestion {
+            .make(
+                agentName: "Neon", cli: cli,
+                status: .init(
+                    state: .blocked, kind: .permission, message: message, messageIsExact: exact),
+                answersOn: on, events: events, capabilities: .verified(for: .antigravity))
+        }
+        let known = make("Approve Bash: rafu-wait-messages")
+        #expect(known.shownWords == "rafu-wait-messages")
+        #expect(known.sentence == AntigravityTerminalOnly.cannotCheck.sentence)
+        #expect(
+            make("Approve Bash: ls", on: false).sentence == ChatTerminalQuestion.switchOffSentence)
+        let edit = make("Approve Edit: a.txt", on: false)
+        #expect(edit.shownWords == "Approve Edit: a.txt")
+        #expect(edit.sentence == AntigravityTerminalOnly.otherQuestion.sentence)
+        #expect(make("Approve Bash: ls", exact: false).shownWords == nil)
+        #expect(make(nil).shownWords == nil)
+        // The other programs keep the newest step.
+        #expect(make(nil, cli: .claudeCode).step?.callID == "2")
+        for text in [known.sentence, edit.sentence, ChatTerminalQuestion.switchOffSentence] {
+            #expect(!text.contains("Canvas") && !text.contains("Conductor"))
+        }
+    }
+
     @Test("An answer goes only to the question it shows, one time, on its board")
     func boardAnswer() async throws {
         let center = CanvasAgentCenter()

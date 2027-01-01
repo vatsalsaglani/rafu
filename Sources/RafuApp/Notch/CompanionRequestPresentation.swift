@@ -50,6 +50,8 @@ struct CompanionRequestPresentation {
     /// reason.
     nonisolated private static func actionTitle(for request: CanvasAgentRequest) -> String {
         switch request.kind {
+        case .command where request.isCommandFromScreen:
+            "Run command. As shown in the terminal:"
         case .command: "Run command"
         case .fileChange: "Apply file changes"
         case .permissions: "Grant permissions"

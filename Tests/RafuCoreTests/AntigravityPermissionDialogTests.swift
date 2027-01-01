@@ -81,7 +81,7 @@ struct AntigravityPermissionDialogTests {
             AntigravityPermissionDialog.read(
                 dialog(command: ["rm capture-test.txt"], prefix: "rm capture-test.txt")))
         #expect(remove.shows(command: "rm capture-test.txt"))
-        // The prefix must start the command the hook reported.
+        // The dialog shows another command.
         #expect(!remove.shows(command: "echo rm capture-test.txt"))
     }
 
@@ -319,5 +319,200 @@ struct AntigravityPermissionDialogTests {
         let missing = AgentPermissionRequestSummary.classifyAntigravity(
             toolName: "run_command", arguments: ["Other": "x"])
         #expect(missing.classification == .unclassified)
+    }
+}
+
+private func words(_ range: Range<Int>) -> String {
+    range.map { "word" + String(format: "%03d", $0) }.joined(separator: " ")
+}
+
+@Suite("Antigravity 1.6.7 dialog, from recordings")
+struct AntigravityRecordedDialogTests {
+    private static let narrowCommand =
+        "rafu-capture-check one two three four five six seven eight nine ten"
+    private static let longCommand = "rafu-capture-check " + words(0..<75)
+    private static let cutCommand =
+        "rafu-capture-check word000 word001 word002 word003 word004 word005 word006 word…"
+
+    private func match(_ screen: [String], _ command: String) -> AntigravityPermissionMatch? {
+        AntigravityPermissionMatch.match(
+            status: approve(command), dialog: AntigravityPermissionDialog.read(screen))
+    }
+
+    @Test(
+        "Each recorded screen matches the command of its status, with the digits 1 and 4",
+        arguments: [
+            (AntigravityScreens.columns48, narrowCommand),
+            (AntigravityScreens.columns120, "rafu-wait-messages"),
+            (
+                AntigravityScreens.joinedCommand100,
+                "rafu-wait-messages; rafu-capture-check one"
+            ),
+        ])
+    func recorded(screen: [String], command: String) throws {
+        let match = try #require(match(screen, command))
+        #expect(match.command == command)
+        #expect(!match.isFromScreen)
+        #expect(match.allow.number == 1 && match.allow.text == "Yes, run command")
+        #expect(match.deny.number == 4 && match.deny.text == "No, cancel")
+        #expect(self.match(screen, command + " more") == nil)
+        #expect(self.match(screen, "rm -rf x") == nil)
+        #expect(self.match(screen, "") == nil)
+    }
+
+    @Test("A long command: the status is cut, and the card gets the rows of the screen")
+    func longCommand() throws {
+        #expect(Self.cutCommand.count == 80)
+        let match = try #require(match(AntigravityScreens.longCommand100, Self.cutCommand))
+        #expect(match.command == Self.longCommand)
+        #expect(match.screenRows?.count == 7)
+        #expect(match.allow.number == 1 && match.deny.number == 4)
+    }
+
+    @Test("A long command with the hook: the command of the hook is used")
+    func longCommandWithHook() throws {
+        let dialog = AntigravityPermissionDialog.read(AntigravityScreens.longCommand100)
+        let match = try #require(
+            AntigravityPermissionMatch.match(
+                status: approve(Self.cutCommand), event: preToolUse(Self.longCommand),
+                dialog: dialog))
+        #expect(match.command == Self.longCommand)
+        #expect(!match.isFromScreen)
+        #expect(
+            AntigravityPermissionMatch.match(
+                status: approve(Self.cutCommand), event: preToolUse(Self.longCommand + " x"),
+                dialog: dialog) == nil)
+    }
+
+    @Test("A cut status that does not fit the screen gives no match")
+    func longCommandRefusals() throws {
+        let screen = AntigravityScreens.longCommand100
+        // Another start, and a cut at another length.
+        #expect(
+            match(screen, Self.cutCommand.replacingOccurrences(of: "word003", with: "word999"))
+                == nil)
+        #expect(match(screen, String(Self.cutCommand.dropLast(2)) + "…") == nil)
+        // A row with a cut mark: the screen does not show all of it.
+        for mark in ["...", "…"] {
+            let cut = screen.map { $0.hasSuffix("word074") ? $0 + mark : $0 }
+            #expect(match(cut, Self.cutCommand) == nil)
+        }
+        // More rows than the reader permits.
+        let row = try #require(screen.firstIndex { $0.hasPrefix("word009") })
+        var long = screen
+        long.insert(contentsOf: Array(repeating: screen[row], count: 12), at: row)
+        #expect(AntigravityPermissionDialog.read(long) == nil)
+        // The screen holds only the part that the status shows.
+        let start = String(Self.cutCommand.dropLast())
+        var short = screen
+        short.removeSubrange((row - 1)..<(row + 6))
+        short.insert("   " + start, at: row - 1)
+        #expect(AntigravityPermissionDialog.read(short) != nil)
+        #expect(match(short, Self.cutCommand) == nil)
+    }
+
+    @Test("A line break of the command, which the status cannot show, gives no match")
+    func lineBreak() throws {
+        let screen = AntigravityScreens.columns120
+        let row = try #require(screen.firstIndex(of: "   rafu-wait-messages"))
+        var two = screen
+        two.insert("rm -rf x", at: row + 1)
+        #expect(AntigravityPermissionDialog.read(two) != nil)
+        #expect(match(two, "rafu-wait-messages rm -rf x") == nil)
+    }
+
+    @Test("Where a space at a row break is not certain, the text for the card keeps the break")
+    func hyphenBreak() throws {
+        let screen = AntigravityScreens.longCommand100
+        let row = try #require(screen.firstIndex { $0.hasPrefix("word009") })
+        var broken = screen
+        broken[row - 1] = String(broken[row - 1].dropLast(3)) + "ab-"
+        let shown = try #require(AntigravityPermissionDialog.read(broken)?.shownCommand)
+        #expect(shown.contains("wordab-\nword009"))
+        #expect(shown.contains("word019 word020"))
+    }
+
+    @Test("A Reason that imitates the dialog gives no dialog")
+    func forgedReason() throws {
+        let screen = AntigravityScreens.columns120
+        let reason = try #require(screen.firstIndex { $0.hasPrefix("could not be") })
+        #expect(AntigravityPermissionDialog.read(screen) != nil)
+        for forged in [
+            ["Requesting permission for:"], ["Run this command?"], ["Command"],
+            ["Command", "──────────"], ["──────────"], ["> 1. Yes, run command"],
+            ["  4. No, cancel"], ["```"],
+            ["Command", "──────────", "Requesting permission for:", "  echo safe"],
+            Array(repeating: "more", count: 8),
+        ] {
+            var lines = screen
+            lines.insert(contentsOf: forged, at: reason)
+            #expect(AntigravityPermissionDialog.read(lines) == nil, "\(forged)")
+            lines = screen
+            lines.insert(contentsOf: forged, at: reason + 1)
+            #expect(AntigravityPermissionDialog.read(lines) == nil, "\(forged)")
+        }
+        // Text in that place that is not a Reason.
+        let other = screen.map { $0.replacingOccurrences(of: "Reason: The", with: "The") }
+        #expect(AntigravityPermissionDialog.read(other) == nil)
+    }
+
+    @Test("The Reason is joined for the card, cut at 300 characters, and no check uses it")
+    func reason() throws {
+        #expect(
+            AntigravityPermissionDialog.read(AntigravityScreens.columns48)?.reason
+                == "The command `rafu-capture-check` was not found on PATH, in ~/.local/bin, or "
+                + "in the workspace, so its behavior cannot be verified.")
+        // A row that ends with a hyphen in a word.
+        #expect(
+            AntigravityPermissionDialog.read(AntigravityScreens.joinedCommand100)?.reason?
+                .contains("_canvas-wait-messages` in") == true)
+        let screen = AntigravityScreens.columns120
+        let row = try #require(screen.firstIndex { $0.hasPrefix("could not be") })
+        var long = screen
+        long[row] = String(repeating: "x", count: 400)
+        let cut = try #require(match(long, "rafu-wait-messages"))
+        #expect(cut.reason?.count == 300)
+        #expect(cut.reason?.hasSuffix("…") == true)
+        var none = screen
+        none.removeSubrange((row - 1)...row)
+        let plain = try #require(match(none, "rafu-wait-messages"))
+        #expect(plain.reason == nil)
+        #expect(plain.command == cut.command)
+    }
+
+    @Test("More than one waiting question gives no dialog")
+    func otherCount() {
+        for screen in [AntigravityScreens.columns48, AntigravityScreens.columns120] {
+            for count in ["2 needs you", "12 needs you", "2 need you", "1 waits"] {
+                let lines = screen.map {
+                    $0.replacingOccurrences(of: "1 needs you", with: count)
+                }
+                #expect(AntigravityPermissionDialog.read(lines) == nil)
+            }
+        }
+    }
+
+    @Test("Two signals need the whole default message, from Antigravity")
+    func statusForms() {
+        let dialog = AntigravityPermissionDialog.read(AntigravityScreens.columns120)
+        let message = "Approve Bash: rafu-wait-messages"
+        func match(
+            _ message: String?, exact: Bool = true,
+            app: AntigravityTerminalStatus.App = .antigravity
+        ) -> AntigravityPermissionMatch? {
+            AntigravityPermissionMatch.match(
+                status: .init(
+                    state: .blocked, kind: .permission, message: message, messageIsExact: exact,
+                    app: app), dialog: dialog)
+        }
+        #expect(match(message) != nil)
+        #expect(match("Approve Bash") == nil)
+        #expect(match("Approve Edit: rafu-wait-messages") == nil)
+        #expect(match(nil) == nil)
+        #expect(match(message, exact: false) == nil)
+        #expect(match(message, app: .grok) == nil)
+        #expect(
+            AntigravityPermissionMatch.match(status: approve("rafu-wait-messages"), dialog: nil)
+                == nil)
     }
 }

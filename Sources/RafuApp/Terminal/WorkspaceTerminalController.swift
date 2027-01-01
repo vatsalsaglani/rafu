@@ -1335,6 +1335,38 @@ final class WorkspaceTerminalController: Identifiable {
         return GrokForegroundTarget(processID: group, generation: generation)
     }
 
+    /// Whether the process in front of this terminal is `agent` at this
+    /// moment: one non-blocking `ioctl`, compared with the process that Rafu
+    /// started or last described. A process that Rafu did not describe yet
+    /// counts as no, and asks for a new sample, so a later look can say yes.
+    func isAgentInFront(_ agent: ConductorCLIID) -> Bool {
+        guard hasLiveProcess, let view = terminalView, view.process.running,
+            let rootPID = shellProcessID, view.process.childfd >= 0,
+            let group = processInspector.foregroundProcessGroup(
+                ptyDescriptor: view.process.childfd)
+        else { return false }
+        let holds = Self.isAgentInFront(
+            agent, group: group, rootPID: rootPID, launched: agentProvider,
+            sampled: foregroundCache)
+        if !holds {
+            foregroundCache = nil
+            scheduleForegroundSample(after: .zero)
+        }
+        return holds
+    }
+
+    /// The rule of `isAgentInFront(_:)`. The root process is the agent only
+    /// when Rafu started the agent itself; else it is the shell.
+    nonisolated static func isAgentInFront(
+        _ agent: ConductorCLIID, group: Int32, rootPID: Int32, launched: ConductorCLIID?,
+        sampled: (processID: Int32, state: TerminalForegroundState)?
+    ) -> Bool {
+        guard group > 1 else { return false }
+        if group == rootPID { return launched == agent }
+        guard let sampled, sampled.processID == group else { return false }
+        return sampled.state == .agent(agent)
+    }
+
     /// Types a fixed Ensemble message line (`AntigravityMessageNote
     /// .typedLine` or `GrokMessageNote.typedLine`) and Return. The only
     /// caller is `AntigravityMessageNudge`, after its checks in the same
@@ -1360,8 +1392,9 @@ final class WorkspaceTerminalController: Identifiable {
 
     /// Sends one digit key (`"1"`…`"9"`) and nothing else to the live pty,
     /// with no Return. The callers are `AntigravityRequestCoordinator` and
-    /// `GrokRequestCoordinator`, which answer a dialog after they checked the
-    /// status, the hook and the screen in the same main-actor turn. Refuses
+    /// `GrokRequestCoordinator`, which answer a dialog after they checked
+    /// their signals (the status, the screen, the hook or the process in
+    /// front) in the same main-actor turn. Refuses
     /// (returns `false`) when no process runs, when `agent` (`agy` or
     /// `grok`) is not the terminal's agent, or while a typed line still owes
     /// its Return (the digit would join that line).

@@ -1,7 +1,8 @@
 # Antigravity CLI (`agy`): verified facts for Rafu
 
 - Applies to: everything Rafu does with the Antigravity CLI (`agy`): the roster case `ConductorCLIID.antigravity` and `AntigravityAdapter`, the `-i` launch form, terminal identity, Agent History and handoff, and the later packages (tool server, hooks, Up next, usage, skills, Meetings).
-- Last verified: macOS 27.2 (Darwin 27.2.0), `agy` 1.5.20 (arm64, `~/.local/bin/agy`), 2026-11-29. Source: the advisor spike and two rounds of live hand tests by the user in Rafu Lightning terminals (the plan file `.rafu/plans/antigravity-agent.md`, sections 4, 14 and 14.1). `agy` is new and changes fast (1.5.x). Check each fact again after an update.
+- Last verified for the section "Antigravity 1.6.7 dialog": macOS 27.3 (Darwin 27.3.0), `agy` 1.6.7, 2027-01-01.
+- Last verified for the other sections: macOS 27.2 (Darwin 27.2.0), `agy` 1.5.20 (arm64, `~/.local/bin/agy`), 2026-11-29. Source: the advisor spike and two rounds of live hand tests by the user in Rafu Lightning terminals (the plan file `.rafu/plans/antigravity-agent.md`, sections 4, 14 and 14.1). `agy` is new and changes fast (1.5.x). Check each fact again after an update.
 
 Labels: CHECKED = seen on this Mac. DOC = in the vendor documentation, not run. UNVERIFIED = not seen.
 
@@ -91,6 +92,7 @@ Code: `Sources/RafuCore/AgentTracking/AntigravityPermissionDialog.swift` (dialog
 
 - Run types the digit "1". Deny types the digit "4". Rafu does not press Return. Option 2 (allow in this conversation) is hidden. Option 3 (persist to `settings.json`) is never offered.
 - Rafu types a key only when all three agree, checked again in one main-actor turn (no suspension) at the moment of the click:
+  (Changed on 2027-01-01: with no answer hook, 1 and 3 are enough. See "Antigravity 1.6.7 dialog".)
   1. The OSC 7501 status is `blocked:kind=permission` and the message is exactly `Approve Bash` or `Approve Bash: <command>`.
   2. The newest answer-mode `PreToolUse` event of the session in that terminal. The session is found by the process chain, never by the folder. The event must not be older than the end of the last question in that terminal.
   3. A fresh read of the screen shows the one four-row command dialog.
@@ -109,6 +111,47 @@ Code: `Sources/RafuCore/AgentTracking/AntigravityPermissionDialog.swift` (dialog
 - End-to-end Run and Deny in Rafu Lightning.
 
 The earlier hand tests for this feature (one digit or Return, the dialog rows, the neutral hook output, the OSC order between two asks, the 500-character message, the tool name to label table) are done. Their results are in the captures section above.
+
+### Antigravity 1.6.7 dialog
+
+Source: recordings of a terminal with `AGY_CLI_OSC7501=on` and `BypassSandbox`, 2027-01-01, one recording for each
+case. The screens are fixtures in `Tests/RafuCoreTests/AntigravityScreens.swift`. Code: `AntigravityPermissionDialog`
+and `AntigravityPermissionMatch`. Since this date the answer hook is optional (the decision record about answering
+agent requests from the Up next row, [`0042`](../decisions/0042-answer-agent-requests-from-up-next.md), last
+amendment); `AntigravityAnswerPolicy.allowsTwoSignals` is the one switch for that.
+
+**Proved:**
+
+- The four options and their texts are the same as in 1.5.20. The digit 1 with no Return runs the command (status
+  `blocked`, `working`, `done`). The digit 4 with no Return refuses it (`blocked`, `idle`, and "User declined the tool
+  call" on the screen).
+- New rows between the rule and "Requesting permission for:": `Reason: …`, two to four rows in the recordings. The
+  model writes this text, so it is not a check.
+- The footer has small letters. At 48 columns it is two rows ("↑/↓ navigate · tab amend", then "ctrl+g edit/expand
+  command"). The last row is "esc to cancel", then the mode, model and effort when there is space, then
+  "⚑ 1 needs you · alt+[ agents".
+- The Reason and the command wrap at the width of the terminal less 6 columns (42 of 48, 94 of 100, 114 of 120). The
+  first command row has an indent of 3, the next rows have none. Text also breaks after a hyphen.
+- Options 2 and 3 can quote a later command: for `rafu-wait-messages; rafu-capture-check one` they quote
+  'rafu-capture-check'. So the quoted prefix is a part of the command, not always its start.
+- The status message holds a command of 67 characters whole. It cuts a command of about 690 characters to 80: 79
+  characters and "…" (U+2026). The screen showed that command whole, on 7 rows at 100 columns.
+- With two parallel tool calls the count stayed at "1 needs you" when only one of them asked.
+
+**Not proved:**
+
+- What the status shows for a command with a line break. Rafu refuses a row break that is not a wrap.
+- Where the screen cuts a command, and the exact length between 67 and 80 at which the status starts to cut.
+- The screens of an MCP tool question, a file edit, folder trust and sign-in, and a count of 2 or more.
+- How a word longer than one row wraps. The card then keeps the row break.
+- Whether a sandboxed command can write to the terminal.
+- Allow and Deny end to end in Rafu Lightning.
+
+**No permission rule for `rafu-wait-messages`.** Rafu does not add an allow rule for its message waiter to the
+Antigravity settings. With such a rule on, `rafu-wait-messages x` and `RAFU_CANVAS_BRIDGE_CLI=/tmp/other
+rafu-wait-messages` both ran with no question. The second form starts another program than the one of Rafu, so the
+rule gives more than the waiter. (One run of each form; there was no run without the rule to compare, and only the
+bare command is known to ask without it.) The person answers the question with Allow and Deny.
 
 ### `Stop` hook continue, hook timeout and the idle prompt (CHECKED 2026-11-30)
 
@@ -154,11 +197,12 @@ agy --version          # 1.5.20
 agy --help             # -i, --model, --conversation present
 agy models             # slug<TAB>label rows
 swift test --filter AntigravityAdapterTests
+swift test --filter AntigravityRecordedDialogTests
 ```
 
 ## Related code, ADRs, and phases
 
 - Code: `Sources/RafuApp/Conductor/Adapters/AntigravityAdapter.swift`, `Sources/RafuApp/Terminal/AgentTerminalLaunchService.swift`, `Sources/RafuCore/CanvasBridge/CanvasAgentTools.swift` (`CanvasAgentLaunch`), `Sources/RafuApp/Support/AgentIdentity.swift`.
 - Notes: [`antigravity-folder-trust-answer.md`](antigravity-folder-trust-answer.md), [`agent-history.md`](agent-history.md) (Antigravity section), [`conductor-cli-capability-matrix.md`](conductor-cli-capability-matrix.md), [`agent-cli-commands.md`](agent-cli-commands.md).
-- Decision records (accepted 2026-11-29): Antigravity as a supported agent ([`0050`](../decisions/0050-antigravity-as-a-supported-agent.md), which also adds an eighth CLI to the roster of ADR 0018), the hidden usage run ([`0051`](../decisions/0051-hidden-antigravity-usage-run.md)), and the Up next key press (amendment to [`0042`](../decisions/0042-answer-agent-requests-from-up-next.md), built 2026-11-30). The record about Antigravity in Meetings is still a draft.
+- Decision records (accepted 2026-11-29): Antigravity as a supported agent ([`0050`](../decisions/0050-antigravity-as-a-supported-agent.md), which also adds an eighth CLI to the roster of ADR 0018), the hidden usage run ([`0051`](../decisions/0051-hidden-antigravity-usage-run.md)), and the Up next key press (amendments to [`0042`](../decisions/0042-answer-agent-requests-from-up-next.md), built 2026-11-30 and 2027-01-01). The record about Antigravity in Meetings is still a draft.
 - Phase: [`../plans/phases/ensemble-canvas.md`](../plans/phases/ensemble-canvas.md), status 2026-11-29.
