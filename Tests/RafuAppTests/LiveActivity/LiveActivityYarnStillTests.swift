@@ -36,7 +36,9 @@ struct LiveActivityYarnStillTests {
         // Indigo is a dark theme, so these are the colours of the notch.
         let bitmap = try await YarnRig().picture(
             RafuMascotYarnFigure(mood: mood, size: CGFloat(RafuActivityArt.pixelSize) / 2)
-                .rafuTheme(RafuThemeCatalog.indigo), pixels: 2)
+                .rafuTheme(RafuThemeCatalog.indigo)
+                // The Live Activity has plain yarn, whatever the setting is.
+                .environment(\.rafuMascotYarnLook, .theme), pixels: 2)
         // One pixel is one point in the file, as in the pictures from the SVG art.
         bitmap.size = NSSize(width: bitmap.pixelsWide, height: bitmap.pixelsHigh)
         return bitmap

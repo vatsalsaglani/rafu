@@ -62,8 +62,9 @@ The yarn can have a gradient of three theme colours in place of one colour
 (`RafuMascotYarnLook`): dip-dyed, space-dyed and three yarns. `dye.png` and
 `dye-small.png` say where on the gradient each strand is: red for dip-dyed, green
 for space-dyed, blue for three yarns. They hold numbers, not colours, and have the
-size of `ball.png` and `ball-small.png`, pixel for pixel. The full render and
-`--small` write them too. To change only the way to dye, edit `dye_at` in
+size of `ball.png` and `ball-small.png`, pixel for pixel. Do not optimize or convert
+`dye*.png` (no colour profile, no palette, no lossy pass): a changed number moves a
+strand to another colour. The full render and `--small` write them too. To change only the way to dye, edit `dye_at` in
 `build_mascot.py` and render the two maps:
 
 ```bash

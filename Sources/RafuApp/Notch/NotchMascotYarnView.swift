@@ -400,18 +400,52 @@ struct RafuMascotTints: Hashable {
 }
 
 /// The painted layers of the last themes in use, so that the first frame of an
-/// opened panel has its pictures and a new theme is painted once. About 0.4 MB
-/// for each entry.
+/// opened panel has its pictures and a new theme is painted once. At most about
+/// 0.4 MB for each entry.
 @MainActor
 final class RafuMascotYarnPaint {
     static let shared = RafuMascotYarnPaint()
 
     /// The dark and the light theme of a Mac that changes with the day. A light
-    /// theme has two entries: the notch and the board.
-    static let capacity = 3
+    /// theme has two entries, the notch and the board, and with a gradient it has
+    /// more: the plain yarn of the Live Activity picture in Settings and the look
+    /// that the pointer is on there. At most about 2.4 MB.
+    static let capacity = 6
 
     /// The newest is last.
     private(set) var entries: [(tints: RafuMascotTints, images: [RafuMascotLayer: Image])] = []
+
+    /// A dye reads the code colours of a theme, which takes about 0.1 ms, and a
+    /// view asks for it each time that its body runs. A theme of the user can
+    /// change and keep its name, so the key has its colours.
+    private struct DyeKey: Hashable {
+        let theme: String
+        /// The yarn colour of the theme: the accent, a little lighter in a light one.
+        let accent: Color
+        let code: [String: String]
+        let look: RafuMascotYarnLook
+        let surface: RafuMascotSurface
+    }
+
+    static let dyeCapacity = 12
+    private var dyes: [DyeKey: RafuMascotDye] = [:]
+    var dyeCount: Int { dyes.count }
+
+    /// `nil` for the plain yarn.
+    func dye(
+        _ look: RafuMascotYarnLook, base: Color, theme: RafuTheme,
+        on surface: RafuMascotSurface = .notch
+    ) -> RafuMascotDye? {
+        guard look != .theme else { return nil }
+        let key = DyeKey(
+            theme: theme.name, accent: base, code: theme.syntax.compactMapValues(\.color),
+            look: look, surface: surface)
+        if let dye = dyes[key] { return dye }
+        let dye = RafuMascotDye(look, base: base, theme: theme, on: surface)
+        if dyes.count >= Self.dyeCapacity { dyes.removeAll() }
+        dyes[key] = dye
+        return dye
+    }
 
     func images(
         _ assets: RafuMascotYarnAssets, _ colors: RafuMascotColors,
@@ -437,7 +471,7 @@ final class RafuMascotYarnPaint {
         let colors = RafuMascotColors(theme: theme)
         return images(
             assets, colors, on: surface,
-            dye: RafuMascotDye(look, base: colors.body, theme: theme, on: surface))
+            dye: dye(look, base: colors.body, theme: theme, on: surface))
     }
 }
 

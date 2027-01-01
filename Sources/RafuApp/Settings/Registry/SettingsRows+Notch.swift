@@ -38,7 +38,7 @@ nonisolated enum SettingsRowsNotch {
             details:
                 "Dip-dyed, space-dyed and three yarns begin with the accent of your theme and go on to two more of its colours. They also show on the terminals of an Ensemble. The Live Activity keeps its own colours, and Increase Contrast shows the drawn mascot.",
             standard: "Theme colour",
-            keywords: "gradient evolution dye color ball",
+            keywords: "gradient evolution dye color ball colour wool rainbow look",
             isNew: true),
         SettingsRowInfo(
             id: .openOnHover,

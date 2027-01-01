@@ -73,7 +73,38 @@ struct NotchMascotYarnViewTests {
         _ = paint.images(assets, colours[1], on: board)
         #expect(paint.entries.map(\.tints) == [tints[1], tints[0], onBoard])
         _ = paint.images(assets, colours[2])
-        #expect(paint.entries.map(\.tints) == [tints[0], onBoard, tints[2]])
+        #expect(paint.entries.map(\.tints) == [tints[1], tints[0], onBoard, tints[2]])
+        #expect(RafuMascotYarnPaint.capacity == 6)
+        let more = [RafuThemeCatalog.slate, RafuThemeCatalog.chalk, RafuThemeCatalog.dracula]
+            .map { RafuMascotColors(theme: $0) }
+        for colors in more { _ = paint.images(assets, colors) }
+        // The seventh one takes the place of the oldest.
+        #expect(
+            paint.entries.map(\.tints)
+                == [tints[0], onBoard, tints[2]] + more.map { RafuMascotTints($0) })
+    }
+
+    @Test("A dye is worked out one time, and again when a theme changes and keeps its name")
+    func dyes() throws {
+        let paint = RafuMascotYarnPaint()
+        for theme in [try Self.indigo(appearance: "dark"), RafuThemeCatalog.khadi] {
+            let body = RafuMascotColors(theme: theme).body
+            #expect(paint.dye(.theme, base: body, theme: theme) == nil)
+            let before = paint.dyeCount
+            let first = try #require(paint.dye(.dipDyed, base: body, theme: theme))
+            #expect(
+                paint.dye(.dipDyed, base: RafuMascotColors(theme: theme).body, theme: theme)
+                    == first)
+            #expect(paint.dyeCount == before + 1, "\(theme.name)")
+        }
+        let theme = try Self.indigo(appearance: "dark")
+        let changed = try Self.indigo(appearance: "dark", code: "#00C8FF")
+        #expect(theme.name == changed.name && theme.palette.accent == changed.palette.accent)
+        let body = RafuMascotColors(theme: theme).body
+        #expect(
+            paint.dye(.dipDyed, base: body, theme: theme)
+                != paint.dye(.dipDyed, base: body, theme: changed))
+        #expect(paint.dyeCount <= RafuMascotYarnPaint.dyeCapacity)
     }
 
     @Test("A white pixel takes the bytes of the theme colour, and keeps its transparency")
@@ -444,6 +475,20 @@ struct NotchMascotYarnViewTests {
         let loaded = try #require(assets)
         let tint = clock.measure { _ = loaded.painted(RafuMascotTints(colors)) }
         print("yarn mascot, this build: load \(load), tint \(tint)")
+        let theme = RafuThemeCatalog.indigo
+        let runs = 200
+        let dye = clock.measure {
+            for _ in 0..<runs {
+                _ = RafuMascotDye(.dipDyed, base: colors.body, theme: theme)
+            }
+        }
+        let paint = RafuMascotYarnPaint()
+        let kept = clock.measure {
+            for _ in 0..<runs {
+                _ = paint.dye(.dipDyed, base: colors.body, theme: theme)
+            }
+        }
+        print("yarn mascot, this build: one dye \(dye / runs), a kept one \(kept / runs)")
     }
 
     // MARK: Helpers
@@ -498,7 +543,9 @@ struct NotchMascotYarnViewTests {
         var sleeps = 0
     }
 
-    private static func indigo(appearance: String, error: String? = nil) throws -> RafuTheme {
+    private static func indigo(
+        appearance: String, error: String? = nil, code: String? = nil
+    ) throws -> RafuTheme {
         let url = try #require(RafuThemeCatalog.resourceURL(for: .indigo))
         var json = try #require(
             JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -507,6 +554,10 @@ struct NotchMascotYarnViewTests {
             var colors = try #require(json["ui"] as? [String: Any])
             colors["error"] = error
             json["ui"] = colors
+        }
+        if let code {
+            let syntax = try #require(json["syntax"] as? [String: Any])
+            json["syntax"] = syntax.mapValues { _ in ["color": code] }
         }
         return try JSONDecoder().decode(
             RafuTheme.self, from: JSONSerialization.data(withJSONObject: json))

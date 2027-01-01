@@ -21,6 +21,12 @@ struct YarnFrame: View {
     }
 }
 
+/// `RAFU_YARN_LOOK=<raw value>` draws the picture sheets with that yarn. Without
+/// it they have plain yarn.
+nonisolated let pictureYarnLook =
+    ProcessInfo.processInfo.environment["RAFU_YARN_LOOK"]
+    .flatMap(RafuMascotYarnLook.init(rawValue:)) ?? .theme
+
 /// Draws views in a window that never shows (`offscreen-view-pictures.md`).
 @MainActor
 final class YarnRig {
@@ -31,6 +37,8 @@ final class YarnRig {
     static let size: CGFloat = 88
 
     let assets: RafuMascotYarnAssets
+    /// The yarn of `images(_:)`. Set it before the first picture.
+    var look = RafuMascotYarnLook.theme
     private let hosting = NSHostingView(rootView: AnyView(EmptyView()))
     private let window: NSWindow
     private var paint: [String: [RafuMascotLayer: Image]] = [:]
@@ -47,7 +55,9 @@ final class YarnRig {
 
     func images(_ theme: RafuTheme) -> [RafuMascotLayer: Image] {
         if let done = paint[theme.name] { return done }
-        let done = assets.painted(RafuMascotTints(RafuMascotColors(theme: theme)))
+        let colors = RafuMascotColors(theme: theme)
+        let done = assets.painted(
+            RafuMascotTints(colors, dye: RafuMascotDye(look, base: colors.body, theme: theme)))
         paint[theme.name] = done
         return done
     }
@@ -671,6 +681,7 @@ struct NotchMascotYarnPictureTests {
                         .frame(width: 380, height: 460)
                         .border(Color.white.opacity(0.2), width: 0.5)
                         .environment(\.rafuMotionAllowed, false)
+                        .environment(\.rafuMascotYarnLook, pictureYarnLook)
                         .rafuTheme(theme)
                 }
             }

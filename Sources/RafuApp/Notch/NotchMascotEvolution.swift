@@ -62,7 +62,7 @@ nonisolated struct RafuMascotDye: Hashable, Sendable {
     typealias RGB = SIMD3<Double>
 
     let look: RafuMascotYarnLook
-    /// The accent, the middle and the end of the gradient.
+    /// The yarn colour of the theme, the middle and the end of the gradient.
     let stops: [RGB]
     let surface: RafuMascotSurface
 

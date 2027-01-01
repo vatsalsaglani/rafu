@@ -80,6 +80,16 @@ struct NotchMascotEvolutionTests {
         }
     }
 
+    @Test("In a light theme the gradient begins with the yarn colour, lighter than the accent")
+    func lightTheme() throws {
+        let theme = RafuThemeCatalog.khadi
+        let body = RafuMascotColors(theme: theme).body
+        let dye = try #require(RafuMascotDye(.dipDyed, base: body, theme: theme))
+        #expect(Self.bytes(dye.stops[0]) == Self.bytes(RafuMascotDye.rgb(body)))
+        let accent = RafuMascotDye.rgb(theme.palette.accent)
+        #expect(OKLab(dye.stops[0]).lightness > OKLab(accent).lightness + 0.03)
+    }
+
     @Test("Each look has a picture of its own, and keeps the outline of the ball")
     func pictures() async throws {
         let rig = try YarnRig()
@@ -122,7 +132,7 @@ struct NotchMascotEvolutionTests {
     }
 
     @Test("With no dye map the yarn has the colour of the theme")
-    func missingMap() throws {
+    func missingMap() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appending(path: "rafu-dye-" + UUID().uuidString)
         try FileManager.default.copyItem(
@@ -131,9 +141,21 @@ struct NotchMascotEvolutionTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.removeItem(at: folder.appending(path: "dye-small.png"))
         let assets = try #require(RafuMascotYarnAssets.load(from: folder))
-        let images = RafuMascotYarnPaint().images(
-            assets, RafuThemeCatalog.indigo, look: .dipDyed)
-        #expect(images.count == RafuMascotLayer.allCases.count)
+        let rig = try YarnRig()
+        for detail in [RafuMascotYarnDetail.fine, .small] {
+            func drawn(_ look: RafuMascotYarnLook) async throws -> YarnPixels {
+                let images = RafuMascotYarnPaint().images(
+                    assets, RafuThemeCatalog.indigo, look: look)
+                #expect(images.count == RafuMascotLayer.allCases.count)
+                return try await rig.pixels(
+                    rig.frame(RafuMascotPose(), size: 88, detail: detail, images: images))
+            }
+            let plain = try await drawn(.theme)
+            #expect(plain.solid > 1500)
+            for look in Self.evolved {
+                #expect(try await drawn(look).difference(plain) == 0, "\(look) \(detail)")
+            }
+        }
     }
 
     @Test("The stored words stay")

@@ -80,6 +80,15 @@ struct NotchSettingsPictures {
                     name: "narrow-\(moment.rawValue)", example: .init(moment: moment), width: 640,
                     height: 420, defaults: island))
         }
+        for look in RafuMascotYarnLook.allCases {
+            let stored = [RafuMascotYarnLook.key: look.rawValue]
+            shots.append(Shot(name: "yarn-\(look.rawValue)", defaults: stored))
+            shots.append(Shot(name: "yarn-narrow-\(look.rawValue)", width: 640, defaults: stored))
+        }
+        shots.append(
+            Shot(
+                name: "yarn-pointer",
+                hover: (.mascotYarn, .choice(RafuMascotYarnLook.spaceDyed.rawValue))))
         for shot in shots where shot.name.hasPrefix(Self.only) { try await draw(shot) }
     }
 
