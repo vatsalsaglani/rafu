@@ -128,6 +128,22 @@ Decision record that Nemotron English can hear the user in the engine Speech on 
 means Nemotron when it is installed since 2027-01-01, after a test of the user with a real microphone. Not tested: a
 second window, VoiceOver.
 
+## A real stop when the user speaks (2027-01-01)
+
+Merged on `main` (merge cab05ba4). In the engine Speech on this Mac: a real stop when the user interrupts, a second
+recognition by Apple for short phrases and for a spoken yes, a new rule for Rafu's own voice, a note for the text
+model about the interruption, and short sounds while the user waits. Facts, values and measurements:
+[`voice-engine-on-this-mac.md`](../../references/voice-engine-on-this-mac.md). Amendments of 2027-01-01 in the
+decision records about a second voice engine with speech on the Mac ([ADR 0083](../../decisions/0083-a-second-voice-engine-speech-on-the-mac.md)),
+about a natural voice ([ADR 0086](../../decisions/0086-a-natural-voice-for-speech-on-this-mac.md)) and about Nemotron
+as the ears ([ADR 0088](../../decisions/0088-nemotron-can-hear-the-user-in-voice.md)).
+
+- Proved with the real models and made voices, in memory, with echo at -30, -20 and -10 dB, and with 16 real requests
+  to GPT-6.1 Terra for the note about the interruption (16 of 16 correct).
+- [ ] Hand check in a real room (not done): a mixed echo is not what the echo removal of macOS leaves. Talk over a
+      long answer with speakers and with a headset; say "go on"; cough; let a fan run. Then read the `barge_in` and
+      `utterance_dropped` lines of the debug transcript (numbers and decision names only, no text) and report them.
+
 ## Work log
 
 **2026-12-30, real sessions with the three live models.** The coordinator found that Rafu omits the required

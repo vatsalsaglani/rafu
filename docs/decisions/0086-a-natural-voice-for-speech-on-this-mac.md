@@ -44,6 +44,13 @@ The voice engine "Speech on this Mac" spoke only with the Apple system voices. T
 
 Speakers and a headset by hand, a real download in the app, and VoiceOver for the new rows.
 
+## Amendment, 2027-01-01: short sounds in the wait
+
+Beside the 30 clips for the tags of the text model, the natural voice has 7 short sounds that Rafu plays while the
+user waits (`Resources/VoiceEffects/fills.json`, one recording for each voice; the user accepted the 60 recordings on
+2027-01-01). They come only with the natural voice, never with a voice of macOS, and the same switch "Sound effects"
+turns them off. A new line or a line that goes needs no code.
+
 ## Revisit trigger
 
 A hand test that rejects the voice, or a change of the model, its licence or the FluidAudio version.

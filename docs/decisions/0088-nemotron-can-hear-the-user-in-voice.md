@@ -44,6 +44,13 @@ recognition. Meetings can already install Nemotron English.
 
 A real microphone, a second window, and VoiceOver.
 
+## Amendment, 2027-01-01: a second look by Apple speech
+
+Nemotron stays the ears, and Apple speech now hears the same sound again for each utterance with 800 ms or less of
+loud sound and for each spoken yes. With made voices the two together had 23 of 24 short phrases right, against 19
+with Nemotron alone. If the texts differ, the text model gets a note and asks first. A Confirm card takes one no from
+one recognition; a yes needs both, except in a session with Apple speech alone.
+
 ## Revisit trigger
 
 A streaming recognition that hears short commands better than Nemotron in the same test. The comparison of 2027-01-01

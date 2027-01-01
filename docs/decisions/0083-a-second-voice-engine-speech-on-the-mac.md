@@ -61,6 +61,14 @@ captured. On 2026-12-31 the whole engine answered three made spoken questions
 through the real API, 1.1 to 2.0 s after the end of the speech (see the reference
 note).
 
+## Amendment, 2027-01-01: the stop is a real stop
+
+Point 8 stays behind the switch `voice.local.bargeIn`. What the switch now does changed: words of the user end the
+answer for good, and Rafu goes on only when it is sure that nobody spoke. Before, Rafu only became quieter and went
+back to full volume. An interruption also sends one note to the text model with the sentences that had started, and
+Rafu can play a short sound while the user waits (switch "Sound effects"). Facts and measurements: the reference note
+about the voice engine of this Mac.
+
 ## Related
 
 - Code: `Sources/RafuApp/Voice/`, `Sources/RafuCore/Voice/`.

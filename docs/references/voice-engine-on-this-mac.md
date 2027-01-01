@@ -196,6 +196,88 @@ voice from there.
 
 A real microphone, a second window, VoiceOver.
 
+## A real stop when the user speaks, and the sounds in the wait (2027-01-01)
+
+Merged on `main` (merge cab05ba4; commits 5296523b, 8c41c0e1, 937f2c0a, 53fb67b2, 4dbb6724). Code:
+`VoiceTextTurnMachine`, `VoiceHearingFacts`, `VoiceSecondLook`, `VoiceOwnVoiceFilter`, `VoiceTextNotes`,
+`VoiceTextHistory` and `VoiceFill` in `Sources/RafuCore/Voice/`, `VoiceSpeechPacer`, `VoiceTextEngine` and
+`VoiceNemotronHearing` in `Sources/RafuApp/Voice/`, and `Resources/VoiceEffects/fills.json`. Switch
+`voice.local.bargeIn`.
+
+### The stop
+
+- 10 loud frames of the last 15 (200 ms of loud sound in 300 ms, `bargeInFrames`, `bargeInWindow`) start a hold: no
+  more sound plays and the ring of the session is emptied.
+- Words of the user end the answer for good. Before this change Rafu only became quieter and went back to full volume
+  when it found no word.
+- Rafu goes on only when it is sure that nobody spoke: the sound ended and a recognition that finds short words found
+  no word, or only words of Rafu.
+- An unclear sound stops the answer and Rafu stays silent. "Go on" brings the rest.
+
+### The second look by Apple speech
+
+- Apple speech hears each utterance with 800 ms or less of loud sound (`VoiceSecondLook.longestSound`), and each
+  spoken yes that Nemotron heard. The 800 ms are a first value, not a measured limit.
+- If the two texts differ, the text model gets a note and must ask before any action.
+- A Confirm card takes one no from one recognition. A yes needs both, except when only Apple speech heard it: a
+  session with no Nemotron, or its helper ended (`VoiceHeard.canApprove`).
+- Made voices, 2027-01-01: 19 of 24 short phrases right with Nemotron alone, 23 of 24 with the two together.
+
+### Rafu's own voice
+
+- The old rule counted words in common (60 %) with every sentence, also sentences that had not played. The new rule
+  takes only what really played, in order.
+- A short echo is compared by letters, one wrong letter of five permitted, because the hold cuts a word: "Codex runs"
+  came back as "X runs".
+- The strict word rule gave 18 false stops in 30 runs with echo at -10 dB.
+- stop, wait, no and cancel in a hold are always the user.
+- Known limit: a very short word that is no command, "what" for example, can count as echo when Rafu just said nearly
+  the same.
+
+### The note for the text model
+
+`VoiceTextNotes.interruption` gives the sentences that had started and says that the rest was not said. It goes one
+time, on the next item of the user.
+
+Proved on 2027-01-01 with 16 real requests to GPT-6.1 Terra, all tools and invented texts (8 cases, two times each):
+stop, another question, "go on", a correction, an action, and three cases with a doubt note. 16 of 16 correct; the
+model never spoke the note and never acted in a doubt case.
+
+### The small sounds in the wait
+
+`Resources/VoiceEffects/fills.json` is data: a new line or a line that goes needs no code.
+
+- thinking (breath, hmm, uh) 400 ms after the commit point when the model has no word; tool (okay, let me see, let me
+  check, one moment) 150 ms after the first tool call, so that a Confirm card can come first.
+- At most one of each kind in a turn, no thinking sound in two turns in a row, at most 24 in a session
+  (`VoiceFillPicker.maximumInSession`).
+- Never "Okay" after a question of Rafu, or with a Confirm card in this turn or the turn before.
+- The first sentence with sound ends the small sound: 80 ms at most, then a fade-out of 40 ms (`VoiceSpeechPacer`).
+- None with the voices of macOS, and none with a latched microphone that has no stop by voice.
+- The switch "Sound effects" (`voice.local.soundEffects`) turns them off.
+- The level of hmm and uh is 0.6 of the speech; the others are 1.
+- The user accepted the 60 recordings on 2027-01-01.
+
+### Measurements with the real models
+
+Made voices, in memory, echo at -30 / -20 / -10 dB:
+
+| Measure | -30 dB | -20 dB | -10 dB | Target |
+|---|---|---|---|---|
+| Hold, maximum | 241 ms | 242 ms | 189 ms | 250 ms |
+| Decision for one word, median | 937 ms | 917 ms | 922 ms | 1,200 ms |
+| Decision for one word, maximum | 999 ms | 1,001 ms | 1,005 ms | 1,200 ms |
+| "No, the other one", maximum | 1,683 ms | 1,683 ms | 1,323 ms | not met |
+| Went on over the user | 0 of 12 | 0 of 12 | 0 of 36 | — |
+| False stops in 30 runs of echo alone | 0 | 0 | 3 (6 in an earlier run) | — |
+
+The target for "No, the other one" is not met because the phrase itself lasts more than one second and Rafu is silent
+while it runs. A cough: Rafu goes on in 5 of 5. A fan louder than the echo stopped Rafu one time in each run.
+
+Not proved: a real room, because mixed echo is not what the echo removal of macOS leaves. The debug transcript shows
+it after a session of the user: the lines `barge_in` and `utterance_dropped` hold numbers and decision names only, no
+text.
+
 ## Why it matters
 
 A second `write` loses the sentence. Sound given faster than real time is
