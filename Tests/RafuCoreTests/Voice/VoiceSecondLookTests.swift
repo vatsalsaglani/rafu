@@ -125,9 +125,34 @@ struct VoiceSecondLookTests {
         #expect(Self.answer(VoiceHeard("No", recognizer: .both)) == "voice_cancel")
     }
 
-    @Test("Stop by voice: a doubtful word stops Rafu, also when one text is its own voice")
+    /// The sound ends with the echo. "Alas" was "The last" of Rafu.
+    @Test("Stop by voice: one of two texts is Rafu's own, so it was Rafu, but not with a command")
+    func ownInHold() {
+        for (nemotron, apple, goesOn) in [
+            ("Alas", "the board", true), ("the board", "Alas", true),
+            ("the board", "Stop", false), ("Stop", "the board", false),
+        ] {
+            var machine = VoiceTextTurnMachine()
+            machine.stopsByVoice = true
+            _ = machine.handle(.microphone(.latched), at: .zero)
+            _ = machine.handle(.commentary("Codex works on the board now."), at: .zero)
+            _ = machine.handle(.sentenceStarted(1), at: .milliseconds(100))
+            for step in 1...35 {
+                _ = machine.handle(
+                    .frame(isLoud: step <= 10), at: .milliseconds(1_000 + step * 20))
+            }
+            _ = machine.handle(.tick, at: .milliseconds(1_700))
+            let effects = machine.handle(
+                .final(utterance: 2, VoiceSecondLook.choose(nemotron: nemotron, apple: apple)),
+                at: .milliseconds(1_720))
+            #expect(effects.contains(.resumeSpeaking) == goesOn, "\(nemotron) \(apple)")
+            #expect(effects.contains(.stopSpeaking) != goesOn, "\(nemotron) \(apple)")
+        }
+    }
+
+    @Test("Stop by voice: a doubtful word stops Rafu")
     func doubtInHold() {
-        for (nemotron, apple) in [("So", "Stop"), ("Show me", "the board now")] {
+        for (nemotron, apple) in [("So", "Stop"), ("Show me", "Show Ben")] {
             var machine = VoiceTextTurnMachine()
             machine.stopsByVoice = true
             _ = machine.handle(.microphone(.latched), at: .zero)

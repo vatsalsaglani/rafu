@@ -42,15 +42,68 @@ struct VoiceTextPartsTests {
 
     // MARK: Own voice
 
-    @Test("60% of the words decide")
+    @Test("The longest run from the start is Rafu, and the rest is the user")
     func ownVoice() {
-        let spoken = ["Shall I stop Codex? Say yes or no."]
-        #expect(VoiceOwnVoiceFilter.isOwnVoice(heard: "say yes", spoken: spoken))
-        #expect(VoiceOwnVoiceFilter.isOwnVoice(heard: "Yes.", spoken: spoken))
-        #expect(VoiceOwnVoiceFilter.isOwnVoice(heard: "shall I stop the coder", spoken: spoken))
-        #expect(!VoiceOwnVoiceFilter.isOwnVoice(heard: "open the other board", spoken: spoken))
-        #expect(!VoiceOwnVoiceFilter.isOwnVoice(heard: "", spoken: spoken))
-        #expect(!VoiceOwnVoiceFilter.isOwnVoice(heard: "yes", spoken: []))
+        let played = ["Codex runs the tests now.", "Shall I stop it? Say yes or no."]
+        func user(
+            _ heard: String, _ sound: VoiceOwnVoiceFilter.Sound = .hold
+        ) -> String { VoiceOwnVoiceFilter.userText(heard: heard, played: played, sound: sound) }
+        // Echo only, also over the end of a sentence.
+        #expect(user("runs the tests") == "")
+        #expect(user("Tests now, shall I stop it?") == "")
+        // Echo, and then the user.
+        #expect(user("runs the tests. Stop that!") == "Stop that!")
+        #expect(user("Codex runs the don't do it") == "don't do it")
+        // Words that Rafu said somewhere are no echo.
+        #expect(user("Can you stop it?") == "Can you stop it?")
+        #expect(user("now the tests", .noHold) == "now the tests")
+        #expect(user("open the other board") == "open the other board")
+        // One word is a run only when nothing else was heard.
+        #expect(user("tests") == "" && user("Tests, show me") == "Tests, show me")
+        #expect(user("") == "" && user(" … ") == "")
+        #expect(
+            VoiceOwnVoiceFilter.userText(heard: " Yes. ", played: [], sound: .noHold) == "Yes.")
+    }
+
+    /// The pairs are from the real models, with made voices.
+    @Test("A cut echo that was heard a little wrong is Rafu, and a command never is")
+    func ownVoiceNearly() {
+        let played = [
+            "Codex runs the tests now, and Terra waits for your answer.",
+            "There are four agents on this board.", "I opened the note. Do not stop it.",
+        ]
+        func user(
+            _ heard: String, _ sound: VoiceOwnVoiceFilter.Sound = .hold
+        ) -> String { VoiceOwnVoiceFilter.userText(heard: heard, played: played, sound: sound) }
+        for text in ["X runs", "Codec", "R four", "I hope.", "Open the note."] {
+            #expect(user(text) == "", "\(text)")
+            #expect(user(text, .wentOnAfterHold) == text && user(text, .noHold) == text)
+        }
+        // Other words, a word with fewer than four letters, and commands.
+        for text in ["Hello", "What is that", "Hey", "Show me Codex", "Codec no", "Wait, R four"] {
+            #expect(user(text) == text, "\(text)")
+        }
+        // With no hold: only a longer text.
+        #expect(user("Kodex runs the test now and terror", .noHold) == "")
+        #expect(user("Codex runs the other tests first", .noHold) != "")
+    }
+
+    @Test("A command in a hold is the user, also when Rafu just said that word")
+    func ownVoiceCommands() {
+        let played = ["Shall I stop it? Say yes or no."]
+        func user(
+            _ heard: String, _ sound: VoiceOwnVoiceFilter.Sound
+        ) -> String { VoiceOwnVoiceFilter.userText(heard: heard, played: played, sound: sound) }
+        for text in ["Stop.", "no", "wait, wait", "okay stop", "Hey Rafu, cancel please"] {
+            #expect(user(text, .hold) == text && user(text, .wentOnAfterHold) == text)
+        }
+        #expect(user("no", .noHold) == "" && user("Stop", .noHold) == "")
+        #expect(user("yes or no", .hold) == "")
+        // The sound went on after the echo: the command stays, and its rest.
+        #expect(user("yes or no", .wentOnAfterHold) == "no")
+        #expect(user("shall I stop it", .wentOnAfterHold) == "stop it")
+        #expect(user("say yes", .wentOnAfterHold) == "")
+        #expect(user("please", .hold) == "please" && user("yes", .hold) == "")
     }
 
     // MARK: Yes and no

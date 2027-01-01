@@ -17,7 +17,7 @@ import Testing
 /// - `RAFU_VOICE_MODEL_DIR`: the folder of the natural voice, for one test.
 ///
 /// The prints are only numbers.
-private enum RealEars {
+enum RealEars {
     static let environment = ProcessInfo.processInfo.environment
     static let folder = environment["RAFU_VOICE_EARS_DIR"]
     static let voiceFolder = environment["RAFU_VOICE_MODEL_DIR"]

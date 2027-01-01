@@ -653,6 +653,35 @@ struct VoiceTextTurnMachineTests {
         #expect(bench.count(.resumeSpeaking) == 0 && bench.requestItems.count == 1)
     }
 
+    @Test("Stop by voice: words of a sentence that did not play yet are the user")
+    func ownVoiceOfTheQueue() {
+        let answer = Self.longText + " Can you see the board? You can stop it there."
+        var bench = Self.speaking(answer, stopsByVoice: true)
+        #expect(bench.said.count == 5)
+        bench.say("Can you stop", at: .milliseconds(3_200))
+        bench.run(until: .seconds(8))
+        #expect(bench.facts.map(\.decision) == [.userWords])
+        #expect(bench.requestItems.last?.last == .user("Can you stop"))
+    }
+
+    @Test("Stop by voice: an echo and then a command of the user leave the command")
+    func ownVoiceThenStop() {
+        var bench = Self.speaking(stopsByVoice: true)
+        bench.say("the tests stop please", at: .milliseconds(3_200))
+        bench.run(until: .seconds(8))
+        #expect(bench.requestItems.last?.last == .user("stop please"))
+    }
+
+    @Test("Stop by voice: a command that Rafu also said is the user, in each text of it")
+    func ownCommand() {
+        var bench = Self.speaking(
+            "I can stop the agent Codex for you now and here. Terra waits.", stopsByVoice: true)
+        bench.say("Stop", at: .milliseconds(3_200))
+        bench.run(until: .seconds(8))
+        #expect(bench.facts.map(\.decision) == [.userWords])
+        #expect(bench.requestItems.last?.last == .user("Stop"))
+    }
+
     // MARK: Commentary
 
     @Test("Commentary is spoken with no request, and the next request knows it")
@@ -800,6 +829,31 @@ struct VoiceTextTurnMachineTests {
                 if case .emit(.functionCall(_, "voice_confirm", _)) = $0 { true } else { false }
             }
             #expect(isAnswer == counts)
+        }
+    }
+
+    @Test("A card: the question of Rafu as echo never approves it")
+    func cardEcho() {
+        for (delay, words) in [(0, "say yes"), (0, "yes"), (200, "yes"), (440, "yes")] {
+            var machine = VoiceTextTurnMachine()
+            machine.stopsByVoice = true
+            _ = machine.handle(.microphone(.latched), at: .zero)
+            _ = machine.handle(.commentary("Shall I start Codex? Say yes."), at: .zero)
+            _ = machine.handle(.sentenceStarted(1), at: .milliseconds(100))
+            _ = machine.handle(.confirmCard(isWaiting: true), at: .milliseconds(500))
+            _ = machine.handle(.sentenceEnded(1), at: .seconds(1))
+            var effects: [VoiceTextTurnMachine.Effect] = []
+            for step in 0..<15 {
+                effects += machine.handle(
+                    .frame(isLoud: true), at: .milliseconds(1_000 + delay + step * 20))
+            }
+            _ = machine.handle(.tick, at: .seconds(5))
+            effects += machine.handle(.final(utterance: 2, VoiceHeard(words)), at: .seconds(5))
+            effects += machine.handle(.tick, at: .seconds(9))
+            #expect(
+                !effects.contains {
+                    if case .emit(.functionCall) = $0 { true } else { false }
+                })
         }
     }
 
