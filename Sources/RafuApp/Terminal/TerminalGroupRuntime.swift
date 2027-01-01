@@ -544,7 +544,8 @@ nonisolated struct TerminalGroupRuntime: Sendable {
             groups[groupID] = try TerminalGroupSnapshot(
                 id: group.id, name: group.name, root: root, focusedPaneID: focused,
                 savedLayoutID: group.savedLayoutID, panes: remainingPanes,
-                retainedPaneCount: retainedPaneCount - 1)
+                // The panes of an Ensemble terminal are not in the window's count.
+                retainedPaneCount: retainedPaneCount - (ensembleGroupIDs.contains(groupID) ? 0 : 1))
             advanceGeneration()
             return .cleanupProcesses(sessionIDs: token.affectedSessionIDs)
 

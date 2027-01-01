@@ -246,11 +246,21 @@ Rules now.
   unchanged.
 
 Unverified: keyboard focus at mount; readability of a focused terminal at
-25–50 %; ⌃` on a focused card terminal now seems to do nothing because the card
-reclaims the lease; ⌃` with nothing selected can still reveal a parked group as
-an editor tab; the Terminals panel may update late because `canvasResources` is
+25–50 %; the Terminals panel may update late because `canvasResources` is
 not observed; undo of an add leaves a parked running shell; two cards for one
 group are both live (pre-existing).
+
+**⌃` and Ensemble terminals (corrected 2027-01-01).** Each card's terminal is a
+parked group, so `toggleTerminal()` took the newest card's terminal (for example a
+running agent) and opened it in an editor tab. It now skips each group that is on
+an Ensemble (`isOnEnsemble`), and with a board in front it does not hide the
+focused card's terminal. It shows the terminal that the user hid, or a new one.
+
+**Closing a split pane of an Ensemble terminal (corrected 2027-01-01).** Ensemble
+groups are not in `retainedPaneCount`, but `finalizeClose` always took 1 from it.
+With no other terminal in the window the count was -1, and the close failed with
+"TerminalGroupSnapshotError error 1" (`retainedPaneLimitExceeded`). A change to a
+group must use the same rule as the count: 0 for a group in `ensembleGroupIDs`.
 
 Tests: `CanvasTerminalAddStartTests`, `CanvasTerminalLeaseTests`. Run
 `swift test --filter "CanvasTerminalAddStartTests|CanvasTerminalLeaseTests"`.

@@ -1389,13 +1389,17 @@ final class WorkspaceSession {
     /// parked, until revealed again, explicitly closed, or the workspace
     /// switches. `closeTerminalTab(_:)` is the one that also terminates the
     /// shell.
+    ///
+    /// The terminals of an Ensemble are not part of this: a card's terminal is
+    /// always in the parked list, and it belongs to its board. With a board in
+    /// front, the command opens a terminal and leaves the focused card alone.
     func toggleTerminal() {
         guard !isTerminalGroupModalInputBlocked else { return }
-        if let selectedTerminalGroupID {
+        if selectedCanvasID == nil, let selectedTerminalGroupID {
             hideTerminalGroup(selectedTerminalGroupID)
         } else if let selectedTerminalTabID {
             hideTerminalTab(selectedTerminalTabID)
-        } else if let parked = parkedTerminalGroupIDs.first {
+        } else if let parked = parkedTerminalGroupIDs.first(where: { !isOnEnsemble($0) }) {
             revealTerminalGroup(parked)
         } else if let parked = parkedTerminalSessions.first {
             revealTerminalSession(parked.id)

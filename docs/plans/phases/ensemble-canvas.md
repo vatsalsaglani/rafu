@@ -805,9 +805,7 @@ Details: `docs/references/ensemble-agent-terminal-tools.md` section 9 and
   see the board pan once the card reaches its end on the next gesture; ⌘-scroll
   zooms over a card; Space or Hand tool pans over a card; wheel pan speed.
 - **Unverified (code-read or headless only):** keyboard focus at mount;
-  readability of a focused terminal at 25–50 %; ⌃` on a focused card terminal
-  seems to do nothing now (the card reclaims the lease); ⌃` with nothing selected
-  can still reveal a parked group as an editor tab; the Terminals panel may update
+  readability of a focused terminal at 25–50 %; the Terminals panel may update
   late (`canvasResources` is not observed); undo of an add leaves a parked running
   shell; two cards for one group are both live (older behaviour); the board
   reload re-present (D6) was not confirmed in the app; the hit test into a

@@ -79,7 +79,7 @@ struct CanvasTerminalLeaseTests {
     }
 
     @Test(
-        "Hiding a card's terminal group (⌃`) frees the lease and the mounted card claims it again")
+        "Hiding a card's terminal group frees the lease and the mounted card claims it again")
     func hideThenClaim() async throws {
         let fixture = try await CanvasTerminalStartFixture()
         let session = fixture.session
@@ -87,7 +87,7 @@ struct CanvasTerminalLeaseTests {
         session.addCanvasTerminal(board.id)
         let groupID = try fixture.groupID(of: try #require(board.cards.first))
         #expect(session.selectedTerminalGroupID == groupID)
-        session.toggleTerminal()
+        session.hideTerminalGroup(groupID)
         #expect(session.canvasTerminalOwners[groupID] == nil)
         let holder = session.canvasTerminalLeaseHolder(groupID, board: board.id)
         #expect(holder == CanvasTerminalLeaseHolder.none)
@@ -95,6 +95,67 @@ struct CanvasTerminalLeaseTests {
             CanvasTerminalCardBlock.decide(isRunning: true, holder: holder, boardCanPresent: true)
                 == .claim)
         #expect(!fixture.hasEditorTab(groupID))
+        session.teardownTerminalGroups()
+    }
+
+    @Test("The terminal shortcut opens a new terminal, never the terminal of an Ensemble card")
+    func shortcutLeavesEnsembleTerminals() async throws {
+        let fixture = try await CanvasTerminalStartFixture()
+        let session = fixture.session
+        session.addCanvasTerminal(fixture.board.id)
+        let card = try fixture.groupID(of: try #require(fixture.board.cards.first))
+        // The card's terminal is in the hidden list, as after a start by an agent.
+        session.hideTerminalGroup(card)
+        #expect(session.parkedTerminalGroupIDs.contains(card))
+
+        session.toggleTerminal()
+        #expect(!fixture.hasEditorTab(card))
+        let new = try #require(session.selectedTerminalGroupID)
+        #expect(new != card)
+        #expect(!session.terminal.isEnsembleTerminalGroup(new))
+
+        // The shortcut still hides its own terminal and shows the same one again.
+        session.toggleTerminal()
+        #expect(!fixture.hasEditorTab(new))
+        session.toggleTerminal()
+        #expect(session.selectedTerminalGroupID == new)
+        #expect(!fixture.hasEditorTab(card))
+        session.teardownTerminalGroups()
+    }
+
+    @Test("The terminal shortcut opens a new terminal while a card on the board has the focus")
+    func shortcutWithFocusedCard() async throws {
+        let fixture = try await CanvasTerminalStartFixture()
+        let session = fixture.session
+        session.addCanvasTerminal(fixture.board.id)
+        let card = try fixture.groupID(of: try #require(fixture.board.cards.first))
+        #expect(session.selectedTerminalGroupID == card)
+        session.toggleTerminal()
+        #expect(session.canvasTerminalOwners[card] == fixture.board.id)
+        #expect(!fixture.hasEditorTab(card))
+        #expect(session.selectedTerminalGroupID != card)
+        #expect(session.terminal.terminalGroups.count == 2)
+        session.teardownTerminalGroups()
+    }
+
+    @Test("A split pane of an Ensemble terminal in an editor tab closes with no error")
+    func closesSplitPaneOfEnsembleTerminal() async throws {
+        let fixture = try await CanvasTerminalStartFixture()
+        let session = fixture.session
+        session.addCanvasTerminal(fixture.board.id)
+        let groupID = try fixture.groupID(of: try #require(fixture.board.cards.first))
+        session.revealTerminalGroup(groupID)
+        session.canvasTerminalOwners[groupID] = nil
+        session.splitFocusedTerminalPane(.right)
+        let pane = try #require(session.terminal.terminalGroup(groupID)?.focusedPaneID)
+        #expect(session.terminal.terminalGroup(groupID)?.panes.count == 2)
+        // The window has no terminal of its own, so its pane count is 0.
+        #expect(session.retainedTerminalPaneCount == 0)
+
+        session.closeTerminalPane(pane)
+        if session.pendingTerminalGroupClose != nil { session.confirmTerminalGroupClose() }
+        #expect(!session.isOpenFolderErrorPresented, "\(session.openFolderErrorMessage ?? "")")
+        #expect(session.terminal.terminalGroup(groupID)?.panes.count == 1)
         session.teardownTerminalGroups()
     }
 
