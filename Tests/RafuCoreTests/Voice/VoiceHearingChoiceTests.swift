@@ -4,16 +4,15 @@ import Testing
 
 @Suite("The recognition of the local engine")
 struct VoiceHearingChoiceTests {
-    @Test("Nemotron hears only when it is selected and installed; automatic is Apple for now")
+    @Test("Nemotron hears when it is installed, unless the user selected Apple")
     func listener() {
         for isInstalled in [false, true] {
             #expect(VoiceHearingChoice.apple.listener(isNemotronInstalled: isInstalled) == .apple)
-            #expect(
-                VoiceHearingChoice.automatic.listener(isNemotronInstalled: isInstalled) == .apple)
         }
-        #expect(!VoiceHearingChoice.automaticPrefersNemotron)
-        #expect(VoiceHearingChoice.nemotron.listener(isNemotronInstalled: true) == .nemotron)
-        #expect(VoiceHearingChoice.nemotron.listener(isNemotronInstalled: false) == .apple)
+        for choice in [VoiceHearingChoice.automatic, .nemotron] {
+            #expect(choice.listener(isNemotronInstalled: true) == .nemotron)
+            #expect(choice.listener(isNemotronInstalled: false) == .apple)
+        }
     }
 
     @Test("The saved words are fixed, and an unknown one is automatic")

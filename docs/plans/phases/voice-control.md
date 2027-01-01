@@ -125,8 +125,8 @@ real download in the app, VoiceOver for the new rows.
 
 Decision record that Nemotron English can hear the user in the engine Speech on this Mac
 ([ADR 0088](../../decisions/0088-nemotron-can-hear-the-user-in-voice.md)). Reviewed and merged on `main`. Automatic
-still means Apple; the recording of the user decides if that changes. Not tested: a real microphone, a second window,
-VoiceOver.
+means Nemotron when it is installed since 2027-01-01, after a test of the user with a real microphone. Not tested: a
+second window, VoiceOver.
 
 ## Work log
 

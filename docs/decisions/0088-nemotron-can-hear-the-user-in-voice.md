@@ -16,8 +16,8 @@ recognition. Meetings can already install Nemotron English.
 ## Decision
 
 1. Settings ▸ Voice ▸ "Recognition" has the choices Automatic, Nemotron English and Apple.
-2. Automatic means Apple until recordings of the user show that Nemotron hears better
-   (`VoiceHearingChoice.automaticPrefersNemotron = false`, one constant).
+2. Automatic means Nemotron English when it is installed, and Apple until then. (Changed on 2027-01-01: until then it
+   meant Apple. The user tested both with a real microphone and found Nemotron better.)
 3. Voice and Meetings share one install (626 MB). Meetings does not remove the files while a voice session uses them.
 4. One helper process (`RafuMeetingsWorker --mode voice`) serves the voice and the ears, or one of them. If one part
    cannot load, the other goes on. A session starts it at most two times, and the end of the session closes it.
@@ -46,4 +46,5 @@ A real microphone, a second window, and VoiceOver.
 
 ## Revisit trigger
 
-The recording of the user decides if Automatic prefers Nemotron.
+A streaming recognition that hears short commands better than Nemotron in the same test. The comparison of 2027-01-01
+(made voices, 156 clips) found none: Parakeet Ultra hears a whole command better, but gives its text only at the end.

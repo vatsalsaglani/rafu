@@ -348,10 +348,9 @@ struct VoiceNemotronHearingTests {
         #expect(parts(rig).speaker is VoiceFallbackSpeaker)
         #expect(parts(rig, voice: false).hearing is VoiceFallbackHearing)
         #expect(parts(rig, voice: false).speaker is VoiceAppleSpeaker)
-        for choice in [VoiceHearingChoice.apple, .automatic] {
-            #expect(parts(rig, choice).hearing is VoiceAppleHearing)
-            #expect(parts(rig, choice).speaker is VoiceFallbackSpeaker)
-        }
+        #expect(parts(rig, .automatic).hearing is VoiceFallbackHearing)
+        #expect(parts(rig, .apple).hearing is VoiceAppleHearing)
+        #expect(parts(rig, .apple).speaker is VoiceFallbackSpeaker)
         #expect(parts(rig, installed: false).hearing is VoiceAppleHearing)
         #expect(parts(rig, helper: false).hearing is VoiceAppleHearing)
         #expect(rig.launcher.specs.isEmpty)
@@ -420,8 +419,8 @@ struct VoiceNemotronHearingTests {
         }
         let missing = MeetingModelInstallState.notInstalled(bytes: 1)
         let installed = MeetingModelInstallState.installed(revision: "r")
-        #expect(text(.automatic, nil).hasPrefix("Apple speech listens."))
-        #expect(text(.automatic, installed).hasPrefix("Apple speech listens."))
+        #expect(text(.automatic, installed) == "Nemotron English listens, on this Mac.")
+        #expect(text(.automatic, missing).hasPrefix("Apple speech listens until"))
         #expect(text(.apple, installed) == "Apple speech listens, on this Mac.")
         #expect(text(.nemotron, missing).hasPrefix("Apple speech listens until"))
         #expect(text(.nemotron, missing).contains("626.2 MB"))
@@ -431,10 +430,11 @@ struct VoiceNemotronHearingTests {
             text(.nemotron, installed, isAppleMissing: true).contains("no second recognition"))
         #expect(text(.nemotron, installed, .stopped).contains("again in the next voice session"))
         #expect(text(.nemotron, .downloading(fraction: 0.43)).hasPrefix("Downloading. 43%"))
+        #expect(Words.offersHearingDownload(.automatic, state: missing))
         #expect(Words.offersHearingDownload(.nemotron, state: missing))
         #expect(Words.offersHearingDownload(.nemotron, state: .failed(.downloadFailed)))
         for (choice, state) in [
-            (VoiceHearingChoice.automatic, missing), (.apple, missing), (.nemotron, installed),
+            (VoiceHearingChoice.automatic, installed), (.apple, missing), (.nemotron, installed),
             (.nemotron, .verifying),
         ] { #expect(!Words.offersHearingDownload(choice, state: state)) }
         #expect(Words.hearingWarning(.nemotron, state: installed, health: .stopped) != nil)

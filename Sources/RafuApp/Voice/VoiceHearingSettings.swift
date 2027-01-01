@@ -116,9 +116,7 @@ nonisolated extension VoiceSettingsPresentation {
         if choice.wantsNemotron {
             return "Apple speech listens until Nemotron English is installed. \(size) download."
         }
-        return choice == .apple
-            ? "Apple speech listens, on this Mac."
-            : "Apple speech listens. Nemotron English is another recognition, also on this Mac."
+        return "Apple speech listens, on this Mac."
     }
 
     static func offersHearingDownload(
