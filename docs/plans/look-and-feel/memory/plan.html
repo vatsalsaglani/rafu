@@ -209,12 +209,36 @@ make test runs only the unit tests. make check also runs the map tests and the l
 <p class="cap">Two servers in the study (the official MCP memory server and Graphiti) do not know which agent calls. Rafu knows, because each agent runs in a terminal that Rafu started.</p>
 </section>
 
-<section><div class="num">9 · Your decisions</div><h2>Five questions</h2>
-<div class="q"><b>1. Pages in a folder, with the goal card on the board and the question over the link?</b><span>Recommendation: yes. You agreed with the prototypes.</span></div>
-<div class="q"><b>2. When an agent wants to keep a lasting memory: Ask or Allow at first?</b><span>Recommendation: Ask. Entries on a goal page need no approval.</span></div>
-<div class="q"><b>3. Memories about you: off for agents at first?</b><span>Recommendation: yes, with one switch.</span></div>
-<div class="q"><b>4. Can Rafu show the memory files of Grok Build and Claude Code, read-only, to you only?</b><span>Recommendation: yes, as Agent History reads session files.</span></div>
-<div class="q"><b>5. Is the second Mac in 0.1.43 or one release later?</b><span>Recommendation: one release later. Do you have a second Mac with iCloud Drive or Google Drive for the test?</span></div>
+<section><div class="num">9 · Your decisions</div><h2>Decided on 1 January 2027</h2>
+<div class="q"><b>1. The form</b><span>Pages in a folder, with the goal card on the board and the question over the link.</span></div>
+<div class="q"><b>2. When an agent wants to keep a memory</b><span>Ask at first. You can change it to Allow.</span></div>
+<div class="q"><b>3. Memories about you</b><span>Rafu asks you one time, at the first start, if your agents can share what they know about you. No answer yet means off.</span></div>
+<div class="q"><b>4. The files of Grok Build and Claude Code</b><span>Rafu shows them to you, read-only.</span></div>
+<div class="q"><b>5. The releases</b><span>All of version 1 is in 0.1.43. The folder for a second Mac comes one version later; the first test is iCloud Drive on your two Macs.</span></div>
+<div class="q"><b>6. The stricter rules from the research</b><span>Accepted.</span></div>
+</section>
+<section><div class="num">10 · The calm interface</div><h2>The title and one quiet line. The rest opens.</h2>
+<p>You said that the first prototype looked very busy. <a href="index.html" style="color:var(--accent)">The prototype</a> is now the calm one. Its own controls are behind the "Prototype" button at the bottom right.</p>
+<div class="tw"><table><tr><th>Place</th><th>Before</th><th>Now</th></tr>
+<tr><td>A row in the list</td><td>Ring icon, title, one or two chips, name, date</td><td>Title and one line. A coloured line only when you must act.</td></tr>
+<tr><td>The Memory view</td><td>Three columns and four groups</td><td>The list and the open memory. Goal pages and the files of each agent are two lines below the list.</td></tr>
+<tr><td>The open memory</td><td>Source, readers, history and five icons at once</td><td>The text first, one line for the source. History and readers open. One menu for the actions.</td></tr>
+<tr><td>The goal page</td><td>Four equal boxes, a time on each line</td><td>The goal, what is left, who does it. Decisions and findings are one list that opens.</td></tr>
+<tr><td>Settings</td><td>Cards with pictures and long text</td><td>Four groups, one idea each.</td></tr></table></div>
+<p class="cap">Pictures: <code>docs/plans/look-and-feel/comparisons/memory-calm-*.png</code>.</p>
+</section>
+<section><div class="num">11 · Integration tests</div><h2>The real parts joined, in a temporary folder</h2>
+<div class="tw"><table><tr><th>Test</th><th>It passes when</th></tr>
+<tr><td>Two agents through the real tool server</td><td>One keeps, you accept, the other finds and reads it.</td></tr>
+<tr><td>A switch goes off during a session</td><td>That program gets no search result, no count, no text.</td></tr>
+<tr><td>Many writes at one moment to one goal page</td><td>No entry is lost and the order is stable.</td></tr>
+<tr><td>Change, retire, delete, rebuild the index</td><td>A deleted memory does not come back.</td></tr>
+<tr><td>An invented key in each field</td><td>It is refused, and it is in no file, index, log or error text.</td></tr>
+<tr><td>A proposal changes before Keep</td><td>The old approval does not count.</td></tr>
+<tr><td>Rafu ends during a write</td><td>After the start, the files are whole.</td></tr>
+<tr><td>A finished goal page</td><td>It is closed for agents.</td></tr>
+<tr><td>"About you" with no answer</td><td>Agents get no memory about you, and no count.</td></tr></table></div>
+<p class="cap">Then one live check by hand on the board: Claude Code, Codex, Antigravity and Grok Build each find a memory that another one wrote, and you name no tool.</p>
 </section>
 </main>
 <script>document.getElementById('th').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.body.dataset.theme=b.dataset.t;document.querySelectorAll('#th button').forEach(x=>x.setAttribute('aria-pressed',x===b))});if(location.hash==='#khadi')document.querySelector('[data-t=khadi]').click();</script>
