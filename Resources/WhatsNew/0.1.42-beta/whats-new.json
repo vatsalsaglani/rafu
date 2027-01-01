@@ -7,7 +7,7 @@
       "name": "Voice on this Mac",
       "title": "Ten voices moved in",
       "text": "Mira, Zoe, Leo and seven more speak on your Mac, and Nemotron can listen there too. No sound leaves it: only text goes to OpenAI. Turn on “Stop when I speak”, and they stop when you talk.",
-      "footnote": "Needs macOS 26 and an OpenAI key. English only. Settings ▸ Voice ▸ Voice engine.",
+      "footnote": "Needs macOS 26, an OpenAI key and a download of 172 MB. English only. Settings ▸ Voice.",
       "stills": ["voice-engine", "voice-natural"],
       "picture": "Settings, Voice, with the engine Speech on this Mac, and then with the natural voice Mira",
       "buttons": [{ "title": "Meet the voices", "action": "voiceSettings", "main": true }]
