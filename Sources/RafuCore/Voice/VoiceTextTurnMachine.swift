@@ -112,9 +112,12 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     static let bargeInFrames = 10
     static let bargeInWindow: UInt32 = 1 << 15 - 1
     static let maximumCommentary = 4
-    /// The first sound of the wait comes this long after the commit point, when
-    /// the model has no word yet.
-    static let fillWait: Duration = .milliseconds(400)
+    /// A sound of thinking comes this long after the commit point, when the model
+    /// has no word yet. 400 ms was too early: the user heard a hum as the answer
+    /// to "Hey" (2027-01-01).
+    static let fillWait: Duration = .milliseconds(1_500)
+    /// No sound of thinking for a shorter request, such as a greeting.
+    static let fillWords = 3
     /// A tool can open a Confirm card at once. Then no sound comes before it.
     static let toolFillWait: Duration = .milliseconds(150)
     static let roundsText = "I stopped after eight steps. Tell me if I shall go on."
@@ -285,6 +288,8 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     /// Counts the committed turns.
     private var turnNumber = 0
     private var lastThinkingTurn = -1
+    /// The first answer of a session comes with no sound of the wait. Tests set 0.
+    public var turnsWithoutFills = 1
     private var lastCardTurn = -2
     private var speechStartedAt: Duration?
     private var speechEndedAt: Duration?
@@ -976,13 +981,16 @@ public nonisolated struct VoiceTextTurnMachine: Sendable {
     }
 
     private func fillDue(_ turn: Turn) -> (kind: VoiceFill.Kind, at: Duration)? {
-        guard !picker.fills.isEmpty, turn.isCommitted, !turn.hasText, !turn.isQuiet,
+        guard !picker.fills.isEmpty, turnNumber > turnsWithoutFills, turn.isCommitted,
+            !turn.hasText, !turn.isQuiet,
             turn.sentences.isEmpty, turn.unspoken.isEmpty
         else { return nil }
         if let firstCallAt = turn.firstCallAt {
             return turn.hadToolFill ? nil : (.tool, firstCallAt + Self.toolFillWait)
         }
-        guard !turn.hadThinkingFill, lastThinkingTurn != turnNumber - 1 else { return nil }
+        guard !turn.hadThinkingFill, lastThinkingTurn != turnNumber - 1,
+            VoiceTextWords.words(turn.text).count >= Self.fillWords
+        else { return nil }
         return (.thinking, turn.committedAt + Self.fillWait)
     }
 

@@ -65,6 +65,7 @@ actor VoiceTextEngine: VoiceEngine {
         (events, continuation) = AsyncStream.makeStream(of: VoiceLiveServerEvent.self)
         machine.playsEffects = services.hasSoundEffects
         machine.fills = services.fills
+        machine.turnsWithoutFills = services.turnsWithoutFills
     }
 
     private func makeRequest(_ delegation: VoiceDelegationConfig) -> VoiceResponsesRequest {

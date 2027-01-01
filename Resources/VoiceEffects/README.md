@@ -13,14 +13,14 @@ One laugh, sigh and breath for each of the ten natural voices: `<effect>-<voice 
 
 ## Sounds for the wait
 
-`<hmm|uh|okay|see|check|moment>-<voice ID>.wav`: 60 more files of the same model and voices, made on 2027-01-01. The
-user listened to all of them and accepted them. Their peak is 0.9. `fills.json` says when Rafu can play each one
+`<hmm|okay|see|check|moment>-<voice ID>.wav`: 50 more files of the same model and voices, made on 2027-01-01. The
+user listened to all of them and accepted them. Ten files with "uh" are gone: in a conversation it was unpleasant. Their peak is 0.9. `fills.json` says when Rafu can play each one
 (`VoiceFill`), and the breath of above is in it too:
 
 - `kind`: "thinking" (the text model has no word yet) or "tool" (a tool starts).
-- `texts`: what a speech recognition can hear in it, so that Rafu does not take its own sound for the user. "uh" sounds
-  like "uh", "um" or "ah" in different voices.
-- `level`: times the speech level of the voice. "hmm" and "uh" have 0.6: a hum is about two times as loud as words with
+- `texts`: what a speech recognition can hear in it, so that Rafu does not take its own sound for the user. "hmm" can
+  sound like "mm" or "um".
+- `level`: times the speech level of the voice. "hmm" has 0.6: a hum is about two times as loud as words with
   the same peak.
 - `soundsLikeYes`: never after a question of Rafu, and not near a Confirm card.
 

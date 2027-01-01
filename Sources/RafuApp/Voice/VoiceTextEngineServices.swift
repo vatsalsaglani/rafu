@@ -111,6 +111,7 @@ nonisolated struct VoiceTextEngineServices: Sendable {
     var hasSoundEffects = false
     /// The sounds for the wait. None without `hasSoundEffects`.
     var fills: [VoiceFill] = []
+    var turnsWithoutFills = 1
 
     @available(macOS 26, *)
     static func live(_ context: VoiceEngineContext) -> VoiceTextEngineServices {

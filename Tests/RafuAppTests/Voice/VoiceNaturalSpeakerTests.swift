@@ -363,8 +363,8 @@ struct VoiceNaturalSpeakerTests {
         let clips = VoiceEffectClips.bundled
         let levels: [VoiceSoundEffect: Double] = [.laugh: 0.45, .sigh: 0.3, .breath: 0.18]
         let names = try FileManager.default.contentsOfDirectory(atPath: clips.folder.path)
-        // Three effects and six sounds for the wait.
-        #expect(names.filter { $0.hasSuffix(".wav") }.count == 90)
+        // Three effects and five sounds for the wait.
+        #expect(names.filter { $0.hasSuffix(".wav") }.count == 80)
         for voice in VoiceNaturalVoiceCatalog.voices {
             let speech = try #require(VoiceEffectClips.speechPeaks[voice.id])
             for (effect, level) in levels {
@@ -391,7 +391,7 @@ struct VoiceNaturalSpeakerTests {
         let clips = VoiceEffectClips.bundled
         let fills = clips.fills()
         #expect(
-            fills.filter { $0.kind == .thinking }.map(\.id) == ["breath", "hmm", "uh"])
+            fills.filter { $0.kind == .thinking }.map(\.id) == ["breath", "hmm"])
         #expect(
             fills.filter { $0.kind == .tool }.map(\.id) == ["okay", "see", "check", "moment"])
         #expect(fills.filter(\.soundsLikeYes).map(\.id) == ["okay"])

@@ -247,16 +247,20 @@ model never spoke the note and never acted in a doubt case.
 
 `Resources/VoiceEffects/fills.json` is data: a new line or a line that goes needs no code.
 
-- thinking (breath, hmm, uh) 400 ms after the commit point when the model has no word; tool (okay, let me see, let me
-  check, one moment) 150 ms after the first tool call, so that a Confirm card can come first.
+- **None in the first answer of a session** (`turnsWithoutFills`). The user, 2027-01-01: a hum as the answer to a spoken
+  "Hey" was "very off putting". So "uh" is gone too.
+- Thinking (breath, hmm): 1.5 s after the commit point when the model has no word. Never for a request of one or two
+  words. Before that day it was 400 ms.
+- Tool (okay, let me see, let me check, one moment): 150 ms after the first tool call, so that a Confirm card can come
+  first.
 - At most one of each kind in a turn, no thinking sound in two turns in a row, at most 24 in a session
   (`VoiceFillPicker.maximumInSession`).
 - Never "Okay" after a question of Rafu, or with a Confirm card in this turn or the turn before.
 - The first sentence with sound ends the small sound: 80 ms at most, then a fade-out of 40 ms (`VoiceSpeechPacer`).
 - None with the voices of macOS, and none with a latched microphone that has no stop by voice.
 - The switch "Sound effects" (`voice.local.soundEffects`) turns them off.
-- The level of hmm and uh is 0.6 of the speech; the others are 1.
-- The user accepted the 60 recordings on 2027-01-01.
+- The level of hmm is 0.6 of the speech; the others are 1.
+- The user accepted the recordings on 2027-01-01.
 
 ### Measurements with the real models
 

@@ -35,7 +35,7 @@ private final class EngineRig: Sendable {
                 supportsBargeIn: { removesEcho }, agentNames: { ["Terra", "Codex"] }),
             services: VoiceTextEngineServices(
                 hearing: hearing, speaker: speaker, responses: responses, clock: clock.clock,
-                hasSoundEffects: effects, fills: fills))
+                hasSoundEffects: effects, fills: fills, turnsWithoutFills: 0))
     }
 
     deinit {
@@ -402,7 +402,7 @@ struct VoiceTextEngineTests {
             rig.hearing.next("How many agents are there?")
             try await rig.engine.send(.inputAudioMute)
             try await rig.request(1)
-            try await rig.pass(.milliseconds(400))
+            try await rig.pass(.milliseconds(1_500))
             try await until("the sound") { rig.speaker.fills == ["hmm"] }
             guard hasSound else {
                 // A voice with no sounds: silence, and nothing waits for it.
