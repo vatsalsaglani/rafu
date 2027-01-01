@@ -30,6 +30,17 @@ nonisolated enum SettingsRowsNotch {
             standard: "On",
             keywords: "orb face"),
         SettingsRowInfo(
+            id: .mascotYarn,
+            title: "Yarn of the mascot",
+            oldPlace: "",
+            page: .notch,
+            section: "Companion",
+            details:
+                "Dip-dyed, space-dyed and three yarns begin with the accent of your theme and go on to two more of its colours. They also show on the terminals of an Ensemble. The Live Activity keeps its own colours, and Increase Contrast shows the drawn mascot.",
+            standard: "Theme colour",
+            keywords: "gradient evolution dye color ball colour wool rainbow look",
+            isNew: true),
+        SettingsRowInfo(
             id: .openOnHover,
             title: "Open when the pointer rests on it",
             oldTitle: "Open when the pointer rests on the notch",

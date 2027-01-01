@@ -215,7 +215,10 @@ struct NotchMascotSmallPictureTests {
         _ rig: YarnRig, _ view: some View, theme: RafuTheme, times: CGFloat = 6, text: String = ""
     ) async throws -> Cell {
         let bitmap = try await rig.picture(
-            view.environment(\.rafuMotionAllowed, false).rafuTheme(theme), pixels: 2)
+            view.environment(\.rafuMotionAllowed, false)
+                .environment(\.rafuMascotYarnLook, pictureYarnLook)
+                .rafuTheme(theme),
+            pixels: 2)
         let image = NSImage(size: bitmap.size)
         image.addRepresentation(bitmap)
         return Cell(real: image, times: times, text: text)
@@ -282,6 +285,7 @@ struct NotchMascotSmallPictureTests {
     @Test("The strip: before and after", .enabled(if: folder != nil), arguments: names)
     func strip(_ name: String) async throws {
         let rig = try YarnRig()
+        rig.look = pictureYarnLook
         let theme = Self.theme(name)
         let moods: [(String, RafuMascotState)] = RafuMascotMood.allCases.map {
             ("\($0)", RafuMascotState(mood: $0, label: "", replyID: nil))

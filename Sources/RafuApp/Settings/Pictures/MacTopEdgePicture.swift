@@ -370,7 +370,9 @@ private struct MacTopEdgeDrawing: View {
         if edge.showsMascot {
             RafuMascotYarnView(
                 state: RafuMascotState(mood: .working, label: "", replyID: nil), size: 16 * unit,
-                strip: RafuMascotStrip(engaged: false, claimBounce: { _ in false }))
+                strip: RafuMascotStrip(engaged: false, claimBounce: { _ in false })
+            )
+            .environment(\.rafuMascotYarnLook, edge.yarn)
         } else {
             RafuBrandMarkView().frame(width: 12 * unit, height: 12 * unit)
         }
@@ -651,7 +653,10 @@ private struct MacTopEdgeIslandFace: View {
             }
         RafuMascotYarnView(
             state: RafuMascotState(mood: mood, label: "", replyID: nil), size: size,
-            strip: RafuMascotStrip(engaged: false, claimBounce: { _ in false }))
+            strip: RafuMascotStrip(engaged: false, claimBounce: { _ in false })
+        )
+        // The pictures of the real Live Activity have plain yarn.
+        .environment(\.rafuMascotYarnLook, .theme)
         if let name = state.wordmark { Text(name).fontWeight(.semibold) }
     }
 }
